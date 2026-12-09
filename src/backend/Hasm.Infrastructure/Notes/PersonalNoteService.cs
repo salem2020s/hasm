@@ -14,7 +14,8 @@ public sealed record PersonalNoteSummary(Guid Id, string Title, Guid? CompanyId,
 public sealed record PersonalNoteView(Guid Id, string Title, string Body, Guid? CompanyId, long Revision, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc);
 
 /// <summary>Which of the caller's notes a list addresses. All members null/false = every visible note of the caller.</summary>
-public sealed record PersonalNoteFilter(Guid? CompanyId, bool GlobalOnly);
+/// <summary><paramref name="HiddenCompanies"/>: companies whose rows are never served to this caller (C-1: the company's MFA policy requires MFA of a session that carries no proof); null or empty = none.</summary>
+public sealed record PersonalNoteFilter(Guid? CompanyId, bool GlobalOnly, IReadOnlyCollection<Guid>? HiddenCompanies = null);
 
 /// <summary>
 /// Limits of personal notes (D-306). Conservative defaults; the maxima are the table's own bounds (title 200 characters, body at most 15000 characters = 60000 bytes) and cannot be raised by configuration.
@@ -53,6 +54,10 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
     /// <summary>A row is VISIBLE when it is not tied to a company or its company is one the user is an active member of.</summary>
     private static string VisibleSql(string alias) =>
         $"({alias}.{N.CompanyId} IS NULL OR {AccessService.ActiveMemberExistsSql($"{alias}.{N.UserId}", $"{alias}.{N.CompanyId}")})";
+
+    /// <summary>C-1: the rows of the companies in parameter <c>@hidden</c> (uuid[]) are not visible either (a company whose MFA policy the session does not satisfy).</summary>
+    private static string VisibleSql(string alias, bool withHidden) => withHidden ? $"{VisibleSql(alias)} AND ({alias}.{N.CompanyId} IS NULL OR {alias}.{N.CompanyId} <> ALL(@hidden))" : VisibleSql(alias);
+    private static bool Any(IReadOnlyCollection<Guid>? hidden) => hidden is { Count: > 0 };
 
     private static AccessResult<T> Bad<T>(string code) => AccessResult<T>.Fail(AccessStatus.Invalid, code);
     private static AccessResult<T> NotFound<T>() => AccessResult<T>.Fail(AccessStatus.NotFound, "note_not_found");
@@ -98,9 +103,10 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
         if ((filter.GlobalOnly && filter.CompanyId is not null) || filter.CompanyId == Guid.Empty) return Bad<IReadOnlyList<PersonalNoteSummary>>("invalid_scope");
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         if (!await MemberAsync(conn, null, userId, filter.CompanyId, ct)) return AccessResult<IReadOnlyList<PersonalNoteSummary>>.Fail(AccessStatus.Forbidden, "forbidden");
-        var sql = new StringBuilder($"SELECT n.{N.Id}, n.{N.Title}, n.{N.CompanyId}, char_length(n.{N.Body}), n.{N.Revision}, n.{N.CreatedAtUtc}, n.{N.UpdatedAtUtc} FROM {N.Table} n WHERE n.{N.UserId} = @u AND {VisibleSql("n")}");
+        var sql = new StringBuilder($"SELECT n.{N.Id}, n.{N.Title}, n.{N.CompanyId}, char_length(n.{N.Body}), n.{N.Revision}, n.{N.CreatedAtUtc}, n.{N.UpdatedAtUtc} FROM {N.Table} n WHERE n.{N.UserId} = @u AND {VisibleSql("n", Any(filter.HiddenCompanies))}");
         await using var cmd = new NpgsqlCommand { Connection = conn };
         cmd.Parameters.AddWithValue("u", userId);
+        if (Any(filter.HiddenCompanies)) cmd.Parameters.AddWithValue("hidden", filter.HiddenCompanies!.ToArray());
         if (filter.GlobalOnly) sql.Append($" AND n.{N.CompanyId} IS NULL");
         if (filter.CompanyId is { } c) { sql.Append($" AND n.{N.CompanyId} = @c"); cmd.Parameters.AddWithValue("c", c); }
         sql.Append($" ORDER BY n.{N.UpdatedAtUtc} DESC, n.{N.Id}");
@@ -114,17 +120,18 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
 
     // ---------------------------------------------------------------- get
 
-    public async Task<AccessResult<PersonalNoteView>> GetAsync(Guid userId, Guid id, CancellationToken ct = default)
+    public async Task<AccessResult<PersonalNoteView>> GetAsync(Guid userId, Guid id, IReadOnlyCollection<Guid>? hidden = null, CancellationToken ct = default)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-        return await FindAsync(conn, null, userId, id, false, ct) is { } v ? AccessResult<PersonalNoteView>.Ok(v) : NotFound<PersonalNoteView>();
+        return await FindAsync(conn, null, userId, id, false, ct, hidden) is { } v ? AccessResult<PersonalNoteView>.Ok(v) : NotFound<PersonalNoteView>();
     }
 
     /// <summary>The caller's own, visible note. Another user's note, an unknown id and a note of a company the caller has left are all null.</summary>
-    private static async Task<PersonalNoteView?> FindAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid id, bool forUpdate, CancellationToken ct)
+    private static async Task<PersonalNoteView?> FindAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid id, bool forUpdate, CancellationToken ct, IReadOnlyCollection<Guid>? hidden = null)
     {
         await using var cmd = new NpgsqlCommand(
-            $"SELECT {FullColumns} FROM {N.Table} n WHERE n.{N.Id} = @i AND n.{N.UserId} = @u AND {VisibleSql("n")}{(forUpdate ? " FOR UPDATE OF n" : "")}", conn, tx);
+            $"SELECT {FullColumns} FROM {N.Table} n WHERE n.{N.Id} = @i AND n.{N.UserId} = @u AND {VisibleSql("n", Any(hidden))}{(forUpdate ? " FOR UPDATE OF n" : "")}", conn, tx);
+        if (Any(hidden)) cmd.Parameters.AddWithValue("hidden", hidden!.ToArray());
         cmd.Parameters.AddWithValue("i", id);
         cmd.Parameters.AddWithValue("u", userId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -168,14 +175,14 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
     // ---------------------------------------------------------------- update
 
     /// <summary>Replaces title and text. <paramref name="expectedRevision"/> is mandatory (absent: PreconditionRequired; mismatch: PreconditionFailed with the current revision). Owner and company never change.</summary>
-    public async Task<AccessResult<PersonalNoteView>> UpdateAsync(Guid userId, Guid id, long? expectedRevision, string? title, string? body, CancellationToken ct = default)
+    public async Task<AccessResult<PersonalNoteView>> UpdateAsync(Guid userId, Guid id, long? expectedRevision, string? title, string? body, CancellationToken ct = default, IReadOnlyCollection<Guid>? hidden = null)
     {
         if (expectedRevision is null) return AccessResult<PersonalNoteView>.Fail(AccessStatus.PreconditionRequired, "precondition_required");
         if (CheckText(title, body, out var cleanTitle) is { } bad) return Bad<PersonalNoteView>(bad);
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await LockUserAsync(conn, tx, userId, ct);
-        var current = await FindAsync(conn, tx, userId, id, true, ct);
+        var current = await FindAsync(conn, tx, userId, id, true, ct, hidden);
         if (current is null) return NotFound<PersonalNoteView>();
         if (current.Revision != expectedRevision) return AccessResult<PersonalNoteView>.Stale(current.Revision);
         await using (var upd = new NpgsqlCommand($"UPDATE {N.Table} SET {N.Title} = @t, {N.Body} = @b, {N.Revision} = @r, {N.UpdatedAtUtc} = @n WHERE {N.Id} = @i AND {N.UserId} = @u", conn, tx))
@@ -195,13 +202,13 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
 
     // ---------------------------------------------------------------- delete
 
-    public async Task<AccessResult<bool>> DeleteAsync(Guid userId, Guid id, long? expectedRevision, CancellationToken ct = default)
+    public async Task<AccessResult<bool>> DeleteAsync(Guid userId, Guid id, long? expectedRevision, CancellationToken ct = default, IReadOnlyCollection<Guid>? hidden = null)
     {
         if (expectedRevision is null) return AccessResult<bool>.Fail(AccessStatus.PreconditionRequired, "precondition_required");
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await LockUserAsync(conn, tx, userId, ct);
-        var current = await FindAsync(conn, tx, userId, id, true, ct);
+        var current = await FindAsync(conn, tx, userId, id, true, ct, hidden);
         if (current is null) return NotFound<bool>();
         if (current.Revision != expectedRevision) return AccessResult<bool>.Stale(current.Revision);
         await using var del = new NpgsqlCommand($"DELETE FROM {N.Table} WHERE {N.Id} = @i AND {N.UserId} = @u", conn, tx);
