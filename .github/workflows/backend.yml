@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2744 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2751 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -435,11 +435,13 @@ jobs:
                 # Phase 3.9B customers and suppliers: roles, terms, credit-limit data, control accounts, sales representatives (company migration 0023, system migration 0025).
                 "PartyRoleTests": 10, "PartyRoleApiTests": 8,
                 # Phase 3.12 attachments: metadata, hashed and encrypted files, tamper detection, rotation drill, authorization (company migration 0024, system migration 0026).
-                "AttachmentTests": 12, "AttachmentQuotaScanTests": 12, "AttachmentQuotaScanApiTests": 2, "AttachmentApiTests": 9, "AttachmentRetentionDatabaseTests": 11, "AttachmentRetentionApiTests": 1, "AttachmentRetentionRuntimeRoleTests": 1, "ApiInputHardeningTests": 3,
+                "AttachmentTests": 12, "AttachmentQuotaScanTests": 12, "AttachmentQuotaScanApiTests": 2, "AttachmentApiTests": 9, "AttachmentRetentionDatabaseTests": 14, "AttachmentRetentionApiTests": 1, "AttachmentRetentionRuntimeRoleTests": 1, "ApiInputHardeningTests": 3,
                 # Phase 3.9C reusable import mapping templates (company migration 0025).
                 "ImportTemplateTests": 6, "ImportTemplateApiTests": 2,
                 # Phase 4.3 restore drill (pg_dump/pg_restore into an isolated target; the CI service and runner provide the PostgreSQL 16 client tools).
                 "BackupRestoreDrillTests": 2,
+                # V-4 / B-4 (no migration): a backup taken at the older company schema (0050) restored into a clean slot, migrated to the latest schema, then checksums, row counts, audit chain and invariants (the grant variant needs the role-capable service).
+                "OldSchemaRestoreDrillTests": 1, "OldSchemaRestoreGrantDrillTests": 1,
                 # Phase 4.3 slice 3: registry-bound backup, trial restore with the 21.8 pre-cutover checks, kept trial databases and the Hasm.Admin commands (no migration).
                 "CompanyBackupServiceTests": 12, "CompanyRestoreIsolationTests": 2,
                 # Phase 4.3 slice 4: backup run of the whole installation (system database without secret-store data, every Ready company), status, retention preview, Hasm.Admin (no migration).
@@ -572,6 +574,6 @@ jobs:
                 # Phase 3.8C S2c (D-478; no migration): receipts of tracked items behind the per-company gate: gate off/on, lot and serial registers, entries and balances, twin item (T5), refusals of the tracking details, 16-way parallel serial and lot receipts, idempotent retries, legacy stock, no reserved quantity (CT24)
                 "TrackedReceiptTests": 20,
                 # Phase 3.8C S2d (D-479; no migration): issues and transfers of tracked items behind the gate: named lots and serials, examples 7.1 to 7.3, twin item (T5), refusals, parallel issues of the last unit (CT6).
-                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 4,
+                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 6,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

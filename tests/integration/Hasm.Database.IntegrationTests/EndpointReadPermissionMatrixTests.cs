@@ -1,9 +1,14 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Ledger;
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
+using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -15,6 +20,9 @@ namespace Hasm.Database.IntegrationTests;
 /// <item>403 <c>forbidden</c> for a member of the company holding no permission at all (the explicitly listed <see cref="OpenToAnyMember"/> routes excepted, each with its reason);</item>
 /// <item>no data for a signed-in user who is not a member of the company (their company selection is refused, so every read is refused, never 200).</item>
 /// </list>
+/// Cross-company and branch scope (roadmap B-2, second half): a record id of company B read through company A's route is answered like any unknown id (404, no data), both ways round;
+/// a user whose grant is restricted to branch X is refused (403 <c>forbidden</c>, the same answer as for an unknown id, so nothing is revealed) a journal entry of branch Y and sees only branch X in the list.
+/// Branch-scoped reads are asserted here for the journal over HTTP (records with a branch); the commercial documents are covered at service level by <c>CommercialBranchScopeTests</c>.
 /// The stock-tracking read routes (balances, traces, settings) are asserted to be discovered and covered. Disposable cluster only.
 /// </summary>
 public class EndpointReadPermissionMatrixTests : JournalTestBase
@@ -148,5 +156,92 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
             if ((int)res.Status < 400 || (int)res.Status >= 500) failures.Add($"{g} ({path}) -> {Snip(res)}");
         }
         Assert.True(failures.Count == 0, $"{failures.Count} GET route(s) answered a non-member with data or a server error:\n" + string.Join("\n", failures));
+    }
+
+    private async Task<(Guid Branch2, Guid EntryMain, Guid EntryB2)> PrepareLedger()
+    {
+        await StartApi();
+        BuildChartFacade();
+        BuildJournalFacade();
+        Ok(await Svc.PutSettingsAsync(Admin.Id, Company.Id, 0, new SettingsInput("en", "yyyy-MM-dd", "latin", "UTC")));
+        await InCompany(Company.PhysicalDatabaseName, $"INSERT INTO {Cc.Table} ({Cc.Code}, {Cc.IsBase}, {Cc.Enabled}, {Cc.Revision}, {Cc.UpdatedAtUtc}) VALUES ('JOD', true, true, 1, now())");
+        Year = Ok(await Cal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2026", new DateOnly(2026, 1, 1), "monthly")));
+        Cash = await NewAccount("1101", "asset");
+        Sales = await NewAccount("4101", "revenue");
+        Main = await MainBranch();
+        B2 = Guid.NewGuid();
+        await Sql($"INSERT INTO {Br.Table} ({Br.Id}, {Br.Code}, {Br.NameEn}, {Br.IsActive}, {Br.IsMain}, {Br.ActivationEpoch}, {Br.Revision}, {Br.CreatedAtUtc}, {Br.UpdatedAtUtc}) VALUES ('{B2}', 'B2', 'Second', true, false, 1, 1, now(), now())");
+        var inMain = await Draft(Entry("2026-03-10", Dr(Cash.Id, 100m), Cr(Sales.Id, 100m)));
+        var inB2 = await Draft(new JournalInput(DateOnly.Parse("2026-03-11"), "second branch entry", B2, [Dr(Cash.Id, 50m), Cr(Sales.Id, 50m)], null));
+        return (B2, inMain.Header.Id, inB2.Header.Id);
+    }
+
+    [PostgresFact]
+    public async Task A_record_id_of_another_company_read_through_this_companys_route_is_unknown_404_and_never_data_both_ways()
+    {
+        var (_, entryMain, _) = await PrepareLedger();
+        var other = await ReadyCompany();
+        SinglePrincipalResolver(other);                                                                                    // registers the other company's credential for the shared resolver
+        var otherAdmin = await NewAdminOf(other);
+        var otherCookie = await SignIn(otherAdmin, selectCompany: false);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/v1/session/company", new { companyId = other.Id }, otherCookie)).Status);
+        var cookieA = await SignIn(Admin);
+        var mainA = Main;
+        var mainB = await InCompany<Guid>(other.PhysicalDatabaseName, $"SELECT {Br.Id} FROM {Br.Table} WHERE {Br.IsMain}");
+        Assert.NotEqual(mainA, mainB);
+
+        // each administrator reads their own record (the probe is meaningful) ...
+        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/company/branches/{mainA}", cookieA)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/company/branches/{mainB}", otherCookie)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/company/journal/{entryMain}", cookieA)).Status);
+        // ... and the other company's id is simply unknown: 404, no data, in both directions
+        var aReadsB = await Get($"/api/v1/company/branches/{mainB}", cookieA);
+        Assert.Equal(HttpStatusCode.NotFound, aReadsB.Status);
+        Assert.DoesNotContain(mainB.ToString(), aReadsB.Body);
+        var bReadsA = await Get($"/api/v1/company/branches/{mainA}", otherCookie);
+        Assert.Equal(HttpStatusCode.NotFound, bReadsA.Status);
+        Assert.DoesNotContain(mainA.ToString(), bReadsA.Body);
+        var journalCross = await Get($"/api/v1/company/journal/{entryMain}", otherCookie);
+        Assert.Equal(HttpStatusCode.NotFound, journalCross.Status);
+        Assert.Equal("journal_entry_not_found", EndpointPermissionMatrixTests.ErrorOf(journalCross));
+        Assert.DoesNotContain(entryMain.ToString(), journalCross.Body);
+        // lists never carry the other company's rows
+        Assert.DoesNotContain(mainB.ToString(), (await Get("/api/v1/company/branches", cookieA)).Body);
+        Assert.DoesNotContain(mainA.ToString(), (await Get("/api/v1/company/branches", otherCookie)).Body);
+        Assert.DoesNotContain(entryMain.ToString(), (await Get("/api/v1/company/journal", otherCookie)).Body);
+    }
+
+    [PostgresFact]
+    public async Task A_user_restricted_to_one_branch_cannot_read_the_journal_entries_of_another_branch_and_the_answer_equals_that_for_an_unknown_id()
+    {
+        var (b2, entryMain, entryB2) = await PrepareLedger();
+        var (inMain, _) = await Member([PermissionCatalog.Codes.JournalView], ScopeKind.Branch, Main);
+        var (inB2, _) = await Member([PermissionCatalog.Codes.JournalView], ScopeKind.Branch, b2);
+        var mainCookie = await SignIn(inMain);
+        var b2Cookie = await SignIn(inB2);
+
+        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/company/journal/{entryMain}", mainCookie)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/company/journal/{entryB2}", b2Cookie)).Status);
+        foreach (var (cookie, foreignId) in new[] { (mainCookie, entryB2), (b2Cookie, entryMain) })
+        {
+            var denied = await Get($"/api/v1/company/journal/{foreignId}", cookie);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.Status);
+            Assert.Equal("forbidden", EndpointPermissionMatrixTests.ErrorOf(denied));
+            Assert.DoesNotContain(foreignId.ToString(), denied.Body);
+            Assert.DoesNotContain("second branch entry", denied.Body);
+            var unknown = await Get($"/api/v1/company/journal/{Guid.NewGuid()}", cookie);                                   // no existence probing: the same refusal
+            Assert.Equal(denied.Status, unknown.Status);
+            Assert.Equal(EndpointPermissionMatrixTests.ErrorOf(denied), EndpointPermissionMatrixTests.ErrorOf(unknown));
+        }
+        var listMain = (await Get("/api/v1/company/journal", mainCookie)).Body;                                              // the restriction runs inside the query
+        Assert.Contains(entryMain.ToString(), listMain);
+        Assert.DoesNotContain(entryB2.ToString(), listMain);
+        var listB2 = (await Get("/api/v1/company/journal", b2Cookie)).Body;
+        Assert.Contains(entryB2.ToString(), listB2);
+        Assert.DoesNotContain(entryMain.ToString(), listB2);
+        // a company-wide holder sees both
+        var adminList = (await Get("/api/v1/company/journal", await SignIn(Admin))).Body;
+        Assert.Contains(entryMain.ToString(), adminList);
+        Assert.Contains(entryB2.ToString(), adminList);
     }
 }
