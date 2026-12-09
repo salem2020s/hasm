@@ -311,8 +311,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                       <td>{i + 1}</td>
                       <td><bdi dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
                       <td>
-                        <Field id={`stk-unit-${i}`} label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
-                          {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
+                        <Field id={`stk-unit-${i}`} size="S" label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
+                          {(aria) => <select {...aria} style={{ minInlineSize: "8rem" }} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                         </Field>
                       </td>
                       <td>
