@@ -414,6 +414,48 @@ public class MfaPolicyApiTests : AccessTestBase
     }
 
     [PostgresFact]
+    public async Task Notes_and_preferences_naming_a_company_that_requires_MFA_are_refused_for_a_password_only_member_whatever_company_the_session_has_selected()
+    {
+        // C-1 (audit F-240): the company MFA policy was judged only for the SELECTED company; a company NAMED in the scope of /me/notes and /me/preferences was never judged.
+        await StartApi();
+        var requiring = await NewCompany();
+        var requiringAdmin = await NewAdmin(requiring, "reqadmin");
+        var (requiringAdminToken, _) = await MfaLogin(requiringAdmin);
+        Assert.Equal(HttpStatusCode.OK, await Select(requiringAdminToken, requiring));
+        Assert.Equal(HttpStatusCode.OK, (await PutPolicy(requiringAdminToken, new { policy = "all" })).Status);
+        var open = await NewCompany();
+        var openAdmin = await NewAdmin(open, "openadm");
+        var member = await NewMember(requiring, requiringAdmin, "member");
+        Ok(await Access.GrantMembershipAsync(openAdmin.Id, open, member.Login));
+        var token = await PasswordLogin(member);
+        Assert.Equal(HttpStatusCode.OK, await Select(token, open));                                                    // the selected company is open: the pipeline admits the request
+
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+        {
+            (HttpMethod.Get, $"/api/v1/me/notes?companyId={requiring}", null),
+            (HttpMethod.Post, "/api/v1/me/notes", new { title = "t", body = "b", companyId = requiring }),
+            (HttpMethod.Get, $"/api/v1/me/preferences?companyId={requiring}", null),
+            (HttpMethod.Get, $"/api/v1/me/preferences/favorites?companyId={requiring}", null),
+            (HttpMethod.Put, $"/api/v1/me/preferences/favorites?companyId={requiring}", new { value = new { items = Array.Empty<string>() } }),
+            (HttpMethod.Delete, $"/api/v1/me/preferences/favorites?companyId={requiring}", null),
+            (HttpMethod.Delete, $"/api/v1/me/preferences?companyId={requiring}", null),
+        })
+        {
+            var r = await SendAsync(method, path, token, body);
+            Assert.True(r.Status == HttpStatusCode.Forbidden && r.Body.Contains("mfa_enrolment_required"), $"{method} {path} -> {(int)r.Status} {r.Body}");
+        }
+        // the open company and the global scope are unaffected
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={open}", token)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/v1/me/preferences?global=true", token)).Status);
+        // a company the caller is not a member of reveals nothing about its policy
+        var stranger = await NewCompany();
+        Assert.DoesNotContain("mfa_enrolment_required", (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={stranger}", token)).Body);
+        // a caller who carries the second factor is served in the requiring company
+        var (mfaToken, _) = await MfaLogin(requiringAdmin);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={requiring}", mfaToken)).Status);
+    }
+
+    [PostgresFact]
     public async Task A_password_only_session_of_a_user_who_enrolled_afterwards_is_no_session_at_all_so_it_is_never_served_and_never_told_to_enrol()
     {
         // review L1 of PR 181, "can such a session exist?": no. AuthService.AuthenticateAsync does not accept a session without the proof once its user is not MFA-free, so the request is

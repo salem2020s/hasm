@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -94,6 +95,26 @@ public static class MfaEnforcement
     /// company (a session that carries the proof satisfies every company's policy).</summary>
     public const string EvaluatedCompanyItemKey = "hasm.mfa.evaluated-company";
     public sealed record EvaluatedCompany(Guid? CompanyId);
+
+    /// <summary>
+    /// C-1 (audit F-240): the policy of a company NAMED in the scope of a user-owned route (<c>/api/v1/me/notes</c>, <c>/api/v1/me/preferences</c>) when it is not the selected company, which the pipeline judged. The same
+    /// decision as <see cref="MfaCompanyPolicyHandler"/>: a session that carries the proof is served; otherwise, if the company's policy requires MFA of this user, null is returned for "serve" and a refusal
+    /// (403 mfa_enrolment_required, or 401 mfa_step_up_required for a user who has an authenticator) otherwise. Asked only for a company the user is an active member of, so a company the caller cannot enter reveals nothing about
+    /// its policy (the service then answers as before).
+    /// </summary>
+    public static async Task<IResult?> RefuseNamedCompanyAsync(HttpContext http, Guid? companyId)
+    {
+        if (companyId is not { } company || http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession s) return null;
+        if (s.MfaState != MfaState.None && s.MfaVerifiedAtUtc is not null) return null;
+        if (s.SelectedCompanyId == company) return null;                                                      // judged by the pipeline for this request
+        var ct = http.RequestAborted;
+        var access = http.RequestServices.GetRequiredService<AccessService>();
+        if (!(await access.ListAccessibleCompanySummariesAsync(s.UserId, ct)).Any(c => c.Id == company)) return null;
+        if (!await http.RequestServices.GetRequiredService<ICompanyMfaPolicyEvaluator>().RequiresMfaAsync(s.UserId, company, ct)) return null;
+        return s.MfaState != MfaState.None
+            ? Results.Json(new { error = "mfa_step_up_required" }, statusCode: StatusCodes.Status401Unauthorized)
+            : Results.Json(new { error = "mfa_enrolment_required" }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
     /// <summary>Every route under these prefixes must carry the MfaVerified requirement.</summary>
     public static readonly string[] PrivilegedPrefixes = ["/api/v1/access", "/api/v1/admin/users", "/api/v1/admin/parties"];

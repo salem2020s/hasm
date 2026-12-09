@@ -91,6 +91,7 @@ public static class PersonalNoteEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var globalOnly)) return Error(400, "invalid_scope");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
         return Map(await svc.ListAsync(userId, new PersonalNoteFilter(companyId, globalOnly), http.RequestAborted), list => Results.Json(new { notes = list.Select(Summary) }));
     }
 
@@ -104,6 +105,7 @@ public static class PersonalNoteEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (body is null) return Error(400, "invalid_body");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, body.CompanyId) is { } mfaRefusal) return mfaRefusal;
         return Map(await svc.CreateAsync(userId, body.CompanyId, body.Title, body.Body, http.RequestAborted), n =>
         {
             http.Response.Headers.Location = $"/api/v1/me/notes/{n.Id}";
