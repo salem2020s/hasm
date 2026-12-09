@@ -2,9 +2,9 @@
   "schema": 2,
   "updatedAt": "2026-12-09",
   "main": {
-    "verifiedHead": "NOT VERIFIED",
-    "head": "92c5f99d7215ee884752989ce0eaba2e4b1326f4",
-    "note": "Session 2ea67414 (2026-12-09): see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS. Latest merge 675 (92c5f99d). Open: 662 (awaits explicit owner approval of migration 0064), 643 (ChatGPT), template-database implementation and B-5 batch in progress. Post-merge push CI NOT VERIFIED at writing.",
+    "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+    "head": "c9cfdc37",
+    "note": "Session 2ea67414 (2026-12-09) ended: see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-09. Open Drafts: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh).",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
