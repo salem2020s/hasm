@@ -212,7 +212,7 @@ export function StatementMappingPage() {
           <button type="button" onClick={() => setExpanded(new Set(allGroups))}>{t("sm.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("sm.collapse_all")}</button>
         </>}>
-          <Field id="sm-search" label={t("sm.search")}>
+          <Field id="sm-search" size="M" label={t("sm.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
           <label className="check"><input type="checkbox" data-testid="sm-only-unclassified" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} /> {t("sm.filter_unclassified")}</label>
