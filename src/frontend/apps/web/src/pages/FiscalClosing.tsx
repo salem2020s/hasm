@@ -26,7 +26,7 @@ function Settings({ data, accounts, reload }: { data: ClosingSettingsResponse; a
       {runner.error && <Banner kind="error" testId="fyc-settings-error">{runner.error}</Banner>}
       {runner.conflict && <Banner kind="warning" testId="fyc-settings-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
-      <Field id="fyc-equity" label={t("fyc.equity_account")} required error={runner.fields.equityAccountId}>
+      <Field id="fyc-equity" size="L" label={t("fyc.equity_account")} required error={runner.fields.equityAccountId}>
         {(a) => (
           <select {...a} value={equity} disabled={!data.can.configure || runner.busy} onChange={(e) => setEquity(e.target.value)}>
             <option value="">{t("fyc.choose_equity")}</option>
@@ -109,7 +109,7 @@ export function FiscalClosingPage() {
       {runner.notice && <Banner kind="success" testId="fyc-notice">{runner.notice}</Banner>}
       <Settings key={settings.settings.revision} data={settings} accounts={accounts} reload={load} />
       <Card title={t("fyc.year_title")}>
-        <Field id="fyc-year" label={t("fyc.year")}>
+        <Field id="fyc-year" size="L" label={t("fyc.year")}>
           {(a) => <select {...a} value={yearId} onChange={(e) => setYearId(e.target.value)}>{years.length === 0 && <option value="">—</option>}{years.map((y) => <option key={y.yearId} value={y.yearId}>{y.name} ({y.startDate} → {y.endDate})</option>)}</select>}
         </Field>
       </Card>
