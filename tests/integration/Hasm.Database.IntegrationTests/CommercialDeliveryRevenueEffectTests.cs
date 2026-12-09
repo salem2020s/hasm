@@ -328,3 +328,85 @@ public class CommercialDeliveryRevenueEffectTests : DeliveryRevenueBase
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
     }
 }
+
+/// <summary>
+/// Phase 3.13 S4d-5b design 5.3 and section 6: the MANDATORY two-session proof at the level of the EFFECT. The approval of a document is serialized by several independent layers (the company advisory lock, the id-ordered line locks, the line locks of the 0030, 0045 and 0052 link triggers and the
+/// audit chain lock), so a full-approval race cannot isolate any one of them. This class therefore drives the effect itself from two real transactions, each taking the id-ordered line lock with the SAME production method the approval's step 4 calls (<c>DocumentLinkService.LockLinesAsync</c>), and proves
+/// (1) with that lock the second transaction cannot enter before the first commits and then reads the first as prior (no duplicate or over-recognition, exactly one final line), and (2) without it the second transaction DOES enter while the first holds its work (the control that makes (1) meaningful: removing the lock reuse fails
+/// the first test). Disposable cluster only.
+/// </summary>
+public class CommercialDeliveryRevenueConcurrencyTests : DeliveryRevenueBase
+{
+    private async Task<(CommercialDocumentView Doc, SealedAccountingQuote Quote, Guid Line)> Approved(CommercialDocumentView order, decimal qty)
+    {
+        var d = Ok(await Approve(await Submitted(DeliveryType, 2, qty, From(order, qty))));           // recognition switched OFF in this composition: the approval leaves it Pending and writes no record
+        var line = await Sql<Guid>($"SELECT {CL.Id} FROM {CL.Table} WHERE {CL.DocumentId} = '{d.Id}'");
+        var json = await Sql<string>($"SELECT {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval.TaxSnapshot} FROM {CD.Table} WHERE {CD.Id} = '{d.Id}'");
+        var snap = await Sql<string>($"SELECT {CDS.PricingSnapshot} FROM {CL.Table} WHERE {CL.Id} = '{line}'");
+        var tax = System.Text.Json.JsonSerializer.Deserialize<Hasm.Infrastructure.Taxes.TaxSnapshot>(json)!;
+        var pricing = System.Text.Json.JsonSerializer.Deserialize<PricingSnapshot>(snap)!.Result;
+        return (d, new SealedAccountingQuote([pricing], tax, true), line);
+    }
+
+    /// <summary>Runs the effect for each approved delivery in its own transaction, in two overlapping sessions; <paramref name="takeLock"/> is the id-ordered line lock of the approval's step 4.</summary>
+    private async Task<(bool Overlapped, AccountingEffectResult A, AccountingEffectResult B)> Race(bool takeLock, (CommercialDocumentView Doc, SealedAccountingQuote Quote, Guid Line) a, (CommercialDocumentView Doc, SealedAccountingQuote Quote, Guid Line) b, Guid orderLine)
+    {
+        var effect = new CommercialRevenueAccountingEffect(DeliveryType, Reg2(), Journal, false, true);
+        var aHolds = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overlapped = false;
+        async Task<AccountingEffectResult> Session((CommercialDocumentView Doc, SealedAccountingQuote Quote, Guid Line) x, bool first) =>
+            await AuditedTx.ExecuteAsync(Company.Id, async work =>
+            {
+                if (takeLock) await Hasm.Infrastructure.Commercial.DocumentLinkService.LockLinesAsync(work, [orderLine, x.Line], default);   // the id-ordered FOR NO KEY UPDATE of LockExecutionAsync step 4
+                if (first)
+                {
+                    aHolds.TrySetResult();
+                    await Task.WhenAny(bEntered.Task, Task.Delay(TimeSpan.FromSeconds(3)));   // a holds its locks while b tries to follow
+                    overlapped = bEntered.Task.IsCompleted;
+                    if (!takeLock) { await work.AppendAuditAsync(new AuditEventData(CommercialAccountingAuditEvents.Edited, ActorUserId: Admin.Id, SubjectId: x.Doc.Id, Detail: "control"), default); return AccountingEffectResult.None; }   // the control never runs the effect
+                }
+                else
+                {
+                    bEntered.TrySetResult();
+                    if (!takeLock) { await work.AppendAuditAsync(new AuditEventData(CommercialAccountingAuditEvents.Edited, ActorUserId: Admin.Id, SubjectId: x.Doc.Id, Detail: "control"), default); return AccountingEffectResult.None; }
+                }
+                return await effect.ApplyAsync(work, x.Doc, x.Quote, Approver.Id);
+            });
+        var ta = Task.Run(() => Session(a, true));
+        await aHolds.Task;
+        var tb = Task.Run(() => Session(b, false));
+        return (overlapped, await ta, await tb);
+    }
+
+    [PostgresFact]
+    public async Task With_the_id_ordered_line_lock_the_second_session_cannot_enter_before_the_first_commits_and_reads_it_as_prior()
+    {
+        await PrepareDelivery(recognize: false);
+        var order = await ApprovedOrder(3m);                                                                   // 3 units at 10 = 30.000
+        var orderLine = await Sql<Guid>($"SELECT {CL.Id} FROM {CL.Table} WHERE {CL.DocumentId} = '{order.Id}'");
+        var a = await Approved(order, 1m); var b = await Approved(order, 2m);
+        Assert.Equal(0L, await RecordRows());
+        var (overlapped, ra, rb) = await Race(true, a, b, orderLine);
+        Assert.False(overlapped);                                                                              // b was still waiting for the lock when a's wait ended
+        Assert.Equal((AccountingEffectKind.Journaled, AccountingEffectKind.Journaled), (ra.Kind, rb.Kind));
+        var la = await Lines1(a.Doc.Id); var lb = await Lines1(b.Doc.Id);
+        Assert.Equal([new Rec1(1m, 10m, 0m, 10m, false, true)], la);
+        Assert.Equal([new Rec1(2m, 20m, 0m, 20m, true, true)], lb);                                           // b read a's COMMITTED rows as prior: final, the exact remainder
+        Assert.Equal(1, la.Concat(lb).Count(x => x.Final));
+        Assert.Equal(30m, la.Sum(x => x.Net) + lb.Sum(x => x.Net));                                          // never more than the order line
+    }
+
+    [PostgresFact]
+    public async Task Without_the_lock_the_second_session_does_enter_while_the_first_holds_its_work_the_control_that_makes_the_lock_test_meaningful()
+    {
+        await PrepareDelivery(recognize: false);
+        var order = await ApprovedOrder(3m);
+        var orderLine = await Sql<Guid>($"SELECT {CL.Id} FROM {CL.Table} WHERE {CL.DocumentId} = '{order.Id}'");
+        var a = await Approved(order, 1m); var b = await Approved(order, 2m);
+        var (overlapped, ra, rb) = await Race(false, a, b, orderLine);
+        Assert.True(overlapped);                                                                               // with nothing taking the lines, b is in while a is still open: only the lock stops it
+        Assert.Equal((AccountingEffectKind.None, AccountingEffectKind.None), (ra.Kind, rb.Kind));
+        Assert.Equal(0L, await RecordRows());
+    }
+}
