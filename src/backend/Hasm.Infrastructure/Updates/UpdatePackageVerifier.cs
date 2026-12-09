@@ -34,7 +34,10 @@ internal static class CentralDirectory
 {
     public const int MaxEntries = 10000;
 
-    public static void Check(Stream s)
+    /// <summary>One central-directory record as read by this independent parser.</summary>
+    internal sealed record Record(byte[] Name, ushort Flags, ushort Method, uint External, uint CompressedSize, uint Size);
+
+    public static List<Record> Check(Stream s)
     {
         try
         {
@@ -50,6 +53,16 @@ internal static class CentralDirectory
             if (eocd < 0) throw new UpdatePackageException("package_malformed");
             int count = BitConverter.ToUInt16(tail, eocd + 10);
             uint cdSize = BitConverter.ToUInt32(tail, eocd + 12), cdOffset = BitConverter.ToUInt32(tail, eocd + 16);
+            // single-disk archives only: a disk-number sentinel or a split archive lets a ZIP64 record point the .NET reader at a different central directory
+            if (BitConverter.ToUInt16(tail, eocd + 4) != 0 || BitConverter.ToUInt16(tail, eocd + 6) != 0 || BitConverter.ToUInt16(tail, eocd + 8) != count) throw new UpdatePackageException("package_zip64_unsupported");
+            var eocdAbsolute = len - tailLen + eocd;
+            if (eocdAbsolute >= 20)
+            {
+                var loc = new byte[4];
+                s.Position = eocdAbsolute - 20;
+                s.ReadExactly(loc);
+                if (BitConverter.ToUInt32(loc, 0) == 0x07064b50) throw new UpdatePackageException("package_zip64_unsupported");
+            }
             if (count == 0xFFFF || cdSize == 0xFFFFFFFF || cdOffset == 0xFFFFFFFF) throw new UpdatePackageException("package_zip64_unsupported");
             if (count > MaxEntries) throw new UpdatePackageException("package_too_many_entries");
             if ((long)cdOffset + cdSize > len || cdSize > 64 * 1024 * 1024) throw new UpdatePackageException("package_malformed");
@@ -57,6 +70,7 @@ internal static class CentralDirectory
             s.Position = cdOffset;
             s.ReadExactly(cd);
             var pos = 0;
+            var records = new List<Record>();
             for (var n = 0; n < count; n++)
             {
                 if (pos + 46 > cd.Length || BitConverter.ToUInt32(cd, pos) != 0x02014b50) throw new UpdatePackageException("package_malformed");
@@ -69,12 +83,34 @@ internal static class CentralDirectory
                 var external = BitConverter.ToUInt32(cd, pos + 38);
                 if ((flags & 0x0001) != 0 || (flags & 0x0040) != 0 || (flags & 0x2000) != 0) throw new UpdatePackageException("package_entry_unsupported"); // encrypted (incl. strong encryption)
                 if (method is not (0 or 8)) throw new UpdatePackageException("package_entry_unsupported");
-                if ((madeByHost == 3 && ((external >> 16) & 0xF000) == 0xA000) || (madeByHost == 0 && (external & 0x400) != 0)) throw new UpdatePackageException("package_entry_symlink");
+                // every host type: a Unix link mode in the high 16 bits (host 3, 19 and any other) or the DOS/NTFS reparse-point attribute (host 0, 10, 11 and any other)
+                if (((external >> 16) & 0xF000) == 0xA000 || (external & 0x400) != 0) throw new UpdatePackageException("package_entry_symlink");
+                if (pos + 46 + nameLen > cd.Length) throw new UpdatePackageException("package_malformed");
+                records.Add(new Record(cd.AsSpan(pos + 46, nameLen).ToArray(), flags, method, external, BitConverter.ToUInt32(cd, pos + 20), BitConverter.ToUInt32(cd, pos + 24)));
                 pos += 46 + nameLen + extraLen + commentLen;
                 if (pos > cd.Length) throw new UpdatePackageException("package_malformed");
             }
+            return records;
         }
         catch (Exception ex) when (ex is EndOfStreamException or IOException) { throw new UpdatePackageException("package_malformed"); }
+    }
+
+    /// <summary>The directory the .NET reader uses must be the one this parser checked: same count and, per entry, name, sizes, encryption and external attributes (<c>package_malformed</c> otherwise).</summary>
+    public static void CrossCheck(List<Record> records, ZipArchive zip)
+    {
+        try
+        {
+            var entries = zip.Entries;
+            if (entries.Count != records.Count) throw new UpdatePackageException("package_malformed");
+            for (var i = 0; i < records.Count; i++)
+            {
+                var e = entries[i];
+                var r = records[i];
+                if (!r.Name.AsSpan().SequenceEqual(System.Text.Encoding.UTF8.GetBytes(e.FullName)) || e.Length != r.Size || e.CompressedLength != r.CompressedSize
+                    || (uint)e.ExternalAttributes != r.External || e.IsEncrypted != ((r.Flags & 1) != 0)) throw new UpdatePackageException("package_malformed");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { throw new UpdatePackageException("package_malformed"); }
     }
 }
 
@@ -105,14 +141,17 @@ public static partial class UpdatePackageVerifier
     public static UpdateVerifyResult Verify(Stream package, UpdateTrust installedTrust, UpdateEnvironment? environment = null)
     {
         if (!package.CanSeek) throw new UpdatePackageException("package_malformed");
-        CentralDirectory.Check(package);
+        var records = CentralDirectory.Check(package);
         package.Position = 0;
         ZipArchive zip;
         try { zip = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true); }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { throw new UpdatePackageException("package_malformed"); }
         using (zip)
         {
-            var entries = IndexEntries(zip);
+            CentralDirectory.CrossCheck(records, zip);
+            Dictionary<string, ZipArchiveEntry> entries;
+            try { entries = IndexEntries(zip); }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { throw new UpdatePackageException("package_malformed"); }
             if (!entries.TryGetValue(ManifestName, out var manifestEntry) || !entries.TryGetValue(SignatureName, out var sigEntry)) throw new UpdatePackageException("package_entry_missing");
             var manifestBytes = ReadBounded(manifestEntry);
             var sigBytes = ReadBounded(sigEntry);

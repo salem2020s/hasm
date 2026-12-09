@@ -355,6 +355,7 @@ public sealed class UpdatePackageVerifierTests : IDisposable
         var bytes = Package().ToArray();
         var eocd = bytes.Length - 22;
         Assert.Equal(0x06054b50u, BitConverter.ToUInt32(bytes, eocd));
+        BitConverter.GetBytes((ushort)(CentralDirectoryCap + 1)).CopyTo(bytes, eocd + 8);
         BitConverter.GetBytes((ushort)(CentralDirectoryCap + 1)).CopyTo(bytes, eocd + 10);
         Assert.Equal("package_too_many_entries", Refusal(() => UpdatePackageVerifier.Verify(new MemoryStream(bytes), InstalledTrust())));
     }
@@ -372,5 +373,135 @@ public sealed class UpdatePackageVerifierTests : IDisposable
         Assert.NotNull(UpdateSignature.Parse(good.ToBytes()));
         Assert.Null(UpdateSignature.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keyId":"{{publisher.Id}}","signature":"{{good.Signature}}","extra":1}""")));
         Assert.Null(UpdateSignature.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keyId":"{{publisher.Id}}","keyId":"sk-0123456789abcdef","signature":"{{good.Signature}}"}""")));
+    }
+
+    // ---- round 2 of the review of PR 694: N1 to N3 ------------------------------------------------
+
+    /// <summary>
+    /// The crafted archive of N1: the classic end record (disk fields set to 0xFFFF, counts and offsets valid) describes a CLEAN central directory A, while a ZIP64 locator and end record
+    /// make the .NET reader use a second directory B whose payload entry carries a symlink mode.
+    /// </summary>
+    private MemoryStream TwoDirectoryArchive(bool diskSentinel, bool includeLocator)
+    {
+        var bytes = Package().ToArray();
+        var eocd = bytes.Length - 22;
+        var cdOffset = BitConverter.ToUInt32(bytes, eocd + 16);
+        var cdSize = BitConverter.ToUInt32(bytes, eocd + 12);
+        var count = BitConverter.ToUInt16(bytes, eocd + 10);
+        var cdA = bytes.AsSpan((int)cdOffset, (int)cdSize).ToArray();
+        var cdB = (byte[])cdA.Clone();
+        var payloadName = Encoding.UTF8.GetBytes("payload/win-x64/api.bin");
+        for (var i = 0; i + 46 <= cdB.Length; i++)
+        {
+            if (BitConverter.ToUInt32(cdB, i) != 0x02014b50) continue;
+            var nl = BitConverter.ToUInt16(cdB, i + 28);
+            if (cdB.AsSpan(i + 46, nl).SequenceEqual(payloadName)) { cdB[i + 5] = 3; BitConverter.GetBytes(0xA1FFu << 16).CopyTo(cdB, i + 38); }
+        }
+        using var ms = new MemoryStream();
+        ms.Write(bytes, 0, (int)cdOffset + (int)cdSize);   // data + directory A
+        var offsetB = ms.Position;
+        ms.Write(cdB);
+        var zip64Offset = ms.Position;
+        var z = new byte[56];
+        BitConverter.GetBytes(0x06064b50u).CopyTo(z, 0); BitConverter.GetBytes(44UL).CopyTo(z, 4); BitConverter.GetBytes((ushort)45).CopyTo(z, 12); BitConverter.GetBytes((ushort)45).CopyTo(z, 14);
+        BitConverter.GetBytes((ulong)count).CopyTo(z, 24); BitConverter.GetBytes((ulong)count).CopyTo(z, 32); BitConverter.GetBytes((ulong)cdB.Length).CopyTo(z, 40); BitConverter.GetBytes((ulong)offsetB).CopyTo(z, 48);
+        ms.Write(z);
+        if (includeLocator)
+        {
+            var l = new byte[20];
+            BitConverter.GetBytes(0x07064b50u).CopyTo(l, 0); BitConverter.GetBytes((ulong)zip64Offset).CopyTo(l, 8); BitConverter.GetBytes(1u).CopyTo(l, 16);
+            ms.Write(l);
+        }
+        var end = new byte[22];
+        BitConverter.GetBytes(0x06054b50u).CopyTo(end, 0);
+        BitConverter.GetBytes((ushort)(diskSentinel ? 0xFFFF : 0)).CopyTo(end, 4); BitConverter.GetBytes((ushort)(diskSentinel ? 0xFFFF : 0)).CopyTo(end, 6);
+        BitConverter.GetBytes(count).CopyTo(end, 8); BitConverter.GetBytes(count).CopyTo(end, 10);
+        BitConverter.GetBytes(cdSize).CopyTo(end, 12); BitConverter.GetBytes(cdOffset).CopyTo(end, 16);
+        ms.Write(end);
+        return new MemoryStream(ms.ToArray());
+    }
+
+    [Fact]
+    public void N1_a_second_zip64_central_directory_with_a_symlink_is_not_accepted()
+    {
+        var crafted = TwoDirectoryArchive(diskSentinel: true, includeLocator: true);
+        var code = Refusal(() => UpdatePackageVerifier.Verify(crafted, InstalledTrust()));
+        Assert.True(code is "package_zip64_unsupported" or "package_malformed" or "package_entry_symlink", code);
+        // the plain archive without the second directory still verifies
+        UpdatePackageVerifier.Verify(Package(), InstalledTrust());
+    }
+
+    [Fact]
+    public void N1_premise_the_dotnet_reader_really_follows_the_zip64_record_to_the_second_directory()
+    {
+        var crafted = TwoDirectoryArchive(diskSentinel: true, includeLocator: true).ToArray();
+        using var ms = new MemoryStream(crafted);
+        using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+        var entry = zip.Entries.Single(e => e.FullName == "payload/win-x64/api.bin");
+        Assert.Equal(0xA1FF, (entry.ExternalAttributes >> 16) & 0xFFFF);   // .NET really reads directory B: the premise of N1
+    }
+
+    [Fact]
+    public void N1_disk_number_fields_and_a_zip64_locator_are_refused_on_their_own()
+    {
+        Assert.Equal("package_zip64_unsupported", Refusal(() => UpdatePackageVerifier.Verify(TwoDirectoryArchive(diskSentinel: true, includeLocator: false), InstalledTrust())));
+        Assert.Equal("package_zip64_unsupported", Refusal(() => UpdatePackageVerifier.Verify(TwoDirectoryArchive(diskSentinel: false, includeLocator: true), InstalledTrust())));
+    }
+
+    [Fact]
+    public void N3_symlink_modes_are_detected_for_every_host_type()
+    {
+        foreach (var host in new byte[] { 0, 3, 10, 11, 19, 7 })
+            Assert.Equal("package_entry_symlink", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => { b[i + 5] = host; BitConverter.GetBytes(0xA1FFu << 16).CopyTo(b, i + 38); }), InstalledTrust())));
+        foreach (var host in new byte[] { 0, 3, 10, 11, 19 })
+            Assert.Equal("package_entry_symlink", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => { b[i + 5] = host; BitConverter.GetBytes(0x400u).CopyTo(b, i + 38); }), InstalledTrust())));
+    }
+
+    [Fact]
+    public void N2_a_lazily_thrown_reader_failure_is_a_stable_code()
+    {
+        // a central-directory record whose compressed size no longer matches what the reader sees must be package_malformed, never an unhandled exception
+        var bytes = Package().ToArray();
+        for (var i = 0; i + 46 <= bytes.Length; i++)
+            if (BitConverter.ToUInt32(bytes, i) == 0x02014b50) { bytes[i + 31] = 0xFF; break; }   // extra-field length high byte: the directory no longer parses
+        var code = Refusal(() => UpdatePackageVerifier.Verify(new MemoryStream(bytes), InstalledTrust()));
+        Assert.Equal("package_malformed", code);
+    }
+
+    /// <summary>
+    /// An end record hidden in the comment of the real one: the independent parser requires the comment length to match and uses the real record (clean directory A), while the .NET
+    /// reader finds the hidden record first and reads directory B, whose payload entry carries a symlink mode. Only the cross-check catches this (the disk and locator rules do not apply).
+    /// </summary>
+    [Fact]
+    public void N1_a_hidden_second_end_record_is_caught_by_the_cross_check()
+    {
+        var bytes = Package().ToArray();
+        var eocd = bytes.Length - 22;
+        var cdOffset = BitConverter.ToUInt32(bytes, eocd + 16);
+        var cdSize = BitConverter.ToUInt32(bytes, eocd + 12);
+        var count = BitConverter.ToUInt16(bytes, eocd + 10);
+        var cdB = bytes.AsSpan((int)cdOffset, (int)cdSize).ToArray();
+        var payloadName = Encoding.UTF8.GetBytes("payload/win-x64/api.bin");
+        for (var i = 0; i + 46 <= cdB.Length; i++)
+            if (BitConverter.ToUInt32(cdB, i) == 0x02014b50 && cdB.AsSpan(i + 46, BitConverter.ToUInt16(cdB, i + 28)).SequenceEqual(payloadName)) { cdB[i + 5] = 3; BitConverter.GetBytes(0xA1FFu << 16).CopyTo(cdB, i + 38); }
+        using var ms = new MemoryStream();
+        ms.Write(bytes, 0, (int)cdOffset + (int)cdSize);   // data + directory A
+        var offsetB = (uint)ms.Position;
+        ms.Write(cdB);
+        byte[] End(uint size, uint offset, ushort commentLength)
+        {
+            var e = new byte[22];
+            BitConverter.GetBytes(0x06054b50u).CopyTo(e, 0); BitConverter.GetBytes(count).CopyTo(e, 8); BitConverter.GetBytes(count).CopyTo(e, 10);
+            BitConverter.GetBytes(size).CopyTo(e, 12); BitConverter.GetBytes(offset).CopyTo(e, 16); BitConverter.GetBytes(commentLength).CopyTo(e, 20);
+            return e;
+        }
+        var hidden = End((uint)cdB.Length, offsetB, 0);
+        ms.Write(End(cdSize, cdOffset, (ushort)(hidden.Length + 3)));   // the real record, with a comment that contains the hidden record plus 3 bytes
+        ms.Write(hidden);
+        ms.Write([1, 2, 3]);
+        var crafted = ms.ToArray();
+        using (var probe = new ZipArchive(new MemoryStream(crafted), ZipArchiveMode.Read))
+            Assert.Equal(0xA1FF, (probe.Entries.Single(e => e.FullName == "payload/win-x64/api.bin").ExternalAttributes >> 16) & 0xFFFF);   // premise: .NET reads directory B
+        Assert.Equal("package_malformed", Refusal(() => UpdatePackageVerifier.Verify(new MemoryStream(crafted), InstalledTrust())));
     }
 }
