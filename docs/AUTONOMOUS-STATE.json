@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-08",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "c23741f579a3c20d0367e8de9da7f02f505295a8",
-    "note": "Session 2ea67414 (2026-12-08 21:30 Vienna): PR 642 (3.8D E2a, guard-test hardening, owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL) merged as 0a815468 on exact-head green (verify-head); post-merge push CI NOT VERIFIED at writing. Merged after 642: PR 645 (issue 631 unified calculator, D-497/D-498, merge c23741f5, exact-head green, independent review round 2 approve; post-merge CI NOT VERIFIED). Open: 643 (ChatGPT, changes requested), 646 (A-2 no_tax_rule, Draft, independent review in progress), 648 (stock tracking flags for issue 628, Draft, review approved round 2). Authoritative: docs/RESTART-HANDOFF.md.",
+    "head": "d31681bec933da6cf5321cf082adb90abd25feb6",
+    "note": "Session 2ea67414 (2026-12-08/09): merged PR 642 (3.8D E2a, 0a815468, owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL), 647 (docs), 645 (unified calculator, c23741f5; post-merge Backend green), 648 (stock tracking flags for issue 628, 85263970), 646 (A-2 P1-9 no_tax_rule, d31681be; post-merge CI NOT VERIFIED). Open: 643 (ChatGPT UI-LEARN-639, changes requested), 649 (S4d-5b design, independent approve round 3, this docs update). Backlog B-1/B-2 already done on main (PR 637). Authoritative: docs/RESTART-HANDOFF.md.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
