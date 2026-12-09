@@ -155,6 +155,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await expect(page.getByTestId("doc-header")).toBeVisible();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeInViewport();
       await shot(page, api, "new-empty");
+      // RM-7c-6 regression guard: the party search Field must not carry a second size role (its flex-basis became a HEIGHT and pushed the first editable line below the sticky bar)
+      await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial new ${locale} ${vp.name}`);
       await page.getByTestId("commercial-actions").getByRole("button", { name: t("inv.save") }).click();
       const summary = page.getByTestId("error-summary");
       await expect(summary).toBeVisible();

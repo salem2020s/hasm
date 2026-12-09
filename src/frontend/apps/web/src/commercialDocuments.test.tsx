@@ -1124,6 +1124,17 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(document.getElementById("cd-currency")).not.toHaveAttribute("size");
   });
 
+  it("carries exactly one size role on the party control: the inner search Field has none, so no flex-basis turns into a height in the new-document header", async () => {
+    setup({}, PERMS, ["commercial_test"], []);
+    await go("#/commercial/documents");
+    await userEvent.click(await screen.findByRole("button", { name: "مستند جديد" }));
+    const input = await waitFor(() => { const e = document.getElementById("cd-party"); expect(e).not.toBeNull(); return e!; });
+    const sized = input.closest(".field")!.parentElement!.closest("[data-field-size]") as HTMLElement;
+    expect(sized.dataset.fieldSize).toBe("l");
+    expect(input.closest(".field")).not.toHaveAttribute("data-field-size");
+    expect(sized.querySelectorAll("[data-field-size]")).toHaveLength(0);
+  });
+
   it("saves from the History tab exactly the same payload and revision as before: only the edited field differs", async () => {
     const update = vi.fn().mockResolvedValue(doc({ revision: 2 }));
     setup({ updateCommercialDocument: update });

@@ -533,7 +533,7 @@ function PartyPicker({ value, error, disabled, onPick }: { value: PartyRef | nul
       {value && <div data-testid="party-chosen" aria-labelledby={disabled || !showSearch ? "cd-party-caption" : undefined} role={disabled || !showSearch ? "group" : undefined}><bdi dir="ltr">{value.code}</bdi> — <bdi>{value.name}</bdi>
         {!disabled && !showSearch && <> <button type="button" className="record-link-btn" ref={changeRef} data-testid="party-change" onClick={() => { focusAfter.current = "search"; setChanging(true); }}>{t("commdoc.change_party")}</button></>}</div>}
       {showSearch && (
-        <Field id="cd-party" size="L" label={t("commdoc.select_party")} error={error} required>
+        <Field id="cd-party" label={t("commdoc.select_party")} error={error} required>
           {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && changing && !error) { e.preventDefault(); setTerm(""); setResults([]); focusAfter.current = "change"; setChanging(false); } }} />}
         </Field>
       )}
