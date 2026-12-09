@@ -205,6 +205,17 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [reason, setReason] = useState("");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [openTracking, setOpenTracking] = useState<number | null>(null);
+  const trackingHeading = useRef<HTMLHeadingElement>(null);
+  const selectedTrackingLine = form.lines.find((l) => l.key === openTracking);
+  const selectedTrackingKind = trackingKind(selectedTrackingLine?.item ?? null);
+  // The tracking editor is outside the Lines table scrollport (D8). Bring its
+  // labelled heading into view when switching lines, without scrolling the table.
+  useEffect(() => {
+    if (openTracking !== null && selectedTrackingKind && tab === "lines") {
+      trackingHeading.current?.focus();
+      trackingHeading.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [openTracking, selectedTrackingKind, tab]);
 
   const load = useCallback(async () => {
     if (editor.mode !== "edit") return;
@@ -343,7 +354,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               const preview = baseQty !== null ? `${stockQty(baseQty, format, unitOptions(l.item).find((u) => u.isBase)?.decimals)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
               const kind = trackingKind(l.item);
               return (
-                <Fragment key={l.key}><tr data-testid={`line-${i}`}>
+                <tr key={l.key} data-testid={`line-${i}`}>
                   <td>{i + 1}</td>
                   <td style={{ minInlineSize: "var(--field-s-min)" }}>
                     <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
@@ -361,11 +372,15 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                   </td>
                   <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
                   <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
-                  <td>{(kind || l.tracking.length > 0) && <button type="button" id={`sd-tracking-${i}`} aria-expanded={openTracking === l.key} onClick={() => setOpenTracking((k) => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
-                </tr>{kind && openTracking === l.key && <tr><td colSpan={7}><StockTrackingEditor kind={kind} receipt={form.docType === 1} hasExpiry={!!l.item?.hasExpiry} rows={l.tracking} readOnly={!canEdit} onChange={(tracking) => setForm((f) => ({ ...f, lines: f.lines.map((r) => r.key === l.key ? { ...r, tracking } : r) }))} /></td></tr>}</Fragment>
+                  <td>{(kind || l.tracking.length > 0) && <button type="button" id={`sd-tracking-${i}`} aria-expanded={openTracking === l.key && !!kind} aria-controls={openTracking === l.key && kind ? "sd-tracking-panel" : undefined} onClick={() => setOpenTracking((k) => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
+                </tr>
               );
             })}
           </DataTable>
+          {selectedTrackingLine && selectedTrackingKind && <section id="sd-tracking-panel" aria-labelledby="sd-tracking-heading" style={{ minInlineSize: 0, maxInlineSize: "100%", marginBlockStart: "1rem" }}>
+            <h3 id="sd-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(selectedTrackingLine) + 1 })} — <bdi>{selectedTrackingLine.item?.code}</bdi> — <bdi>{selectedTrackingLine.item ? invName(selectedTrackingLine.item, locale) : ""}</bdi></h3>
+            <StockTrackingEditor key={selectedTrackingLine.key} kind={selectedTrackingKind} receipt={form.docType === 1} hasExpiry={!!selectedTrackingLine.item?.hasExpiry} rows={selectedTrackingLine.tracking} readOnly={!canEdit} onChange={(tracking) => setForm((f) => ({ ...f, lines: f.lines.map((r) => r.key === selectedTrackingLine.key ? { ...r, tracking } : r) }))} />
+          </section>}
           <p className="hint">{t("stock.lines_hint")}</p>
         </div>
       ),
