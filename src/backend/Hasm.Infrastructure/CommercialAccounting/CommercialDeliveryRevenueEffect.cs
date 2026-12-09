@@ -24,7 +24,7 @@ namespace Hasm.Infrastructure.CommercialAccounting;
 /// The DELIVERY REVENUE effect of a separate-mode delivery of a symmetric (2,2) pair (Phase 3.13 S4d-5b; docs/PHASE-3.13-S4D-5B-DESIGN.md). INERT: reached only through <see cref="CommercialRevenueAccountingEffect"/> constructed with <c>recognizeSeparateDeliveries: true</c> (a test composition; the production registry is empty until
 /// S4d-8, and the judge keeps answering Pending <c>accounting_delivery_revenue_disabled</c> otherwise). It invents no accounting rule: every number is the merged pure planner on the ORIGINAL order-line terms (D-471 P1-3) with the per-event rounding of variant A, the decisions are <see cref="CommercialDeliveryRevenueDecision"/>, the journal is the existing journal service and the record is the migration 0053 table.
 /// <para>Steps, all inside the caller's approval transaction. NO new lock: the approval's own <c>LockExecutionAsync</c> already holds the delivery lines and every order line it executes in ONE id-ordered <c>FOR NO KEY UPDATE</c> statement (0045 order), so two deliveries of one order line serialize on it and the later one reads only the earlier one's committed rows under READ COMMITTED.
-/// (1) REPLAY (in the caller): a live kind 1 header or a journal under the key is returned as a replay and nothing is written (the approval refuses it as an inconsistency); (2) the judge (S4d-3, by the caller); (3) the facts: the delivery lines, their Fulfils links, the sealed terms of the order lines, the prior recognition of each order line, the Amends and direct-mode links, the stock items and the outbound event lines;
+/// (1) REPLAY (in the caller): a live kind 1 header or a journal under the key is returned as a replay and nothing is written (the approval refuses it as an inconsistency); an earlier cancelled attempt is refused as inconsistent; (2) the judge (S4d-3, by the caller); (3) the facts: the delivery lines, their Fulfils links, the sealed terms of the order lines, the prior recognition of each order line, the Amends and direct-mode links, the stock items and the outbound event lines;
 /// (4) the pure decision (Pending for everything not provable); (5) a first attempt only (a later attempt exists only through the recovery path D-351, which this slice does not pre-empt); (6) the period gate of the document date; (7) a Draft journal under the revenue key and an OUTCOME 1 record, or an OUTCOME 2 record without a journal and an audit event when the plan needs no journal.</para>
 /// </summary>
 internal static class CommercialDeliveryRevenueEffect
@@ -35,6 +35,8 @@ internal static class CommercialDeliveryRevenueEffect
         if (await RevenueRecognitionRecordStore.LiveHeaderAsync(work, documentId, 1, ct) is { } live)
             return live.Outcome == 2 || live.JournalId is null ? AccountingEffectResult.ZeroValue(key, replayed: true) : AccountingEffectResult.Journaled(key, live.JournalId.Value, replayed: true);
         if (await RevenueRecognitionRecordStore.KeyJournalAsync(work, key, ct) is { } stray) return AccountingEffectResult.Journaled(key, stray, replayed: true);
+        // an EARLIER attempt exists but none is live (its journal was cancelled): the delivery is never recognised again here, a new attempt is the recovery path (D-351), which this slice does not pre-empt
+        if (await RevenueRecognitionRecordStore.NextAttemptAsync(work, documentId, 1, ct) != 1) return AccountingEffectResult.Refused(CommercialAccountingEffectCodes.EffectInconsistent);
         return null;
     }
 
