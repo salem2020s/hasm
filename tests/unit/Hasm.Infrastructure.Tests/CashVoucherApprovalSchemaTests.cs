@@ -67,4 +67,27 @@ public class CashVoucherApprovalSchemaTests
         Assert.Equal(["INSERT", "SELECT"], Of(CompanySchema.CashVoucherVoid.Table));
         Assert.DoesNotContain(CompanyRuntimePrivileges.ColumnUpdates, t => t.Table is var x && (x == CompanySchema.CashPostingReview.Table || x == CompanySchema.CashVoucherApproval.Table || x == CompanySchema.CashVoucherVoid.Table));
     }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "backend", "Hasm.slnx"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    /// <summary>R2-L1 (D-213): the posted balance and the pending credits are ONE statement (one snapshot). Splitting them into two reads would let an entry post between the reads and be counted in neither.</summary>
+    [Fact]
+    public void The_funds_check_reads_the_posted_balance_and_the_pending_credits_in_one_statement_after_the_account_row_lock()
+    {
+        var source = File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Cash", "CashVoucherPostingService.cs"));
+        var body = source[source.IndexOf("private static async Task RequireFundsAsync", StringComparison.Ordinal)..];
+        body = body[..body.IndexOf("// ====", StringComparison.Ordinal)];
+        Assert.Equal(1, Regex.Matches(body, @"new NpgsqlCommand\(").Count);
+        Assert.Equal(1, Regex.Matches(body, @"ExecuteScalarAsync").Count);
+        Assert.Contains("IN (4, 5) THEN", body);                 // the posted side and ...
+        Assert.Contains("IN (1, 2, 3, 4, 5)", body);             // ... the pending side are in the same query
+        // the account row is locked FOR UPDATE before the funds check is called
+        var approve = source[source.IndexOf("public Task<ConfigResult<CashVoucherView>> ApproveAsync", StringComparison.Ordinal)..];
+        Assert.True(approve.IndexOf("FOR UPDATE", StringComparison.Ordinal) < approve.IndexOf("RequireFundsAsync(work", StringComparison.Ordinal));
+    }
 }

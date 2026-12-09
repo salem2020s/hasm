@@ -13,7 +13,8 @@ namespace Hasm.Infrastructure.Preferences;
 public sealed record PreferenceView(string Key, Guid? CompanyId, string Screen, JsonElement Value, long Revision, DateTimeOffset UpdatedAtUtc);
 
 /// <summary>Which of the caller's rows a list or reset addresses. All members null/false = every row of the caller.</summary>
-public sealed record PreferenceFilter(Guid? CompanyId, string? Screen, bool GlobalOnly);
+/// <summary><paramref name="HiddenCompanies"/>: companies whose rows are never listed or reset for this caller (C-1: the company's MFA policy requires MFA of a session that carries no proof); null or empty = none.</summary>
+public sealed record PreferenceFilter(Guid? CompanyId, string? Screen, bool GlobalOnly, IReadOnlyCollection<Guid>? HiddenCompanies = null);
 
 /// <summary>
 /// Persistent per-user preferences in the SYSTEM database (owner decision of 2026-11-30, D-297). EVERY method takes the user id of the authenticated principal and touches only that user's rows
@@ -42,6 +43,10 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
     private static string VisibleSql(string alias) =>
         $"({alias}.{P.CompanyId} IS NULL OR {AccessService.ActiveMemberExistsSql($"{alias}.{P.UserId}", $"{alias}.{P.CompanyId}")})";
 
+    /// <summary>C-1: with hidden companies the rows of <c>@hidden</c> (uuid[]) are excluded as well.</summary>
+    private static string VisibleSql(string alias, PreferenceFilter f) => f.HiddenCompanies is { Count: > 0 } ? $"{VisibleSql(alias)} AND ({alias}.{P.CompanyId} IS NULL OR {alias}.{P.CompanyId} <> ALL(@hidden))" : VisibleSql(alias);
+    private static void BindHidden(NpgsqlCommand cmd, PreferenceFilter f) { if (f.HiddenCompanies is { Count: > 0 } h) cmd.Parameters.AddWithValue("hidden", h.ToArray()); }
+
     private static AccessResult<T> Bad<T>(string code) => AccessResult<T>.Fail(AccessStatus.Invalid, code);
 
     /// <summary>Validates key and scope (no database access). Returns the definition or the failure code.</summary>
@@ -68,9 +73,10 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         if (!await MemberAsync(conn, null, userId, filter.CompanyId, ct)) return AccessResult<IReadOnlyList<PreferenceView>>.Fail(AccessStatus.Forbidden, "forbidden");
         var sql = new StringBuilder($"SELECT {Columns} FROM {P.Table} p WHERE p.{P.UserId} = @u");
-        sql.Append($" AND {VisibleSql("p")}");
+        sql.Append($" AND {VisibleSql("p", filter)}");
         await using var cmd = new NpgsqlCommand { Connection = conn };
         cmd.Parameters.AddWithValue("u", userId);
+        BindHidden(cmd, filter);
         if (filter.GlobalOnly) sql.Append($" AND p.{P.CompanyId} IS NULL AND p.{P.Screen} = ''");
         if (filter.CompanyId is { } c) { sql.Append($" AND p.{P.CompanyId} = @c"); cmd.Parameters.AddWithValue("c", c); }
         if (filter.Screen is { } sc) { sql.Append($" AND p.{P.Screen} = @s"); cmd.Parameters.AddWithValue("s", sc); }
@@ -207,9 +213,10 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         await using var tx = await conn.BeginTransactionAsync(ct);
         if (!await MemberAsync(conn, tx, userId, filter.CompanyId, ct)) return AccessResult<int>.Fail(AccessStatus.Forbidden, "forbidden");
         await LockUserAsync(conn, tx, userId, ct);
-        var sql = new StringBuilder($"DELETE FROM {P.Table} p WHERE p.{P.UserId} = @u AND {VisibleSql("p")}");   // rows of a company the caller has left are hidden and are never deleted by a reset of another scope
+        var sql = new StringBuilder($"DELETE FROM {P.Table} p WHERE p.{P.UserId} = @u AND {VisibleSql("p", filter)}");   // rows of a company the caller has left are hidden and are never deleted by a reset of another scope
         await using var cmd = new NpgsqlCommand { Connection = conn, Transaction = tx };
         cmd.Parameters.AddWithValue("u", userId);
+        BindHidden(cmd, filter);
         if (filter.GlobalOnly) sql.Append($" AND p.{P.CompanyId} IS NULL AND p.{P.Screen} = ''");
         if (filter.CompanyId is { } c) { sql.Append($" AND p.{P.CompanyId} = @c"); cmd.Parameters.AddWithValue("c", c); }
         if (filter.Screen is { } sc) { sql.Append($" AND p.{P.Screen} = @s"); cmd.Parameters.AddWithValue("s", sc); }
