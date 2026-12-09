@@ -60,70 +60,70 @@ function install(page: Page, gate: boolean) {
     return route.fallback();
   });
 }
-async function signedIn(page: Page, gate: boolean, perms: string[]) {
+async function signedIn(page: Page, gate: boolean, perms: string[], lang: "en" | "ar") {
   const api = new MockApi("web");
   api.extraPermissions = perms;
   await api.install(page);
   await install(page, gate);
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
-  if (!(await page.getByLabel(E("login.user")).isVisible())) await page.locator(".auth-lang button").click();
+  await page.locator(".auth-lang button").click();
   await page.getByLabel(E("login.user")).fill("amal");
   await page.getByLabel(E("login.password")).fill(PASSWORD);
   await page.getByRole("button", { name: E("login.submit") }).click();
   await page.getByRole("button", { name: "Amal Co" }).click();
   await expect(page.getByTestId("company-name")).toBeVisible();
+  if (lang === "ar") await page.getByRole("button", { name: "العربية" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", lang);
   return api;
 }
 const BASE = ["company.stockdocs.view", "company.stocktake.view", "company.stockbalance.view"];
 const TRACK = ["company.stocktracking.view", "company.stocktracking.configure"];
-test.use({ ...desktop, deviceScaleFactor: 2 });
 const results: unknown[] = [];
 async function shot(page: Page, lang: string, w: number, h: number, name: string) {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${lang}-${w}x${h}-${name}.png` });
-  const m = await page.evaluate(() => { const de = document.documentElement; const wide = [...document.querySelectorAll("main *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > de.clientWidth + 1 || r.left < -1); }).length; return { dir: de.dir || document.body.dir, docScrollW: de.scrollWidth, docClientW: de.clientWidth, outsideViewport: wide }; });
+  const m = await page.evaluate(() => { const de = document.documentElement; const wide = [...document.querySelectorAll("main *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > de.clientWidth + 1 || r.left < -1); }).length; return { htmlLang: de.lang, htmlDir: de.dir, dir: de.dir || document.body.dir, docScrollW: de.scrollWidth, docClientW: de.clientWidth, outsideViewport: wide }; });
+  expect(m.htmlLang.slice(0, 2)).toBe(lang);
+  expect(m.htmlDir).toBe(lang === "ar" ? "rtl" : "ltr");
   results.push({ lang, w, h, name, ...m });
 }
-for (const lang of ["en", "ar"] as const) for (const [w, h] of SIZES) {
-  test(`${lang} ${w}x${h}`, async ({ page }) => {
+for (const lang of ["en", "ar"] as const) for (const [w, h] of SIZES) for (const gate of [true, false]) {
+  test(`${lang} ${w}x${h} ${gate ? "gate-on" : "gate-off"}`, async ({ browser }) => {
     test.setTimeout(240_000);
-    await page.setViewportSize({ width: w, height: h });
-    for (const gate of [true, false]) {
-      const label = gate ? "gate-on" : "gate-off";
-      await page.context().clearCookies();
-      await page.goto("about:blank");
-      await signedIn(page, gate, gate ? [...BASE, ...TRACK] : BASE);
-      if (lang === "ar" && (await page.getByRole("button", { name: "العربية" }).count())) await page.getByRole("button", { name: "العربية" }).click();
-      const go = (hash: string) => page.evaluate((x) => { window.location.hash = x; }, hash);
-      // Stock balances
-      await go("#/inventory/stock-balances");
-      if (gate) {
-        await page.getByRole("tab", { name: catalog[lang]["stock.tracking_read.balances"]! }).click();
-        await expect(page.getByTestId("stock-tracking-balances")).toBeVisible();
-        await expect(page.getByTestId("tracking-expiry-settings").locator("input")).toBeVisible();
-        await shot(page, lang, w, h, `balances-tracking-${label}`);
-        await page.getByRole("button", { name: catalog[lang]["stock.tracking_read.trace"]! }).first().click();
-        await expect(page.getByTestId("stock-tracking-trace")).toBeVisible();
-        await shot(page, lang, w, h, `balances-trace-${label}`);
-      } else {
-        await expect(page.getByTestId("stockbal-tabs")).toBeVisible();
-        await expect(page.getByRole("tab", { name: catalog[lang]["stock.tracking_read.balances"]! })).toHaveCount(0);
-        await shot(page, lang, w, h, `balances-${label}`);
-      }
-      // Stock documents editor
-      await go("#/inventory/stock-documents");
-      await page.getByTestId("doc-d1").getByRole("button").first().click();
-      await expect(page.getByTestId("stock-editor")).toBeVisible();
-      if (gate) { await page.locator("#sd-tracking-0").click(); await expect(page.getByTestId("stock-tracking-row").first()).toBeVisible(); }
-      await shot(page, lang, w, h, `stock-document-editor-${label}`);
-      if (gate) { await page.locator("#sd-tracking-1").click(); await shot(page, lang, w, h, `stock-document-editor-serial-${label}`); }
-      // Stocktake editor
-      await go("#/inventory/stocktakes");
-      await page.getByTestId("stocktake-s1").or(page.locator("tr").filter({ hasText: "CNT-12" })).getByRole("button").first().click();
-      if (gate) { await page.locator("#stk-tracking-0").click(); await expect(page.locator("#stk-tracking-0")).toHaveAttribute("aria-expanded", "true"); }
-      await shot(page, lang, w, h, `stocktake-editor-${label}`);
+    const ctx = await browser.newContext({ ...desktop, deviceScaleFactor: 2, locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce", viewport: { width: w, height: h } });
+    const page = await ctx.newPage();
+    const label = gate ? "gate-on" : "gate-off";
+    await signedIn(page, gate, gate ? [...BASE, ...TRACK] : BASE, lang);
+    const go = (hash: string) => page.evaluate((x) => { window.location.hash = x; }, hash);
+    await go("#/inventory/stock-balances");
+    if (gate) {
+      await page.getByRole("tab", { name: catalog[lang]["stock.tracking_read.balances"]! }).click();
+      await expect(page.getByTestId("stock-tracking-balances")).toBeVisible();
+      await expect(page.getByTestId("tracking-expiry-settings").locator("input")).toBeVisible();
+      await shot(page, lang, w, h, `balances-tracking-${label}`);
+      await page.getByRole("button", { name: catalog[lang]["stock.tracking_read.trace"]! }).first().click();
+      await expect(page.getByTestId("stock-tracking-trace")).toBeVisible();
+      await shot(page, lang, w, h, `balances-trace-${label}`);
+    } else {
+      await expect(page.getByTestId("stockbal-tabs")).toBeVisible();
+      await expect(page.getByRole("tab", { name: catalog[lang]["stock.tracking_read.balances"]! })).toHaveCount(0);
+      await shot(page, lang, w, h, `balances-${label}`);
     }
+    await go("#/inventory/stock-documents");
+    await page.getByTestId("doc-d1").getByRole("button").first().click();
+    await expect(page.getByTestId("stock-editor")).toBeVisible();
+    if (gate) { await page.locator("#sd-tracking-0").click(); await expect(page.getByTestId("stock-tracking-row").first()).toBeVisible(); }
+    await shot(page, lang, w, h, `stock-document-editor-${label}`);
+    if (gate) { await page.locator("#sd-tracking-1").click(); await shot(page, lang, w, h, `stock-document-editor-serial-${label}`); }
+    // keyboard reach of any horizontally scrolling region in the editor
+    const scrollers = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((e) => { const c = getComputedStyle(e); return (c.overflowX === "auto" || c.overflowX === "scroll") && e.scrollWidth > e.clientWidth + 1; }).map((e) => ({ tab: e.getAttribute("tabindex"), name: e.getAttribute("aria-label") ?? e.getAttribute("aria-labelledby"), cls: e.className })));
+    results.push({ lang, w, h, name: `stock-document-editor-${label}-hscroll-regions`, scrollers });
+    await go("#/inventory/stocktakes");
+    await page.locator("tr").filter({ hasText: "CNT-12" }).getByRole("button").first().click();
+    if (gate) { await page.locator("#stk-tracking-0").click(); await expect(page.locator("#stk-tracking-0")).toHaveAttribute("aria-expanded", "true"); }
+    await shot(page, lang, w, h, `stocktake-editor-${label}`);
+    await ctx.close();
   });
 }
 test.afterAll(() => writeFileSync(`${OUT}/measurements.json`, JSON.stringify(results, null, 1)));
