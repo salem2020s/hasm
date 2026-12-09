@@ -277,10 +277,40 @@ describe("stocktake narrow reason field (D9)", () => {
     const row = await screen.findByTestId("stk-line-0");
     const reason = within(row).getByLabelText(catalog.ar["stk.reason"]!);
     expect(reason).toHaveValue("broken");
-    expect(reason.style.minInlineSize).toBe("var(--field-s-min)");
-    expect(reason.closest("td")?.style.minInlineSize).toBe("var(--field-m-min)");
+    expect(reason).not.toHaveAttribute("style");
+    expect(reason.closest("td")).toHaveClass("cell-m");
     await userEvent.clear(reason);
     await userEvent.type(reason, "damaged");
     expect(reason).toHaveValue("damaged");
+  });
+});
+
+describe("stocktake tracking panel placement (D8)", () => {
+  it("renders the selected line editor below the table, outside the scroll region, and keeps unsaved input when switching lines", async () => {
+    const base = take();
+    const detail = (lotCode: string) => ({ rowNo: 1, lotId: null, lotCode, serialId: null, serial: null, manufacturingDate: null, expiryDate: null, countedQuantity: 1, bookQuantity: 0, variance: 1, registered: false });
+    const tracked = take({ lines: [
+      { ...base.lines[0]!, isLot: true, tracking: [detail("LOT-A")] },
+      { ...base.lines[1]!, isSerial: true, tracking: [{ ...detail("x"), lotCode: null, serial: "SN-A" }] },
+    ] });
+    setup({}, caps(), tracked);
+    await open();
+    const first = within(screen.getByTestId("stk-line-0")).getByRole("button", { name: /تفاصيل التتبع/ });
+    const second = within(screen.getByTestId("stk-line-1")).getByRole("button", { name: /تفاصيل التتبع/ });
+    await userEvent.click(first);
+    const panel = screen.getByTestId("stk-tracking-panel");
+    expect(panel).toHaveClass("tracking-panel");
+    expect(panel).not.toHaveAttribute("style");
+    expect(panel.closest(".table-wrap")).toBeNull();
+    expect(panel.closest("table")).toBeNull();
+    expect(screen.getByTestId("stocktake-tracking-editor").closest("table")).toBeNull();
+    const lot = within(panel).getByDisplayValue("LOT-A");
+    await userEvent.type(lot, "X");
+    await userEvent.click(second);
+    expect(within(screen.getByTestId("stk-tracking-panel")).getByDisplayValue("SN-A")).toBeInTheDocument();
+    await userEvent.click(first);
+    expect(within(screen.getByTestId("stk-tracking-panel")).getByDisplayValue("LOT-AX")).toBeInTheDocument();
+    await userEvent.click(first);
+    expect(screen.queryByTestId("stk-tracking-panel")).toBeNull();
   });
 });

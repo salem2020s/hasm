@@ -121,7 +121,11 @@ for (const lang of ["en", "ar"] as const) for (const [w, h] of SIZES) for (const
     results.push({ lang, w, h, name: `stock-document-editor-${label}-hscroll-regions`, scrollers });
     await go("#/inventory/stocktakes");
     await page.locator("tr").filter({ hasText: "CNT-12" }).getByRole("button").first().click();
-    if (gate) { await page.locator("#stk-tracking-0").click(); await expect(page.locator("#stk-tracking-0")).toHaveAttribute("aria-expanded", "true"); }
+    if (gate) { await page.locator("#stk-tracking-0").click(); await expect(page.locator("#stk-tracking-0")).toHaveAttribute("aria-expanded", "true");
+      // D8: the stocktake panel sits below the table, inside the viewport, not clipped at the inline start
+      const box = await page.getByTestId("stk-tracking-panel").boundingBox(); expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(w + 1); results.push({ lang, w, h, name: "stocktake-panel-box", x: box!.x, width: box!.width });
+      await page.getByTestId("stk-tracking-panel").scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}/${lang}-${w}x${h}-stocktake-panel-gate-on.png` }); }
     await shot(page, lang, w, h, `stocktake-editor-${label}`);
     await ctx.close();
   });

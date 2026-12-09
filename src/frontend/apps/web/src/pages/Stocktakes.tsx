@@ -203,6 +203,16 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
   const [reason, setReason] = useState("");
   const [openTracking, setOpenTracking] = useState<number | null>(null);
+  const trackingHeading = useRef<HTMLHeadingElement>(null);
+  const trackedLine = form.lines.find((l) => l.key === openTracking);
+  const trackedKind = trackedLine ? countKind(trackedLine.item) : null;
+  // The panel is outside the Lines table scrollport (D8): bring its heading into view without scrolling the table.
+  useEffect(() => {
+    if (openTracking !== null && trackedKind && tab === "lines") {
+      trackingHeading.current?.focus();
+      trackingHeading.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [openTracking, trackedKind, tab]);
 
   const load = useCallback(async () => {
     if (editor.mode !== "edit") return;
@@ -310,9 +320,9 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                     <Fragment key={l.key}><tr data-testid={`stk-line-${i}`}>
                       <td>{i + 1}</td>
                       <td><bdi dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
-                      <td>
+                      <td className="cell-unit">
                         <Field id={`stk-unit-${i}`} size="S" label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
-                          {(aria) => <select {...aria} style={{ minInlineSize: "8rem" }} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
+                          {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                         </Field>
                       </td>
                       <td>
@@ -326,18 +336,22 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                         {saved?.stale && status <= 3 && <> <span className="chip chip-off" title={`${t("stk.current_book")}: ${stockQty(saved.currentBookQuantity, format)}`} data-testid={`stk-stale-${i}`}>{t("stk.stale_chip")}</span></>}
                       </td>
                       <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance !== null && variance !== undefined && !isZeroAmount(String(variance)) ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : stockQty(variance, format)}</bdi></td>
-                      <td style={{ minInlineSize: "var(--field-m-min)" }}>
+                      <td className="cell-m">
                         <Field id={`stk-reason-${i}`} size="M" label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
-                          {(aria) => <input {...aria} style={{ minInlineSize: "var(--field-s-min)" }} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
+                          {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
                         </Field>
                       </td>
                       <td>{(kind || l.tracking.length > 0) && <button type="button" id={`stk-tracking-${i}`} aria-expanded={openTracking === l.key} onClick={() => setOpenTracking(k => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
-                    </tr>{kind && openTracking === l.key && <tr><td colSpan={9}><StocktakeTrackingEditor kind={kind} hasExpiry={!!l.item.hasExpiry} rows={l.tracking} readOnly={!canEdit} onChange={tracking => setLine(l.key, { tracking })} /></td></tr>}</Fragment>
+                    </tr></Fragment>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          {trackedLine && trackedKind && <section id="stk-tracking-panel" className="tracking-panel" aria-labelledby="stk-tracking-heading" data-testid="stk-tracking-panel">
+            <h3 id="stk-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(trackedLine) + 1 })} — <bdi dir="ltr">{trackedLine.item.code}</bdi> — <bdi>{invName(trackedLine.item, locale)}</bdi></h3>
+            <StocktakeTrackingEditor key={trackedLine.key} kind={trackedKind} hasExpiry={!!trackedLine.item.hasExpiry} rows={trackedLine.tracking} readOnly={!canEdit} onChange={tracking => setLine(trackedLine.key, { tracking })} />
+          </section>}
           <p className="hint">{t("stk.lines_hint")}</p>
         </div>
       ),

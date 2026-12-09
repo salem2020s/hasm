@@ -719,8 +719,8 @@ describe("stock document narrow-field and selected-item presentation (D3/D9)", (
     expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
     expect(client.searchStockItems).toHaveBeenCalledWith("APPLE");
     const notes = within(row).getByLabelText(catalog.ar["stock.line_notes"]!);
-    expect(notes.style.minInlineSize).toBe("var(--field-s-min)");
-    expect(notes.closest("td")?.style.minInlineSize).toBe("var(--field-m-min)");
+    expect(notes).not.toHaveAttribute("style");
+    expect(notes.closest("td")).toHaveClass("cell-m");
     await userEvent.type(search, "app");
     await waitFor(() => expect(client.searchStockItems).toHaveBeenLastCalledWith("app"));
     await userEvent.selectOptions(await screen.findByLabelText("اختر المادة"), "i1");

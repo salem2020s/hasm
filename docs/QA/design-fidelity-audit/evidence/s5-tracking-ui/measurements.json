@@ -58,6 +58,14 @@
   "lang": "en",
   "w": 1920,
   "h": 1080,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 1648
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "en",
   "htmlDir": "ltr",
@@ -168,6 +176,14 @@
   "lang": "en",
   "w": 1366,
   "h": 768,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 1094
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "en",
   "htmlDir": "ltr",
@@ -229,7 +245,7 @@
   "dir": "ltr",
   "docScrollW": 960,
   "docClientW": 960,
-  "outsideViewport": 33
+  "outsideViewport": 34
  },
  {
   "lang": "en",
@@ -289,13 +305,21 @@
   "lang": "en",
   "w": 960,
   "h": 600,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 688
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "en",
   "htmlDir": "ltr",
   "dir": "ltr",
   "docScrollW": 960,
   "docClientW": 960,
-  "outsideViewport": 0
+  "outsideViewport": 26
  },
  {
   "lang": "en",
@@ -410,6 +434,14 @@
   "lang": "ar",
   "w": 1920,
   "h": 1080,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 1648
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "ar",
   "htmlDir": "rtl",
@@ -520,6 +552,14 @@
   "lang": "ar",
   "w": 1366,
   "h": 768,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 1094
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "ar",
   "htmlDir": "rtl",
@@ -581,7 +621,7 @@
   "dir": "rtl",
   "docScrollW": 960,
   "docClientW": 960,
-  "outsideViewport": 16
+  "outsideViewport": 21
  },
  {
   "lang": "ar",
@@ -641,13 +681,21 @@
   "lang": "ar",
   "w": 960,
   "h": 600,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 688
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
   "name": "stocktake-editor-gate-on",
   "htmlLang": "ar",
   "htmlDir": "rtl",
   "dir": "rtl",
   "docScrollW": 960,
   "docClientW": 960,
-  "outsideViewport": 0
+  "outsideViewport": 10
  },
  {
   "lang": "ar",
@@ -701,6 +749,6 @@
   "dir": "rtl",
   "docScrollW": 960,
   "docClientW": 960,
-  "outsideViewport": 8
+  "outsideViewport": 12
  }
 ]

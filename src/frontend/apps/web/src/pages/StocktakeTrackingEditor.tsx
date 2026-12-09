@@ -40,7 +40,7 @@ export function StocktakeTrackingEditor({ kind, hasExpiry, rows, onChange, readO
     <h3 id={id}>{t("stock.tracking_editor.title")}</h3>
     {!rows.length && <p>{t("stock.tracking_editor.empty")}</p>}
     {rows.map((r, i) => <fieldset key={r.key} className="fields" disabled={readOnly}>
-      <legend>{t("stock.tracking_editor.title")} {i + 1}</legend>
+      <legend>{t("stock.tracking_editor.title")} <bdi>{i + 1}</bdi></legend>
       <div className="field-row">
         {kind !== "expiry" && <Field id={`${id}-1-${r.key}`} size="M" label={(kind === "serial" ? t("stock.tracking_editor.serial") : t("stock.tracking_editor.lot"))}>{(aria) => <input {...aria} dir="auto" value={r.code} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { code: e.target.value })} />}</Field>}
         {(kind === "expiry" || hasExpiry) && <Field id={`${id}-2-${r.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <input {...aria} type="date" dir="ltr" value={r.expiry} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { expiry: e.target.value })} />}</Field>}

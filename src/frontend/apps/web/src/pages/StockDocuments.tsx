@@ -356,28 +356,28 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               return (
                 <tr key={l.key} data-testid={`line-${i}`}>
                   <td>{i + 1}</td>
-                  <td style={{ minInlineSize: "var(--field-s-min)" }}>
+                  <td className="cell-s">
                     <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, tracking: r.item?.id === item.id ? r.tracking : [], unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
                   </td>
-                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
+                  <td className="cell-xs">
                     <Field id={`sd-unit-${i}`} label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                       {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                     </Field>
                   </td>
-                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
+                  <td className="cell-xs">
                     <Field id={`sd-qty-${i}`} label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
                       {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                     </Field>
                   </td>
                   <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
-                  <td style={{ minInlineSize: "var(--field-m-min)" }}><input style={{ minInlineSize: "var(--field-s-min)", inlineSize: "100%", boxSizing: "border-box" }} aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
+                  <td className="cell-m"><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
                   <td>{(kind || l.tracking.length > 0) && <button type="button" id={`sd-tracking-${i}`} aria-expanded={openTracking === l.key && !!kind} aria-controls={openTracking === l.key && kind ? "sd-tracking-panel" : undefined} onClick={() => setOpenTracking((k) => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
                 </tr>
               );
             })}
           </DataTable>
-          {selectedTrackingLine && selectedTrackingKind && <section id="sd-tracking-panel" aria-labelledby="sd-tracking-heading" style={{ minInlineSize: 0, maxInlineSize: "100%", marginBlockStart: "1rem" }}>
+          {selectedTrackingLine && selectedTrackingKind && <section id="sd-tracking-panel" className="tracking-panel" aria-labelledby="sd-tracking-heading">
             <h3 id="sd-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(selectedTrackingLine) + 1 })} — <bdi>{selectedTrackingLine.item?.code}</bdi> — <bdi>{selectedTrackingLine.item ? invName(selectedTrackingLine.item, locale) : ""}</bdi></h3>
             <StockTrackingEditor key={selectedTrackingLine.key} kind={selectedTrackingKind} receipt={form.docType === 1} hasExpiry={!!selectedTrackingLine.item?.hasExpiry} rows={selectedTrackingLine.tracking} readOnly={!canEdit} onChange={(tracking) => setForm((f) => ({ ...f, lines: f.lines.map((r) => r.key === selectedTrackingLine.key ? { ...r, tracking } : r) }))} />
           </section>}

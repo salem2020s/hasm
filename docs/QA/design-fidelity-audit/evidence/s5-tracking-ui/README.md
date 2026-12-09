@@ -42,7 +42,21 @@ No approved reference screen for the tracking UI exists (no Revision 3/4/5 scree
 | D5 mid-code breaks (PHONE-X) | STILL PRESENT at 1366 and 960 in the tracking balances table (EN and AR); Low |
 | 960 Note-column cut | Not a clipping defect: the Lines table is a scrolling region with `tabindex=0` and an accessible name ("Lines" / "السطور") plus a named "Horizontal scroll" rail (`measurements.json` `hscroll-regions`), i.e. keyboard reachable by construction; no Playwright Tab test was run |
 
-## Remaining defects (reported, not fixed)
+## Round 3 update (single-writer fix round on the reviewed head 9774b0a9)
+Screenshots re-captured after the fixes (12 capture tests passed; production bundle; Chromium via `QA_CHROMIUM_PATH=/usr/bin/google-chrome`, temporary config not committed). Two new files per locale and size, `*-stocktake-panel-gate-on.png`, show the stocktake tracking panel scrolled into view; the capture asserts the panel box lies inside the viewport (`measurements.json` name `stocktake-panel-box`: x 256/width 1648, 256/1094, 256/688 in EN; x 16 with the same widths in AR). Opened and inspected personally: en and ar 960x600 stocktake panel, ar 960x600 serial stock-document editor, en 960x600 stock-document editor.
+
+| Defect | Status |
+| --- | --- |
+| D8 stock-document tracking panel inside the scrolling table | FIXED (panel below the table, full width) |
+| D8 stocktake tracking panel inside the table (`colSpan` row, cut at the inline start at 960) | FIXED (panel `stk-tracking-panel` below the table, same pattern; line identity, toggle and unsaved input preserved; unit test) |
+| D9 Reason and Note inputs collapsed at 960 | FIXED (readable width through shared `.cell-m` class) |
+| D3 selected item invisible in picker input | FIXED (placeholder shows the item) |
+| D5 identifier splits | FIXED for the checked tables |
+| Per-screen inline styles | REPLACED by shared classes `.cell-xs`, `.cell-s`, `.cell-m`, `.cell-unit`, `.tracking-panel` in app.css (field-size tokens only) |
+
+Still open (Low, accepted): the sticky action bar covers the lower part of long editors at 960x600 until the page scrolls; date inputs show the browser locale in both languages (harness locale). The Remaining-defects and screenshot tables below record the round 2 state (c6d8bc60) and are historical for D8 and D9.
+
+## Round 2 remaining defects (historical, see Round 3 above)
 - D8 (Medium): at 960x600 the tracking editor panel of a stock-document line sits inside the horizontally scrolling Lines table, so its first card is cut at the inline start until the user scrolls sideways (en/ar-960x600-stock-document-editor-gate-on and -serial-gate-on); the card grid should wrap within the viewport width.
 - D9 (Low/Medium, probably existing): at 960x600 the Reason and Note inputs shrink to a few pixels (ar-960x600-stocktake-editor-gate-off shows a single letter "e"; en-960x600 note input cut at the edge).
 - D3 and D5 above (Low).
