@@ -116,6 +116,22 @@ public static class MfaEnforcement
             : Results.Json(new { error = "mfa_enrolment_required" }, statusCode: StatusCodes.Status403Forbidden);
     }
 
+    /// <summary>
+    /// C-1 (review F1 of PR 670): the companies whose rows a user-owned route must NOT serve on this request, because the company's MFA policy requires MFA of this user and the session carries no proof: every
+    /// company the user is an active member of, asked through the same evaluator as the pipeline. Null when the session carries the proof or nothing is hidden (no policy information about any other company is revealed:
+    /// the set only ever contains companies the caller belongs to, and is only used to omit rows).
+    /// </summary>
+    public static async Task<IReadOnlyCollection<Guid>?> HiddenCompaniesAsync(HttpContext http)
+    {
+        if (http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession s || (s.MfaState != MfaState.None && s.MfaVerifiedAtUtc is not null)) return null;
+        var ct = http.RequestAborted;
+        var policies = http.RequestServices.GetRequiredService<ICompanyMfaPolicyEvaluator>();
+        var hidden = new List<Guid>();
+        foreach (var c in await http.RequestServices.GetRequiredService<AccessService>().ListAccessibleCompanySummariesAsync(s.UserId, ct))
+            if (await policies.RequiresMfaAsync(s.UserId, c.Id, ct)) hidden.Add(c.Id);
+        return hidden.Count == 0 ? null : hidden;
+    }
+
     /// <summary>Every route under these prefixes must carry the MfaVerified requirement.</summary>
     public static readonly string[] PrivilegedPrefixes = ["/api/v1/access", "/api/v1/admin/users", "/api/v1/admin/parties"];
 

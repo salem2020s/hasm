@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using S = Hasm.Infrastructure.SystemDatabase.SystemSchema.Session;
+using PN = Hasm.Infrastructure.SystemDatabase.SystemSchema.PersonalNote;
+using UP = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserPreference;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -448,11 +450,76 @@ public class MfaPolicyApiTests : AccessTestBase
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={open}", token)).Status);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/v1/me/preferences?global=true", token)).Status);
         // a company the caller is not a member of reveals nothing about its policy
-        var stranger = await NewCompany();
-        Assert.DoesNotContain("mfa_enrolment_required", (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={stranger}", token)).Body);
+        var (stranger, _) = await CompanyRequiringMfaOfAll();                                                         // a foreign company whose policy is "all": exactly the answer of any foreign company
+        var strangerReply = await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={stranger}", token);
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), (strangerReply.Status, JsonDocument.Parse(strangerReply.Body).RootElement.GetProperty("error").GetString()));
+        // a second open member company that is NOT selected is served (the policy, not mere membership of a non-selected company, decides)
+        var open2 = await NewCompany();
+        var open2Admin = await NewAdmin(open2, "open2adm");
+        Ok(await Access.GrantMembershipAsync(open2Admin.Id, open2, member.Login));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={open2}", token)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/preferences?companyId={open2}", token)).Status);
         // a caller who carries the second factor is served in the requiring company
         var (mfaToken, _) = await MfaLogin(requiringAdmin);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes?companyId={requiring}", mfaToken)).Status);
+    }
+
+    [PostgresFact]
+    public async Task Notes_and_preferences_of_a_company_that_requires_MFA_are_not_served_changed_or_deleted_by_the_routes_that_do_not_name_it()
+    {
+        // review F1 of PR 670: the named-company refusal alone is bypassed by the unscoped list, the by-id routes and the screen-only list and reset.
+        await StartApi();
+        var requiring = await NewCompany();
+        var admin = await NewAdmin(requiring, "reqadmin2");
+        var (adminToken, _) = await MfaLogin(admin);
+        Assert.Equal(HttpStatusCode.OK, await Select(adminToken, requiring));
+        var open = await NewCompany();
+        var openAdmin = await NewAdmin(open, "openadm2");
+        var member = await NewMember(requiring, admin, "member2");
+        Ok(await Access.GrantMembershipAsync(openAdmin.Id, open, member.Login));
+        var token = await PasswordLogin(member);
+        Assert.Equal(HttpStatusCode.OK, await Select(token, open));
+
+        // while the policy is still off the member files data in the company, in the open company and globally
+        async Task<Guid> NewNote(string title, Guid? company)
+        {
+            var r = await SendAsync(HttpMethod.Post, "/api/v1/me/notes", token, new { title, body = "secret body", companyId = company });
+            Assert.Equal(HttpStatusCode.Created, r.Status);
+            return JsonDocument.Parse(r.Body).RootElement.GetProperty("id").GetGuid();
+        }
+        var reqNote = await NewNote("req-note", requiring);
+        await NewNote("open-note", open);
+        await NewNote("global-note", null);
+        Assert.Equal(HttpStatusCode.OK, (await SendWithAsync(HttpMethod.Put, $"/api/v1/me/preferences/columns?companyId={requiring}&screen=items.list", token, new { value = new { visible = new[] { "code" } } }, "0")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendWithAsync(HttpMethod.Put, $"/api/v1/me/preferences/columns?companyId={open}&screen=items.list", token, new { value = new { visible = new[] { "code" } } }, "0")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendWithAsync(HttpMethod.Put, "/api/v1/me/preferences/columns?screen=items.list", token, new { value = new { visible = new[] { "code" } } }, "0")).Status);
+
+        Assert.Equal(HttpStatusCode.OK, (await PutPolicy(adminToken, new { policy = "all" })).Status);
+
+        // notes: the unscoped list omits the requiring company's note only
+        var list = await SendAsync(HttpMethod.Get, "/api/v1/me/notes", token);
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        Assert.DoesNotContain("req-note", list.Body);
+        Assert.Contains("open-note", list.Body);
+        Assert.Contains("global-note", list.Body);
+        // notes by id: indistinguishable from an unknown note, nothing changed
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes/{reqNote}", token)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithAsync(HttpMethod.Put, $"/api/v1/me/notes/{reqNote}", token, new { title = "x", body = "y" }, "1")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithAsync(HttpMethod.Delete, $"/api/v1/me/notes/{reqNote}", token, null, "1")).Status);
+        // preferences: the unscoped and the screen-only list omit the requiring company's row only
+        foreach (var path in new[] { "/api/v1/me/preferences", "/api/v1/me/preferences?screen=items.list" })
+        {
+            var prefs = JsonDocument.Parse((await SendAsync(HttpMethod.Get, path, token)).Body).RootElement.GetProperty("preferences");
+            var companies = prefs.EnumerateArray().Select(p => p.GetProperty("companyId").ValueKind == JsonValueKind.Null ? "global" : p.GetProperty("companyId").GetString()).Order().ToArray();
+            Assert.Equal(new[] { "global", open.ToString() }.Order().ToArray(), companies);
+        }
+        // the screen-only reset deletes the other rows and keeps the requiring company's row
+        var reset = await SendAsync(HttpMethod.Delete, "/api/v1/me/preferences?screen=items.list", token);
+        Assert.Equal(HttpStatusCode.OK, reset.Status);
+        Assert.Equal(2, JsonDocument.Parse(reset.Body).RootElement.GetProperty("deleted").GetInt32());
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {UP.Table} WHERE {UP.UserId} = @u AND {UP.CompanyId} = @c", ("u", member.Id), ("c", requiring)));
+        // the note is untouched
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {PN.Table} WHERE {PN.Id} = @i AND {PN.Title} = 'req-note'", ("i", reqNote)));
     }
 
     [PostgresFact]
