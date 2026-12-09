@@ -25,9 +25,11 @@ function Entry({ a, lang }: { a: PageAssistance; lang: ContentLang }) {
   );
   return (
     <>
-      {section("what", <p>{text(a.what, lang)}</p>)}
-      {section("why", <p>{text(a.why, lang)}</p>)}
-      {section("when", <p>{text(a.when, lang)}</p>)}
+      <div className="learning-section">
+        <p data-testid="learning-what">{text(a.what, lang)}</p>
+        <p data-testid="learning-why">{text(a.why, lang)}</p>
+        <p data-testid="learning-when">{text(a.when, lang)}</p>
+      </div>
       {section("how", <ol>{text(a.how, lang).map((s, i) => <li key={i}>{s}</li>)}</ol>)}
       {section("example", (
         <>
