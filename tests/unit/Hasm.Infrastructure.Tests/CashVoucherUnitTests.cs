@@ -127,7 +127,7 @@ public class CashVoucherUnitTests
     public void The_voucher_code_references_neither_the_journal_nor_the_numbering_nor_the_fiscal_gate_and_maps_no_later_route()
     {
         var root = Root().FullName;
-        // the S2a files (the service, the model) stay clear of the ledger writers; the S2b posting path is the separate file CashVoucherPostingService.cs (pinned by CashVoucherPostingUnitTests), the management service and the endpoints only call it
+        // the S2a files (the service, the model) stay clear of the ledger writers; the S2b posting path is the separate file CashVoucherPostingService.cs (pinned by CashVoucherApprovalSchemaTests and CashVoucherUnitTests), the management service and the endpoints only call it
         string[] posting = ["CashVoucherPostingService.cs", "CashVoucherManagementService.cs"];
         var files = Directory.EnumerateFiles(Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Cash"), "CashVoucher*.cs").Where(f => !posting.Contains(Path.GetFileName(f))).Append(Path.Combine(root, "src", "backend", "Hasm.Api", "Company", "CashVoucherEndpoints.cs")).ToList();
         Assert.Equal(3, files.Count);

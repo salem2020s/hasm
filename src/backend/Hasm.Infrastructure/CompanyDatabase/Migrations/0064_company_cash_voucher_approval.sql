@@ -9,7 +9,7 @@
 -- the journal entry status; nothing stores it.
 --
 -- THE D-214 GATE (fail closed, enforced by PostgreSQL for EVERY writer): no approval row can be written until BOTH an independent accounting review and an independent security review are recorded in the review table. The runtime
--- role has no privilege on the review table (it is read and written only on the owner connection by the offline administrative command); a company has NO review rows until the operator records them, so posting is DISABLED everywhere.
+-- role holds SELECT ONLY on the review table (the gate function reads it with invoker rights; it can never write, change or remove a row: the rows are written on the owner connection by an offline administrative command); a company has NO review rows until the operator records them, so posting is DISABLED everywhere.
 --
 -- Invariants enforced by PostgreSQL:
 --   * a review row (kind 1 accounting, kind 2 security) is written once and never changed; its time is assigned by the guard;
@@ -240,18 +240,28 @@ END;
 $$;
 CREATE CONSTRAINT TRIGGER r_90a9620c AFTER INSERT ON t_f3158869 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_4b866f04();
 
--- the lines of a voucher's entry are never changed or removed (an edit of a draft entry rewrites its lines: refused here as well as in the service)
+-- the lines of a voucher's entry are never changed, removed or ADDED once the approval row exists (an edit of a draft entry rewrites its lines: refused here as well as in the service). The same trigger couples EVERY journal
+-- line insert to the cash account row bound to the line's ledger account with a SHARE lock (a no-op for every other account): the approval of a payment (row lock FOR UPDATE, D-213) and the deactivation of the account (D-259)
+-- then wait for an uncommitted journal line on that account and decide on what it committed, and a journal line is never committed beside them unseen.
 CREATE FUNCTION f_638c4a74() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     k varchar;
+    entry_id uuid;
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        entry_id := NEW.c_39596059;
+        SELECT e.c_9882fcfa INTO k FROM t_f3158869 e WHERE e.c_14f317c6 = entry_id;
+        IF k IS NOT NULL AND left(k, 12) = 'cashvoucher:' AND EXISTS (SELECT 1 FROM t_e989281f a WHERE a.c_87a9a8d6 = entry_id) THEN RAISE EXCEPTION 'cash_voucher_entry_protected'; END IF;
+        PERFORM 1 FROM t_1f78861e c WHERE c.c_320d83b3 = NEW.c_e6bfb072 FOR SHARE;
+        RETURN NEW;
+    END IF;
     SELECT e.c_9882fcfa INTO k FROM t_f3158869 e WHERE e.c_14f317c6 = OLD.c_39596059;
     IF k IS NOT NULL AND left(k, 12) = 'cashvoucher:' THEN RAISE EXCEPTION 'cash_voucher_entry_protected'; END IF;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER r_e3ef8563 BEFORE UPDATE OR DELETE ON t_783c8d98 FOR EACH ROW EXECUTE FUNCTION f_638c4a74();
+CREATE TRIGGER r_e3ef8563 BEFORE INSERT OR UPDATE OR DELETE ON t_783c8d98 FOR EACH ROW EXECUTE FUNCTION f_638c4a74();
 
 -- (D-259, owner decision of 2026-11-22) before posting is activated, a cash or bank account is not deactivated while its ledger account has a non-zero posted balance or any pending (draft, pending approval or approved) journal line.
 -- Like the guard of migration 0040 it decides on what it reads, which is race-free only at READ COMMITTED: any other isolation level is refused first.

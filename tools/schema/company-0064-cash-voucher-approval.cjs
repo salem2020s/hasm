@@ -39,7 +39,7 @@ const TEMPLATE = `-- Migration ${MIGRATION}: cash voucher APPROVAL, official num
 -- the journal entry status; nothing stores it.
 --
 -- THE D-214 GATE (fail closed, enforced by PostgreSQL for EVERY writer): no approval row can be written until BOTH an independent accounting review and an independent security review are recorded in the review table. The runtime
--- role has no privilege on the review table (it is read and written only on the owner connection by the offline administrative command); a company has NO review rows until the operator records them, so posting is DISABLED everywhere.
+-- role holds SELECT ONLY on the review table (the gate function reads it with invoker rights; it can never write, change or remove a row: the rows are written on the owner connection by an offline administrative command); a company has NO review rows until the operator records them, so posting is DISABLED everywhere.
 --
 -- Invariants enforced by PostgreSQL:
 --   * a review row (kind 1 accounting, kind 2 security) is written once and never changed; its time is assigned by the guard;
@@ -270,18 +270,28 @@ END;
 $$;
 CREATE CONSTRAINT TRIGGER {{CashVoucherEntryGuard.TrOwned}} AFTER INSERT ON [[JournalEntry.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{CashVoucherEntryGuard.FnOwned}}();
 
--- the lines of a voucher's entry are never changed or removed (an edit of a draft entry rewrites its lines: refused here as well as in the service)
+-- the lines of a voucher's entry are never changed, removed or ADDED once the approval row exists (an edit of a draft entry rewrites its lines: refused here as well as in the service). The same trigger couples EVERY journal
+-- line insert to the cash account row bound to the line's ledger account with a SHARE lock (a no-op for every other account): the approval of a payment (row lock FOR UPDATE, D-213) and the deactivation of the account (D-259)
+-- then wait for an uncommitted journal line on that account and decide on what it committed, and a journal line is never committed beside them unseen.
 CREATE FUNCTION {{CashVoucherEntryGuard.FnLine}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     k varchar;
+    entry_id uuid;
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        entry_id := NEW.[[JournalLine.Entry]];
+        SELECT e.[[JournalEntry.SourceKey]] INTO k FROM [[JournalEntry.Table]] e WHERE e.[[JournalEntry.Id]] = entry_id;
+        IF k IS NOT NULL AND left(k, 12) = 'cashvoucher:' AND EXISTS (SELECT 1 FROM {{CashVoucherApproval}} a WHERE a.{{CashVoucherApproval.JournalEntryId}} = entry_id) THEN RAISE EXCEPTION 'cash_voucher_entry_protected'; END IF;
+        PERFORM 1 FROM [[CashAccount.Table]] c WHERE c.[[CashAccount.AccountId]] = NEW.[[JournalLine.Account]] FOR SHARE;
+        RETURN NEW;
+    END IF;
     SELECT e.[[JournalEntry.SourceKey]] INTO k FROM [[JournalEntry.Table]] e WHERE e.[[JournalEntry.Id]] = OLD.[[JournalLine.Entry]];
     IF k IS NOT NULL AND left(k, 12) = 'cashvoucher:' THEN RAISE EXCEPTION 'cash_voucher_entry_protected'; END IF;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER {{CashVoucherEntryGuard.TrLine}} BEFORE UPDATE OR DELETE ON [[JournalLine.Table]] FOR EACH ROW EXECUTE FUNCTION {{CashVoucherEntryGuard.FnLine}}();
+CREATE TRIGGER {{CashVoucherEntryGuard.TrLine}} BEFORE INSERT OR UPDATE OR DELETE ON [[JournalLine.Table]] FOR EACH ROW EXECUTE FUNCTION {{CashVoucherEntryGuard.FnLine}}();
 
 -- (D-259, owner decision of 2026-11-22) before posting is activated, a cash or bank account is not deactivated while its ledger account has a non-zero posted balance or any pending (draft, pending approval or approved) journal line.
 -- Like the guard of migration 0040 it decides on what it reads, which is race-free only at READ COMMITTED: any other isolation level is refused first.

@@ -5,6 +5,10 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Ledger;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Hasm.Infrastructure.CompanyDatabase;
+using NU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue;
+using CAcc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashAccount;
+using Acct = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using AP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherApproval;
 using CV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucher;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
@@ -375,6 +379,52 @@ public class CashVoucherPostingLifecycleTests : CashVoucherPostingTestBase
     }
 
     [PostgresFact]
+    public async Task Reversing_a_voucher_that_never_posted_voids_its_number_in_the_numbering_register()
+    {
+        await StartP(); await OpenGate();
+        var (id, rev) = await Submitted("receipt", "nvo-key-00001", [10m]);
+        var approver = await Approver();
+        var number = (await Approve(approver, id, rev)).Json.GetProperty("approval").GetProperty("officialNumber").GetString()!;
+        Assert.Equal(0L, await Rows(NU.Table, $"{NU.Number} = '{number}' AND {NU.VoidedAtUtc} IS NOT NULL"));
+        Assert.Equal(HttpStatusCode.OK, (await Act(approver, id, "reverse", rev, new { reason = "entered in error" })).Status);
+        Assert.Equal((1L, 1L), (await Rows(NU.Table, $"{NU.DocType} = 'cash_voucher' AND {NU.Number} = '{number}'"), await Rows(NU.Table, $"{NU.Number} = '{number}' AND {NU.VoidedAtUtc} IS NOT NULL AND {NU.VoidReason} = 'entered in error'")));
+        // a voucher that POSTED and is then reversed keeps its live number: its posted entry stays in the books
+        var (p, pr) = await Submitted("receipt", "nvo-key-00002", [10m]);
+        var pn = (await Approve(approver, p, pr)).Json.GetProperty("approval").GetProperty("officialNumber").GetString()!;
+        var entry = await EntryOf(p);
+        await PostEntry(entry, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{entry}'"));
+        Assert.Equal(HttpStatusCode.OK, (await Act(approver, p, "reverse", pr, new { reason = "returned", reversalDate = "2026-03-12" })).Status);
+        Assert.Equal(0L, await Rows(NU.Table, $"{NU.Number} = '{pn}' AND {NU.VoidedAtUtc} IS NOT NULL"));
+    }
+
+    [PostgresFact]
+    public async Task A_failure_after_the_number_was_issued_rolls_the_whole_approval_back_and_the_next_approval_gets_the_first_number()
+    {
+        await StartP(); await OpenGate();
+        var (id, rev) = await Submitted("receipt", "fail-key-00001", [10m]);
+        var approver = await Approver();
+        // the journal refuses the entry (its cash ledger account is inactive) AFTER the number was issued: plan section 8, "a failed journal creation consumes no number"
+        await Sql($"UPDATE {Acct.Table} SET {Acct.IsActive} = false, {Acct.Revision} = {Acct.Revision} + 1 WHERE {Acct.Id} = '{CashGl}'");
+        var refused = await Approve(approver, id, rev);
+        Assert.False(refused.Status == HttpStatusCode.OK, refused.Body);
+        Assert.Equal((0L, 0L, 0L), (await Approvals(), await Entries(), await Rows(NU.Table, $"{NU.DocType} = 'cash_voucher'")));
+        await Sql($"UPDATE {Acct.Table} SET {Acct.IsActive} = true, {Acct.Revision} = {Acct.Revision} + 1 WHERE {Acct.Id} = '{CashGl}'");
+        Assert.EndsWith("000001", (await Approve(approver, id, rev)).Json.GetProperty("approval").GetProperty("officialNumber").GetString());
+    }
+
+    [PostgresFact]
+    public async Task No_line_can_be_added_to_the_entry_of_an_approved_voucher()
+    {
+        await StartP(); await OpenGate();
+        var (id, rev) = await Submitted("receipt", "add-key-00001", [10m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(await Approver(), id, rev)).Status);
+        var entry = await EntryOf(id);
+        var sql = $"INSERT INTO {JL.Table} ({JL.Entry}, {JL.No}, {JL.Account}, {JL.Cur}, {JL.Debit}, {JL.Credit}, {JL.Rate}, {JL.BaseDebit}, {JL.BaseCredit}, {JL.Branch}) VALUES ('{entry}', 9, '{Rent}', 'JOD', 1, 0, 1, 1, 0, '{Main}')";
+        Assert.Equal("cash_voucher_entry_protected", await SqlError(sql));
+        Assert.Equal(2L, await Rows(JL.Table));
+    }
+
+    [PostgresFact]
     public async Task A_pending_voucher_entry_blocks_the_close_of_its_period_like_any_pending_entry()
     {
         await StartP(); await OpenGate();
@@ -413,6 +463,24 @@ public class CashVoucherPostingFundsTests : CashVoucherPostingTestBase
     }
 
     [PostgresFact]
+    public async Task The_pending_reversal_of_a_posted_receipt_commits_its_money_so_a_payment_cannot_overdraw_beside_it()
+    {
+        await StartP(); await OpenGate();
+        var approver = await Approver();
+        var (rc, rr) = await Submitted("receipt", "rev-fund-0001", [100m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, rc, rr)).Status);
+        var entry = await EntryOf(rc);
+        await PostEntry(entry, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{entry}'"));          // the box holds 100
+        Assert.Equal(HttpStatusCode.OK, (await Act(approver, rc, "reverse", rr, new { reason = "returned", reversalDate = "2026-03-12" })).Status);   // a pending reversal will CREDIT 100
+        var (p, pr) = await Submitted("payment", "rev-fund-0002", [100m]);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(approver, p, pr)));       // 100 posted - 100 pending credit = 0 available
+        Assert.Equal(1L, await Approvals());
+        // nothing is available, so even a small payment is refused
+        var (p2, pr2) = await Submitted("payment", "rev-fund-0003", [1m]);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(approver, p2, pr2)));
+    }
+
+    [PostgresFact]
     public async Task A_payment_may_spend_exactly_the_posted_balance_and_a_receipt_needs_no_funds()
     {
         await StartP(); await OpenGate();
@@ -432,15 +500,23 @@ public class CashVoucherPostingFundsTests : CashVoucherPostingTestBase
         var a1 = await Approver(); var a2 = await Approver();
         var (p1, r1) = await Submitted("payment", "race-key-00001", [60m]);
         var (p2, r2) = await Submitted("payment", "race-key-00002", [60m]);
-        for (var round = 0; round < 1; round++)
-        {
-            var both = await Task.WhenAll(Approve(a1, p1, r1), Approve(a2, p2, r2));
-            Assert.Equal(1, both.Count(x => x.Status == HttpStatusCode.OK));
-            var lost = both.Single(x => x.Status != HttpStatusCode.OK);
-            Assert.True(lost.Error is "cash_insufficient_funds" or "concurrent_change", $"{(int)lost.Status} {lost.Body}");
-        }
+        var both = await Task.WhenAll(Approve(a1, p1, r1), Approve(a2, p2, r2));
+        Assert.Equal(1, both.Count(x => x.Status == HttpStatusCode.OK));
+        var lost = both.Single(x => x.Status != HttpStatusCode.OK);
+        Assert.True(lost.Error is "cash_insufficient_funds" or "concurrent_change", $"{(int)lost.Status} {lost.Body}");
         Assert.Equal((1L, 1L), (await Approvals(), await Entries(JE.Status + " = 1")));
-        Assert.Equal(1L, await Events(CashVoucherAuditEvents.Approved));
+        // a second round on the same box: post the winner's entry, fund it again, and two more simultaneous payments again admit exactly one
+        var winner = both.Single(x => x.Status == HttpStatusCode.OK);
+        var wid = winner.Json.GetProperty("id").GetGuid();
+        var wentry = await EntryOf(wid);
+        await PostEntry(wentry, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{wentry}'"));   // balance 100 - 60 = 40
+        await Fund(20m);                                                                                           // 60 available
+        var (p3, r3) = await Submitted("payment", "race-key-00003", [50m]);
+        var (p4, r4) = await Submitted("payment", "race-key-00004", [50m]);
+        var again = await Task.WhenAll(Approve(a2, p3, r3), Approve(a1, p4, r4));
+        Assert.Equal(1, again.Count(x => x.Status == HttpStatusCode.OK));
+        Assert.True(again.Single(x => x.Status != HttpStatusCode.OK).Error is "cash_insufficient_funds" or "concurrent_change");
+        Assert.Equal(2L, await Approvals());
     }
 }
 
@@ -466,6 +542,29 @@ public class CashVoucherPostingDeactivationTests : CashVoucherPostingTestBase
         var back = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 2), "out", Main, [L(Equity, 10m, null), L(CashGl, null, 10m)], null), false);
         await PostEntry(back.Value!.Header.Id, back.Value.Header.Revision);
         Assert.Equal("", await Deactivate(Box));
+    }
+
+    [PostgresFact]
+    public async Task A_journal_line_on_the_ledger_account_of_a_cash_account_share_locks_the_account_row_until_its_transaction_ends()
+    {
+        await StartP();
+        JournalLineInput L(Guid a, decimal? d, decimal? c) => new(a, null, null, d, c, Main, null, null, null);
+        var draft = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 1), "other", Main, [L(Rent, 1m, null), L(Equity, null, 1m)], null), false);
+        Assert.True(draft.IsOk, draft.Code);
+        // an uncommitted INSERT of a line on the cash ledger account (the draft stays unbalanced and is rolled back) holds a share lock on the cash account row: the deactivation (a row lock) and the funds check of an approval wait for it
+        await using var a = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await a.OpenAsync();
+        await using var tx = await a.BeginTransactionAsync();
+        await using (var ins = new NpgsqlCommand($"INSERT INTO {JL.Table} ({JL.Entry}, {JL.No}, {JL.Account}, {JL.Cur}, {JL.Debit}, {JL.Credit}, {JL.Rate}, {JL.BaseDebit}, {JL.BaseCredit}, {JL.Branch}) VALUES ('{draft.Value!.Header.Id}', 9, '{CashGl}', 'JOD', 0, 1, 1, 0, 1, '{Main}')", a, tx))
+            await ins.ExecuteNonQueryAsync();
+        await using var b = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await b.OpenAsync();
+        await using var probe = new NpgsqlCommand($"SELECT 1 FROM {CAcc.Table} WHERE {CAcc.Id} = '{Box}' FOR UPDATE NOWAIT", b);
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => probe.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.LockNotAvailable, ex.SqlState);
+        await tx.RollbackAsync();
+        await using var after = new NpgsqlCommand($"SELECT 1 FROM {CAcc.Table} WHERE {CAcc.Id} = '{Box}' FOR UPDATE NOWAIT", b);
+        Assert.NotNull(await after.ExecuteScalarAsync());                                          // released with the transaction
     }
 
     [PostgresFact]
@@ -510,6 +609,20 @@ public class CashVoucherPostingGuardTests : CashVoucherPostingTestBase
         Assert.Equal("cash_voucher_not_submitted", await SqlError(ApprovalSql(draftOnly, 1, stranger, wrongKey)));
         Assert.Equal(0L, await Approvals());
         _ = creator;
+    }
+
+    [PostgresFact]
+    public async Task PostgreSQL_itself_refuses_a_stale_revision_and_an_approver_who_created_edited_or_submitted_the_voucher()
+    {
+        await StartP(); await OpenGate();
+        var (id, rev) = await Submitted("receipt", "grd-key-00031", [10m]);
+        var creator = await Sql<Guid>($"SELECT {CV.CreatedBy} FROM {CV.Table} WHERE {CV.Id} = '{id}'");
+        var submitter = await Sql<Guid>($"SELECT {CV.SubmittedBy} FROM {CV.Table} WHERE {CV.Id} = '{id}'");
+        var editor = await Sql<Guid>($"SELECT {CV.UpdatedBy} FROM {CV.Table} WHERE {CV.Id} = '{id}'");
+        var entry = Guid.NewGuid();   // the revision and independence rules are judged BEFORE the entry is looked at
+        Assert.Equal("cash_voucher_revision_mismatch", await SqlError(ApprovalSql(id, rev - 1, Guid.NewGuid(), entry)));
+        foreach (var who in new[] { creator, submitter, editor }) Assert.Equal("cash_voucher_approver_not_independent", await SqlError(ApprovalSql(id, rev, who, entry)));
+        Assert.Equal(0L, await Approvals());
     }
 
     [PostgresFact]
@@ -568,5 +681,56 @@ public class CashVoucherPostingAccessTests : CashVoucherPostingTestBase
         Assert.Equal(HttpStatusCode.OK, r.Status);
         Assert.Equal((0, 0), (r.Json.GetProperty("lines").GetArrayLength(), r.Json.GetProperty("events").GetArrayLength()));
         Assert.Equal(System.Text.Json.JsonValueKind.Null, r.Json.GetProperty("approval").ValueKind);
+    }
+}
+
+/// <summary>The REAL per-company runtime role (role-capable disposable cluster only): it cannot write the D-214 review table or change an approval, and the whole approval path (its triggers read the review, journal and cash tables with invoker rights, the line trigger share-locks the cash account row) works under it.</summary>
+public class CashVoucherPostingRuntimeRoleTests : CashVoucherPostingTestBase
+{
+    protected override bool RolesRequired => true;
+
+    private static async Task<string?> Try(NpgsqlConnection conn, string sql)
+    {
+        try { await using var cmd = new NpgsqlCommand(sql, conn); await cmd.ExecuteNonQueryAsync(); return null; }
+        catch (PostgresException ex) { return ex.SqlState; }
+    }
+
+    [PostgresRoleFact]
+    public async Task The_runtime_role_cannot_write_the_review_table_or_change_an_approval_and_runs_the_whole_approval_path()
+    {
+        await StartP(); await OpenGate();
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
+        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
+        var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(Company.Id))!;
+        var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false }.ConnectionString;
+        var resolver = RealResolver();
+        var tx = new CompanyAuditedTransactions(resolver, Audit, Clock);
+        var vouchers = new CashVoucherService(resolver, tx, Clock);
+        var posting = new CashVoucherPostingService(resolver, tx, new JournalService(resolver, tx, Clock), Clock);
+        var creator = Guid.NewGuid();
+        var created = await vouchers.CreateAsync(creator, Company.Id, new CashVoucherInput("receipt", Box, new DateOnly(2026, 3, 10), null, null, null, "rt-key-0000001", [new CashVoucherLineInput(Sales, 10m, null)]));
+        Assert.True(created.IsOk, created.Code);
+        var id = created.Value!.Id;
+        Assert.True((await vouchers.SubmitAsync(creator, Company.Id, id, 1)).IsOk);
+        var approved = await posting.ApproveAsync(Guid.NewGuid(), Company.Id, id, 2);
+        Assert.True(approved.IsOk, approved.Code);
+        Assert.Equal("pending", approved.Value!.Approval!.AccountingState.ToString().ToLowerInvariant());
+        Assert.True((await posting.ReverseAsync(Guid.NewGuid(), Company.Id, id, 2, "runtime", null)).IsOk);
+
+        await using var rt = new NpgsqlConnection(cs);
+        await rt.OpenAsync();
+        Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
+        // the review table: read only (the rows are written on the owner connection)
+        Assert.Null(await Try(rt, $"SELECT count(*) FROM {RV.Table}"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"INSERT INTO {RV.Table} ({RV.Kind}, {RV.Reference}, {RV.RecordedBy}, {RV.RecordedAtUtc}) VALUES (1, 'x', 'y', now())"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"UPDATE {RV.Table} SET {RV.Reference} = 'x'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DELETE FROM {RV.Table}"));
+        // approvals and voids: insert and read only
+        foreach (var table in new[] { AP.Table, VD.Table })
+        {
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"UPDATE {table} SET {(table == AP.Table ? AP.OfficialNumber : VD.Reason)} = 'x'"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DELETE FROM {table}"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"TRUNCATE {table} CASCADE"));
+        }
     }
 }

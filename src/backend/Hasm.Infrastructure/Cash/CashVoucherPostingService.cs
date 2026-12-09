@@ -168,26 +168,24 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
         }, ct);
 
     /// <summary>
-    /// D-213: a payment may not take the cashbox or bank account below zero. Available = the POSTED balance of the account's ledger account minus the payments that were approved and whose entry is still pending (their money is
-    /// committed). No overdraft facility is modelled, so the same rule applies to a bank account (fail closed: an overdraft needs an owner-defined facility). The cash account row is locked by the caller. Manual journal lines that
-    /// are still pending are not counted (they are not this voucher's money); a posting that later makes the balance negative is outside this rule (reported as an open question).
+    /// D-213 (owner text: "a physical cashbox must not go negative ... otherwise refuse insufficient funds"): a payment is refused (<c>cash_insufficient_funds</c>) when AVAILABLE money is below its amount. Available = the POSTED balance of the
+    /// account's ledger account (entries Posted or Reversed) minus every PENDING credit to that ledger account (entries Draft, Pending approval or Approved): the money of a payment approved and not yet posted, of the reversal of a posted receipt
+    /// that is not yet posted, and of any other pending journal credit is committed. Pending DEBITS are not counted (a receipt is not money until it posts). Both figures come from ONE statement (one snapshot) taken AFTER the cash account row is
+    /// locked FOR UPDATE; a journal line insert on this account takes a SHARE lock on that row (company migration 0064), so a line committed before the lock is seen and a line being written waits for this transaction: the approval cannot overdraw
+    /// beside a journal entry. A posting moves an entry from pending to posted, which leaves the figure unchanged for a credit and can only raise it for a debit. No overdraft facility is modelled, so the same rule applies to bank accounts (fail closed).
+    /// What this does NOT do (owner question Q-F): re-check the balance when a pending entry is POSTED, or refuse a manual journal that overdraws the account.
     /// </summary>
     private static async Task RequireFundsAsync(CompanyAuditedWork work, CashVoucherView cur, Guid gl, CancellationToken ct)
     {
-        decimal balance, committed;
-        await using (var q = new NpgsqlCommand($"SELECT COALESCE(sum(y.{JL.BaseDebit} - y.{JL.BaseCredit}), 0) FROM {JL.Table} y JOIN {JE.Table} e ON e.{JE.Id} = y.{JL.Entry} WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (4, 5)", work.Connection, work.Transaction))
+        decimal available;
+        await using (var q = new NpgsqlCommand(
+            $"SELECT COALESCE(sum(CASE WHEN e.{JE.Status} IN (4, 5) THEN y.{JL.BaseDebit} - y.{JL.BaseCredit} ELSE -y.{JL.BaseCredit} END), 0) FROM {JL.Table} y JOIN {JE.Table} e ON e.{JE.Id} = y.{JL.Entry} " +
+            $"WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (1, 2, 3, 4, 5)", work.Connection, work.Transaction))
         {
             q.Parameters.AddWithValue("gl", gl);
-            balance = (decimal)(await q.ExecuteScalarAsync(ct))!;
+            available = (decimal)(await q.ExecuteScalarAsync(ct))!;
         }
-        await using (var q = new NpgsqlCommand(
-            $"SELECT COALESCE(sum(a.{AP.Total}), 0) FROM {AP.Table} a JOIN {CV.Table} v ON v.{CV.Id} = a.{AP.VoucherId} JOIN {JE.Table} e ON e.{JE.Id} = a.{AP.JournalEntryId} " +
-            $"WHERE v.{CV.CashAccountId} = @ca AND v.{CV.Kind} = 2 AND e.{JE.Status} IN (1, 2, 3) AND NOT EXISTS (SELECT 1 FROM {VD.Table} d WHERE d.{VD.VoucherId} = a.{AP.VoucherId})", work.Connection, work.Transaction))
-        {
-            q.Parameters.AddWithValue("ca", cur.CashAccountId);
-            committed = (decimal)(await q.ExecuteScalarAsync(ct))!;
-        }
-        if (balance - committed < cur.Total) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.InsufficientFunds);
+        if (available < cur.Total) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.InsufficientFunds);
     }
 
     // ================================================================================================================ reverse (void)
@@ -213,6 +211,8 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                     kind = 1;
                     await InsertVoidAsync(work, cur.Id, kind, text, actor, null, ct);   // the void row first: PostgreSQL lets the entry be cancelled only once it exists
                     await journal.CancelInWorkAsync(work, actor, approval.JournalEntryId, entry.Header.Revision, ct);
+                    // the number of a voucher that never reached the ledger is VOIDED in the numbering register, like a cancelled stock document (a posted voucher that is reversed keeps its number: its posted entry stays in the books)
+                    await NumberingService.VoidAsync(work.Connection, work.Transaction, DocumentTypes.CashVoucher, approval.OfficialNumber, actor, text.Length > 200 ? text[..200] : text, Now, ct);
                     break;
                 case JournalStatus.Posted:
                     kind = 2;
