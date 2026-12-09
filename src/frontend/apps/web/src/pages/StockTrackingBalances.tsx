@@ -73,8 +73,8 @@ export function StockTrackingBalances({ warehouses, active }: { warehouses: Stoc
         { key: "quantity", header: t("stock.base_quantity") }, { key: "expiry", header: label("expiry") },
         { key: "state", header: label("state") }, { key: "actions", header: t("inv.actions") },
       ]}>{page.items.map((row) => <tr key={JSON.stringify([row.kind, row.itemId, row.warehouseId, row.lotCode, row.serial])}>
-        <td><bdi>{row.itemCode}</bdi></td><td><bdi>{row.warehouseCode}</bdi></td>
-        <td>{label(row.kind)}</td><td><bdi>{row.lotCode ?? row.serial ?? "—"}</bdi></td>
+        <td className="nowrap"><bdi dir="auto">{row.itemCode}</bdi></td><td className="nowrap"><bdi dir="auto">{row.warehouseCode}</bdi></td>
+        <td>{label(row.kind)}</td><td className="nowrap"><bdi dir="auto">{row.lotCode ?? row.serial ?? "—"}</bdi></td>
         <td className="num"><bdi dir="ltr">{stockQty(row.quantity, format)}</bdi></td>
         <td><bdi dir="ltr">{row.expiresOn ?? "—"}</bdi>{row.expiryCorrected && <div className="hint">{label("corrected")} · {label("registered_expiry")}: <bdi dir="ltr">{row.registeredExpiresOn ?? "—"}</bdi></div>}</td>
         <td>{label(row.state)}</td>

@@ -371,7 +371,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                     </Field>
                   </td>
                   <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
-                  <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
+                  <td style={{ minInlineSize: "var(--field-m-min)" }}><input style={{ minInlineSize: "var(--field-s-min)", inlineSize: "100%", boxSizing: "border-box" }} aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
                   <td>{(kind || l.tracking.length > 0) && <button type="button" id={`sd-tracking-${i}`} aria-expanded={openTracking === l.key && !!kind} aria-controls={openTracking === l.key && kind ? "sd-tracking-panel" : undefined} onClick={() => setOpenTracking((k) => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
                 </tr>
               );
@@ -545,16 +545,18 @@ function ItemPicker({ id, item, disabled, error, onPick }: { id: string; item: S
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<StockItemRef[]>([]);
   useEffect(() => {
-    if (!term.trim()) { setResults([]); return; }
-    const h = setTimeout(() => { void auth.api.searchStockItems(term.trim()).then((r) => setResults(r.items)).catch(() => setResults([])); }, 250);
-    return () => clearTimeout(h);
+    setResults([]);
+    if (!term.trim()) return;
+    let live = true;
+    const h = setTimeout(() => { void auth.api.searchStockItems(term.trim()).then((r) => { if (live) setResults(r.items); }).catch(() => { if (live) setResults([]); }); }, 250);
+    return () => { live = false; clearTimeout(h); };
   }, [term, auth.api]);
   return (
     <div>
       {item && <div><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
       {!disabled && (
         <Field id={id} label={t("stock.find_item")} labelHidden error={error}>
-          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
+          {(aria) => <input {...aria} type="search" value={term} placeholder={item ? `${item.code} — ${invName(item, locale)}` : t("stock.find_item")} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
         </Field>
       )}
       {!disabled && results.length > 0 && (

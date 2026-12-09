@@ -326,9 +326,9 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                         {saved?.stale && status <= 3 && <> <span className="chip chip-off" title={`${t("stk.current_book")}: ${stockQty(saved.currentBookQuantity, format)}`} data-testid={`stk-stale-${i}`}>{t("stk.stale_chip")}</span></>}
                       </td>
                       <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance !== null && variance !== undefined && !isZeroAmount(String(variance)) ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : stockQty(variance, format)}</bdi></td>
-                      <td>
-                        <Field id={`stk-reason-${i}`} label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
-                          {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
+                      <td style={{ minInlineSize: "var(--field-m-min)" }}>
+                        <Field id={`stk-reason-${i}`} size="M" label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
+                          {(aria) => <input {...aria} style={{ minInlineSize: "var(--field-s-min)" }} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
                         </Field>
                       </td>
                       <td>{(kind || l.tracking.length > 0) && <button type="button" id={`stk-tracking-${i}`} aria-expanded={openTracking === l.key} onClick={() => setOpenTracking(k => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
