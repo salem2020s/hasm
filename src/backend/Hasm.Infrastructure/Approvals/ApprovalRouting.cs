@@ -65,6 +65,7 @@ public static class ApprovalRouting
         ["identity-tag"] = Ok("tags existing rows; changes no privilege"), ["identity-audit-report"] = Ok("read-only report"),
         ["tracking-precheck"] = Ok("read-only"), ["acknowledge-tracking-quantity-only"] = Ok("company setting, no user privilege"), ["activate-tracking"] = Ok("company setting, no user privilege"),
         ["audit-keygen"] = Ok("key generation"), ["encryption-keygen"] = Ok("key generation"), ["audit-verify"] = Ok("read-only"), ["audit-readiness"] = Ok("read-only"), ["audit-anchor"] = Ok("audit anchoring"),
+        ["layout-check"] = Ok("read-only installer layout validation (Phase 4.5 E4 S1)"),
         ["update-verify"] = Ok("read-only verifier"), ["postgres-preflight"] = Ok("read-only"),
         ["backup-company"] = Ok("backup"), ["trial-restore-company"] = Ok("trial restore into a disposable database"), ["backup-recovery-test"] = Ok("backup verification"), ["drop-trial-restore"] = Ok("removes a disposable database"),
         ["backup-recovery-keygen"] = Ok("key generation"), ["backup-run"] = Ok("backup"), ["backup-replicate"] = Ok("backup copy"), ["backup-replica-verify"] = Ok("backup verification"),
