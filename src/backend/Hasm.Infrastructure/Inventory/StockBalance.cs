@@ -46,7 +46,14 @@ public sealed record StockMovementRow(Guid ItemId, string ItemCode, string? Item
 public sealed record StockMovementGroup(Guid GroupId, string Code, string? NameAr, string? NameEn, StockMovementAmounts Totals, string? UnitCode);
 
 /// <summary><see cref="Groups"/> and <see cref="Totals"/> cover ALL rows that match the filter (not only the page) and never include a warehouse the caller may not see. The detail of one row is the item ledger of the same range.</summary>
-public sealed record StockMovementPage(string From, string To, IReadOnlyList<StockMovementRow> Rows, long Total, IReadOnlyList<StockMovementGroup> Groups, StockMovementAmounts Totals, string? TotalsUnitCode);
+public sealed record StockMovementPage(string From, string To, IReadOnlyList<StockMovementRow> Rows, long Total, IReadOnlyList<StockMovementGroup> Groups, StockMovementAmounts Totals, string? TotalsUnitCode,
+    IReadOnlyList<StockMovementWarehouse>? Warehouses = null, IReadOnlyList<StockMovementItem>? Items = null);
+
+/// <summary>Phase 3.8E (RR-1 remaining (c)): the subtotal of ONE warehouse across every item that matches the filter (never only the page). <paramref name="UnitCode"/> as in <see cref="StockMovementGroup"/>.</summary>
+public sealed record StockMovementWarehouse(Guid WarehouseId, string Code, string? NameAr, string? NameEn, StockMovementAmounts Totals, string? UnitCode);
+
+/// <summary>Phase 3.8E (RR-1 remaining (c)): the subtotal of ONE item across ALL the visible warehouses that match the filter, reported for the items that appear on the returned page of rows (an item split over two pages shows the same complete subtotal on both). The unit is the item's base unit.</summary>
+public sealed record StockMovementItem(Guid ItemId, string Code, string? NameAr, string? NameEn, StockMovementAmounts Totals, string UnitCode);
 
 public sealed record StockItemChoice(Guid Id, string Code, string? NameAr, string? NameEn);
 
@@ -114,7 +121,8 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
         await using var snap = await OpenMovementAsync(companyId, f, ct);
         var rows = new List<StockMovementRow>();
         await foreach (var r in snap.RowsAsync(Math.Clamp(f.Limit, 1, 200), Math.Max(0, f.Offset), ct)) rows.Add(r);
-        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, snap.Total, snap.Groups, snap.Totals, snap.TotalsUnitCode);
+        var items = await snap.ItemSubtotalsAsync(rows.Select(r => r.ItemId).Distinct().ToList(), ct);
+        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, snap.Total, snap.Groups, snap.Totals, snap.TotalsUnitCode, snap.Warehouses, items);
     }
 
     /// <summary>
@@ -136,6 +144,7 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
         public StockMovementAmounts Totals { get; private set; } = new(0, 0, 0, 0, 0, 0, 0, 0);
         public string? TotalsUnitCode { get; private set; }
         public IReadOnlyList<StockMovementGroup> Groups { get; private set; } = [];
+        public IReadOnlyList<StockMovementWarehouse> Warehouses { get; private set; } = [];
 
         private MovementSnapshot(NpgsqlConnection conn, NpgsqlTransaction tx, StockMovementFilter f)
         {
@@ -198,6 +207,28 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
             await using (var r = await c.ExecuteReaderAsync(ct))
                 while (await r.ReadAsync(ct)) groups.Add(new StockMovementGroup(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), S(r, 12)));
             Groups = groups;
+            var whs = new List<StockMovementWarehouse>();
+            await using (var c = Cmd(
+                $"SELECT w.{W.Id}, w.{W.Code}, w.{W.NameAr}, w.{W.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv), {unitOf("i")} " +
+                $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} JOIN {W.Table} w ON w.{W.Id} = b.wh WHERE {NonZero} GROUP BY w.{W.Id}, w.{W.Code}, w.{W.NameAr}, w.{W.NameEn} ORDER BY w.{W.Code}, w.{W.Id}"))
+            await using (var r = await c.ExecuteReaderAsync(ct))
+                while (await r.ReadAsync(ct)) whs.Add(new StockMovementWarehouse(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), S(r, 12)));
+            Warehouses = whs;
+        }
+
+        /// <summary>The per-item subtotals (across all visible warehouses matching the filter) of the given items, from the same snapshot, ordered like the rows.</summary>
+        public async Task<IReadOnlyList<StockMovementItem>> ItemSubtotalsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+        {
+            var list = new List<StockMovementItem>();
+            if (itemIds.Count == 0) return list;
+            await using var c = Cmd(
+                $"SELECT i.{I.Id}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv), MIN(bu.{U.Code}) " +
+                $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {"JOIN " + U.Table + " bu ON bu." + U.Id + " = i." + I.BaseUnitId} JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} " +
+                $"WHERE {NonZero} AND b.item = ANY(@ids) GROUP BY i.{I.Id}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, g.{G.Code} ORDER BY g.{G.Code}, i.{I.Code}, i.{I.Id}");
+            c.Parameters.Add(Ids("ids", itemIds));
+            await using var r = await c.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) list.Add(new StockMovementItem(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), r.GetString(12)));
+            return list;
         }
 
         /// <summary>The rows in the report's order; <paramref name="limit"/> null streams every row.</summary>
