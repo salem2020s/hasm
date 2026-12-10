@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
 
 </Project>

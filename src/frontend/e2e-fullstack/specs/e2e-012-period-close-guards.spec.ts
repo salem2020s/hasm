@@ -1,8 +1,8 @@
-import { expect, test, signedInContext, signInApi, selectCompany, API_HEADERS, apiUrl, apiContext, state } from "../support";
+import { expect, test, signedInContext, signInApi, selectCompany, API_HEADERS, apiUrl, apiContext, state, createNextFiscalYear } from "../support";
 import type { APIRequestContext } from "@playwright/test";
 
 /**
- * E2E-012 fiscal period close and reopen guard paths through the REAL API (no mocked response). Supported routes only; company A, its own fiscal year 2034 (no other scenario uses it).
+ * E2E-012 fiscal period close and reopen guard paths through the REAL API (no mocked response). Supported routes only; company A, its own its own fiscal year, created contiguous BEFORE the earliest existing year (works alone and in any suite order; other scenarios leave documents pending in their own later years, which would block closing a period after them with `period_close_blocked`).
  * Walks the state machine open -> soft_closed -> open -> soft_closed -> final_closed and proves the refusals on the way: a missing If-Match is 428, a stale revision is 412 `revision_conflict`,
  * a repeated close, a reopen of an open period and a final close of an open period are 409 `invalid_period_state`, a company member without any role is refused 403 `forbidden`, the routine
  * reopen of a final-closed period is refused `invalid_period_state` (only the approval workflow can reopen it), a reopen request for an OPEN period is refused, a request for the final-closed one is
@@ -28,8 +28,8 @@ test("E2E-012 period close/reopen guards: state machine, missing/stale revision,
     const sar = (cur.currencies as { code: string; revision: number }[]).find((c) => c.code === "SAR");
     await ok(await admin.put(apiUrl("/api/v1/company/currencies/SAR"), { headers: ifMatch(sar?.revision ?? 0), data: { enabled: true, isBase: true } }), "set base currency");
   }
-  const year = await (await ok(await admin.post(apiUrl("/api/v1/company/fiscal-years"), { headers: API_HEADERS, data: { name: "FY2034", startDate: "2034-01-01", periodType: "monthly" } }), "create fiscal year", 201)).json();
-  const periods = year.periods as { id: string; number: number; status: string; revision: number }[];
+  const year = await createNextFiscalYear(admin, "FY-E2E-012", "2033-01-01", "before");
+  const periods = year.periods;
   const jun = periods.find((p) => p.number === 6)!, jul = periods.find((p) => p.number === 7)!;
   expect([jun.status, jul.status]).toEqual(["open", "open"]);
 

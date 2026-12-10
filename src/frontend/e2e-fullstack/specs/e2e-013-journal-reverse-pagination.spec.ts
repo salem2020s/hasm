@@ -1,9 +1,9 @@
-import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state } from "../support";
+import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state, createNextFiscalYear } from "../support";
 import type { APIRequestContext } from "@playwright/test";
 
 /**
  * E2E-013 journal create / post / reverse and list pagination through the REAL API (no mocked response). A ledger user (own role incl. `company.journal.reverse`, own user) creates five drafts in
- * company A's own fiscal year 2033 (no other scenario uses it), the list is read page by page (limit 2: pages of 2, 2, 1, disjoint, `total` 5, a page past the end is empty), one entry is posted, then
+ * company A's own its own fiscal year (the next one contiguous with the live state), the list is read page by page (limit 2: pages of 2, 2, 1, disjoint, `total` 5, a page past the end is empty), one entry is posted, then
  * reversed: the reversal is drafted (type reversal, `reversesId`, swapped debit and credit, same total), submitted and posted, the original becomes `reversed`. Guards: reversing the reversal and
  * reversing the original again are refused `entry_not_reversible`, a reversal dated before its original is `reversal_before_original`, a missing If-Match is 428.
  */
@@ -30,7 +30,8 @@ test("E2E-013 five drafts are listed page by page; an entry is posted and revers
     const sar = (cur.currencies as { code: string; revision: number }[]).find((c) => c.code === "SAR");
     await ok(await admin.put(apiUrl("/api/v1/company/currencies/SAR"), { headers: ifMatch(sar?.revision ?? 0), data: { enabled: true, isBase: true } }), "set base currency");
   }
-  await ok(await admin.post(apiUrl("/api/v1/company/fiscal-years"), { headers: API_HEADERS, data: { name: "FY2033", startDate: "2033-01-01", periodType: "monthly" } }), "create fiscal year", 201);
+  const year = await createNextFiscalYear(admin, "FY-E2E-013");
+  const Y = year.startDate.slice(0, 4);   // every entry date below lies in February of this year
 
   const accounts = (await (await get("/api/v1/company/accounts")).json()).accounts as { id: string; type: string; isGroup: boolean; isActive?: boolean; currencyPolicy?: string }[];
   const postable = (type: string) => accounts.find((a) => a.type === type && !a.isGroup && a.isActive !== false && (a.currencyPolicy === undefined || ["base", "any"].includes(a.currencyPolicy)));
@@ -61,7 +62,7 @@ test("E2E-013 five drafts are listed page by page; an entry is posted and revers
 
   // ---- (1) five drafts, listed page by page (the filter keeps this scenario's entries apart from any other)
   const created = [];
-  for (let i = 1; i <= 5; i++) created.push(await create(`2033-02-0${i}`, `${i * 10}.0000`, `${TAG} draft ${i}`));
+  for (let i = 1; i <= 5; i++) created.push(await create(`${Y}-02-0${i}`, `${i * 10}.0000`, `${TAG} draft ${i}`));
   const page = async (offset: number) => (await (await ok(await user.get(apiUrl(`/api/v1/company/journal?q=${TAG}&limit=2&offset=${offset}`)), `list offset ${offset}`)).json()) as { entries: { id: string; description: string }[]; total: number; offset: number; limit: number };
   const [p1, p2, p3, p4] = [await page(0), await page(2), await page(4), await page(6)];
   expect([p1.entries.length, p2.entries.length, p3.entries.length, p4.entries.length], "pages of 2, 2, 1 and an empty page past the end").toEqual([2, 2, 1, 0]);
@@ -75,17 +76,17 @@ test("E2E-013 five drafts are listed page by page; an entry is posted and revers
   // ---- (2) post one entry, reverse it: the reversal is a drafted counter-entry
   const original = await toPosted(created[2]!, "entry 3");
   expect(original).toMatchObject({ status: "posted", baseTotal: "30.0000", type: "normal" });
-  const noHeader = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: API_HEADERS, data: { entryDate: "2033-02-20" } });
+  const noHeader = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: API_HEADERS, data: { entryDate: `${Y}-02-20` } });
   expect(noHeader.status(), "If-Match is required").toBe(428);
-  const early = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: "2033-02-01", description: `${TAG} too early` } });
+  const early = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: `${Y}-02-01`, description: `${TAG} too early` } });
   expect(early.status(), "a reversal dated before its original").toBe(409);
   expect(await early.json()).toMatchObject({ error: "reversal_before_original" });
 
-  const drafted = await (await ok(await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: "2033-02-20", description: `${TAG} reversal` } }), "reverse")).json();
-  expect(drafted.entry).toMatchObject({ status: "draft", type: "reversal", reversesId: original.id, baseTotal: "30.0000", entryDate: "2033-02-20" });
+  const drafted = await (await ok(await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: `${Y}-02-20`, description: `${TAG} reversal` } }), "reverse")).json();
+  expect(drafted.entry).toMatchObject({ status: "draft", type: "reversal", reversesId: original.id, baseTotal: "30.0000", entryDate: `${Y}-02-20` });
   const origLines = (await (await ok(await user.get(apiUrl(`/api/v1/company/journal/${original.id}`)), "read original")).json()).lines as { debit: string; credit: string; accountId: string }[];
   expect(drafted.lines.map((l: { accountId: string; debit: string; credit: string }) => `${l.accountId}:${l.debit}/${l.credit}`), "debit and credit are swapped").toEqual(origLines.map((l) => `${l.accountId}:${l.credit}/${l.debit}`));
-  const twice = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: "2033-02-21" } });
+  const twice = await user.post(apiUrl(`/api/v1/company/journal/${original.id}/reverse`), { headers: ifMatch(original.revision), data: { entryDate: `${Y}-02-21` } });
   expect(twice.status(), "the original already has a pending reversal").toBe(409);
   expect(["already_reversed", "entry_not_reversible"]).toContain((await twice.json()).error);
 
@@ -95,7 +96,7 @@ test("E2E-013 five drafts are listed page by page; an entry is posted and revers
   const originalAfter = (await (await ok(await user.get(apiUrl(`/api/v1/company/journal/${original.id}`)), "read original")).json()).entry;
   expect(originalAfter.status, "the original is reversed").toBe("reversed");
   for (const target of [{ id: original.id, revision: originalAfter.revision }, { id: posted.id, revision: posted.revision }]) {
-    const again = await user.post(apiUrl(`/api/v1/company/journal/${target.id}/reverse`), { headers: ifMatch(target.revision), data: { entryDate: "2033-02-25" } });
+    const again = await user.post(apiUrl(`/api/v1/company/journal/${target.id}/reverse`), { headers: ifMatch(target.revision), data: { entryDate: `${Y}-02-25` } });
     expect(again.status()).toBe(409);
     expect(await again.json()).toMatchObject({ error: "entry_not_reversible" });
   }
