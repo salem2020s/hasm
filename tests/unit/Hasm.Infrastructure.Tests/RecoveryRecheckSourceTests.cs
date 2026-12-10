@@ -32,4 +32,18 @@ public class RecoveryRecheckSourceTests
         var (_, others) = Sources();
         foreach (var s in others) Assert.DoesNotContain("RecoveryRecheck", s, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheSealedQuoteReaderIsReadOnlyAndNothingCallsItYet()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
+        var sep = Path.DirectorySeparatorChar;
+        var files = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")).ToList();
+        var own = files.Single(f => f.EndsWith("SealedQuoteReader.cs", StringComparison.Ordinal));
+        var text = File.ReadAllText(own);
+        foreach (var banned in new[] { "INSERT ", "UPDATE ", "DELETE ", "FOR UPDATE", "Commit", "AppendAudit", "QuoteInWorkAsync", "ResolveInWorkAsync" }) Assert.DoesNotContain(banned, text, StringComparison.Ordinal);
+        Assert.Contains("TaxSnapshots.Verify", text, StringComparison.Ordinal); Assert.Contains("PricingSnapshots.Verify", text, StringComparison.Ordinal);
+        foreach (var f in files.Where(f => f != own)) Assert.DoesNotContain("SealedQuoteReader", File.ReadAllText(f), StringComparison.Ordinal);
+    }
 }
