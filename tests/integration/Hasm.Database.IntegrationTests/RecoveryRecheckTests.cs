@@ -2,6 +2,11 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
+using System.Text.Json;
+using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
+using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
+using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
+using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
@@ -125,5 +130,54 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal((RecoveryDryRunKind.NoEffect, RecoveryOperation.EffectNotRegistered, RecoveryCodes.EffectNotRegistered), (none.DryRun, none.Classification.Operation, none.Classification.Code));
         var notApproved = await Recheck(capture).RecheckAsync(Company.Id, capture.Document! with { Status = CommercialStatus.Submitted }, capture.Quote!, "accounting_effect_missing");
         Assert.Equal((RecoveryDryRunKind.NotRun, RecoveryOperation.NotRecoverable, RecoveryCodes.NotApplicable), (notApproved.DryRun, notApproved.Classification.Operation, notApproved.Classification.Code));
+    }
+
+    private async Task<SealedQuoteRead> ReadSealed(Guid id)
+    {
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var ro = new Npgsql.NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync();
+        return await SealedQuoteReader.ReadAsync(conn, tx, id);
+    }
+
+    private async Task<(string Tax, string TaxHash, string Rate, (string? Json, string? Hash, decimal? Net)[] Lines)> Stored(Guid id) =>
+        (await Sql<string>($"SELECT {CDA.TaxSnapshot}::text FROM {CD.Table} WHERE {CD.Id} = '{id}'"), (await Sql<string>($"SELECT {CDA.TaxHash} FROM {CD.Table} WHERE {CD.Id} = '{id}'")).Trim(), await Sql<string>($"SELECT {CDA.ExchangeRateRef} FROM {CD.Table} WHERE {CD.Id} = '{id}'"),
+         [(await Sql<string>($"SELECT {CDS.PricingSnapshot}::text FROM {CL.Table} WHERE {CL.DocumentId} = '{id}'"), (await Sql<string>($"SELECT {CDS.PricingHash} FROM {CL.Table} WHERE {CL.DocumentId} = '{id}'")).Trim(), await Sql<decimal>($"SELECT {CDS.LineNet} FROM {CL.Table} WHERE {CL.DocumentId} = '{id}'"))]);
+
+    [PostgresFact]
+    public async Task The_stored_sealed_snapshots_rebuild_exactly_the_quote_the_approval_used_and_the_recheck_with_it_agrees_without_writing()
+    {
+        var inv = await ApprovedWithCapture(withMapping: false);
+        var read = await ReadSealed(inv.Id);
+        Assert.Null(read.Failure);
+        Assert.Equal(JsonSerializer.Serialize(capture.Quote!), JsonSerializer.Serialize(read.Quote!));   // value-equal to the approval-time quote (pricing results, tax snapshot, base flag)
+        Assert.Equal(capture.Quote!.IsBaseCurrency, read.Quote!.IsBaseCurrency);
+        await ApproveMapping(Line(InvoiceType));
+        var before = await Everything();
+        var r = await Recheck(capture).RecheckAsync(Company.Id, capture.Document!, read.Quote!, "accounting_effect_missing");
+        Assert.Equal((RecoveryDryRunKind.WouldPost, RecoveryOperation.Rerun), (r.DryRun, r.Classification.Operation));
+        Assert.Equal(before, await Everything());
+    }
+
+    [PostgresFact]
+    public async Task Any_tampered_missing_or_unverifiable_sealed_snapshot_fails_closed_with_no_quote()
+    {
+        var inv = await ApprovedWithCapture(withMapping: false);
+        var s = await Stored(inv.Id);
+        Assert.Null(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, s.Lines).Failure);   // the control: untouched data reads
+        static void Bad(SealedQuoteRead r) => Assert.Equal((null, SealedQuoteReader.Unreadable), (r.Quote, r.Failure));
+        var l = s.Lines[0];
+        Bad(SealedQuoteReader.Parse(s.Tax, "0" + s.TaxHash[1..], s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
+        Bad(SealedQuoteReader.Parse(s.Tax.Replace("\"TotalNet\"", "\"TotalNex\""), s.TaxHash, s.Rate, s.Lines));                    // content altered
+        Bad(SealedQuoteReader.Parse("{not json", s.TaxHash, s.Rate, s.Lines));
+        Bad(SealedQuoteReader.Parse(null, s.TaxHash, s.Rate, s.Lines));
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, null, s.Lines));
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, []));                                                                  // no lines
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, "0" + l.Hash![1..], l.Net)]));                              // line hash column differs
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, l.Hash, l.Net + 1m)]));                                     // line net column differs
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(null, l.Hash, l.Net)]));
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json!.Replace("\"LineNet\"", "\"LineNex\""), l.Hash, l.Net)]));    // pricing content altered
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, l.Hash, l.Net), (l.Json, l.Hash, l.Net)]));                  // line count differs from the tax snapshot
+        Bad(await ReadSealed(Guid.NewGuid()));                                                                                       // unknown document
     }
 }
