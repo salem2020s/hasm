@@ -58,9 +58,9 @@ public static partial class AclPrincipals
 
 public enum AceType { Allow = 0, Deny }
 
-/// <summary>Simplified access-right bits. The caller maps the OS access mask: Read = list/read data, attributes, read permissions; Write = create/write/append/delete child/write attributes; ChangePermissions = WRITE_DAC; TakeOwnership = WRITE_OWNER.</summary>
+/// <summary>Simplified access-right bits. CreateChild (Q9) = the non-destructive directory writes: add file, add subdirectory, write extended attributes, write attributes; it never covers delete-child, delete, WRITE_DAC, WRITE_OWNER or generic write/all (those map to Delete, ChangePermissions, TakeOwnership, Write). The caller maps the OS access mask: Read = list/read data, attributes, read permissions; Write = write data of existing files, generic write and everything else that modifies content (delete-child and delete are Delete); ChangePermissions = WRITE_DAC; TakeOwnership = WRITE_OWNER.</summary>
 [Flags]
-public enum AceRights { None = 0, Read = 1, Execute = 2, Write = 4, Delete = 8, ChangePermissions = 16, TakeOwnership = 32 }
+public enum AceRights { None = 0, Read = 1, Execute = 2, Write = 4, Delete = 8, ChangePermissions = 16, TakeOwnership = 32, CreateChild = 64 }
 
 /// <summary>Where an ACE applies. <c>All</c> = this folder, subfolders and files; an inherit-only ACE omits <see cref="ThisFolder"/>.</summary>
 [Flags]
@@ -197,7 +197,8 @@ public static class AclPolicy
         PrincipalClass Cls(string? p) => AclPrincipals.Classify(p, layout.ServiceAccount, layout.ServiceAccountSid);
 
         // Program inherits from Program Files by default; every other area must have inheritance broken (design: create, break inheritance, set ACLs).
-        if (area is not (LayoutArea.Program or LayoutArea.Ancestor) && !acl.InheritanceProtected) findings.Add(new AclFinding(area, "inheritance_not_protected", ""));
+        // Q4: the program tree breaks inheritance too, so nothing (CREATOR OWNER, ALL APPLICATION PACKAGES) flows in from Program Files.
+        if (area != LayoutArea.Ancestor && !acl.InheritanceProtected) findings.Add(new AclFinding(area, "inheritance_not_protected", ""));
 
         var ownerClass = Cls(acl.Owner);
         if (acl.Owner is null || !OwnerAllowed(area, ownerClass)) findings.Add(new AclFinding(area, acl.Owner is null ? "owner_unknown" : "owner_not_trusted", Label(acl.Owner)));
@@ -217,14 +218,17 @@ public static class AclPolicy
                     findings.Add(new AclFinding(area, "required_principal_denied", Label(ace.Principal)));
                 continue;
             }
-            if (ace.Level == AclLevel.None) continue;
+            var createChild = (ace.Rights & AceRights.CreateChild) != 0;
+            if (ace.Level == AclLevel.None && !createChild) continue;
             var rule = rules.FirstOrDefault(r => r.Who == cls);
+            // Q9 (E2 parity, IsProtectedAncestor): on an ancestor, ANY principal may hold read and plain create rights, because they cannot remove or replace an existing child; nothing stronger is accepted.
+            if (area == LayoutArea.Ancestor && ace.Level <= AclLevel.Read) continue;
             if (rule is null)
             {
                 findings.Add(new AclFinding(area, IsBroad(cls) ? "broad_principal_not_allowed" : "principal_not_allowed", Label(ace.Principal)));
                 continue;
             }
-            if (ace.Level > rule.Max) findings.Add(new AclFinding(area, "rights_exceed_allowed", Label(ace.Principal)));
+            if (ace.Level > rule.Max || (createChild && ace.Level < AclLevel.Modify && rule.Max < AclLevel.Modify)) findings.Add(new AclFinding(area, "rights_exceed_allowed", Label(ace.Principal)));
             if ((ace.Inheritance & AceInheritance.All) == AceInheritance.All)
                 fullyPropagating[cls] = fullyPropagating.GetValueOrDefault(cls) | ace.Rights;
         }
