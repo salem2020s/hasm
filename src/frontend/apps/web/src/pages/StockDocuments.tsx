@@ -378,7 +378,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
             })}
           </DataTable>
           {selectedTrackingLine && selectedTrackingKind && <section id="sd-tracking-panel" className="tracking-panel" aria-labelledby="sd-tracking-heading">
-            <h3 id="sd-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(selectedTrackingLine) + 1 })} — <bdi>{selectedTrackingLine.item?.code}</bdi> — <bdi>{selectedTrackingLine.item ? invName(selectedTrackingLine.item, locale) : ""}</bdi></h3>
+            <h2 id="sd-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(selectedTrackingLine) + 1 })} — <bdi>{selectedTrackingLine.item?.code}</bdi> — <bdi>{selectedTrackingLine.item ? invName(selectedTrackingLine.item, locale) : ""}</bdi></h2>
             <StockTrackingEditor key={selectedTrackingLine.key} kind={selectedTrackingKind} receipt={form.docType === 1} hasExpiry={!!selectedTrackingLine.item?.hasExpiry} rows={selectedTrackingLine.tracking} readOnly={!canEdit} onChange={(tracking) => setForm((f) => ({ ...f, lines: f.lines.map((r) => r.key === selectedTrackingLine.key ? { ...r, tracking } : r) }))} />
           </section>}
           <p className="hint">{t("stock.lines_hint")}</p>
