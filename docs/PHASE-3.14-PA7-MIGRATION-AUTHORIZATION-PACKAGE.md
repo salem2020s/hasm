@@ -28,7 +28,14 @@ Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP
 * P-4 CI: a `--check` step for this generator in the generator verification part of `backend.yml` is a workflow edit under the CI-change rule (owner instruction required); NOT edited.
 
 ## 4. Evidence (executed vs NOT executed)
-EVIDENCE_PLACEHOLDER
+| Check | Result |
+|---|---|
+| `node tools/schema/system-0046-cash-approver-preset.cjs --check` | PASS (matches the committed SQL) |
+| Unit tests, `Hasm.Infrastructure.Tests` (whole project) | PASS 3480/3480 (includes the new `CashApproverPresetTests` 5: exact content, no create/update/submit/cancel/cash-account code, privileged, sole holder of the four approve/reverse codes, Company Administrator and the other cash presets unchanged, migration seeds exactly the definition, two INSERTs, no UPDATE/DELETE/DROP/GRANT/CREATE/TRUNCATE, matched trigger pairs, allowlist entry equals the real checksum) |
+| Existing unit pins updated (counts and sole-holder rules; nothing weakened, no expected count lowered): `AccessModelTests` (approve/reverse/view now asserted held by the Cash Approver only; create/update/submit/cancel still in no preset), `CashVoucherUnitTests`/`CashTransferUnitTests`, `CashPresetRoleTests` (12 presets), `CompanySchemaTests` (system set 1..46), `MigrationTriggerSwitchAllowlistTests` (29 entries) | PASS (in the 3480) |
+| PostgreSQL on the isolated 5433 cluster (`run-oneshot.sh --force-shared`), filtered: `SystemDatabaseTests` (46 migrations applied once, idempotent re-run, concurrent initializers), `CashPresetRoles*` (upgrade test: 4 new roles including this one, 14 new permission rows, no pre-existing row, assignment or membership changed, every trigger re-enabled, roles immutable again), `CommercialDocumentCloserPreset*`, `ApprovalFrameworkTests`, `PrivilegeRouteInventory*` | PASS 61/61 (subset: NOT a verification of the suite) |
+| **NOT RUN**: the full PostgreSQL suite and registry verification; API classes that count system roles beyond the filters above; frontend, Playwright and Tauri (no frontend change); hosted GitHub CI (no PR, nothing pushed to a PR); the independent database-safety and security review (Class B requirement); the Admin grant/revoke commands and their tests (not built); a grant-and-approve end-to-end drill (not possible: D-214 closed, nothing activated) | NOT VERIFIED |
+| Separation-of-duties facts relied on, NOT re-proved here | PostgreSQL refuses the creator, last editor and submitter as approver (0064/0065, tested in their packages) |
 
 ## 5. Registry delta (not applied)
 New unit class `CashApproverPresetTests` (5 tests; the unit-test project is not in the PostgreSQL EXPECTED registry, so no `backend.yml` registry line is needed for it). Integration changes: pinned system migration counts raised 45 to 46 in `SystemDatabaseTests` and the unit pin in `CompanySchemaTests`; allowlist count 28 to 29 in `MigrationTriggerSwitchAllowlistTests`. No class added to or removed from the PostgreSQL `EXPECTED` registry of `.github/workflows/backend.yml`; the file is untouched; no count edited.
