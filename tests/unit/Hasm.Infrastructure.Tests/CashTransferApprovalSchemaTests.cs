@@ -96,11 +96,19 @@ public class CashTransferApprovalSchemaTests
     }
 
     [Fact]
-    public void The_soft_closed_period_is_refused_and_no_code_path_inserts_a_review_row()
+    public void The_soft_closed_period_follows_the_permission_and_no_code_path_inserts_a_review_row()
     {
         var cash = Path.Combine(Root(), "src", "backend");
         var source = File.ReadAllText(Path.Combine(cash, "Hasm.Infrastructure", "Cash", "CashTransferPostingService.cs"));
-        Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, false, ct)", source);   // allowSoftClosed: false (owner question Q-D)
+        // PA-1 (D-157, D-545): the gate takes the caller's soft-closed permission (never a literal true), the default is false, and the management service derives it from company.journalsoftclosed.post at company scope
+        Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, allowSoftClosed, ct)", source);
+        Assert.DoesNotContain("allowSoftClosed: true", source); Assert.DoesNotContain("TransferDate, true", source); Assert.DoesNotContain("reversalDate.Value, true", source);
+        Assert.Contains("bool allowSoftClosed = false", source);
+        var mgmt = File.ReadAllText(Path.Combine(cash, "Hasm.Infrastructure", "Cash", "CashTransferManagementService.cs"));
+        Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", mgmt);
+        Assert.Contains("posting!.ApproveAsync(userId, companyId, id, revision, soft, ct)", mgmt);   // review L-3: the derived value is what is passed
+        Assert.Contains("posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct)", mgmt);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(source, @"bool allowSoftClosed = false").Count);
         // the D-214 gate stays closed: no C# file writes the review table (PR 702 review L-4: aliases, interpolated and qualified names, lower-case SQL and the physical name are all covered)
         var physical = CompanySchema.CashPostingReview.Table;
         var offenders = Directory.EnumerateFiles(cash, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
