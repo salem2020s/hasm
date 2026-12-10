@@ -95,6 +95,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         $"constraint {CompanySchema.CompanyFlowModePolicy.Table}.{CompanySchema.CompanyFlowModePolicy.CkValues}",   // company 0048 (G7): BETWEEN ranges and a regex, re-printed after a restore
         $"constraint {CompanySchema.CommercialAccountingVersion.Table}.{CompanySchema.CommercialAccountingVersion.CkValues}",   // company 0049 (S4a): a BETWEEN range and a regex, re-printed after a restore
         $"constraint {CompanySchema.PurchaseAccountingVersion.Table}.{CompanySchema.PurchaseAccountingVersion.CkValues}",   // company 0066 (Phase 3.15 S4a): a BETWEEN range and a regex, re-printed after a restore (the draft CHECK prints identically)
+        $"constraint {CompanySchema.SalesDocumentHeader.Table}.{CompanySchema.SalesDocumentHeader.CkValues}",   // company 0068 DRAFT (Phase 3.16 S1): the char_length BETWEEN ranges, re-printed after a restore
     ];
 
     [PostgresRoleFact]

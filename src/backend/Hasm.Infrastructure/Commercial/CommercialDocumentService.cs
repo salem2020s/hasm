@@ -1,4 +1,6 @@
 using Hasm.Infrastructure.Purchasing;
+using Hasm.Infrastructure.Sales;
+using Hasm.Infrastructure.Parties;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,7 +39,7 @@ namespace Hasm.Infrastructure.Commercial;
 /// Nothing is ever removed (a draft's lines are replaced only while it is a draft, by PostgreSQL's guard). Creation is idempotent per (document type, creator, key); a key reused with another payload is refused.
 /// S1a carries no price, tax, cost, approval, numbering, stock or ledger effect (docs/PHASE-3.13.md).
 /// </summary>
-public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null, ICommercialAccountingEffectRegistry? accounting = null)
+public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null, ICommercialAccountingEffectRegistry? accounting = null, ICreditLimitCheck? creditLimit = null)
 {
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
@@ -502,6 +504,24 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint, pricingResults, taxSnapshot);
     }
 
+    /// <summary>S4: reads the customer role of the document's party (payment mode and credit limit as data) and, for a Credit or Mixed customer only, calls the seam inside the approval transaction. Any outcome other than "not evaluated" is refused (fail closed).</summary>
+    private async Task EvaluateCreditLimitAsync(CompanyAuditedWork work, CommercialDocumentView cur, DocumentQuote quote, CancellationToken ct)
+    {
+        PartyPaymentMode mode; decimal? limit;
+        await using (var q = new NpgsqlCommand($"SELECT {PR.PaymentMode}, {PR.CreditLimit} FROM {PR.Table} WHERE {PR.PartyId} = @p AND {PR.Role} = 1 AND {PR.IsActive}", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("p", cur.PartyId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return;   // no active customer role: nothing to evaluate (the customer checks are the business of S1 and the approval gate, not of the seam)
+            mode = (PartyPaymentMode)r.GetInt16(0); limit = r.IsDBNull(1) ? null : r.GetDecimal(1);
+        }
+        if (mode is not (PartyPaymentMode.Credit or PartyPaymentMode.Mixed)) return;   // a cash customer never reaches the seam
+        string baseCurrency;
+        await using (var q = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCurrency = ((await q.ExecuteScalarAsync(ct)) as string)?.Trim() ?? "";
+        var outcome = await (creditLimit ?? NoOpCreditLimitCheck.Instance).EvaluateAsync(work, new CreditLimitRequest(cur.Id, cur.DocType, cur.BranchId, cur.PartyId, mode, limit, quote.TotalGross, cur.Currency, baseCurrency, quote.Rate), ct);
+        if (outcome != CreditLimitOutcome.NotEvaluated) throw new Abort(ConfigStatus.Conflict, "credit_limit_outcome_unsupported");
+    }
+
     private static async Task<(decimal Rate, string Ref)> ResolveRateAsync(CompanyAuditedWork work, string currency, DateOnly date, CancellationToken ct)
     {
         string? baseCurrency;
@@ -579,6 +599,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
             var quote = await QuoteDocumentAsync(work, cur, ct);
             if (quote.Fingerprint != cur.Fingerprint) throw new Abort(ConfigStatus.Conflict, "pricing_changed");   // the server prices the document again: any difference since the submit is refused
+            // Phase 3.16 S4 (docs/PHASE-3.16.md section 5): the INERT credit-limit seam, called once for a credit or mixed SALES document; the default answers "not evaluated" and the document approves as without it. It enforces nothing (Q-S5).
+            if (SalesDocumentTypes.IsSalesType(cur.DocType)) await EvaluateCreditLimitAsync(work, cur, quote, ct);
             // 3.13-S3h (D-304): a document with a physical role or stored sources takes the rest of the approval lock order here (source documents, every line involved, the effect's pre-lock phase) and re-validates its sources under those locks
             var hasSources = await LockExecutionAsync(work, cur, ct);
             // approval POLICY (S5a, D-140/D-141): when a policy governs the sealed total the plan has ordered stages and this call is ONE decision for the first open stage; the document becomes approved only when the

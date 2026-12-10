@@ -134,3 +134,27 @@ public class SalesFoundationUnitTests
         Assert.NotEmpty(Hasm.Infrastructure.Commercial.CommercialComposition.Validate(executing, new Hasm.Infrastructure.Commercial.CommercialPhysicalEffectRegistry([])));
     }
 }
+
+/// <summary>Phase 3.16 slice S4: the PINNED contract of the credit-limit seam. Phase 3.17 replaces the default without changing the call site, the request or the answer set; a change here is a deliberate, reviewed change.</summary>
+public class SalesCreditLimitSeamContractTests
+{
+    [Fact]
+    public void The_outcome_set_the_interface_and_the_request_are_pinned()
+    {
+        Assert.Equal(["NotEvaluated"], Enum.GetNames<CreditLimitOutcome>());
+        var method = Assert.Single(typeof(ICreditLimitCheck).GetMethods());
+        Assert.Equal("EvaluateAsync", method.Name);
+        Assert.Equal([typeof(Hasm.Infrastructure.CompanyDatabase.CompanyAuditedWork), typeof(CreditLimitRequest), typeof(CancellationToken)], method.GetParameters().Select(p => p.ParameterType));
+        Assert.Equal(typeof(Task<CreditLimitOutcome>), method.ReturnType);
+        Assert.Equal(["DocumentId", "DocType", "BranchId", "CustomerId", "PaymentMode", "CreditLimit", "DocumentGrossTotal", "DocumentCurrency", "BaseCurrency", "RateToBase"],
+            typeof(CreditLimitRequest).GetConstructors().Single().GetParameters().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task The_default_answers_not_evaluated_touches_nothing_and_never_refuses()
+    {
+        var request = new CreditLimitRequest(Guid.NewGuid(), "sales_invoice", Guid.NewGuid(), Guid.NewGuid(), Hasm.Infrastructure.Parties.PartyPaymentMode.Credit, 1m, 1_000_000m, "JOD", "JOD", 1m);
+        Assert.Equal(CreditLimitOutcome.NotEvaluated, await NoOpCreditLimitCheck.Instance.EvaluateAsync(null!, request, CancellationToken.None));   // no work object is needed: it reads nothing and writes nothing
+        Assert.Same(NoOpCreditLimitCheck.Instance, NoOpCreditLimitCheck.Instance);
+    }
+}
