@@ -224,13 +224,14 @@ internal sealed class ClassificationEvidenceService(CompanyDatabaseResolver reso
 
         var postings = new Dictionary<Guid, ClassifiedPosting>();
         await using (var q = Cmd($"SELECT p.{SP.Id},p.{SP.DocumentId},p.{SP.DocType},p.{SP.EffectiveDate},p.{SP.TotalValue},p.{SP.AccountingVersionId},p.{SP.JournalEntryId}," +
-            $"d.{SD.SourceWarehouseId},d.{SD.TargetWarehouseId},p.{SP.CostOperationId} FROM {SP.Table} p JOIN {SD.Table} d ON d.{SD.Id}=p.{SP.DocumentId} WHERE p.{SP.Id}=ANY(@p) LIMIT @l", conn, tx, quota))
+            $"d.{SD.SourceWarehouseId},d.{SD.TargetWarehouseId},p.{SP.CostOperationId},{PlanGuardReader.IsEpochMemberSql($"p.{SP.CostOperationId}")} FROM {SP.Table} p JOIN {SD.Table} d ON d.{SD.Id}=p.{SP.DocumentId} WHERE p.{SP.Id}=ANY(@p) LIMIT @l", conn, tx, quota))
         {
             q.Parameters.AddWithValue("p", postingSet.ToArray()); q.Parameters.AddWithValue("l", limits.Postings + 1);
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
                 var id = r.GetGuid(0); reversals.TryGetValue(id, out var rv);
+                if (r.GetBoolean(10)) throw new Refusal(PlanGuardReader.PlanOnEpochPosition);   // 3.8D E2c: the event posting of an executed plan is an epoch member; its history is refused (X5/X6 for readers)
                 postings[id] = new(id, r.GetGuid(1), r.GetInt16(2), DateOnly.FromDateTime(r.GetDateTime(3)), r.GetDecimal(4), N(r, 5), N(r, 6), N(r, 7), N(r, 8),
                     reversals.ContainsKey(id) ? rv.Id : null, reversals.ContainsKey(id) ? rv.Action : null, reversals.ContainsKey(id) ? rv.Journal : null,
                     N(r, 9), reversals.ContainsKey(id) ? rv.Operation : null);
