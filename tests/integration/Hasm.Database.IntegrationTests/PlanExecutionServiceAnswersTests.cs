@@ -129,12 +129,9 @@ public class PlanExecutionServiceAnswersTests : PlanExecutionTestBase
         var issueDocument = (await Docs.GetAsync(Company.Id, s.Issue.DocumentId))!;
         Assert.Equal("Conflict operation_rewritten_by_epoch", await Outcome(() => Reverse(issueDocument)));       // the original of a storno: a result, not a P0001
         Assert.Equal(before, await Tables());
-        // the engine-level answers for the epoch members themselves (N27): the storno and the rebook operations
-        foreach (var member in new[] { s.Storno, s.Rebook })
-        {
-            var refused = await Assert.ThrowsAsync<CostingException>(() => RuntimeTx.ExecuteAsync(Company.Id, work => Cost.ReverseAsync(work, Executor, new CostingReversalRequest("rev-" + member, $"epoch-{member:N}", D3, null))));
-            Assert.Equal("operation_rewritten_by_epoch", refused.Code);
-        }
+        // the event document of the plan is itself an epoch member (its operation is the event member): its reversal is refused with the same answer (the storno and rebook members have no stock posting, so no service reaches them;
+        // the engine-level and database refusal of their reversal is N27 of PlanExecutionEpochWriterTests, unchanged)
+        Assert.Equal("Conflict operation_rewritten_by_epoch", await Outcome(() => Reverse(s.Plan.Doc)));
         Assert.Equal(before, await Tables());
         // an operation the epoch did not touch (the receipt before the event) is not caught by the new answer
         var receiptDocument = (await Docs.GetAsync(Company.Id, s.Receipt.DocumentId))!;
