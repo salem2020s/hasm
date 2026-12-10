@@ -93,3 +93,36 @@ Additional rows from B6 (sketches in docs/PHASE-3.20-3.22-B6-NOTES.md, branch fe
 ## Part 4. Owner decisions received 2026-12-10 (recorded once)
 - Q-S5-1 APPROVED: on short-close of a PO line retain the recorded receipt valuation; no extra inventory/GRNI movements to allocate rounding residue; S6 invoice matching handles the discrepancy under an approved accounting policy (if none is approved, S6 stays fail-closed with one recorded question). S5 local implementation + exact Class B migration authorization package in preparation (branch feature/3.15-s5-local); the migration is NOT authorized until the owner approves the package. D-214 not activated.
 - GitHub-verified: PR 662 merged (c3aee966), PR 682 merged (31f42ac6), PR 672 closed without merge (measured gain below the 10% threshold). All three are REMOVED from the blocker list; row 2 of Part 3 (3.15 S5) is now "package in preparation" instead of "waiting for decision".
+
+## Part 5. 3.15 S6 supplier-invoice rounding tolerance (recommendation, NOT ACTIVE, needs owner approval)
+**Status: NOT ACTIVE.** Nothing below is implemented or approved. Until the owner approves, S6 stays FAIL-CLOSED: any difference between the supplier invoice and the retained receipt valuation is refused (`value_differs_from_receipt_valuation`; PHASE-3.15.md S6 row, Q-P3 default "refuse a difference"). Context: Q-S5-1 (Part 4) retains the recorded receipt valuation of a short-closed PO line and moves nothing for the residue; the S5 package (branch `feature/3.15-s5-local`, section 4) recorded that no approved policy covers a rounding discrepancy at invoice matching.
+
+### 1. Classification rules (evaluated in this order; only class R can ever be tolerated)
+- X exchange rate or currency differs from the receipts: refuse (`fx_difference_not_supported` until 3.18; AR-20 basis, PHASE-3.15.md S6).
+- Q quantity invoiced differs from the quantity received/remaining, or exceeds it (overbilling): refuse.
+- P unit price differs from the sealed PO/receipt price (price variance): refuse; Q-P3 allows a price-variance account only if the owner allows one, which is a separate decision, not this one.
+- T tax code, rate or tax amount differs from the sealed tax snapshot recomputed on the invoice net: refuse (AR-11, OR-19; tax rounding is PENDING-EVIDENCE).
+- R rounding: all of the following hold: same party, currency, rate; same quantity; unit price equal to the sealed price; tax rule equal; and the net difference arises ONLY from the independent rounding scales (sealed `LineNet` rounded to pricing MoneyDecimals versus the valuation rounded to base minor units; S5 package section 3) or from supplier-side rounding of line net, and |difference| is within the limits in section 2. Anything else is class P and refused.
+
+### 2. Recommended policy (all limits configurable, default OFF)
+- Company setting `PurchaseInvoiceRoundingTolerance`, default OFF (equivalent to exact match). Enabling is a versioned, independently approved setting (same pattern as the purchase accounting mapping, PHASE-3.15.md line 51), never silent.
+- Limits when ON: at most 1 minor unit of the BASE currency per invoice line and at most 1 minor unit per document (the document limit applies to the sum of the absolute line differences); evaluated per invoice and never cumulative across invoices or receipts; a partial invoice residual is carried by the deterministic residual to the final invoice (D-204), not by the tolerance. Hard maximum in code 1 minor unit per line and per document; the setting may only lower it.
+- Approval: enabling the policy and mapping the account needs the company's approver role plus the independent second approver (maker-checker); the owner decides the default posture for HASM. Each tolerated invoice posts automatically only inside the limits; outside them it is refused with no override.
+- Audit: every tolerated difference records invoice, receipt line, signed difference, limit applied, policy version and actor in the audit trail and on the journal line; a report lists all rounding differences per period.
+
+### 3. Journal treatment (illustrative, hypothetical figures; arithmetic only)
+Needs a dedicated "purchase rounding difference" account mapped per company in the versioned purchase accounting mapping; NO preset account code is invented, no version means refusal.
+- JOD (3 decimals): retained receipt valuation 33.333 (GRNI), supplier invoice 33.334 (net, tax 0 for clarity): Dr GRNI 33.333 / Dr Purchase rounding difference 0.001 / Cr Supplier control 33.334. Balanced: 33.334 = 33.334.
+- Opposite direction, invoice 33.332: Dr GRNI 33.333 / Cr Supplier control 33.332 / Cr Purchase rounding difference 0.001.
+- Effect on inventory: none. Valuation stays at 33.333 (Q-S5-1); the difference never touches inventory or the stock ledger (no stock in S6). GRNI clears to exactly zero at the matched received value, as AR-20 requires ("exact GRNI zero at matched total"); the difference is the only item outside GRNI.
+- Tax interplay: the tolerance covers the net goods value only. Input tax is recomputed by the sealed tax policy on the invoice net with the configured rule; a tax amount that differs from that recomputation is class T and refused. Example: net 33.334 at a hypothetical 10% gives 3.333 under half-away-from-zero (the engine's `CostingMath` and pricing rule); a supplier tax of 3.334 is refused. No tax rounding rule is approved (PENDING-EVIDENCE).
+
+### 4. Supporting references and honest gaps
+- AR-20 (invoice difference not automatically expensed or capitalized; follow the approved variance/valuation policy; unsupported differences refused); AR-11 and OR-19/P1-10 (tax rounding PENDING-EVIDENCE, explicit configured rule); OR-2/P1-3 and the 100/33.33/33.34/33.33 example (cumulative allocation, residual reconciled, no silent adjustment); IAS 2 paras 10-11 (cost of purchase) as read in ACCOUNTING-STANDARDS-AND-REFERENCES.md.
+- Gap: no approved reference prescribes an invoice-matching rounding tolerance, a tolerance size or a rounding-difference account. No IFRS text read contains a rounding rule (OR-2 update 2026-12-08). The 1-minor-unit limit and the account approach are the team's engineering proposal for materiality control, not a standard or approved rule. Legal or tax treatment in Syria of such differences: no approved reference.
+
+### 5. Alternative: exact match only (current fail-closed default, my recommendation if the owner prefers zero new policy)
+S6 accepts only an invoice equal to the retained valuation; the supplier issues or corrects the invoice at the valued amount (S5 package recommendation). No new account, no new setting. Consequence: invoices that differ by even 0.001 are refused and need a supplier correction or a manual accounting treatment outside S6, which may delay GRNI clearing on short-closed lines and on companies whose pricing decimals differ from base minor units (those cannot value receipts at all until aligned).
+
+### 6. Decision requested (one choice)
+(A) keep exact match only (default, nothing to build); or (B) approve the controlled tolerance above (default OFF, 1 minor unit per line and per document, dedicated mapped account, maker-checker, full audit). Until the owner answers, A applies.
