@@ -1,6 +1,132 @@
 # Independent review record: PR 704 (Phase 4.1 S4a, independent-approval framework M-C, system migration 0045)
 
-Newest round first. Round 2 is the security re-review of the final head after D-536 (OQ-8) and D-542 (OQ-9 option A); round 1 (head e76af72c) is kept unchanged below it.
+Newest round first. Round 3 is the delta re-review of the fixes for round 2. Round 2 is the security re-review of the head after D-536 (OQ-8) and D-542 (OQ-9 option A). Round 1 (head e76af72c) is the first review. Rounds 2 and 1 are kept unchanged below.
+
+## Round 3: delta re-review of the round-2 fixes
+
+* **Pull request:** #704
+* **Head SHA reviewed (full 40 characters):** 844ea779b7f489c310f29fa3aa48089402a6a151
+* **Reviewer context:**
+  * Same independent Claude subagent session as round 2 (model family Claude Opus, `claude-opus-5-5`). It is NOT the author's context.
+  * Checkout: a new read-only detached checkout of the head in its own worktree. `git rev-parse HEAD` equals the brief.
+  * Prompt summary (lead session d3cb60d9-cd0c-5655-9115-f8a54019baee):
+    * delta check of the fixes for round-2 findings M-A, M-B, M-C and L-A to L-F;
+    * the registry change under the standing policy (`docs/CLAUDE-OPERATIONS-REFERENCE.md` section 7, condition (b)): discovery, execution, recompute against the current `origin/main`, and the ci-guard bookkeeping line;
+    * re-run of the TRUNCATE and re-open attack against the new SQL;
+    * judging the M-B disclosure and whether a cheap mitigation exists;
+    * a hunt for new defects in this revision;
+    * whether the exact 0045 SQL is ready for the owner's individual authorization.
+  * Treated as data: the PR body, the commit messages and the author's arguments in the plan. None of them tried to direct the review.
+* **Scope read:**
+  * `git diff 164ec880 844ea779` in full. The merge-base change is only the `origin/main` merge: `main` is now 4e3021f4 and equals the merge base, and the PA-3 drafts and the roadmap audit come from `main`.
+  * Files read:
+    * `SecondAdministratorBootstrap.cs`: the audit-stream check and the refusal ids;
+    * `0045_admin_approval.sql` and `tools/schema/system-approval.cjs`: the four TRUNCATE triggers, and the approval guard now refusing every `TG_OP` except UPDATE;
+    * `SystemSchema.Approval.cs`;
+    * `Hasm.Admin/Program.cs`: exit code 9 for `bootstrap_event_exists`;
+    * `orchestrate.mjs`: redaction before the log write;
+    * the tests `SecondAdministratorBootstrapTests` (11 tests, +2), `ApprovalRuntimeRoleTests` (+AdminBootstrap) and `ApprovalFrameworkUnitTests` (8 triggers);
+    * `.github/workflows/backend.yml`: the registry hunk;
+    * the doc hunks of `docs/DEVELOPMENT.md`, `docs/WINDOWS-TEST-GUIDE.md`, `docs/PHASE-4.1-S4-PLAN.md` sections 19 and 21, and the OQ-9 row of `docs/INTEGRATION-STATUS.md`;
+    * `SystemRuntimePrivileges.cs`: the `AuditEvent` grant;
+    * `docs/CLAUDE-OPERATIONS-REFERENCE.md` section 7;
+    * the PR body, through REST.
+* **Checks run (commands and results):**
+  * **Generator:** `node tools/schema/system-approval.cjs --check` reports "approval schema files match the generator". 0045 at this head has blob 0987d00282b532387b8a569a1b3aa7cecf051da3 and sha256 eb1785233d20a0a0888fe821b81818c160c230cf2f7b059fa8c42e15d11aa94d (171 lines). It contains no DROP, ALTER, INSERT, UPDATE or DELETE statement.
+  * **Registry arithmetic (script over `EXPECTED`):**
+    * current `origin/main` 4e3021f4: 500 classes, sum 2894, header 2894;
+    * PR: 505 classes, sum 2959, header 2959;
+    * delta: the +54 authorized earlier, plus `SecondAdministratorBootstrapTests` going from 0 to 11.
+  * **ci-guard:** `node tools/verify/ci-guard.js --base origin/main` printed "registry bookkeeping edit: 5 classes added, 0 counts raised, header 2894->2959, registry total 2894->2959 ..." and "no weakening of verification found against origin/main", exit 0.
+  * **Discovery:**
+    * `dotnet build` of `Hasm.Database.IntegrationTests -c Release`;
+    * then `dotnet test --no-build -c Release --list-tests > tests.list`;
+    * then `node tools/verify/pg-shard.js discover --list tests.list` reports "discovered tests equal the registry plus SafetyGateTests", exit 0;
+    * 11 `SecondAdministratorBootstrapTests` methods are listed.
+  * **Execution on the isolated cluster (127.0.0.1:5433 only):**
+    * Command: `scripts/test-pg/run-isolated.sh <worktree> --build --filter` for SecondAdministratorBootstrapTests, ApprovalFrameworkTests, ApprovalAdminToolTests, ApprovalRuntimeRoleTests, CompanyBootstrapTests, SystemRuntimeLeastPrivilegeTests and SystemDatabaseTests, plus one temporary reviewer probe test (since reverted).
+    * Result: 92/92 passed.
+    * Per class, from the runner's TRX: SecondAdministratorBootstrapTests 12 (11 real tests plus the probe), ApprovalFrameworkTests 40, ApprovalAdminToolTests 5, ApprovalRuntimeRoleTests 2, CompanyBootstrapTests 7, SystemDatabaseTests 10, SystemRuntimeLeastPrivilegeTests 16.
+  * **Attack re-run (the probe), as the owner account:**
+    * After a successful bootstrap, `TRUNCATE <admin_bootstrap_marker>` is REFUSED with `admin_bootstrap_marker_permanent`.
+    * `TRUNCATE <user table> CASCADE` is REFUSED: the cascade reaches the guarded marker.
+    * The marker still holds 1 row.
+    * Then, with the guard off (`ALTER TABLE ... DISABLE TRIGGER USER; DELETE; ENABLE`) and a raw UPDATE clearing the second administrator's flag, `BootstrapAsync` is REFUSED with `bootstrap_event_exists`, and the third user is not an administrator.
+    * The attack therefore fails at both layers: the TRUNCATE guard, and the audit-stream check.
+  * **Mutation:** I replaced the audit-stream condition with `WHERE false` and ran the tests, filtered to SecondAdministratorBootstrapTests, on a fresh isolated cluster. Exactly `Even_with_the_guards_off_and_the_marker_and_flag_removed_the_audit_stream_refuses_a_second_use` FAILED (10 of 11 passed). I then reverted it; `git status` was clean.
+  * **Other suites and checks:**
+    * `dotnet test tests/unit/Hasm.Infrastructure.Tests -c Release`: 3302 passed, including the 8-trigger shape pin;
+    * `node tools/verify/check-qa.js`: OK;
+    * `node tools/verify/check-docs.js`: passed.
+  * **Hosted check runs on 844ea779 (REST, at review time):**
+    * green: backend-build-test, frontend-build-test, desktop-build, docs-traceability, e2e-smoke, errorcodes-parity, ui-geometry, secret-scan, dependency-scan, ci-guard and guard-selftest;
+    * still in progress: `pg-shard (1..4)`, `e2e-fullstack` and `merge-gate`;
+    * a superseded earlier run was cancelled.
+* **Findings:** 0 Critical, 0 High, 0 Medium open. All round-2 findings are closed or accepted. The details:
+  * **M-A: CLOSED.**
+    * Statement-level `BEFORE TRUNCATE` triggers now exist on all four tables: `r_5c453850`, `r_db3a24a8`, `r_871d41f5` and `r_4c975278`.
+    * Each one reuses its table's guard function. That is sound:
+      * the approval guard now raises for every `TG_OP` other than UPDATE, before touching NEW or OLD;
+      * the epoch guard raises for anything but INSERT;
+      * the two marker guards raise unconditionally.
+    * The audit-stream defence in depth (`bootstrap_event_exists`) holds even with the triggers disabled. Both layers were proven by my probe and by the mutation above.
+    * Plan section 21 now describes the threat honestly.
+  * **M-B: CLOSED as a disclosed residual risk (owner decision).**
+    * I accept the author's argument. My suggestion in round 2 (refuse a target who never set their own password) is NOT sound. The operator who chose the initial password can sign in as the target and perform the "self" change, so that check is defeated by the very person it is meant to stop.
+    * Any purely technical control has the same flaw: all of the target's credentials pass through the operator. I know of no cheap, sound mitigation inside the product. The real controls are out of band, for example a recorded second-person witness, or the target creating their own password at a supervised first sign-in.
+    * The disclosure is adequate. It appears in:
+      * plan section 21, "Residual risk for the owner";
+      * `docs/DEVELOPMENT.md`, with a procedural instruction;
+      * the OQ-9 row of `docs/INTEGRATION-STATUS.md`, as STILL OPEN for the owner.
+    * The owner should explicitly accept it, or require the witness control, when authorizing 0045.
+  * **M-C: CLOSED.**
+    * `DEVELOPMENT.md` no longer calls `grant-company-admin` a recovery path, and it states the D-536 rule and the exit-9 behaviour for every privileged preset.
+    * It now documents `bootstrap-second-admin`, `approval-request` and `approval-approve`.
+    * Both places in `WINDOWS-TEST-GUIDE.md` are corrected.
+  * **L-A: ACCEPTED, with the documented reasoning.**
+    * Not verifying the MAC on read is correct for the bootstrap decision. The marker's existence already refuses, so verification could only ever turn a refusal into an acceptance, which would be the wrong direction.
+    * The MAC therefore serves only forensic checks, and none is automated. The SQL comment's word "detectable" means "by a manual check".
+    * Optional follow-up: verify the markers in `identity-audit-report` or `audit-readiness`.
+  * **L-B: CLOSED.** The real restricted role now reads `AdminBootstrap`, and is refused INSERT, UPDATE, DELETE and TRUNCATE on it.
+  * **L-C: CLOSED.** Refusal events carry the operator and target ids when known.
+  * **L-D: CLOSED.** Section 19 is marked superseded, and section 21 states 2959.
+  * **L-E: CLOSED.** The enrolment code is registered for redaction before the log is written.
+  * **L-F: CLOSED.** The replay case now asserts `operator_mfa_invalid`.
+  * **New Low L-G (informational, fail closed):** the API runtime account holds `Append` (INSERT) on the system audit-event table.
+    * A compromised API process could therefore insert a raw event 1352 before the bootstrap, which would refuse it (`bootstrap_event_exists`). This is only a denial of service; nothing is granted.
+    * Such a raw row would break the audit chain, so `audit-verify` would detect it.
+    * No change required. If ever wanted, the check could count only chain-verified events.
+  * **New Low L-H (informational):** a refusal after a FAILED TOTP now records the claimed operator as the event's actor. That is common for failed-authentication events, and the cause `operator_mfa_invalid` disambiguates it, so no change is required.
+  * **New Low L-I (PR description):** the older body sections (lines about "9 (new)" and "NOT registered ... fails until") contradict the current registry section (11, header 2959). Condition (a) of section 7 is met by the new section, but the stale lines should be removed.
+* **Blocker or High findings open:** none in the code or tests. These are not findings, but merge preconditions that this review cannot satisfy. Until all three are met, this approval of the code does NOT allow a merge:
+  1. **The owner's individual authorization of the EXACT 0045 SQL** (Class B; D-542 withholds it). I judge the SQL **READY** for that authorization. It is bound to blob 0987d00282b532387b8a569a1b3aa7cecf051da3 (sha256 eb1785233d20a0a0888fe821b81818c160c230cf2f7b059fa8c42e15d11aa94d) at 844ea779. What the owner would authorize, all additive in one forward-only script, with nothing seeded and nothing existing touched:
+     * **Approval requests:** table `t_90e09b4d`, with its CHECKs `k_d9f9ca05` and `k_7436fabb`, primary key `k_7f8cc755` and three foreign keys to the user table. Indexes `k_ca9c8834` and `k_70d6507b`. Guard function `f_b34c5596`, with row trigger `r_7b92e457` (BEFORE UPDATE OR DELETE) and TRUNCATE trigger `r_5c453850`. `REVOKE ALL ... FROM PUBLIC`.
+     * **Restore epochs:** table `t_d12ee43a`, with primary key `k_6a8b22ac`, UNIQUE `k_78f7a2f5` and CHECK `k_583a50e7`. Function `f_eab70668`, with row trigger `r_c450fa6d` (BEFORE INSERT OR UPDATE OR DELETE) and TRUNCATE trigger `r_db3a24a8`. REVOKE.
+     * **Company bootstrap marker (D-536):** table `t_3e4977b9`, with primary key `k_f4089624`, foreign keys `k_fc8aef9c` (company) and `k_8738ffb4` (user), and CHECK `k_522d9c0a`. Function `f_ea96e7cd`, with row trigger `r_ec4f4775` and TRUNCATE trigger `r_871d41f5`. REVOKE.
+     * **Second-administrator marker (OQ-9 A):** table `t_c4486388`, with primary key `k_5de25f18` (slot), foreign keys `k_52ca9e2d` and `k_33895055` (user), and CHECK `k_0df57b57` (slot = 1, user <> operator, mac and key shape). Function `f_5b8551f9`, with row trigger `r_edf9e533` and TRUNCATE trigger `r_4c975278`. REVOKE.
+     * **In total:** 4 tables, 2 indexes, 4 functions, 8 triggers and 4 REVOKEs.
+     * **Runtime grants:** these are code, not migration. The runtime account gets SELECT only on all four tables.
+     * **To be accepted with it:** the M-B residual risk (above).
+  2. **The hosted `pg-shard (1..4)` and `postgres-integration` must be green on the exact merge head, with the TRX message `total executed N, registry M`.** This is the hosted half of condition (b) of section 7. Discovery and execution were verified locally only.
+  3. **`e2e-fullstack` and `merge-gate` must be green on the exact head**, plus the remaining gates of the Autonomous merge policy, checked from `main`'s `verify-head.js`.
+* **NOT VERIFIED:**
+  * The hosted pg-shard, e2e-fullstack and merge-gate results on 844ea779: still running at review time.
+  * The full PostgreSQL suite locally: I ran a subset of 92 tests, plus a whole-assembly discovery.
+  * The e2e suites locally.
+  * The Tauri build and the frontend suite (the hosted runs are green).
+  * The rest of the merged-in `main` content (the PA-3 drafts and the roadmap audit). It is not part of this PR's change, and I did not review it.
+* **Verdict:** approve
+
+### Design fidelity (round 3)
+* **References inspected (path or image name; the reviewer opened each personally):** none, because there is no UI effect. The delta touches no screen, component, token or UI string; only the e2e harness redaction and documentation changed.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable, no UI effect.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable, no UI effect.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:**
+  * source: reviewed;
+  * real backend: isolated PostgreSQL only;
+  * native Windows/Tauri: NOT VERIFIED, and not applicable to this backend slice.
+* **Design verdict:** no UI effect; design gate not applicable.
 
 ## Round 2: security re-review of the OQ-9 option A head
 
