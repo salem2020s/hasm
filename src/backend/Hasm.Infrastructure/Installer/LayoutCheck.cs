@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Hasm.Infrastructure.Installer;
 
 /// <summary>Options of <c>Hasm.Admin layout-check</c> (all values are text; nothing is read from the OS except the optional JSON file).</summary>
-public sealed record LayoutCheckOptions(string Root, string? ProgramRoot, string ServiceName, string? ServiceAccount, string? AclJsonFile);
+public sealed record LayoutCheckOptions(string Root, string? ProgramRoot, string ServiceName, string? ServiceAccount, string? AclJsonFile, string? ServiceAccountSid = null);
 
 /// <summary>
 /// Phase 4.5 E4 slice S1: READ-ONLY layout and ACL compliance report. Validates the layout paths, and when an ACL snapshot file is given, evaluates it against <see cref="AclPolicy"/>. It makes no OS ACL call, writes nothing and
@@ -32,7 +32,7 @@ public static class LayoutCheck
             catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException or NotSupportedException) { error.WriteLine("Refused: acl_file_malformed. Nothing was changed."); return Refused; }
         }
 
-        var resolution = InstallLayout.Resolve(new LayoutRequest(programRoot, options.Root, options.ServiceName, options.ServiceAccount, input?.ServiceAccountSid, bases, input?.ReparsePoints));
+        var resolution = InstallLayout.Resolve(new LayoutRequest(programRoot, options.Root, options.ServiceName, options.ServiceAccount, options.ServiceAccountSid, bases, input?.ReparsePoints));
         foreach (var w in resolution.Warnings) output.WriteLine($"Warning: {w.Code} ({w.Subject})");
         if (!resolution.Ok)
         {
@@ -41,15 +41,23 @@ public static class LayoutCheck
             return Refused;
         }
         var layout = resolution.Layout!;
+        // The service SID is trusted only when derived from the service name (virtual account) or configured on the command line. The snapshot under evaluation can only restate it, never supply it.
+        if (input?.ServiceAccountSid is not null && !string.Equals(input.ServiceAccountSid, layout.ServiceAccountSid, StringComparison.OrdinalIgnoreCase))
+        {
+            output.WriteLine("Problem: service_account_sid_mismatch (service_account)");
+            output.WriteLine("Layout: refused. Nothing was changed.");
+            return Refused;
+        }
         output.WriteLine("Layout: valid");
         foreach (var area in InstallLayout.Areas) output.WriteLine($"Area {area.ToString().ToLowerInvariant()}: {layout.PathOf(area)}");
         output.WriteLine($"Service account: {layout.ServiceAccount}");
+        output.WriteLine($"Service account SID: {layout.ServiceAccountSid ?? "(not configured: principals are matched by name only)"}");
         if (input is null)
         {
             output.WriteLine("ACLs: not checked (no --acl-json given). Nothing was changed.");
             return Ok;
         }
-        var report = AclPolicy.EvaluateAll(layout, input.Areas);
+        var report = AclPolicy.EvaluateAll(layout, input.Areas, input.Ancestors);
         output.Write(report.Render());
         output.WriteLine("Nothing was changed.");
         return report.Compliant ? Ok : Refused;
@@ -57,13 +65,14 @@ public static class LayoutCheck
 
     // ---- snapshot file ----
 
-    internal sealed record AclInput(string? ServiceAccountSid, IReadOnlyList<string> ReparsePoints, IReadOnlyDictionary<LayoutArea, DirectoryAcl> Areas);
+    internal sealed record AclInput(string? ServiceAccountSid, IReadOnlyList<string> ReparsePoints, IReadOnlyDictionary<LayoutArea, DirectoryAcl> Areas, IReadOnlyDictionary<string, DirectoryAcl> Ancestors);
 
     private sealed class AclFileDto
     {
         [JsonPropertyName("serviceAccountSid")] public string? ServiceAccountSid { get; set; }
         [JsonPropertyName("reparsePoints")] public List<string>? ReparsePoints { get; set; }
         [JsonPropertyName("areas")] public Dictionary<string, DirDto>? Areas { get; set; }
+        [JsonPropertyName("ancestors")] public Dictionary<string, DirDto>? Ancestors { get; set; }
     }
     private sealed class DirDto
     {
@@ -89,14 +98,29 @@ public static class LayoutCheck
 
     internal static AclInput Parse(byte[] json)
     {
-        var options = new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16 };
+        var options = new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16, AllowDuplicateProperties = false };
         var dto = JsonSerializer.Deserialize<AclFileDto>(json, options) ?? throw new InvalidDataException("empty");
         var areas = new Dictionary<LayoutArea, DirectoryAcl>();
         foreach (var (name, d) in dto.Areas ?? [])
         {
-            if (!Enum.TryParse<LayoutArea>(name, ignoreCase: true, out var area) || !Enum.IsDefined(area) || areas.ContainsKey(area)) throw new InvalidDataException("area");
+            if (!Enum.TryParse<LayoutArea>(name, ignoreCase: true, out var area) || !Enum.IsDefined(area) || area == LayoutArea.Ancestor || areas.ContainsKey(area)) throw new InvalidDataException("area");
+            areas[area] = ToAcl(d);
+        }
+        var ancestors = new Dictionary<string, DirectoryAcl>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, d) in dto.Ancestors ?? [])
+        {
+            var c = WindowsPathRules.Validate(path);
+            if (!c.Ok || ancestors.ContainsKey(c.Normalized)) throw new InvalidDataException("ancestor");
+            ancestors[c.Normalized] = ToAcl(d);
+        }
+        return new AclInput(dto.ServiceAccountSid, dto.ReparsePoints ?? [], areas, ancestors);
+    }
+
+    private static DirectoryAcl ToAcl(DirDto? d)
+    {
+        {
             var entries = new List<AclEntry>();
-            foreach (var e in d.Entries ?? [])
+            foreach (var e in (d ?? throw new InvalidDataException("null")).Entries ?? [])
             {
                 var type = e.Type?.ToLowerInvariant() switch { "allow" => AceType.Allow, "deny" => AceType.Deny, _ => throw new InvalidDataException("type") };
                 var rights = AceRights.None;
@@ -105,9 +129,8 @@ public static class LayoutCheck
                 foreach (var r in e.Inheritance ?? []) inh |= ParseFlag<AceInheritance>(r);
                 entries.Add(new AclEntry(e.Principal ?? throw new InvalidDataException("principal"), type, rights, inh, e.Inherited));
             }
-            areas[area] = new DirectoryAcl(d.Owner, d.InheritanceProtected, entries);
+            return new DirectoryAcl(d.Owner, d.InheritanceProtected, entries);
         }
-        return new AclInput(dto.ServiceAccountSid, dto.ReparsePoints ?? [], areas);
     }
 
     private static T ParseFlag<T>(string value) where T : struct, Enum

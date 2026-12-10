@@ -4,8 +4,12 @@ public enum InstallOperation { FreshInstall = 0, Upgrade, Repair, Uninstall, Fai
 
 public enum PathAction { Create = 0, Overwrite, Remove }
 
-/// <summary>What an OS probe observed about the path (plain data). Unknown facts must be passed as the unsafe value: reparse true, created-by-this-run false.</summary>
-public sealed record PathFacts(bool IsDirectory = true, bool IsReparsePoint = false, bool CreatedByThisRun = false, bool IsEmptyDirectory = false);
+/// <summary>
+/// What an OS probe observed about the path (plain data). There are NO defaults: a fact that could not be determined is passed as null and the decision is refused (fail closed).
+/// <see cref="AncestorReparsePoint"/>: any directory between the layout root and the path (inclusive of the root's own ancestors) is a junction or symbolic link. The installer must additionally act by handle opened without
+/// reparse traversal (a probe followed by a path-based delete is open to a time-of-check/time-of-use swap); this pure function cannot enforce that.
+/// </summary>
+public sealed record PathFacts(bool? IsDirectory, bool? IsReparsePoint, bool CreatedByThisRun, bool IsEmptyDirectory, bool? AncestorReparsePoint);
 
 public sealed record PreservationDecision(bool Allowed, string Code);
 
@@ -25,6 +29,10 @@ public static class PreservationRules
     {
         var check = WindowsPathRules.Validate(path);
         if (!check.Ok) return Deny("path_invalid");
+        // Unknown probe facts fail closed. The leaf's own reparse flag is only meaningful for something that exists, so a Create may leave it unknown but never true.
+        if (facts.IsDirectory is null || facts.AncestorReparsePoint is null || (action != PathAction.Create && facts.IsReparsePoint is null)) return Deny("facts_unknown");
+        if (facts.AncestorReparsePoint == true) return Deny("ancestor_reparse_point");
+        if (facts.IsReparsePoint == true) return Deny("reparse_point");
         var p = check.Normalized;
 
         // A path that is, or contains, a preserved area root is never removed or overwritten (this covers the data root and every ancestor, drive roots excluded by validation).
@@ -38,7 +46,7 @@ public static class PreservationRules
         if (containsPreserved && !inPreserved)
         {
             // The data root (the directory that holds the preserved areas) may only be created, by a fresh install; it is never removed, overwritten or rolled back (it may hold a preserved set).
-            return action == PathAction.Create && operation == InstallOperation.FreshInstall && facts.IsDirectory && WindowsPathRules.IsSame(layout.DataRoot, p)
+            return action == PathAction.Create && operation == InstallOperation.FreshInstall && facts.IsDirectory == true && WindowsPathRules.IsSame(layout.DataRoot, p)
                 ? Allow("create_data_root")
                 : Deny("contains_preserved_area");
         }
@@ -49,14 +57,13 @@ public static class PreservationRules
             // Only one write is ever allowed in a preserved area: creating the area directory itself on a fresh install, and removing it again on a rollback when this run created it and it is still empty.
             var isAreaRoot = preservedAreas.Any(a => WindowsPathRules.IsSame(layout.PathOf(a), p));
             if (action == PathAction.Create)
-                return operation == InstallOperation.FreshInstall && isAreaRoot && facts.IsDirectory ? Allow("create_area_directory") : Deny("preserved_area_write");
-            if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && isAreaRoot && facts.IsDirectory && facts.CreatedByThisRun && facts.IsEmptyDirectory && !facts.IsReparsePoint)
+                return operation == InstallOperation.FreshInstall && isAreaRoot && facts.IsDirectory == true ? Allow("create_area_directory") : Deny("preserved_area_write");
+            if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && isAreaRoot && facts.IsDirectory == true && facts.CreatedByThisRun && facts.IsEmptyDirectory)
                 return Allow("rollback_empty_directory_created_by_this_run");
             return Deny(operation == InstallOperation.Uninstall ? "uninstall_preserves_data" : "preserved_area");
         }
 
         // Program tree (or the program root itself).
-        if (facts.IsReparsePoint) return Deny("reparse_point");
         return (operation, action) switch
         {
             (InstallOperation.FreshInstall, PathAction.Create) => Allow("program_create"),

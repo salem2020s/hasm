@@ -164,11 +164,11 @@ public sealed class InstallerLayoutTests
     }
 
     [Fact]
-    public void User_profile_root_is_a_pending_warning_not_a_decision()
+    public void User_profile_root_is_refused_until_the_owner_decides()
     {
         var res = Resolve(r => r with { DataRoot = @"C:\Users\svc\HASM" });
-        Assert.True(res.Ok);
-        Assert.Contains(res.Warnings, w => w.Code == "pending_user_profile_root");
+        Assert.False(res.Ok);
+        Assert.Contains(res.Problems, p => p.Code == "user_profile_root");
     }
 
     [Theory]
@@ -211,7 +211,7 @@ public sealed class InstallerLayoutTests
     [InlineData("not-a-sid", "service_account_sid_invalid")]
     public void Service_account_sid_must_be_a_specific_sid(string sid, string code)
     {
-        var res = Resolve(r => r with { ServiceAccountSid = sid });
+        var res = Resolve(r => r with { ServiceAccount = @"CORP\svc", ServiceAccountSid = sid });
         Assert.Contains(res.Problems, p => p.Code == code);
     }
 

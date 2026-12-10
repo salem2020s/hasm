@@ -29,7 +29,7 @@ public sealed class InstallerAclAllowListTests
 
     private static DirectoryAcl Good(LayoutArea a) => a switch
     {
-        LayoutArea.Program => GoodProgram(), LayoutArea.Config => GoodConfig(), LayoutArea.Secrets => GoodSecrets(), LayoutArea.Data => GoodData(), _ => GoodLogs(),
+        LayoutArea.Program => GoodProgram(), LayoutArea.Config => GoodConfig(), LayoutArea.Secrets => GoodSecrets(), LayoutArea.Data => GoodData(), LayoutArea.DataRoot => Acl(@"BUILTIN\Administrators", true, Sys, Adm), _ => GoodLogs(),
     };
 
     private static string[] Codes(LayoutArea a, DirectoryAcl acl) => [.. AclPolicy.Evaluate(a, acl, Layout).Findings.Select(f => f.Code)];
@@ -46,16 +46,17 @@ public sealed class InstallerAclAllowListTests
     [Fact]
     public void Whole_layout_reference_set_is_compliant_and_missing_snapshot_is_a_finding()
     {
-        var all = InstallLayout.Areas.ToDictionary(a => a, Good);
-        Assert.True(AclPolicy.EvaluateAll(Layout, all).Compliant);
-        foreach (var missing in InstallLayout.Areas)
+        var all = AclPolicy.RequiredAreas.ToDictionary(a => a, Good);
+        var ancestors = new Dictionary<string, DirectoryAcl> { [@"C:\ProgramData"] = Acl("NT AUTHORITY\\SYSTEM", false, Sys) };
+        Assert.True(AclPolicy.EvaluateAll(Layout, all, ancestors).Compliant);
+        foreach (var missing in AclPolicy.RequiredAreas)
         {
             var partial = all.Where(kv => kv.Key != missing).ToDictionary(kv => kv.Key, kv => kv.Value);
-            var r = AclPolicy.EvaluateAll(Layout, partial);
+            var r = AclPolicy.EvaluateAll(Layout, partial, ancestors);
             Assert.False(r.Compliant);
             Assert.Equal(new AclFinding(missing, "acl_snapshot_missing", ""), Assert.Single(r.Findings));
         }
-        Assert.False(AclPolicy.EvaluateAll(Layout, new Dictionary<LayoutArea, DirectoryAcl>()).Compliant);
+        Assert.False(AclPolicy.EvaluateAll(Layout, new Dictionary<LayoutArea, DirectoryAcl>(), ancestors).Compliant);
     }
 
     [Theory]
@@ -266,8 +267,8 @@ public sealed class InstallerAclAllowListTests
     [Fact]
     public void Service_account_sid_is_matched_when_configured()
     {
-        const string sid = "S-1-5-80-111-222-333-444-555";
-        var withSid = InstallLayout.Resolve(InstallerLayoutTests.Default(r => r with { ServiceAccountSid = sid })).Layout!;
+        const string sid = "S-1-5-21-111-222-333-1105";
+        var withSid = InstallLayout.Resolve(InstallerLayoutTests.Default(r => r with { ServiceAccount = @"CORP\svc-hasm", ServiceAccountSid = sid })).Layout!;
         var acl = Acl("S-1-5-18", true, Sys, Adm, Allow(sid, M));
         Assert.Empty(AclPolicy.Evaluate(LayoutArea.Secrets, acl, withSid).Findings);
         Assert.NotEmpty(AclPolicy.Evaluate(LayoutArea.Secrets, acl, Layout).Findings);

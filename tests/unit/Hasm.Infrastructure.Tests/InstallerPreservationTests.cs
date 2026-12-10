@@ -7,7 +7,9 @@ namespace Hasm.Infrastructure.Tests;
 public sealed class InstallerPreservationTests
 {
     private static readonly InstallLayout Layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
-    private static readonly PathFacts Plain = new();
+    // Test convenience only: production PathFacts has no defaults (unknown facts are null and refused).
+    private static PathFacts F(bool? dir = true, bool? reparse = false, bool created = false, bool empty = false, bool? ancestorReparse = false) => new(dir, reparse, created, empty, ancestorReparse);
+    private static readonly PathFacts Plain = F();
     private static readonly InstallOperation[] AllOps = [InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback];
     private static readonly PathAction[] AllActions = [PathAction.Create, PathAction.Overwrite, PathAction.Remove];
     private static readonly LayoutArea[] Preserved = [LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data, LayoutArea.Logs];
@@ -33,8 +35,8 @@ public sealed class InstallerPreservationTests
     private static bool IsAllowedPreservedWrite(InstallOperation op, PathAction action, string path, PathFacts f)
     {
         var isRoot = Preserved.Any(a => string.Equals(Layout.PathOf(a), path, StringComparison.OrdinalIgnoreCase));
-        if (action == PathAction.Create) return op == InstallOperation.FreshInstall && isRoot && f.IsDirectory;
-        return action == PathAction.Remove && op == InstallOperation.FailedInstallRollback && isRoot && f.IsDirectory && f.CreatedByThisRun && f.IsEmptyDirectory && !f.IsReparsePoint;
+        if (action == PathAction.Create) return op == InstallOperation.FreshInstall && isRoot && f.IsDirectory == true;
+        return action == PathAction.Remove && op == InstallOperation.FailedInstallRollback && isRoot && f.IsDirectory == true && f.CreatedByThisRun && f.IsEmptyDirectory && f.IsReparsePoint != true;
     }
 
     [Fact]
@@ -46,8 +48,8 @@ public sealed class InstallerPreservationTests
                     foreach (var created in new[] { false, true })
                         foreach (var empty in new[] { false, true })
                         {
-                            var d = PreservationRules.Decide(Layout, op, action, path, new PathFacts(true, false, created, empty));
-                            var expected = IsAllowedPreservedWrite(op, action, path, new PathFacts(true, false, created, empty));
+                            var d = PreservationRules.Decide(Layout, op, action, path, F(true, false, created, empty));
+                            var expected = IsAllowedPreservedWrite(op, action, path, F(true, false, created, empty));
                             Assert.True(d.Allowed == expected, $"{op} {action} {path} created={created} empty={empty}: {d.Code}");
                         }
     }
@@ -57,7 +59,7 @@ public sealed class InstallerPreservationTests
     {
         foreach (var path in PreservedPaths())
         {
-            var d = PreservationRules.Decide(Layout, InstallOperation.Uninstall, PathAction.Remove, path, new PathFacts(true, false, true, true));
+            var d = PreservationRules.Decide(Layout, InstallOperation.Uninstall, PathAction.Remove, path, F(true, false, true, true));
             Assert.False(d.Allowed);
             Assert.Equal("uninstall_preserves_data", d.Code);
         }
@@ -73,9 +75,9 @@ public sealed class InstallerPreservationTests
                 var root = Layout.PathOf(a);
                 var rootCreate = PreservationRules.Decide(Layout, op, PathAction.Create, root, Plain);
                 Assert.Equal(op == InstallOperation.FreshInstall, rootCreate.Allowed);
-                Assert.False(PreservationRules.Decide(Layout, op, PathAction.Create, root + @"\secret.key", new PathFacts(false)).Allowed); // the installer never writes key, credential or config content
+                Assert.False(PreservationRules.Decide(Layout, op, PathAction.Create, root + @"\secret.key", F(false)).Allowed); // the installer never writes key, credential or config content
                 Assert.False(PreservationRules.Decide(Layout, op, PathAction.Create, root + @"\sub", Plain).Allowed);
-                Assert.False(PreservationRules.Decide(Layout, op, PathAction.Create, root, new PathFacts(false)).Allowed); // a file at the area path
+                Assert.False(PreservationRules.Decide(Layout, op, PathAction.Create, root, F(false)).Allowed); // a file at the area path
             }
         }
     }
@@ -86,10 +88,10 @@ public sealed class InstallerPreservationTests
         foreach (var a in Preserved)
         {
             var root = Layout.PathOf(a);
-            Assert.True(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, root, new PathFacts(true, false, true, true)).Allowed);
-            foreach (var f in new[] { new PathFacts(true, false, false, true), new PathFacts(true, false, true, false), new PathFacts(true, true, true, true), new PathFacts(false, false, true, true) })
+            Assert.True(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, root, F(true, false, true, true)).Allowed);
+            foreach (var f in new[] { F(true, false, false, true), F(true, false, true, false), F(true, true, true, true), F(false, false, true, true) })
                 Assert.False(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, root, f).Allowed);
-            Assert.False(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, root + @"\x", new PathFacts(true, false, true, true)).Allowed);
+            Assert.False(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, root + @"\x", F(true, false, true, true)).Allowed);
         }
     }
 
@@ -98,7 +100,7 @@ public sealed class InstallerPreservationTests
     {
         foreach (var op in AllOps)
             foreach (var action in new[] { PathAction.Overwrite, PathAction.Remove })
-                Assert.Equal("contains_preserved_area", PreservationRules.Decide(Layout, op, action, Layout.DataRoot, new PathFacts(true, false, true, true)).Code);
+                Assert.Equal("contains_preserved_area", PreservationRules.Decide(Layout, op, action, Layout.DataRoot, F(true, false, true, true)).Code);
         Assert.True(PreservationRules.Decide(Layout, InstallOperation.FreshInstall, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         Assert.False(PreservationRules.Decide(Layout, InstallOperation.Repair, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         // Ancestors of the data root and drive-level paths too.
@@ -128,7 +130,7 @@ public sealed class InstallerPreservationTests
     public void Program_rollback_needs_created_by_this_run()
     {
         var p = Layout.ProgramRoot + @"\backend";
-        Assert.True(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, p, new PathFacts(true, false, true, false)).Allowed);
+        Assert.True(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, p, F(true, false, true, false)).Allowed);
         Assert.False(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Remove, p, Plain).Allowed);
         Assert.False(PreservationRules.Decide(Layout, InstallOperation.FailedInstallRollback, PathAction.Create, p, Plain).Allowed);
     }
@@ -138,7 +140,7 @@ public sealed class InstallerPreservationTests
     {
         foreach (var op in AllOps)
             foreach (var action in AllActions)
-                Assert.False(PreservationRules.Decide(Layout, op, action, Layout.ProgramRoot + @"\junction", new PathFacts(true, true, true, true)).Allowed);
+                Assert.False(PreservationRules.Decide(Layout, op, action, Layout.ProgramRoot + @"\junction", F(true, true, true, true)).Allowed);
     }
 
     [Fact]
@@ -147,7 +149,7 @@ public sealed class InstallerPreservationTests
         foreach (var p in new[] { @"C:\Program Files", @"C:\Program Files\Other", @"C:\Program Files\HASM2", @"C:\Windows\System32", @"D:\Anything", @"C:\ProgramData\Other" })
             foreach (var op in AllOps)
                 foreach (var action in AllActions)
-                    Assert.False(PreservationRules.Decide(Layout, op, action, p, new PathFacts(true, false, true, true)).Allowed, $"{op} {action} {p}");
+                    Assert.False(PreservationRules.Decide(Layout, op, action, p, F(true, false, true, true)).Allowed, $"{op} {action} {p}");
     }
 
     [Theory]
@@ -163,7 +165,7 @@ public sealed class InstallerPreservationTests
         foreach (var op in AllOps)
             foreach (var action in AllActions)
             {
-                var d = PreservationRules.Decide(Layout, op, action, path, new PathFacts(true, false, true, true));
+                var d = PreservationRules.Decide(Layout, op, action, path, F(true, false, true, true));
                 Assert.False(d.Allowed);
                 Assert.Equal("path_invalid", d.Code);
             }
@@ -183,7 +185,7 @@ public sealed class InstallerPreservationTests
         foreach (var a in Preserved)
             foreach (var op in AllOps)
                 foreach (var action in new[] { PathAction.Overwrite, PathAction.Remove })
-                    Assert.False(PreservationRules.Decide(Layout, op, action, Layout.PathOf(a) + @"\f", new PathFacts(true, false, true, true)).Allowed);
+                    Assert.False(PreservationRules.Decide(Layout, op, action, Layout.PathOf(a) + @"\f", F(true, false, true, true)).Allowed);
     }
 
     // ---- existing content (foreign vs recognisable preserved set) ----
@@ -241,11 +243,19 @@ public sealed class InstallerPreservationTests
         { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "BUILTIN\\Administrators", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "NT SERVICE\\HASM", "type": "allow", "rights": ["read","write","delete"], "inheritance": ["thisFolder","subfolders","files"] } ] },
+      "dataRoot": { "owner": "BUILTIN\\Administrators", "inheritanceProtected": true, "entries": [
+        { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
+        { "principal": "BUILTIN\\Administrators", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
+        { "principal": "BUILTIN\\Users", "type": "allow", "rights": ["read","execute"], "inheritance": ["thisFolder"] } ] },
       "logs": { "owner": "NT AUTHORITY\\SYSTEM", "inheritanceProtected": true, "entries": [
         { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "BUILTIN\\Administrators", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "NT SERVICE\\HASM", "type": "allow", "rights": ["read","write"], "inheritance": ["thisFolder","subfolders","files"] } ] }
-    } }
+    },
+    "ancestors": { "C:\\ProgramData": { "owner": "NT AUTHORITY\\SYSTEM", "inheritanceProtected": false, "entries": [
+        { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
+        { "principal": "BUILTIN\\Users", "type": "allow", "rights": ["read","execute"], "inheritance": ["thisFolder"] } ] } }
+    }
     """;
 
     private static string WriteTemp(string content)

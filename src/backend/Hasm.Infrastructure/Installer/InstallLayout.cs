@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Installer;
 
 /// <summary>The five areas of docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md section 4. Backups (Phase 4.3) are deliberately not an area here.</summary>
-public enum LayoutArea { Program = 0, Config, Secrets, Data, Logs }
+public enum LayoutArea { Program = 0, Config, Secrets, Data, Logs, DataRoot, Ancestor }
 
 /// <summary>
 /// Inputs of <see cref="InstallLayout.Resolve"/>. All values are plain data: the caller resolves %ProgramFiles% and %ProgramData% (this helper reads no environment). Defaults per the design:
@@ -59,8 +59,51 @@ public sealed partial class InstallLayout
         LayoutArea.Secrets => SecretsDir,
         LayoutArea.Data => DataDir,
         LayoutArea.Logs => LogsDir,
+        LayoutArea.DataRoot => DataRoot,
         _ => throw new ArgumentOutOfRangeException(nameof(area)),
     };
+
+    /// <summary>Every ancestor of the data root below the drive root (E2 checks every ancestor of its log directory the same way).</summary>
+    public IReadOnlyList<string> DataRootAncestors
+    {
+        get
+        {
+            var segs = DataRoot[3..].Split('\\');
+            var list = new List<string>();
+            for (var i = 1; i < segs.Length; i++) list.Add(DataRoot[..3] + string.Join('\\', segs.Take(i)));
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// The documented NT SERVICE virtual-account SID: S-1-5-80 followed by the five little-endian 32-bit words of SHA-1 over the UPPER-CASE service name in UTF-16LE.
+    /// The trusted service SID is derived from the configured service name, never taken from the ACL snapshot under evaluation.
+    /// </summary>
+    public static string VirtualServiceSid(string serviceName)
+    {
+        var hash = System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.Unicode.GetBytes(serviceName.ToUpperInvariant()));
+        var sb = new System.Text.StringBuilder("S-1-5-80");
+        for (var i = 0; i < 5; i++) sb.Append('-').Append(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(hash.AsSpan(i * 4, 4)));
+        return sb.ToString();
+    }
+
+    private const string SidInvalid = "service_account_sid_invalid", SidTooBroad = "service_account_too_broad", SidNotSpecific = "service_account_sid_not_specific";
+
+    /// <summary>
+    /// A configured SID for a NON-virtual service account must name one specific domain or machine account: S-1-5-21-a-b-c-RID with RID at least 1000 (so never Administrator -500, Domain Admins -512, Domain Users -513,
+    /// Enterprise/Schema Admins, krbtgt, or any built-in or well-known SID). Returns a problem code or null.
+    /// </summary>
+
+    internal static string? ValidateConfiguredSid(string sid)
+    {
+        if (!AclPrincipals.IsSid(sid)) return SidInvalid;
+        if (AclPrincipals.Classify(sid, "", null) != PrincipalClass.Unknown) return SidTooBroad;
+        var parts = sid.Split('-');
+        // S, 1, 5, 21, a, b, c, RID
+        if (parts.Length != 8 || parts[2] != "5" || parts[3] != "21") return SidNotSpecific;
+        if (!uint.TryParse(parts[7], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var rid) || rid < 1000) return SidNotSpecific;
+        return null;
+    }
 
     public static IReadOnlyList<LayoutArea> Areas { get; } = [LayoutArea.Program, LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data, LayoutArea.Logs];
 
@@ -89,7 +132,9 @@ public sealed partial class InstallLayout
         if (program is not null && data is not null
             && (WindowsPathRules.IsSameOrUnderNormalized(program, data) || WindowsPathRules.IsSameOrUnderNormalized(data, program)))
             problems.Add(new LayoutProblem("roots_overlap", "layout"));
-        // Keys, configuration, data and logs are never under Program Files (section 4).
+        // Keys, configuration, data and logs are never under Program Files (section 4); the well-known names are refused even when no base was supplied.
+        if (data is not null && (data[3..].Split('\\')[0].Equals("Program Files", StringComparison.OrdinalIgnoreCase) || data[3..].Split('\\')[0].Equals("Program Files (x86)", StringComparison.OrdinalIgnoreCase)))
+            problems.Add(new LayoutProblem("data_root_under_program_files", "data_root"));
         if (data is not null && bases.Any(b => WindowsPathRules.IsSameOrUnderNormalized(b, data)))
             problems.Add(new LayoutProblem("data_root_under_program_files", "data_root"));
         foreach (var (root, subject) in new[] { (program, "program_root"), (data, "data_root") })
@@ -101,9 +146,8 @@ public sealed partial class InstallLayout
             if (ForbiddenTreeNames.Contains(segs[0].ToUpperInvariant(), StringComparer.Ordinal)) problems.Add(new LayoutProblem("system_directory_root", subject));
             if (segs.Length >= 2 && segs[0].Equals("Users", StringComparison.OrdinalIgnoreCase))
             {
-                if (segs[1].Equals("Public", StringComparison.OrdinalIgnoreCase)) problems.Add(new LayoutProblem("world_writable_root", subject));
-                // PENDING (owner question): whether a per-user profile directory is an acceptable root is not decided by the design; reported, not refused.
-                else warnings.Add(new LayoutProblem("pending_user_profile_root", subject));
+                // A profile directory's owner normally holds delete-child on its ancestor and the design is silent: refused until the owner decides (owner question 5).
+                problems.Add(new LayoutProblem(segs[1].Equals("Public", StringComparison.OrdinalIgnoreCase) ? "world_writable_root" : "user_profile_root", subject));
             }
         }
 
@@ -111,9 +155,23 @@ public sealed partial class InstallLayout
         if (!ServiceNameForm().IsMatch(serviceName)) problems.Add(new LayoutProblem("service_name_invalid", "service_name"));
         var account = string.IsNullOrWhiteSpace(request.ServiceAccount) ? @"NT SERVICE\" + serviceName : request.ServiceAccount.Trim();
         if (!ValidServiceAccount(account, serviceName, out var accountCode)) problems.Add(new LayoutProblem(accountCode, "service_account"));
-        var sid = string.IsNullOrWhiteSpace(request.ServiceAccountSid) ? null : request.ServiceAccountSid.Trim();
-        if (sid is not null && !AclPrincipals.IsSid(sid)) problems.Add(new LayoutProblem("service_account_sid_invalid", "service_account"));
-        else if (sid is not null && AclPrincipals.Classify(sid, "", null) != PrincipalClass.Unknown) problems.Add(new LayoutProblem("service_account_too_broad", "service_account"));
+        var configuredSid = string.IsNullOrWhiteSpace(request.ServiceAccountSid) ? null : request.ServiceAccountSid.Trim();
+        string? sid = null;
+        var isVirtual = account.StartsWith(@"NT SERVICE\", StringComparison.OrdinalIgnoreCase);
+        if (isVirtual)
+        {
+            // The trusted SID is derived from the name; a configured SID may only restate it.
+            if (ServiceNameForm().IsMatch(serviceName))
+            {
+                sid = VirtualServiceSid(serviceName);
+                if (configuredSid is not null && !string.Equals(configuredSid, sid, StringComparison.OrdinalIgnoreCase)) problems.Add(new LayoutProblem("service_account_sid_mismatch", "service_account"));
+            }
+        }
+        else if (configuredSid is not null)
+        {
+            var sidCode = ValidateConfiguredSid(configuredSid);
+            if (sidCode is not null) problems.Add(new LayoutProblem(sidCode, "service_account")); else sid = configuredSid;
+        }
 
         // OS probe facts (supplied as data): a reparse point on any ancestor, on a root, or inside the layout refuses.
         if (request.ReparsePointPaths is not null && program is not null && data is not null)
@@ -135,6 +193,10 @@ public sealed partial class InstallLayout
         return new LayoutResolution(new InstallLayout(program, data, serviceName, account, sid), distinct, Distinct(warnings));
     }
 
+    // Names that are administrative by definition; the service is "not an Administrator" (section 4). Membership of other groups needs a real SID lookup (later slice).
+    private static readonly HashSet<string> PrivilegedAccountNames = new(StringComparer.OrdinalIgnoreCase)
+    { "Administrator", "Administrators", "Domain Admins", "Enterprise Admins", "Schema Admins", "Account Operators", "Backup Operators", "Server Operators", "Print Operators", "krbtgt", "Guest", "DefaultAccount" };
+
     private static string? CheckRoot(string? path, string subject, List<LayoutProblem> problems)
     {
         var c = WindowsPathRules.Validate(path);
@@ -154,6 +216,7 @@ public sealed partial class InstallLayout
         var parts = account.Split('\\');
         if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 || account.IndexOfAny(['/', ':', '*', '?', '"', '<', '>', '|', '[', ']', ';', ',', '=', '+', '@']) >= 0)
         { code = "service_account_invalid"; return false; }
+        if (PrivilegedAccountNames.Contains(parts[1])) { code = "service_account_privileged"; return false; }
         if (parts[0].Equals("NT AUTHORITY", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("BUILTIN", StringComparison.OrdinalIgnoreCase)) { code = "service_account_too_broad"; return false; }
         // The virtual account namespace is tied to the service name; a mismatch would silently name another service's identity.
         if (parts[0].Equals("NT SERVICE", StringComparison.OrdinalIgnoreCase) && !parts[1].Equals(serviceName, StringComparison.OrdinalIgnoreCase)) { code = "service_account_name_mismatch"; return false; }
