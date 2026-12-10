@@ -10,9 +10,13 @@ namespace Hasm.Infrastructure.Security;
 /// </summary>
 public static class OfflineRuntimeGrantAuditEvents
 {
+    /// <summary>The system runtime grant was applied (committed in the same transaction as this event).</summary>
     public const short SystemRuntimeGranted = 2400;
+    /// <summary>The system runtime grant was refused; nothing was changed.</summary>
     public const short SystemRuntimeGrantRefused = 2401;
+    /// <summary>A company runtime grant ran (the detail says whether the login was verified).</summary>
     public const short CompanyRuntimeGranted = 2402;
+    /// <summary>A company runtime grant was refused or failed (the detail outcome says refused, failed_partial or failed).</summary>
     public const short CompanyRuntimeGrantRefused = 2403;
 }
 
@@ -24,7 +28,8 @@ public static class OfflineRuntimeGrantAudit
 {
     public static string GrantedDetail(string scope, int violations, string operatorName, bool? roleCreated = null, bool? credentialWritten = null, bool? loginVerified = null)
     {
-        var d = $"runtime grant scope: {scope}; outcome: granted";
+        // A company grant whose login could not be verified exits 1: the outcome word says so instead of a plain "granted".
+        var d = $"runtime grant scope: {scope}; outcome: {(loginVerified == false ? "granted_login_not_verified" : "granted")}";
         if (scope == "system") d += $"; violations: {violations}";
         if (roleCreated is { } r) d += $"; role_created: {(r ? "yes" : "no")}";
         if (credentialWritten is { } c) d += $"; credential_written: {(c ? "yes" : "no")}";
@@ -32,10 +37,25 @@ public static class OfflineRuntimeGrantAudit
         return OfflineOperator.Append(d, operatorName);
     }
 
-    public static string RefusedDetail(string scope, string? code, string operatorName)
+    /// <summary><paramref name="outcome"/> is "refused" (nothing changed), "failed_partial" (a step already changed state, e.g. credential_install_failed after the role password changed) or "failed".</summary>
+    public static string RefusedDetail(string scope, string? code, string operatorName, string outcome = "refused")
     {
         var safe = string.IsNullOrEmpty(code) || code.Length > 64 || !code.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.') ? "refused" : code;
-        return OfflineOperator.Append($"runtime grant scope: {scope}; outcome: refused; code: {safe}", operatorName);
+        return OfflineOperator.Append($"runtime grant scope: {scope}; outcome: {outcome}; code: {safe}", operatorName);
+    }
+
+    /// <summary>
+    /// Validates the whole audit setup BEFORE anything is granted, with exactly the checks of a real write: configuration valid, active key loadable, checkpoint store writable and the system stream
+    /// head sound and anchored. It appends a probe event inside a transaction that is ROLLED BACK (nothing is stored or anchored). Throws the same audit exceptions a real write would.
+    /// </summary>
+    public static async Task PreflightAsync(string systemConnectionString, AuditTrail trail, CancellationToken ct = default)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(systemConnectionString);
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await trail.AppendAsync(conn, tx, AuditStream.System, AuditCanonical.FromMicros(AuditCanonical.ToMicros(DateTimeOffset.UtcNow)),
+            new AuditEventData(OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: "preflight (rolled back)"), ct);
+        await tx.RollbackAsync(ct);
     }
 
     /// <summary>Appends one event to the system stream in its own transaction (throws when the trail is unavailable: the caller fails closed).</summary>
