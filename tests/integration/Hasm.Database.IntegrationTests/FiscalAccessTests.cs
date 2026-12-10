@@ -40,7 +40,7 @@ public abstract class FiscalAccessTestBase : HttpApiTestBase
     {
         var user = await NewUser($"fiscalapprover{Interlocked.Increment(ref approvers)}");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverUnapprovedAsync(user.Login, Company.Id));
         return user;
     }
 
@@ -166,8 +166,8 @@ public class FiscalAccessTests : FiscalAccessTestBase
         var custom = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "sneaky-approver", [PermissionCatalog.Codes.FiscalReopenApprove]);   // nor smuggle it into a custom role
         Assert.False(custom.IsOk);
 
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverOfflineAsync(member.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantFiscalApproverOfflineAsync(member.Login.ToUpperInvariant(), Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverUnapprovedAsync(member.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantFiscalApproverUnapprovedAsync(member.Login.ToUpperInvariant(), Company.Id));
         var assignment = (await Rbac.ListAssignmentsAsync(Admin.Id, Company.Id, member.Id)).Value!.Single(a => a.RoleId == PresetRoles.FiscalApproverId);
         var revoke = await Rbac.RevokeAssignmentAsync(Admin.Id, Company.Id, assignment.Id);
         Assert.Equal((AccessStatus.Forbidden, "target_has_higher_privileges"), (revoke.Status, revoke.Code));                       // nor can an administrator remove one
@@ -184,10 +184,10 @@ public class FiscalAccessTests : FiscalAccessTestBase
     {
         await PrepareCalendar();
         var outsider = await NewUser("outsider-approver");
-        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantFiscalApproverOfflineAsync(outsider.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantFiscalApproverOfflineAsync("nobody-with-this-login", Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantFiscalApproverOfflineAsync("   ", Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantFiscalApproverOfflineAsync(outsider.Login, Guid.NewGuid()));
+        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantFiscalApproverUnapprovedAsync(outsider.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantFiscalApproverUnapprovedAsync("nobody-with-this-login", Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantFiscalApproverUnapprovedAsync("   ", Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantFiscalApproverUnapprovedAsync(outsider.Login, Guid.NewGuid()));
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.UserCompanyAccess.Table} WHERE {SystemSchema.UserCompanyAccess.UserId} = @u", ("u", outsider.Id)));   // nothing was created
         Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.RevokeFiscalApproverOfflineAsync("nobody-with-this-login", Company.Id));
     }

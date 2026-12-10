@@ -464,7 +464,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Sales = await NewAccount("4101", "revenue");
         // one approval for every entry, decided by a separate approver; posting by a separate poster
         Ok(await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput(DocumentTypes.JournalEntry, "any", null, 0m, 1, "سياسة", "Policy")));
-        var approver = await SignIn(await PresetApprover((login, company) => Rbac.GrantJournalApproverOfflineAsync(login, company)));
+        var approver = await SignIn(await PresetApprover((login, company) => Rbac.GrantJournalApproverUnapprovedAsync(login, company)));
         var poster = await SignIn((await Member([PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalPost], ScopeKind.Company, null)).User);
 
         // a create carries no precondition and no uniqueness rule: each parallel request appends one draft
@@ -511,7 +511,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
     {
         await Start();
         var R = new[] { "412:revision_conflict" };
-        var fiscalApprover = await SignIn(await PresetApprover((login, company) => Rbac.GrantFiscalApproverOfflineAsync(login, company)));
+        var fiscalApprover = await SignIn(await PresetApprover((login, company) => Rbac.GrantFiscalApproverUnapprovedAsync(login, company)));
         var p1 = Year.Periods[0];
         var soft = Ok(await Cal.SoftCloseAsync(Admin.Id, Company.Id, p1.Id, p1.Revision));
         var final = await Race("period final-close", R, HttpMethod.Post, $"/api/v1/company/fiscal-periods/{p1.Id}/final-close", null, $"\"{soft.Revision}\"");
@@ -603,7 +603,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
 
         // retention: drafts and holds append; approval, revocation and release each decide one revision
         const string Base = "/api/v1/company/attachment-retention";
-        var approver = await SignIn(await PresetApprover((login, company) => Rbac.GrantRetentionApproverOfflineAsync(login, company)));
+        var approver = await SignIn(await PresetApprover((login, company) => Rbac.GrantRetentionApproverUnapprovedAsync(login, company)));
         var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
         var policy = await Race("retention draft", [], HttpMethod.Post, $"{Base}/policies",
             new { effectiveFrom = today, note = "matrix", rules = new[] { new { subjectKind = "*", sensitivity = 0, months = (int?)60, indefinite = false } } }, mode: Mode.Append);

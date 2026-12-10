@@ -99,9 +99,9 @@ public class PrivilegeRoutingTests
     /// </summary>
     private static readonly string[] Primitives =
     [
-        "AssignRoleAsync(", "SetRolePermissionsAsync(", "GrantMembershipAsync(", "BootstrapCompanyAdministratorAsync(", "BootstrapAdministratorAsync(", "CreateUserAsync(", "SetUserStateAsync(",
-        "GrantFiscalApproverOfflineAsync(", "GrantJournalApproverOfflineAsync(", "GrantImportApproverOfflineAsync(", "GrantCommercialApproverOfflineAsync(", "GrantRetentionApproverOfflineAsync(",
-        "GrantCashAccountManagerOfflineAsync(", "GrantCashAccountSensitiveViewerOfflineAsync(", "GrantCommercialDocumentCloserOfflineAsync(", "CreateInitialAdministratorAsync(",
+        "AssignRoleAsync(", "SetRolePermissionsAsync(", "GrantMembershipAsync(", "BootstrapCompanyAdministratorUnapprovedAsync(", "BootstrapAdministratorAsync(", "CreateUserAsync(", "SetUserStateAsync(",
+        "GrantFiscalApproverUnapprovedAsync(", "GrantJournalApproverUnapprovedAsync(", "GrantImportApproverUnapprovedAsync(", "GrantCommercialApproverUnapprovedAsync(", "GrantRetentionApproverUnapprovedAsync(",
+        "GrantCashAccountManagerUnapprovedAsync(", "GrantCashAccountSensitiveViewerUnapprovedAsync(", "GrantCommercialDocumentCloserOfflineAsync(", "CreateInitialAdministratorAsync(",
     ];
 
     [Fact]

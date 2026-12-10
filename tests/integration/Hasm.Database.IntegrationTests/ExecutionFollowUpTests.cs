@@ -95,7 +95,7 @@ public class ExecutionFollowUpTests : ExecutionGatesBase
         var submitted = Ok(await DocMgmt.SubmitAsync(seeingSubmitter.Id, Company.Id, draft.Id, draft.Revision));
         // the approval carries the same gate; the only roles that can hold the approve permission (the Commercial Approver preset, granted offline) also hold the view permission, and a custom role cannot be granted approve by an administrator, so a
         // blind approver cannot be composed in a test: the control is that an approver with the view permission approves the document with sources through the management service as before (D-311)
-        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverOfflineAsync(Approver.Login, Company.Id));   // the stock approver also holds the preset (approve + view)
+        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverUnapprovedAsync(Approver.Login, Company.Id));   // the stock approver also holds the preset (approve + view)
         var approved = Ok(await DocMgmt.ApproveAsync(Approver.Id, Company.Id, submitted.Id, submitted.Revision));
         Assert.Equal(CommercialStatus.Approved, approved.Status);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {LS.Table} WHERE {LS.TargetDocumentId} = '{draft.Id}'"));
@@ -118,7 +118,7 @@ public class ExecutionFollowUpTests : ExecutionGatesBase
         var order = await ApprovedOrder(10m);
         var draft = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(DeliveryType, Branch, Party, "jod", Day, 2, null, "gate-rv-00001", [new CommercialLineInput(Item, Unit, 2m, W1, [From(order, 2m)])])));
         var submitted = Ok(await Docs.SubmitAsync(Submitter.Id, Company.Id, draft.Id, draft.Revision));
-        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverOfflineAsync(Admin.Login, Company.Id));
+        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverUnapprovedAsync(Admin.Login, Company.Id));
         var blindRole = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "rv-approve-only", [PermissionCatalog.Codes.CommercialApprove]);
         Assert.True(blindRole.IsOk, blindRole.Code);
         Assert.True((await Rbac.AssignRoleAsync(Admin.Id, Company.Id, Approver.Id, blindRole.Value!.Id, ScopeKind.Branch, Branch)).IsOk);

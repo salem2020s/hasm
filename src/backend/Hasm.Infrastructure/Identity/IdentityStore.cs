@@ -67,7 +67,13 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
 
     // ---- Users ----
 
-    public async Task<UserRecord> CreateUserAsync(string normalizedLogin, string displayName, string passwordHash, bool isAdministrator, Guid? actorUserId = null, CancellationToken ct = default)
+    public Task<UserRecord> CreateUserAsync(string normalizedLogin, string displayName, string passwordHash, bool isAdministrator, Guid? actorUserId = null, CancellationToken ct = default) =>
+        isAdministrator ? throw new InvalidOperationException("administrator_requires_approval") : CreateUserCoreAsync(normalizedLogin, displayName, passwordHash, false, actorUserId, ct);   // defence in depth (review L-1): the store never creates an identity administrator through this method
+
+    /// <summary>TEST SUPPORT ONLY (internal: visible to the test assemblies only): an identity administrator written directly, standing in for "became one through bootstrap-admin or an approved request".</summary>
+    internal Task<UserRecord> CreateAdministratorUnapprovedAsync(string normalizedLogin, string displayName, string passwordHash, CancellationToken ct = default) => CreateUserCoreAsync(normalizedLogin, displayName, passwordHash, true, null, ct);
+
+    private async Task<UserRecord> CreateUserCoreAsync(string normalizedLogin, string displayName, string passwordHash, bool isAdministrator, Guid? actorUserId, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);

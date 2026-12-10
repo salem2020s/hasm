@@ -45,7 +45,7 @@ public abstract class ApprovalToolTestBase : FileEvidenceTestBase
     protected async Task<(UserRecord User, ApprovalActor Actor)> EligibleAdminAsync()
     {
         var login = "toolrole" + Interlocked.Increment(ref seq);
-        var user = await FileStore.CreateUserAsync(login, "Display " + login, Passwords.Hash(Pw), isAdministrator: true);
+        var user = await FileStore.CreateAdministratorUnapprovedAsync(login, "Display " + login, Passwords.Hash(Pw));
         var id = await FileMfa.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);
         Assert.True(await FileMfa.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
         return (user, new ApprovalActor(user.Id, Clock.GetUtcNow()));

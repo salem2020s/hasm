@@ -58,11 +58,9 @@ public static class SystemRuntimePrivileges
         new("UserPreference", SystemSchema.UserPreference.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.UserPreference.Value, SystemSchema.UserPreference.Revision, SystemSchema.UserPreference.UpdatedAtUtc]),
         // W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes. PersonalNoteService reads, inserts, replaces the title, body, revision and time and deletes the caller's own rows; owner, company and creation time never change.
         new("PersonalNote", SystemSchema.PersonalNote.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.PersonalNote.Title, SystemSchema.PersonalNote.Body, SystemSchema.PersonalNote.Revision, SystemSchema.PersonalNote.UpdatedAtUtc]),
-        // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval framework. ApprovalService inserts a request and changes it only through the legal transitions (the guard trigger enforces the state machine and that the identity
-        // columns and a decision never change): the UPDATE column list is the transition columns, never the identity, payload, hash, requester, expiry or epoch columns; no DELETE. The restore-epoch table is written ONLY by the administrative tool (owner account): the runtime reads it.
-        new("Approval", SystemSchema.Approval.Table, Append,
-            [SystemSchema.Approval.Status, SystemSchema.Approval.NotBeforeUtc, SystemSchema.Approval.ApprovedBy, SystemSchema.Approval.ApprovedAtUtc, SystemSchema.Approval.Evidence, SystemSchema.Approval.EnrolmentCodeHash, SystemSchema.Approval.ClosedBy, SystemSchema.Approval.ClosedAtUtc,
-             SystemSchema.Approval.ExecutedAtUtc, SystemSchema.Approval.ExecutedBy, SystemSchema.Approval.Revision, SystemSchema.Approval.MacKeyId, SystemSchema.Approval.Mac]),
+        // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval tables. In S4a NOTHING that runs under the API runtime account writes them (the request, approval and claim operations are used by the administrative tool, which
+        // uses the owner account, and there is no approval endpoint yet), so the runtime account may only READ them (review L-2, least privilege). Slice S4b adds exactly the INSERT and the transition-column UPDATE its endpoints need, with the test of the real role.
+        new("Approval", SystemSchema.Approval.Table, Read),
         new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only

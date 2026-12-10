@@ -73,8 +73,8 @@ public static class ApprovalRouting
 
     public static IReadOnlyDictionary<string, RouteRule> ApiRoutes { get; } = new Dictionary<string, RouteRule>(StringComparer.OrdinalIgnoreCase)
     {
-        ["POST /api/v1/admin/users"] = new(RouteClass.Removed, "isIdentityAdministrator = true is refused (403 approval_required): administrators come only from bootstrap-admin or a consumed role.grant.sensitive request"),
-        ["POST /api/v1/admin/users/{id:guid}/state"] = Routed("re-activating an identity administrator restores central privilege: refused 409 approval_required until S4b adds the request id (the store consumes an Approved request in its transaction); every other state change reduces privilege"),
+        ["POST /api/v1/admin/users"] = new(RouteClass.Removed, "isIdentityAdministrator = true is refused (403 admin_approval_required): an administrator comes only from bootstrap-admin; promoting or creating one through an approved request has NO consumer yet (slice S4b, plan OQ-8)"),
+        ["POST /api/v1/admin/users/{id:guid}/state"] = Routed("re-activating an identity administrator restores central privilege: refused 409 admin_approval_required until S4b adds the request id (the store consumes an Approved request in its transaction); every other state change reduces privilege"),
         ["POST /api/v1/admin/parties/proposals/{id:guid}/approve"] = Ok("shared party registry decision, no user privilege"),
         ["POST /api/v1/admin/parties/proposals/{id:guid}/reject"] = Ok("shared party registry decision, no user privilege"),
         ["POST /api/v1/access/roles"] = new(RouteClass.PendingRoute, Pending),
@@ -84,6 +84,11 @@ public static class ApprovalRouting
         ["DELETE /api/v1/access/members/{userId:guid}"] = Ok("removes a privilege"),
         ["POST /api/v1/access/assignments"] = new(RouteClass.PendingRoute, Pending),
         ["DELETE /api/v1/access/assignments/{id:guid}"] = Ok("removes a privilege"),
+        // the other mutating routes of the two endpoint classes that reach the identity and access services (review M-1): authentication and session routes, none of which changes anyone's privilege
+        ["POST /api/v1/auth/login"] = Ok("authentication"), ["POST /api/v1/auth/logout"] = Ok("ends the caller's own session"), ["POST /api/v1/auth/change-password"] = Ok("the caller's own password"),
+        ["POST /api/v1/auth/mfa/verify"] = Ok("second factor of a login"), ["POST /api/v1/auth/mfa/step-up"] = Ok("second factor of the current session"),
+        ["POST /api/v1/auth/mfa/enrol/begin"] = Ok("the caller's own enrolment"), ["POST /api/v1/auth/mfa/enrol/confirm"] = Ok("the caller's own enrolment"),
+        ["POST /api/v1/session/company"] = Ok("selects a company the caller is already a member of"), ["DELETE /api/v1/session/company"] = Ok("clears the selection"),
         ["PUT /api/v1/access/mfa-policy"] = Ok("company MFA policy: only ever raises requirements, guarded by MFA freshness; not a privilege grant"),
     };
 

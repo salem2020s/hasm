@@ -91,7 +91,7 @@ const serverCodes = (): string[] => {
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
 const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys)\b/;
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|ApprovalService|FirstGrantService)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",

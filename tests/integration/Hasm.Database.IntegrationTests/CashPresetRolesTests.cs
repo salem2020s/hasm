@@ -31,8 +31,8 @@ public class CashPresetRolesApiTests : CashAccountTestBase
         return user;
     }
 
-    private Task<UserRecord> OnlyManager() => OnlyPreset(login => Rbac.GrantCashAccountManagerOfflineAsync(login, Company.Id));
-    private Task<UserRecord> OnlyViewer() => OnlyPreset(login => Rbac.GrantCashAccountSensitiveViewerOfflineAsync(login, Company.Id));
+    private Task<UserRecord> OnlyManager() => OnlyPreset(login => Rbac.GrantCashAccountManagerUnapprovedAsync(login, Company.Id));
+    private Task<UserRecord> OnlyViewer() => OnlyPreset(login => Rbac.GrantCashAccountSensitiveViewerUnapprovedAsync(login, Company.Id));
 
     [PostgresFact]
     public async Task A_user_holding_only_Cash_Account_Manager_creates_updates_lists_and_deactivates_and_never_sees_a_full_number()
@@ -101,9 +101,9 @@ public class CashPresetRolesApiTests : CashAccountTestBase
 
         var audit = SystemSchema.AccessAudit.Table;
         Task<long> Count(string detail) => Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = '{detail}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL AND {SystemSchema.AccessAudit.TargetUserId} = @u", ("u", member.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCashAccountManagerOfflineAsync(member.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantCashAccountManagerOfflineAsync(member.Login.ToUpperInvariant(), Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCashAccountSensitiveViewerOfflineAsync(member.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCashAccountManagerUnapprovedAsync(member.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantCashAccountManagerUnapprovedAsync(member.Login.ToUpperInvariant(), Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCashAccountSensitiveViewerUnapprovedAsync(member.Login, Company.Id));
         Assert.Equal(1L, await Count("scope: company; offline cash account manager delegation"));
         Assert.Equal(1L, await Count("scope: company; offline cash account sensitive viewer delegation"));
         var held = (await Rbac.ListAssignmentsAsync(Admin.Id, Company.Id, member.Id)).Value!.Select(a => a.RoleId).ToList();
@@ -138,8 +138,8 @@ public class CashPresetRolesApiTests : CashAccountTestBase
         var before = await Scalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.CompanyId} = '{other}' AND {Ra.RevokedAtUtc} IS NULL");
         Assert.Equal(2L, before);
 
-        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountManagerOfflineAsync(member.Login, other));
-        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountSensitiveViewerOfflineAsync(member.Login, other));
+        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountManagerUnapprovedAsync(member.Login, other));
+        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountSensitiveViewerUnapprovedAsync(member.Login, other));
         Assert.NotEqual(AccessService.FiscalApproverStatus.Revoked, await Rbac.RevokeCashAccountManagerOfflineAsync(member.Login, other));
         Assert.NotEqual(AccessService.FiscalApproverStatus.Revoked, await Rbac.RevokeCashAccountSensitiveViewerOfflineAsync(member.Login, other));
         Assert.Equal(before, await Scalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.CompanyId} = '{other}' AND {Ra.RevokedAtUtc} IS NULL"));      // nothing revoked, nothing granted
@@ -151,10 +151,10 @@ public class CashPresetRolesApiTests : CashAccountTestBase
     {
         await Start();
         var stranger = await NewUser("stranger");                                                                                                      // a user, not a member
-        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantCashAccountManagerOfflineAsync(stranger.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantCashAccountSensitiveViewerOfflineAsync(stranger.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantCashAccountManagerOfflineAsync("nobody-here", Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountManagerOfflineAsync(stranger.Login, Guid.NewGuid()));
+        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantCashAccountManagerUnapprovedAsync(stranger.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.NotMember, await Rbac.GrantCashAccountSensitiveViewerUnapprovedAsync(stranger.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Rbac.GrantCashAccountManagerUnapprovedAsync("nobody-here", Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.CompanyUnavailable, await Rbac.GrantCashAccountManagerUnapprovedAsync(stranger.Login, Guid.NewGuid()));
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.UserId} = @u", ("u", stranger.Id)));                            // nothing was created
     }
 }
@@ -257,10 +257,10 @@ public class CashPresetRolesMigrationTests : PostgresTestBase
             return new UserRecord(id, login, login, "", UserState.Active, false, DateTimeOffset.UtcNow, null);
         }
         var admin = await LegacyUser("upgrade-admin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorAsync(admin.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
         var approver = await LegacyUser("upgrade-approver");
         Assert.True((await access.GrantMembershipAsync(admin.Id, company, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantFiscalApproverOfflineAsync(approver.Login, company));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantFiscalApproverUnapprovedAsync(approver.Login, company));
 
         var rolesBefore = await Rows(Ro.Table);
         var permissionsBefore = await Rows(Rp.Table);

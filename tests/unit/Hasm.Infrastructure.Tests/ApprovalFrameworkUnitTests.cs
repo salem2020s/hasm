@@ -121,16 +121,14 @@ public class ApprovalFrameworkUnitTests
     }
 
     [Fact]
-    public void The_runtime_account_may_change_only_the_transition_columns_and_never_delete_or_write_an_epoch()
+    public void The_runtime_account_may_only_read_the_approval_tables_until_an_endpoint_needs_more()
     {
-        var approval = SystemRuntimePrivileges.Tables.Single(t => t.Logical == "Approval");
-        Assert.Equal(["SELECT", "INSERT"], approval.Privileges);
-        var identity = new[] { SystemSchema.Approval.Id, SystemSchema.Approval.Operation, SystemSchema.Approval.TargetRef, SystemSchema.Approval.Payload, SystemSchema.Approval.PayloadHash, SystemSchema.Approval.RequestedBy,
-            SystemSchema.Approval.RequestedAtUtc, SystemSchema.Approval.ExpiresAtUtc, SystemSchema.Approval.RestoreEpoch, SystemSchema.Approval.RestoreEpochId };
-        Assert.Empty(approval.UpdateColumns!.Intersect(identity));
-        Assert.Equal(13, approval.UpdateColumns!.Length);
-        Assert.Equal(["SELECT"], SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreMarker").Privileges);
-        Assert.Null(SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreMarker").UpdateColumns);
+        foreach (var logical in new[] { "Approval", "RestoreMarker" })
+        {
+            var grant = SystemRuntimePrivileges.Tables.Single(t => t.Logical == logical);
+            Assert.Equal(["SELECT"], grant.Privileges);
+            Assert.Null(grant.UpdateColumns);
+        }
     }
 
     [Fact]

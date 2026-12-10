@@ -130,7 +130,7 @@ public abstract class IdentityTestBase : PostgresTestBase
         if (admin)
         {
             Assert.True(LoginName.TryNormalize(login, out var normalized));
-            return await Store.CreateUserAsync(normalized, "Display " + login, Passwords.Hash(password), isAdministrator: true);
+            return await Store.CreateAdministratorUnapprovedAsync(normalized, "Display " + login, Passwords.Hash(password));
         }
         var r = await Auth.CreateUserAsync(login, "Display " + login, password, admin);
         Assert.Equal(CreateUserStatus.Created, r.Status);

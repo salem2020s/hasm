@@ -814,7 +814,13 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// Company Administrator role (company-wide). There is no HTTP endpoint for this; it is reachable only through the
     /// administrative tool with the privileged database account. Audited with no actor user. Safe to repeat.
     /// </summary>
-    public async Task<BootstrapStatus> BootstrapCompanyAdministratorAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null)
+    public Task<BootstrapStatus> BootstrapCompanyAdministratorAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) =>
+        approval is null ? Task.FromResult(BootstrapStatus.ApprovalRefused) : BootstrapCompanyAdministratorCoreAsync(login, companyId, ct, approval);   // defence in depth (review L-1): the Company Administrator is privileged, so a grant without an Approved request is refused here, not only by the tool
+
+    /// <summary>TEST SUPPORT ONLY (internal: visible to the test assemblies, never to the API or the tool, pinned by PrivilegeRoutingTests): the grant without an approval, standing in for an approved request when a test needs a company administrator.</summary>
+    internal Task<BootstrapStatus> BootstrapCompanyAdministratorUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => BootstrapCompanyAdministratorCoreAsync(login, companyId, ct, null);
+
+    private async Task<BootstrapStatus> BootstrapCompanyAdministratorCoreAsync(string login, Guid companyId, CancellationToken ct, ApprovalClaim? approval)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -856,8 +862,10 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// privileged database account (no HTTP endpoint); the target must already be an ACTIVE member of a Ready company (membership is never created here);
     /// audited with no actor user. Per-request separation of duties still applies: an approver can never approve their own request.
     /// </summary>
-    private async Task<FiscalApproverStatus> GrantPresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct, ApprovalClaim? approval = null)
+    private async Task<FiscalApproverStatus> GrantPresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct, ApprovalClaim? approval = null, bool unapproved = false)
     {
+        // defence in depth (review L-1): a PRIVILEGED preset is never granted without an approval claim, whoever the caller is; only the internal test-support entry points below pass unapproved
+        if (!unapproved && approval is null && PresetRoles.Definitions.TryGetValue(roleId, out var preset) && PrivilegedAccess.IsPrivilegedRole(roleId, preset.Permissions)) return FiscalApproverStatus.ApprovalRefused;
         if (!LoginName.TryNormalize(login, out var normalized)) return FiscalApproverStatus.UserNotFound;
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -931,6 +939,16 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
         return true;
     }
+
+
+    // TEST SUPPORT ONLY (internal; see BootstrapCompanyAdministratorUnapprovedAsync): the offline grants of the privileged presets without an approval
+    internal Task<FiscalApproverStatus> GrantFiscalApproverUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.FiscalApproverId, "fiscal approver", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantJournalApproverUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.JournalApproverId, "journal approver", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantImportApproverUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.ImportApproverId, "import approver", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantCommercialApproverUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialApproverId, "commercial approver", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantRetentionApproverUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.RetentionApproverId, "retention approver", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantCashAccountManagerUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountManagerId, "cash account manager", ct, null, unapproved: true);
+    internal Task<FiscalApproverStatus> GrantCashAccountSensitiveViewerUnapprovedAsync(string login, Guid companyId, CancellationToken ct = default) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountSensitiveViewerId, "cash account sensitive viewer", ct, null, unapproved: true);
 
     private static async Task<(Guid? UserId, FiscalApproverStatus Status)> FindMemberForDelegationAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string login, Guid companyId, CancellationToken ct)
     {

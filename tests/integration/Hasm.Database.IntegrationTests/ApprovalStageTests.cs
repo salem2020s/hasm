@@ -200,7 +200,7 @@ public class ApprovalStageTests : JournalTestBase
         // Two approvers holding the approval permission through DIFFERENT roles: the Journal Approver preset (offline delegation) and a custom role made by a delegate who holds it.
         var preset = await NewUser("stagepreset");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, preset.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(preset.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(preset.Login, Company.Id));
         // A role that cannot approve (or does not exist) is refused when the policy is configured.
         var plainRole = (await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "viewers", [PermissionCatalog.Codes.JournalView])).Value!;
         foreach (var bad in new[] { plainRole.Id, Guid.NewGuid() })
@@ -223,13 +223,13 @@ public class ApprovalStageTests : JournalTestBase
         // Revocation applies before the next decision: after the delegation is revoked the same user is refused outright and nothing is recorded.
         var second = await NewUser("stagesecond");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, second.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(second.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(second.Login, Company.Id));
         Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Rbac.RevokeJournalApproverOfflineAsync(second.Login, Company.Id));
         var refusedAfterRevoke = await JMg.DecideAsync(second.Id, Company.Id, s.Header.Id, s.Header.Revision, new ApprovalDecisionInput(true, null));
         Assert.Equal(ConfigStatus.Forbidden, refusedAfterRevoke.Status);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Ad.Table}"));
         // The creator and the submitter can never approve, whatever role they hold.
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(maker.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(maker.Login, Company.Id));
         Assert.Equal("separation_of_duties", (await JMg.DecideAsync(maker.Id, Company.Id, s.Header.Id, s.Header.Revision, new ApprovalDecisionInput(true, null))).Code);
         // Stage 1 is complete, so the open stage is the unbound stage 2: any other distinct approver may decide it.
         var done = Ok(await Journal.DecideAsync(Checker2, Company.Id, d.Header.Id, d.Header.Revision, new ApprovalDecisionInput(true, null)));
@@ -246,7 +246,7 @@ public class ApprovalStageTests : JournalTestBase
         await PrepareJournal();
         // A delegate who holds journal approval (offline) and may manage roles and assignments creates an approving role: the only way a role with the approve permission comes to exist inside the company.
         var (delegated, _) = await Holder(PermissionCatalog.Codes.RolesView, PermissionCatalog.Codes.RolesCreate, PermissionCatalog.Codes.AssignmentsView, PermissionCatalog.Codes.AssignmentsCreate, PermissionCatalog.Codes.JournalView);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(delegated.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(delegated.Login, Company.Id));
         var created = await Rbac.CreateRoleAsync(delegated.Id, Company.Id, "branch-stage-approvers", [PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalApprove]);
         Assert.True(created.IsOk, created.Code);
         var stageRole = created.Value!.Id;
@@ -256,7 +256,7 @@ public class ApprovalStageTests : JournalTestBase
         // The approver holds the approve PERMISSION for the entry (the preset, company-wide) and the stage ROLE for another branch only.
         var approver = await NewUser("stagebranch");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(approver.Login, Company.Id));
         var elsewhere = await Rbac.AssignRoleAsync(delegated.Id, Company.Id, approver.Id, stageRole, ScopeKind.Branch, otherBranch);
         Assert.True(elsewhere.IsOk, elsewhere.Code);
 
