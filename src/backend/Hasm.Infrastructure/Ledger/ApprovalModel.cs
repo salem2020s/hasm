@@ -171,6 +171,7 @@ public static partial class ApprovalValidation
     public static void SingleStepOnly(NormalizedPolicy policy, List<FieldError> errors)
     {
         if (policy.Stages.Count > 1 || policy.Total != 1) errors.Add(new(policy.Stages.Count > 0 ? "stages" : "requiredApprovals", "single_step_only"));
+        if (policy.Source == PolicySource.Automatic) errors.Add(new("source", "not_applicable"));   // review L2 of PR 736: cash vouchers and transfers are manual documents, an automatic-only policy would never apply
     }
 
     /// <summary>A policy of a COMMERCIAL document type carries none of the journal-only conditions (they never match such a document, so accepting one would silently disable the policy).</summary>

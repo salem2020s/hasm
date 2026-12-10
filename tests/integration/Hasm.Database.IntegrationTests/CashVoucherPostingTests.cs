@@ -59,6 +59,19 @@ public abstract class CashVoucherPostingTestBase : CashVoucherTestBase
         return (Guid)(await cmd.ExecuteScalarAsync())!;
     }
 
+    /// <summary>An additional role assignment (system database, test infrastructure only): the user then holds one more role, company-wide or scoped.</summary>
+    protected async Task GrantAlso(Guid userId, Guid roleId, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using var ins = new NpgsqlCommand(
+            $"INSERT INTO {SystemSchema.RoleAssignment.Table} ({SystemSchema.RoleAssignment.Id}, {SystemSchema.RoleAssignment.UserId}, {SystemSchema.RoleAssignment.CompanyId}, {SystemSchema.RoleAssignment.RoleId}, {SystemSchema.RoleAssignment.ScopeKind}, {SystemSchema.RoleAssignment.ScopeId}, " +
+            $"{SystemSchema.RoleAssignment.ScopeEpoch}, {SystemSchema.RoleAssignment.GrantedAtUtc}, {SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, @k, @s, @e, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", userId); ins.Parameters.AddWithValue("c", Company.Id); ins.Parameters.AddWithValue("r", roleId);
+        ins.Parameters.AddWithValue("k", (short)scope); ins.Parameters.AddWithValue("s", (object?)scopeId ?? DBNull.Value); ins.Parameters.AddWithValue("e", scope == ScopeKind.Branch ? 1L : DBNull.Value); ins.Parameters.AddWithValue("g", Admin.Id);
+        await ins.ExecuteNonQueryAsync();
+    }
+
     protected async Task<ApprovalPolicyView> NewPolicy(string docType, decimal min, Guid? role, string name = "p", Guid? branch = null)
     {
         var r = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput(docType, "any", branch, min, 1, name, name, Stages: [new ApprovalStageInput(1, role)]));
@@ -252,6 +265,57 @@ public class CashVoucherPostingLifecycleTests : CashVoucherPostingTestBase
         // a journal-only condition never applies to a cash document
         var cond = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 0m, 1, "p", "p", JournalType: "reversal"));
         Assert.Equal("journalType:not_applicable", string.Join(",", cond.Fields!.Select(f => f.Field + ":" + f.Code)));
+    }
+
+    /// <summary>Review H1 of PR 736: EVERY matching role-bound policy applies; an older policy never overrides a newer, stricter one; a policy of another branch never applies.</summary>
+    [PostgresFact]
+    public async Task Every_matching_policy_applies_so_an_older_one_never_overrides_a_newer_stricter_one_and_a_policy_of_another_branch_does_not_apply()
+    {
+        await StartP(); await OpenGate();
+        var userA = await Holder(Approvers, ScopeKind.Company, null); var a = await SignIn(userA); var roleA = await RoleOf(userA.Id);
+        var userB = await Holder(Approvers, ScopeKind.Company, null); var b = await SignIn(userB); var roleB = await RoleOf(userB.Id);
+        var plain = await Approver();
+        await NewPolicy("cash_voucher", 0m, roleA, "older");          // older: every amount, role A
+        await NewPolicy("cash_voucher", 100m, roleB, "newer");        // newer and stricter above 100: role B
+        var (small, rs) = await Submitted("receipt", "h1-key-000001", [50m]);
+        var (big1, r1) = await Submitted("receipt", "h1-key-000002", [150m]);
+        var (big2, r2) = await Submitted("receipt", "h1-key-000003", [150m]);
+        var (big3, r3) = await Submitted("receipt", "h1-key-000004", [150m]);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, small, rs)));   // only the older applies below 100: a holder of neither role is refused
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(a, big1, r1)));        // role A holder: the newer policy (role B) is NOT bypassed
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(b, big1, r1)));        // role B holder: the older policy (role A) still applies
+        Assert.Equal((0L, 0L), (await Approvals(), await Entries()));
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, small, rs)).Status);                                                  // below 100 only the older applies
+        await GrantAlso(userA.Id, roleB);                                                                                      // a holder of BOTH roles satisfies both policies
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big1, r1)).Status);
+        // a no-role policy adds nothing, and does not shadow a role-bound one (the review repro: older no-role + newer role-bound)
+        await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 10m, 1, "norole", "norole"));
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big2, r2)).Status);
+        // another branch: a policy bound to a second branch never applies to a main-branch voucher
+        var second = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B2", "فرع", "Second", null, null, null, null, null, null, null, null))).Value!.Id;
+        await NewPolicy("cash_voucher", 0m, await RoleOf((await Holder(Approvers, ScopeKind.Company, null)).Id), "otherbranch", second);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big3, r3)).Status);
+    }
+
+    [PostgresFact]
+    public async Task An_older_policy_without_a_role_never_shadows_a_newer_role_bound_one_and_a_role_held_only_at_another_scope_gives_nothing()
+    {
+        await StartP(); await OpenGate();
+        var plain = await Approver();
+        var holderUser = await Holder(Approvers, ScopeKind.Company, null); var holder = await SignIn(holderUser); var role = await RoleOf(holderUser.Id);
+        await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 0m, 1, "older-norole", "older-norole"));
+        await NewPolicy("cash_voucher", 100m, role, "newer-role");
+        var (id1, r1) = await Submitted("receipt", "h1-key-000005", [150m]);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, id1, r1)));      // the plain approver does not pass because an older no-role policy matched first
+        // the role held ONLY for another branch (a second branch) gives no authority on the main branch; a grant for the document's own branch does
+        var second = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B3", "فرع", "Third", null, null, null, null, null, null, null, null))).Value!.Id;
+        var scoped = await Holder(Approvers, ScopeKind.Company, null); var scopedCookie = await SignIn(scoped);
+        await GrantAlso(scoped.Id, role, ScopeKind.Branch, second);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(scopedCookie, id1, r1)));
+        await GrantAlso(scoped.Id, role, ScopeKind.Branch, Main);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(scopedCookie, id1, r1)).Status);
+        var (id2, r2) = await Submitted("receipt", "h1-key-000006", [150m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(holder, id2, r2)).Status);
     }
 
     [PostgresFact]
