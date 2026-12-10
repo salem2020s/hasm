@@ -58,7 +58,7 @@ public static partial class AclPrincipals
 
 public enum AceType { Allow = 0, Deny }
 
-/// <summary>Simplified access-right bits. CreateChild (Q9) = the non-destructive directory writes: add file, add subdirectory, write extended attributes, write attributes; it never covers delete-child, delete, WRITE_DAC, WRITE_OWNER or generic write/all (those map to Delete, ChangePermissions, TakeOwnership, Write). The caller maps the OS access mask: Read = list/read data, attributes, read permissions; Write = create/write/append/delete child/write attributes; ChangePermissions = WRITE_DAC; TakeOwnership = WRITE_OWNER.</summary>
+/// <summary>Simplified access-right bits. CreateChild (Q9) = the non-destructive directory writes: add file, add subdirectory, write extended attributes, write attributes; it never covers delete-child, delete, WRITE_DAC, WRITE_OWNER or generic write/all (those map to Delete, ChangePermissions, TakeOwnership, Write). The caller maps the OS access mask: Read = list/read data, attributes, read permissions; Write = write data of existing files, generic write and everything else that modifies content (delete-child and delete are Delete); ChangePermissions = WRITE_DAC; TakeOwnership = WRITE_OWNER.</summary>
 [Flags]
 public enum AceRights { None = 0, Read = 1, Execute = 2, Write = 4, Delete = 8, ChangePermissions = 16, TakeOwnership = 32, CreateChild = 64 }
 

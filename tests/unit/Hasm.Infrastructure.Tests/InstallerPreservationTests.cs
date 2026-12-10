@@ -197,6 +197,7 @@ public sealed class InstallerPreservationTests
     [Theory]
     [InlineData(LayoutArea.Data)]
     [InlineData(LayoutArea.Secrets)]
+    [InlineData(LayoutArea.Config)]
     public void Existing_content_table_for_data_and_secrets(LayoutArea area)
     {
         ExistingContentOutcome O(bool exists, int n, bool marker, bool valid, bool? journal) => PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(exists, n, marker, valid, journal));
@@ -214,9 +215,9 @@ public sealed class InstallerPreservationTests
 
     [Theory]
     [InlineData(LayoutArea.Program)]
-    [InlineData(LayoutArea.Config)]
     [InlineData(LayoutArea.Logs)]
-    public void Existing_content_check_is_defined_only_for_data_and_secrets(LayoutArea area) =>
+    [InlineData(LayoutArea.DataRoot)]
+    public void Existing_content_check_is_defined_only_for_data_secrets_and_config(LayoutArea area) =>
         Assert.Equal(ExistingContentOutcome.NotApplicable, PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, 5, false, false, null)));
 
     // ---- layout-check ----

@@ -13,7 +13,7 @@ public sealed record PathFacts(bool? IsDirectory, bool? IsReparsePoint, bool Cre
 
 public sealed record PreservationDecision(bool Allowed, string Code);
 
-/// <summary>What an existing <c>data\</c> or <c>secrets\</c> directory contains, as observed by the caller. The marker format is not defined by the design (PENDING owner question): the helper only consumes the verdict.</summary>
+/// <summary>What an existing <c>data\</c>, <c>secrets\</c> or <c>config\</c> directory contains, as observed by the caller. The marker format and the journal check are defined by <see cref="PreservedSetMarker"/> and <see cref="InstallJournalChain"/> (Q6); this record only carries their verdict.</summary>
 public sealed record ExistingAreaFacts(bool Exists, int EntryCount, bool HasPreservedSetMarker, bool MarkerValid, bool? JournalMatches);
 
 public enum ExistingContentOutcome { NotApplicable = 0, Absent, EmptyReuse, AdoptPreservedSet, RefuseForeignContent, RefuseJournalMismatch }
@@ -66,6 +66,11 @@ public static class PreservationRules
                 var listed = InstallerWritablePaths.Find(layout, p);
                 return listed is not null && facts.IsDirectory == listed.IsDirectory ? Allow(listed.Code) : Deny("preserved_area_write");
             }
+            // Write order of a fresh install (contract, tested by simulation): data root, area directories, ACL plan applied and verified, then the listed paths (placement directory, settings file) and the preserved-set markers LAST (commit point).
+            // Rollback runs in the reverse order and may remove a LISTED path only when this run created it (a file, or an empty directory); otherwise a failed install would leave its own marker and block the next install.
+            if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && !isAreaRoot && facts.CreatedByThisRun && facts.IsDirectory is not null
+                && InstallerWritablePaths.Find(layout, p) is { } listedForRollback && facts.IsDirectory == listedForRollback.IsDirectory && (listedForRollback.IsDirectory ? facts.IsEmptyDirectory : true))
+                return Allow("rollback_listed_path_created_by_this_run");
             if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && isAreaRoot && facts.IsDirectory == true && facts.CreatedByThisRun && facts.IsEmptyDirectory)
                 return Allow("rollback_empty_directory_created_by_this_run");
             return Deny(operation == InstallOperation.Uninstall ? "uninstall_preserves_data" : "preserved_area");
@@ -88,7 +93,7 @@ public static class PreservationRules
     /// </summary>
     public static ExistingContentOutcome ClassifyExisting(LayoutArea area, ExistingAreaFacts facts)
     {
-        if (area is not (LayoutArea.Data or LayoutArea.Secrets)) return ExistingContentOutcome.NotApplicable;
+        if (area is not (LayoutArea.Data or LayoutArea.Secrets or LayoutArea.Config)) return ExistingContentOutcome.NotApplicable;
         if (!facts.Exists) return ExistingContentOutcome.Absent;
         if (facts.EntryCount < 0) return ExistingContentOutcome.RefuseForeignContent;
         if (facts.EntryCount == 0) return ExistingContentOutcome.EmptyReuse;
@@ -119,6 +124,7 @@ public static class InstallerWritablePaths
         new(LayoutArea.Config, SettingsFileName, false, "create_initial_settings_file"),
         new(LayoutArea.Data, PreservedSetMarker.FileName, false, "create_preserved_set_marker"),
         new(LayoutArea.Secrets, PreservedSetMarker.FileName, false, "create_preserved_set_marker"),
+        new(LayoutArea.Config, PreservedSetMarker.FileName, false, "create_preserved_set_marker"),
     ];
 
     public static InstallerWritablePath? Find(InstallLayout layout, string normalizedPath) =>

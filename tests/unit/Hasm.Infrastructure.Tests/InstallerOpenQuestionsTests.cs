@@ -84,20 +84,36 @@ public sealed class InstallerOpenQuestionsTests
     [Theory]
     [InlineData(LayoutArea.Data)]
     [InlineData(LayoutArea.Secrets)]
+    [InlineData(LayoutArea.Config)]
     public void Marker_round_trips(LayoutArea area)
     {
         var bytes = PreservedSetMarker.Create(area, SetA, 42, HeadA);
         Assert.True(bytes.Length < PreservedSetMarker.MaxBytes);
         var p = PreservedSetMarker.Parse(bytes);
         Assert.True(p.Ok, p.Code);
-        Assert.Equal(new PreservedSetMarker.Marker(1, area == LayoutArea.Data ? "data" : "secrets", SetA.ToString("D"), 42, HeadA), p.Marker);
+        Assert.Equal(new PreservedSetMarker.Marker(1, area.ToString().ToLowerInvariant(), SetA.ToString("D"), 42, HeadA), p.Marker);
         Assert.Equal(bytes, PreservedSetMarker.Create(area, SetA, 42, HeadA)); // deterministic
+    }
+
+    [Fact]
+    public void Marker_set_id_with_letters_round_trips_and_only_the_canonical_lower_case_form_is_accepted()
+    {
+        var id = Guid.Parse("ABCDEF01-2345-6789-ABCD-EF0123456789");
+        var bytes = PreservedSetMarker.Create(LayoutArea.Data, id, 7, HeadA);
+        var text = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("abcdef01-2345-6789-abcd-ef0123456789", text);
+        var parsed = PreservedSetMarker.Parse(bytes);
+        Assert.True(parsed.Ok, parsed.Code);
+        Assert.Equal("abcdef01-2345-6789-abcd-ef0123456789", parsed.Marker!.SetId);
+        // an upper-case id in the file is not canonical and is refused (its checksum would not match either)
+        Assert.False(PreservedSetMarker.Parse(Encoding.UTF8.GetBytes(text.Replace("abcdef01-2345-6789-abcd-ef0123456789", "ABCDEF01-2345-6789-ABCD-EF0123456789"))).Ok);
     }
 
     [Fact]
     public void Marker_creation_refuses_non_canonical_input()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => PreservedSetMarker.Create(LayoutArea.Logs, SetA, 1, HeadA));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PreservedSetMarker.Create(LayoutArea.DataRoot, SetA, 1, HeadA));
         Assert.Throws<ArgumentException>(() => PreservedSetMarker.Create(LayoutArea.Data, Guid.Empty, 1, HeadA));
         Assert.Throws<ArgumentException>(() => PreservedSetMarker.Create(LayoutArea.Data, SetA, -1, HeadA));
         Assert.Throws<ArgumentException>(() => PreservedSetMarker.Create(LayoutArea.Data, SetA, 1, new string('A', 64)));
@@ -159,40 +175,88 @@ public sealed class InstallerOpenQuestionsTests
         public byte[]? ReadFile(string path, int maxBytes) => path.EndsWith(PreservedSetMarker.FileName, StringComparison.Ordinal) ? Marker : null;
     }
 
-    private static InstallJournalHead Journal(string? set = null, long seq = 42, string? head = null) => new(set ?? SetA.ToString("D"), seq, head ?? HeadA);
+    // The install journal is an append-only hash chain; the marker was written when entry MarkerSeq was current, later entries are upgrades and repairs.
+    private const int MarkerSeq = 2;
+    private static readonly List<InstallJournalEntry> Chain = BuildChain(6);
+    private static List<InstallJournalEntry> BuildChain(int n)
+    {
+        var list = new List<InstallJournalEntry>();
+        InstallJournalEntry? prev = null;
+        for (var i = 0; i < n; i++) { prev = InstallJournalChain.Next(prev, new string((char)('a' + i), 64)); list.Add(prev); }
+        return list;
+    }
+    private static byte[] MarkerFor(LayoutArea a, Guid? set = null) => PreservedSetMarker.Create(a, set ?? SetA, Chain[MarkerSeq].Sequence, Chain[MarkerSeq].HashSha256);
+    private static InstallJournalEvidence Journal(string? set = null, int from = MarkerSeq, int to = 5) => new(set ?? SetA.ToString("D"), [.. Chain.Skip(from).Take(to - from + 1)]);
 
     [Theory]
     [InlineData(LayoutArea.Data)]
     [InlineData(LayoutArea.Secrets)]
+    [InlineData(LayoutArea.Config)]
     public void Classifier_decisions(LayoutArea area)
     {
-        ExistingContentOutcome C(FakeProbe p, InstallJournalHead? j) => ExistingAreaClassifier.Classify(area, L, p, j);
-        var marker = PreservedSetMarker.Create(area, SetA, 42, HeadA);
+        ExistingContentOutcome C(FakeProbe p, InstallJournalEvidence? j) => ExistingAreaClassifier.Classify(area, L, p, j);
+        var marker = MarkerFor(area);
+        FakeProbe P(byte[]? m = null, params string[] names) => new() { Names = names.Length == 0 ? [PreservedSetMarker.FileName] : names, Marker = m ?? marker };
 
         Assert.Equal(ExistingContentOutcome.Absent, C(new FakeProbe { Exists = false }, null));
         Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Exists = null }, Journal())); // unknown is never "absent"
         Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = null }, Journal()));
         Assert.Equal(ExistingContentOutcome.EmptyReuse, C(new FakeProbe { Names = [] }, null));
         Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = ["a.db", "b.bin"] }, Journal()));
-        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(new FakeProbe { Names = [PreservedSetMarker.FileName, "a.db"], Marker = marker }, Journal()));
-        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = marker }, Journal()));
-        // journal mismatches: every member, and no journal at all
-        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = marker }, Journal(set: Guid.NewGuid().ToString("D"))));
-        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = marker }, Journal(seq: 41)));
-        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = marker }, Journal(head: new string('b', 64))));
-        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = marker }, null));
+        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(P(null, PreservedSetMarker.FileName, "a.db"), Journal()));
+        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(P(), Journal()));
+        // after upgrades the journal head has moved on: the chain from the marker's entry to the current head verifies
+        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(P(), Journal(to: MarkerSeq)));
+        Assert.Equal(ExistingContentOutcome.AdoptPreservedSet, C(P(), Journal(to: 5)));
+        // journal mismatches
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(), null));
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(), Journal(set: Guid.NewGuid().ToString("D"))));
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(), new InstallJournalEvidence(SetA.ToString("D"), [])));
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(), Journal(from: MarkerSeq + 1))); // journal silent about the marker's own entry
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(), Journal(from: MarkerSeq - 1, to: 5))); // starts before the marker
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(MarkerFor(area)), Journal(to: MarkerSeq - 1))); // truncated journal older than the marker
+        // a marker recorded for a different history
+        Assert.Equal(ExistingContentOutcome.RefuseJournalMismatch, C(P(PreservedSetMarker.Create(area, SetA, MarkerSeq, new string('b', 64))), Journal()));
         // marker problems are foreign content
-        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = null }, Journal()));
-        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = Encoding.UTF8.GetBytes("{}") }, Journal()));
-        var other = PreservedSetMarker.Create(area == LayoutArea.Data ? LayoutArea.Secrets : LayoutArea.Data, SetA, 42, HeadA); // the other area's marker copied here
-        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = other }, Journal()));
-        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(new FakeProbe { Names = ["HASM-PRESERVED-SET.JSON"], Marker = marker }, Journal())); // case variant is not the marker
+        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, new[] { area }.Select(a => ExistingAreaClassifier.Classify(a, L, new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = null }, Journal())).Single());
+        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(P(Encoding.UTF8.GetBytes("{}")), Journal()));
+        var otherArea = area == LayoutArea.Data ? LayoutArea.Secrets : LayoutArea.Data;
+        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(P(MarkerFor(otherArea)), Journal())); // another area's marker copied here
+        Assert.Equal(ExistingContentOutcome.RefuseForeignContent, C(P(null, "HASM-PRESERVED-SET.JSON"), Journal())); // case variant is not the marker
+    }
+
+    [Fact]
+    public void Journal_chain_verification_rejects_every_tampering()
+    {
+        var m = PreservedSetMarker.Parse(MarkerFor(LayoutArea.Data)).Marker!;
+        Assert.True(InstallJournalChain.Verify(m, Journal()));
+        InstallJournalEntry E(int i) => Chain[i];
+        InstallJournalEvidence Ev(params InstallJournalEntry[] e) => new(SetA.ToString("D"), e);
+        Assert.True(InstallJournalChain.Verify(m, Ev(E(2), E(3), E(4))));
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(4)))); // gap
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3), E(3)))); // repeated
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3) with { PreviousHashSha256 = new string('c', 64) }))); // broken link
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3) with { PayloadSha256 = new string('9', 64) }))); // payload changed, hash no longer matches
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3) with { HashSha256 = new string('e', 64) })));
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2) with { PayloadSha256 = new string('9', 64) }, E(3)))); // marker entry rewritten
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3) with { Sequence = 7 })));
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), E(3) with { HashSha256 = E(3).HashSha256.ToUpperInvariant() }))); // non-canonical hex
+        // internally consistent forgeries: only the sequence and link checks can catch them
+        var forgedSeq = new InstallJournalEntry(5, E(2).HashSha256, new string('7', 64), InstallJournalChain.ComputeHash(5, E(2).HashSha256, new string('7', 64)));
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), forgedSeq)));
+        var forgedLink = new InstallJournalEntry(3, new string('c', 64), new string('7', 64), InstallJournalChain.ComputeHash(3, new string('c', 64), new string('7', 64)));
+        Assert.False(InstallJournalChain.Verify(m, Ev(E(2), forgedLink)));
+        var wrongSeqMarker = PreservedSetMarker.Parse(PreservedSetMarker.Create(LayoutArea.Data, SetA, 9, Chain[2].HashSha256)).Marker!;
+        Assert.False(InstallJournalChain.Verify(wrongSeqMarker, Journal()));
+        Assert.False(InstallJournalChain.Verify(m, null));
+        // first entry follows the genesis value
+        Assert.Equal(InstallJournalChain.Genesis, Chain[0].PreviousHashSha256);
     }
 
     [Fact]
     public void Classifier_is_not_applicable_to_other_areas()
     {
-        foreach (var a in new[] { LayoutArea.Program, LayoutArea.Config, LayoutArea.Logs, LayoutArea.DataRoot })
+        foreach (var a in new[] { LayoutArea.Program, LayoutArea.Logs, LayoutArea.DataRoot })
             Assert.Equal(ExistingContentOutcome.NotApplicable, ExistingAreaClassifier.Classify(a, L, new FakeProbe(), Journal()));
     }
 
@@ -201,7 +265,7 @@ public sealed class InstallerOpenQuestionsTests
     [Fact]
     public void Marker_creation_is_allowed_only_on_fresh_install_in_data_and_secrets_and_never_overwritten()
     {
-        foreach (var dir in new[] { L.DataDir, L.SecretsDir })
+        foreach (var dir in new[] { L.DataDir, L.SecretsDir, L.ConfigDir })
         {
             var marker = dir + "\\" + PreservedSetMarker.FileName;
             Assert.True(PreservationRules.Decide(L, InstallOperation.FreshInstall, PathAction.Create, marker, Facts(dir: false)).Allowed);
@@ -211,10 +275,10 @@ public sealed class InstallerOpenQuestionsTests
             foreach (var op in new[] { InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback })
             {
                 Assert.False(PreservationRules.Decide(L, op, PathAction.Overwrite, marker, Facts(dir: false, created: true)).Allowed);
-                Assert.False(PreservationRules.Decide(L, op, PathAction.Remove, marker, Facts(dir: false, created: true, empty: true)).Allowed);
+                Assert.False(PreservationRules.Decide(L, op, PathAction.Remove, marker, Facts(dir: false, created: false)).Allowed);
             }
         }
-        foreach (var other in new[] { L.LogsDir, L.ConfigDir + "\\" + PreservedSetMarker.FileName, L.DataDir + @"\sub\" + PreservedSetMarker.FileName, L.DataDir + "\\other.json" })
+        foreach (var other in new[] { L.LogsDir, L.LogsDir + "\\" + PreservedSetMarker.FileName, L.DataRoot + "\\" + PreservedSetMarker.FileName, L.DataDir + @"\sub\" + PreservedSetMarker.FileName, L.DataDir + "\\other.json" })
             Assert.False(PreservationRules.Decide(L, InstallOperation.FreshInstall, PathAction.Create, other, Facts(dir: false)).Allowed, other);
     }
 
@@ -405,12 +469,12 @@ public sealed class InstallerOpenQuestionsTests
             foreach (var op in new[] { InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback })
             {
                 Assert.False(PreservationRules.Decide(L, op, PathAction.Overwrite, path, Facts(dir: path == license, created: true)).Allowed);
-                Assert.False(PreservationRules.Decide(L, op, PathAction.Remove, path, Facts(dir: path == license, created: true, empty: true)).Allowed);
+                Assert.False(PreservationRules.Decide(L, op, PathAction.Remove, path, Facts(dir: path == license, created: false)).Allowed);
             }
         }
         foreach (var other in new[] { L.ConfigDir + @"\appsettings.json", license + @"\entitlement.json", L.ConfigDir + @"\license2", L.SecretsDir + @"\license", L.SecretsDir + @"\key.bin", L.DataDir + @"\" + InstallerWritablePaths.SettingsFileName, L.ConfigDir + @"\sub\" + InstallerWritablePaths.SettingsFileName })
             Assert.False(PreservationRules.Decide(L, InstallOperation.FreshInstall, PathAction.Create, other, Facts(dir: false)).Allowed, other);
-        Assert.Equal(4, InstallerWritablePaths.All.Count);
+        Assert.Equal(5, InstallerWritablePaths.All.Count);
     }
 
     [Fact]
@@ -427,13 +491,163 @@ public sealed class InstallerOpenQuestionsTests
         Assert.Equal("settings_not_object", C("[]"));
         Assert.Equal("settings_not_object", C("\"x\""));
         Assert.Equal("settings_duplicate_key", C("""{ "a": 1, "A": 2 }"""));
-        foreach (var key in new[] { "Password", "DbPassword", "secret", "ClientSecret", "PrivateKey", "ApiKey", "api_key", "AccessToken", "Credential", "CertPfx", "Passphrase", "ConnectionString", "ConnectionStrings", "BearerToken", "Cookie" })
+        foreach (var key in new[]
+        {
+            "Password", "DbPassword", "secret", "ClientSecret", "PrivateKey", "private-key", "Private Key", "private.key", "ApiKey", "api_key", "api-key", "AccessToken", "Credential", "CertPfx", "Passphrase",
+            "ConnectionString", "ConnectionStrings", "BearerToken", "Cookie", "EncryptionKey", "encryption_key", "MasterKey", "SigningKey", "AccessKey", "AccountKey", "LicenseKey", "Authorization", "Jwt", "JwtSecret", "HmacKey", "Hmac",
+            "KeyRing", "Salt", "SharedAccessSignature", "SomethingKey", "Keys", "Pass-Word", "pass_word", "Pass Word", "p.a.s.s.w.o.r.d", "Client-Secret", "To-Ken", "Pri_vate_Key",
+        })
         {
             Assert.Equal("settings_secret_like_key", C($$"""{ "{{key}}": "x" }"""));
             Assert.Equal("settings_secret_like_key", C($$"""{ "outer": { "inner": [ { "{{key}}": 1 } ] } }"""));
         }
-        foreach (var value in new[] { "Host=db;Password=abc", "host=db;PWD=abc", "-----BEGIN PRIVATE KEY-----", "Bearer abc.def", "AccountKey=zzz", "SharedAccessKey=zzz" })
+        // the PEM header is assembled at run time so that no private-key marker appears as a literal in the repository
+        var pem = string.Join(" ", "-----" + "BEGIN", "PRIV" + "ATE", "KEY-----");
+        var b64 = Convert.ToBase64String(Enumerable.Range(0, 48).Select(i => (byte)(i * 7 + 3)).ToArray());
+        var hex64 = new string('a', 64);
+        foreach (var value in new[]
+        {
+            "Host=db;Password=abc", "host=db;PWD=abc", "Host=db;Password = abc", "Password : abc", "user id=a; pwd =b", pem, "Bearer abc.def", "Basic dXNlcjpwYXNz", "Authorization: Bearer x",
+            "AccountKey=zzz", "AccountKey = zzz", "SharedAccessKey=zzz", "AccessKey=zzz", "ApiKey: abc", "token=abc", "secret = x",
+            "postgres://user:pass@host/db", "https://u:p@example.org/x", "Host=db;Username=a;Password=;", b64, hex64, new string('x', 40),
+        })
             Assert.Equal("settings_secret_like_value", C($$"""{ "x": { "y": ["{{value}}"] } }"""));
+        // ordinary values stay acceptable
+        foreach (var ok in new[] { "https://0.0.0.0:7241", "postgres://db1:5432/hasm", @"C:\\ProgramData\\HASM\\logs", "db1.example.org", "HASM", "5432", "a reasonably long descriptive name without any secrets" })
+            Assert.Null(C($$"""{ "x": "{{ok}}" }"""));
+        foreach (var okKey in new[] { "Host", "Port", "Url", "LogDirectory", "ServiceName", "Thumbprint", "Endpoints" })
+            Assert.Null(C($$"""{ "{{okKey}}": "v" }"""));
         Assert.Equal("settings_malformed", C("""{ "a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": {"i": 1}}}}}}}} }"""));
+    }
+
+    // ================= Q11(b)/Q6: write order and rollback =================
+
+    private sealed class SimFs
+    {
+        public readonly HashSet<string> Dirs = new(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Files = new(StringComparer.OrdinalIgnoreCase);
+        public bool IsEmpty(string dir) => !Dirs.Any(d => d.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) && !Files.Any(f => f.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The documented fresh-install order: data root, area directories, (ACL plan applied and verified: not simulated), listed placement directory and settings file, markers LAST.</summary>
+    private static List<(string path, bool dir)> FreshInstallOrder() =>
+    [
+        (L.DataRoot, true), (L.ConfigDir, true), (L.SecretsDir, true), (L.DataDir, true), (L.LogsDir, true),
+        (L.ConfigDir + @"\license", true), (L.ConfigDir + @"\" + InstallerWritablePaths.SettingsFileName, false),
+        (L.DataDir + @"\" + PreservedSetMarker.FileName, false), (L.SecretsDir + @"\" + PreservedSetMarker.FileName, false), (L.ConfigDir + @"\" + PreservedSetMarker.FileName, false),
+    ];
+
+    [Fact]
+    public void Failed_install_rolls_back_to_nothing_after_failure_at_every_step_in_the_documented_order()
+    {
+        var order = FreshInstallOrder();
+        for (var failAt = 1; failAt <= order.Count; failAt++)
+        {
+            var fs = new SimFs();
+            // forward: every step must be allowed by Decide; the step number `failAt` is the one that fails (it is not created)
+            for (var i = 0; i < failAt - 1; i++)
+            {
+                var (path, dir) = order[i];
+                var d = PreservationRules.Decide(L, InstallOperation.FreshInstall, PathAction.Create, path, Facts(dir: dir, created: true));
+                Assert.True(d.Allowed, $"create {path}: {d.Code}");
+                (dir ? fs.Dirs : fs.Files).Add(path);
+            }
+            // rollback in reverse order of creation
+            for (var i = failAt - 2; i >= 0; i--)
+            {
+                var (path, dir) = order[i];
+                var d = PreservationRules.Decide(L, InstallOperation.FailedInstallRollback, PathAction.Remove, path, Facts(dir: dir, created: true, empty: dir && fs.IsEmpty(path)));
+                Assert.True(d.Allowed, $"rollback {path} (failed at step {failAt}): {d.Code}");
+                (dir ? fs.Dirs : fs.Files).Remove(path);
+            }
+            Assert.Empty(fs.Dirs);
+            Assert.Empty(fs.Files); // in particular no marker survives to block the next install
+        }
+    }
+
+    [Fact]
+    public void Rollback_never_removes_a_listed_path_it_did_not_create_or_a_non_empty_directory_or_the_wrong_kind()
+    {
+        var marker = L.DataDir + @"\" + PreservedSetMarker.FileName;
+        var license = L.ConfigDir + @"\license";
+        bool Ok(string p, PathFacts f) => PreservationRules.Decide(L, InstallOperation.FailedInstallRollback, PathAction.Remove, p, f).Allowed;
+        Assert.True(Ok(marker, Facts(dir: false, created: true)));
+        Assert.False(Ok(marker, Facts(dir: false, created: false))); // a marker from an earlier install is preserved data
+        Assert.False(Ok(marker, Facts(dir: true, created: true)));
+        Assert.False(Ok(marker, Facts(dir: false, created: true, rp: true)));
+        Assert.False(Ok(marker, Facts(dir: false, created: true, anc: true)));
+        Assert.False(Ok(marker, Facts(dir: null, created: true)));
+        Assert.True(Ok(license, Facts(dir: true, created: true, empty: true)));
+        Assert.False(Ok(license, Facts(dir: true, created: true, empty: false)));
+        Assert.False(Ok(license, Facts(dir: true, created: false, empty: true)));
+        Assert.False(Ok(L.DataDir + @"\other.bin", Facts(dir: false, created: true))); // not a listed path
+        foreach (var op in new[] { InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall })
+            Assert.False(PreservationRules.Decide(L, op, PathAction.Remove, marker, Facts(dir: false, created: true)).Allowed);
+    }
+
+    // ================= Q9/Q6: pre-existing (squatted) folders as found =================
+
+    private sealed class FakeAcls : IAclReader
+    {
+        public DirectoryAcl? Acl;
+        public DirectoryAcl? Read(string path) => Acl;
+    }
+
+    private static DirectoryAcl Planned(LayoutArea a) => AclPlan.For(a, L);
+
+    [Theory]
+    [InlineData(LayoutArea.DataRoot)]
+    [InlineData(LayoutArea.Config)]
+    [InlineData(LayoutArea.Secrets)]
+    [InlineData(LayoutArea.Data)]
+    [InlineData(LayoutArea.Logs)]
+    public void An_existing_folder_is_inspected_as_found_and_squatting_is_refused(LayoutArea area)
+    {
+        ExistingFolderVerdict G(FakeProbe p, DirectoryAcl? acl, InstallJournalEvidence? j = null) => ExistingFolderGate.Check(area, L, p, new FakeAcls { Acl = acl }, j);
+        var emptyDir = new FakeProbe { Names = [] };
+
+        Assert.Equal(new ExistingFolderVerdict(true, "absent_create"), G(new FakeProbe { Exists = false }, null));
+        Assert.Equal("existing_state_unknown", G(new FakeProbe { Exists = null }, Planned(area)).Code);
+        Assert.Equal("existing_acl_unreadable", G(emptyDir, null).Code);
+        Assert.True(G(emptyDir, Planned(area)).Proceed);
+
+        // a folder created by an ordinary user: owner not trusted, user holds rights: refused whatever it contains, never re-owned or re-permissioned
+        var squatted = new DirectoryAcl(@"CORP\mallory", true, [.. Planned(area).Entries, new AclEntry(@"CORP\mallory", AceType.Allow, AceRights.Read | AceRights.Write | AceRights.Delete | AceRights.ChangePermissions, AceInheritance.All)]);
+        Assert.Equal("existing_untrusted_refused", G(emptyDir, squatted).Code);
+        Assert.Equal("existing_untrusted_refused", G(emptyDir, Planned(area) with { Owner = @"CORP\mallory" }).Code);
+        Assert.Equal("existing_untrusted_refused", G(emptyDir, Planned(area) with { InheritanceProtected = false }).Code);
+        Assert.Equal("existing_untrusted_refused", G(emptyDir, Planned(area) with { Entries = [.. Planned(area).Entries, new AclEntry("Everyone", AceType.Allow, AceRights.Read, AceInheritance.All)] }).Code);
+        // inherited-from-ProgramData ACL as a user-created folder would get (Users create rights flow in): refused
+        Assert.False(G(emptyDir, new DirectoryAcl(@"CORP\mallory", false, [new AclEntry(@"BUILTIN\Users", AceType.Allow, AceRights.Read | AceRights.Write | AceRights.CreateChild, AceInheritance.All)])).Proceed);
+    }
+
+    [Fact]
+    public void Existing_folder_content_rules_per_area()
+    {
+        ExistingFolderVerdict G(LayoutArea a, FakeProbe p, InstallJournalEvidence? j = null) => ExistingFolderGate.Check(a, L, p, new FakeAcls { Acl = Planned(a) }, j);
+        // data root: only the four area folders
+        Assert.Equal("existing_ok", G(LayoutArea.DataRoot, new FakeProbe { Names = ["config", "SECRETS", "data", "logs"] }).Code);
+        Assert.Equal("existing_foreign_content", G(LayoutArea.DataRoot, new FakeProbe { Names = ["config", "payload.exe"] }).Code);
+        Assert.Equal("existing_foreign_content", G(LayoutArea.DataRoot, new FakeProbe { Names = null }).Code);
+        // logs: ACL gate only
+        Assert.Equal("existing_ok", G(LayoutArea.Logs, new FakeProbe { Names = ["a.log", "b.log"] }).Code);
+        // config, secrets, data: empty reuse, adopt a preserved set, or refuse
+        foreach (var a in new[] { LayoutArea.Config, LayoutArea.Secrets, LayoutArea.Data })
+        {
+            Assert.Equal("existing_empty_reuse", G(a, new FakeProbe { Names = [] }).Code);
+            Assert.Equal("existing_foreign_content", G(a, new FakeProbe { Names = ["appsettings.json"] }).Code);
+            Assert.Equal("existing_adopt_preserved_set", G(a, new FakeProbe { Names = [PreservedSetMarker.FileName, "x"], Marker = MarkerFor(a) }, Journal()).Code);
+            Assert.Equal("existing_journal_mismatch", G(a, new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = MarkerFor(a) }, Journal(from: MarkerSeq + 1)).Code);
+            Assert.Equal("existing_journal_mismatch", G(a, new FakeProbe { Names = [PreservedSetMarker.FileName], Marker = MarkerFor(a) }, null).Code);
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExistingFolderGate.Check(LayoutArea.Program, L, new FakeProbe(), new FakeAcls(), null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExistingFolderGate.Check(LayoutArea.Ancestor, L, new FakeProbe(), new FakeAcls(), null));
+    }
+
+    [Fact]
+    public void The_gate_interfaces_have_no_write_members_so_it_cannot_repair_what_it_finds()
+    {
+        foreach (var t in new[] { typeof(IAclReader), typeof(IExistingAreaProbe) })
+            Assert.All(t.GetMethods(), m => Assert.Matches("^(Read|ReadFile|DirectoryExists|ListEntryNames)$", m.Name));
     }
 }
