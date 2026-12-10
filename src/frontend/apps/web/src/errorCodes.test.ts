@@ -59,7 +59,7 @@ const serviceCodeFiles = (): Map<string, string[]> => {
   return found;
 };
 
-const SKIP_DIRS = /^(Backup|CompanyDatabase|SystemDatabase|Migrations|Audit|Encryption|Security|Runtime|Identity|Installer)\//;
+const SKIP_DIRS = /^(Backup|CompanyDatabase|SystemDatabase|Migrations|Audit|Encryption|Security|Runtime|Identity|Installer|Updates)\//;
 const SKIP_LINE = /(\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|CREATE|ALTER|GRANT|JOIN|ORDER BY|RETURNING|COMMENT|VALUES|ON CONFLICT)\b|\$@?"|@"|Log[A-Z]\w*\(|\.Parameters|AddWithValue|GetOrdinal|nameof|AuditEvent|\bconst string\b|^\s*\/\/)/;
 const supersetLiterals = (): Map<string, string[]> => {
   const found = new Map<string, string[]>();
@@ -90,8 +90,8 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
@@ -122,7 +122,7 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * snake_case string literal in Hasm.Infrastructure (outside SKIP_DIRS and lines of SQL, interpolation, logging, parameters and constants) must have
  * (a) AR and EN text under `error.*`/`field.*`, or (b) a label text in both languages under some key ending in `.<code>` (a code that a screen renders as
  * a data label, for example a report line or a closing check), or (c) an entry below with the reason it is never shown as a refusal. Nothing is skipped
- * silently: a new literal fails until one of the three holds. SKIP_DIRS hold schema, audit, encryption-at-rest, identity/MFA, backup and installer-preflight (operator CLI with its own AR/EN text, D-329) internals whose
+ * silently: a new literal fails until one of the three holds. SKIP_DIRS hold schema, audit, encryption-at-rest, identity/MFA, backup, installer-preflight (operator CLI with its own AR/EN text, D-329) and update-package-verifier (Phase 4.4 `Hasm.Admin update-verify`: stable CLI-only refusal codes, no Hasm.Api endpoint; the API tripwire enforces it) internals whose
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
