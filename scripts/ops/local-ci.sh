@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Local-first CI: run, as closely as possible, the hosted required checks of .github/required-checks.json for the paths changed vs origin/main.
+# Usage: scripts/ops/local-ci.sh [--fast | --full] [--only <check>[,<check>]] [--list] [--base <ref>]
+#   (default) checks whose paths match the changed files; fails closed to ALL checks when classification/diff fails or is unclear
+#   --fast    only the quick always-on checks (docs-traceability, ci-guard, secret-scan, guard-selftest); intended for docs/tooling changes
+#   --full    every check, regardless of changed paths
+#   --only    run exactly the named check(s)        --list  show checks, whether selected, and parity (no execution)
+# Prints PASS/FAIL/SKIPPED(reason)/DURATION per check; exit 1 on any FAIL. A SKIPPED check is never reported as passed (see docs/LOCAL-CI-PARITY.md).
+# Safety: never uses port 5432 or any existing database; PostgreSQL tests only via scripts/test-pg/run-isolated.sh (private namespace, own 5433 cluster). No secrets.
+set -uo pipefail
+ROOT="$(git rev-parse --show-toplevel)" || exit 2
+cd "$ROOT"
+MODE=auto; ONLY=""; LIST=0; BASE="origin/main"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --fast) MODE=fast;; --full) MODE=full;; --list) LIST=1;;
+    --only) ONLY="${2:-}"; shift;; --base) BASE="${2:-}"; shift;;
+    -h|--help) sed -n 2,9p "$0"; exit 0;;
+    *) echo "unknown option: $1" >&2; exit 2;;
+  esac; shift
+done
+ALL="docs-traceability ci-guard secret-scan dependency-scan guard-selftest errorcodes-parity frontend-build-test e2e-smoke ui-geometry desktop-build backend-build-test postgres-integration e2e-fullstack picomatch-policy-validation picomatch-artifact-inspection"
+NOLOCAL="merge-gate"
+FAST="docs-traceability ci-guard secret-scan guard-selftest"
+
+# ---- selection -------------------------------------------------------------------------------------------------------------------------
+select_checks() {
+  python3 - "$BASE" "$ALL" <<'PY'
+import sys,json,subprocess,fnmatch,re
+base,allc=sys.argv[1],sys.argv[2].split()
+def allout(): print(" ".join(allc)); sys.exit(0)
+try:
+    cfg=json.load(open(".github/required-checks.json"))["checks"]
+    d=subprocess.run(["git","diff","-z","--name-only","-M",base+"...HEAD"],capture_output=True,check=True).stdout
+    w=subprocess.run(["git","status","--porcelain","-z","--untracked-files=all"],capture_output=True,check=True).stdout
+    files={x.decode() for x in d.split(b"\0") if x}
+    for e in w.split(b"\0"):
+        if len(e)>3: files.add(e[3:].decode())
+except Exception as ex:
+    sys.stderr.write("selection failed (%s): failing closed to all checks\n"%ex); allout()
+def rx(g):
+    out=""; i=0
+    while i<len(g):
+        if g.startswith("**/",i): out+="(?:.*/)?"; i+=3
+        elif g.startswith("**",i): out+=".*"; i+=2
+        elif g[i]=="*": out+="[^/]*"; i+=1
+        else: out+=re.escape(g[i]); i+=1
+    return re.compile("^"+out+"$")
+sel=[]
+for c in cfg:
+    if any(rx(p).match(f) for p in c["paths"] for f in files): sel.append(c["name"])
+known={c["name"] for c in cfg}
+# checks we run that are not in the registry or vice versa -> fail closed
+if not known<=set(allc)|{"merge-gate"}: allout()
+print(" ".join(n for n in allc if n in sel))
+PY
+}
+
+parity() { case "$1" in
+  docs-traceability|ci-guard|secret-scan|guard-selftest) echo "exact";;
+  dependency-scan) echo "partial (needs network to the npm registry; NuGet vulnerable scan needs nuget.org)";;
+  errorcodes-parity|frontend-build-test|backend-build-test|desktop-build) echo "exact commands; local OS/toolchain";;
+  postgres-integration) echo "same tests; 1 isolated cluster, not 4 hosted shards";;
+  e2e-smoke|ui-geometry) echo "same commands; local fonts/browser may differ (geometry is font-sensitive)";;
+  e2e-fullstack) echo "same script; needs isolated PostgreSQL";;
+  picomatch-*) echo "partial (Linux; the NSIS installer inspection is Windows-only)";;
+  *) echo "?";; esac; }
+
+if [ -n "$ONLY" ]; then SEL="${ONLY//,/ }"
+elif [ "$MODE" = full ]; then SEL="$ALL"
+elif [ "$MODE" = fast ]; then SEL="$FAST"
+else SEL="$(select_checks)"; fi
+
+if [ "$LIST" = 1 ]; then
+  printf '%-34s %-9s %s\n' CHECK SELECTED PARITY
+  for c in $ALL; do s=no; case " $SEL " in *" $c "*) s=yes;; esac; printf '%-34s %-9s %s\n' "$c" "$s" "$(parity "$c")"; done
+  printf '%-34s %-9s %s\n' "$NOLOCAL" "never" "cannot reproduce locally (hosted merge gate: verify-head waits on GitHub check runs of the exact SHA)"
+  exit 0
+fi
+
+# ---- commands --------------------------------------------------------------------------------------------------------------------------
+LOGDIR="$(mktemp -d /tmp/hasm-local-ci-XXXXXX)"
+FE=src/frontend
+need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; return 99; }; }
+fe_install() { [ -d "$FE/node_modules" ] || (cd $FE && npm ci); }
+
+run_check() { case "$1" in
+  docs-traceability) need node && node tools/verify/check-docs.js;;
+  ci-guard) need node && node tools/verify/ci-guard.js --base "$BASE";;
+  secret-scan) need node && node tools/verify/scan-secrets.js;;
+  guard-selftest) need node && need python3 && node --test tools/verify/tests/*.test.js && node tools/verify/check-qa.js \
+      && python3 -m unittest discover -s scripts/session/tests -p 'test_*.py' && bash scripts/session/tests/test_lock_deadlines.sh;;
+  dependency-scan) need npm && node --test tools/verify/dependency-audit-policy.test.cjs && (cd $FE && npm ci && npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org) \
+      && node tools/verify/dependency-audit-policy.cjs --root .;;
+  errorcodes-parity) need npm && fe_install && (cd $FE && npx vitest run src/errorCodes.test.ts);;
+  frontend-build-test) need npm && fe_install && (cd $FE && npm run typecheck && npm test && npm run build);;
+  e2e-smoke) need npm && fe_install && (cd $FE && npx playwright install chromium && npx playwright test);;
+  ui-geometry) need npm && fe_install && node --test tools/verify/tests/known-gaps.test.js \
+      && (cd $FE && npx playwright install chromium && VITE_API_BASE_URL=http://127.0.0.1:9 VITE_E2E_WORKSPACE=1 VITE_E2E_LOCATE=1 npm run build \
+          && PLAYWRIGHT_JSON_OUTPUT_NAME="$LOGDIR/ui-geometry-report.json" npm run test:geometry -- --reporter=list,json \
+          && node e2e-geometry/check-run.cjs "$LOGDIR/ui-geometry-report.json");;
+  desktop-build) need cargo && fe_install && (cd src/desktop && npm ci && npx tauri build --debug --no-bundle);;
+  backend-build-test)
+      need dotnet && need node || return $?
+      # every schema generator --check step of backend.yml, taken verbatim from the workflow
+      grep -oE 'node tools/(schema/[A-Za-z0-9._-]+\.cjs --check|loadtest/tests/smoke\.test\.js)' .github/workflows/backend.yml | sort -u | while read -r cmd; do
+        case "$cmd" in *smoke*) node --test tools/loadtest/tests/smoke.test.js;; *) $cmd;; esac || exit 1
+      done || return 1
+      dotnet restore src/backend/Hasm.slnx && dotnet build src/backend/Hasm.slnx --no-restore --configuration Release && dotnet test src/backend/Hasm.slnx --no-build --configuration Release;;
+  postgres-integration)
+      need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 99; }
+      bash scripts/test-pg/run-isolated.sh "$ROOT" --build;;
+  e2e-fullstack) echo "needs the isolated PostgreSQL cluster plus scripts/e2e-fullstack/run.sh environment (hosted job provisions roles); not wired locally"; return 99;;
+  picomatch-policy-validation) need npm && node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs \
+      && fe_install && (cd $FE && npm run typecheck && npm test && npm run build) && node tools/verify/validate-picomatch-policy.cjs --root . \
+      && node tools/verify/inspect-production-artifacts.cjs capture --root .;;
+  picomatch-artifact-inspection) echo "needs the Windows NSIS release installer build (hosted windows runner)"; return 99;;
+  merge-gate) echo "hosted-only: verify-head waits for GitHub check runs on the exact SHA"; return 99;;
+  *) echo "unknown check: $1" >&2; return 98;;
+esac; }
+
+# ---- run -------------------------------------------------------------------------------------------------------------------------------
+echo "local-ci: base=$BASE mode=$MODE selected: ${SEL:-<none>}   logs: $LOGDIR"
+FAILS=0; RES=()
+for c in $SEL; do
+  t0=$(date +%s); run_check "$c" >"$LOGDIR/$c.log" 2>&1; rc=$?; d=$(( $(date +%s) - t0 ))
+  case $rc in
+    0) st=PASS;;
+    99) st="SKIPPED (cannot reproduce locally: $(tail -n1 "$LOGDIR/$c.log"))";;
+    *) st=FAIL; FAILS=$((FAILS+1));;
+  esac
+  line="$(printf '%-32s %s  [%ss]' "$c" "$st" "$d")"; echo "$line"; RES+=("$line")
+  [ "$st" = FAIL ] && { echo "  --- last lines of $LOGDIR/$c.log"; tail -n 8 "$LOGDIR/$c.log" | sed 's/^/  | /'; }
+done
+echo "---- summary"; printf '%s\n' "${RES[@]:-}"
+echo "FAIL=$FAILS  (SKIPPED checks are NOT passed: they run only on hosted CI; see docs/LOCAL-CI-PARITY.md)"
+[ "$FAILS" -eq 0 ] || exit 1
