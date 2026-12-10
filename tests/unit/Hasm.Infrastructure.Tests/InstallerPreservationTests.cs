@@ -96,11 +96,15 @@ public sealed class InstallerPreservationTests
     }
 
     [Fact]
-    public void The_data_root_that_holds_the_preserved_areas_is_never_removed_or_overwritten()
+    public void The_data_root_that_holds_the_preserved_areas_is_removed_only_by_rollback_when_created_and_empty()
     {
         foreach (var op in AllOps)
             foreach (var action in new[] { PathAction.Overwrite, PathAction.Remove })
-                Assert.Equal("contains_preserved_area", PreservationRules.Decide(Layout, op, action, Layout.DataRoot, F(true, false, true, true)).Code);
+            {
+                var d = PreservationRules.Decide(Layout, op, action, Layout.DataRoot, F(true, false, true, true));
+                Assert.Equal(op == InstallOperation.FailedInstallRollback && action == PathAction.Remove, d.Allowed);
+                if (!d.Allowed) Assert.Equal("contains_preserved_area", d.Code);
+            }
         Assert.True(PreservationRules.Decide(Layout, InstallOperation.FreshInstall, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         Assert.False(PreservationRules.Decide(Layout, InstallOperation.Repair, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         // Ancestors of the data root and drive-level paths too.
@@ -226,7 +230,7 @@ public sealed class InstallerPreservationTests
 
     private static string GoodJson() => """
     { "areas": {
-      "program": { "owner": "NT SERVICE\\TrustedInstaller", "inheritanceProtected": false, "entries": [
+      "program": { "owner": "NT SERVICE\\TrustedInstaller", "inheritanceProtected": true, "entries": [
         { "principal": "NT SERVICE\\TrustedInstaller", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "BUILTIN\\Administrators", "type": "allow", "rights": ["read","execute","write","delete"], "inheritance": ["thisFolder","subfolders","files"] },

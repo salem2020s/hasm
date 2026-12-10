@@ -45,10 +45,12 @@ public static class PreservationRules
         if (!inPreserved && !containsPreserved && !inProgram && !containsProgram) return Deny("outside_layout");
         if (containsPreserved && !inPreserved)
         {
-            // The data root (the directory that holds the preserved areas) may only be created, by a fresh install; it is never removed, overwritten or rolled back (it may hold a preserved set).
-            return action == PathAction.Create && operation == InstallOperation.FreshInstall && facts.IsDirectory == true && WindowsPathRules.IsSame(layout.DataRoot, p)
-                ? Allow("create_data_root")
-                : Deny("contains_preserved_area");
+            // The data root (the directory that holds the preserved areas) may be created by a fresh install and, Q11(b), removed again by the rollback of a failed install ONLY when this run created it and it is completely empty
+            // (every area directory created by this run is already gone); it is never overwritten and never removed by any other operation (it may hold a preserved set).
+            if (!WindowsPathRules.IsSame(layout.DataRoot, p) || facts.IsDirectory != true) return Deny("contains_preserved_area");
+            if (action == PathAction.Create && operation == InstallOperation.FreshInstall) return Allow("create_data_root");
+            if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && facts.CreatedByThisRun && facts.IsEmptyDirectory) return Allow("rollback_empty_data_root_created_by_this_run");
+            return Deny("contains_preserved_area");
         }
         if (!inProgram && containsProgram && !WindowsPathRules.IsSame(p, layout.ProgramRoot)) return Deny("contains_program_root"); // an ancestor of the program root is shared (for example Program Files)
 
@@ -57,7 +59,13 @@ public static class PreservationRules
             // Only one write is ever allowed in a preserved area: creating the area directory itself on a fresh install, and removing it again on a rollback when this run created it and it is still empty.
             var isAreaRoot = preservedAreas.Any(a => WindowsPathRules.IsSame(layout.PathOf(a), p));
             if (action == PathAction.Create)
-                return operation == InstallOperation.FreshInstall && isAreaRoot && facts.IsDirectory == true ? Allow("create_area_directory") : Deny("preserved_area_write");
+            {
+                if (operation != InstallOperation.FreshInstall) return Deny("preserved_area_write");
+                if (isAreaRoot) return facts.IsDirectory == true ? Allow("create_area_directory") : Deny("preserved_area_write");
+                // Q6 and Q11(c): the only other creations are the closed list of installer-written paths; everything else (keys, credentials, operator files, data) is never written by the installer.
+                var listed = InstallerWritablePaths.Find(layout, p);
+                return listed is not null && facts.IsDirectory == listed.IsDirectory ? Allow(listed.Code) : Deny("preserved_area_write");
+            }
             if (action == PathAction.Remove && operation == InstallOperation.FailedInstallRollback && isAreaRoot && facts.IsDirectory == true && facts.CreatedByThisRun && facts.IsEmptyDirectory)
                 return Allow("rollback_empty_directory_created_by_this_run");
             return Deny(operation == InstallOperation.Uninstall ? "uninstall_preserves_data" : "preserved_area");
@@ -90,4 +98,29 @@ public static class PreservationRules
 
     private static PreservationDecision Allow(string code) => new(true, code);
     private static PreservationDecision Deny(string code) => new(false, code);
+}
+
+/// <summary>One path the installer itself may create on a FRESH install (never overwrite, never remove): <see cref="Relative"/> is below the area directory.</summary>
+public sealed record InstallerWritablePath(LayoutArea Area, string Relative, bool IsDirectory, string Code);
+
+/// <summary>
+/// Phase 4.5 E4 S1b, Q6 and Q11(c): the CLOSED list of paths inside the preserved areas that the installer may create. Config content beyond this list is operator-owned.
+/// <c>config\license</c> is the placement-only directory of design section 8 (the installer creates it empty; it never writes entitlement files). <c>config\hasm.settings.json</c> is the one initial non-secret settings file
+/// (name is a proposal, PENDING with the owner; content must pass <see cref="SettingsContentGuard"/>). The two markers are the preserved-set markers of <see cref="PreservedSetMarker"/>.
+/// </summary>
+public static class InstallerWritablePaths
+{
+    public const string SettingsFileName = "hasm.settings.json";
+    public const string LicenseDirectoryName = "license";
+
+    public static IReadOnlyList<InstallerWritablePath> All { get; } =
+    [
+        new(LayoutArea.Config, LicenseDirectoryName, true, "create_license_placement_directory"),
+        new(LayoutArea.Config, SettingsFileName, false, "create_initial_settings_file"),
+        new(LayoutArea.Data, PreservedSetMarker.FileName, false, "create_preserved_set_marker"),
+        new(LayoutArea.Secrets, PreservedSetMarker.FileName, false, "create_preserved_set_marker"),
+    ];
+
+    public static InstallerWritablePath? Find(InstallLayout layout, string normalizedPath) =>
+        All.FirstOrDefault(w => WindowsPathRules.IsSame(layout.PathOf(w.Area) + "\\" + w.Relative, normalizedPath));
 }
