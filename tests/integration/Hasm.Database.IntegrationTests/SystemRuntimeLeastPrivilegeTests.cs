@@ -617,7 +617,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         var validator = new KnownScopeValidator();
         await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
         var admin = await NewUser("poladmin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorAsync(admin.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
         var plain = await NewUser("polplain");
         Assert.True((await ownerAccess.GrantMembershipAsync(admin.Id, company, plain.Login)).IsOk);
         await Exec($"UPDATE {U.Table} SET {SystemSchema.UserMfa.State} = 2 WHERE {U.Id} = @i", ("i", admin.Id));      // the administrator has an authenticator (the lock-out guard of the policy)

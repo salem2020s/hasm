@@ -363,7 +363,7 @@ public abstract class FileEvidenceTestBase : AuditTestBase
         var trail = AuditTrail.FromOptions(Opts(key), Clock);
         var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog, trail, keys: TestIdentityKeys.Instance);
         var user = await NewPerson("fileadmin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await service.BootstrapCompanyAdministratorAsync(user.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await service.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company));
         for (var i = 0; i < roles; i++) Ok(await service.CreateRoleAsync(user.Id, company, $"File role {i}", View));
         return (company, user, AuditStream.ForCompany(company), service);
     }
@@ -526,7 +526,7 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         var company2 = await NewCompany();
         var admin2 = await NewPerson("brokenadmin");
 
-        var failure = await Assert.ThrowsAsync<AuditUnavailableException>(() => broken.BootstrapCompanyAdministratorAsync(admin2.Login, company2));
+        var failure = await Assert.ThrowsAsync<AuditUnavailableException>(() => broken.BootstrapCompanyAdministratorUnapprovedAsync(admin2.Login, company2));
 
         Assert.Equal("audit_checkpoint_unavailable", failure.Code);
         Assert.IsNotType<AuditIntegrityException>(failure);

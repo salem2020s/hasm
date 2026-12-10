@@ -182,10 +182,10 @@ public class CommercialDocumentCloserMigrationTests : PostgresTestBase
             return created.User!;
         }
         var admin = await User("upgrade-admin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorAsync(admin.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await access.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
         var approver = await User("upgrade-approver");
         Assert.True((await access.GrantMembershipAsync(admin.Id, company, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantCommercialApproverOfflineAsync(approver.Login, company));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await access.GrantCommercialApproverUnapprovedAsync(approver.Login, company));
         var custom = await access.CreateRoleAsync(admin.Id, company, "clerk", [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialUpdate, PermissionCatalog.Codes.CommercialCancel]);
         Assert.True(custom.IsOk, custom.Code);
 
