@@ -216,6 +216,8 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .cell-m input, .cell-m select { min-inline-size: var(--field-s-min); inline-size: 100%; box-sizing: border-box; }
 .cell-unit select { min-inline-size: var(--field-s-min); }
 .tracking-panel { min-inline-size: 0; max-inline-size: 100%; margin-block-start: var(--space-4); }
+/* The panel heading is an h2 (page h1, then h2, then the editor h3: consecutive levels, axe heading-order) but keeps the former h3 size. */
+.tracking-panel > h2 { font-size: var(--text-md); margin: 0; }
 .data-table { border-collapse: collapse; width: 100%; font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
 .data-table th { background: var(--color-surface); color: var(--color-text-muted); font-weight: var(--weight-bold); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.03em; }
 /* Table-heading no-wrap rule (UI roadmap 1a): a column heading stays on one line (no mid-phrase wrap, no letter-by-letter break) in EN LTR and AR RTL; a wide table scrolls inside .table-wrap. A heading that may wrap opts in with .th-wrap. Logical properties only, so it mirrors. */
