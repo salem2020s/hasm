@@ -6,6 +6,7 @@
 //  * the number of test attributes/cases (PostgreSQL/xUnit, frontend, Playwright) decreases, or skipped/ignored/focused tests are added;
 //  * the ONE sanctioned selection form `--filter "$(node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of N)"` is exempt in backend.yml only (it needs tools/verify/pg-shard.js and a postgres-integration job that depends on pg-shard); every other --filter is a finding;
 //  * protected verification files (this guard, the check manifest, the secret allow list, the verification workflow, CODEOWNERS) change without the owner approval flag (env CI_CHANGE_APPROVED=1, set from an owner label).
+//  * R-REG (informational, never a finding; owner decision DP-02): a diff of backend.yml made only of registry entry lines, comments inside the registry block and the carrier title is reported as a registry bookkeeping edit (registryBookkeeping).
 // Limits (documented, not hidden): without a GitHub ruleset that requires these checks nothing enforces them at merge time; label approval is not bound to a commit.
 // Usage: node tools/verify/ci-guard.js --base <git ref> [--root <dir>]   Exit 0 = clean, 1 = findings.
 "use strict";
@@ -459,6 +460,52 @@ const countMatches = (text, res) => res.reduce((n, re) => n + ((text.match(re) |
 function pathFilters(text) { return [...norm(text).matchAll(/paths\s*:\s*\[([^\]]*)\]/g)].flatMap(m => m[1].split(",").map(s => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean)); }
 const jobLevelNames = text => (norm(text).match(/^    name\s*:/gm) || []).length;
 
+// ---- R-REG (owner decision DP-02, 2026-12-10; docs/CI-REGISTRY-BOOKKEEPING-POLICY-PROPOSAL.md option (ii)) ----
+// A POSITIVE classification, not a restriction: it documents and tests what a routine registry bookkeeping edit of backend.yml looks like. It never produces a finding; every rule above and below stays byte for byte.
+// An edit is "registry bookkeeping" only when the whole diff of backend.yml (base against the working tree, zero context lines) consists of registry entry lines, comment lines INSIDE the EXPECTED block and the
+// registry carrier step title, every changed line sits at its exact position (old lines inside the old block, new lines inside the new block), nothing is removed or lowered, and the carrier title equals the registry sum.
+// A whole-file rewrite or line-ending change is one large diff and is therefore not bookkeeping. The count of an added or raised class is verified by pg-shard in the same run (discovery: class set and upper bound; TRX check: exact count).
+const REG_LINE = /^ {14,}(?:# .*|"[A-Za-z0-9_]+": \d+(?:, "[A-Za-z0-9_]+": \d+)*,?(?: # .*)?)$/;
+const REG_CARRIER = /^( +(?:- )?name: Registry of the expected PostgreSQL test counts \()(\d+)( tests, checked per class by the gates above\))$/;
+function registryRegion(text) {
+  const lines = text.split("\n"); const s = lines.findIndex(l => /^\s*EXPECTED\s*=\s*\{\s*$/.test(l)); if (s < 0) return null;
+  const e = lines.findIndex((l, i) => i > s && /^\s*\}\s*$/.test(l)); if (e < 0) return null;
+  const c = lines.map((l, i) => (REG_CARRIER.test(l) ? i + 1 : -1)).filter(i => i > 0);
+  return { first: s + 2, last: e, carrier: c.length === 1 ? c[0] : null, carrierCount: c.length === 1 ? Number(REG_CARRIER.exec(lines[c[0] - 1])[2]) : null };   // 1-based, entries are first..last
+}
+/** { bookkeeping, reasons, classesAdded, countsRaised, headerFrom, headerTo, summary } for backend.yml against <base>; bookkeeping is false for no change, any other kind of change or any inconsistency. */
+function registryBookkeeping(root, base) {
+  const res = { bookkeeping: false, reasons: [], classesAdded: [], countsRaised: [], headerFrom: null, headerTo: null, summary: "" };
+  const no = r => { res.reasons.push(r); return res; };
+  const oldText = showBase(root, base, BACKEND_WF); const p = path.join(root, BACKEND_WF);
+  if (oldText === null || !fs.existsSync(p)) return no("backend.yml missing on the base or in the tree");
+  const newText = fs.readFileSync(p, "utf8");
+  if (oldText === newText) return no("backend.yml is unchanged");
+  if (/\r/.test(oldText + newText)) return no("a carriage return is present (whole-file or line-ending rewrite)");
+  const bo = parseRegistry(oldText), bn = parseRegistry(newText), ro = registryRegion(oldText), rn = registryRegion(newText);
+  if (!bo || !bn || !ro || !rn || bn.errors.length || bo.errors.length) return no("the registry block of the base or of the head could not be read");
+  let diff; try { diff = git(root, ["diff", "--no-renames", "--no-color", "-U0", base, "--", BACKEND_WF]); } catch { return no("the diff could not be computed"); }
+  let oldNo = 0, newNo = 0, changed = 0;
+  for (const l of diff.split("\n")) {
+    const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (h) { oldNo = Number(h[1]); newNo = Number(h[2]); continue; }
+    if (!/^[-+]/.test(l) || /^(?:\+\+\+|---) /.test(l)) { if (/^(?:new file|deleted file|old mode|new mode|similarity|rename|Binary)/.test(l)) return no(`unexpected diff header: ${l.slice(0, 40)}`); continue; }
+    const body = l.slice(1); changed++;
+    const r = l[0] === "-" ? ro : rn; const at = l[0] === "-" ? oldNo++ : newNo++;
+    const inBlock = at >= r.first && at <= r.last;
+    if (inBlock ? !REG_LINE.test(body) : !(REG_CARRIER.test(body) && at === r.carrier)) return no(`a changed line is outside the registry block or not a registry line: ${JSON.stringify(body.slice(0, 60))}`);
+  }
+  if (!changed) return no("no changed lines");
+  for (const [k, v] of Object.entries(bo.map)) { if (!(k in bn.map)) return no(`class ${k} was removed`); if (bn.map[k] < v) return no(`count of ${k} was lowered`); if (bn.map[k] > v) res.countsRaised.push(k); }
+  res.classesAdded = Object.keys(bn.map).filter(k => !(k in bo.map));
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  res.headerFrom = ro.carrierCount; res.headerTo = rn.carrierCount;
+  if (rn.carrier !== null && rn.carrierCount !== sum(bn.map)) return no(`the registry carrier title says ${rn.carrierCount}, the registry totals ${sum(bn.map)}`);
+  res.bookkeeping = true;
+  res.summary = `registry bookkeeping edit: ${res.classesAdded.length} classes added, ${res.countsRaised.length} counts raised, header ${res.headerFrom === null ? "n/a" : res.headerFrom}->${res.headerTo === null ? "n/a" : res.headerTo}, registry total ${sum(bo.map)}->${sum(bn.map)}, discovery/execution verified by pg-shard in the same run`;
+  return res;
+}
+
 function run(root, base, env = process.env) {
   const findings = [];
   const changed = [...new Set(git(root, ["diff", "--no-renames", "--name-only", `${base}...HEAD`]).split("\n").concat(git(root, ["diff", "--no-renames", "--name-only"]).split("\n")).filter(Boolean))];
@@ -537,13 +584,14 @@ function run(root, base, env = process.env) {
   return findings;
 }
 
-module.exports = { concurrencyFindings, mergeGateFindings, GATE_WF, pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
+module.exports = { registryBookkeeping, concurrencyFindings, mergeGateFindings, GATE_WF, pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
   const base = get("--base"); const root = path.resolve(get("--root") || ".");
   if (!base) { console.error("usage: ci-guard.js --base <ref> [--root <dir>]"); process.exit(2); }
   const findings = run(root, base);
+  try { const rb = registryBookkeeping(root, base); if (rb.bookkeeping) console.log("CI guard: " + rb.summary); } catch { /* informational only */ }
   if (findings.length) { console.error("CI GUARD FAILED:\n - " + findings.join("\n - ")); process.exit(1); }
   console.log("CI guard: no weakening of verification found against " + base);
 }
