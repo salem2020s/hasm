@@ -68,3 +68,22 @@ Accounting policy and valuation changes; SQL/migration authorization; activating
 - Rollback: T0 to T2 by revert PR; T3 migrations are permanent (the loader refuses DROP), so correction is a new additive migration, which is why T3 keeps owner authorization; any activation flag can be switched off to restore fail-closed behavior; the owner may withdraw a delegation at any time by a recorded instruction, after which the tier reverts to owner approval and open items are re-presented.
 
 Comments, issue text and agent messages never grant tier authority; only the owner's direct session message and the committed documents do.
+
+## Part 3. Migration authorization queue (added 2026-12-10, lead; every item is local work already blocked ONLY on this)
+
+One answer per row unblocks the listed work. SQL sketches (no migration files exist) are in the cited docs. Suggested order = unblock value. All items are Class B (owner exact-SQL authorization) unless marked.
+
+| # | Migration / decision | Unblocks | Sketch location (branch) |
+|---|---|---|---|
+| 1 | Company: `due_date` + `terms_days_sealed` on `commercial_documents`, seal-once (plus Q-R11, Q-R1 option 1) | 3.17 P-TERMS, R1, R2 (then 3.23(d), 3.21 commercial) | docs/PHASE-3.17.md (feature/3.17-pfx) |
+| 2 | Company: 3.15 S5 goods receipt valuation (PR 734 draft, Q-S5-1) | 3.15 S6-S12, 3.23(c), 4.x purchase screens | PR 734 |
+| 3 | Company: 3.16 S1 foundation | 3.16 S2-S4, B2-B6, 3.17 sales half | docs/PHASE-3.16.md |
+| 4 | Company: 3.17 R3 allocation records (Opus Critical) | 3.17 Block B, 3.18 realized FX, 3.19 links | docs/PHASE-3.17.md |
+| 5 | Company: 3.19 cheque register/transition/audit + per-company policy (D-550/R-01 legal evidence) | 3.19 register, 3.20(cheque match) | docs/PHASE-3.19.md (feature/3.18-fx-arith) |
+| 6 | Company: 3.14 PA-3 dimension guard (PA-3a A/B, PA-3b scope) | 3.14 close-out | docs/drafts (PR 724) |
+| 7 | Company: 3.12 per-company limits, per-attachment scan state, quarantine release/purge (+ retention decision) | 3.12 close-out | docs/PHASE-3.12-QUOTA-SCAN.md |
+| 8 | System: 4.1 S5 security_notice + EnrolmentRequired (placement M-C/M-D, SMTP/webhook shape), S6 unique `is_emergency`, S7 installation id + DR key registry + nonce tables | 4.1 S5-S8, 4.3 slice 7 | docs/PHASE-4.1.md section 12 (feature/b9-platform) |
+| 9 | Decision (not SQL): DR-token signature scheme: Ed25519 via new dependency, or ECDSA P-256 in the BCL (recommendation: ECDSA P-256, no new dependency) | 4.1 S7 | docs/PHASE-4.1.md section 12 |
+| 10 | Numbering: first authorized company migration takes 0067; system 0046 | all above | docs/INTEGRATION-STATUS.md |
+
+Also open (non-SQL, from reports): PR 736 tier semantics; tax report: net returns against invoices?; cost-centre summary: roll descendants into parents?; 3.23(a); fx exact-rate-equality (P-FX) vs tolerance; base-currency documents without a stored rate (P-FX).
