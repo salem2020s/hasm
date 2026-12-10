@@ -86,8 +86,8 @@ DECLARE
     dtype text; dstatus smallint; dmode smallint; dcur char(3); dapprover uuid; dapproved timestamptz; dcreated uuid; dedited uuid; dsubmitted uuid;
     base_cur char(3); minor smallint;
     rl_id uuid; rl_qty numeric; rl_item uuid;
-    nlinks int; link_qty numeric; po_line_id uuid; po_doc uuid; po_type text; po_line_no int; po_net numeric; po_qty numeric; fulfilled numeric; prior numeric; residual boolean; expected numeric;
-    ev_id uuid; ev_stock uuid; ev_line int; ev_qty numeric; posting uuid; pl_amount numeric; pl_item uuid; pl_qty numeric;
+    nlinks int; link_qty numeric; po_line_id uuid; po_doc uuid; po_type text; po_line_no int; po_net numeric; po_qty numeric; valued_qty numeric; prior numeric; residual boolean; expected numeric;
+    n_ev int; ev_id uuid; ev_stock uuid; ev_line int; ev_qty numeric; posting uuid; pl_amount numeric; pl_item uuid; pl_qty numeric;
     att_count int; att_evidence text;
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'receipt valuation rows are append-only'; END IF;
@@ -96,7 +96,8 @@ BEGIN
            d.[[CommercialDocument.CreatedBy]], d.[[CommercialDocumentApproval.LastEditedBy]], d.[[CommercialDocument.SubmittedBy]]
       INTO dtype, dstatus, dmode, dcur, dapprover, dapproved, dcreated, dedited, dsubmitted
       FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.${c("DocumentId")};
-    IF NOT FOUND OR dtype <> 'goods_receipt' OR dmode <> 2 OR dstatus <> 3 THEN RAISE EXCEPTION 'a receipt valuation belongs to an approved separate-mode goods receipt'; END IF;
+    IF NOT FOUND OR dtype <> 'goods_receipt' OR dstatus <> 3 THEN RAISE EXCEPTION 'a receipt valuation belongs to an approved goods receipt'; END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a receipt valuation is written at READ COMMITTED (the lock and sum reads below depend on it)'; END IF;
     IF NEW.${c("TxId")} <> txid_current() THEN RAISE EXCEPTION 'a receipt valuation is written in the transaction that records it'; END IF;
     -- a1: the valuation approver IS the receipt's own approver, recorded at the same instant, never its creator, last editor or submitter (D-206)
     IF NEW.${c("ValuationApprover")} IS DISTINCT FROM dapprover OR NEW.${c("ApprovedAtUtc")} IS DISTINCT FROM dapproved THEN RAISE EXCEPTION 'the valuation approver and time are those of the receipt approval'; END IF;
@@ -121,9 +122,11 @@ BEGIN
         SELECT p.[[PurchaseDocumentLine.LineNet]], p.[[PurchaseDocumentLine.Quantity]] INTO po_net, po_qty
           FROM [[PurchaseDocumentLine.Table]] p WHERE p.[[PurchaseDocumentLine.DocumentId]] = po_doc AND p.[[PurchaseDocumentLine.LineNo]] = po_line_no;
         IF po_net IS NULL THEN RAISE EXCEPTION 'the order line has no sealed amount'; END IF;
-        SELECT coalesce(sum(k.[[DocumentLink.Quantity]]), 0) INTO fulfilled FROM [[DocumentLink.Table]] k WHERE k.[[DocumentLink.FromLineId]] = po_line_id AND k.[[DocumentLink.Kind]] = 1;
+        -- the residual is decided from the quantity ALREADY VALUED (earlier valuation rows of this order line, whatever receipt or line they belong to), never from links: a link of a sibling line of the same receipt has no valuation row yet
+        SELECT coalesce(sum(v.${c("QuantityReceived")}), 0) INTO valued_qty FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
+        IF valued_qty + rl_qty > po_qty THEN RAISE EXCEPTION 'the valued quantity of an order line never exceeds its ordered quantity'; END IF;
         SELECT coalesce(sum(v.${c("Amount")}), 0) INTO prior FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
-        residual := (fulfilled = po_qty);                                  -- this receipt completes the line (a short-closed line is never completed: its links plus the closed quantity equal the line, so no receipt is residual)
+        residual := (valued_qty + rl_qty = po_qty);                          -- this line completes the order line (a short-closed line is never completed: its valued quantity plus the closed quantity equal the line)
         expected := CASE WHEN residual THEN round(po_net, minor) - prior ELSE round(po_net * rl_qty / po_qty, minor) END;   -- round(numeric, n): half away from zero (C# MidpointRounding.AwayFromZero)
         IF expected < 0 THEN RAISE EXCEPTION 'the valuation of the completing receipt would be negative'; END IF;
         IF NEW.${c("PoDocumentId")} IS DISTINCT FROM po_doc OR NEW.${c("PoLineNo")} IS DISTINCT FROM po_line_no OR NEW.${c("PoLineNet")} IS DISTINCT FROM po_net OR NEW.${c("OrderedQuantity")} IS DISTINCT FROM po_qty
@@ -135,11 +138,14 @@ BEGIN
           FROM [[Attachment.Table]] a WHERE a.[[Attachment.SubjectKind]] = 'commercial_document' AND a.[[Attachment.SubjectId]] = NEW.${c("DocumentId")} AND a.[[Attachment.State]] = 1;
         IF att_count < 1 OR NEW.${c("EvidenceCount")} <> att_count OR NEW.${c("Evidence")} IS DISTINCT FROM att_evidence THEN RAISE EXCEPTION 'a verified-information valuation seals at least one active source attachment'; END IF;
     END IF;
-    -- the stock posting line: derived from the physical event of the receipt (event line ordinal = posting line number), never taken from the caller
+    -- the stock posting line: derived from the physical event of the receipt line (event line ordinal = posting line number), never taken from the caller; EXACTLY ONE event line may cover the receipt line (any kind or mode)
+    SELECT count(*) INTO n_ev FROM [[DocumentPhysicalEventLine.Table]] el JOIN [[DocumentPhysicalEvent.Table]] e ON e.[[DocumentPhysicalEvent.Id]] = el.[[DocumentPhysicalEventLine.EventId]]
+     WHERE e.[[DocumentPhysicalEvent.DocumentId]] = NEW.${c("DocumentId")} AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = rl_id;
+    IF n_ev <> 1 THEN RAISE EXCEPTION 'exactly one physical event line must cover the receipt line'; END IF;
     SELECT e.[[DocumentPhysicalEvent.Id]], e.[[DocumentPhysicalEvent.StockDocumentId]], el.[[DocumentPhysicalEventLine.LineNo]], el.[[DocumentPhysicalEventLine.Quantity]] INTO ev_id, ev_stock, ev_line, ev_qty
       FROM [[DocumentPhysicalEvent.Table]] e JOIN [[DocumentPhysicalEventLine.Table]] el ON el.[[DocumentPhysicalEventLine.EventId]] = e.[[DocumentPhysicalEvent.Id]]
-     WHERE e.[[DocumentPhysicalEvent.DocumentId]] = NEW.${c("DocumentId")} AND e.[[DocumentPhysicalEvent.Mode]] = 2 AND e.[[DocumentPhysicalEvent.StockDocumentId]] IS NOT NULL AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = rl_id;
-    IF ev_id IS NULL THEN RAISE EXCEPTION 'the receipt has no physical event with a stock document for this line'; END IF;
+     WHERE e.[[DocumentPhysicalEvent.DocumentId]] = NEW.${c("DocumentId")} AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = rl_id;
+    IF ev_stock IS NULL THEN RAISE EXCEPTION 'the receipt event has no stock document'; END IF;
     SELECT p.[[StockPosting.Id]] INTO posting FROM [[StockPosting.Table]] p WHERE p.[[StockPosting.DocumentId]] = ev_stock;
     SELECT pl.[[StockPostingLine.Amount]], pl.[[StockPostingLine.ItemId]], pl.[[StockPostingLine.BaseQuantity]] INTO pl_amount, pl_item, pl_qty
       FROM [[StockPostingLine.Table]] pl WHERE pl.[[StockPostingLine.PostingId]] = posting AND pl.[[StockPostingLine.LineNo]] = ev_line;
@@ -165,22 +171,28 @@ CREATE TRIGGER ${c("TrTruncate")} BEFORE TRUNCATE ON ${T} FOR EACH STATEMENT EXE
 -- SET CONSTRAINTS ALL IMMEDIATE only makes the check run earlier, where a missing counterpart refuses (fail closed). Posting lines and valuation rows are append-only, so a checked pair cannot change afterwards.
 CREATE FUNCTION {{ReceiptValuation.FnCheck}}(doc uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
-    dtype text; dstatus smallint; dmode smallint; nlines int; nrows int; r record; pl_amount numeric; ev_stock uuid; posting uuid;
+    dtype text; dstatus smallint; dmode smallint; nlines int; nrows int; r record; pl_amount numeric; ev_stock uuid; posting uuid; has_event boolean; n_ev int;
 BEGIN
     SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Mode]] INTO dtype, dstatus, dmode FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = doc;
-    IF NOT FOUND OR dtype <> 'goods_receipt' OR dmode <> 2 THEN RETURN; END IF;
+    IF NOT FOUND OR dtype <> 'goods_receipt' THEN RETURN; END IF;
     SELECT count(*) INTO nrows FROM ${T} v WHERE v.${c("DocumentId")} = doc;
     IF dstatus <> 3 THEN
         IF nrows > 0 THEN RAISE EXCEPTION 'valuation rows exist for a goods receipt that is not approved'; END IF;
         RETURN;
     END IF;
+    SELECT EXISTS (SELECT 1 FROM [[DocumentPhysicalEvent.Table]] e WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc) INTO has_event;
+    -- a SEPARATE-mode receipt is always checked (it creates its stock effect at approval); a direct-mode receipt only once it has a physical event (a skeleton receipt without stock effect is outside)
+    IF dmode <> 2 AND NOT has_event AND nrows = 0 THEN RETURN; END IF;
     SELECT count(*) INTO nlines FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.DocumentId]] = doc;
-    IF nlines = 0 OR nrows <> nlines THEN RAISE EXCEPTION 'every line of an approved goods receipt needs exactly one valuation row'; END IF;
+    IF nlines = 0 OR nrows <> nlines THEN RAISE EXCEPTION 'every line of a goods receipt with a stock effect needs exactly one valuation row'; END IF;
     FOR r IN SELECT v.*, l.[[CommercialDocumentLine.Id]] AS line_id FROM ${T} v JOIN [[CommercialDocumentLine.Table]] l ON l.[[CommercialDocumentLine.DocumentId]] = v.${c("DocumentId")} AND l.[[CommercialDocumentLine.LineNo]] = v.${c("LineNo")} WHERE v.${c("DocumentId")} = doc LOOP
         IF r.${c("ContentHash")} <> (SELECT {{ReceiptValuation.FnHash}}(h) FROM ${T} h WHERE h.${c("DocumentId")} = r.${c("DocumentId")} AND h.${c("LineNo")} = r.${c("LineNo")}) THEN
             RAISE EXCEPTION 'a valuation row does not match its content hash'; END IF;
+        SELECT count(*) INTO n_ev FROM [[DocumentPhysicalEventLine.Table]] el JOIN [[DocumentPhysicalEvent.Table]] e ON e.[[DocumentPhysicalEvent.Id]] = el.[[DocumentPhysicalEventLine.EventId]]
+         WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = r.line_id;
+        IF n_ev <> 1 THEN RAISE EXCEPTION 'exactly one physical event line must cover each receipt line'; END IF;
         SELECT e.[[DocumentPhysicalEvent.StockDocumentId]] INTO ev_stock FROM [[DocumentPhysicalEvent.Table]] e JOIN [[DocumentPhysicalEventLine.Table]] el ON el.[[DocumentPhysicalEventLine.EventId]] = e.[[DocumentPhysicalEvent.Id]]
-         WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc AND e.[[DocumentPhysicalEvent.Mode]] = 2 AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = r.line_id AND el.[[DocumentPhysicalEventLine.LineNo]] = r.${c("PostingLineNo")};
+         WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = r.line_id AND el.[[DocumentPhysicalEventLine.LineNo]] = r.${c("PostingLineNo")};
         SELECT p.[[StockPosting.Id]] INTO posting FROM [[StockPosting.Table]] p WHERE p.[[StockPosting.DocumentId]] = ev_stock;
         SELECT pl.[[StockPostingLine.Amount]] INTO pl_amount FROM [[StockPostingLine.Table]] pl WHERE pl.[[StockPostingLine.PostingId]] = posting AND pl.[[StockPostingLine.LineNo]] = r.${c("PostingLineNo")};
         IF posting IS NULL OR posting <> r.${c("StockPostingId")} OR pl_amount IS NULL OR pl_amount <> r.${c("Amount")} THEN RAISE EXCEPTION 'a valuation amount differs from its stock posting line (or the posting is missing)'; END IF;
@@ -210,13 +222,30 @@ DECLARE
     d uuid;
 BEGIN
     FOR d IN SELECT DISTINCT e.[[DocumentPhysicalEvent.DocumentId]] FROM [[DocumentPhysicalEvent.Table]] e JOIN [[StockPosting.Table]] p ON p.[[StockPosting.DocumentId]] = e.[[DocumentPhysicalEvent.StockDocumentId]]
-                WHERE p.[[StockPosting.Id]] = NEW.[[StockPostingLine.PostingId]] AND e.[[DocumentPhysicalEvent.Mode]] = 2 LOOP
+                WHERE p.[[StockPosting.Id]] = NEW.[[StockPostingLine.PostingId]] LOOP
         PERFORM {{ReceiptValuation.FnCheck}}(d);
     END LOOP;
     RETURN NULL;
 END;
 $$;
 CREATE CONSTRAINT TRIGGER {{ReceiptValuationPosting.TrCheck}} AFTER INSERT ON [[StockPostingLine.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationPosting.FnCheck}}();
+
+-- the physical event side: a new event (or event line) for a goods receipt re-runs the check, so a second event pointing a valued line at another posting cannot commit
+CREATE FUNCTION {{ReceiptValuationEvent.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}(NEW.[[DocumentPhysicalEvent.DocumentId]]);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationEvent.TrCheck}} AFTER INSERT ON [[DocumentPhysicalEvent.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationEvent.FnCheck}}();
+
+CREATE FUNCTION {{ReceiptValuationEventLine.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}((SELECT e.[[DocumentPhysicalEvent.DocumentId]] FROM [[DocumentPhysicalEvent.Table]] e WHERE e.[[DocumentPhysicalEvent.Id]] = NEW.[[DocumentPhysicalEventLine.EventId]]));
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationEventLine.TrCheck}} AFTER INSERT ON [[DocumentPhysicalEventLine.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationEventLine.FnCheck}}();
 `;
 
 function prefixOf(token) {
