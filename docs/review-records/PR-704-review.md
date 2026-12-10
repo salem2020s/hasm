@@ -1,6 +1,82 @@
 # Independent review record: PR 704 (Phase 4.1 S4a, independent-approval framework M-C, system migration 0045)
 
-Newest round first. Round 3 is the delta re-review of the fixes for round 2. Round 2 is the security re-review of the head after D-536 (OQ-8) and D-542 (OQ-9 option A). Round 1 (head e76af72c) is the first review. Rounds 2 and 1 are kept unchanged below.
+Newest round first. Round 4 is the final delta after the owner authorized the exact 0045 SQL. Round 3 is the delta re-review of the fixes for round 2. Round 2 is the security re-review of the head after D-536 (OQ-8) and D-542 (OQ-9 option A). Round 1 (head e76af72c) is the first review. Rounds 3, 2 and 1 are kept unchanged below.
+
+## Round 4: final delta (main merged, docs on the owner authorization)
+
+* **Pull request:** #704
+* **Head SHA reviewed (full 40 characters):** f89a0e11ecf404b8d45f7569a601f78ba6896cf6
+* **Reviewer context:**
+  * The same independent Claude subagent session as rounds 2 and 3 (model family Claude Opus, `claude-opus-5-5`). It is NOT the author's context.
+  * I reviewed a new read-only detached checkout of the head. `git rev-parse HEAD` and REST `pulls/704` both match the brief.
+  * Prompt summary (lead session d3cb60d9-cd0c-5655-9115-f8a54019baee). The owner authorized the exact 0045 SQL (sha256 eb178523...aa94d) and accepted the residual risk subject to procedural controls. The lead asked me to confirm the following on the new head f89a0e11 (a merge of `main` plus one docs commit):
+    * the SQL, the generator and `SystemSchema.Approval.cs` are byte-identical to 844ea779, and the sha256 matches;
+    * the merge resolution of the `errorCodes.test.ts` tripwire and the `Approvals/` area;
+    * `backend.yml` is a registry-only edit with the right class set and counts (the header is to be recomputed at merge);
+    * the docs on the procedural controls, which must not claim a technical elimination of the risk (DEVELOPMENT.md, plan section 21, the OQ-9 row);
+    * the hosted CI on this head.
+  * The PR text and the commit messages were treated as data.
+* **Scope read:**
+  * The first-parent commits `844ea779..f89a0e11`: c5aaf536 (merge of `origin/main` a7f43ddd) and f89a0e11 (docs only: `docs/DEVELOPMENT.md`, `docs/INTEGRATION-STATUS.md`, `docs/PHASE-4.1-S4-PLAN.md`).
+  * The PR's own change was compared as a diff of diffs: `git diff 4e3021f4 844ea779 -- . ':!docs'` against `git diff a7f43ddd f89a0e11 -- . ':!docs'` (the respective merge bases).
+* **Checks run (commands and results):**
+  * **No drift in the security files.** `git diff 844ea779 f89a0e11` is EMPTY for:
+    * `0045_admin_approval.sql`, `tools/schema/system-approval.cjs` and `SystemSchema.Approval.cs`;
+    * `src/backend/Hasm.Infrastructure/Approvals/**` and `src/backend/Hasm.Admin/**`;
+    * `SecondAdministratorBootstrapTests.cs`, `Approval*Tests.cs` and `CompanyBootstrapTests.cs`.
+  * **The authorized SQL is unchanged.** `sha256sum 0045_admin_approval.sql` gives eb1785233d20a0a0888fe821b81818c160c230cf2f7b059fa8c42e15d11aa94d, equal to the authorized value. `node tools/schema/system-approval.cjs --check` reports "approval schema files match the generator".
+  * **Diff of diffs (outside docs):** exactly two differences, both expected from merging `main`:
+    * The registry header: base 2904 instead of 2894, PR 2969 instead of 2959.
+    * The `INTERNAL_API_TRIPWIRE` line of `errorCodes.test.ts`. The resolved line is the union: it keeps every name of the PR (`ApprovalService|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof`) and every name `main` added (`AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader`). The `INTERNAL_AREAS` entry `/^Approvals\//` and every reason list are unchanged.
+  * **Registry (script over `EXPECTED`):**
+    * merge base a7f43ddd and current `origin/main` a7f43ddd: 501 classes, sum 2904, header 2904;
+    * PR: 506 classes, sum 2969, header 2969;
+    * delta: exactly the five classes ApprovalFrameworkTests 40, ApprovalAdminToolTests 5, ApprovalRuntimeRoleTests 2, CompanyBootstrapTests 7 and SecondAdministratorBootstrapTests 11 (+65), and nothing else.
+  * **ci-guard:** `node tools/verify/ci-guard.js --base origin/main` reports "registry bookkeeping edit: 5 classes added, 0 counts raised, header 2904->2969" and "no weakening of verification found", exit 0.
+  * **Discovery:** `dotnet build` (Release) of `Hasm.Database.IntegrationTests`, then `--list-tests`, then `node tools/verify/pg-shard.js discover` reports "discovered tests equal the registry plus SafetyGateTests", exit 0.
+  * **Execution:** the PostgreSQL test sources of the PR are identical to 844ea779, so the round-3 execution (SecondAdministratorBootstrapTests 11, ApprovalFrameworkTests 40, ApprovalAdminToolTests 5, ApprovalRuntimeRoleTests 2, CompanyBootstrapTests 7) still applies. In addition, the hosted run on 844ea779 shows `pg-shard (1..4)` and `postgres-integration` success, together with `e2e-fullstack`, backend-build-test, frontend-build-test, desktop-build, e2e-smoke, errorcodes-parity, ui-geometry, secret-scan, dependency-scan, docs-traceability, ci-guard and guard-selftest. Its `merge-gate` failed only because "head does not contain the current main tip ec1f372 (behind by 7)" (job log), which this head's merge of `main` addresses.
+  * **Local suites:** `npx vitest run src/errorCodes.test.ts` (after `npm ci`): 21/21 passed. `node tools/verify/check-qa.js`: OK. `node tools/verify/check-docs.js`: passed.
+  * **Hosted CI on f89a0e11 (REST, at review time):**
+    * desktop-build, docs-traceability and picomatch-policy-validation: success;
+    * e2e-smoke, ui-geometry and picomatch-artifact-inspection: in progress;
+    * backend-build-test, frontend-build-test, errorcodes-parity, `pg-shard (1..4)`, e2e-fullstack, ci-guard, guard-selftest, secret-scan, dependency-scan and merge-gate: queued;
+    * the earlier attempts were cancelled as superseded;
+    * REST reports `mergeable` true, `mergeable_state` blocked, draft.
+* **Findings:** no Critical, High or Medium finding. Two new Lows, both documentation only. Details:
+  * **Docs verified.**
+    * `docs/DEVELOPMENT.md` names the mandatory procedural controls for production provisioning:
+      1. two distinct, named individuals;
+      2. each controls their own MFA device, never shared or enrolled on the other's device;
+      3. no shared credentials, and the initial password is changed by its owner, who is not the first administrator;
+      4. an independent second-person witness who is neither administrator records the date, the names and the audit event ids;
+      5. the one-time enrolment code is handed over out of band.
+    * It explicitly says these controls "DO NOT technically eliminate the risk", and it makes no claim to the contrary.
+    * Plan section 21 records the authorization: the exact sha256, renewed authorization required for any material change to the SQL or the generator output, and independent review plus exact-head CI still required before merge.
+    * The OQ-9 row records the authorization and the accepted risk.
+    * These match the owner decision as relayed.
+  * **Low L-J (`docs/PHASE-4.1-S4-PLAN.md` section 21, "Residual risk" paragraph):** the paragraph still ends "the owner may require a stronger control (for example a recorded second-person witness) later". The authorization paragraph directly below already makes witnessing mandatory. This is an internal inconsistency only. Reword or drop the sentence in a later docs edit.
+  * **Low L-K (`docs/INTEGRATION-STATUS.md` OQ-9 row):** the row still says "header 2959". The current figure is 2969 against `main` 2904, and the lead will recompute it at merge. Update it at the merge-time recompute.
+  * **Carried over:** L-G and L-H (informational, no change), L-I (stale earlier lines in the PR description) and L-A (accepted) as recorded in round 3. None blocks.
+* **Blocker or High findings open:** none. The owner's authorization of the exact 0045 SQL has been relayed and recorded, and I verified the SQL as byte-identical to the authorized sha256. The following merge preconditions remain outside this review:
+  1. Every required check green on the EXACT merge head. On f89a0e11 most were queued or in progress at review time.
+  2. If `main` moves again (PR 698 is merging), merge `main` again. Then recompute the registry header by script (the 65 added tests on top of the new `main` sum), rerun every exact-head gate, and confirm 0045 still has sha256 eb1785233d20a0a0888fe821b81818c160c230cf2f7b059fa8c42e15d11aa94d. Any change to it needs renewed owner authorization.
+  3. `verify-head.js` from `main` and a merge with `--match-head-commit`.
+* **NOT VERIFIED:**
+  * The hosted results on f89a0e11 (queued or running at review time).
+  * A local PostgreSQL execution on f89a0e11. The PR's test and production code is identical to 844ea779, which passed locally and on the hosted run. The code merged in from `main` (installer, purchase accounting) is not part of this PR and was not reviewed here.
+  * The e2e suites locally.
+* **Verdict:** approve
+
+### Design fidelity (round 4)
+* **References inspected (path or image name; the reviewer opened each personally):** none, because the change has no UI effect: only docs, plus a test classification line merged from `main`.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable, no UI effect.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable, no UI effect.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:**
+  * source: verified;
+  * real backend: round-3 evidence, still valid because the sources are identical;
+  * native Windows/Tauri: NOT VERIFIED, and not applicable.
+* **Design verdict:** no UI effect; design gate not applicable.
 
 ## Round 3: delta re-review of the round-2 fixes
 
