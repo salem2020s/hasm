@@ -36,3 +36,31 @@ public sealed record SalesDetailsView(Guid DocumentId, string DocType, Guid Bran
 
 /// <summary>What authorization needs to know before anything else about a sales document: where it belongs. Null from the service when the document does not exist or is not of a sales type.</summary>
 public sealed record SalesDocumentRef(Guid DocumentId, string DocType, Guid BranchId, CommercialStatus Status);
+
+/// <summary>
+/// The sales composition DEFINITIONS (Phase 3.16 slices S2 and S3). <b>Definition only, INERT:</b> production registers NO sales type (the production registry is <c>purchase_order</c> alone; registering the role-0 pair is the
+/// activation step, which needs a sales gate in the generic commercial services first, see docs/PHASE-3.16.md section 5a). The role-0 pair has no stock, ledger or reservation effect (D-200). The skeleton pairs of S3 are used by the TEST
+/// composition only; each document of a pair is a draft, submit, cancel and approval document with no stock and no journal effect (no physical or accounting effect is registered for any of them).
+/// </summary>
+public static class SalesComposition
+{
+    /// <summary>The types that carry no physical role (D-200: orders and quotations have no physical or ledger effect, no automatic reservation).</summary>
+    public static IReadOnlyList<(string DocType, PhysicalRole Role)> Role0Roles { get; } =
+        [(SalesDocumentTypes.Quotation, PhysicalRole.None), (SalesDocumentTypes.SalesOrder, PhysicalRole.None)];
+
+    /// <summary>The roles of the S3 skeleton types in the TEST composition: every sales type is declared role 0 until its Block B effect slice (B2 to B4) gives it an executing role together with its physical effect; a role other than 0 without an effect is refused by the composition guard.</summary>
+    public static IReadOnlyList<(string DocType, PhysicalRole Role)> SkeletonRoles { get; } = [.. SalesDocumentTypes.All.Select(t => (t, PhysicalRole.None))];
+
+    /// <summary>
+    /// The link pairs of the sales documents (S3; the source is the EARLIER document): an order is fulfilled by a delivery note and invoiced by a sales invoice; a delivery note is invoiced by a sales invoice; a delivery note or a
+    /// sales invoice is returned by a sales return. A quotation has NO link pair (Q-S1 answered A: conversion creates a new order carrying the quotation number as reference text only; the link kinds are Fulfils, Invoices, Returns, Amends).
+    /// </summary>
+    public static IReadOnlyList<(string From, string To, CommercialLinkKind Kind)> LinkPairs { get; } =
+    [
+        (SalesDocumentTypes.SalesOrder, SalesDocumentTypes.DeliveryNote, CommercialLinkKind.Fulfils),
+        (SalesDocumentTypes.SalesOrder, SalesDocumentTypes.SalesInvoice, CommercialLinkKind.Invoices),
+        (SalesDocumentTypes.DeliveryNote, SalesDocumentTypes.SalesInvoice, CommercialLinkKind.Invoices),
+        (SalesDocumentTypes.DeliveryNote, SalesDocumentTypes.SalesReturn, CommercialLinkKind.Returns),
+        (SalesDocumentTypes.SalesInvoice, SalesDocumentTypes.SalesReturn, CommercialLinkKind.Returns),
+    ];
+}

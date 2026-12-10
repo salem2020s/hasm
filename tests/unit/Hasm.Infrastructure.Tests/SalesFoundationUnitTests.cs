@@ -103,4 +103,34 @@ public class SalesFoundationUnitTests
         Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")),
             f => File.ReadAllText(f).Contains("SalesDocumentService") || File.ReadAllText(f).Contains("SalesDocumentManagementService"));
     }
+
+    // ---------------------------------------------------------------------------------------------------- S2 and S3 definitions
+
+    [Fact]
+    public void Every_sales_type_has_a_distinct_non_empty_default_prefix_that_no_other_type_uses_and_none_is_listed_in_All_before_activation()
+    {
+        var prefixes = SalesDocumentTypes.All.Select(Hasm.Infrastructure.Ledger.DocumentTypes.DefaultPrefix).ToList();
+        Assert.All(prefixes, p => Assert.False(string.IsNullOrEmpty(p)));
+        Assert.Equal(prefixes.Count, prefixes.Distinct().Count());
+        Assert.DoesNotContain(Hasm.Infrastructure.Ledger.DocumentTypes.All.Select(Hasm.Infrastructure.Ledger.DocumentTypes.DefaultPrefix), prefixes.Contains);
+        Assert.Equal(["QT", "SO", "DN", "INV", "RTN"], prefixes);
+        Assert.DoesNotContain(Hasm.Infrastructure.Ledger.DocumentTypes.All, SalesDocumentTypes.IsSalesType);   // listing a type in All is the activation step
+    }
+
+    [Fact]
+    public void The_role0_pair_and_the_skeleton_roles_pass_the_composition_guard_with_no_effect_and_declare_every_type_role_0()
+    {
+        var pair = new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([.. SalesComposition.Role0Roles.Select(r => r.DocType)], null, null, SalesComposition.Role0Roles);
+        Assert.Empty(Hasm.Infrastructure.Commercial.CommercialComposition.Validate(pair, new Hasm.Infrastructure.Commercial.CommercialPhysicalEffectRegistry([])));
+        var skeleton = new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([.. SalesDocumentTypes.All], SalesComposition.LinkPairs, null, SalesComposition.SkeletonRoles);
+        Assert.Empty(Hasm.Infrastructure.Commercial.CommercialComposition.Validate(skeleton, new Hasm.Infrastructure.Commercial.CommercialPhysicalEffectRegistry([])));
+        Assert.All(SalesDocumentTypes.All, t => Assert.Equal(Hasm.Infrastructure.Commercial.PhysicalRole.None, skeleton.RoleOf(t)));
+        Assert.Empty(skeleton.ShortCloseTypes);
+        Assert.Equal(5, SalesComposition.LinkPairs.Count);
+        Assert.DoesNotContain(SalesComposition.LinkPairs, p => p.From == SalesDocumentTypes.Quotation || p.To == SalesDocumentTypes.Quotation);   // Q-S1 A: no quotation link
+        Assert.All(SalesComposition.LinkPairs, p => Assert.Contains(p.Kind, new[] { Hasm.Infrastructure.Commercial.CommercialLinkKind.Fulfils, Hasm.Infrastructure.Commercial.CommercialLinkKind.Invoices, Hasm.Infrastructure.Commercial.CommercialLinkKind.Returns }));
+        // declaring an executing role without its physical effect is refused (the guard that Block B must satisfy deliberately)
+        var executing = new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([SalesDocumentTypes.DeliveryNote], null, null, [(SalesDocumentTypes.DeliveryNote, Hasm.Infrastructure.Commercial.PhysicalRole.ExecutesAlways)]);
+        Assert.NotEmpty(Hasm.Infrastructure.Commercial.CommercialComposition.Validate(executing, new Hasm.Infrastructure.Commercial.CommercialPhysicalEffectRegistry([])));
+    }
 }
