@@ -65,15 +65,16 @@ public sealed partial class DocumentLinkService
 
     /// <summary>
     /// The entry point is correct only at READ COMMITTED (docs/PHASE-3.15.md section 7.1; the 0039 link cap refuses every other level in the database, 3.13 review of PR 244 M1): the sums of the guards are read after the row locks were granted.
-    /// This is the service-side refusal of the same rule, BEFORE anything is read or written, so a caller on another level fails with a programming error instead of relying on the guard alone. It never reaches a user: every application
-    /// transaction (<see cref="CompanyAuditedTransactions"/>) begins at READ COMMITTED explicitly.
+    /// This is the service-side refusal of the same rule, BEFORE anything is read or written, so a caller on another level fails closed instead of relying on the guard alone. The refusal is a <see cref="LinkRefusedException"/> with the code
+    /// <c>invariant_violation</c> (409), the same answer the database guard gave before, so an approval on a server whose <c>default_transaction_isolation</c> is not READ COMMITTED (<see cref="CompanyAuditedTransactions"/> begins with the
+    /// server default, it does not name the level) still answers 409 and writes nothing (docs/PHASE-3.15.md section 7.1, point 3).
     /// </summary>
     private static async Task RequireReadCommittedAsync(CompanyAuditedWork work, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("SELECT current_setting('transaction_isolation')", work.Connection, work.Transaction);
         var level = (string?)await cmd.ExecuteScalarAsync(ct);
         if (!string.Equals(level, "read committed", StringComparison.Ordinal))
-            throw new InvalidOperationException("The in-transaction document link entry point runs at READ COMMITTED only.");
+            throw new LinkRefusedException(ConfigStatus.Conflict, "invariant_violation", null);   // READ COMMITTED only (7.1 point 3)
     }
 
     /// <summary>Locks the given commercial lines <c>FOR NO KEY UPDATE</c> in id order (before any sum is read; the order of every link writer and of the 0045 guards).</summary>
