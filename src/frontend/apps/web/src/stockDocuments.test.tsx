@@ -695,6 +695,8 @@ describe("stock document tracking editor: D8 scroll isolation", () => {
     expect(editor.closest("table")).toBeNull();
     expect(first).toHaveAttribute("aria-expanded", "true");
     expect(first).toHaveAttribute("aria-controls", "sd-tracking-panel");
+    // axe heading-order regression: the panel heading is an h2 (the page title is the h1) and the editor inside it an h3
+    expect(within(document.getElementById("sd-tracking-panel")!).getAllByRole("heading").map((h) => h.tagName)).toEqual(["H2", "H3"]);
     expect(screen.getByRole("heading", { name: /APPLE/ })).toHaveFocus();
     const lot = within(editor).getByDisplayValue("LOT-A");
     await userEvent.clear(lot);

@@ -349,7 +349,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
             </table>
           </div>
           {trackedLine && trackedKind && <section id="stk-tracking-panel" className="tracking-panel" aria-labelledby="stk-tracking-heading" data-testid="stk-tracking-panel">
-            <h3 id="stk-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(trackedLine) + 1 })} — <bdi dir="ltr">{trackedLine.item.code}</bdi> — <bdi>{invName(trackedLine.item, locale)}</bdi></h3>
+            <h2 id="stk-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(trackedLine) + 1 })} — <bdi dir="ltr">{trackedLine.item.code}</bdi> — <bdi>{invName(trackedLine.item, locale)}</bdi></h2>
             <StocktakeTrackingEditor key={trackedLine.key} kind={trackedKind} hasExpiry={!!trackedLine.item.hasExpiry} rows={trackedLine.tracking} readOnly={!canEdit} onChange={tracking => setLine(trackedLine.key, { tracking })} />
           </section>}
           <p className="hint">{t("stk.lines_hint")}</p>
