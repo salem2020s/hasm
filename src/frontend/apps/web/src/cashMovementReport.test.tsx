@@ -70,6 +70,13 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
     expect(screen.getByTestId("cashmov-open-0")).toHaveAttribute("href", "#/accounting/journal");
   });
 
+  it("gives every filter field its semantic size role (account L, dates S) and nothing is left without a role (RM-7c-2)", async () => {
+    await enter();
+    await screen.findByLabelText(new RegExp(T("rep.from")));
+    const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+    for (const [id, role] of Object.entries({ "cashmov-account": "l", "cashmov-from": "s", "cashmov-to": "s" })) expect(wrap(id), id).toHaveAttribute("data-field-size", role);
+  });
+
   it("shows the bank number ONLY in its masked form", async () => {
     await enter();
     await pick("c2");
