@@ -18,4 +18,10 @@ N13 service answer as a RESULT (the database backstop would raise P0001) and rel
 Drills below company migration 0036 create EMPTY placeholder tables; the ordinary path now reads three of them, so `TrackingGateTestSupport.PlaceholderColumns` (test support, no assertion edited) gives them the columns read (plan id/document/status, member operation, lineage original entry). Production never runs without these tables (the runtime-access check requires them).
 
 ## Registry
-`.github/workflows/backend.yml` per-class registry: `"PlanExecutionServiceAnswersTests": 5`. `tools/verify/pg-shard-weights.json` (protected) is NOT edited; weights only balance shards.
+`.github/workflows/backend.yml` per-class registry: `"PlanExecutionServiceAnswersTests": 6`. `tools/verify/pg-shard-weights.json` (protected) is NOT edited; weights only balance shards.
+
+## Cost of the new reads (review L2)
+Every ordinary posting now performs ONE extra indexed read (the plan table by document and status); every stock-posting reversal performs ONE extra statement (two EXISTS probes of the epoch member and lineage tables). Readers add no command. The tables are empty until a plan or an epoch exists.
+
+## Review fixes (PR 717)
+H1 the registry step title is set to the script sum of the per-class registry; M1 `error.document_bound_to_plan` and `error.operation_rewritten_by_epoch` have AR and EN texts (errorCodes vitest green); L1 test `A_scope_of_an_execution_written_in_an_earlier_transaction...` fails when the `created_xact = pg_current_xact_id()` condition is removed.

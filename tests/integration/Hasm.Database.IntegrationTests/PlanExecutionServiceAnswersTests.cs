@@ -117,6 +117,36 @@ public class PlanExecutionServiceAnswersTests : PlanExecutionTestBase
         Rethrow(error);
     }
 
+    [PostgresRoleFact]
+    public async Task A_scope_of_an_execution_written_in_an_earlier_transaction_does_not_lift_the_refusal_the_transaction_binding_is_part_of_the_condition()
+    {
+        await PrepareRuntime(executorGrant: true);
+        var earlier = await ReceiveDoc(Avg, 10m, 100m, "2026-03-10");
+        var p = await ApprovedPlan(Avg, "2026-03-13");
+        // fixture as the owner: an execution row of the plan committed EARLIER (triggers off while it is written; the plan stays approved, so its document stays bound)
+        await Sql($"ALTER TABLE {CX.Table} DISABLE TRIGGER USER");
+        try { await Sql($"INSERT INTO {CX.Table} ({CX.Id}, {CX.PlanId}, {CX.PostingId}, {CX.AuditEventId}, {CX.ExecutedBy}, {CX.ExecutedAtUtc}, {CX.CreatedXact}) VALUES ('{p.Execution}', '{p.Id}', '{earlier.Id}', gen_random_uuid(), '{Executor}', now(), pg_current_xact_id())"); }
+        finally { await Sql($"ALTER TABLE {CX.Table} ENABLE TRIGGER USER"); }
+        var script = new Script { AuditSubject = p.Id, AuditTarget = p.Execution, GrantPlan = p.Id, GrantExecution = p.Execution, AutoGrant = false };
+        script.Add(("audit", []));
+        script.Add(("work", []));
+        Exception? error = null;
+        script.WorkHooks["work"] = async work =>
+        {
+            try
+            {
+                var before = await Written(work);
+                var refused = await Assert.ThrowsAsync<CostingException>(() => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, Amounts(20m), default, null, EpochWriteScope.EpochWriteScopeFactory.Create(work, p.Execution)));
+                Assert.Equal("document_bound_to_plan", refused.Code);                                                // the service answered; without the created_xact condition the database trigger would answer instead
+                Assert.Equal(before, await Written(work));
+            }
+            catch (Exception ex) when (ex is not Probe) { error = ex; }
+            throw new Probe();
+        };
+        Assert.Contains(nameof(Probe), await Run(script) ?? "");
+        Rethrow(error);
+    }
+
     // ------------------------------------------------------------------------------------------------------------ change 5 (N14, N27)
 
     [PostgresRoleFact]
