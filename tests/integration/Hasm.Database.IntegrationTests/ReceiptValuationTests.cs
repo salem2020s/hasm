@@ -15,6 +15,7 @@ using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentL
 using PDL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseDocumentLine;
 using EV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
 using EVL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
+using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
 using ATT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 
 namespace Hasm.Database.IntegrationTests;
@@ -93,9 +94,10 @@ END $$;");
     }
 
     /// <summary>An approved stock receipt document (not yet posted).</summary>
-    private async Task<StockDocumentView> StockApprovedDoc(Guid wh, params decimal[] qtys)
+    private async Task<StockDocumentView> StockApprovedDoc(Guid wh, params decimal[] qtys) => await StockApprovedDocOf(Item, Unit, wh, qtys);
+    private async Task<StockDocumentView> StockApprovedDocOf(Guid item, Guid unit, Guid wh, params decimal[] qtys)
     {
-        var d = Ok(await StockDocs.CreateAsync(Admin.Id, Company.Id, new StockDocumentInput(1, null, wh, "2026-06-15", "REF-" + ++seq, null, [.. qtys.Select(q => new StockLineInput(Item, Unit, q, null))])));
+        var d = Ok(await StockDocs.CreateAsync(Admin.Id, Company.Id, new StockDocumentInput(1, null, wh, "2026-06-15", "REF-" + ++seq, null, [.. qtys.Select(q => new StockLineInput(item, unit, q, null))])));
         var s = Ok(await StockDocs.SubmitAsync(StockSubmitter, Company.Id, d.Id, d.Revision));
         return Ok(await StockDocs.ApproveAsync(StockApprover, Company.Id, s.Id, s.Revision));
     }
@@ -205,7 +207,7 @@ END $$;");
         var (sd, p) = await StockPosted(W1, [3m, 4m], [net, 0m]);
         Assert.Null(await Event(gr.Id, 1, 2, 2, sd, (1, 1, 3m), (2, 2, 4m)));
         var old = await Tx([Ins(gr.Id, 1, net, 1, po.Id, 1, net, 7m, 3m, 0m, true, p, 1, apr, at), Ins(gr.Id, 2, 0m, 1, po.Id, 1, net, 7m, 4m, 3m, false, p, 2, apr, at)]);
-                Assert.NotNull(old);
+                Assert.Contains("does not equal the derivation", old);
         // correct values 30 / 40, in line order
         var po2 = await PoApproved(7m, 10m, 0m);
         var gr2 = await ReceiptApproved(2, po2.Id, (3m, null), (4m, null));
@@ -213,7 +215,7 @@ END $$;");
         var (sd2, p2) = await StockPosted(W1, [3m, 4m], [30m, 40m]);
         Assert.Null(await Event(gr2.Id, 1, 2, 2, sd2, (1, 1, 3m), (2, 2, 4m)));
         var wrongResid = await Tx([Ins(gr2.Id, 1, 30m, 1, po2.Id, 1, net, 7m, 3m, 0m, true, p2, 1, apr2, at2)]);
-        Assert.NotNull(wrongResid);
+        Assert.Contains("does not equal the derivation", wrongResid);
         var ok = await Tx([Ins(gr2.Id, 1, 30m, 1, po2.Id, 1, net, 7m, 3m, 0m, false, p2, 1, apr2, at2), Ins(gr2.Id, 2, 40m, 1, po2.Id, 1, net, 7m, 4m, 30m, true, p2, 2, apr2, at2)]);
         Assert.Null(ok);
         // reverse insertion order (line 2 first) is REFUSED by the ascending-line-order rule
@@ -223,7 +225,7 @@ END $$;");
         var (sd3, p3) = await StockPosted(W1, [3m, 4m], [30m, 40m]);
         Assert.Null(await Event(gr3.Id, 1, 2, 2, sd3, (1, 1, 3m), (2, 2, 4m)));
         var rev = await Tx([Ins(gr3.Id, 2, 40m, 1, po3.Id, 1, net, 7m, 4m, 0m, false, p3, 2, apr3, at3), Ins(gr3.Id, 1, 30m, 1, po3.Id, 1, net, 7m, 3m, 40m, true, p3, 1, apr3, at3)]);
-        Assert.NotNull(rev);                                                       // P-1: the reverse order is refused (ascending line order is enforced)
+        Assert.Contains("ascending line order", rev);                                                       // P-1: the reverse order is refused (ascending line order is enforced)
         Assert.Equal(70m, await Sql<decimal>($"SELECT sum({RV.Amount}) FROM {RV.Table}"));
     }
 
@@ -251,7 +253,7 @@ END $$;");
         var gr = await ReceiptApproved(1, po.Id, (2m, null));                       // MODE 1 (direct)
         var (sd, p) = await StockPosted(W1, [2m], [12345m]);
         var ev = await Event(gr.Id, 1, 2, 1, sd, [(1, 1, 2m)], true);
-        Assert.NotNull(ev);                                                         // the event of a receipt without valuation cannot commit
+        Assert.Contains("needs exactly one valuation row", ev);                                                         // the event of a receipt without valuation cannot commit
         // a skeleton receipt without any stock effect is outside (the S3 behaviour)
         var skel = await ReceiptApproved(1, po.Id, (1m, null));
         Assert.Equal(CommercialStatus.Approved, (await PDocs.GetAsync(Company.Id, skel.Id))!.Status);
@@ -268,7 +270,7 @@ END $$;");
         var (sd, p) = await StockPosted(W1, [3m], [30m]);
         Assert.Null(await Event(gr.Id, 1, 2, 2, sd, (1, 1, 3m)));
         var ser = await Tx([Ins(gr.Id, 1, 30m, 1, po.Id, 1, net, 7m, 3m, 0m, false, p, 1, apr, at)], level: System.Data.IsolationLevel.Serializable);
-        Assert.NotNull(ser);
+        Assert.Contains("READ COMMITTED", ser);
         await using var rt = await AsRuntime();
         var rtStmt = Ins(gr.Id, 1, 30m, 1, po.Id, 1, net, 7m, 3m, 0m, false, p, 1, apr, at);
         var rtOk = await TryRt(rt, WithPending([rtStmt]));
@@ -277,10 +279,10 @@ END $$;");
         var upd = await TryRt(rt, $"UPDATE {RV.Table} SET {RV.Basis} = 1");
         var del = await TryRt(rt, $"DELETE FROM {RV.Table}");
         var trunc = await TryRt(rt, $"TRUNCATE {RV.Table}");
-        Assert.NotNull(upd); Assert.NotNull(del); Assert.NotNull(trunc);
+        Assert.Contains("permission denied", upd); Assert.Contains("permission denied", del); Assert.Contains("permission denied", trunc);
         var (sd9, p9) = await StockPosted(W1, [3m], [99999m]);
         var second = await Event(gr.Id, 2, 2, 2, sd9, [(1, 1, 3m)], true);
-        Assert.NotNull(second);
+        Assert.Contains("exactly one physical event line", second);
     }
 
     [PostgresRoleFact]
@@ -294,13 +296,13 @@ END $$;");
         var a1 = R(net * 3m / 7m);
         var (s1, p1) = await StockPosted(W1, [3m], [a1]);
         Assert.Null(await Event(gr1.Id, 1, 2, 2, s1, (1, 1, 3m)));
-        Assert.NotNull(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, 999m, 7m, 3m, 0m, false, p1, 1, apr, at)]));
-        Assert.NotNull(await Tx([Ins(gr1.Id, 1, R(net), 1, po.Id, 1, net, 7m, 3m, 0m, true, p1, 1, apr, at)]));
-        Assert.NotNull(await Tx([Ins(gr1.Id, 1, a1 * 5m, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at)]));
-        Assert.NotNull(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, Guid.NewGuid(), at)]));
-        Assert.NotNull(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at, 2)]));
+        Assert.Contains("does not equal the derivation", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, 999m, 7m, 3m, 0m, false, p1, 1, apr, at)]));
+        Assert.Contains("does not equal the derivation", await Tx([Ins(gr1.Id, 1, R(net), 1, po.Id, 1, net, 7m, 3m, 0m, true, p1, 1, apr, at)]));
+        Assert.Contains("does not equal the derivation", await Tx([Ins(gr1.Id, 1, a1 * 5m, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at)]));
+        Assert.Contains("approver and time", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, Guid.NewGuid(), at)]));
+        Assert.Contains("minor unit is that of the base currency", await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at, 2)]));
         Assert.Null(await Tx([Ins(gr1.Id, 1, a1, 1, po.Id, 1, net, 7m, 3m, 0m, false, p1, 1, apr, at)]));
-        Assert.NotNull(await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.NotNull(await Tx([$"DELETE FROM {RV.Table}"])); Assert.NotNull(await Tx([$"TRUNCATE {RV.Table}"]));
+        Assert.Contains("append-only", await Tx([$"UPDATE {RV.Table} SET {RV.Basis} = 1"])); Assert.Contains("append-only", await Tx([$"DELETE FROM {RV.Table}"])); Assert.Contains("append-only", await Tx([$"TRUNCATE {RV.Table}"]));
         var gr2 = await ReceiptApproved(2, po.Id, (2m, null));
         var (apr2, at2) = await ApprovedFacts(gr2.Id);
         var a2 = R(net * 2m / 7m);
@@ -312,7 +314,7 @@ END $$;");
         var a3 = R(net) - a1 - a2;
         var (s3, p3) = await StockPosted(W1, [2m], [a3]);
         Assert.Null(await Event(gr3.Id, 1, 2, 2, s3, (1, 1, 2m)));
-        Assert.NotNull(await Tx([Ins(gr3.Id, 1, a3 + 0.001m, 1, po.Id, 1, net, 7m, 2m, a1 + a2, false, p3, 1, apr3, at3)]));
+        Assert.Contains("does not equal the derivation", await Tx([Ins(gr3.Id, 1, a3 + 0.001m, 1, po.Id, 1, net, 7m, 2m, a1 + a2, false, p3, 1, apr3, at3)]));
         Assert.Null(await Tx([Ins(gr3.Id, 1, a3, 1, po.Id, 1, net, 7m, 2m, a1 + a2, true, p3, 1, apr3, at3)]));
         Assert.Equal(R(net), await Sql<decimal>($"SELECT sum({RV.Amount}) FROM {RV.Table}"));
         var po2 = await PoApproved(7m, 10.001m, 10m);
@@ -320,13 +322,13 @@ END $$;");
         var (aprx, atx) = await ApprovedFacts(grx.Id);
         var (sx, px) = await StockPosted(W1, [3m], [a1 + 1m]);
         Assert.Null(await Event(grx.Id, 1, 2, 2, sx, (1, 1, 3m)));
-        Assert.NotNull(await Tx([Ins(grx.Id, 1, a1, 1, po2.Id, 1, net, 7m, 3m, 0m, false, px, 1, aprx, atx)]));
-        Assert.NotNull(await Tx([Ins(grx.Id, 1, a1 + 1m, 1, po2.Id, 1, net, 7m, 3m, 0m, false, px, 1, aprx, atx)], immediate: true));
+        Assert.Contains("must equal the stock posting line", await Tx([Ins(grx.Id, 1, a1, 1, po2.Id, 1, net, 7m, 3m, 0m, false, px, 1, aprx, atx)]));
+        Assert.Contains("needs exactly one valuation row", await Tx([Ins(grx.Id, 1, a1 + 1m, 1, po2.Id, 1, net, 7m, 3m, 0m, false, px, 1, aprx, atx)], immediate: true));
         var grv = await ReceiptApproved(2, null, (2m, null));
         var (aprv, atv) = await ApprovedFacts(grv.Id);
         var (sv, pv) = await StockPosted(W1, [2m], [55m]);
         Assert.Null(await Event(grv.Id, 1, 2, 2, sv, (1, 1, 2m)));
-        Assert.NotNull(await Tx([Ins(grv.Id, 1, 55m, 2, null, null, null, null, null, null, null, pv, 1, aprv, atv, Minor, 1, "x")]));
+        Assert.Contains("seals at least one active source attachment", await Tx([Ins(grv.Id, 1, 55m, 2, null, null, null, null, null, null, null, pv, 1, aprv, atv, Minor, 1, "x")]));
         var attId = Guid.NewGuid(); var sha = new string('a', 64);
         await Sql($"INSERT INTO {ATT.Table} ({ATT.Id}, {ATT.SubjectKind}, {ATT.SubjectId}, {ATT.FileName}, {ATT.ContentType}, {ATT.SizeBytes}, {ATT.Sha256}, {ATT.Sensitivity}, {ATT.StorageName}, {ATT.State}, {ATT.Revision}, {ATT.CreatedBy}, {ATT.CreatedAtUtc}, {ATT.UpdatedAtUtc}) VALUES ('{attId}', 'commercial_document', '{grv.Id}', 'f.pdf', 'application/pdf', 10, '{sha}', 1, '{Guid.NewGuid():N}.att', 1, 1, '{Admin.Id}', now(), now())");
         Assert.Null(await Tx([Ins(grv.Id, 1, 55m, 2, null, null, null, null, null, null, null, pv, 1, aprv, atv, Minor, 1, $"{attId}:{sha}")]));
@@ -355,6 +357,65 @@ END $$;");
         var refused = await Tx([Ins(gr.Id, 1, net, 1, po.Id, 1, net, 7m, 7m, 0m, true, p, 1, apr, at)]);
         Assert.Contains("pricing money decimals", refused);
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {RV.Table}"));
+    }
+
+    [PostgresRoleFact]
+    public async Task T9_M1_a_receipt_line_of_another_item_than_its_order_line_is_refused()
+    {
+        await Setup();
+        var (item2, unit2) = await NewItemAndUnit("rv2");
+        var po = await PoApproved(7m, 10m, 0m);
+        var net = await Net(po.Id);
+        var input = new CommercialDocumentInput(PurchaseDocumentTypes.GoodsReceipt, Branch, Supplier, "jod", Day, 2, null, "gr-" + Guid.NewGuid().ToString("N")[..12], [new(item2, unit2, 7m, null, null)]);   // the link service refuses a mismatch (link_item_mismatch): the link is written directly below, as any writer with table rights could
+        var doc = Ok(await PDocs.CreateAsync(Admin.Id, Company.Id, input));
+        var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput(null, null, "sk")));
+        Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices((1, 10m, 0m))));
+        var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id)));
+        var gr = Ok(await PDocs.ApproveAsync(Approver, Company.Id, s.Id, s.Revision));
+        var (apr, at) = await ApprovedFacts(gr.Id);
+        var link = $"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
+            $"VALUES ('{Guid.NewGuid()}', '{po.Id}', '{await LineId(po.Id, 1)}', '{gr.Id}', '{await LineId(gr.Id, 1)}', 1, 7, 'k-{Guid.NewGuid():N}', '{new string('b', 64)}', '{Admin.Id}', now())";
+        var linked = await TxRaw([link]);
+        Assert.Null(linked);                                                        // the existing link guards (0030, 0045 with a role-less receipt type) accept it: only the valuation guard can refuse
+        var sd = await StockApprovedDocOf(item2, unit2, W1, 7m);
+        var p = Ok(await Posting.PostAsync(Admin.Id, Company.Id, sd.Id, sd.Revision, new StockPostInput([new StockPostLineInput(1, net)])));
+        Assert.Null(await Event(gr.Id, 1, 2, 2, sd.Id, [(1, 1, 7m)]));
+        Assert.Contains("same item and unit", await Tx([Ins(gr.Id, 1, net, 1, po.Id, 1, net, 7m, 7m, 0m, true, p.Id, 1, apr, at)]));
+    }
+
+    [PostgresRoleFact]
+    public async Task T10_basis_2_on_a_linked_line_and_a_snapshot_net_differing_from_the_stored_net_are_refused()
+    {
+        await Setup();
+        var po = await PoApproved(7m, 10m, 0m);
+        var net = await Net(po.Id);
+        var gr = await ReceiptApproved(2, po.Id, (7m, null));
+        var (apr, at) = await ApprovedFacts(gr.Id);
+        var (sd, p) = await StockPosted(W1, [7m], [net]);
+        Assert.Null(await Event(gr.Id, 1, 2, 2, sd, [(1, 1, 7m)]));
+        Assert.Contains("without any order link", await Tx([Ins(gr.Id, 1, net, 2, null, null, null, null, null, null, null, p, 1, apr, at, Minor, 1, "x")]));
+        // a stored LineNet that differs from the sealed snapshot (tampered by the owner with the sealing triggers off) is refused
+        await Sql($"ALTER TABLE {PDL.Table} DISABLE TRIGGER USER");
+        await Sql($"UPDATE {PDL.Table} SET {PDL.LineNet} = {PDL.LineNet} + 1 WHERE {PDL.DocumentId} = '{po.Id}' AND {PDL.LineNo} = 1");
+        await Sql($"ALTER TABLE {PDL.Table} ENABLE TRIGGER USER");
+        Assert.Contains("pricing money decimals", await Tx([Ins(gr.Id, 1, net + 1m, 1, po.Id, 1, net + 1m, 7m, 7m, 0m, true, p, 1, apr, at)]));
+    }
+
+    [PostgresRoleFact]
+    public async Task T11_M2_a_later_link_into_a_valued_receipt_line_is_refused()
+    {
+        await Setup();
+        var po = await PoApproved(7m, 10m, 0m);
+        var grv = await ReceiptApproved(2, null, (2m, null));                       // no order link: basis 2
+        var (aprv, atv) = await ApprovedFacts(grv.Id);
+        var (sv, pv) = await StockPosted(W1, [2m], [55m]);
+        Assert.Null(await Event(grv.Id, 1, 2, 2, sv, (1, 1, 2m)));
+        var attId = Guid.NewGuid(); var sha = new string('a', 64);
+        await Sql($"INSERT INTO {ATT.Table} ({ATT.Id}, {ATT.SubjectKind}, {ATT.SubjectId}, {ATT.FileName}, {ATT.ContentType}, {ATT.SizeBytes}, {ATT.Sha256}, {ATT.Sensitivity}, {ATT.StorageName}, {ATT.State}, {ATT.Revision}, {ATT.CreatedBy}, {ATT.CreatedAtUtc}, {ATT.UpdatedAtUtc}) VALUES ('{attId}', 'commercial_document', '{grv.Id}', 'f.pdf', 'application/pdf', 10, '{sha}', 1, '{Guid.NewGuid():N}.att', 1, 1, '{Admin.Id}', now(), now())");
+        Assert.Null(await Tx([Ins(grv.Id, 1, 55m, 2, null, null, null, null, null, null, null, pv, 1, aprv, atv, Minor, 1, $"{attId}:{sha}")]));
+        var link = $"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
+            $"VALUES ('{Guid.NewGuid()}', '{po.Id}', '{await LineId(po.Id, 1)}', '{grv.Id}', '{await LineId(grv.Id, 1)}', 1, 2, 'k-{Guid.NewGuid():N}', '{new string('b', 64)}', '{Admin.Id}', now())";
+        Assert.Contains("valued receipt line", await TxRaw([link]));
     }
 
     [PostgresRoleFact]

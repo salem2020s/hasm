@@ -33,7 +33,7 @@ const c = (n) => `{{ReceiptValuation.${n}}}`;
 // NOTE: like the 0044, 0045, 0049 and 0066 functions, the trigger functions of the template are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE
 // and no TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise). This comment is outside the SQL template: the generated SQL is unchanged by it.
 const TEMPLATE = `-- Migration ${MIGRATION}: receipt valuation record (Phase 3.15 slice S5, design docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md, D-205, D-313 Q-P4 a1 b1 c1). Forward-only and ADDITIVE: ONE new table, its guard and check functions and their
--- triggers (on the new table: the insert guard, the append-only triggers and a deferred commit check; and FOUR deferred commit-check triggers on EXISTING tables: the commercial document, the physical event, the physical event line and the stock posting line; new
+-- triggers (on the new table: the insert guard, the append-only triggers and a deferred commit check; and FOUR deferred commit-check triggers and ONE immediate link-side trigger on EXISTING tables: the commercial document, the physical event, the physical event line, the stock posting line and the document link; new
 -- triggers only, no existing function, trigger, constraint, column or row is replaced or modified); nothing is seeded; runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT, INSERT).
 -- INERT: nothing registers or approves a goods receipt in production (no goods_receipt type is registered, nobody holds the valuation permission), so the table stays empty and the guards fire for no production row.
 -- WHAT IT IS: per line of an approved goods receipt WITH A STOCK EFFECT (a separate-mode receipt always, a direct-mode receipt once it has a physical event), the base-currency amount handed to stock posting, with its provenance (D-205, D-313 Q-P4
@@ -97,7 +97,7 @@ CREATE FUNCTION {{ReceiptValuation.FnInsert}}() RETURNS trigger LANGUAGE plpgsql
 DECLARE
     dtype text; dstatus smallint; dmode smallint; dcur char(3); dapprover uuid; dapproved timestamptz; dcreated uuid; dedited uuid; dsubmitted uuid;
     base_cur char(3); minor smallint;
-    rl_id uuid; rl_qty numeric; rl_item uuid; po_money_dec int; po_snap_net numeric;
+    rl_id uuid; rl_qty numeric; rl_item uuid; rl_unit uuid; po_item uuid; po_unit uuid; po_money_dec int; po_snap_net numeric;
     nlinks int; link_qty numeric; po_line_id uuid; po_doc uuid; po_type text; po_line_no int; po_net numeric; po_qty numeric; valued_qty numeric; prior numeric; residual boolean; expected numeric;
     n_ev int; ev_id uuid; ev_stock uuid; ev_line int; ev_qty numeric; posting uuid; pl_amount numeric; pl_item uuid; pl_qty numeric;
     att_count int; att_evidence text;
@@ -119,7 +119,7 @@ BEGIN
     IF base_cur IS NULL OR btrim(dcur::text) <> base_cur THEN RAISE EXCEPTION 'a receipt valuation needs a receipt in the base currency'; END IF;
     SELECT k.[[Currency.MinorUnits]] INTO minor FROM [[Currency.Table]] k WHERE k.[[Currency.Code]] = base_cur;
     IF minor IS NULL OR NEW.${c("MinorUnits")} <> minor THEN RAISE EXCEPTION 'the minor unit is that of the base currency'; END IF;
-    SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]] INTO rl_id, rl_qty, rl_item
+    SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]] INTO rl_id, rl_qty, rl_item, rl_unit
       FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.DocumentId]] = NEW.${c("DocumentId")} AND l.[[CommercialDocumentLine.LineNo]] = NEW.${c("LineNo")};
     IF rl_id IS NULL THEN RAISE EXCEPTION 'the valuation names a line of its receipt'; END IF;
     SELECT count(*), min(k.[[DocumentLink.FromLineId]]::text)::uuid, min(k.[[DocumentLink.Quantity]]) INTO nlinks, po_line_id, link_qty
@@ -127,7 +127,9 @@ BEGIN
     IF NEW.${c("Basis")} = 1 THEN
         IF nlinks <> 1 OR link_qty <> rl_qty THEN RAISE EXCEPTION 'a purchase-order valuation needs exactly one Fulfils link covering the whole receipt line'; END IF;
         PERFORM 1 FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] IN (po_line_id, rl_id) ORDER BY l.[[CommercialDocumentLine.Id]] FOR NO KEY UPDATE;
-        SELECT l.[[CommercialDocumentLine.DocumentId]], l.[[CommercialDocumentLine.LineNo]] INTO po_doc, po_line_no FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = po_line_id;
+        SELECT l.[[CommercialDocumentLine.DocumentId]], l.[[CommercialDocumentLine.LineNo]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]] INTO po_doc, po_line_no, po_item, po_unit FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = po_line_id;
+        -- the order line and the receipt line are the same ITEM in the same UNIT (checked here, independent of the role-gated link guard of 0045 and of the service): a different item or unit would value the receipt from another item's net or by a wrong proportion
+        IF po_item IS DISTINCT FROM rl_item OR po_unit IS DISTINCT FROM rl_unit THEN RAISE EXCEPTION 'the order line and the receipt line must have the same item and unit'; END IF;
         SELECT d.[[CommercialDocument.DocType]] INTO po_type FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = po_doc;
         IF po_type IS DISTINCT FROM 'purchase_order' THEN RAISE EXCEPTION 'the source of a valuation is a purchase order'; END IF;
         -- the SEALED order line (company migration 0046): its net after line discount and its quantity; a line without a sealed row is ambiguous and refused
@@ -266,6 +268,24 @@ BEGIN
 END;
 $$;
 CREATE CONSTRAINT TRIGGER {{ReceiptValuationEventLine.TrCheck}} AFTER INSERT ON [[DocumentPhysicalEventLine.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationEventLine.FnCheck}}();
+
+-- the LINK side: a Fulfils link INTO a receipt line that already has a valuation row must be the one the row records (basis 1: from the recorded order line) and is refused for a basis 2 row (verified information is only for a line without any order link). Without this, a link written
+-- after the valuation would count the line as received against the order line while its quantity is not valued on the order, and the order line could never reach its residual. Immediate, new trigger on the existing link table (no existing object is changed).
+CREATE FUNCTION {{ReceiptValuationLink.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    rdoc uuid; rno int; vbasis smallint; vpo uuid; vpono int;
+BEGIN
+    IF NEW.[[DocumentLink.Kind]] <> 1 THEN RETURN NULL; END IF;
+    SELECT l.[[CommercialDocumentLine.DocumentId]], l.[[CommercialDocumentLine.LineNo]] INTO rdoc, rno FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = NEW.[[DocumentLink.ToLineId]];
+    SELECT v.{{ReceiptValuation.Basis}}, v.{{ReceiptValuation.PoDocumentId}}, v.{{ReceiptValuation.PoLineNo}} INTO vbasis, vpo, vpono FROM {{ReceiptValuation}} v WHERE v.{{ReceiptValuation.DocumentId}} = rdoc AND v.{{ReceiptValuation.LineNo}} = rno;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF vbasis = 2 THEN RAISE EXCEPTION 'a valued receipt line on verified information takes no order link'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM [[CommercialDocumentLine.Table]] p WHERE p.[[CommercialDocumentLine.Id]] = NEW.[[DocumentLink.FromLineId]] AND p.[[CommercialDocumentLine.DocumentId]] = vpo AND p.[[CommercialDocumentLine.LineNo]] = vpono) THEN
+        RAISE EXCEPTION 'a valued receipt line takes no further link than the order line its valuation records'; END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER {{ReceiptValuationLink.TrCheck}} AFTER INSERT ON [[DocumentLink.Table]] FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationLink.FnCheck}}();
 `;
 
 function prefixOf(token) {
