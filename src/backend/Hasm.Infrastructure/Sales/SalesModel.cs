@@ -64,3 +64,10 @@ public static class SalesComposition
         (SalesDocumentTypes.SalesInvoice, SalesDocumentTypes.SalesReturn, CommercialLinkKind.Returns),
     ];
 }
+
+/// <summary>The extra permission a sales document needs when it is reached through the generic commercial services (Phase 3.16 S2b, the parallel of PurchaseGate): reading needs the sales view, every other action the privileged sales update. No preset holds either, so a sales document is unreachable through the generic paths until the codes are granted.</summary>
+public static class SalesGate
+{
+    public static string RequiredCode(string commercialCode) =>
+        commercialCode == Access.PermissionCatalog.Codes.CommercialView ? Access.PermissionCatalog.Codes.SalesView : Access.PermissionCatalog.Codes.SalesUpdate;
+}

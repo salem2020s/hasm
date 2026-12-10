@@ -20,6 +20,7 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentEvent;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
+using LPT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
@@ -156,6 +157,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             where.Add($"({CD.DocType} <> ALL(@pt) OR {CD.BranchId} = ANY(@pb))");
             q.Parameters.Add(new NpgsqlParameter("pt", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = PurchaseDocumentTypes.All.ToArray() });
             q.Parameters.Add(new NpgsqlParameter("pb", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = purchaseBranches.ToArray() });
+        }
+        // Phase 3.16 S2b: sales documents are listed only for the branches where the caller holds the sales view permission (null = no restriction)
+        if (filter.AllowedSalesBranches is { } salesBranches)
+        {
+            where.Add($"({CD.DocType} <> ALL(@st2) OR {CD.BranchId} = ANY(@sb))");
+            q.Parameters.Add(new NpgsqlParameter("st2", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = SalesDocumentTypes.All.ToArray() });
+            q.Parameters.Add(new NpgsqlParameter("sb", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = salesBranches.ToArray() });
         }
         var fromWhere = $"FROM {CD.Table}{(where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where))}";
         var off = Math.Max(0, filter.Offset);
@@ -462,6 +470,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var pricingResults = new List<PricingResult>();   // S4d-4: the typed results the accounting effect consumes (sale path only; empty for a purchase type)
         TaxPolicy? policy = null;
         // Phase 3.15 S2: a purchase type is priced from its sealed ENTERED prices (never the customer price list) and taxed with the purchase operation key; every other type takes the unchanged sale path below.
+        // Phase 3.16 S2b (Q-S13): a sales document belongs to an ACTIVE party holding an ACTIVE Customer role at every pricing (submit and approval); the quote runs at both
+        if (SalesDocumentTypes.IsSalesType(doc.DocType))
+        {
+            await using var cq = new NpgsqlCommand($"SELECT 1 FROM {LPT.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LPT.Id} WHERE p.{LPT.Id} = @p AND p.{LPT.IsActive} AND r.{PR.Role} = 1 AND r.{PR.IsActive} FOR SHARE OF p, r", work.Connection, work.Transaction);
+            cq.Parameters.AddWithValue("p", doc.PartyId);
+            if (await cq.ExecuteScalarAsync(ct) is null) throw Invalid("partyId", "customer_required");
+        }
         IReadOnlyList<PurchaseSealedLine>? purchase = null;
         if (PurchaseDocumentTypes.IsPurchaseType(doc.DocType))
         {

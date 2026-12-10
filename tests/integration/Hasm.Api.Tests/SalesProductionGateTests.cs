@@ -27,4 +27,28 @@ public class SalesProductionGateTests(WebApplicationFactory<Program> factory) : 
         var own = Assert.IsAssignableFrom<ICommercialDocumentTypeRegistry>(Assert.Single(new ServiceCollection().AddHasmCommercial(), d => d.ServiceType == typeof(ICommercialDocumentTypeRegistry)).ImplementationInstance);
         Assert.DoesNotContain(own.Types, SalesDocumentTypes.IsSalesType);
     }
+
+    /// <summary>A future production registration of any sales type must come WITH the gate: the generic services must still carry the sales gate at every place that carries the purchase gate. This pins their presence in the source, so removing a gate fails here even before a type is registered.</summary>
+    [Fact]
+    public void The_generic_commercial_services_carry_the_sales_gate_wherever_they_carry_the_purchase_gate()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var commercial = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Infrastructure", "Commercial");
+        var mgmt = File.ReadAllText(Path.Combine(commercial, "CommercialDocumentManagementService.cs"));
+        var links = File.ReadAllText(Path.Combine(commercial, "DocumentLinkManagementService.cs"));
+        var service = File.ReadAllText(Path.Combine(commercial, "CommercialDocumentService.cs"));
+        foreach (var marker in new[] { "SalesGate.RequiredCode(code)", "PermissionCatalog.Codes.SalesUpdate, ScopeTarget.Company", "PermissionCatalog.Codes.SalesView, ScopeTarget.Company", "AllowedSalesBranches", "SalesDocumentTypes.IsSalesType(docType)" })
+            Assert.Contains(marker, mgmt.Contains(marker) ? mgmt : mgmt + links);
+        Assert.Contains("SalesGate.RequiredCode(code)", links);
+        Assert.Contains("SalesDocumentTypes.IsSalesType(sSrc.DocType)", links);
+        Assert.Contains("AllowedSalesBranches", service);
+        Assert.Contains("customer_required", service);
+        // the production registry has no sales type, so the gate is defence in depth until the registration slice
+        Assert.Equal(PurchaseGateCount(mgmt) > 0, SalesGateCount(mgmt) > 0);
+    }
+
+    private static int PurchaseGateCount(string text) => System.Text.RegularExpressions.Regex.Matches(text, "PurchaseDocumentTypes.IsPurchaseType").Count;
+    private static int SalesGateCount(string text) => System.Text.RegularExpressions.Regex.Matches(text, "SalesDocumentTypes.IsSalesType").Count;
 }
