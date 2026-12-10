@@ -19,6 +19,7 @@ using Npgsql;
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
 //   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 3 = settings invalid, 1 = another check failed)
+//   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
 //   Hasm.Admin provision-company <company-id> (creates + migrates its separate database; safe to repeat/resume)
@@ -90,6 +91,8 @@ var replicateNewestFirst = false;
 var verifyAll = false;
 var keepLast = 0;
 string? updateTrustFile = null;
+string? layoutRoot = null, layoutProgramRoot = null, layoutServiceAccount = null, layoutAclJson = null, layoutServiceSid = null;
+var layoutServiceName = "HASM";
 var updateEnv = new UpdateEnvironment();
 int? keepDays = null;
 // Owner decision 2026-11-22 (Q3): the migrating commands refuse a PostgreSQL superuser account. The override exists for development and tests only, is accepted by these three commands
@@ -123,6 +126,7 @@ var validUsage = command switch
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
     "update-verify" => ParseUpdateVerifyArgs(),
+    "layout-check" => ParseLayoutCheckArgs(),
     "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
@@ -150,7 +154,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -186,6 +190,16 @@ if (command == "update-verify")
     catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
     catch (Exception) { Console.Error.WriteLine("Refused: package_malformed. Nothing was changed."); return Failed; } // fail closed, no stack trace
+}
+
+if (command == "layout-check")
+{
+    // Phase 4.5 E4 S1: READ-ONLY layout and ACL allow-list report from plain data. No OS ACL call, nothing is written or changed.
+    try
+    {
+        return LayoutCheck.Run(new LayoutCheckOptions(layoutRoot!, layoutProgramRoot, layoutServiceName, layoutServiceAccount, layoutAclJson, layoutServiceSid), Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+    }
+    catch (Exception) { Console.Error.WriteLine("Refused: layout_check_failed. Nothing was changed."); return Failed; } // fail closed, no stack trace
 }
 
 if (command == "postgres-preflight")
@@ -1065,6 +1079,28 @@ static async Task<int> BackupKeyCommandAsync(string command, string[] args, Hasm
         Console.Error.WriteLine($"{command} stopped: the key files could not be written (existing keys are never overwritten); nothing usable was written.");
         return Failed;
     }
+}
+
+// layout-check --root <data root> plus optional --program-root, --service-name, --service-account, --acl-json; each option at most once. Windows paths are validated by the layout rules, not by the host's path parser.
+bool ParseLayoutCheckArgs()
+{
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 1; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length || !seen.Add(args[i]) || string.IsNullOrWhiteSpace(args[i + 1])) return false;
+        var v = args[i + 1];
+        switch (args[i])
+        {
+            case "--root": layoutRoot = v; break;
+            case "--program-root": layoutProgramRoot = v; break;
+            case "--service-name": layoutServiceName = v; break;
+            case "--service-account": layoutServiceAccount = v; break;
+            case "--service-account-sid": layoutServiceSid = v; break;
+            case "--acl-json" when Path.IsPathFullyQualified(v): layoutAclJson = v; break;
+            default: return false;
+        }
+    }
+    return layoutRoot is not null;
 }
 
 // update-verify <package> --trust <file> plus optional stated facts, each option at most once.
