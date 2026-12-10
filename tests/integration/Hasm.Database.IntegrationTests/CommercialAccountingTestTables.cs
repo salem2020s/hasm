@@ -18,5 +18,6 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingQuantityOnlyAck.Table,   // Phase 3.8C OQ-3 (migration 0062, D-488)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashPostingReview.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherApproval.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherVoid.Table,   // Phase 3.14 S2b (migration 0064, D-522)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferApproval.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferVoid.Table,   // Phase 3.14 S3b (migration 0065)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingDraft.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingDraftTax.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingVersion.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingVersionTax.Table,   // Phase 3.15 S4a (migration 0066)
     ];
 }
