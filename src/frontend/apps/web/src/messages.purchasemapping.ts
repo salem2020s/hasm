@@ -11,6 +11,10 @@ export const purchaseMappingAr: Record<string, string> = {
   "pm.error.input_tax_account_not_allowed": "الضريبة الصفرية أو المعفاة لا تستخدم حساب ضريبة المدخلات.",
   "pm.error.invalid_recoverability": "قيمة قابلية الاسترداد غير صالحة.",
   "pm.error.tax_recoverability_not_supported": "الضريبة غير القابلة للاسترداد أو القابلة للاسترداد جزئياً غير مدعومة بعد؛ تُرفض حتى يُعتمد نموذج الاسترداد.",
+  "pm.error.purchase_mapping_account_invalid": "حساب الربط المحاسبي للمشتريات لم يعد صالحاً (غير نشط أو أصبح حساب مخزون أو صندوق أو مراقبة)؛ يُرفض الترحيل.",
+  "pm.error.purchase_return_clearing_not_configured": "لا يحدد الربط المحاسبي المعتمد للمشتريات حساب تسوية المرتجعات؛ يُرفض مرتجع المشتريات.",
+  "pm.error.purchase_mapping_version_changed": "تغيّر إصدار الربط المحاسبي للمشتريات عن الإصدار المعتمد للمستند؛ يُرفض الترحيل.",
+  "pm.error.purchase_posting_variant_unsupported": "هذا النوع من ترحيل المشتريات غير مدعوم؛ يُرفض دون أي أثر.",
 };
 
 export const purchaseMappingEn: Record<string, string> = {
@@ -23,4 +27,8 @@ export const purchaseMappingEn: Record<string, string> = {
   "pm.error.input_tax_account_not_allowed": "A zero-rated or exempt tax does not use an input tax account.",
   "pm.error.invalid_recoverability": "The recoverability value is not valid.",
   "pm.error.tax_recoverability_not_supported": "Non-recoverable and partly recoverable tax is not supported yet; it is refused until a recoverability model is approved.",
+  "pm.error.purchase_mapping_account_invalid": "The account of the purchase accounting mapping is no longer valid (inactive, or now an inventory, cash or control account); posting is refused.",
+  "pm.error.purchase_return_clearing_not_configured": "The approved purchase accounting mapping names no return clearing account; the purchase return is refused.",
+  "pm.error.purchase_mapping_version_changed": "The purchase accounting mapping version differs from the one the document was approved against; posting is refused.",
+  "pm.error.purchase_posting_variant_unsupported": "This kind of purchase posting is not supported; it is refused with no effect.",
 };
