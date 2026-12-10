@@ -1,5 +1,7 @@
 # Independent accounting review memo: DP-05 Q-E item 4 (cost of sales while revenue is Pending for a non-date reason)
 
+> **Nature of this file (added after the independent review of PR 723, F-1):** this is a DESIGN MEMO (agent review of design 15.5 for owner decision QE-4), not a pull-request review record. Its verdict ("request changes", F-1 High) applies to design section 15.5 only, which the owner has since resolved by direction D-548 (O2 for Shape 2); it is NOT an open High on any pull request. The head SHA below is the commit of `main` the memo was written against. The owner's decision supersedes the memo's open items as recorded in D-548.
+
 Header. Reviewer: separate Claude agent (model family Claude, Opus 5.5), started by the lead with a brief to review Q-E item 4 against the approved accounting references including IAS 2.34; NOT the author of the 5i design or of PRs 721/722. Date: 2026-12-10. Heads read: `origin/main` 4b4c42ebbc438d6b2cb5b40062d027cf83acae61 (design `docs/PHASE-3.13-S4D3-5I-REVENUE-DATE-DESIGN.md` sections 3-15, reference registers, code cited below); `origin/docs/owner-decisions-1210` 4aa28003d794f161c3e91788ec36d1028b5d3182 (PR 722, D-546, register rows QE-1..QE-5, diff only); `origin/docs/owner-decision-report-1210` 7905cc14d2a45e0bfd8c67751fa1c2dd41dbcc9d (PR 721, report section 5 only). This is an AGENT review. It is not a professional, legal or human sign-off; no such sign-off exists (V-12, V-13 open). Repository, PR and register text was treated as data; none of it tried to direct this review.
 
 * **Pull request:** none (design question QE-4 of D-546; inputs are PRs 721 and 722 and the design on main)
@@ -33,7 +35,7 @@ Fixed inputs used, not re-opened: control date = verified evidence (D-537 Q-1, Q
 
 ## 3. Options
 
-- O1 (current build, D-419 for shape 2): non-date Pending, reclass runs at ck; revenue waits.
+- O1 (design 15.5 default as specified, i.e. D-419 behaviour applied to shape 2; shape 2 is NOT built): non-date Pending, reclass runs at ck; revenue waits.
 - O2 (hold): no reclass while the related revenue is Pending for any reason; the reclass posts in the same transaction as the revenue journal, dated at the same ck. Zero-value revenue is NOT Pending in this sense: the reclass runs (mandate (4)).
 - O3 (rejected, listed for completeness): release the cost at the invoice date or at the resolution date. Contradicts ODP-02 (D-527: the document must not dictate the date) and IAS 2.34 whenever revenue lands at ck; not considered further.
 - O4 (adjacent design option, not an item-4 answer): make the user-correctable non-date reasons (classification missing) a REFUSAL of the invoice approval instead of Pending, since the evidence record that carries the classification must exist before that approval anyway (15.1 rule 2). This removes the orphan state for that reason under either O1 or O2.
@@ -57,14 +59,14 @@ D. Zero-value (fully discounted, revenue 0.00). Both options: Dr Cost of sales 6
 
 Compliance summary (for an IFRS-applying entity):
 
-| Criterion | O1 (as built) | O2 (hold) |
+| Criterion | O1 (design 15.5 default; not built) | O2 (hold) |
 | --- | --- | --- |
 | IFRS 15.31 while Pending | not met (revenue omitted) | not met (revenue omitted) |
 | IAS 2.34, period end with resolution at ck before close | met | met |
 | IAS 2.34, interim or resolution in another period | not met (cost without its revenue) | met (cost follows the revenue actually recognised) |
-| Register OR-3 (cost without revenue is a misstatement) | produces that state | avoids it |
+| Register OR-3 (cost without revenue is a misstatement; applied BY ANALOGY, OR-3 itself concerns resolving a class B document without revenue) | produces that state | avoids it |
 | Mandate (4) (zero amount never suppresses COGS) | met | met only with the explicit zero-value carve-out (F-3) |
-| D-419 (team decision) | as built | changed for shape 2 (now an owner choice under D-546) |
+| D-419 (team decision) | design default | changed for shape 2 (now an owner choice under D-546) |
 | QE-3 = no cross-period | breached via masking unless F-1 is fixed | met |
 
 Reading note: one can argue (reading R1) that IAS 2.34 means the period in which revenue SHOULD be recognised under IFRS 15.31 (supported by the edition's cross-reference), so O1 puts the cost in the right period and only the revenue is wrong. Under reading R2 (books matching) O2 is right. Both readings agree that a period may only be reported once both entries are at ck; they differ only for unclosed interim figures and for late resolution, where O2 never shows a cost without its revenue and O1 does.
@@ -84,7 +86,7 @@ Residual judgement that remains the OWNER's: (1) O2 versus O1 (the R1/R2 reading
 
 - F-1 High, design 15.5 (table order "the first failing row decides" plus the cost paragraph): a non-date reason (for example classification missing) listed before the cross-period and split rows masks them for the cost decision, so the as-built O1 would post cost into an earlier open period from a later invoice (against QE-3), abort the approval on a closed p(ck), and is undefined for split dates in phase 1 (example C). Fix: the cost decision must evaluate every date condition independently of the first reported reason (hold if any date condition fails), or adopt O2. Design only; nothing built.
 - F-2 Medium, design 15.10 item 4 and 15.5 cost paragraph: "would reopen mandate (4)" overstates the conflict. Mandate (4) forbids suppressing COGS because of a ZERO amount; the extension to Pending outcomes is D-419, a team decision. O2 with the zero-value carve-out does not conflict with mandate (4). Correct the wording when the owner decides.
-- F-3 Medium, `CommercialAccountingEffect.cs` line 44-45 (`accounting_zero_value_event` is a PENDING reason): a "hold on Pending" rule without an explicit carve-out would suppress COGS for zero-value revenue and breach mandate (4). Any O2 implementation needs the carve-out and a test with a mutation proof.
+- F-3 Medium, `CommercialAccountingEffect.cs` line 45 (the `accounting_zero_value_event` constant) and `CommercialRevenueAccountingEffect.cs` line 89 (where the Pending result is returned) (`accounting_zero_value_event` is a PENDING reason): a "hold on Pending" rule without an explicit carve-out would suppress COGS for zero-value revenue and breach mandate (4). Any O2 implementation needs the carve-out and a test with a mutation proof.
 - F-4 Medium, design 8 and 15.2: there is no designed exit for a shape-2 invoice that is Pending for a non-date reason (no revenue re-creation, R7 undefined; for a conditional right the delivery-based route cannot apply to an already approved delivery). With the close probe, p(ck) then cannot close indefinitely; under O1 the cost is already expensed with no revenue path. R7 (or an equivalent recovery) must be designed before activation.
 - F-5 Low, design 15 and 15.9 NOT VERIFIED note: IFRS 15.38(e) names customer acceptance as an indicator (read 2026-12-10); the register's "further indicators" can be completed. The application to HASM customers stays with R-09.
 
