@@ -173,14 +173,14 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
     /// that is not yet posted, and of any other pending journal credit is committed. Pending DEBITS are not counted (a receipt is not money until it posts). Both figures come from ONE statement (one snapshot) taken AFTER the cash account row is
     /// locked FOR UPDATE; a journal line insert on this account takes a SHARE lock on that row (company migration 0064), so a line committed before the lock is seen and a line being written waits for this transaction: the approval cannot overdraw
     /// beside a journal entry. A posting moves an entry from pending to posted, which leaves the figure unchanged for a credit and can only raise it for a debit. No overdraft facility is modelled, so the same rule applies to bank accounts (fail closed).
-    /// What this does NOT do (owner question Q-F): re-check the balance when a pending entry is POSTED, or refuse a manual journal that overdraws the account.
+    /// The posted balance excludes the fiscal-year carryforward entries and their reversals (review H-1 of PR 714). The same rule is also applied when a pending entry is POSTED and to every manual journal (<c>CashFundsAtPosting</c>, called from <c>JournalService.PostAsync</c>).
     /// </summary>
     private static async Task RequireFundsAsync(CompanyAuditedWork work, CashVoucherView cur, Guid gl, CancellationToken ct)
     {
         decimal available;
         await using (var q = new NpgsqlCommand(
             $"SELECT COALESCE(sum(CASE WHEN e.{JE.Status} IN (4, 5) THEN y.{JL.BaseDebit} - y.{JL.BaseCredit} ELSE -y.{JL.BaseCredit} END), 0) FROM {JL.Table} y JOIN {JE.Table} e ON e.{JE.Id} = y.{JL.Entry} " +
-            $"WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (1, 2, 3, 4, 5)", work.Connection, work.Transaction))
+            $"WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (1, 2, 3, 4, 5) AND {CashFundsAtPosting.NotCarryforward("e")}", work.Connection, work.Transaction))
         {
             q.Parameters.AddWithValue("gl", gl);
             available = (decimal)(await q.ExecuteScalarAsync(ct))!;
@@ -225,6 +225,9 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 case JournalStatus.Posted:
                     kind = 2;
                     if (reversalDate is null) throw new Abort(ConfigStatus.Invalid, "validation_failed", [new FieldError("reversalDate", "required")]);
+                    // PR 662 review r3 L-1 / PR 702 review L-2: a reversal that could never post (its date in a Soft Closed, Final Closed or missing period) can also never be cancelled, so it is refused up front, before anything is drafted
+                    var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, false, ct);
+                    if (!reversalGate.Allowed) throw new Abort(ConfigStatus.Conflict, reversalGate.Reason ?? "period_not_open");
                     // the money the receipt brought may have been spent since: the credit of its reversal needs the funds like a payment does (the same single-statement figure; the pending reversal then commits them)
                     if (cur.Kind == CashVoucherKind.Receipt) await RequireFundsAsync(work, cur, gl, ct);
                     var description = $"Reversal of cash voucher {approval.OfficialNumber}";
