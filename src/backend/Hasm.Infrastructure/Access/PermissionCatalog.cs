@@ -193,6 +193,9 @@ public sealed partial class PermissionCatalog
         // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
         new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
         new("company.purchasing.pricing", ScopeKind.Branch, [PermissionAction.Update]),
+        // Purchase accounting mapping (Phase 3.15 slice S4a, docs/PHASE-3.15-S4A-PLAN.md, D-313 Q-P1 A, plan section 6 name `company.purchasemappings`): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and
+        // approve (approve, reject). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, D-254; a test proves it); the whole resource is privileged (PrivilegedAccess). INERT: no route and no consumer exists in S4a.
+        new("company.purchasemappings", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
         // Company mode policy per business flow (Phase 3.13 G7, D-313, D-314, D-317): COMPANY-scoped (a policy governs every branch). View, configure (create, edit, submit and cancel a draft) and approve (approve or reject). The design named the
         // draft permission "manage"; the catalog has no such action and "configure" is the existing action for company-level configuration (retention, parties). In NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A):
         // nobody can obtain these codes until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
@@ -376,6 +379,9 @@ public sealed partial class PermissionCatalog
         public const string CashTransfersReverse = "company.cashtransfers.reverse";
         public const string PurchasingView = "company.purchasing.view";
         public const string PurchasingUpdate = "company.purchasing.update";
+        public const string PurchaseMappingsView = "company.purchasemappings.view";
+        public const string PurchaseMappingsConfigure = "company.purchasemappings.configure";
+        public const string PurchaseMappingsApprove = "company.purchasemappings.approve";
         public const string PurchasingPricingUpdate = "company.purchasing.pricing.update";
         public const string FlowModeView = "company.flowmode.view";
         public const string FlowModeConfigure = "company.flowmode.configure";
@@ -450,6 +456,10 @@ public static class PresetRoles
     private static readonly string[] CashTransferCodes =
         [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
 
+    /// <summary>The purchase accounting mapping permissions (Phase 3.15 slice S4a): in the catalog and in NO preset role (fail-closed; no route, no consumer, the Company Administrator is not widened).</summary>
+    private static readonly string[] PurchaseMappingCodes =
+        [PermissionCatalog.Codes.PurchaseMappingsView, PermissionCatalog.Codes.PurchaseMappingsConfigure, PermissionCatalog.Codes.PurchaseMappingsApprove];
+
     /// <summary>The purchasing permissions (Phase 3.15 slice S1): in the catalog and in NO preset role, like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a purchasing preset needs the paired-trigger pattern and its own review, D-254).</summary>
     private static readonly string[] PurchasingCodes =
         [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
@@ -472,7 +482,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

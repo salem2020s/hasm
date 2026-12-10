@@ -24,6 +24,12 @@ node tools/loadtest/loadtest.js perf --api https://127.0.0.1:PORT --company <id>
 * **No assertion on absolute timings and no verdict.** Any pass/fail threshold is an owner decision (OD-PERF); the stage 1 `run` command keeps its own
   P95 targets and its NOT VERIFIED rule. Timings are indicative and specific to the machine and data they were taken on.
 
+* `stock_balances_paged` reads the first page of 50 of `GET /stock-balances` (it needs posted stock documents to have rows; a seed alone only approves them).
+
+### One-command baseline
+
+`scripts/perf/run-baseline.sh` (`HASM_PERF_PROFILE=smoke|baseline|large`) creates the isolated cluster, API and company, seeds, posts the approved stock receipts, runs `perf` and `run`, and removes everything; `baseline.js` is its orchestrator. The recorded result, method and caveats are in `docs/PERF-BASELINE.md`.
+
 ### Modes
 
 | mode | warm-up | iterations | seed to use (`seed` counts) | purpose |
