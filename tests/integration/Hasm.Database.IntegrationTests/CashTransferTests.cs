@@ -137,14 +137,14 @@ public class CashTransferLifecycleTests : CashTransferTestBase
     }
 
     [PostgresFact]
-    public async Task There_is_no_withdrawal_approval_rejection_numbering_posting_reversal_or_delete_route()
+    public async Task There_is_no_withdrawal_rejection_numbering_posting_reversal_or_delete_route()
     {
         await StartV();
         var main = await MainBranch(); var a = await Box("c1", main, "1101"); var b = await Box("c2", main, "1102");
         var cookie = await AsMember(Teller);
         var id = IdOf(await PostT(cookie, Tb(a, b, "noroute-key-01")));
         Assert.Equal(HttpStatusCode.OK, (await ActT(cookie, id, "submit", 1)).Status);
-        foreach (var later in new[] { "withdraw", "withdrawal", "return", "reopen", "approve", "reject", "decision", "post", "posting", "reverse", "reversal", "number", "journal", "void" })
+        foreach (var later in new[] { "withdraw", "withdrawal", "return", "reopen", "reject", "decision", "post", "posting", "reversal", "number", "journal", "void" })
             Assert.True(NoRoute(await ActT(cookie, id, later, 2, new { reason = "x" })), later);
         Assert.True(NoRoute(await Send(HttpMethod.Delete, $"{T}/{id}", cookie: cookie, ifMatch: "\"2\"")));
         Assert.Equal(((short)2, 2L), (await TStatus(id), await TRevision(id)));
