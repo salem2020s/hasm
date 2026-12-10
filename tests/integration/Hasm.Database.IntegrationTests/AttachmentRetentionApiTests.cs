@@ -12,7 +12,7 @@ public class AttachmentRetentionApiTests : HttpApiTestBase
     private async Task<UserRecord> ApproverUser()
     {
         var (user, _) = await Member([PermissionCatalog.Codes.RetentionView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverUnapprovedAsync(user.Login, Company.Id));
         return user;
     }
 

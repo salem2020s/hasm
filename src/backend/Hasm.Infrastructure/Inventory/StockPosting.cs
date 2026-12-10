@@ -200,13 +200,14 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     /// and carries on in its own transaction never commits a partial stock or cost effect. On success the savepoint is released.</para>
     /// <para>Refusals are thrown as the same exceptions <see cref="PostAsync"/> maps to a result (<see cref="StockDocumentService.Abort"/>, <see cref="CostingException"/>, <see cref="JournalService.Abort"/>,
     /// <see cref="InvalidOperationException"/> for a missing accounting configuration): the caller maps them as it maps its own, or lets them abort its transaction. No authorization here: the caller authorizes.</para>
+    /// <para><b>Purchase request (S4, dormant):</b> the GRNI or return clearing account is locked FOR SHARE inside the posting, AFTER the document lock and, for an issue, BEFORE the position locks of costing (the same documented deviation as the issue-counter override). S5 to S8 MUST add that account to their pre-lock set (positions, then accounts) before calling, and MUST check that a replay (<c>Replayed</c>) is a posting made with the purchase request: a replay returns the existing posting whatever request it was made with.</para>
     /// <para><b>Replay:</b> a repeated call for an already posted document returns the EXISTING posting (<c>Replayed</c> true) whoever posted it and writes nothing; the caller must check that the stock document belongs
     /// to its own business document (invoice) before relying on it.</para>
     /// <para><b>Lock order (deadlock avoidance):</b> the posting first takes the company's branch-change advisory lock (<c>CompanyBranchService.LockKey1/LockKey2</c>, "HBRC"), then row locks on the document and the
     /// stock positions, and the audit stream lock last. A caller that already holds row locks of its own must therefore call this EARLY (before taking them) or take that advisory lock FIRST; taking its row locks
     /// first and the advisory lock afterwards inverts the order against a concurrent posting or branch change and can deadlock (PostgreSQL 40P01).</para>
     /// </summary>
-    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default, IssueCounterOverride? issueCounter = null, EpochWriteScope? epoch = null)
+    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default, IssueCounterOverride? issueCounter = null, EpochWriteScope? epoch = null, Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRequest? purchase = null)
     {
         issueCounter?.EnsureWellFormed();                                              // a malformed override is a programming error: thrown before the savepoint, nothing was written
         var savepoint = "hasm_post_inwork_" + Guid.NewGuid().ToString("N");            // unique, so nested or repeated calls in one transaction never clash
@@ -228,7 +229,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
         try
         {
-            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct, issueCounter, false, epoch);
+            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct, issueCounter, false, epoch, purchase);
             await work.Transaction.ReleaseAsync(savepoint, ct);
             return view;
         }
@@ -265,7 +266,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>The body of the posting transaction (formerly the lambda of <see cref="PostAsync"/>, unchanged): throws <see cref="Replay"/> for an already posted document, so that the public entry ends its own transaction without a mutation.</summary>
-    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null)
+    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null, Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRequest? purchase = null)
     {
         await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction))
         {
@@ -288,15 +289,18 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var amounts = ReadAmounts(doc, input);
         if (doc.Status != (int)StockDocStatus.Approved) throw Conflict("document_not_approved");
         if (expectedRevision != doc.Revision) throw new StockDocumentService.Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, doc.Revision);
-        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed, epoch);
+        await PlanGuardReader.RequireDocumentPostableAsync(work, documentId, epoch, ct);   // 3.8D E2c: a document bound to a live plan is posted only by that plan's execution (the database rule of 0036 stays the backstop)
+        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed, epoch, purchase);
     }
 
-    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null)
+    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null, Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRequest? purchase = null)
     {
         var type = (StockDocType)doc.DocType;
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         // Phase 3.8D E2b: the issue-counter override adds a journal of its own: refused for the executor's event posting before anything is validated or written
         if (epoch is not null && issueCounter is not null) throw new CostingException("epoch_event_unsupported");
+        // Phase 3.15 S4 (dormant): the purchase journal request supports the plain receipt and the plain issue only; every combination that adds writes or another counter fails closed before anything is validated or written
+        if (purchase is not null && (type == StockDocType.Transfer || epoch is not null || issueCounter is not null)) throw Conflict(Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRefusals.VariantUnsupported);
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
@@ -312,6 +316,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var groups = await ItemGroupsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
         // S4d3-5b: the override (dormant) is validated and its account locked with the accounts of the posting BEFORE anything is costed; only an ordinary issue can carry it
         Guid? validatedVersion = issueCounter is null ? null : await ValidateIssueCounterOverrideAsync(work, type, groups, issueCounter, ct);
+        // Phase 3.15 S4 (dormant): the purchase mapping is read, its account locked and judged again (S4a L-4) BEFORE anything is costed or written
+        var purchaseChoice = purchase is null ? null : await Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterGate.ResolveAsync(work.Connection, work.Transaction, purchase, type == StockDocType.Receipt, type == StockDocType.Issue, c => Conflict(c), ct);
         IReadOnlyDictionary<Guid, ResolvedInventoryAccounts>? config = null;
         // 3. the stock and its valuation
         CostingResult result;
@@ -329,6 +335,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             settling = await PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct, trackedItems.Count > 0);
             // a tracked item never has an open obligation (its issue is refused), and a settled receipt would put less than the tracked quantity into the position: fail closed
             if (settling is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");
+            if (settling is not null && purchaseChoice is not null) throw Conflict(Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRefusals.VariantUnsupported);   // S4: a purchase receipt never settles a negative-stock obligation (S5 refuses such lines)
             if (epoch is not null && settling is not null) throw new CostingException("epoch_event_unsupported");
             var request = settling is null
                 ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }
@@ -345,6 +352,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             // Phase 3.8B-3: an issue above the stock of an eligible item may use the approved exception; otherwise the engine refuses it exactly as before (insufficient_stock)
             negative = await PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0);
             if (negative is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");   // S2d: a tracked item is never part of an obligation; a document that mixes both fails closed
+            if (negative is not null && purchaseChoice is not null) throw Conflict(Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRefusals.VariantUnsupported);   // S4: a purchase return never uses the negative-stock exception
             if (negative is not null && issueCounter is not null) throw Conflict(IssueClearingRefusals.IssueSourceUnreadable);   // design C1: the negative-stock variant adds a provisional value the reclassification could not read
             if (epoch is not null && negative is not null) throw new CostingException("epoch_event_unsupported");
             if (negative is null)
@@ -385,7 +393,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var state = StockAccountingState.NotRequired;
         if (type != StockDocType.Transfer && (negative is not null || bookable.Sum(l => l.Amount) > 0))
         {
-            var plan = PlanJournal(doc, type, groups, config!, bookable, negative is null ? null : (negative.Plan.ObligationAccountId!.Value, negative.Plan.Lines.Sum(l => l.ProvisionalTotal ?? 0m)), issueCounter?.AccountId);
+            var plan = PlanJournal(doc, type, groups, config!, bookable, negative is null ? null : (negative.Plan.ObligationAccountId!.Value, negative.Plan.Lines.Sum(l => l.ProvisionalTotal ?? 0m)), purchaseChoice?.AccountId ?? issueCounter?.AccountId);
             versionId = plan.VersionId;
             var entry = await journal.CreateInWorkAsync(work, actor, new JournalInput(date, $"Stock {(type == StockDocType.Receipt ? "receipt" : "issue")} {doc.Number}", doc.BranchId, plan.Lines, null), false, DocumentSource.Automatic, key, ct);
             journalId = entry.Header.Id;
@@ -423,7 +431,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         await work.AppendAuditAsync(new AuditEventData(StockPostingAuditEvents.Posted, ActorUserId: actor, SubjectId: doc.Id,
             Detail: $"stock document posted number={doc.Number} type={doc.DocType} value={total.ToString(CultureInfo.InvariantCulture)} accounting={(state == StockAccountingState.Pending ? "pending" : "not_required")}" +
             (tracking.Entries == 0 ? "" : $" tracking_entries={tracking.Entries} lots_created={tracking.LotsCreated} serials_registered={tracking.SerialsRegistered}") +
-            (issueCounter is null ? "" : $" issue_counter_override={issueCounter.AccountId:D} reason={issueCounter.Reason}")), ct);
+            (issueCounter is null ? "" : $" issue_counter_override={issueCounter.AccountId:D} reason={issueCounter.Reason}") +
+            (purchaseChoice is null ? "" : $" purchase_mapping_version={purchaseChoice.VersionNumber}")), ct);
         // 6. Phase 3.8B-3: the obligations of the uncovered parts, or the settlements of the open obligations this receipt matched, in the same transaction
         if (negative is not null) await RecordObligationsAsync(work, actor, doc, negative, postingId, result.OperationId, journalId!.Value, ct);
         if (settling is not null) await RecordSettlementsAsync(work, actor, doc, settling, postingId, result.OperationId, config, date, ct);

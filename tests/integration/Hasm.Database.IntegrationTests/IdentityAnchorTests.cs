@@ -199,7 +199,7 @@ public class IdentityAnchorTests : RestrictedRuntimeIdentityTestBase
         await StartRestricted();
         await using var store = RuntimeStore(); await using var mfa = RuntimeMfa();
         var auth = RuntimeAuth(store);
-        var admin = (await auth.CreateUserAsync("boss", "Boss", Pw, true)).User!;
+        var admin = (await auth.BootstrapAdministratorAsync("boss", "Boss", Pw))!.User!;
         var alice = (await auth.CreateUserAsync("alice", "Alice", Pw, false)).User!;
         var bob = (await auth.CreateUserAsync("bob", "Bob", Pw, false)).User!;
         Assert.Equal(SetStateOutcome.Changed, await store.SetStateAsync(admin.Id, bob.Id, UserState.Disabled));
@@ -221,7 +221,7 @@ public class IdentityAnchorTests : RestrictedRuntimeIdentityTestBase
         await StartRestricted();
         await using var store = RuntimeStore();
         var auth = RuntimeAuth(store);
-        await auth.CreateUserAsync("boss", "Boss", Pw, true);
+        await auth.BootstrapAdministratorAsync("boss", "Boss", Pw);
         var plain = (await auth.CreateUserAsync("plain", "Plain", Pw, false)).User!;
         var gone = (await auth.CreateUserAsync("gone", "Gone", Pw, false)).User!;
         var enrolled = (await auth.CreateUserAsync("mfa", "Mfa", Pw, false)).User!;
@@ -292,7 +292,7 @@ public class IdentityAnchorTests : RestrictedRuntimeIdentityTestBase
         await StartRestricted();
         await using var store = RuntimeStore();
         var auth = RuntimeAuth(store);
-        await auth.CreateUserAsync("boss", "Boss", Pw, true);
+        await auth.BootstrapAdministratorAsync("boss", "Boss", Pw);
         var minted = Guid.NewGuid();
         await Attack($"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc}) VALUES (@i,'mallory','M',@h,0,true,now(),now(),now())", ("i", minted), ("h", Passwords.Hash(Pw)));
         var connection = Options.BuildSystemConnectionString(admin: true);

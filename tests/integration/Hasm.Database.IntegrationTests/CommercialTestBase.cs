@@ -76,7 +76,7 @@ public abstract class CommercialTestBase : InventoryTestBase
     protected async Task<Guid> NewApprover()
     {
         var (user, _) = await Member([Hasm.Infrastructure.Access.PermissionCatalog.Codes.CommercialView], Hasm.Infrastructure.Access.ScopeKind.Company, null);
-        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverUnapprovedAsync(user.Login, Company.Id));
         return user.Id;
     }
 
@@ -84,7 +84,7 @@ public abstract class CommercialTestBase : InventoryTestBase
     protected async Task<Hasm.Infrastructure.Identity.UserRecord> NewApproverUser()
     {
         var (user, _) = await Member([Hasm.Infrastructure.Access.PermissionCatalog.Codes.CommercialView], Hasm.Infrastructure.Access.ScopeKind.Company, null);
-        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverUnapprovedAsync(user.Login, Company.Id));
         return user;
     }
 

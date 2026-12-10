@@ -202,6 +202,14 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         return new Run(process.ExitCode, await stdout, await stderr);
     }
 
+    // H2 (Phase 4.1 S4): the grants of privileged roles of the tool now need an approved request (covered by ApprovalFrameworkTests and the routing tests). The tests below use the audited grant of a role that is NOT privileged
+    // (the Commercial Document Closer, D-254) as the "audited offline operation", with the membership it needs seeded WITHOUT an audit event (the audit evidence of these tests is the tool's own).
+    private Task SeedMembership(Guid user, Guid company) =>
+        Exec($"INSERT INTO {Mem.Table} ({Mem.UserId},{Mem.CompanyId},{Mem.GrantedAtUtc}) VALUES (@u,@c,now())", ("u", user), ("c", company));
+
+    private Task<long> ClosersOf(Guid user, Guid company) =>
+        Scalar<long>($"SELECT count(*) FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.UserId} = @u AND {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.CompanyId} = @c AND {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RoleId} = @r AND {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RevokedAtUtc} IS NULL", ("u", user), ("c", company), ("r", PresetRoles.CommercialDocumentCloserId));
+
     [PostgresFact]
     public async Task The_identity_tag_command_is_refused_until_the_reviewed_report_exists_and_changes_nothing()
     {
@@ -233,7 +241,7 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, AuditTrail.FromOptions(Opts("k1"), Clock), keys: TestIdentityKeys.Instance);
         var auth = new AuthService(store, Passwords, AuthSettings);
-        Assert.Equal(CreateUserStatus.Created, (await auth.CreateUserAsync("reported", "Reported", Pw, true)).Status);
+        Assert.Equal(CreateUserStatus.Created, (await auth.BootstrapAdministratorAsync("reported", "Reported", Pw))!.Status);
         var encryption = new Dictionary<string, string?>
         {
             ["Hasm__Encryption__KeyDirectory"] = Environment.GetEnvironmentVariable("Hasm__Encryption__KeyDirectory"), ["Hasm__Encryption__ActiveKeyId"] = "k1", ["Hasm__Encryption__AllowInsecureFilePermissions"] = "true",
@@ -259,7 +267,7 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         await StartAccess();
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, AuditTrail.FromOptions(Opts("k1"), Clock), keys: TestIdentityKeys.Instance);
-        Assert.Equal(CreateUserStatus.Created, (await new AuthService(store, Passwords, AuthSettings).CreateUserAsync("reported2", "Reported", Pw, true)).Status);
+        Assert.Equal(CreateUserStatus.Created, (await new AuthService(store, Passwords, AuthSettings).BootstrapAdministratorAsync("reported2", "Reported", Pw))!.Status);
         var encryption = new Dictionary<string, string?>
         {
             ["Hasm__Encryption__KeyDirectory"] = Environment.GetEnvironmentVariable("Hasm__Encryption__KeyDirectory"), ["Hasm__Encryption__ActiveKeyId"] = "k1", ["Hasm__Encryption__AllowInsecureFilePermissions"] = "true"
@@ -291,10 +299,10 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         // fails when the Hasm.Admin wiring (OfflineOperator on the AccessService) is removed
         var (company, admin, _, service) = await Written();
         await using var _s = service;
-        var run = await Tool(new() { ["Hasm__Database__AdminUsername"] = Options.AdminUsername, ["Hasm__Database__AdminPassword"] = Options.AdminPassword }, "grant-fiscal-approver", admin.Login, company.ToString());
+        var run = await Tool(new() { ["Hasm__Database__AdminUsername"] = Options.AdminUsername, ["Hasm__Database__AdminPassword"] = Options.AdminPassword }, "grant-commercial-document-closer", admin.Login, company.ToString());
         Assert.True(run.Exit == 0, run.All);
-        var detail = await Scalar<string>($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline fiscal approver delegation%'");
-        Assert.Equal("scope: company; offline fiscal approver delegation; operator: " + Hasm.Infrastructure.Security.OfflineOperator.Current(), detail);
+        var detail = await Scalar<string>($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline commercial document closer delegation%'");
+        Assert.Equal("scope: company; offline commercial document closer delegation; operator: " + Hasm.Infrastructure.Security.OfflineOperator.Current(), detail);
     }
 
     [PostgresFact]
@@ -455,12 +463,13 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Assert.True(boot.Exit == 0, boot.All);
         Assert.True(File.Exists(CheckpointFile(system)), "the system stream must be anchored after bootstrap-admin");
 
-        var grant = await Tool(AdminEnv, "grant-company-admin", "rootadmin", company.ToString());          // first audited operation of the company stream (own process)
+        await SeedMembership(await Scalar<Guid>($"SELECT {Us.Id} FROM {Us.Table} WHERE {Us.Login} = 'rootadmin'"), company);
+        var grant = await Tool(AdminEnv, "grant-commercial-document-closer", "rootadmin", company.ToString());          // first audited operation of the company stream (own process)
         Assert.True(grant.Exit == 0, grant.All);
         Assert.True(File.Exists(CheckpointFile(access)), "the first audited operation must anchor its stream");
 
         // "Restart": a new process, later audited operations, still anchored and verified.
-        var later = await Tool(AdminEnv, "grant-fiscal-approver", "rootadmin", company.ToString());
+        var later = await Tool(AdminEnv, "revoke-commercial-document-closer", "rootadmin", company.ToString());
         Assert.True(later.Exit == 0, later.All);
         var ready = await Tool(null, "audit-readiness");
         // The company has no runtime credential in this harness, so its business stream cannot be checked: readiness must say so and NOT claim completeness (exit 7, never 0).
@@ -487,20 +496,21 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Directory.CreateDirectory(CpDir);
         File.SetUnixFileMode(CpDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);   // an inherited broad grant (the Windows 'Authenticated Users: modify' of QA-01)
 
-        var refused = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        await SeedMembership(user.Id, company);
+        var refused = await Tool(AdminEnv, "grant-commercial-document-closer", user.Login, company.ToString());
         Assert.NotEqual(0, refused.Exit);
         Assert.Contains("audit_checkpoint_permissions", refused.Err);
         Assert.Contains("Fix:", refused.Err);                                                               // actionable
         Assert.Equal(0L, await EventCount(access));                                                         // nothing was written that could never be anchored
-        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));   // and the business change (the administrator grant) was rolled back with it
+        Assert.Equal(0L, await ClosersOf(user.Id, company));                                                // and the business change (the delegation) was rolled back with it
         Assert.False(File.Exists(CheckpointFile(access)));
         Assert.NotEqual(0, (await Tool(null, "audit-readiness")).Exit);                                     // the readiness gate catches it before anything is declared ready
 
         File.SetUnixFileMode(CpDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var ok = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        var ok = await Tool(AdminEnv, "grant-commercial-document-closer", user.Login, company.ToString());
         Assert.True(ok.Exit == 0, ok.All);
-        Assert.Contains("were granted", ok.Out);                                                            // a real grant, not "already an administrator": the refused attempt left nothing behind
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));
+        Assert.Contains("was granted", ok.Out);                                                             // a real grant, not "already a closer": the refused attempt left nothing behind
+        Assert.Equal(1L, await ClosersOf(user.Id, company));
         Assert.True(File.Exists(CheckpointFile(access)));
         var after = await Tool(null, "audit-readiness");                                                    // (the harness' own system records use another key: only the company stream is asserted)
         Assert.Contains($"{access.Key}: VERIFIED", after.Out);
@@ -517,7 +527,7 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Assert.Contains($"{stream.Key}: INCOMPLETE", ready.Out);
         Assert.Contains("NOT READY", ready.Out);
         Assert.False(File.Exists(CheckpointFile(stream)), "audit-readiness must never create a baseline");
-        var refused = await Tool(AdminEnv, "grant-fiscal-approver", admin.Login, company.ToString());
+        var refused = await Tool(AdminEnv, "grant-commercial-document-closer", admin.Login, company.ToString());
         Assert.NotEqual(0, refused.Exit);                                                                   // the audited operation stays refused (audit_baseline_missing) until an explicit, reviewed baseline
         Assert.False(File.Exists(CheckpointFile(stream)));
     }
@@ -533,18 +543,19 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Directory.CreateDirectory(CpDir);
         Directory.CreateDirectory(CheckpointFile(access));                                                  // a directory stands where the stream's checkpoint file must be: no process can append (works for root too)
 
-        var refused = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        await SeedMembership(user.Id, company);
+        var refused = await Tool(AdminEnv, "grant-commercial-document-closer", user.Login, company.ToString());
         Assert.NotEqual(0, refused.Exit);
         Assert.Contains("audit_checkpoint_unavailable", refused.Err);
         Assert.Contains("Fix:", refused.Err);
         Assert.Equal(0L, await EventCount(access));
-        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));   // the grant was rolled back, not just unaudited
+        Assert.Equal(0L, await ClosersOf(user.Id, company));                                                // the grant was rolled back, not just unaudited
         Assert.Empty(Directory.GetFiles(CpDir));                                                            // the write probe left no scratch file and created no checkpoint
 
         Directory.Delete(CheckpointFile(access));
-        var ok = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        var ok = await Tool(AdminEnv, "grant-commercial-document-closer", user.Login, company.ToString());
         Assert.True(ok.Exit == 0, ok.All);
-        Assert.Contains("were granted", ok.Out);
+        Assert.Contains("was granted", ok.Out);
         Assert.True(File.Exists(CheckpointFile(access)));
     }
 }

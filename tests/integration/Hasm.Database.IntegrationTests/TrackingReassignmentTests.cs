@@ -650,7 +650,7 @@ public class TrackingReassignmentMigrationDrillTests : TrackingReassignmentTestB
         }
         await using var later = new NpgsqlCommand($"CREATE TABLE {CompanySchema.StocktakeTrackingCount.Table} (placeholder integer)", conn);   // Phase 3.8C S4a (migration 0063): the table of a LATER migration stays an empty placeholder (this drill migrates to 0061 only)
         await later.ExecuteNonQueryAsync();
-        foreach (var table in new[] { CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table })   // Phase 3.14 S2b (migration 0064): the tables of a LATER migration stay empty placeholders in this pre-0061 drill
+        foreach (var table in new[] { CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table, CompanySchema.PurchaseAccountingDraft.Table, CompanySchema.PurchaseAccountingDraftTax.Table, CompanySchema.PurchaseAccountingVersion.Table, CompanySchema.PurchaseAccountingVersionTax.Table })   // Phase 3.14 S2b (migration 0064): the tables of a LATER migration stay empty placeholders in this pre-0061 drill
         {
             await using var cash = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await cash.ExecuteNonQueryAsync();

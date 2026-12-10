@@ -66,7 +66,7 @@ public abstract class AccessTestBase : IdentityTestBase
     protected async Task<UserRecord> NewAdmin(Guid company, string prefix = "admin")
     {
         var user = await NewPerson(prefix);
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company));
         return user;
     }
 
@@ -310,8 +310,8 @@ public class MembershipTests : AccessTestBase
         var ready = await NewCompany();
         var admin = await NewAdmin(ready);
         var user = await NewPerson();
-        Assert.Equal(AccessService.BootstrapStatus.CompanyUnavailable, await Access.BootstrapCompanyAdministratorAsync(user.Login, pending));
-        Assert.Equal(AccessService.BootstrapStatus.CompanyUnavailable, await Access.BootstrapCompanyAdministratorAsync(user.Login, Guid.NewGuid()));
+        Assert.Equal(AccessService.BootstrapStatus.CompanyUnavailable, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, pending));
+        Assert.Equal(AccessService.BootstrapStatus.CompanyUnavailable, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, Guid.NewGuid()));
         Fails(await Access.GrantMembershipAsync(admin.Id, pending, user.Login), AccessStatus.Forbidden); // the admin has nothing in that company
     }
 
@@ -840,8 +840,8 @@ public class OfflineAdministrationTests : AccessTestBase
         var company = await NewCompany();
         var user = await NewPerson("first");
 
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, company));
-        Assert.Equal(AccessService.BootstrapStatus.AlreadyAdministrator, await Access.BootstrapCompanyAdministratorAsync(user.Login.ToUpperInvariant(), company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.AlreadyAdministrator, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login.ToUpperInvariant(), company));
 
         Assert.Equal([company], await Access.ListAccessibleCompaniesAsync(user.Id));
         foreach (var code in PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions) Assert.True(await Allowed(user, company, code), code);
@@ -858,14 +858,14 @@ public class OfflineAdministrationTests : AccessTestBase
         var second = await NewAdmin(company, "second");
         Ok(await Access.RevokeMembershipAsync(admin.Id, company, second.Id));
 
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(second.Login, company)); // recovery path
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(second.Login, company)); // recovery path
         Assert.True(await Allowed(second, company, Codes.RolesCreate));
 
         var disabled = await NewPerson("off");
         await Auth.SetUserStateAsync(admin.Id, disabled.Id, UserState.Disabled);
-        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorAsync(disabled.Login, company));
-        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorAsync("nobody.at.all", company));
-        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorAsync("", company));
+        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorUnapprovedAsync(disabled.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorUnapprovedAsync("nobody.at.all", company));
+        Assert.Equal(AccessService.BootstrapStatus.UserNotFound, await Access.BootstrapCompanyAdministratorUnapprovedAsync("", company));
     }
 
     [PostgresFact]
@@ -875,7 +875,7 @@ public class OfflineAdministrationTests : AccessTestBase
         var company = await NewCompany();
         var user = await NewPerson("racer");
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Access.BootstrapCompanyAdministratorAsync(user.Login, company)));
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company)));
 
         Assert.Equal(1, results.Count(r => r == AccessService.BootstrapStatus.Granted));
         Assert.Equal(5, results.Count(r => r == AccessService.BootstrapStatus.AlreadyAdministrator));

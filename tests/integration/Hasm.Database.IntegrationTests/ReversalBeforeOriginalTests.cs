@@ -157,7 +157,7 @@ public class ReversalBeforeOriginalMigrationDrillTests : YearEndHardeningBase
         await create.ExecuteNonQueryAsync();
         await using var create2 = new NpgsqlCommand($"CREATE TABLE {CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);
         await create2.ExecuteNonQueryAsync();
-        foreach (var table in new[] { CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table, CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table })   // Phase 3.8C S4b (migration 0061): placeholders in this pre-0061 drill
+        foreach (var table in new[] { CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table, CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table, CompanySchema.PurchaseAccountingDraft.Table, CompanySchema.PurchaseAccountingDraftTax.Table, CompanySchema.PurchaseAccountingVersion.Table, CompanySchema.PurchaseAccountingVersionTax.Table })   // Phase 3.8C S4b (migration 0061): placeholders in this pre-0061 drill
         {
             await using var createReassign = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await createReassign.ExecuteNonQueryAsync();

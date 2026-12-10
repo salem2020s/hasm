@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Approvals;
 using Hasm.Infrastructure.Attachments;
 using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.Backup;
@@ -19,6 +20,13 @@ using Npgsql;
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
 //   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 3 = settings invalid, 1 = another check failed)
+//   Hasm.Admin grant-company-admin <login> <company-id>  (D-536 OQ-8: WITHOUT --approval, the GENUINE INITIAL PROVISIONING bootstrap of a company: allowed once, only for a company with no Company Administrator history and no consumed permanent marker; afterwards exit 9 and only --approval works)
+//   Hasm.Admin grant-company-admin|grant-fiscal-approver|grant-journal-approver|grant-import-approver|grant-cash-account-manager|grant-cash-account-sensitive-viewer <login> <company-id> --approval <request-id>  (Phase 4.1 S4, H2: these grants of a PRIVILEGED role need an Approved request of the independent-approval framework, consumed in the grant's own transaction; without --approval the command refuses, exit 9; a request is created and approved by two different MFA-verified administrators, S4b)
+//   Hasm.Admin bootstrap-second-admin <target-login> --operator <first-administrator-login>  (OQ-9 option A: OFFLINE-ONLY, ONCE per installation (permanent marker), only while exactly one identity administrator exists; the operator proves the first administrator's second factor (HASM_BOOTSTRAP_OPERATOR_MFA_CODE or a hidden prompt, never an argument); the target becomes an administrator with MFA ENROLMENT REQUIRED and receives a one-time enrolment code shown once; audited 1352/1353; exit 9 when already consumed or not exactly one administrator)
+//   Hasm.Admin approval-request <login> <company-id> --role <key> --operator <administrator-login>  (Phase 4.1 S4a, D-099: files a role.grant.sensitive request as the NAMED identity administrator, whose TOTP the operator supplies in HASM_OPERATOR_MFA_CODE or a hidden prompt; prints the request id)
+//   Hasm.Admin approval-approve <request-id> --operator <administrator-login>  (approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
+//   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
+//   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
 //   Hasm.Admin provision-company <company-id> (creates + migrates its separate database; safe to repeat/resume)
@@ -68,7 +76,7 @@ using Npgsql;
 // Configuration comes only from environment variables (Hasm__Database__*); see docs/DEVELOPMENT.md.
 // Physical database names are never printed.
 
-const int Ok = 0, Failed = 1, Usage = 2, BadConfig = 3, InProgress = 4, AdminExists = 5, AuditFailed = 6, AuditIncomplete = 7, PartialFailure = 8;
+const int Ok = 0, Failed = 1, Usage = 2, BadConfig = 3, InProgress = 4, AdminExists = 5, AuditFailed = 6, AuditIncomplete = 7, PartialFailure = 8, ApprovalRequired = 9;
 
 var command = args.Length > 0 ? args[0] : null;
 Guid companyId = Guid.Empty;
@@ -76,6 +84,7 @@ AuditStream auditStream = default;
 string? checkpointDirOverride = null;
 Guid? onlyCompany = null;
 var rotateCredential = false;
+Guid? approvalRequestId = null;
 var keepTrial = false;
 var maxAgeHours = 26;
 string? recoveryKeyFile = null, signingTrustFile = null, signingPublicKeyFile = null, keysExportDir = null;
@@ -90,6 +99,8 @@ var replicateNewestFirst = false;
 var verifyAll = false;
 var keepLast = 0;
 string? updateTrustFile = null;
+string? layoutRoot = null, layoutProgramRoot = null, layoutServiceAccount = null, layoutAclJson = null, layoutServiceSid = null;
+var layoutServiceName = "HASM";
 var updateEnv = new UpdateEnvironment();
 int? keepDays = null;
 // Owner decision 2026-11-22 (Q3): the migrating commands refuse a PostgreSQL superuser account. The override exists for development and tests only, is accepted by these three commands
@@ -104,6 +115,11 @@ var validUsage = command switch
 {
     "init-system-db" or "register-company" or "grant-system-runtime" => args.Length == 1,
     "bootstrap-admin" => args.Length is 2 or 3,
+    "bootstrap-second-admin" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[3]),
+    // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
+    "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
+        && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    "approval-approve" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "identity-tag" => args.Length is 1 or 2,
     "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
     "provision-company" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
@@ -114,15 +130,20 @@ var validUsage = command switch
     "tracking-precheck" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
     "acknowledge-tracking-quantity-only" => args.Length == 6 && args[2] == "--by" && !string.IsNullOrWhiteSpace(args[3]) && args[4] == "--reason" && !string.IsNullOrWhiteSpace(args[5]) && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
     "activate-tracking" => args.Length == 4 && args[2] == "--reason" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
-    "grant-company-admin" => args.Length == 3 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
-    "grant-fiscal-approver" or "revoke-fiscal-approver" or "grant-journal-approver" or "revoke-journal-approver" or "grant-import-approver" or "revoke-import-approver"
-        or "grant-cash-account-manager" or "revoke-cash-account-manager" or "grant-cash-account-sensitive-viewer" or "revoke-cash-account-sensitive-viewer" or "grant-commercial-document-closer" or "revoke-commercial-document-closer" => args.Length == 3 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    // H2 (Phase 4.1 S4): a grant of a PRIVILEGED role takes an optional trailing --approval <request id>; without it the command refuses (exit 9) after the usual validation. Revocations and the non-privileged closer keep their old shape.
+    "grant-company-admin" or "grant-fiscal-approver" or "grant-journal-approver" or "grant-import-approver" or "grant-cash-account-manager" or "grant-cash-account-sensitive-viewer"
+        => (args.Length == 3 || (args.Length == 5 && args[3] == "--approval" && Guid.TryParse(args[4], out var approvalGuid) && approvalGuid != Guid.Empty && (approvalRequestId = approvalGuid) is not null))
+            && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    "grant-first-approver" => args.Length == 5 && args[3] == "--token" && !string.IsNullOrWhiteSpace(args[4]) && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    "revoke-fiscal-approver" or "revoke-journal-approver" or "revoke-import-approver"
+        or "revoke-cash-account-manager" or "revoke-cash-account-sensitive-viewer" or "grant-commercial-document-closer" or "revoke-commercial-document-closer" => args.Length == 3 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "audit-keygen" => args.Length == 2 && AuditKeyRing.IsValidKeyId(args[1]),
     "encryption-keygen" => args.Length == 2 && KekRing.IsValidKeyId(args[1]),
     "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
     "update-verify" => ParseUpdateVerifyArgs(),
+    "layout-check" => ParseLayoutCheckArgs(),
     "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
@@ -150,7 +171,13 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login>  identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    return Usage;
+}
+// H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
+if (command is null || !ApprovalRouting.AdminCommands.ContainsKey(command))
+{
+    Console.Error.WriteLine("This command is not classified for independent approval; refused.");
     return Usage;
 }
 
@@ -186,6 +213,16 @@ if (command == "update-verify")
     catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
     catch (Exception) { Console.Error.WriteLine("Refused: package_malformed. Nothing was changed."); return Failed; } // fail closed, no stack trace
+}
+
+if (command == "layout-check")
+{
+    // Phase 4.5 E4 S1: READ-ONLY layout and ACL allow-list report from plain data. No OS ACL call, nothing is written or changed.
+    try
+    {
+        return LayoutCheck.Run(new LayoutCheckOptions(layoutRoot!, layoutProgramRoot, layoutServiceName, layoutServiceAccount, layoutAclJson, layoutServiceSid), Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+    }
+    catch (Exception) { Console.Error.WriteLine("Refused: layout_check_failed. Nothing was changed."); return Failed; } // fail closed, no stack trace
 }
 
 if (command == "postgres-preflight")
@@ -440,26 +477,134 @@ try
                     return Usage;
             }
         }
+        case "approval-request":
+        case "approval-approve":
+        {
+            // D-099: the operator is a NAMED identity administrator whose second factor is proven here; the framework then applies its own rules (eligibility, separation of duties, freshness) exactly as for any actor.
+            var operatorLogin = command == "approval-request" ? args[6] : args[3];
+            var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                code = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(options.BuildSystemConnectionString(admin: true), identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(operatorLogin, code);
+                if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
+                await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                if (command == "approval-request")
+                {
+                    var targetId = LoginName.TryNormalize(args[1], out var normalizedTarget) ? await UserIdOfAsync(options, normalizedTarget) : Guid.Empty;
+                    if (targetId == Guid.Empty) { Console.Error.WriteLine("No user with that login; nothing was changed."); return Failed; }
+                    var roleId = ApprovalRouting.GrantedPreset["grant-" + args[4]];
+                    var filed = await approvals.RequestAsync(actor, ApprovalOperation.RoleGrantSensitive, ApprovalPayload.RoleGrant(companyId, roleId, targetId));
+                    if (!filed.IsOk) { Console.Error.WriteLine($"Refused ({filed.Code}); nothing was changed."); return ApprovalRequired; }
+                    Console.WriteLine($"Approval request {filed.Value!.Id} filed (role grant {args[4]}); a DIFFERENT enrolled identity administrator must approve it, then run the grant command with --approval {filed.Value.Id}.");
+                    return Ok;
+                }
+                var approved = await approvals.ApproveAsync(actor, approvalRequestId!.Value, null);
+                if (!approved.IsOk) { Console.Error.WriteLine($"Refused ({approved.Code}); nothing was changed."); return ApprovalRequired; }
+                Console.WriteLine($"Approval request {approved.Value!.Id} approved; run the grant command with --approval {approved.Value.Id}.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "bootstrap-second-admin":
+        {
+            // OQ-9 option A: no reusable bypass. The operator's TOTP is never an argument (process listings, history).
+            var code = Environment.GetEnvironmentVariable("HASM_BOOTSTRAP_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_BOOTSTRAP_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                code = ReadHidden("Authenticator code of the first administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            SecondAdministratorResult outcome;
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var verifier = new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System);
+                await using var bootstrap = new SecondAdministratorBootstrapService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys, verifier);
+                outcome = await bootstrap.BootstrapAsync(args[3], code, args[1], ApprovalClaim.AdminToolExecutor());
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+            if (!outcome.IsOk)
+            {
+                Console.Error.WriteLine($"Refused ({outcome.Cause}); nothing was changed. The refusal was audited.");
+                return outcome.Cause is "marker_consumed" or "bootstrap_event_exists" or "not_exactly_one_administrator" ? ApprovalRequired : Failed;
+            }
+            Console.WriteLine("The second identity administrator was created and the one-time bootstrap is permanently consumed. The new administrator must enrol an authenticator before they can approve anything.");
+            Console.WriteLine($"One-time enrolment code (valid {SecondAdministratorBootstrapService.CodeLifetime.TotalHours:0} hours, shown ONLY now, hand it over out of band): {outcome.EnrolmentCode}");
+            return Ok;
+        }
         case "grant-company-admin":
         {
-            // Offline initial/recovery administration: no HTTP endpoint exists for this. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance)) { OfflineOperator = OfflineOperator.Current() };
-            var status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId);
+            // Offline initial/recovery administration: no HTTP endpoint exists for this. The Company Administrator is a privileged role, so a grant normally needs an Approved request of the independent-approval framework (--approval),
+            // consumed in the grant's own transaction. OWNER DECISION D-536 (OQ-8): WITHOUT --approval the command is the GENUINE INITIAL PROVISIONING bootstrap: it succeeds only for a company that never had a Company Administrator and
+            // never consumed its permanent bootstrap marker (transactionally enforced and audited); after that, or after any administrator history, it refuses (exit 9) and the approved path is the only one. Audited without an actor user.
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, trail) { OfflineOperator = OfflineOperator.Current() };
+            ApprovalClaim? claim = null;
+            AccessService.BootstrapStatus status;
+            try
+            {
+                if (approvalRequestId is null) status = await access.BootstrapInitialCompanyAdministratorAsync(args[1], companyId, ApprovalClaim.AdminToolExecutor());
+                else
+                {
+                    await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                    claim = new ApprovalClaim(approvals, approvalRequestId.Value, ApprovalClaim.AdminToolExecutor());
+                    status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId, default, claim);
+                }
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId): the approval cannot be verified. Nothing was changed."); return BadConfig; }
             switch (status)
             {
                 case AccessService.BootstrapStatus.Granted:
-                    Console.WriteLine("Company membership and the Company Administrator role were granted.");
+                    Console.WriteLine(approvalRequestId is null ? "Company membership and the Company Administrator role were granted (initial provisioning; the company's bootstrap is now permanently consumed)." : "Company membership and the Company Administrator role were granted (approval consumed).");
                     return Ok;
                 case AccessService.BootstrapStatus.AlreadyAdministrator:
-                    Console.WriteLine("The user is already a Company Administrator of this company; nothing changed.");
+                    Console.WriteLine("The user is already a Company Administrator of this company; nothing changed (the approval was not consumed).");
                     return Ok;
                 case AccessService.BootstrapStatus.CompanyUnavailable:
                     Console.Error.WriteLine("The company does not exist or is not Ready; nothing was changed.");
                     return Failed;
+                case AccessService.BootstrapStatus.NotInitialProvisioning:
+                    Console.Error.WriteLine("This company is past its initial provisioning (a Company Administrator was granted before, or its bootstrap was consumed): the grant needs --approval <request id> of an Approved request (docs/PHASE-4.1-S4-PLAN.md); nothing was changed.");
+                    return ApprovalRequired;
+                case AccessService.BootstrapStatus.ApprovalRefused:
+                    Console.Error.WriteLine($"The approval was refused ({claim?.RefusalCode}); nothing was changed.");
+                    return ApprovalRequired;
                 default:
                     Console.Error.WriteLine("No active user with that login; nothing was changed.");
                     return Failed;
             }
+        }
+        case "grant-first-approver":
+        {
+            // D-105 first grant by a DR custodian-quorum token: fail closed until the S7 verifier exists. Reads the token file (bounded), never prints it, always refuses, audits the refusal.
+            string token;
+            try
+            {
+                var info = new FileInfo(args[4]);
+                if (!info.Exists || info.Length is 0 or > 65536) { Console.Error.WriteLine("The token file is missing or has an invalid size; refused."); return Failed; }
+                token = File.ReadAllText(args[4]);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The token file is unreadable; refused."); return Failed; }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+            var targetUser = LoginName.TryNormalize(args[1], out var normalizedLogin) ? await UserIdOfAsync(options, normalizedLogin) : Guid.Empty;
+            var firstGrant = new FirstGrantService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, approvals);
+            var outcome = await firstGrant.GrantAsync(token, companyId, targetUser, ApprovalClaim.AdminToolExecutor());
+            Console.Error.WriteLine($"The first grant was refused ({outcome.Code}); nothing was changed. The DR token verifier is not available before Phase 4.1 slice S7.");
+            return Failed;
         }
         case "grant-fiscal-approver":
         case "revoke-fiscal-approver":
@@ -476,25 +621,35 @@ try
         {
             // Offline delegation of the Fiscal Approver role (approval of exceptional fiscal reopenings). No HTTP endpoint exists for this: a company administrator
             // cannot grant a permission they do not hold, so this is the supported way to create the first approver and the recovery path. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance)) { OfflineOperator = OfflineOperator.Current() };
+            var granting = command.StartsWith("grant-", StringComparison.Ordinal);
+            var closer = command.EndsWith("commercial-document-closer", StringComparison.Ordinal);
+            // H2 (Phase 4.1 S4): every grant of a PRIVILEGED role (all grants but the non-privileged closer, D-254) needs --approval <request id>, consumed in the grant's own transaction; revocations reduce privilege and are unchanged.
+            if (granting && !closer && approvalRequestId is null) { Console.Error.WriteLine($"{command} grants a privileged role and needs --approval <request id> of an Approved request (docs/PHASE-4.1-S4-PLAN.md); nothing was changed."); return ApprovalRequired; }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            await using var approvals = granting && !closer ? BuildApprovals(options, configuration, auditOptions, trail) : null;
+            var claim = approvals is null ? null : new ApprovalClaim(approvals, approvalRequestId!.Value, ApprovalClaim.AdminToolExecutor());
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, trail) { OfflineOperator = OfflineOperator.Current() };
             var importRole = command.EndsWith("import-approver", StringComparison.Ordinal);
             var journalRole = command.EndsWith("journal-approver", StringComparison.Ordinal);
             var cashManager = command.EndsWith("cash-account-manager", StringComparison.Ordinal);
             var cashViewer = command.EndsWith("cash-account-sensitive-viewer", StringComparison.Ordinal);
-            var closer = command.EndsWith("commercial-document-closer", StringComparison.Ordinal);
             var roleName = closer ? "Commercial Document Closer" : cashManager ? "Cash Account Manager" : cashViewer ? "Cash Account Sensitive Viewer" : importRole ? "Import Approver" : journalRole ? "Journal Approver" : "Fiscal Approver";
-            var granting = command.StartsWith("grant-", StringComparison.Ordinal);
-            var status = closer
+            AccessService.FiscalApproverStatus status;
+            try
+            {
+                status = closer
                 ? (granting ? await access.GrantCommercialDocumentCloserOfflineAsync(args[1], companyId) : await access.RevokeCommercialDocumentCloserOfflineAsync(args[1], companyId))
                 : cashManager
-                ? (granting ? await access.GrantCashAccountManagerOfflineAsync(args[1], companyId) : await access.RevokeCashAccountManagerOfflineAsync(args[1], companyId))
+                ? (granting ? await access.GrantCashAccountManagerOfflineAsync(args[1], companyId, default, claim) : await access.RevokeCashAccountManagerOfflineAsync(args[1], companyId))
                 : cashViewer
-                ? (granting ? await access.GrantCashAccountSensitiveViewerOfflineAsync(args[1], companyId) : await access.RevokeCashAccountSensitiveViewerOfflineAsync(args[1], companyId))
+                ? (granting ? await access.GrantCashAccountSensitiveViewerOfflineAsync(args[1], companyId, default, claim) : await access.RevokeCashAccountSensitiveViewerOfflineAsync(args[1], companyId))
                 : importRole
-                ? (granting ? await access.GrantImportApproverOfflineAsync(args[1], companyId) : await access.RevokeImportApproverOfflineAsync(args[1], companyId))
+                ? (granting ? await access.GrantImportApproverOfflineAsync(args[1], companyId, default, claim) : await access.RevokeImportApproverOfflineAsync(args[1], companyId))
                 : journalRole
-                ? (granting ? await access.GrantJournalApproverOfflineAsync(args[1], companyId) : await access.RevokeJournalApproverOfflineAsync(args[1], companyId))
-                : (granting ? await access.GrantFiscalApproverOfflineAsync(args[1], companyId) : await access.RevokeFiscalApproverOfflineAsync(args[1], companyId));
+                ? (granting ? await access.GrantJournalApproverOfflineAsync(args[1], companyId, default, claim) : await access.RevokeJournalApproverOfflineAsync(args[1], companyId))
+                : (granting ? await access.GrantFiscalApproverOfflineAsync(args[1], companyId, default, claim) : await access.RevokeFiscalApproverOfflineAsync(args[1], companyId));
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId): the approval cannot be verified. Nothing was changed."); return BadConfig; }
             switch (status)
             {
                 case AccessService.FiscalApproverStatus.Granted:
@@ -512,6 +667,9 @@ try
                 case AccessService.FiscalApproverStatus.CompanyUnavailable:
                     Console.Error.WriteLine("The company does not exist or is not Ready; nothing was changed.");
                     return Failed;
+                case AccessService.FiscalApproverStatus.ApprovalRefused:
+                    Console.Error.WriteLine($"The approval was refused ({claim?.RefusalCode}); nothing was changed.");
+                    return ApprovalRequired;
                 case AccessService.FiscalApproverStatus.NotMember:
                     Console.Error.WriteLine("The user is not an active member of this company (membership is never created by this command); nothing was changed.");
                     return Failed;
@@ -597,8 +755,28 @@ try
         {
             // Owner decision D-235. Codes and logical table names only; never a role name, a physical name or a secret.
             SystemRuntimeGrantResult granted;
-            try { granted = await SystemRuntimeAdministration.GrantAsync(options); }
-            catch (SystemRuntimeGrantException ex) { Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}"); return Failed; }
+            var grantTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var grantSystemConnection = options.BuildSystemConnectionString(admin: true);
+            var grantOperator = OfflineOperator.Current();
+            // The audit setup is validated BEFORE anything is changed (the same checks as a real write); the grant and its event then commit in ONE system-database transaction.
+            if (!await PreflightGrantAuditAsync(grantSystemConnection, grantTrail, "grant-system-runtime")) return AuditFailed;
+            try { granted = await SystemRuntimeAdministration.GrantAsync(options, (grantTrail, f => new AuditEventData(OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: OfflineRuntimeGrantAudit.GrantedDetail("system", f.Violations.Count, grantOperator)))); }
+            catch (SystemRuntimeGrantException ex)
+            {
+                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}");
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", ex.Code, grantOperator));
+                return Failed;
+            }
+            catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or AuditIntegrityException)
+            {
+                Console.Error.WriteLine($"grant-system-runtime: the audit event could not be written ({(ex is AuditUnavailableException u ? u.Code : ex is AuditIntegrityException i ? i.Code : "audit_not_configured")}); the grant transaction was rolled back (only database-level narrowing statements may have run).");
+                return AuditFailed;
+            }
+            catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+            {
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", "database_error", grantOperator, "failed"));
+                throw;
+            }
             Console.WriteLine("The runtime account now holds exactly the system catalog. Re-run after every system migration and after restoring a system database.");
             foreach (var note in granted.Findings.Notes) Console.WriteLine($"note: {note}");
             foreach (var violation in granted.Findings.Violations) Console.Error.WriteLine($"violation: {violation}");
@@ -658,14 +836,37 @@ try
         {
             var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
             RuntimeGrantResult result;
+            var grantTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var grantSystemConnection = options.BuildSystemConnectionString(admin: true);
+            var grantOperator = OfflineOperator.Current();
+            // Validated BEFORE anything is changed. The company database is another database than the system stream, so the event cannot share the grant's transaction: it is written after the grant (residual gap in docs/DEVELOPMENT.md).
+            if (!await PreflightGrantAuditAsync(grantSystemConnection, grantTrail, "grant-company-runtime")) return AuditFailed;
             try { result = await new CompanyRuntimeProvisioner(options, registry).GrantAsync(companyId, rotateCredential); }
-            catch (CompanyRuntimeProvisioningException ex) { Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}"); return Failed; }
-            catch (CompanyCredentialException ex) { Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): the credential store is unusable or unsafe."); return Failed; }
+            catch (CompanyRuntimeProvisioningException ex)
+            {
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}");
+                var outcome = ex.Code == CompanyRuntimeProvisioningException.CredentialInstallFailed ? "failed_partial" : "refused";
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator, outcome), companyId);
+                return Failed;
+            }
+            catch (CompanyCredentialException ex)
+            {
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): the credential store is unusable or unsafe.");
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator), companyId);
+                return Failed;
+            }
+            catch (Exception ex) when (ex is CompanyNotFoundException or PostgresException or NpgsqlException)
+            {
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex is CompanyNotFoundException ? "company_not_found" : "database_error", grantOperator, ex is CompanyNotFoundException ? "refused" : "failed"), companyId);
+                throw;
+            }
             if (result.Outcome == RuntimeGrantOutcome.InProgressElsewhere)
             {
                 Console.Error.WriteLine("Another process is working on this company; nothing was done.");
                 return InProgress;
             }
+            if (!await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGranted,
+                    OfflineRuntimeGrantAudit.GrantedDetail("company", 0, grantOperator, result.RoleCreated, result.CredentialWritten, result.LoginVerified), companyId)) return AuditFailed;
             Console.WriteLine(result.RoleCreated ? "Runtime login role created." : "Runtime login role already existed (verified safe).");
             Console.WriteLine(result.CredentialWritten ? "A new credential was generated and installed in the credential directory (never printed)." : "Existing credential kept.");
             Console.WriteLine("Runtime privileges applied and verified: this company database only; no ownership, DDL, or audit modification.");
@@ -774,6 +975,18 @@ static async Task<int> AuditReadinessAsync(HasmDatabaseOptions options, AuditOpt
 }
 
 // Phase 4.3 backup commands (D-058): stable codes, counts, the company id and operator file paths only; never a physical database name, a password or tool output.
+static ApprovalService BuildApprovals(HasmDatabaseOptions options, IConfiguration configuration, AuditOptions auditOptions, AuditTrail trail) =>
+    new(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new FileAuditKeyRing(auditOptions), new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))));
+
+static async Task<Guid> UserIdOfAsync(HasmDatabaseOptions options, string normalizedLogin)
+{
+    await using var conn = new NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+    await conn.OpenAsync();
+    await using var cmd = new NpgsqlCommand($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Id} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Login} = @l", conn);
+    cmd.Parameters.AddWithValue("l", normalizedLogin);
+    return await cmd.ExecuteScalarAsync() is Guid id ? id : Guid.Empty;
+}
+
 static async Task<int> BackupCommandAsync(string command, string[] args, Guid companyId, bool keep, HasmDatabaseOptions options, IConfiguration configuration, RestoreArgs restore, ReplicateArgs replicate)
 {
     const int Ok = 0, Failed = 1, BadConfig = 3, InProgress = 4, Warnings = 8;
@@ -1065,6 +1278,28 @@ static async Task<int> BackupKeyCommandAsync(string command, string[] args, Hasm
         Console.Error.WriteLine($"{command} stopped: the key files could not be written (existing keys are never overwritten); nothing usable was written.");
         return Failed;
     }
+}
+
+// layout-check --root <data root> plus optional --program-root, --service-name, --service-account, --acl-json; each option at most once. Windows paths are validated by the layout rules, not by the host's path parser.
+bool ParseLayoutCheckArgs()
+{
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 1; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length || !seen.Add(args[i]) || string.IsNullOrWhiteSpace(args[i + 1])) return false;
+        var v = args[i + 1];
+        switch (args[i])
+        {
+            case "--root": layoutRoot = v; break;
+            case "--program-root": layoutProgramRoot = v; break;
+            case "--service-name": layoutServiceName = v; break;
+            case "--service-account": layoutServiceAccount = v; break;
+            case "--service-account-sid": layoutServiceSid = v; break;
+            case "--acl-json" when Path.IsPathFullyQualified(v): layoutAclJson = v; break;
+            default: return false;
+        }
+    }
+    return layoutRoot is not null;
 }
 
 // update-verify <package> --trust <file> plus optional stated facts, each option at most once.
@@ -1365,6 +1600,28 @@ static RestoreKeys LoadRestoreKeys(RestoreArgs a)
     try { pem = File.ReadAllText(a.RecoveryKeyFile!); }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new BackupException("recovery_key_unreadable"); }
     return new RestoreKeys(RecoveryPrivateKey.FromEncryptedPem(pem, passphrase), trust);
+}
+
+// Validates the whole audit setup before an offline grant changes anything (AuditFailed = exit 6, "the audit trail is not usable"); nothing was changed.
+static async Task<bool> PreflightGrantAuditAsync(string systemConnection, AuditTrail trail, string command)
+{
+    try { await OfflineRuntimeGrantAudit.PreflightAsync(systemConnection, trail); return true; }
+    catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or AuditIntegrityException or NpgsqlException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"{command} refused: the audit trail is not usable ({(ex is AuditUnavailableException a ? a.Code : ex is AuditIntegrityException i ? i.Code : ex is AuditConfigurationException ? "audit_not_configured" : "audit_write_failed")}); nothing was changed. Configure the audit keys and checkpoint directory and anchor the system stream first (docs/DEVELOPMENT.md).");
+        return false;
+    }
+}
+
+// Writes one grant audit event after the fact (refusals, and the company grant); false (with a message) when it cannot be written: the command then exits 6.
+static async Task<bool> TryAuditGrantAsync(string systemConnection, AuditTrail trail, short eventType, string detail, Guid? subject = null)
+{
+    try { await OfflineRuntimeGrantAudit.WriteAsync(systemConnection, trail, eventType, detail, subject); return true; }
+    catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or NpgsqlException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"The system audit event {eventType} could not be written ({(ex is AuditUnavailableException a ? a.Code : ex is AuditConfigurationException ? "audit_not_configured" : "audit_write_failed")}); the operation is reported as FAILED. The grant itself may already have been applied.");
+        return false;
+    }
 }
 
 // Writes one backup audit event; false (with a message) when it cannot be written: the command then fails closed (D-118).

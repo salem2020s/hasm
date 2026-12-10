@@ -238,13 +238,19 @@ public class SecurityHardeningApiTests : AccessTestBase
         await StartApi();
         await SeedRoot();
         var cookie = await RootCookie();
-        var second = await Send(HttpMethod.Post, "/api/v1/admin/users",
+        // H2 (Phase 4.1 S4): the API never creates an identity administrator (the flag is refused); the second administrator is seeded through the store, standing in for an approved role.grant.sensitive request
+        var refusedCreate = await Send(HttpMethod.Post, "/api/v1/admin/users",
             new { login = "root2", displayName = "Second", password = "Second-Passphrase-Strong-2", isIdentityAdministrator = true }, "198.51.100.250", cookie: cookie);
-        Assert.Equal(HttpStatusCode.Created, second.Status);
-        var secondId = second.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, refusedCreate.Status);
+        Assert.Equal("admin_approval_required", refusedCreate.Error);
+        var secondId = (await Store.CreateAdministratorUnapprovedAsync("root2", "Second", new PasswordService(100_000).Hash("Second-Passphrase-Strong-2"))).Id;
 
         // root may disable root2 (root remains); root cannot touch itself
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/admin/users/{secondId}/state", new { state = "disabled" }, "198.51.100.250", cookie: cookie)).Status);
+        // H2 (Phase 4.1 S4): re-activating a disabled identity administrator restores central privilege: it is refused until an approved request is consumed (the request id on this route is slice S4b)
+        var reactivate = await Send(HttpMethod.Post, $"/api/v1/admin/users/{secondId}/state", new { state = "active" }, "198.51.100.250", cookie: cookie);
+        Assert.Equal(HttpStatusCode.Conflict, reactivate.Status);
+        Assert.Equal("admin_approval_required", reactivate.Error);
         var rootId = (await Send(HttpMethod.Get, "/api/v1/auth/status", null, "198.51.100.250", cookie: cookie)).Json.GetProperty("user").GetProperty("id").GetGuid();
         var own = await Send(HttpMethod.Post, $"/api/v1/admin/users/{rootId}/state", new { state = "disabled" }, "198.51.100.250", cookie: cookie);
         Assert.Equal(HttpStatusCode.Conflict, own.Status);
