@@ -90,8 +90,8 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|ApprovalService|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
@@ -116,6 +116,9 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered"
   ].map((c) => [c, "purchase-document services (Purchasing/PurchaseDocument*Service): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "approval_key_unavailable", "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): consumed only by the administrative tool and the services; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
   unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
 };
 
@@ -129,6 +132,14 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries([
+    "already_executed", "approval_integrity_failed", "approver_is_target", "approver_no_longer_eligible", "cooling_off", "cooling_off_exceeds_expiry", "epoch_mismatch", "evidence_required", "first_grant_not_available",
+    "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of a service reached only by the administrative tool and the tests; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "login_invalid", "not_exactly_one_administrator", "operator_is_target", "operator_mfa_invalid", "operator_mfa_throttled", "operator_mfa_unavailable", "operator_not_enrolled_administrator",
+    "target_already_administrator", "target_changed", "target_mfa_state_not_none", "target_not_active", "target_not_found",
+  ].map((c) => [c, "second-administrator bootstrap and named-operator proof (Approvals/, owner decision OQ-9 option A): refusal causes of the OFFLINE administrative tool only (audited as event 1353 and printed to the operator); no Hasm.Api endpoint exists and none may be added"])),
   ...Object.fromEntries([
     "alternate_units", "base_unit_code", "group_code", "has_expiry", "is_lot", "is_serial", "parent_code", "purchase_unit_code", "sales_unit_code",
     "will_be_created", "will_create", "exists_identical",

@@ -56,7 +56,7 @@ public abstract class ConfigurationTestBase : CompanyRuntimeTestBase
     protected async Task<UserRecord> NewAdminOf(CompanyRecord company)
     {
         var user = await NewUser($"cfgadmin{Interlocked.Increment(ref people)}");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, company.Id));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company.Id));
         return user;
     }
 
