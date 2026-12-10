@@ -87,10 +87,10 @@ public class StockDocumentValidationTests
     [Fact]
     public void The_stock_document_numbering_types_are_registered_with_their_prefixes_and_stay_out_of_the_approval_policy_engine()
     {
-        Assert.Equal(["journal_entry", "stock_receipt", "stock_issue", "stock_transfer", "stocktake", "stock_adjustment", "purchase_order", "tracking_reassignment", "cash_voucher"], DocumentTypes.All);
-        Assert.Equal(["JV", "SR", "SI", "ST", "STK", "SA", "PO", "TR", "CV"], DocumentTypes.All.Select(DocumentTypes.DefaultPrefix));
+        Assert.Equal(["journal_entry", "stock_receipt", "stock_issue", "stock_transfer", "stocktake", "stock_adjustment", "purchase_order", "tracking_reassignment", "cash_voucher", "cash_transfer"], DocumentTypes.All);
+        Assert.Equal(["JV", "SR", "SI", "ST", "STK", "SA", "PO", "TR", "CV", "CT"], DocumentTypes.All.Select(DocumentTypes.DefaultPrefix));
         Assert.True(DocumentTypes.UsesApprovalPolicies(DocumentTypes.JournalEntry));
-        Assert.All(new[] { DocumentTypes.StockReceipt, DocumentTypes.StockIssue, DocumentTypes.StockTransfer, DocumentTypes.Stocktake, DocumentTypes.StockAdjustment, DocumentTypes.TrackingReassignment, DocumentTypes.CashVoucher }, d => Assert.False(DocumentTypes.UsesApprovalPolicies(d)));   // vouchers use the independent-approver rule (D-212: the policy engine is extended later)
+        Assert.All(new[] { DocumentTypes.StockReceipt, DocumentTypes.StockIssue, DocumentTypes.StockTransfer, DocumentTypes.Stocktake, DocumentTypes.StockAdjustment, DocumentTypes.TrackingReassignment, DocumentTypes.CashVoucher, DocumentTypes.CashTransfer }, d => Assert.False(DocumentTypes.UsesApprovalPolicies(d)));   // vouchers use the independent-approver rule (D-212: the policy engine is extended later)
         Assert.Equal("stock_transfer", StockDocumentService.DocTypeOf(StockDocType.Transfer));
         Assert.Equal(1140, StockAuditEvents.Of(StockEventKind.Created));
         Assert.Equal(1146, StockAuditEvents.Of(StockEventKind.Cancelled));
