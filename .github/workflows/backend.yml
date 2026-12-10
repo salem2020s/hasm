@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2858 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2899 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -441,7 +441,7 @@ jobs:
                 # Phase 4.3 restore drill (pg_dump/pg_restore into an isolated target; the CI service and runner provide the PostgreSQL 16 client tools).
                 "BackupRestoreDrillTests": 2,
                 # V-4 / B-4 (no migration): a backup taken at the older company schema (0050) restored into a clean slot, migrated to the latest schema, then checksums, row counts, audit chain and invariants (the grant variant needs the role-capable service).
-                "OldSchemaRestoreDrillTests": 1, "OldSchemaRestoreGrantDrillTests": 1,
+                "OldSchemaRestoreDrillTests": 1, "OldSchemaRestoreGrantDrillTests": 1, "OldSchemaRestore0049DrillTests": 1, "OldSchemaRestore0051DrillTests": 1, "SystemSchemaRestoreDrillTests": 1,
                 # Phase 4.3 slice 3: registry-bound backup, trial restore with the 21.8 pre-cutover checks, kept trial databases and the Hasm.Admin commands (no migration).
                 "CompanyBackupServiceTests": 12, "CompanyRestoreIsolationTests": 2,
                 # Phase 4.3 slice 4: backup run of the whole installation (system database without secret-store data, every Ready company), status, retention preview, Hasm.Admin (no migration).
@@ -481,8 +481,8 @@ jobs:
                 # the footprint (no journal, ledger or number row), the real runtime role; constraint matrix batch 6 (cash vouchers).
                 "CashVoucherLifecycleTests": 4, "CashVoucherValidationTests": 7, "CashVoucherIdempotencyTests": 2, "CashVoucherConcurrencyTests": 3, "CashVoucherAccessTests": 4, "CashVoucherGuardTests": 5,
                 # Phase 3.14 S2b (company migration 0064, D-522): voucher approval, number, journal entry link and reverse, INERT behind the D-214 gate: the closed gate, the lifecycle and ledger, funds (D-213), deactivation (D-259), the PostgreSQL guards and the permission rows.
-                "CashVoucherPostingGateTests": 3, "CashVoucherPostingLifecycleTests": 15, "CashVoucherPostingFundsTests": 5, "CashVoucherPostingDeactivationTests": 3, "CashVoucherPostingGuardTests": 4, "CashVoucherPostingAccessTests": 1, "CashVoucherPostingRuntimeRoleTests": 1,
-                "CashTransferPostingGateTests": 3, "CashTransferPostingLifecycleTests": 11, "CashTransferPostingFundsTests": 3, "CashTransferPostingGuardTests": 2, "CashTransferPostingAccessTests": 2, "CashTransferPostingRuntimeRoleTests": 1,
+                "CashVoucherPostingGateTests": 3, "CashVoucherPostingLifecycleTests": 15, "CashVoucherPostingFundsTests": 5, "CashVoucherPostingDeactivationTests": 3, "CashVoucherPostingGuardTests": 4, "CashVoucherPostingAccessTests": 1, "CashVoucherPostingRuntimeRoleTests": 1, "CashPostingPreActivationTests": 9,
+                "CashTransferPostingGateTests": 3, "CashTransferPostingLifecycleTests": 11, "CashTransferPostingFundsTests": 4, "CashTransferPostingGuardTests": 2, "CashTransferPostingAccessTests": 2, "CashTransferPostingRuntimeRoleTests": 1,
                 "CashVoucherFootprintTests": 1, "CashVoucherIsolationLevelTests": 2, "CashVoucherIsolationLevelRuntimeRoleTests": 1, "CashVoucherRuntimeRoleTests": 1, "EndpointConstraintMatrixPart2CashVoucherTests": 1,
                 # Phase 3.14 slice S3a cash transfers WITHOUT posting (company migration 0041; D-214 gate closed; D-211 Q7: one branch, base currency): lifecycle, validation, idempotency, concurrency, branch and company scope,
                 # the guards of PostgreSQL, the footprint (no journal, ledger or number row), the isolation levels of the account guard, the real runtime role; constraint matrix batch 7 (cash transfers).
@@ -502,7 +502,7 @@ jobs:
                 "CompensationPlanTests": 4,
                 "CompensationPlanServiceTests": 12,
                 # Phase 3.8D step 4 (company migration 0036, provisional number): the X1-A database layer driven by SQL through the real runtime role (tests N1-N32 of the plan-execution design; no executor exists)
-                "PlanExecutionGuardTests": 10, "PlanExecutionPlanTests": 7, "PlanExecutionEpochTests": 28, "PlanExecutionEpochScopeTests": 7, "PlanExecutionEpochWriterTests": 19, "PlanExecutionCatalogTests": 4,
+                "PlanExecutionGuardTests": 10, "PlanExecutionPlanTests": 7, "PlanExecutionEpochTests": 28, "PlanExecutionEpochScopeTests": 7, "PlanExecutionEpochWriterTests": 19, "PlanExecutionServiceAnswersTests": 6, "PlanExecutionCatalogTests": 4,
                 # Phase 3.8D step 5 slices 1 and 2: the plan storage and approval services
                 "CompensationPlanStorageTests": 7, "CompensationPlanApprovalTests": 9,
                 # Phase 3.8D part 1 (owner-approved re-scope of PR 48): the execution path is disabled and cannot be activated; migration 0036 is additive and compatible with an existing database
@@ -531,6 +531,8 @@ jobs:
                 "PurchaseOrderLifecycleTests": 7, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
                 # PKG-SEC-02 (F-371, D-441; no migration): a purchase header or price edit makes its author the document's last editor, so the price setter cannot approve
                 "PurchaseOrderPriceSetterIndependenceTests": 2,
+                # 3.15 S3 (PR 696; owner DP-02 registry-only increase): the in-transaction link entry point.
+                "PurchaseLinkEntryPointTests": 3,
                 # Phase 3.13 slice S4-R1 (D-318; no migration): the read-only, company-scoped, permission-gated reconciliation report (stock valuation probe, physical track against stock postings and journals, the unbuilt commercial accounting section)
                 "CommercialReconciliationTests": 4,
                 # Phase 3.13 slice S4b (D-327; no migration): the DERIVED pending state of the commercial accounting track (reasons, latest version, triggers, journal states, periods) with tampering restored, and the pending close probe by document date
@@ -581,5 +583,7 @@ jobs:
                 "TrackedReceiptTests": 20,
                 # Phase 3.8C S2d (D-479; no migration): issues and transfers of tracked items behind the gate: named lots and serials, examples 7.1 to 7.3, twin item (T5), refusals, parallel issues of the last unit (CT6).
                 "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 6, "EndpointCashBranchReadTests": 2,
+                # Phase 3.15 S4a (company migration 0066, D-540): the purchase accounting mapping, INERT: lifecycle, account rules, independence, the guards of PostgreSQL (incl. H-1), the real runtime role.
+                "PurchaseAccountingServiceTests": 10, "PurchaseAccountingSchemaTests": 8, "PurchaseAccountingRuntimeRoleTests": 1,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

@@ -20,6 +20,8 @@ public static class PrivilegedAccess
         "company.cashaccountssensitive",
         // Phase 3.15 S1: entering or overriding a purchase price decides what a purchase is valued at (plan section 6: privileged)
         "company.purchasing.pricing",
+        // Phase 3.15 S4a (D-313 Q-P1 A): the purchase accounting mapping decides which accounts and which tax recoverability every purchase posting will use (D-096: privileged, every action)
+        "company.purchasemappings",
         // Phase 3.13 G7: the company mode policy decides which execution modes a business flow may use and so what can move stock (D-096: privileged, every action)
         "company.flowmode",
         // Phase 3.13 S4-R1 (D-318): the company-wide reconciliation report reads every branch's stock, ledger and commercial state (when in doubt, privileged)

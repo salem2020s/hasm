@@ -123,7 +123,8 @@ internal sealed class CostHistorySnapshotService(CompanyDatabaseResolver resolve
                 $"o.{CO.Kind},o.{CO.ReversesOperationId},o.{CO.ReversedByOperationId},o.{CO.SourceType},o.{CO.SourceId},o.{CO.EffectiveDate}," +
                 $"EXISTS(SELECT 1 FROM {CompanySchema.StockDocument.Table} d JOIN {CompanySchema.StockPosting.Table} sp ON sp.{CompanySchema.StockPosting.DocumentId}=d.{CompanySchema.StockDocument.Id} " +
                 $"WHERE d.{CompanySchema.StockDocument.Id}=o.{CO.SourceId} AND d.{CompanySchema.StockDocument.DocType}=o.{CO.Kind} AND sp.{CompanySchema.StockPosting.CostOperationId}=o.{CO.Id} " +
-                $"AND (d.{CompanySchema.StockDocument.SourceWarehouseId}=@w OR d.{CompanySchema.StockDocument.TargetWarehouseId}=@w)) " +
+                $"AND (d.{CompanySchema.StockDocument.SourceWarehouseId}=@w OR d.{CompanySchema.StockDocument.TargetWarehouseId}=@w)), " +
+                $"{PlanGuardReader.IsEpochMemberSql($"e.{CE.OperationId}")} " +
                 $"FROM {CE.Table} e JOIN {CO.Table} o ON o.{CO.Id}=e.{CE.OperationId} WHERE e.{CE.PositionId}=@p AND e.{CE.ItemId}=@i AND e.{CE.WarehouseId}=@w ORDER BY e.{CE.Seq} LIMIT @limit", conn, tx);
             q.Parameters.AddWithValue("p", p); q.Parameters.AddWithValue("i", item); q.Parameters.AddWithValue("w", warehouse); q.Parameters.AddWithValue("limit", maxEntries + 1);
             await using var r = await q.ExecuteReaderAsync(ct);
@@ -131,6 +132,7 @@ internal sealed class CostHistorySnapshotService(CompanyDatabaseResolver resolve
             while (await r.ReadAsync(ct))
             {
                 if (entries.Count == maxEntries) return Fail(ConfigStatus.Conflict, "impact_history_too_large");
+                if (r.GetBoolean(18)) return Fail(ConfigStatus.Conflict, PlanGuardReader.PlanOnEpochPosition);   // 3.8D E2c: a history that contains an epoch member is refused (X5/X6 for readers), whatever else it contains
                 var kind = (CostOperationKind)r.GetInt16(11);
                 var source = r.IsDBNull(14) ? null : r.GetString(14);
                 Guid? sourceId = r.IsDBNull(15) ? null : r.GetGuid(15);
