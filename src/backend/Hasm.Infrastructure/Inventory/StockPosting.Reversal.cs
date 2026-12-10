@@ -80,6 +80,7 @@ public sealed partial class StockPostingService
                     if (done.EffectiveDate == date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) && done.Reason == reason) throw new Replay(posting with { Replayed = true });
                     throw Conflict("already_reversed");
                 }
+                await PlanGuardReader.RequireReversibleAsync(work, posting.CostOperationId, ct);   // 3.8D E2c: an operation an epoch rewrote, or that belongs to one, is never reversed (the database rule of 0036 stays the backstop)
                 var postedOn = DateOnly.ParseExact(posting.EffectiveDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
                 if (date < postedOn) throw StockDocumentService.Invalid("effectiveDate", "before_posting_date");
                 var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, date, false, ct);
