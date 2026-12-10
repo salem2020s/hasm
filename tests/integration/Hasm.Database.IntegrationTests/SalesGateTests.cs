@@ -25,6 +25,9 @@ public class SalesGateTests : SalesSkeletonBase
 
     private string[] CommercialCodes => [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialCreate, PermissionCatalog.Codes.CommercialUpdate, PermissionCatalog.Codes.CommercialSubmit, PermissionCatalog.Codes.CommercialCancel];
 
+    // nobody can be GRANTED the sales codes through the API (no preset holds them): the role rows are written directly, as the purchase tests do
+    private Task<Hasm.Infrastructure.Identity.UserRecord> SalesHolder(string[] permissions, ScopeKind scope, Guid? scopeId) => SHolder(permissions, scope, scopeId);
+
     private static void Denied<T>(ConfigResult<T> r) => Assert.Equal((ConfigStatus.Forbidden, "forbidden"), (r.Status, r.Code));
 
     [PostgresFact]
@@ -34,11 +37,11 @@ public class SalesGateTests : SalesSkeletonBase
         var other = await NewBranchId("SB9");
         var so = await Approved(SalesDocumentTypes.SalesOrder, [5m]);
         var dn = await Approved(SalesDocumentTypes.DeliveryNote, [1m], _ => [Src(so.Id, 1, CommercialLinkKind.Fulfils, 1m)]);
-        var draft = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.Quotation, Branch, Customer, "jod", Day, 1, null, "gate-q-1", [new(Item, Unit, 1m, null)])));
+        var draft = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.Quotation, Branch, Customer, "jod", Day, 1, null, "gate-key-000001", [new(Item, Unit, 1m, null)])));
         var sub = await Submitted(SalesDocumentTypes.SalesInvoice, [1m]);
         var (clerk, _) = await Member(CommercialCodes, ScopeKind.Company, null);
-        var input = new CommercialDocumentInput(SalesDocumentTypes.Quotation, Branch, Customer, "jod", Day, 1, null, "gate-q-2", [new(Item, Unit, 1m, null)]);
-        var withSrc = new CommercialDocumentInput(SalesDocumentTypes.SalesInvoice, Branch, Customer, "jod", Day, 1, null, "gate-q-3", [new(Item, Unit, 1m, null, [Src(so.Id, 1, CommercialLinkKind.Invoices, 1m)])]);
+        var input = new CommercialDocumentInput(SalesDocumentTypes.Quotation, Branch, Customer, "jod", Day, 1, null, "gate-key-000002", [new(Item, Unit, 1m, null)]);
+        var withSrc = new CommercialDocumentInput(SalesDocumentTypes.SalesInvoice, Branch, Customer, "jod", Day, 1, null, "gate-key-000003", [new(Item, Unit, 1m, null, [Src(so.Id, 1, CommercialLinkKind.Invoices, 1m)])]);
         var docs = await Rows(CompanySchema.CommercialDocument.Table);
 
         // every generic path answers 403, exactly as without the commercial permission
@@ -55,7 +58,7 @@ public class SalesGateTests : SalesSkeletonBase
         Denied(await Mgmt.CancelAsync(clerk.Id, Company.Id, draft.Id, draft.Revision, "x"));
         Denied(await Mgmt.GetAsync(Admin.Id, Company.Id, so.Id));                          // not even the company administrator (no preset holds the codes)
         // links: as target, as source, listing
-        Denied(await LinkMgmt2.CreateAsync(clerk.Id, Company.Id, new DocumentLinkInput(so.Id, 1, dn.Id, 1, (int)CommercialLinkKind.Fulfils, 1m, "lk-1")));
+        Denied(await LinkMgmt2.CreateAsync(clerk.Id, Company.Id, new DocumentLinkInput(so.Id, 1, dn.Id, 1, (int)CommercialLinkKind.Fulfils, 1m, "link-key-0001")));
         Denied(await LinkMgmt2.ListAsync(clerk.Id, Company.Id, so.Id));
         Denied(await LinkMgmt2.QuantitiesAsync(clerk.Id, Company.Id, so.Id));
         // the list silently omits sales documents of a branch the caller holds no sales view on (a non-sales draft would remain visible)
@@ -66,17 +69,17 @@ public class SalesGateTests : SalesSkeletonBase
         Assert.Equal(1L, await Rows(CompanySchema.DocumentLink.Table));                    // only the link of the delivery source exists
 
         // the sales permission of the branch opens that branch and no other
-        var (seller, _) = await Member([.. CommercialCodes, PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate], ScopeKind.Branch, Branch);
+        var seller = await SalesHolder([.. CommercialCodes, PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate], ScopeKind.Branch, Branch);
         Assert.Equal(so.Id, Ok(await Mgmt.GetAsync(seller.Id, Company.Id, so.Id)).Id);
         Assert.Contains(Ok(await Mgmt.ListPageAsync(seller.Id, Company.Id, new CommercialDocumentFilter())).Items, d => d.Id == so.Id);
         var created = Ok(await Mgmt.CreateAsync(seller.Id, Company.Id, input));
         Assert.Equal(SalesDocumentTypes.Quotation, created.DocType);
-        Denied(await Mgmt.CreateAsync(seller.Id, Company.Id, input with { BranchId = other, IdempotencyKey = "gate-q-4" }));
+        Denied(await Mgmt.CreateAsync(seller.Id, Company.Id, input with { BranchId = other, IdempotencyKey = "gate-key-000004" }));
         // a view-only sales holder reads but cannot change
-        var (viewer, _) = await Member([.. CommercialCodes, PermissionCatalog.Codes.SalesView], ScopeKind.Company, null);
+        var viewer = await SalesHolder([.. CommercialCodes, PermissionCatalog.Codes.SalesView], ScopeKind.Company, null);
         Assert.Equal(so.Id, Ok(await Mgmt.GetAsync(viewer.Id, Company.Id, so.Id)).Id);
         Denied(await Mgmt.UpdateAsync(viewer.Id, Company.Id, draft.Id, draft.Revision, input));
-        Denied(await Mgmt.CreateAsync(viewer.Id, Company.Id, input with { IdempotencyKey = "gate-q-5" }));
+        Denied(await Mgmt.CreateAsync(viewer.Id, Company.Id, input with { IdempotencyKey = "gate-key-000005" }));
         Denied(await Mgmt.CreateAsync(viewer.Id, Company.Id, withSrc));
     }
 
@@ -84,13 +87,15 @@ public class SalesGateTests : SalesSkeletonBase
     public async Task Submit_and_approval_refuse_a_sales_document_whose_party_is_no_longer_an_active_customer()
     {
         await PrepareGate();
-        var d = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "cust-1", [new(Item, Unit, 1m, null)])));
+        var d = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "cust-key-000001", [new(Item, Unit, 1m, null)])));
         var s = Ok(await SDocs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
+        // the party keeps an active SUPPLIER role, so the generic party check passes and only the sales customer check can refuse
+        Ok(await Roles.CreateRoleAsync(Admin.Id, Company.Id, new Hasm.Infrastructure.Parties.PartyRoleInput(Customer, Hasm.Infrastructure.Parties.PartyRoleKind.Supplier, Hasm.Infrastructure.Parties.PartyPaymentMode.Cash, null, null, null, null)));
         await Sql($"UPDATE {PR.Table} SET {PR.IsActive} = false, {PR.Revision} = {PR.Revision} + 1 WHERE {PR.PartyId} = '{Customer}' AND {PR.Role} = 1");
         var refused = await SDocs.ApproveAsync(Approver, Company.Id, s.Id, s.Revision);
         Invalid(refused, "customer_required");
         Assert.Equal(CommercialStatus.Submitted, (await SDocs.GetAsync(Company.Id, s.Id))!.Status);
-        var d2 = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "cust-2", [new(Item, Unit, 1m, null)])));
+        var d2 = Ok(await SDocs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "cust-key-000002", [new(Item, Unit, 1m, null)])));
         Invalid(await SDocs.SubmitAsync(Admin.Id, Company.Id, d2.Id, d2.Revision), "customer_required");
     }
 }
