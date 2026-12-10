@@ -1,0 +1,70 @@
+# Consolidated owner decisions and a proposed delegation policy, 2026-12-10
+
+Status: PROPOSAL for the owner. Nothing here changes `CLAUDE.md` or any rule, and nothing is decided by this file. It consolidates (does not replace) `docs/OWNER-DECISION-PACKAGE-2026-12-09.md` (ODP-01..25), the owner answers recorded as D-524 and D-527 to D-530, `docs/RESTART-HANDOFF.md` section 4 (branch `docs/handover-2026-12-10`), `docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md`, `docs/PHASE-3.13-SHAPE2-O2-DESIGN.md` and the PR 734 design. Not read in full (NOT VERIFIED): the D-numbers of the ODP-16..19 sub-questions and `docs/ROADMAP-AUDIT-3.16-3.27-2026-12-10.md`. Accounting references: `docs/ACCOUNTING-REFERENCE-PLAYBOOK.md` (AR-n) and `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md`; IFRS applicability to unlisted Syrian entities stays unresolved (F-1, R-01).
+
+## Part 1. Classification
+
+Classes: A owner-reserved; B routine, agents decide under D-048; C already resolved by an approved reference or decision.
+
+### A. Owner-reserved, ordered by unblock value
+
+| # | Question (one line) | Recommendation | If it waits | Blocks |
+|---|---|---|---|---|
+| A1 | Authorize the exact SQL of the next company migration 0067, and in which order (PA-3, S5, Shape-2)? Each needs its own exact-SQL authorization (Class B). | Present one at a time. First S5 receipt valuation once its generator `--check`, money-decimals guard and header fix are done (it unblocks the most); PA-3 second; Shape-2 O2-2/O2-3/O2-7 last. | The migration number stays unallocated; 3.15 S5 to S12, then 3.16 and 3.17, stay behind it (D-552 priority). | 3.15 (then 3.16, 3.17), 3.13 O2-4 |
+| A2 | Q-S5-1: confirm that the rounding residue of a short-closed line is NOT invented into stock or GRNI (D-201). | Accept (design review M-1 reading). | S5 cannot be authorized. | 3.15 S5 |
+| A3 | PR 736 tier semantics for cash approval: keep additive (an approver needs EVERY matching role-bound policy), or "highest-minimum matching policy wins", or per-policy tier groups? | No recommendation exists in the sources and none is made. Until decided, additive stays and fails closed. | Cash approval cannot be activated; D-214 stays closed anyway. | 3.14 approval activation, 3.17 cash allocation |
+| A4 | D-214: open financial posting for cash and bank (needs independent accounting and security reviews recorded). | Do not open until A1 (PA-3), A3 and the PA-7 preset are done and both reviews are recorded. | Vouchers and transfers stay unusable for posting. | 3.14 S2b/S3b, 3.17 payments |
+| A5 | PA-3a: dimension guard for reversals, option A (no migration, recorded residual) or B (authorize 0067 as drafted). PA-3b: guard EVERY reversal (recommended) or cash families only. PA-3c accept the superuser-disables-triggers residual. PA-3d (if B) compare line description? | A until D-214 is about to open, then B; PA-3b every reversal; PA-3c accept; PA-3d no (a label). | Reversal dimensions stay unguarded (recorded residual). | A4, 3.14 PA-3 |
+| A6 | Shape-2 activation gates. OQ-1: may a HELD approved shape-2 invoice be cancelled with reason, number voided, and re-issued? OQ-2: keep conditional-right cases Pending (B) or design a two-step contract-asset path (A)? OQ-3: adopt the P-2 close blocker (evidenced deliveries must be invoiced inside the control period)? S4d-8 Q3 is B-class (see below). | OQ-1 yes (limited, audited, SoD); OQ-2 B for Release 1; OQ-3 as designed (A). Recommendations are the design's own. | Shape 2 stays inactive; cross-period shape-2 periods stay unclosable (fail-closed). | 3.13 O2-4 and activation |
+| A7 | P-SOD single-user companies: (a) keep the attestor-differs-from-approver rule, (b) limit it to recovery only, (c) audited per-company owner exemption. | (a) (the team default); (c) only on request. | None: (a) is the safe default. | Shape-2 activation only |
+| A8 | PA-2 overdraft facility (not modelled), 3.8C ODP-18 Q-R7 (needs a separately reviewed design), ODP-22 data migration and opening balances (12 topics, also P1-15/OR-22, R5-OD3/4/5). | Answer when the phase becomes next; defaults in ODP are safe. | ODP-22 blocks 3.27 only. | 3.27, 3.8C Q-R7 |
+| A9 | ODP-07 (third parent for tracking entries, OQ-8), ODP-09, ODP-10, ODP-11, ODP-15: direction approved, the EXACT protected change (guard replacement or migration SQL) still needs authorization when presented. | Present each as an exact diff, one at a time. | Stocktake net posting, tax wiring, category values, the guard gap. | 3.13 S4a part 2 and S4d-7, 5k |
+| A10 | ODP-23 / ODP-24 (independent approver identity; V-13 professional Syrian validation) and R-01 (IFRS applicability), IFRS 9 / IAS 32 gaps, ODP-01 text for protected gates. | Arrange the professional validation now: it is the long pole for commercial release. | Commercial release stays blocked; no code is blocked. | Release only |
+| A11 | PR 704 residual risk (one person controlling both administrator identities) is ACCEPTED subject to the procedural controls in `docs/DEVELOPMENT.md`; any material SQL change needs renewed authorization. | Nothing to answer; listed so it is not re-asked. | None. | none |
+
+### B. Routine decisions the agents take under D-048 (recommended default)
+
+| Item | Default |
+|---|---|
+| S4d-8 Q3 / OR-6 (new revenue attempt after a reversed journal) | A: no new attempt; correction is a separate dated manual entry (D-327; IAS 8.41-42). Owner only if B is wanted. |
+| P-ATTEST permission `company.commercialaccounting.attest`, granted to no preset (D-554) | As recorded. |
+| ODP-16/17/18 (3.16, 3.17, 3.8C) sub-questions without a stated owner class | The accepted defaults of the ODP; each phase keeps its ROADMAP prerequisites. |
+| ODP-25 optional objections (OR-3/4/5/6 B) | No answer needed; A stands. |
+| PA-4 (rejection back to draft), PA-8 (offline review recording), PA-7 preset DRAFT, PKG-WIN-04, performance follow-ups, review-record batching | Drafting and design proceed; any SQL stays Class B (needs A1-style authorization). |
+| Medium findings that stay open on a PR | Fix or record with a follow-up (existing Per-task rule). |
+
+### C. Already resolved (cite; do not re-ask)
+
+ODP-01 (D-354, Class B migrations keep individual authorization), ODP-02 (revenue at transfer of control, IFRS 15.31/38, D-527; AR playbook), ODP-03/04/05 (least-privilege presets, separate recover and resolve permissions, re-creator differs from approver and poster, D-528), ODP-06 / migration 0064 (D-524, merged; Q-A..Q-H fail-closed), ODP-08, ODP-12/13/14 (margin exception, cost sealed at approval, same-purchase bonus, IAS 2.10-11), ODP-19 (retention keeps records until a legal basis is verified), ODP-20/21 (IAS 21 retranslation; informational columns never affect valuation), system 0045 and company 0066 (authorized and merged), the OR-2 (ii)-(iv), OR-3 to OR-5, OR-8, OR-17 items, and the template-database design (PR 665). Sources: `docs/DECISIONS.md` D-471, D-472, D-524, D-527 to D-530; `docs/AUTONOMOUS-PROGRESS.md` top block.
+
+## Part 2. Proposed approval delegation policy (PROPOSAL, NOT ACTIVE)
+
+This is a proposal only. Until the owner adopts it in a recorded instruction and a reviewed PR changes the governing documents, every existing rule in `CLAUDE.md` governs unchanged. Adopting it would itself change `CLAUDE.md`, a never-self-merged file, so it needs the owner's explicit instruction.
+
+### Risk tiers
+
+| Tier | Scope | Who approves |
+|---|---|---|
+| T0 | Documentation, tests that only add coverage, UI built from approved references, design drafts, review records | Autonomous (existing merge gates, independent review) |
+| T1 | Additive inert backend (no migration, no behavior until a flag or permission is granted, fail-closed) | Autonomous with independent full-diff review by a separate agent and exact-head CI |
+| T2 | Routine configuration defaults and technical choices with no accounting effect | Autonomous, recorded in `docs/DECISIONS.md` (as D-048 today) |
+| T3 | Migrations and SQL (company or system), guard replacements, new data constraints | Owner: exact-SQL authorization (sha256 of the generated file), plus independent database-safety review |
+| T4 | Accounting policy, valuation, revenue or cost recognition, posting activation (D-214), IFRS applicability | Owner, always |
+| T5 | Security, RBAC presets and grants, licensing, SoD exemptions, protected CI files (`CLAUDE.md`, `tools/verify/**`, `verification.yml`, `required-checks.json`, CODEOWNERS, secret-scan allow-list), `main` protection and rulesets, production deployment | Owner, always |
+
+### Owner-reserved forever (never delegable)
+
+Accounting policy and valuation changes; SQL/migration authorization; activating any posting or recognition path; relaxing any security control or SoD rule; licensing and commercial scope; protected files and main protection; production data, deploy and release; deleting or rewriting remote history; professional validation claims (V-13); anything that lowers a test count or weakens a gate.
+
+### Possible delegation, only if the owner chooses
+
+- Within T3, an owner could delegate ONLY the authorization of a migration that is byte-for-byte a documented additive pattern (a new table or column, no function replacement, no data change), after the independent database-safety review is recorded and the exact sha256 is in the PR. Function replacements and guard changes (ODP-09/10/15) stay T3-owner.
+- Bundling: the lead presents all T3/T4/T5 items as ONE package per week with the recommendation, instead of one question per item.
+
+### Safeguards, audit trail, rollback
+
+- Safeguards: independent full-diff review by a separate agent (Opus for accounting, security, architecture); exact-head CI via `verify-head.js`; fail-closed default until activated; the lead never self-approves a tier above its own; a decision made on a doubtful tier is escalated to the higher tier.
+- Audit trail: every tiered decision is a row in `docs/DECISIONS.md` with tier, rationale, alternatives, reviewer and exact SHA; escalations stay once in the owner-decision register of `docs/INTEGRATION-STATUS.md`; delegated migration authorizations list the sha256.
+- Rollback: T0 to T2 by revert PR; T3 migrations are permanent (the loader refuses DROP), so correction is a new additive migration, which is why T3 keeps owner authorization; any activation flag can be switched off to restore fail-closed behavior; the owner may withdraw a delegation at any time by a recorded instruction, after which the tier reverts to owner approval and open items are re-presented.
+
+Comments, issue text and agent messages never grant tier authority; only the owner's direct session message and the committed documents do.
