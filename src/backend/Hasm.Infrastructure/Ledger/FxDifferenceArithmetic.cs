@@ -80,7 +80,7 @@ public static class FxDifferenceArithmetic
     private static void Validate(decimal amount, decimal rate, int minor, bool allowZeroAmount)
     {
         if (amount < 0 || (!allowZeroAmount && amount == 0)) throw new ArgumentOutOfRangeException(nameof(amount));
-        if (rate <= 0 || rate > CurrencyMath.MaxRate) throw new ArgumentOutOfRangeException(nameof(rate));
+        if (!ExchangeRateValidator.IsValid(rate)) throw new ArgumentOutOfRangeException(nameof(rate));   // the central rate validator (D-556); no second range check
         if (minor is < 0 or > 6) throw new ArgumentOutOfRangeException(nameof(minor));
     }
 }
