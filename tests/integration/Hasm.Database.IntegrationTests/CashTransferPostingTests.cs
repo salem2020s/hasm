@@ -251,6 +251,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         Assert.Equal(HttpStatusCode.OK, (await ApproveT(a, t, rev)).Status);
         var (small, rs) = await SubmittedT("h1t-key-0002", 50m);                                                                        // below 100 only the older no-role policy matches
         Assert.Equal(HttpStatusCode.OK, (await ApproveT(await Approver(), small, rs)).Status);
+    }
 
     /// <summary>PA-1 (D-157, owner decision D-545): the approver or reverser who holds company.journalsoftclosed.post may act into a Soft Closed period; everyone else is refused as before; Final Closed and missing periods are refused for the holder too.</summary>
     [PostgresFact]

@@ -316,6 +316,7 @@ public class CashVoucherPostingLifecycleTests : CashVoucherPostingTestBase
         Assert.Equal(HttpStatusCode.OK, (await Approve(scopedCookie, id1, r1)).Status);
         var (id2, r2) = await Submitted("receipt", "h1-key-000006", [150m]);
         Assert.Equal(HttpStatusCode.OK, (await Approve(holder, id2, r2)).Status);
+    }
 
     /// <summary>PA-1 (D-157, owner decision D-545): the approver or reverser who holds company.journalsoftclosed.post may act into a Soft Closed period; everyone else is refused as before; Final Closed and missing periods are refused for the holder too.</summary>
     [PostgresFact]
