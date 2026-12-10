@@ -104,24 +104,71 @@ public class PrivilegeRoutingTests
         "GrantCashAccountManagerUnapprovedAsync(", "GrantCashAccountSensitiveViewerUnapprovedAsync(", "GrantCommercialDocumentCloserOfflineAsync(", "CreateInitialAdministratorAsync(",
     ];
 
+    /// <summary>The ONLY handler methods of the endpoint classes that may call a privilege primitive (review M-1: allowed by method, not by file). The same names are the keys of PrivilegeRouteInventoryTests.GuardedHandlers, which pins each to its one classified route.</summary>
+    private static readonly Dictionary<string, Dictionary<string, string[]>> AllowedHandlerCalls = new(StringComparer.Ordinal)
+    {
+        ["src/backend/Hasm.Api/Auth/AuthEndpoints.cs"] = new() { ["CreateUser"] = ["CreateUserAsync("], ["SetState"] = ["SetUserStateAsync("] },
+        ["src/backend/Hasm.Api/Access/AccessEndpoints.cs"] = new() { ["AssignRole"] = ["AssignRoleAsync("], ["SetRolePermissions"] = ["SetRolePermissionsAsync("], ["GrantMembership"] = ["GrantMembershipAsync("] },
+    };
+
+    private static readonly Regex MethodDeclaration = new(@"^\s*(?:public|private|internal|protected)\s+(?:static\s+)?(?:async\s+)?[\w<>\[\]?,.\s]+?\s+(\w+)\s*\(", RegexOptions.Compiled);
+
+    /// <summary>The primitives called in <paramref name="text"/> with the name of the method that contains each call (the last method declaration above it).</summary>
+    internal static IReadOnlyList<(string Method, string Primitive)> CallsByMethod(string text)
+    {
+        var calls = new List<(string, string)>();
+        var current = "(none)";
+        foreach (var line in text.Split('\n'))
+        {
+            if (MethodDeclaration.Match(line) is { Success: true } m && !line.TrimStart().StartsWith("//", StringComparison.Ordinal)) current = m.Groups[1].Value;
+            foreach (var p in Primitives) if (line.Contains(p, StringComparison.Ordinal) && !line.TrimStart().StartsWith("//", StringComparison.Ordinal)) calls.Add((current, p));
+        }
+        return calls;
+    }
+
     [Fact]
-    public void Only_the_classified_files_call_a_privilege_primitive()
+    public void Only_the_classified_files_and_handler_methods_call_a_privilege_primitive()
     {
         var root = Root();
-        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        var services = new HashSet<string>(StringComparer.Ordinal)
         {
-            "src/backend/Hasm.Admin/Program.cs", "src/backend/Hasm.Api/Auth/AuthEndpoints.cs", "src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+            "src/backend/Hasm.Admin/Program.cs",   // the tool: every command is classified, and the routed ones are pinned above
             "src/backend/Hasm.Infrastructure/Access/AccessService.cs", "src/backend/Hasm.Infrastructure/Identity/AuthService.cs", "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs",
         };
         var offenders = new List<string>();
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (rel.Contains("/obj/") || rel.Contains("/bin/") || allowed.Contains(rel)) continue;
-            var text = File.ReadAllText(file);
-            foreach (var p in Primitives) if (text.Contains(p, StringComparison.Ordinal)) offenders.Add($"{rel}: {p}");
+            if (rel.Contains("/obj/") || rel.Contains("/bin/") || services.Contains(rel)) continue;
+            var calls = CallsByMethod(File.ReadAllText(file));
+            if (AllowedHandlerCalls.TryGetValue(rel, out var allowed))
+            {
+                foreach (var (method, primitive) in calls)
+                    if (!allowed.TryGetValue(method, out var primitives) || !primitives.Contains(primitive)) offenders.Add($"{rel}: {method} calls {primitive}");
+            }
+            else foreach (var (method, primitive) in calls) offenders.Add($"{rel}: {method} calls {primitive}");
         }
-        Assert.True(offenders.Count == 0, "A file outside the classified callers uses a privilege primitive (classify it in docs/PHASE-4.1-S4-PLAN.md section 7 and ApprovalRouting): " + string.Join("; ", offenders));
+        Assert.True(offenders.Count == 0, "A handler or file outside the classified callers uses a privilege primitive (classify it in docs/PHASE-4.1-S4-PLAN.md section 7, ApprovalRouting and PrivilegeRouteInventoryTests.GuardedHandlers): " + string.Join("; ", offenders));
+        // positive control: the scan does see the allowed calls, so an empty offender list is not vacuous
+        var auth = CallsByMethod(File.ReadAllText(Path.Combine(root, "src/backend/Hasm.Api/Auth/AuthEndpoints.cs")));
+        Assert.Contains(("SetState", "SetUserStateAsync("), auth);
+        Assert.Contains(("CreateUser", "CreateUserAsync("), auth);
+    }
+
+    [Fact]
+    public void The_unapproved_test_support_entry_points_are_internal_and_only_tests_call_them()
+    {
+        var root = Root();
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (rel.Contains("/obj/") || rel.Contains("/bin/")) continue;
+            var text = File.ReadAllText(file);
+            foreach (Match m in Regex.Matches(text, @"(public|internal)\s+(?:static\s+)?(?:async\s+)?Task<[\w<>]+>\s+(\w*Unapproved\w*)\("))
+                Assert.True(m.Groups[1].Value == "internal", $"{rel}: {m.Groups[2].Value} must be internal");
+            if (rel != "src/backend/Hasm.Infrastructure/Access/AccessService.cs" && rel != "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs")
+                Assert.DoesNotMatch(@"\w+Unapproved(Async)?\(", text);   // production code never calls a test-support entry point
+        }
     }
 
     [Fact]
