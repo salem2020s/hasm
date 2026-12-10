@@ -165,7 +165,7 @@ A shape-2 recovery re-run is an S4d-8 re-run (5.2 of the recovery design) with t
 ### 5.2 Who may trigger it, SoD, audit
 
 - Permission: `company.commercialaccounting.recover` (ODP-04 A: separate recover and resolve permissions, no self-resolution; catalog-only code, granted to no preset; a preset grant would be a Class B migration).
-- Separation of duties (PROPOSAL, a security choice under D-048 stricter than ODP-04 A; recorded in section 13 as decision P-SOD to be entered in `docs/DECISIONS.md` by slice O2-1, after PR 726 has merged so that no decision number collides): attestation of the control fact and recognition of the revenue are different duties wherever recognition happens. Therefore (a) at APPROVAL, the invoice approver must differ from every user who created an evidence record the classification uses: REFUSAL `accounting_attestor_not_independent` (new; texts in section 8); and (b) at RECOVERY, the recovering actor must differ from every such user: `recovery_attestor_conflict` (new, no write). Applying the rule at both points closes the bypass the review found (M-5: record the evidence first, then approve). Posting the Drafts stays under `company.journal.post` and the journal workflow's existing creator/poster separation. Evidence records are created under a separate attest permission (PROPOSAL `company.commercialaccounting.attest`, catalog-only, no preset; decision P-ATTEST in section 13) and never post anything themselves.
+- Separation of duties (PROPOSAL, a security choice under D-048 stricter than ODP-04 A; recorded in section 13 as decision P-SOD, entered as D-553 in `docs/DECISIONS.md` by slice O2-0b after PR 726 merged): attestation of the control fact and recognition of the revenue are different duties wherever recognition happens. Therefore (a) at APPROVAL, the invoice approver must differ from every user who created an evidence record the classification uses: REFUSAL `accounting_attestor_not_independent` (new; texts in section 8); and (b) at RECOVERY, the recovering actor must differ from every such user: `recovery_attestor_conflict` (new, no write). Applying the rule at both points closes the bypass the review found (M-5: record the evidence first, then approve). Posting the Drafts stays under `company.journal.post` and the journal workflow's existing creator/poster separation. Evidence records are created under a separate attest permission (PROPOSAL `company.commercialaccounting.attest`, catalog-only, no preset; decision P-ATTEST, entered as D-554 by slice O2-0b) and never post anything themselves.
 - Audit: `AccountingRecoveryRerun` (S4d-8 section 10 proposal) with detail: invoice, reason before and after, ck, evidence record ids, both journal ids, approver, recovering actor, reason text. Server-side enforcement, company scope, optimistic concurrency on the invoice revision, mandatory reason (S4d-8 section 5).
 
 ### 5.3 Exit per Pending reason
@@ -321,7 +321,7 @@ Condition recorded (tracker item for slice O2-0b, carried to the S4d-8 activatio
 | Slice | Content | Class | Needs owner authorization? | Depends on |
 | --- | --- | --- | --- | --- |
 | O2-0 | This design; independent accounting review recorded | docs | no | PR 723, PR 726 merged |
-| O2-0b | Register completion F-5 (IFRS 15.38(e), re-read independently by the PR 727 reviewer); S4d-8 activation checklist items (section 10 triggers, OQ-1..OQ-3 gate); decisions P-SOD and P-ATTEST entered in `docs/DECISIONS.md` (numbers allocated after PR 726 merges) | docs | no | O2-0 |
+| O2-0b (DONE in its PR: D-553, D-554, checklist 11.4, F-5 note; the independent re-read of IFRS 15.38(e) is recorded as the PR 727 reviewer's, NOT re-done) | Register completion F-5 (IFRS 15.38(e), re-read independently by the PR 727 reviewer); S4d-8 activation checklist items (section 10 triggers, OQ-1..OQ-3 gate); decisions P-SOD and P-ATTEST entered in `docs/DECISIONS.md` (numbers allocated after PR 726 merges) | docs | no | O2-0 |
 | O2-1 | Pure classifier (3.2, 3.3), exhaustive outcome table, new codes, AR/EN catalog texts, unit tests and mutation proofs; unwired | code, no migration | no | O2-0 |
 | O2-2 | M-1 plus evidence service and API (create, void, read), attest permission code, capture gate 6.3 | migration, planned Class B until the database-safety review classifies it (L-4) | YES unless that review classifies it A (then allocation and independent review under ODP-01 B) | O2-1 |
 | O2-3 | M-2 guards | Class B migration | YES, individual | O2-2 |
@@ -331,6 +331,18 @@ Condition recorded (tracker item for slice O2-0b, carried to the S4d-8 activatio
 | O2-7 | M-3 recognition record and guards | Class B migration | YES, individual | O2-4 |
 | O2-8 | Shared frontend: evidence capture, pending reasons, cross-period warning, recovery action (Web and Tauri, AR/EN, QA gates); owner track per `docs/COORDINATION.md` | UI | no | O2-2, O2-6 contracts |
 | Activation | S4d-8 (registration, flags) | - | per S4d-8, AND OQ-1, OQ-2, OQ-3 and S4d-8 Q3 answered or each explicitly accepted by the owner as fail-closed (the cases whose only exit is an owner answer, including the XR state of 3.1, must not be activated silently; reviews M-4 and N-1) | all above, M-2, M-3 |
+
+### 11.4 S4d-8 activation checklist items (slice O2-0b; tracker, nothing built)
+
+Each item must be CLOSED, with evidence, before shape-2 activation is registered. Items marked OWNER need an owner answer and are never decided by the team.
+
+1. OWNER: OQ-1 (cancel a held shape-2 invoice), OQ-2 (conditional-right chart policy), OQ-3 (P-2 close blocker), S4d-8 Q3 (exit of state XR, 3.1), each answered or explicitly accepted by the owner as fail-closed.
+2. Section 10 trigger 1: if the QE-2 evidence allows a ck different from the document date for a shape-1 type (basis `control_on_date`), re-run the section 10 assessment before any shape-1 activation; until then shape-1 activation stays blocked (5i 15.1 rule 4).
+3. Section 10 trigger 2: any owner answer to S4d-8 Q1 other than A (a resolution without revenue) requires re-running the section 10 assessment before it is implemented.
+4. D-553 consequence (single authorised user cannot approve shape-2 invoices for evidence it recorded) is stated to the owner before activation (review N-8).
+5. Migrations O2-2 (M-1, Class B until classified), O2-3 (M-2) and O2-7 (M-3) individually authorized and merged; the flag stays off until all are merged and reviewed.
+6. R-01: no full IFRS compliance claim and no professional sign-off (D-550); the independent accounting review of the whole activation is recorded.
+
 
 ## 12. Test plan (every test has an individually run mutation proof; PostgreSQL tests only on the isolated 5433 cluster)
 
