@@ -84,6 +84,8 @@ let pwChild = null;
 function run(cmd, args, { env, input, logName, cwd } = {}) {
   const logFile = join(LOGS, `${logName ?? "cmd"}.log`);
   const r = spawnSync(cmd, args, { env: env ?? baseEnv(), input, cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const printed = /enrolment code[^:]*:\s*([A-Z2-7]{16})/i.exec(r.stdout ?? "");   // a one-time enrolment code printed by the admin tool is registered for redaction BEFORE the log is written
+  if (printed) secret(printed[1]);
   writeFileSync(logFile, redact(`$ ${cmd} ${args.map((a) => (a.length > 40 ? "..." : a)).join(" ")}\n${r.stdout ?? ""}\n${r.stderr ?? ""}\n`), { flag: "a", mode: 0o600 });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", logFile };
 }

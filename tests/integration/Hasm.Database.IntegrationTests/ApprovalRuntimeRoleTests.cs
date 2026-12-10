@@ -2,6 +2,7 @@ using Npgsql;
 using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
 using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreMarker;
 using B = Hasm.Infrastructure.SystemDatabase.SystemSchema.CompanyBootstrap;
+using AB = Hasm.Infrastructure.SystemDatabase.SystemSchema.AdminBootstrap;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -14,6 +15,8 @@ public class ApprovalRuntimeRoleTests : RestrictedRuntimeIdentityTestBase
         await StartRestricted();
         Assert.Equal(0L, await RuntimeScalar($"SELECT count(*) FROM {A.Table}"));
         Assert.Equal(0L, await RuntimeScalar($"SELECT count(*) FROM {E.Table}"));
+        Assert.Equal(0L, await RuntimeScalar($"SELECT count(*) FROM {B.Table}"));
+        Assert.Equal(0L, await RuntimeScalar($"SELECT count(*) FROM {AB.Table}"));
     }
 
     [PostgresRoleFact]
@@ -26,6 +29,7 @@ public class ApprovalRuntimeRoleTests : RestrictedRuntimeIdentityTestBase
             $"UPDATE {E.Table} SET {E.RecordedBy} = 'x'", $"DELETE FROM {E.Table}", $"TRUNCATE {E.Table}",
             $"INSERT INTO {A.Table} ({A.Id}) VALUES (gen_random_uuid())",
             $"INSERT INTO {B.Table} ({B.CompanyId}) VALUES (gen_random_uuid())", $"UPDATE {B.Table} SET {B.Mac} = {B.Mac}", $"DELETE FROM {B.Table}", $"TRUNCATE {B.Table}",
+            $"INSERT INTO {AB.Table} ({AB.Slot}) VALUES (1)", $"UPDATE {AB.Table} SET {AB.Mac} = {AB.Mac}", $"DELETE FROM {AB.Table}", $"TRUNCATE {AB.Table}",
             $"UPDATE {A.Table} SET {A.Status} = 1", $"UPDATE {A.Table} SET {A.Mac} = {A.Mac}", $"UPDATE {A.Table} SET {A.Payload} = {A.Payload}",
             $"DELETE FROM {A.Table}", $"TRUNCATE {A.Table}",
         })

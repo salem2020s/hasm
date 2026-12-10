@@ -165,7 +165,7 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         // the marker is consumed: even the same (replayed) code and any new one refuse, whatever the cause reported
         var again = await Plain();
         var replay = await Service.BootstrapAsync(first.Login, code, again.Login, Exec1);
-        Assert.False(replay.IsOk);
+        Assert.Equal("operator_mfa_invalid", replay.Cause);                                                         // the TOTP replay guard answers first (the marker is not even consulted)
         Clock.Advance(TimeSpan.FromSeconds(120));
         Assert.Equal("marker_consumed", (await Service.BootstrapAsync(first.Login, Code(secret), again.Login, Exec1)).Cause);
         Assert.False(await IsAdmin(again.Id));
@@ -263,6 +263,42 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         foreach (var t in targets) if (await IsAdmin(t.Id)) admins++;
         Assert.Equal(1, admins);
         Assert.Equal(AuditVerdict.Verified, (await FileVerifier().VerifyAsync(AuditStream.System)).Verdict);
+    }
+
+    [PostgresFact]
+    public async Task Truncate_is_refused_on_all_four_tables_of_the_approval_framework()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        Assert.True((await Service.BootstrapAsync(first.Login, Code(secret), (await Plain()).Login, Exec1)).IsOk);   // one row in the marker
+        foreach (var table in new[] { Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table, Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreMarker.Table,
+                                      Hasm.Infrastructure.SystemDatabase.SystemSchema.CompanyBootstrap.Table, AB.Table })
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => Exec($"TRUNCATE {table}"));                   // as the OWNER: row triggers do not fire on TRUNCATE, the statement-level guards do
+            Assert.True(ex.MessageText.Contains("permanent") || ex.MessageText.Contains("never_deleted") || ex.MessageText.Contains("append_only"), ex.MessageText);
+        }
+        Assert.Equal(1L, await Markers());
+    }
+
+    [PostgresFact]
+    public async Task Even_with_the_guards_off_and_the_marker_and_flag_removed_the_audit_stream_refuses_a_second_use()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        Assert.True((await Service.BootstrapAsync(first.Login, Code(secret), target.Login, Exec1)).IsOk);
+        var third = await Plain("third");
+        // the reviewed attack: an owner switches the guards off, empties the marker and clears the second administrator's flag
+        await Exec($"ALTER TABLE {AB.Table} DISABLE TRIGGER USER; TRUNCATE {AB.Table}; ALTER TABLE {AB.Table} ENABLE TRIGGER USER; UPDATE {Us.Table} SET {Us.IsIdentityAdministrator} = false WHERE {Us.Id} = @u", ("u", target.Id));
+        Assert.Equal(0L, await Markers());
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        var again = await Service.BootstrapAsync(first.Login, Code(secret), third.Login, Exec1);
+        Assert.Equal("bootstrap_event_exists", again.Cause);
+        Assert.False(await IsAdmin(third.Id));
+        Assert.Equal(0L, await Markers());
+        // the refusal names who and whom (operator and target ids), never a code
+        var refusal = (await Events(AuditStream.System)).Single(e => e.EventType == ApprovalAuditEvents.SecondAdministratorRefused);
+        Assert.Equal((first.Id, third.Id), (refusal.ActorUserId, refusal.TargetUserId));
     }
 
     [PostgresFact]

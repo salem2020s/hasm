@@ -539,7 +539,7 @@ try
             if (!outcome.IsOk)
             {
                 Console.Error.WriteLine($"Refused ({outcome.Cause}); nothing was changed. The refusal was audited.");
-                return outcome.Cause is "marker_consumed" or "not_exactly_one_administrator" ? ApprovalRequired : Failed;
+                return outcome.Cause is "marker_consumed" or "bootstrap_event_exists" or "not_exactly_one_administrator" ? ApprovalRequired : Failed;
             }
             Console.WriteLine("The second identity administrator was created and the one-time bootstrap is permanently consumed. The new administrator must enrol an authenticator before they can approve anything.");
             Console.WriteLine($"One-time enrolment code (valid {SecondAdministratorBootstrapService.CodeLifetime.TotalHours:0} hours, shown ONLY now, hand it over out of band): {outcome.EnrolmentCode}");

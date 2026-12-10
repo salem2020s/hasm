@@ -112,7 +112,7 @@ public class ApprovalFrameworkUnitTests
         var sql = Regex.Replace(script.Sql, "--[^\n]*", "");
         Assert.Equal(4, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
         Assert.Equal(4, Regex.Matches(sql, @"\bCREATE\s+FUNCTION\b").Count);
-        Assert.Equal(4, Regex.Matches(sql, @"\bCREATE\s+TRIGGER\b").Count);
+        Assert.Equal(8, Regex.Matches(sql, @"\bCREATE\s+TRIGGER\b").Count);                                    // four row guards and four statement-level TRUNCATE guards
         Assert.DoesNotMatch(new Regex(@"\b(OR\s+REPLACE|DROP|ALTER|INSERT\s+INTO|UPDATE\s+t_|DISABLE|ENABLE|SECURITY\s+DEFINER|search_path|set_config)\b", RegexOptions.IgnoreCase), sql);
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.Approval.Table} FROM PUBLIC", sql);
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.RestoreMarker.Table} FROM PUBLIC", sql);

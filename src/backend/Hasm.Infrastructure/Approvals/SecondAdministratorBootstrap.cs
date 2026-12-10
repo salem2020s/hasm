@@ -1,5 +1,6 @@
 using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.Identity;
+using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
 using Hasm.Infrastructure.Security;
 using Npgsql;
 using B = Hasm.Infrastructure.SystemDatabase.SystemSchema.AdminBootstrap;
@@ -49,7 +50,7 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
             operatorId = row.Id;
         }
         var mfa = await verifier.VerifyAsync(operatorId, operatorMfaCode, "admin-tool", ct);
-        if (mfa is not MfaResult.Verified) return await RefuseAuditedAsync(mfa is MfaResult.Throttled ? "operator_mfa_throttled" : mfa is MfaResult.Unavailable ? "operator_mfa_unavailable" : "operator_mfa_invalid", executedBy, ct);
+        if (mfa is not MfaResult.Verified) return await RefuseAuditedAsync(mfa is MfaResult.Throttled ? "operator_mfa_throttled" : mfa is MfaResult.Unavailable ? "operator_mfa_unavailable" : "operator_mfa_invalid", executedBy, ct, operatorId);
 
         // 2. one transaction: the locks, every precondition re-read under them, the promotion, the marker and the audit events
         await using var c = await dataSource.Value.OpenConnectionAsync(ct);
@@ -59,7 +60,8 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
         var now = AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow()));
 
         string? cause = null;
-        if (await ScalarAsync<bool>(c, tx, $"SELECT EXISTS (SELECT 1 FROM {B.Table})", ct)) cause = "marker_consumed";                       // existence alone refuses, whatever the mac says (fail closed)
+        if (await ScalarAsync<bool>(c, tx, $"SELECT EXISTS (SELECT 1 FROM {B.Table})", ct)) cause = "marker_consumed";                       // existence alone refuses, whatever the mac says (fail closed); the row is NOT MAC-verified on read on purpose: a row that exists refuses, so verification could only ever change a refusal into a refusal
+        else if (await ScalarAsync<bool>(c, tx, $"SELECT EXISTS (SELECT 1 FROM {Ev.Table} WHERE {Ev.EventType} = {ApprovalAuditEvents.SecondAdministratorBootstrapped})", ct)) cause = "bootstrap_event_exists";   // defence in depth: the append-only audit stream remembers a bootstrap even if the marker row were removed
         else
         {
             var admins = new List<UserRow>();
@@ -76,7 +78,7 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
         if (cause is not null)
         {
             await tx.RollbackAsync(ct);
-            return await RefuseAuditedAsync(cause, executedBy, ct);
+            return await RefuseAuditedAsync(cause, executedBy, ct, operatorId, t?.Id ?? (await FindByLoginAsync(c, null, target, ct))?.Id);
         }
 
         var targetId = t!.Id;
@@ -90,7 +92,7 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
             up.Parameters.AddWithValue("h", MfaStore.EnrolmentCodeHash(code)); up.Parameters.AddWithValue("e", now.Add(CodeLifetime)); up.Parameters.AddWithValue("u", targetId);
             return await up.ExecuteNonQueryAsync(ct) == 1;
         }, bump: true, requireValid: true, ct);
-        if (!changed) { await tx.RollbackAsync(ct); return await RefuseAuditedAsync("target_changed", executedBy, ct); }
+        if (!changed) { await tx.RollbackAsync(ct); return await RefuseAuditedAsync("target_changed", executedBy, ct, operatorId, targetId); }
 
         var key = audit.Services.Keys.GetActive();
         await using (var mk = new NpgsqlCommand(
@@ -111,12 +113,12 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
     }
 
     /// <summary>A refusal is audited in its own transaction (nothing else is written): the stable cause, the executor, never a code or a password.</summary>
-    private async Task<SecondAdministratorResult> RefuseAuditedAsync(string cause, string executedBy, CancellationToken ct)
+    private async Task<SecondAdministratorResult> RefuseAuditedAsync(string cause, string executedBy, CancellationToken ct, Guid? operatorId = null, Guid? targetId = null)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         var now = AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow()));
-        var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(ApprovalAuditEvents.SecondAdministratorRefused, null, null, null,
+        var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(ApprovalAuditEvents.SecondAdministratorRefused, operatorId, targetId, null,
             Security.OfflineOperator.Append($"operation: admin.bootstrap.second; cause: {cause}; executor: {executedBy}", null)), ct);
         await audit.CommitAsync(tx, receipt, ct);
         return Refuse(cause);

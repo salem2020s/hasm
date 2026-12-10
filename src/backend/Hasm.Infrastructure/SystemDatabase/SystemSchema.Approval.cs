@@ -41,6 +41,7 @@ public static partial class SystemSchema
         public const string IxRequestedBy = "k_70d6507b";
         public const string FnGuard = "f_b34c5596";
         public const string TrGuard = "r_7b92e457";
+        public const string TrTruncate = "r_5c453850";
     }
 
     public static class RestoreMarker
@@ -56,6 +57,7 @@ public static partial class SystemSchema
         public const string CkValues = "k_583a50e7";
         public const string FnGuard = "f_eab70668";
         public const string TrGuard = "r_c450fa6d";
+        public const string TrTruncate = "r_db3a24a8";
     }
 
     public static class CompanyBootstrap
@@ -73,6 +75,7 @@ public static partial class SystemSchema
         public const string CkValues = "k_522d9c0a";
         public const string FnGuard = "f_ea96e7cd";
         public const string TrGuard = "r_ec4f4775";
+        public const string TrTruncate = "r_871d41f5";
     }
 
     public static class AdminBootstrap
@@ -91,6 +94,7 @@ public static partial class SystemSchema
         public const string CkValues = "k_0df57b57";
         public const string FnGuard = "f_5b8551f9";
         public const string TrGuard = "r_edf9e533";
+        public const string TrTruncate = "r_4c975278";
     }
 
     private static IReadOnlyDictionary<string, string> ApprovalMap { get; } = new Dictionary<string, string>
@@ -130,6 +134,7 @@ public static partial class SystemSchema
         ["Approval.IxRequestedBy"] = Approval.IxRequestedBy,
         ["Approval.FnGuard"] = Approval.FnGuard,
         ["Approval.TrGuard"] = Approval.TrGuard,
+        ["Approval.TrTruncate"] = Approval.TrTruncate,
         ["RestoreMarker.Epoch"] = RestoreMarker.Epoch,
         ["RestoreMarker.EpochId"] = RestoreMarker.EpochId,
         ["RestoreMarker.InstallationId"] = RestoreMarker.InstallationId,
@@ -140,6 +145,7 @@ public static partial class SystemSchema
         ["RestoreMarker.CkValues"] = RestoreMarker.CkValues,
         ["RestoreMarker.FnGuard"] = RestoreMarker.FnGuard,
         ["RestoreMarker.TrGuard"] = RestoreMarker.TrGuard,
+        ["RestoreMarker.TrTruncate"] = RestoreMarker.TrTruncate,
         ["CompanyBootstrap.Table"] = CompanyBootstrap.Table,
         ["CompanyBootstrap.CompanyId"] = CompanyBootstrap.CompanyId,
         ["CompanyBootstrap.UserId"] = CompanyBootstrap.UserId,
@@ -153,6 +159,7 @@ public static partial class SystemSchema
         ["CompanyBootstrap.CkValues"] = CompanyBootstrap.CkValues,
         ["CompanyBootstrap.FnGuard"] = CompanyBootstrap.FnGuard,
         ["CompanyBootstrap.TrGuard"] = CompanyBootstrap.TrGuard,
+        ["CompanyBootstrap.TrTruncate"] = CompanyBootstrap.TrTruncate,
         ["AdminBootstrap.Table"] = AdminBootstrap.Table,
         ["AdminBootstrap.Slot"] = AdminBootstrap.Slot,
         ["AdminBootstrap.UserId"] = AdminBootstrap.UserId,
@@ -167,5 +174,6 @@ public static partial class SystemSchema
         ["AdminBootstrap.CkValues"] = AdminBootstrap.CkValues,
         ["AdminBootstrap.FnGuard"] = AdminBootstrap.FnGuard,
         ["AdminBootstrap.TrGuard"] = AdminBootstrap.TrGuard,
+        ["AdminBootstrap.TrTruncate"] = AdminBootstrap.TrTruncate,
     };
 }

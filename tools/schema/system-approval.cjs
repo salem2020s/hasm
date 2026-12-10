@@ -92,7 +92,7 @@ CREATE INDEX {{Approval.IxRequestedBy}} ON {{Approval}} ({{Approval.RequestedBy}
 -- the identity of a request never changes; a decision never changes; a closed request (2 Rejected, 3 Cancelled, 4 Executed, 5 Expired) accepts no change at all; every change is one legal transition with revision + 1; no delete
 CREATE FUNCTION {{Approval.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'approval_request_never_deleted'; END IF;
+    IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'approval_request_never_deleted'; END IF;
     IF NEW.{{Approval.Id}} IS DISTINCT FROM OLD.{{Approval.Id}} OR NEW.{{Approval.Operation}} IS DISTINCT FROM OLD.{{Approval.Operation}} OR NEW.{{Approval.TargetRef}} IS DISTINCT FROM OLD.{{Approval.TargetRef}}
        OR NEW.{{Approval.Payload}} IS DISTINCT FROM OLD.{{Approval.Payload}} OR NEW.{{Approval.PayloadHash}} IS DISTINCT FROM OLD.{{Approval.PayloadHash}}
        OR NEW.{{Approval.RequestedBy}} IS DISTINCT FROM OLD.{{Approval.RequestedBy}} OR NEW.{{Approval.RequestedAtUtc}} IS DISTINCT FROM OLD.{{Approval.RequestedAtUtc}}
@@ -114,6 +114,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER {{Approval.TrGuard}} BEFORE UPDATE OR DELETE ON {{Approval}} FOR EACH ROW EXECUTE FUNCTION {{Approval.FnGuard}}();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER {{Approval.TrTruncate}} BEFORE TRUNCATE ON {{Approval}} FOR EACH STATEMENT EXECUTE FUNCTION {{Approval.FnGuard}}();
 REVOKE ALL ON TABLE {{Approval}} FROM PUBLIC;
 
 CREATE TABLE {{RestoreMarker}} (
@@ -139,6 +141,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER {{RestoreMarker.TrGuard}} BEFORE INSERT OR UPDATE OR DELETE ON {{RestoreMarker}} FOR EACH ROW EXECUTE FUNCTION {{RestoreMarker.FnGuard}}();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER {{RestoreMarker.TrTruncate}} BEFORE TRUNCATE ON {{RestoreMarker}} FOR EACH STATEMENT EXECUTE FUNCTION {{RestoreMarker.FnGuard}}();
 REVOKE ALL ON TABLE {{RestoreMarker}} FROM PUBLIC;
 
 -- OWNER DECISION D-536 (OQ-8): the permanent marker of the GENUINE INITIAL PROVISIONING of a company. One row per company, written in the same transaction as the first Company Administrator grant, never changed or removed (so deleting or
@@ -163,6 +167,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER {{CompanyBootstrap.TrGuard}} BEFORE UPDATE OR DELETE ON {{CompanyBootstrap}} FOR EACH ROW EXECUTE FUNCTION {{CompanyBootstrap.FnGuard}}();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER {{CompanyBootstrap.TrTruncate}} BEFORE TRUNCATE ON {{CompanyBootstrap}} FOR EACH STATEMENT EXECUTE FUNCTION {{CompanyBootstrap.FnGuard}}();
 REVOKE ALL ON TABLE {{CompanyBootstrap}} FROM PUBLIC;
 
 -- OWNER DECISION OQ-9, option A (Phase 4.1 S4a): the permanent, ONE-TIME marker of the OFFLINE second identity administrator bootstrap. At most ONE row can ever exist (the slot is the primary key and is fixed to 1), written in the same
@@ -188,6 +194,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER {{AdminBootstrap.TrGuard}} BEFORE UPDATE OR DELETE ON {{AdminBootstrap}} FOR EACH ROW EXECUTE FUNCTION {{AdminBootstrap.FnGuard}}();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER {{AdminBootstrap.TrTruncate}} BEFORE TRUNCATE ON {{AdminBootstrap}} FOR EACH STATEMENT EXECUTE FUNCTION {{AdminBootstrap.FnGuard}}();
 REVOKE ALL ON TABLE {{AdminBootstrap}} FROM PUBLIC;
 `;
 

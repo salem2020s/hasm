@@ -64,7 +64,7 @@ CREATE INDEX k_70d6507b ON t_90e09b4d (c_3b69f135);
 -- the identity of a request never changes; a decision never changes; a closed request (2 Rejected, 3 Cancelled, 4 Executed, 5 Expired) accepts no change at all; every change is one legal transition with revision + 1; no delete
 CREATE FUNCTION f_b34c5596() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'approval_request_never_deleted'; END IF;
+    IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'approval_request_never_deleted'; END IF;
     IF NEW.c_426a7fee IS DISTINCT FROM OLD.c_426a7fee OR NEW.c_1f31e6c7 IS DISTINCT FROM OLD.c_1f31e6c7 OR NEW.c_de035801 IS DISTINCT FROM OLD.c_de035801
        OR NEW.c_6bea9d27 IS DISTINCT FROM OLD.c_6bea9d27 OR NEW.c_6c4db28f IS DISTINCT FROM OLD.c_6c4db28f
        OR NEW.c_3b69f135 IS DISTINCT FROM OLD.c_3b69f135 OR NEW.c_4237e77e IS DISTINCT FROM OLD.c_4237e77e
@@ -86,6 +86,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER r_7b92e457 BEFORE UPDATE OR DELETE ON t_90e09b4d FOR EACH ROW EXECUTE FUNCTION f_b34c5596();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER r_5c453850 BEFORE TRUNCATE ON t_90e09b4d FOR EACH STATEMENT EXECUTE FUNCTION f_b34c5596();
 REVOKE ALL ON TABLE t_90e09b4d FROM PUBLIC;
 
 CREATE TABLE t_d12ee43a (
@@ -111,6 +113,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER r_c450fa6d BEFORE INSERT OR UPDATE OR DELETE ON t_d12ee43a FOR EACH ROW EXECUTE FUNCTION f_eab70668();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER r_db3a24a8 BEFORE TRUNCATE ON t_d12ee43a FOR EACH STATEMENT EXECUTE FUNCTION f_eab70668();
 REVOKE ALL ON TABLE t_d12ee43a FROM PUBLIC;
 
 -- OWNER DECISION D-536 (OQ-8): the permanent marker of the GENUINE INITIAL PROVISIONING of a company. One row per company, written in the same transaction as the first Company Administrator grant, never changed or removed (so deleting or
@@ -135,6 +139,8 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER r_ec4f4775 BEFORE UPDATE OR DELETE ON t_3e4977b9 FOR EACH ROW EXECUTE FUNCTION f_ea96e7cd();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER r_871d41f5 BEFORE TRUNCATE ON t_3e4977b9 FOR EACH STATEMENT EXECUTE FUNCTION f_ea96e7cd();
 REVOKE ALL ON TABLE t_3e4977b9 FROM PUBLIC;
 
 -- OWNER DECISION OQ-9, option A (Phase 4.1 S4a): the permanent, ONE-TIME marker of the OFFLINE second identity administrator bootstrap. At most ONE row can ever exist (the slot is the primary key and is fixed to 1), written in the same
@@ -160,4 +166,6 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER r_edf9e533 BEFORE UPDATE OR DELETE ON t_c4486388 FOR EACH ROW EXECUTE FUNCTION f_5b8551f9();
+-- TRUNCATE fires no row trigger: a statement-level guard (the convention of system 0023/0031/0032) closes it
+CREATE TRIGGER r_4c975278 BEFORE TRUNCATE ON t_c4486388 FOR EACH STATEMENT EXECUTE FUNCTION f_5b8551f9();
 REVOKE ALL ON TABLE t_c4486388 FROM PUBLIC;
