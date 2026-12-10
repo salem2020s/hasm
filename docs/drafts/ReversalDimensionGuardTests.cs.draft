@@ -15,7 +15,7 @@ namespace Hasm.Database.IntegrationTests;
 
 public class ReversalDimensionGuardTests : CashTransferPostingTestBase
 {
-    private const string Refusal = "a reversal line must keep the branch, the rounding flag, the rate reason and the cost-center allocations of its original line";
+    private const string Refusal = "a reversal must keep the branch, the rounding flag, the override reason and the cost-center allocations of its original";
 
     private CostCenterService Centers => factory!.Services.GetRequiredService<CostCenterService>();
     private static JournalLineInput L(Guid a, decimal? d, decimal? c, Guid branch, IReadOnlyList<JournalAllocationInput>? alloc = null) => new(a, null, null, d, c, branch, null, null, alloc);
@@ -58,6 +58,21 @@ public class ReversalDimensionGuardTests : CashTransferPostingTestBase
         await Sql($"UPDATE {JL.Table} SET {JL.Branch} = '{other}' WHERE {JL.Id} = '{rentLine}'");   // the existing guards allow this draft edit
         Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
         Assert.Equal((short)1, await EntryStatus(reversal));                                           // still a draft
+    }
+
+    [PostgresFact]
+    public async Task A_changed_HEADER_branch_of_a_reversal_is_refused_at_submit_directly_and_through_the_service_with_the_reversal_invalid_code()
+    {
+        var (reversal, rentLine, _, _) = await ManualReversalDraft();
+        var other = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B2", "فرع", "Branch", null, null, null, null, null, null, null, null))).Value!.Id;
+        await Sql($"UPDATE {JE.Table} SET {JE.Branch} = '{other}' WHERE {JE.Id} = '{reversal}'");     // the existing guards allow this draft edit of a manual reversal header
+        Assert.Contains(Refusal, await SqlError($"UPDATE {JE.Table} SET {JE.Status} = 2, {JE.SubmittedBy} = {JE.CreatedBy}, {JE.SubmittedAt} = now() WHERE {JE.Id} = '{reversal}'"));
+        // through the service (the message must not collide with the generic "rate" rule of MapDatabaseRule: it must map to reversal_invalid)
+        Assert.Equal("reversal_invalid", await SubmitError(reversal));
+        // a changed LINE branch maps the same way
+        await Sql($"UPDATE {JE.Table} e SET {JE.Branch} = o.{JE.Branch} FROM {JE.Table} o WHERE e.{JE.Id} = '{reversal}' AND o.{JE.Id} = e.{JE.Reverses}");   // header restored
+        await Sql($"UPDATE {JL.Table} SET {JL.Branch} = '{other}' WHERE {JL.Id} = '{rentLine}'");
+        Assert.Equal("reversal_invalid", await SubmitError(reversal));
     }
 
     [PostgresFact]

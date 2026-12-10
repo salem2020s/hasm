@@ -4,11 +4,14 @@
 -- WHAT IT ADDS. The posting-grade validation (f_ba4c6a0d, migrations 0008/0009) already requires every reversal (type 2) to mirror its original at submit, approve and post: line count, reverses_line, account, currency, rate, rate id,
 -- swapped amounts and swapped base amounts, each original line reversed once. It does NOT compare the line BRANCH, the is_rounding flag, the rate override reason or the COST-CENTER ALLOCATIONS of the lines.
 -- A direct SQL writer can therefore redirect the branch or the cost-center allocations of a reversal line while it is a draft (the account and money amounts stay the mirror). This trigger closes that:
--- when a reversal entry moves to Submitted, Approved or Posted, every reversal line must equal its original line in branch, is_rounding and rate override reason, and have exactly the allocations
+-- when a reversal entry moves to Submitted, Approved or Posted, the reversal HEADER branch equals the original's and every reversal line must equal its original line in branch, is_rounding and rate override reason, and have exactly the allocations
 -- (cost center, amount, base amount) of its original line. Journal lines and allocations can change only while the entry is a Draft (0008), so checking at the status transition is complete.
 
 CREATE FUNCTION f_d04ab08a() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF NEW.c_59a672dc IS DISTINCT FROM (SELECT o.c_59a672dc FROM t_f3158869 o WHERE o.c_14f317c6 = NEW.c_e11acf50) THEN
+        RAISE EXCEPTION 'a reversal must keep the branch, the rounding flag, the override reason and the cost-center allocations of its original';
+    END IF;
     IF EXISTS (
         SELECT 1
         FROM t_783c8d98 l
@@ -28,7 +31,7 @@ BEGIN
                          SELECT a.c_71376e84, a.c_f811132c, a.c_aacf931e FROM t_58417560 a WHERE a.c_0146172b = l.c_5ffa4fb6)
                     ) d))
     ) THEN
-        RAISE EXCEPTION 'a reversal line must keep the branch, the rounding flag, the rate reason and the cost-center allocations of its original line';
+        RAISE EXCEPTION 'a reversal must keep the branch, the rounding flag, the override reason and the cost-center allocations of its original';
     END IF;
     RETURN NEW;
 END;
