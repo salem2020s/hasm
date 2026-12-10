@@ -407,6 +407,49 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
 /// <summary>D-213: a physical cashbox never goes negative; the SOURCE of a transfer is checked at approval, the TARGET at the reversal of a posted transfer (it returns the money: review M-1 of PR 662); simultaneous operations are serialised.</summary>
 public class CashTransferPostingFundsTests : CashTransferPostingTestBase
 {
+    /// <summary>Review L-5 of PR 714: the carryforward exclusion of the transfer approval figure is proved behaviourally (the raw ledger sum doubles the balance after a year-end carryforward).</summary>
+    [PostgresFact]
+    public async Task A_year_end_carryforward_never_doubles_the_source_balance_of_a_transfer_approval()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 100m);
+        JournalLineInput L(Guid a, decimal? d, decimal? c) => new(a, null, null, d, c, Main, null, null, null);
+        var expense = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 3), "expense", Main, [L(Rent, 10m, null), L(Equity, null, 10m)], null), false);
+        Assert.True(expense.IsOk, expense.Code);
+        await PostEntry(expense.Value!.Header.Id, expense.Value.Header.Revision);
+        var fiscal = factory!.Services.GetRequiredService<FiscalCalendarService>();
+        Assert.True((await fiscal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2027", new DateOnly(2027, 1, 1), "monthly"))).IsOk);
+        var closing = factory!.Services.GetRequiredService<FiscalYearClosingService>();
+        Assert.True((await closing.PutSettingsAsync(Admin.Id, Company.Id, 0, new ClosingSettingsInput(Equity, null))).IsOk);
+        var year = (await fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 3, 10)))!.YearId;
+        async Task PostYearEnd(Guid entry)
+        {
+            var sub = await Jrn.SubmitAsync(Admin.Id, Company.Id, entry, await EntryRev(entry));
+            Assert.True(sub.IsOk, sub.Code);
+            var rev = sub.Value!.Header.Revision;
+            if (sub.Value.Header.Status == JournalStatus.PendingApproval)
+            {
+                var d = await Jrn.DecideAsync(Guid.NewGuid(), Company.Id, entry, rev, new ApprovalDecisionInput(true, null));
+                Assert.True(d.IsOk, d.Code);
+                rev = d.Value!.Header.Revision;
+            }
+            var p = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, entry, rev, false);
+            Assert.True(p.IsOk, p.Code);
+        }
+        var close = await closing.StartClosingAsync(Admin.Id, Company.Id, year);
+        Assert.True(close.IsOk, close.Code);
+        await PostYearEnd(close.Value!.ClosingEntryId);
+        var carry = await closing.CarryForwardAsync(Admin.Id, Company.Id, year);
+        Assert.True(carry.IsOk, carry.Code);
+        await PostYearEnd(carry.Value!.EntryId);
+        Assert.Equal(200m, await Balance(GlA));                                                  // the raw ledger sum restates the balance once more; the real money is 100
+        var approver = await Approver();
+        var (big, bigRev) = await SubmittedT("tcf-key-0000001", 150m, date: "2027-01-10");
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await ApproveT(approver, big, bigRev)));
+        var (fits, fitsRev) = await SubmittedT("tcf-key-0000002", 100m, date: "2027-01-10");
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(approver, fits, fitsRev)).Status);
+    }
+
     [PostgresFact]
     public async Task A_transfer_above_the_available_balance_of_the_source_is_refused_and_pending_transfers_commit_their_money()
     {
