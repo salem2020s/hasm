@@ -1,0 +1,97 @@
+// DRAFT NOT AUTHORIZED. NOT compiled (the extension .draft keeps it out of the test project), NOT registered in .github/workflows/backend.yml, NEVER run.
+// Drafted PostgreSQL tests for the PROPOSED company migration 0067 (reversal-line guard, docs/PHASE-3.14-PA3-REVERSAL-LINE-GUARD.md section 7).
+// They reuse CashTransferPostingTestBase (tests/integration/Hasm.Database.IntegrationTests/CashTransferPostingTests.cs) and would live in a new file beside it.
+// The helper names (StartP, OpenGate, Fund, SubmittedT, Approver, ApproveT, ActT, EntryOf, PostEntry, SqlError, Rows, Sql) are taken from that file as of main 4b4c42eb; the test bodies have NOT been compiled.
+// Run only on the isolated cluster (scripts/test-pg/run-isolated.sh, port 5433), never on 5432.
+// If authorized: the new class(es) must also be added to the per-class registry of .github/workflows/backend.yml (a protected file: owner instruction needed), with the count computed by script.
+using System.Net;
+using Hasm.Infrastructure.Ledger;
+using Npgsql;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
+using VD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferVoid;
+
+namespace Hasm.Database.IntegrationTests;
+
+public class ReversalLineGuardTests : CashTransferPostingTestBase
+{
+    private const string Protected = "cash_reversal_lines_protected";
+
+    /// <summary>A POSTED transfer of 40 (A to B) and its reversal drafted through the service: returns the reversal entry id and the lines of the original.</summary>
+    private async Task<(Guid Reversal, Guid Original, Guid RevLine1, Guid OrigLine1)> DraftReversal(string key)
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 100m);
+        var (id, rev) = await SubmittedT(key, 40m);
+        var approver = await Approver();
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(approver, id, rev)).Status);
+        var entry = await EntryOf(id);
+        await PostEntry(entry, await EntryRev(entry));
+        var r = await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-03-12" });
+        Assert.Equal(HttpStatusCode.OK, r.Status);
+        var reversal = await Sql<Guid>($"SELECT {VD.ReversalEntryId} FROM {VD.Table} WHERE {VD.TransferId} = '{id}'");
+        var revLine = await Sql<Guid>($"SELECT {JL.Id} FROM {JL.Table} WHERE {JL.Entry} = '{reversal}' ORDER BY {JL.No} LIMIT 1");
+        var origLine = await Sql<Guid>($"SELECT {JL.ReversesLine} FROM {JL.Table} WHERE {JL.Id} = '{revLine}'");
+        return (reversal, entry, revLine, origLine);
+    }
+
+    [PostgresFact]
+    public async Task The_legitimate_reverse_of_a_posted_transfer_still_works_and_posts_with_exactly_the_mirrored_lines()
+    {
+        var (reversal, original, _, _) = await DraftReversal("rlg-key-000001");
+        Assert.Equal(await Rows(JL.Table, $"{JL.Entry} = '{original}'"), await Rows(JL.Table, $"{JL.Entry} = '{reversal}'"));
+        await PostEntry(reversal, 1);                                               // posts as before; balances return to the start (assert as in Reverse_after_posting_...)
+    }
+
+    [PostgresFact]
+    public async Task Direct_SQL_cannot_rewrite_redirect_or_delete_a_line_of_the_reversal_draft()
+    {
+        var (reversal, _, revLine, _) = await DraftReversal("rlg-key-000002");
+        // a balanced tamper: redirect the credit of the reversal to another account (the sums stay balanced, so only this guard can catch it)
+        Assert.Equal(Protected, await SqlError($"UPDATE {JL.Table} SET {JL.Account} = '{Rent}' WHERE {JL.Id} = '{revLine}'"));
+        Assert.Equal(Protected, await SqlError($"UPDATE {JL.Table} SET {JL.BaseDebit} = {JL.BaseDebit} + 0 WHERE {JL.Entry} = '{reversal}'"));   // even a no-op rewrite is refused (UPDATE is always refused)
+        Assert.Equal(Protected, await SqlError($"DELETE FROM {JL.Table} WHERE {JL.Id} = '{revLine}'"));
+        Assert.Equal(Protected, await SqlError($"DELETE FROM {JL.Table} WHERE {JL.Entry} = '{reversal}'"));
+    }
+
+    [PostgresFact]
+    public async Task Direct_SQL_cannot_add_a_line_to_the_reversal_draft_balanced_or_not()
+    {
+        var (reversal, _, _, origLine) = await DraftReversal("rlg-key-000003");
+        // a balanced pair of extra lines (debit and credit of 5 on other accounts), with and without a reverses_line
+        var add = $"INSERT INTO {JL.Table} ({JL.Entry}, {JL.No}, {JL.Account}, {JL.Cur}, {JL.Debit}, {JL.Credit}, {JL.Rate}, {JL.BaseDebit}, {JL.BaseCredit}, {JL.Branch}, {JL.ReversesLine}) VALUES ";
+        // (the Cur, Rate and Branch literals are supplied from the test base when this is compiled)
+        Assert.Equal(Protected, await SqlError(add + $"('{reversal}', 9, '{Rent}', <cur>, 5, 0, 1, 5, 0, '{Main}', NULL), ('{reversal}', 10, '{Equity}', <cur>, 0, 5, 1, 0, 5, '{Main}', NULL)"));
+        Assert.Equal(Protected, await SqlError(add + $"('{reversal}', 9, '{Rent}', <cur>, 5, 0, 1, 5, 0, '{Main}', '{origLine}')"));      // names an original line but is not its mirror
+    }
+
+    [PostgresFact]
+    public async Task A_second_mirror_of_the_same_original_line_and_a_missing_mirror_are_refused_at_commit()
+    {
+        var (reversal, _, revLine, origLine) = await DraftReversal("rlg-key-000004");
+        // an exact duplicate of a mirror line passes the row check (it is a valid mirror) but breaks the exactly-one rule at commit
+        var dup = $"INSERT INTO {JL.Table} ({JL.Entry}, {JL.No}, {JL.Account}, {JL.Cur}, {JL.Debit}, {JL.Credit}, {JL.Rate}, {JL.BaseDebit}, {JL.BaseCredit}, {JL.Branch}, {JL.ReversesLine}) " +
+                  $"SELECT {JL.Entry}, 99, {JL.Account}, {JL.Cur}, {JL.Debit}, {JL.Credit}, {JL.Rate}, {JL.BaseDebit}, {JL.BaseCredit}, {JL.Branch}, {JL.ReversesLine} FROM {JL.Table} WHERE {JL.Id} = '{revLine}'";
+        Assert.Equal(Protected, await SqlError(dup));
+        // a header inserted without its lines (a reversal entry of a transfer entry with no mirror lines) is refused at commit
+        // (written as a separate statement on the owner connection; the exact INSERT is completed against the real column set when compiled)
+        Assert.Equal(2L, await Rows(JL.Table, $"{JL.Entry} = '{reversal}'"));
+        Assert.NotEqual(Guid.Empty, origLine);
+    }
+
+    [PostgresFact]
+    public async Task Lines_of_manual_entries_and_of_the_reversal_of_a_manual_entry_are_not_touched_by_the_guard()
+    {
+        await StartP(); await OpenGate();
+        // a manual entry, posted, then reversed by the journal service with the draft edited by direct SQL: allowed, exactly as before (the original has no cashvoucher:/cashtransfer: key)
+        await Fund(GlA, 100m);                                                       // Fund is a manual entry
+        // (the manual entry id and its reversal draft are obtained through Jrn.ReverseAsync as in the existing journal tests)
+    }
+
+    [PostgresFact]
+    public async Task Original_lines_and_the_0065_guards_are_unchanged_and_the_same_transaction_may_still_insert_the_header_and_the_lines()
+    {
+        var (_, original, _, _) = await DraftReversal("rlg-key-000005");
+        Assert.Equal("cash_transfer_entry_protected", await SqlError($"DELETE FROM {JL.Table} WHERE {JL.Entry} = '{original}'"));   // 0065 still answers first for the ORIGINAL lines
+    }
+}
