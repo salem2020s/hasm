@@ -55,6 +55,8 @@ public static class PrivilegedAccess
         "company.cashtransfers.reverse",
         // Phase 3.15 S1: the same fail-closed reading for editing the purchase details of a draft (docs/PHASE-3.15.md section 6: update is privileged; view is ordinary).
         "company.purchasing.update",
+        // Phase 3.16 S1: the same fail-closed reading for editing the sales details of a draft (docs/PHASE-3.16.md section 5: update is privileged; view is ordinary).
+        "company.sales.update",
     };
 
     /// <summary>Resources classified as ordinary at resource level (their privileged ACTIONS, see <see cref="PrivilegedActions"/>, still count). Listing a resource here is a deliberate review decision.</summary>
@@ -73,6 +75,8 @@ public static class PrivilegedAccess
         "company.cashtransfers",
         // Phase 3.15 S1: view of the purchase details is ordinary; update is in PrivilegedPermissions; company.purchasing.pricing is a privileged resource (PrivilegedResources).
         "company.purchasing",
+        // Phase 3.16 S1: view of the sales details is ordinary; update is in PrivilegedPermissions.
+        "company.sales",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>
