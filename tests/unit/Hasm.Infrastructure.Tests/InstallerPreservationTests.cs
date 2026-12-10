@@ -8,7 +8,7 @@ public sealed class InstallerPreservationTests
 {
     private static readonly InstallLayout Layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
     // Test convenience only: production PathFacts has no defaults (unknown facts are null and refused).
-    private static PathFacts F(bool? dir = true, bool? reparse = false, bool created = false, bool empty = false, bool? ancestorReparse = false) => new(dir, reparse, created, empty, ancestorReparse);
+    private static PathFacts F(bool? dir = true, bool? reparse = false, bool created = false, bool empty = false, bool? ancestorReparse = false) => new(dir, reparse, created, empty, ancestorReparse, true);
     private static readonly PathFacts Plain = F();
     private static readonly InstallOperation[] AllOps = [InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback];
     private static readonly PathAction[] AllActions = [PathAction.Create, PathAction.Overwrite, PathAction.Remove];
@@ -96,11 +96,15 @@ public sealed class InstallerPreservationTests
     }
 
     [Fact]
-    public void The_data_root_that_holds_the_preserved_areas_is_never_removed_or_overwritten()
+    public void The_data_root_that_holds_the_preserved_areas_is_removed_only_by_rollback_when_created_and_empty()
     {
         foreach (var op in AllOps)
             foreach (var action in new[] { PathAction.Overwrite, PathAction.Remove })
-                Assert.Equal("contains_preserved_area", PreservationRules.Decide(Layout, op, action, Layout.DataRoot, F(true, false, true, true)).Code);
+            {
+                var d = PreservationRules.Decide(Layout, op, action, Layout.DataRoot, F(true, false, true, true));
+                Assert.Equal(op == InstallOperation.FailedInstallRollback && action == PathAction.Remove, d.Allowed);
+                if (!d.Allowed) Assert.Equal("contains_preserved_area", d.Code);
+            }
         Assert.True(PreservationRules.Decide(Layout, InstallOperation.FreshInstall, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         Assert.False(PreservationRules.Decide(Layout, InstallOperation.Repair, PathAction.Create, Layout.DataRoot, Plain).Allowed);
         // Ancestors of the data root and drive-level paths too.
@@ -193,6 +197,7 @@ public sealed class InstallerPreservationTests
     [Theory]
     [InlineData(LayoutArea.Data)]
     [InlineData(LayoutArea.Secrets)]
+    [InlineData(LayoutArea.Config)]
     public void Existing_content_table_for_data_and_secrets(LayoutArea area)
     {
         ExistingContentOutcome O(bool exists, int n, bool marker, bool valid, bool? journal) => PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(exists, n, marker, valid, journal));
@@ -210,9 +215,9 @@ public sealed class InstallerPreservationTests
 
     [Theory]
     [InlineData(LayoutArea.Program)]
-    [InlineData(LayoutArea.Config)]
     [InlineData(LayoutArea.Logs)]
-    public void Existing_content_check_is_defined_only_for_data_and_secrets(LayoutArea area) =>
+    [InlineData(LayoutArea.DataRoot)]
+    public void Existing_content_check_is_defined_only_for_data_secrets_and_config(LayoutArea area) =>
         Assert.Equal(ExistingContentOutcome.NotApplicable, PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, 5, false, false, null)));
 
     // ---- layout-check ----
@@ -226,7 +231,7 @@ public sealed class InstallerPreservationTests
 
     private static string GoodJson() => """
     { "areas": {
-      "program": { "owner": "NT SERVICE\\TrustedInstaller", "inheritanceProtected": false, "entries": [
+      "program": { "owner": "NT SERVICE\\TrustedInstaller", "inheritanceProtected": true, "entries": [
         { "principal": "NT SERVICE\\TrustedInstaller", "type": "allow", "rights": ["read","execute","write","delete","changePermissions","takeOwnership"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "NT AUTHORITY\\SYSTEM", "type": "allow", "rights": ["read","execute","write","delete"], "inheritance": ["thisFolder","subfolders","files"] },
         { "principal": "BUILTIN\\Administrators", "type": "allow", "rights": ["read","execute","write","delete"], "inheritance": ["thisFolder","subfolders","files"] },
