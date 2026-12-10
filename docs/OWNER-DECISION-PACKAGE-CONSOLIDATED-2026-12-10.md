@@ -87,3 +87,5 @@ One answer per row unblocks the listed work. SQL sketches (no migration files ex
 | 10 | Numbering: first authorized company migration takes 0067; system 0046 | all above | docs/INTEGRATION-STATUS.md |
 
 Also open (non-SQL, from reports): PR 736 tier semantics; tax report: net returns against invoices?; cost-centre summary: roll descendants into parents?; 3.23(a); fx exact-rate-equality (P-FX) vs tolerance; base-currency documents without a stored rate (P-FX).
+
+Additional rows from B6 (sketches in docs/PHASE-3.20-3.22-B6-NOTES.md, branch feature/b6-cash-recurring-ib): 11) company: 3.20(a) reconciliation sessions, 3.20(c); 12) company: 3.21 recurring run ledger (template, cycle) idempotency table; 13) company: 3.26(a) print templates; 14) decision: 3.22(a) clearing-account mapping and approver (AR-35).
