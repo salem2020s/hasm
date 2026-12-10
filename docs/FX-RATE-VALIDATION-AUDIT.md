@@ -29,8 +29,8 @@ Other places that read "rate" in the backend (permission names, approval conditi
 
 ## Questions (no decision taken)
 
-- Q1: Should the legacy DB-originated `exchange_rate_invalid` mapping be merged into `invalid_exchange_rate` for API clients? (Changes a public error code; left unchanged.)
-- Q2: Is a lower bound above `0.0000000001` (a "sane" minimum) wanted, or a plausibility band versus the previous rate? Not decided; only positivity, range and scale are enforced.
+- Q1 (resolved, D-555): legacy `exchange_rate_invalid` stays mapped; `invalid_exchange_rate` is exposed at the API with a bilingual message.
+- Q2 (owner-optional, NOT implemented, business policy): Is a lower bound above `0.0000000001` (a "sane" minimum) wanted, or a plausibility band versus the previous rate? Not decided; only positivity, range and scale are enforced.
 
 ## Test registry deltas (counts not edited)
 
