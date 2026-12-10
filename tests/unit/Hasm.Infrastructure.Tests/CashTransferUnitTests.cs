@@ -34,12 +34,13 @@ public class CashTransferUnitTests
     // ---- permissions, classification, audit
 
     [Fact]
-    public void The_resource_carries_exactly_the_actions_that_have_a_route_and_no_approve_or_reverse_code_exists()
+    public void The_resource_carries_exactly_the_actions_that_have_a_route_and_no_post_or_reject_code_exists()
     {
         var codes = PermissionCatalog.Default.All.Where(p => p.Resource.Key == "company.cashtransfers").Select(p => p.Code).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["company.cashtransfers.cancel", "company.cashtransfers.create", "company.cashtransfers.submit", "company.cashtransfers.update", "company.cashtransfers.view"], codes);
+        // S3b adds approve and reverse, both with a route that is inert behind the D-214 gate; post and reject have no code (the journal workflow posts; rejection needs a guard replacement, an owner question)
+        Assert.Equal(["company.cashtransfers.approve", "company.cashtransfers.cancel", "company.cashtransfers.create", "company.cashtransfers.reverse", "company.cashtransfers.submit", "company.cashtransfers.update", "company.cashtransfers.view"], codes);
         Assert.All(PermissionCatalog.Default.All.Where(p => p.Resource.Key == "company.cashtransfers"), p => Assert.Equal(ScopeKind.Branch, p.Resource.Scope));
-        foreach (var later in new[] { "approve", "reverse", "post", "reject" }) Assert.False(PermissionCatalog.Default.TryGet("company.cashtransfers." + later, out _), later);
+        foreach (var later in new[] { "post", "reject" }) Assert.False(PermissionCatalog.Default.TryGet("company.cashtransfers." + later, out _), later);
         Assert.All(codes, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));   // in no preset role (no system migration in this slice): fail-closed
     }
 
@@ -58,8 +59,8 @@ public class CashTransferUnitTests
     [Fact]
     public void The_audit_codes_are_inside_the_allocated_block_and_apart_from_the_account_master_and_the_vouchers()
     {
-        short[] codes = [CashTransferAuditEvents.Created, CashTransferAuditEvents.Updated, CashTransferAuditEvents.Submitted, CashTransferAuditEvents.Cancelled];
-        Assert.Equal(new short[] { 2130, 2131, 2132, 2133 }, codes);
+        short[] codes = [CashTransferAuditEvents.Created, CashTransferAuditEvents.Updated, CashTransferAuditEvents.Submitted, CashTransferAuditEvents.Cancelled, CashTransferAuditEvents.Approved, CashTransferAuditEvents.Reversed];
+        Assert.Equal(new short[] { 2130, 2131, 2132, 2133, 2134, 2135 }, codes);   // 2134 and 2135 are S3b
         var all = typeof(CashTransferAuditEvents).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (short)f.GetRawConstantValue()!).ToArray();
         Assert.Equal(codes.Order(), all.Order());
         short[] vouchers = [.. typeof(CashVoucherAuditEvents).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (short)f.GetRawConstantValue()!)];
@@ -74,14 +75,20 @@ public class CashTransferUnitTests
     public void The_services_expose_exactly_the_operations_of_the_slice()
     {
         string[] expected = ["CancelAsync", "CreateAsync", "GetAsync", "ListAsync", "ListPagedAsync", "SubmitAsync", "UpdateAsync"];
-        foreach (var type in new[] { typeof(CashTransferService), typeof(CashTransferManagementService) })
-            Assert.Equal(expected, type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(expected, typeof(CashTransferService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToArray());
+        // S3b: the management service adds the two inert actions, the posting service has exactly these two
+        Assert.Equal(expected.Concat(["ApproveAsync", "ReverseAsync"]).Order(StringComparer.Ordinal).ToArray(), typeof(CashTransferManagementService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["ApproveAsync", "ReverseAsync"], typeof(CashTransferPostingService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["Cancelled", "Draft", "Submitted"], Enum.GetNames<CashTransferStatus>().Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["Cancelled", "Created", "Submitted", "Updated"], Enum.GetNames<CashTransferEventKind>().Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(new short[] { 1, 2, 3, 5 }, Enum.GetValues<CashTransferEventKind>().Select(k => (short)k).Order().ToArray());
-        foreach (var type in new[] { typeof(CashTransferService), typeof(CashTransferManagementService), typeof(CashTransferAuditEvents), typeof(CashTransferEventKind), typeof(CashTransferStatus), typeof(CashTransferRules) })
-            Assert.DoesNotContain(type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly), m => Regex.IsMatch(m.Name, "Withdraw|Approve|Reject|Revers|Number|Post(?!gres)", RegexOptions.IgnoreCase));
-        Assert.DoesNotContain(typeof(CashTransferView).GetProperties(), p => Regex.IsMatch(p.Name, "Number|Approv|Journal|Entry|Posted|Revers"));
+        // the S3a service, the state and event enums never gain a withdrawal, a rejection, a numbering or a posting: approval is a separate table and a separate service (company migration 0065)
+        foreach (var type in new[] { typeof(CashTransferService), typeof(CashTransferEventKind), typeof(CashTransferStatus), typeof(CashTransferRules) })
+            Assert.DoesNotContain(type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly), m => Regex.IsMatch(m.Name, "Withdraw|Approve|Reject|Revers|Number|Post(?!gres)", RegexOptions.IgnoreCase) && m.Name != "ApprovalAsync");
+        Assert.DoesNotContain(typeof(CashTransferAuditEvents).GetFields(), f => Regex.IsMatch(f.Name, "Withdraw|Reject|Number|Post", RegexOptions.IgnoreCase));
+        // the view carries the approval only as ONE derived object (the transfer row itself never moves)
+        Assert.DoesNotContain(typeof(CashTransferView).GetProperties(), p => Regex.IsMatch(p.Name, "Number|Journal|Entry|Posted|Revers"));
+        Assert.Contains(typeof(CashTransferView).GetProperties(), p => p.Name == "Approval");
         // the input names no branch and no currency: they are the accounts' (D-211 Q7)
         Assert.DoesNotContain(typeof(CashTransferInput).GetProperties(), p => Regex.IsMatch(p.Name, "Branch|Currency|Rate"));
     }
@@ -98,18 +105,21 @@ public class CashTransferUnitTests
     public void The_transfer_code_references_neither_the_journal_nor_the_numbering_nor_the_fiscal_gate_and_maps_no_later_route()
     {
         var root = Root().FullName;
-        var files = Directory.EnumerateFiles(Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Cash"), "CashTransfer*.cs").Append(Path.Combine(root, "src", "backend", "Hasm.Api", "Company", "CashTransferEndpoints.cs")).ToList();
-        Assert.Equal(4, files.Count);
-        var forbidden = new Regex(@"\b(JournalService|JournalManagementService|NumberingService|NumberingManagementService|FiscalPeriodGate|DocumentSource|CreateInWorkAsync|PostAsync|ReverseAsync|ApproveAsync|RejectAsync|DocumentTypes|JournalEntry|JournalLine|NumberIssue|NumberCounter|NumberingRule)\b");
+        // the S3a files (the service, the model) stay clear of the ledger writers; the S3b posting path is the separate file CashTransferPostingService.cs (pinned by CashTransferApprovalSchemaTests and CashTransferUnitTests), the management service and the endpoints only call it
+        string[] posting = ["CashTransferPostingService.cs", "CashTransferManagementService.cs"];
+        var files = Directory.EnumerateFiles(Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Cash"), "CashTransfer*.cs").Where(f => !posting.Contains(Path.GetFileName(f))).Append(Path.Combine(root, "src", "backend", "Hasm.Api", "Company", "CashTransferEndpoints.cs")).ToList();
+        Assert.Equal(3, files.Count);
+        // JournalEntry (the READ of an approved transfer's entry status) is allowed in the service; the writers and the numbering are not. The endpoints call the management service by the names ApproveAsync and ReverseAsync.
+        var forbidden = new Regex(@"\b(JournalService|JournalManagementService|NumberingService|NumberingManagementService|FiscalPeriodGate|DocumentSource|CreateInWorkAsync|PostAsync|RejectAsync|DocumentTypes|JournalLine|NumberIssue|NumberCounter|NumberingRule)\b");
         var code = files.SelectMany(f => File.ReadAllLines(f).Select((line, i) => (f, line, n: i + 1))).Where(x => !x.line.TrimStart().StartsWith("//")).ToList();
         Assert.Empty(code.Where(x => forbidden.IsMatch(x.line)).Select(x => $"{Path.GetFileName(x.f)}:{x.n}"));
         var routes = code.Where(x => x.f.EndsWith("CashTransferEndpoints.cs", StringComparison.Ordinal)).SelectMany(x => Regex.Matches(x.line, @"g\.Map(Get|Post|Put|Patch|Delete)\(""([^""]*)""").Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}")).ToArray();
-        Assert.Equal(["Get ", "Post ", "Get /{id:guid}", "Put /{id:guid}", "Post /{id:guid}/submit", "Post /{id:guid}/cancel"], routes);
-        var absent = new Regex(@"(?i)withdraw|WithdrawAsync|/approve|/reject|/decision|/post\b|/reverse|/reversal|/number|/journal|MapDelete");
+        Assert.Equal(["Get ", "Post ", "Get /{id:guid}", "Put /{id:guid}", "Post /{id:guid}/submit", "Post /{id:guid}/cancel", "Post /{id:guid}/approve", "Post /{id:guid}/reverse"], routes);
+        var absent = new Regex(@"(?i)withdraw|WithdrawAsync|/reject|/decision|/post\b|/reversal|/number|/journal|MapDelete");
         Assert.Empty(code.Where(x => absent.IsMatch(x.line)).Select(x => $"{Path.GetFileName(x.f)}:{x.n}"));
         // every route that can receive a request body declares the action limit (RequestSizeLimitTests holds the rule for the whole API); the body has no collection, so it is never document-sized
         var endpoints = File.ReadAllText(files.Single(f => f.EndsWith("CashTransferEndpoints.cs", StringComparison.Ordinal)));
-        Assert.Equal(4, Regex.Matches(endpoints, @"WithMetadata\(Hasm\.Api\.Hosting\.RequestLimits\.Action\)").Count);
+        Assert.Equal(6, Regex.Matches(endpoints, @"WithMetadata\(Hasm\.Api\.Hosting\.RequestLimits\.Action\)").Count);
         Assert.DoesNotContain("512 * 1024", endpoints);
     }
 

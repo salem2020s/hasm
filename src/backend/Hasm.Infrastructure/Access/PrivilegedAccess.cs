@@ -49,6 +49,8 @@ public static class PrivilegedAccess
         "company.cashvouchers.reverse",
         // Phase 3.14 S3a: the same fail-closed reading for the update of a draft transfer (D-269).
         "company.cashtransfers.update",
+        // Phase 3.14 S3b: the privileged voiding action of an approved transfer (docs/PHASE-3.14.md section 6); approve is privileged by action.
+        "company.cashtransfers.reverse",
         // Phase 3.15 S1: the same fail-closed reading for editing the purchase details of a draft (docs/PHASE-3.15.md section 6: update is privileged; view is ordinary).
         "company.purchasing.update",
     };
@@ -65,7 +67,7 @@ public static class PrivilegedAccess
         "company.cashaccounts",
         // Phase 3.14 S2a: view, create, submit and cancel of cash vouchers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions (see there). Approve is privileged by action and reverse is listed in PrivilegedPermissions (S2b).
         "company.cashvouchers",
-        // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action when S3b adds it.
+        // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action and reverse is listed in PrivilegedPermissions (S3b).
         "company.cashtransfers",
         // Phase 3.15 S1: view of the purchase details is ordinary; update is in PrivilegedPermissions; company.purchasing.pricing is a privileged resource (PrivilegedResources).
         "company.purchasing",
