@@ -1,4 +1,4 @@
-# Batch plan (Local-First batches of 2-3 compatible phases; owner update 2026-12-10)
+# Batch plan (Local-First batches of compatible phases, no fixed count; owner update 2026-12-10)
 
 Proposal by the lead, grouped by dependency, accounting boundary, migration need and reviewability (not numerical order). Source: docs/ROADMAP.md rows, docs/ROADMAP-AUDIT-3.16-3.27-2026-12-10.md, docs/PHASES-3.16-3.27-EXECUTION-PLAN.md (branch feature/plans-3.16-3.27). Owner-blocked parts are split out and stay fail-closed; they never hold a batch. Batches in the same Wave run in parallel (max five agents incl. lead); a later Wave starts when its dependencies are merged.
 
