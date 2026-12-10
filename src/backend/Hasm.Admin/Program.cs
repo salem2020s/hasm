@@ -9,6 +9,7 @@ using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Installer;
 using Hasm.Infrastructure.Security;
+using Hasm.Infrastructure.Updates;
 using Hasm.Infrastructure.SystemDatabase;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -63,6 +64,7 @@ using Npgsql;
 //   Hasm.Admin backup-status <root> [--max-age-hours N]  (READ-ONLY; no database unless backup destinations are configured, then the system audit stream is read in a READ ONLY transaction (S8c): newest complete run; exit 0 ok, 8 partial or missed runs, 1 failed, missing or stale;
 //              slice 8: with Hasm__Backup__Destinations configured, also each destination's contribution and the OVERALL status, combined 1 > 8 > 0 (D-186); on a destination folder its root status only)
 //   Hasm.Admin backup-retention-preview <root> --keep-last N [--keep-days D]  (READ-ONLY, no database: lists the runs a policy WOULD remove; deletes nothing)
+//   Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N]  (Phase 4.4 verifier, D-171 to D-173: READ-ONLY, no database, NO apply path: signature under the publisher trust before the manifest is parsed, entry digests, ZIP rules, one-way trust list, stated compatibility; exit 0 verified, 1 refused with a stable code)
 // Configuration comes only from environment variables (Hasm__Database__*); see docs/DEVELOPMENT.md.
 // Physical database names are never printed.
 
@@ -87,6 +89,8 @@ string? replicateRun = null, replicateDestination = null, retentionDestination =
 var replicateNewestFirst = false;
 var verifyAll = false;
 var keepLast = 0;
+string? updateTrustFile = null;
+var updateEnv = new UpdateEnvironment();
 int? keepDays = null;
 // Owner decision 2026-11-22 (Q3): the migrating commands refuse a PostgreSQL superuser account. The override exists for development and tests only, is accepted by these three commands
 // only (any other command that receives it fails the usage check) and is logged on every use. It is never read from configuration.
@@ -118,6 +122,7 @@ var validUsage = command switch
     "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
+    "update-verify" => ParseUpdateVerifyArgs(),
     "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
@@ -145,7 +150,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -164,6 +169,23 @@ if (command == "audit-keygen")
     }
     catch (AuditConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The key could not be created (it may already exist; existing keys are never overwritten)."); return Failed; }
+}
+
+if (command == "update-verify")
+{
+    // Phase 4.4 verifier: READ-ONLY, no database, nothing extracted or executed, NO apply path. Prints only stable codes and manifest facts after a verified signature.
+    try
+    {
+        var trust = UpdateTrust.Parse(File.ReadAllBytes(updateTrustFile!));
+        var result = UpdatePackageVerifier.VerifyFile(args[1], trust, updateEnv);
+        Console.WriteLine($"Verified: package version {result.Manifest.Version} signed by {result.SigningKeyId}. Nothing was changed.");
+        Console.WriteLine("Checked: " + string.Join(", ", result.ChecksPerformed));
+        if (result.ChecksSkipped.Count > 0) Console.WriteLine("Not checked (no facts given): " + string.Join(", ", result.ChecksSkipped));
+        return Ok;
+    }
+    catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
+    catch (Exception) { Console.Error.WriteLine("Refused: package_malformed. Nothing was changed."); return Failed; } // fail closed, no stack trace
 }
 
 if (command == "postgres-preflight")
@@ -1086,6 +1108,32 @@ static async Task<int> BackupKeyCommandAsync(string command, string[] args, Hasm
         Console.Error.WriteLine($"{command} stopped: the key files could not be written (existing keys are never overwritten); nothing usable was written.");
         return Failed;
     }
+}
+
+// update-verify <package> --trust <file> plus optional stated facts, each option at most once.
+bool ParseUpdateVerifyArgs()
+{
+    if (args.Length < 4 || !Path.IsPathFullyQualified(args[1])) return false;
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 2; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length || !seen.Add(args[i])) return false;
+        var v = args[i + 1];
+        bool Num(out int n) => int.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n);
+        switch (args[i])
+        {
+            case "--trust" when Path.IsPathFullyQualified(v): updateTrustFile = v; break;
+            case "--installed-version": updateEnv = updateEnv with { InstalledVersion = v }; break;
+            case "--platform": updateEnv = updateEnv with { Platform = v }; break;
+            case "--desktop-version": updateEnv = updateEnv with { DesktopClientVersion = v }; break;
+            case "--postgres-major" when Num(out var pg): updateEnv = updateEnv with { PostgresMajor = pg }; break;
+            case "--system-level" when Num(out var sl): updateEnv = updateEnv with { SystemLevel = sl }; break;
+            case "--company-level" when Num(out var cl): updateEnv = updateEnv with { CompanyLevel = cl }; break;
+            case "--api-level" when Num(out var al): updateEnv = updateEnv with { ApiCompatibilityLevel = al }; break;
+            default: return false;
+        }
+    }
+    return updateTrustFile is not null;
 }
 
 // encryption-key-retirement-report: one or more absolute backup roots, then the optional attestation --all-backup-copies-listed, then an optional --json <file>.

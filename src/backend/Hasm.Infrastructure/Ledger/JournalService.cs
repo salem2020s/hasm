@@ -749,6 +749,8 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         catch (Abort abort) { return abort.To<T>(); }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName is { } c && c.Contains(JE.KUSource.AsSpan(2), StringComparison.Ordinal)) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "duplicate_source"); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, MapDatabaseRule(ex.MessageText)); }
+        // PR 702 review L-1: a manual entry whose lines lock cash account rows (company migration 0064) can form a lock cycle with a cash voucher or transfer approval; PostgreSQL aborts one side and nothing was written: a retryable conflict, never a 5xx
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }
     }
 
     /// <summary>Stable codes for the rules PostgreSQL enforces (the database message is never shown to clients).</summary>

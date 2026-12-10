@@ -24,12 +24,15 @@ public static class DocumentTypes
     /// <summary>Cash and bank vouchers, receipts and payments (Phase 3.14 S2b, D-522): numbered when the independent approver approves them, in the same transaction as the voucher's journal entry; a voided voucher keeps its number and the number is never reused.</summary>
     public const string CashVoucher = "cash_voucher";
 
-    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder, TrackingReassignment, CashVoucher];
+    /// <summary>Cash and bank transfers between two accounts of one branch (Phase 3.14 S3b): numbered when the independent approver approves them, in the same transaction as the transfer's two-sided journal entry; a voided transfer keeps its number and the number is never reused.</summary>
+    public const string CashTransfer = "cash_transfer";
+
+    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder, TrackingReassignment, CashVoucher, CashTransfer];
 
     /// <summary>Only journal entries run through the ordered approval-policy engine; stock documents use the independent-approver rule of their own service.</summary>
     public static bool UsesApprovalPolicies(string? docType) => docType == JournalEntry;
 
-    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", TrackingReassignment => "TR", CashVoucher => "CV", _ => "" };
+    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", TrackingReassignment => "TR", CashVoucher => "CV", CashTransfer => "CT", _ => "" };
 
     public static bool IsKnown(string? docType) => docType is not null && All.Contains(docType, StringComparer.Ordinal);
 }
