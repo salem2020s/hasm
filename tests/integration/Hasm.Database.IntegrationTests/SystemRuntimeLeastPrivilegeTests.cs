@@ -454,6 +454,17 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         Assert.Equal(companyAclBefore, await InCompany<string>(company.PhysicalDatabaseName, "SELECT COALESCE(string_agg(c.relname || COALESCE(c.relacl::text, '-'), ',' ORDER BY c.relname), '') FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace"));
         Assert.Equal(aclBefore, await AclOf(runtimeRole));
         Assert.Equal(ownerBefore, await OwnerState());
+
+        // the command audits both outcomes in the SYSTEM stream (F-392 remainder): no actor user, the operator, the scope, the outcome; never a role name, a password or a database name
+        var op = Hasm.Infrastructure.Security.OfflineOperator.Current();
+        var tool = await AdminTool.RunWith(RuntimeOptions, null, "grant-system-runtime");
+        Assert.True(tool.Exit == 0, tool.All);
+        var refused = await AdminTool.RunWith(Options, null, "grant-system-runtime");                   // the administrative account as the runtime account
+        Assert.Equal(1, refused.Exit);
+        Assert.Contains("runtime_account_is_admin_account", refused.Err);
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = 2400 AND {Ev.StreamKey} = 'system' AND {Ev.ActorUserId} IS NULL AND {Ev.Detail} = 'runtime grant scope: system; outcome: granted; violations: 0; operator: {op}'"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = 2401 AND {Ev.StreamKey} = 'system' AND {Ev.ActorUserId} IS NULL AND {Ev.Detail} = 'runtime grant scope: system; outcome: refused; code: runtime_account_is_admin_account; operator: {op}'"));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} BETWEEN 2400 AND 2409 AND ({Ev.Detail} LIKE '%{runtimeRole}%' OR {Ev.Detail} LIKE '%{runtimePassword}%' OR {Ev.Detail} LIKE '%{Options.SystemDatabaseName}%')"));
     }
 
     [PostgresRoleFact]

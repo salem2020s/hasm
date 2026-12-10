@@ -242,7 +242,7 @@ public sealed record SystemRuntimeGrantResult(SystemRuntimeFindings Findings);
 /// <c>Hasm.Admin grant-system-runtime</c>: converges the runtime account's privileges on the SYSTEM database to <see cref="SystemRuntimePrivileges.Tables"/>, in one transaction under the owner
 /// account. Refuses (changing nothing) when the runtime account is the administrative account, a superuser or an owner of system objects (the owner's privileges are never touched), when the
 /// account does not exist (this command never creates a role or sets a password), and when the connected database is not a migrated system database (never a company database).
-/// Safe to re-run. NOT audited in this slice (the same recorded limitation as <c>grant-company-runtime</c>).
+/// Safe to re-run. Audited by the command (system stream, event block 2400-2409, operator in the detail).
 /// </summary>
 public static class SystemRuntimeAdministration
 {
