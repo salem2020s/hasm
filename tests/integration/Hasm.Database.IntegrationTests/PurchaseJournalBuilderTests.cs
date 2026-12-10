@@ -149,6 +149,35 @@ public class PurchaseJournalBuilderTests : NegativeStockTestBase
     }
 
     [PostgresFact]
+    public async Task A_purchase_receipt_that_would_settle_an_open_negative_stock_obligation_is_refused_and_writes_nothing()
+    {
+        await Prepare();
+        await Version();
+        await Emptied(Avg, 3m, 15m);
+        var issue = await Exceptional(Avg, 7m, "2026-03-12");
+        Ok(await Post(issue));                                                                                 // an open obligation of 7
+        var receipt = await Approved(Receipt(W1, "2026-03-13", L(Avg, Pcs, 7m)));
+        var before = (await Snapshot(), await NegCounts());
+        Assert.Equal(PurchaseCounterRefusals.VariantUnsupported, await Refusal(receipt, new PurchaseCounterRequest(), Amounts(42m)));
+        Assert.Equal(before, (await Snapshot(), await NegCounts()));
+        Ok(await Post(receipt, Amounts(42m)));                                                                 // generically it still settles
+        Assert.Single(await SettlementsOf(receipt));
+    }
+
+    [PostgresFact]
+    public async Task An_epoch_scope_combined_with_the_purchase_request_is_refused_before_anything_is_written()
+    {
+        await Prepare();
+        await Version();
+        var doc = await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 5)));
+        var before = await Snapshot();
+        var e = await Assert.ThrowsAsync<StockDocumentService.Abort>(() => Tx.ExecuteAsync(Company.Id, work =>
+            Posting.PostInWorkAsync(work, Admin.Id, doc.Id, doc.Revision, Amounts(50m), default, null, Hasm.Infrastructure.Costing.EpochWriteScope.EpochWriteScopeFactory.Create(work, Guid.NewGuid()), new PurchaseCounterRequest())));
+        Assert.Equal(PurchaseCounterRefusals.VariantUnsupported, e.Message);
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [PostgresFact]
     public async Task A_replay_posts_nothing_twice()
     {
         await Prepare();
