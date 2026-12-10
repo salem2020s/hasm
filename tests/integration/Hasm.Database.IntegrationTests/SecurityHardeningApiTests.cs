@@ -247,6 +247,10 @@ public class SecurityHardeningApiTests : AccessTestBase
 
         // root may disable root2 (root remains); root cannot touch itself
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/admin/users/{secondId}/state", new { state = "disabled" }, "198.51.100.250", cookie: cookie)).Status);
+        // H2 (Phase 4.1 S4): re-activating a disabled identity administrator restores central privilege: it is refused until an approved request is consumed (the request id on this route is slice S4b)
+        var reactivate = await Send(HttpMethod.Post, $"/api/v1/admin/users/{secondId}/state", new { state = "active" }, "198.51.100.250", cookie: cookie);
+        Assert.Equal(HttpStatusCode.Conflict, reactivate.Status);
+        Assert.Equal("approval_required", reactivate.Error);
         var rootId = (await Send(HttpMethod.Get, "/api/v1/auth/status", null, "198.51.100.250", cookie: cookie)).Json.GetProperty("user").GetProperty("id").GetGuid();
         var own = await Send(HttpMethod.Post, $"/api/v1/admin/users/{rootId}/state", new { state = "disabled" }, "198.51.100.250", cookie: cookie);
         Assert.Equal(HttpStatusCode.Conflict, own.Status);

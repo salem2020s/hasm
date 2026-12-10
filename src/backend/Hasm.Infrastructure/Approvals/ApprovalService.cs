@@ -70,6 +70,9 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
 
     private static DateTimeOffset Micro(DateTimeOffset t) => MacInput.Truncate(t);
 
+    /// <summary>The hash of a payload is always recomputed from its text: a caller-supplied <see cref="ApprovalPayload.Hash"/> is never trusted, on filing or on claiming.</summary>
+    private static byte[] HashOf(ApprovalPayload payload) => SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload.Json));
+
     // ------------------------------------------------------------------ storage primitives
 
     private static async Task<Row?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, bool forUpdate, CancellationToken ct)
@@ -120,7 +123,7 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
     {
         if (actor.IsEmergency) return "emergency_account_refused";
         if (await EligibleAsync(conn, tx, actor.UserId, ct) is false) return "approver_not_eligible";
-        return MfaFreshness.RequireFresh(MfaState.Enrolled, actor.MfaVerifiedAtUtc, now, freshness) == MfaRequirementOutcome.Satisfied ? null : "mfa_not_fresh";
+        return MfaFreshness.RequireFresh(MfaState.Enrolled, actor.MfaVerifiedAtUtc is { } proof ? Micro(proof) : null, now, freshness) == MfaRequirementOutcome.Satisfied ? null : "mfa_not_fresh";   // both at the microsecond PostgreSQL stores: a proof taken in the same instant is never "from the future"
     }
 
     private async Task<bool> EligibleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct) =>
@@ -157,7 +160,7 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         if (await CheckActorAsync(conn, tx, requester, now, ct) is { } refused) return ApprovalResult<ApprovalRequestView>.Fail(refused);
         var key = keys.GetActive();
         var (epoch, epochId) = await CurrentEpochAsync(conn, tx, ct);
-        var row = Sign(new Row(Guid.NewGuid(), (short)operation, payload.TargetRef, payload.Json, payload.Hash, requester.UserId, now, now + policy.Lifetime, now, (short)ApprovalStatus.Pending,
+        var row = Sign(new Row(Guid.NewGuid(), (short)operation, payload.TargetRef, payload.Json, HashOf(payload), requester.UserId, now, now + policy.Lifetime, now, (short)ApprovalStatus.Pending,
             null, null, null, null, null, null, null, null, epoch, epochId, 0, key.Id, []), key);
         await using (var ins = new NpgsqlCommand(
             $"INSERT INTO {A.Table} ({Row.Columns}) VALUES (@id, @op, @tr, @pl, @ph, @rb, @ra, @ex, @nb, @st, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, @re, @ri, @rev, @k, @m)", conn, tx))
@@ -292,7 +295,7 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         if (epoch != row.RestoreEpoch || epochId != row.RestoreEpochId) return ApprovalResult<AuditReceipt>.Fail("epoch_mismatch");
         if (now >= row.ExpiresAt) return ApprovalResult<AuditReceipt>.Fail("expired");
         if (now < row.NotBefore) return ApprovalResult<AuditReceipt>.Fail("cooling_off");
-        if (!CryptographicOperations.FixedTimeEquals(row.PayloadHash, expected.Hash) || row.TargetRef != expected.TargetRef) return ApprovalResult<AuditReceipt>.Fail("payload_mismatch");
+        if (!CryptographicOperations.FixedTimeEquals(row.PayloadHash, HashOf(expected)) || row.TargetRef != expected.TargetRef) return ApprovalResult<AuditReceipt>.Fail("payload_mismatch");
         if (row.ApprovedBy is not { } approver || !await EligibleAsync(conn, tx, approver, ct)) return ApprovalResult<AuditReceipt>.Fail("approver_no_longer_eligible");
 
         var after = Sign(row with { Status = (short)ApprovalStatus.Executed, ExecutedAt = now, ExecutedBy = claim.ExecutedBy, Revision = row.Revision + 1 }, keys.GetActive());

@@ -244,6 +244,24 @@ public class ApprovalFrameworkTests : AccessTestBase
     }
 
     [PostgresFact]
+    public async Task A_hash_supplied_by_the_caller_is_never_trusted_on_filing_or_on_claiming()
+    {
+        await Setup();
+        var (_, req) = await Eligible("req");
+        var (_, app) = await Eligible("app");
+        var target = (await NewPerson()).Id;
+        var real = Grant(target);
+        var forgedOnFiling = new ApprovalPayload(real.Json, new byte[32], real.TargetRef);                         // a wrong hash on filing is replaced by the hash of the text
+        var filed = Ok(await Approvals.RequestAsync(req, ApprovalOperation.RoleGrantSensitive, forgedOnFiling));
+        Assert.Equal(real.Hash, filed.PayloadHash);
+        Assert.True(filed.IntegrityOk);
+        Ok(await Approvals.ApproveAsync(app, filed.Id, null));
+        var other = Grant((await NewPerson()).Id, role: PresetRoles.CompanyAdministratorId);
+        Refused(await Claim(filed.Id, new ApprovalPayload(other.Json, real.Hash, real.TargetRef)), "payload_mismatch");   // another text under the approved hash
+        Assert.True((await Claim(filed.Id, real)).IsOk);
+    }
+
+    [PostgresFact]
     public async Task A_failed_execution_leaves_the_request_approved_and_retryable_until_it_expires()
     {
         await Setup();

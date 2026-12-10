@@ -160,31 +160,33 @@ public class CashPresetRolesApiTests : CashAccountTestBase
 }
 
 /// <summary>The Hasm.Admin commands for the two presets (real tool, real file-based audit keys shared with the tool): grant, repeat, revoke, refusals, usage, and the audit events.</summary>
-public class CashPresetRolesToolTests : FileEvidenceTestBase
+public class CashPresetRolesToolTests : ApprovalToolTestBase
 {
     [PostgresFact]
     public async Task The_Admin_commands_grant_and_revoke_the_presets_with_an_audit_event_and_print_no_secret()
     {
-        var (company, admin, _, service) = await Written();
-        await using var _s = service;
-        var env = new Dictionary<string, string?> { ["Hasm__Audit__KeyDirectory"] = KeyDir, ["Hasm__Audit__ActiveKeyId"] = "k1", ["Hasm__Audit__CheckpointDirectory"] = CpDir };
-        var member = await NewPerson("cli-cash");
-        Assert.True((await service.GrantMembershipAsync(admin.Id, company, member.Login)).IsOk);
-        async Task<List<Guid>> Held() => (await service.ListAssignmentsAsync(admin.Id, company, member.Id)).Value!.Select(a => a.RoleId).ToList();
+        // H2 (Phase 4.1 S4): both presets are PRIVILEGED (D-158), so the tool grants them only with an Approved request (--approval); revocations take none
+        var company = await PrepareAsync();
+        var env = ToolEnv();
+        var member = await MemberAsync(company, "cli-cash");
         foreach (var (name, roleName, preset) in new[] { ("cash-account-manager", "Cash Account Manager", PresetRoles.CashAccountManagerId), ("cash-account-sensitive-viewer", "Cash Account Sensitive Viewer", PresetRoles.CashAccountSensitiveViewerId) })
         {
-            var grant = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString());
+            var refusedWithout = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString());
+            Assert.Equal(9, refusedWithout.Exit);
+            Assert.Equal(0L, await RoleCount(member.Id, company, preset));
+            var request = (await ApprovedGrantAsync(company, preset, member.Id)).ToString();
+            var grant = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString(), "--approval", request);
             Assert.True(grant.Exit == 0, grant.All);
             Assert.Contains($"The {roleName} role was granted (company-wide).", grant.Out);
-            Assert.Contains(preset, await Held());
-            var again = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString());
+            Assert.Equal(1L, await RoleCount(member.Id, company, preset));
+            var again = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString(), "--approval", request);
             Assert.Equal(0, again.Exit);
-            Assert.Contains("already", again.Out);
+            Assert.Contains("already", again.Out);                                                                                                  // already held: nothing granted, so nothing consumed
             var revoke = await AdminTool.RunWith(Options, env, $"revoke-{name}", member.Login, company.ToString());
             Assert.True(revoke.Exit == 0, revoke.All);
             Assert.Contains($"The {roleName} role was removed.", revoke.Out);
-            Assert.DoesNotContain(preset, await Held());
-            var missing = await AdminTool.RunWith(Options, env, $"grant-{name}", "nobody-here", company.ToString());
+            Assert.Equal(0L, await RoleCount(member.Id, company, preset));
+            var missing = await AdminTool.RunWith(Options, env, $"grant-{name}", "nobody-here", company.ToString(), "--approval", Guid.NewGuid().ToString());
             Assert.Equal(1, missing.Exit);
             Assert.Equal(2, (await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login)).Exit);                                          // usage
             foreach (var text in new[] { grant.All, again.All, revoke.All, missing.All }) { Assert.DoesNotContain(Options.AdminPassword!, text); Assert.DoesNotContain(Options.SystemDatabaseName!, text); }
