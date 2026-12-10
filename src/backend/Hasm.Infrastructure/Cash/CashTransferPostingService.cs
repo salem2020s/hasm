@@ -102,7 +102,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// Approves a SUBMITTED transfer bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the transfer's ONE two-sided journal entry (a pending draft, source key <c>cashtransfer:&lt;id&gt;</c>) in
     /// the same transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
     /// </summary>
-    public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
+    public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, bool allowSoftClosed = false, CancellationToken ct = default) =>
         Run(companyId, id, expectedRevision, async (work, cur) =>
         {
             if (cur.Approval is { } existing)
@@ -117,7 +117,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
             var (fromGl, toGl) = await LockAccountsAsync(work, cur, ct);
             var (branchId, _) = await CashTransferService.RequireValidAsync(work, cur.FromAccountId, cur.ToAccountId, cur.Amount, null, ct);   // the account rules again (an account can change after submission)
 
-            var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, false, ct);
+            var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, allowSoftClosed, ct);   // PA-1 (D-157): true only when the caller holds company.journalsoftclosed.post (company scope); Final Closed and missing periods are always refused
             if (!gate.Allowed) throw new Abort(ConfigStatus.Conflict, gate.Reason ?? "period_not_open");
 
             await RequireFundsAsync(work, cur.Amount, fromGl, ct);   // D-213: the money leaves the SOURCE account
@@ -183,7 +183,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// The privileged transfer-level reverse action (a mandatory reason). While the entry is still pending it is CANCELLED and the transfer is voided (void kind 1); once posted a reversal entry is drafted dated <paramref name="reversalDate"/>
     /// (required then) and the transfer is marked reversed (void kind 2); the reversal entry follows the journal workflow. The official number stays void and is never reused. Refused while the D-214 gate is closed.
     /// </summary>
-    public Task<ConfigResult<CashTransferView>> ReverseAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, string? reason, DateOnly? reversalDate, CancellationToken ct = default)
+    public Task<ConfigResult<CashTransferView>> ReverseAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, string? reason, DateOnly? reversalDate, bool allowSoftClosed = false, CancellationToken ct = default)
     {
         var text = reason?.Trim() ?? "";
         if (text.Length is < 1 or > CashTransferRules.MaxTextLength || text.Any(char.IsControl)) return Task.FromResult(ConfigResult<CashTransferView>.Invalid([new FieldError("reason", "reason_required")]));
@@ -209,7 +209,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
                     kind = 2;
                     if (reversalDate is null) throw new Abort(ConfigStatus.Invalid, "validation_failed", [new FieldError("reversalDate", "required")]);
                     // PR 702 review L-2: a reversal that could never post (its date in a Soft Closed, Final Closed or missing period) can also never be cancelled, so it is refused up front, before anything is drafted
-                    var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, false, ct);
+                    var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, allowSoftClosed, ct);
                     if (!reversalGate.Allowed) throw new Abort(ConfigStatus.Conflict, reversalGate.Reason ?? "period_not_open");
                     // the money the transfer brought to the target may have been spent since: the credit of its reversal needs the funds like a payment does (the pending reversal then commits them)
                     await RequireFundsAsync(work, cur.Amount, toGl, ct);

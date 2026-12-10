@@ -26,10 +26,14 @@ public class CashPreActivationPinTests
     }
 
     [Fact]
-    public void The_reversal_date_of_a_posted_voucher_is_period_checked_before_anything_is_drafted_and_never_with_soft_closed_allowed()
+    public void The_reversal_date_of_a_posted_voucher_is_period_checked_before_anything_is_drafted_and_soft_closed_only_through_the_callers_permission()
     {
         var s = Source("Cash", "CashVoucherPostingService.cs");
-        var gate = s.IndexOf("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, false, ct)", StringComparison.Ordinal);
+        var gate = s.IndexOf("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, allowSoftClosed, ct)", StringComparison.Ordinal);
+        Assert.DoesNotContain("reversalDate.Value, true", s);   // PA-1 (D-157): soft closed only through the caller's permission, never a literal
+        Assert.DoesNotContain("cur.VoucherDate, true", s);
+        Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.VoucherDate, allowSoftClosed, ct)", s);
+        Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", Source("Cash", "CashVoucherManagementService.cs"));
         var draft = s.IndexOf("journal.ReverseInWorkAsync(", StringComparison.Ordinal);
         Assert.True(gate > 0 && draft > gate, "the reversal date is checked before the reversal entry is drafted");
     }
