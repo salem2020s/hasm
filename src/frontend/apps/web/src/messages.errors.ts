@@ -321,6 +321,7 @@ export const serviceErrorsAr: Record<string, string> = {
   // per-field refusals
   "field.base_currency_missing": "لم تُحدَّد العملة الأساسية للشركة.",
   "field.exchange_rate_missing": "لا يوجد سعر صرف لهذه العملة في تاريخ المستند.",
+  "field.invalid_exchange_rate": "سعر الصرف المطبق غير صالح (يجب أن يكون رقماً موجباً ضمن النطاق المسموح).",
   "field.mode_not_allowed_for_type": "طريقة التنفيذ هذه غير مسموحة لنوع المستند.",
 };
 
@@ -384,6 +385,7 @@ export const serviceErrorsEn: Record<string, string> = {
   "error.base_currency_not_set": "The company's base currency is not set.",
   "field.base_currency_missing": "The company's base currency is not set.",
   "field.exchange_rate_missing": "There is no exchange rate for this currency on the document date.",
+  "field.invalid_exchange_rate": "The applied exchange rate is not valid (it must be a positive number within the allowed range).",
   "field.mode_not_allowed_for_type": "This execution mode is not allowed for the document type.",
 };
 
