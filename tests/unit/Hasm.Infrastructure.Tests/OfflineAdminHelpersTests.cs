@@ -7,6 +7,26 @@ namespace Hasm.Infrastructure.Tests;
 public class OfflineAdminHelpersTests
 {
     [Theory]
+    [InlineData("runtime_account_unknown", "runtime_account_unknown")]
+    [InlineData("a;b", "refused")]
+    [InlineData("a b", "refused")]
+    [InlineData("a\nb", "refused")]
+    [InlineData("", "refused")]
+    [InlineData(null, "refused")]
+    public void The_refusal_code_of_a_runtime_grant_event_is_a_safe_token(string? code, string expected) =>
+        Assert.Equal($"runtime grant scope: system; outcome: refused; code: {expected}; operator: os:x", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.RefusedDetail("system", code, "os:x"));
+
+    [Fact]
+    public void An_over_long_refusal_code_is_replaced_and_the_partial_and_unverified_outcomes_are_labelled()
+    {
+        Assert.Contains("code: refused;", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.RefusedDetail("company", new string('a', 65), "os:x"));
+        Assert.Contains("code: " + new string('a', 64) + ";", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.RefusedDetail("company", new string('a', 64), "os:x"));
+        Assert.Equal("runtime grant scope: company; outcome: failed_partial; code: credential_install_failed; operator: os:x", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.RefusedDetail("company", "credential_install_failed", "os:x", "failed_partial"));
+        Assert.StartsWith("runtime grant scope: company; outcome: granted_login_not_verified;", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.GrantedDetail("company", 0, "os:x", false, true, false));
+        Assert.StartsWith("runtime grant scope: company; outcome: granted;", Hasm.Infrastructure.Security.OfflineRuntimeGrantAudit.GrantedDetail("company", 0, "os:x", false, true, true));
+    }
+
+    [Theory]
     [InlineData(null, "unknown")]
     [InlineData("", "unknown")]
     [InlineData("   ", "unknown")]
