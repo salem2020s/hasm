@@ -417,6 +417,8 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             }
             if (cur.Status is JournalStatus.Posted or JournalStatus.Reversed) throw new Abort(ConfigStatus.Ok, "unchanged");   // idempotent retry
             if (cur.Status != JournalStatus.Approved) throw new Abort(ConfigStatus.Conflict, cur.Status == JournalStatus.Cancelled ? "entry_cancelled" : "entry_not_approved");
+            // Phase 3.14 pre-activation (D-213): no entry takes a cash or bank ledger account below zero or takes money an approved voucher or transfer has reserved. Before the period gate (the cash row, then the period row: the order of the approvals) and before a number is issued.
+            await CashFundsAtPosting.GuardAsync(work, id, ct);
             var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.EntryDate, allowSoftClosed, ct);   // locks the period row FOR SHARE until commit
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
             string branchCode; int yearLabel; Guid yearId;

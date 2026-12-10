@@ -225,6 +225,9 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 case JournalStatus.Posted:
                     kind = 2;
                     if (reversalDate is null) throw new Abort(ConfigStatus.Invalid, "validation_failed", [new FieldError("reversalDate", "required")]);
+                    // PR 662 review r3 L-1 / PR 702 review L-2: a reversal that could never post (its date in a Soft Closed, Final Closed or missing period) can also never be cancelled, so it is refused up front, before anything is drafted
+                    var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, false, ct);
+                    if (!reversalGate.Allowed) throw new Abort(ConfigStatus.Conflict, reversalGate.Reason ?? "period_not_open");
                     // the money the receipt brought may have been spent since: the credit of its reversal needs the funds like a payment does (the same single-statement figure; the pending reversal then commits them)
                     if (cur.Kind == CashVoucherKind.Receipt) await RequireFundsAsync(work, cur, gl, ct);
                     var description = $"Reversal of cash voucher {approval.OfficialNumber}";
