@@ -58,7 +58,7 @@ export const commercialAccountingAr: Record<string, string> = {
   "ca.error.accounting_attestor_not_independent": "لا يمكنك اعتماد هذه الفاتورة: أنت من سجّل دليل انتقال السيطرة لأحد التسليمات المرتبطة. يجب أن يعتمدها مستخدم مخوَّل آخر.",
   "ca.error.recovery_attestor_conflict": "لا يمكنك تشغيل الاستكمال المحاسبي لهذه الفاتورة: أنت من سجّل دليل انتقال السيطرة الذي تعتمد عليه.",
   "ca.error.accounting_right_classification_required": "لا يمكن اعتماد هذه الفاتورة: لا يبيّن سجل انتقال السيطرة لأحد التسليمات المرتبطة ما إذا كان الحق في المقابل غير مشروط أم مشروطاً. أكمل التصنيف ثم أعد الاعتماد.",
-  "ca.error.accounting_control_period_closed": "لا يمكن اعتماد هذه الفاتورة: الفترة المحاسبية لتاريخ انتقال السيطرة غير مفتوحة.",
+  "ca.error.accounting_control_period_closed": "تعذّر تسجيل الإيراد والتكلفة: الفترة المالية لتاريخ انتقال السيطرة غير مفتوحة. لا تُرحَّل القيود إلى فترة مقفلة ولا يُنقل تاريخها.",
 };
 
 export const commercialAccountingEn: Record<string, string> = {
@@ -119,5 +119,5 @@ export const commercialAccountingEn: Record<string, string> = {
   "ca.error.accounting_attestor_not_independent": "This invoice cannot be approved by you: you recorded the transfer-of-control evidence of a linked delivery. Another authorised user must approve it.",
   "ca.error.recovery_attestor_conflict": "You cannot run the accounting recovery for this invoice: you recorded the transfer-of-control evidence it uses.",
   "ca.error.accounting_right_classification_required": "This invoice cannot be approved: the transfer-of-control record of a linked delivery does not state whether the right to consideration is unconditional or conditional. Complete the classification, then approve again.",
-  "ca.error.accounting_control_period_closed": "This invoice cannot be approved: the accounting period of the transfer-of-control date is not open.",
+  "ca.error.accounting_control_period_closed": "Revenue and cost cannot be recognised: the fiscal period of the transfer-of-control date is not open. Entries are never posted into a closed period or moved to another date.",
 };

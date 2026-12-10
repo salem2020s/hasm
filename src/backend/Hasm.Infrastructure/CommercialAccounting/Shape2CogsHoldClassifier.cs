@@ -125,10 +125,14 @@ public static class Shape2CogsHoldClassifier
     public static Shape2Decision Classify(Shape2Facts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        if (facts.Mode is not (Shape2Mode.Approval or Shape2Mode.Recovery)) throw new ArgumentOutOfRangeException(nameof(facts), facts.Mode, "Unknown mode.");   // L-1: never guess a mode
+        // M-1: missing lists are a programming error (ArgumentNullException); a null or empty pending code is an unclassifiable outcome and is REFUSED at row 9, never dropped (a dropped code would post the pair)
+        ArgumentNullException.ThrowIfNull(facts.Refusals);
+        ArgumentNullException.ThrowIfNull(facts.PendingCodes);
         var refusals = new List<(int Order, string Code)>();
-        foreach (var h in facts.Refusals ?? [])
-            refusals.Add(((int)h.Row, RefusalCode(h, facts.Mode)));
-        var pending = (facts.PendingCodes ?? []).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var h in facts.Refusals)
+            refusals.Add(((int)(h ?? throw new ArgumentException("A refusal hit is null.", nameof(facts))).Row, RefusalCode(h, facts.Mode)));
+        var pending = facts.PendingCodes.Select(c => string.IsNullOrWhiteSpace(c) ? "" : c).Distinct(StringComparer.Ordinal).ToList();
         // mode rules: at approval p(ck) = p(i), so "control after invoice" is row 4 and "control period not open" is the as-built defence-in-depth refusal (rows 4 and 12)
         if (facts.Mode == Shape2Mode.Approval)
         {
