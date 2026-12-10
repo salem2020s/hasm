@@ -29,7 +29,7 @@ Other places that read "rate" in the backend (permission names, approval conditi
 
 ## Questions (no decision taken)
 
-- Q1 (resolved, D-555): legacy `exchange_rate_invalid` stays mapped; `invalid_exchange_rate` is exposed at the API with a bilingual message.
+- Q1 (resolved, D-556): legacy `exchange_rate_invalid` stays mapped; `invalid_exchange_rate` is exposed at the API with a bilingual message.
 - Q2 (owner-optional, NOT implemented, business policy): Is a lower bound above `0.0000000001` (a "sane" minimum) wanted, or a plausibility band versus the previous rate? Not decided; only positivity, range and scale are enforced.
 
 ## Test registry deltas (counts not edited)
