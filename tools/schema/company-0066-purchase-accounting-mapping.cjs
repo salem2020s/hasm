@@ -262,6 +262,7 @@ DECLARE
     code text;
     acct uuid;
 BEGIN
+    IF NEW.{{PurchaseAccountingVersion.TxId}} <> txid_current() THEN RAISE EXCEPTION 'a version carries the id of the transaction that writes it'; END IF;
     SELECT max(v.{{PurchaseAccountingVersion.Version}}) INTO prev_version FROM {{PurchaseAccountingVersion}} v;
     IF NEW.{{PurchaseAccountingVersion.Version}} <> COALESCE(prev_version, 0) + 1 THEN RAISE EXCEPTION 'version_conflict'; END IF;
     IF NOT EXISTS (SELECT 1 FROM {{PurchaseAccountingDraft}} d WHERE d.{{PurchaseAccountingDraft.Id}} = NEW.{{PurchaseAccountingVersion.DraftId}} AND d.{{PurchaseAccountingDraft.Status}} = 3
@@ -309,6 +310,16 @@ BEGIN
         RAISE EXCEPTION 'version tax rows are written only in the transaction that wrote their version';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM [[TaxDefinition.Table]] t WHERE t.[[TaxDefinition.Id]] = NEW.{{PurchaseAccountingVersionTax.TaxId}} AND t.[[TaxDefinition.IsActive]]) THEN RAISE EXCEPTION 'tax_not_active'; END IF;
+    -- the row must be a row of the approved draft of this version (same tax, recoverability and account) and the version must not hold its counted rows already: no row is ever added to a version that was approved without it
+    IF NOT EXISTS (SELECT 1 FROM {{PurchaseAccountingVersion}} v JOIN {{PurchaseAccountingDraftTax}} d ON d.{{PurchaseAccountingDraftTax.DraftId}} = v.{{PurchaseAccountingVersion.DraftId}}
+                   WHERE v.{{PurchaseAccountingVersion.Id}} = NEW.{{PurchaseAccountingVersionTax.VersionId}} AND d.{{PurchaseAccountingDraftTax.TaxId}} = NEW.{{PurchaseAccountingVersionTax.TaxId}}
+                   AND d.{{PurchaseAccountingDraftTax.Recoverability}} = NEW.{{PurchaseAccountingVersionTax.Recoverability}} AND d.{{PurchaseAccountingDraftTax.InputTaxAccountId}} IS NOT DISTINCT FROM NEW.{{PurchaseAccountingVersionTax.InputTaxAccountId}}) THEN
+        RAISE EXCEPTION 'a version tax row is a row of its approved draft';
+    END IF;
+    IF (SELECT count(*) FROM {{PurchaseAccountingVersionTax}} x WHERE x.{{PurchaseAccountingVersionTax.VersionId}} = NEW.{{PurchaseAccountingVersionTax.VersionId}})
+       >= (SELECT v.{{PurchaseAccountingVersion.TaxCount}} FROM {{PurchaseAccountingVersion}} v WHERE v.{{PurchaseAccountingVersion.Id}} = NEW.{{PurchaseAccountingVersionTax.VersionId}}) THEN
+        RAISE EXCEPTION 'a version holds exactly its counted tax rows';
+    END IF;
     IF NEW.{{PurchaseAccountingVersionTax.InputTaxAccountId}} IS NOT NULL THEN
         code := {{PurchaseAccountingRule.FnAccount}}(NEW.{{PurchaseAccountingVersionTax.InputTaxAccountId}});
         IF code IS NOT NULL THEN RAISE EXCEPTION '%', code; END IF;

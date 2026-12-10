@@ -407,6 +407,26 @@ public class PurchaseAccountingSchemaTests : PurchaseMappingTestBase
     }
 
     [PostgresFact]
+    public async Task H1_an_approved_version_never_gains_an_unapproved_tax_row_neither_after_an_early_constraint_check_nor_through_a_forged_transaction_id()
+    {
+        await PrepareMap();
+        // (a) SET CONSTRAINTS ALL IMMEDIATE fires the commit check right after the version insert; a row added afterwards is refused by the row guard (it is not a row of the approved draft)
+        var noTaxes = await RawVersion(v => ["SET CONSTRAINTS ALL IMMEDIATE", TaxSql(VerTax.Table, v, TaxA, 1, InTax)], hash: Hash(1), taxCount: 0, draftTaxSql: ["SELECT 1"]);
+        Assert.Equal((Guard, "a version tax row is a row of its approved draft"), (noTaxes.State, noTaxes.Message));
+        // a row of the draft beyond the counted rows is refused too
+        var row = new PurchaseTaxDeclarationView(TaxA, 1, InTax);
+        var surplus = await RawVersion(v => [TaxSql(VerTax.Table, v, TaxA, 1, InTax)], hash: Hash(1), taxCount: 0);
+        Assert.Equal(Guard, surplus.State);
+        Assert.Null((await RawVersion(v => [TaxSql(VerTax.Table, v, TaxA, 1, InTax)], hash: Hash(1, row))).State);   // control: the counted row of the draft
+        // (b) a version written with a future transaction id is refused by the version guard before anything else
+        var draft = Guid.NewGuid();
+        var future = await Tx(DraftSql(draft, Admin.Id), Submit(draft, Admin.Id), Approve(draft, Approver.Id),
+            $"INSERT INTO {Ver.Table} ({Ver.Id}, {Ver.Version}, {Ver.DraftId}, {Ver.GrniAccountId}, {Ver.CreatedBy}, {Ver.LastEditedBy}, {Ver.SubmittedBy}, {Ver.SubmittedAtUtc}, {Ver.ApprovedBy}, {Ver.ApprovedAtUtc}, {Ver.TaxCount}, {Ver.ContentHash}, {Ver.AuditEventId}, {Ver.TxId}) " +
+            $"VALUES (gen_random_uuid(), 2, '{draft}', '{Grni}', '{Admin.Id}', '{Admin.Id}', '{Admin.Id}', '{Ts}', '{Approver.Id}', '{Ts}', 0, '{new string('a', 64)}', gen_random_uuid(), txid_current() + 1000000)");
+        Assert.Equal((Guard, "a version carries the id of the transaction that writes it"), (future.State, future.Message));
+    }
+
+    [PostgresFact]
     public async Task Versions_and_their_tax_rows_are_append_only_even_for_the_owner_and_contiguity_and_the_draft_binding_are_enforced()
     {
         await PrepareMap();

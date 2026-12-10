@@ -215,6 +215,7 @@ DECLARE
     code text;
     acct uuid;
 BEGIN
+    IF NEW.c_d0dc194e <> txid_current() THEN RAISE EXCEPTION 'a version carries the id of the transaction that writes it'; END IF;
     SELECT max(v.c_3ed12f4b) INTO prev_version FROM t_afe6d698 v;
     IF NEW.c_3ed12f4b <> COALESCE(prev_version, 0) + 1 THEN RAISE EXCEPTION 'version_conflict'; END IF;
     IF NOT EXISTS (SELECT 1 FROM t_b76acc8f d WHERE d.c_e0ac7f03 = NEW.c_60375fdb AND d.c_f29ecab1 = 3
@@ -276,6 +277,16 @@ BEGIN
         RAISE EXCEPTION 'version tax rows are written only in the transaction that wrote their version';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM t_e04d482b t WHERE t.c_0139c549 = NEW.c_1731a1f6 AND t.c_e902abc4) THEN RAISE EXCEPTION 'tax_not_active'; END IF;
+    -- the row must be a row of the approved draft of this version (same tax, recoverability and account) and the version must not hold its counted rows already: no row is ever added to a version that was approved without it
+    IF NOT EXISTS (SELECT 1 FROM t_afe6d698 v JOIN t_d803247b d ON d.c_6a2d8cfe = v.c_60375fdb
+                   WHERE v.c_1029c4ec = NEW.c_3ee480e1 AND d.c_b54db6ca = NEW.c_1731a1f6
+                   AND d.c_a882c47f = NEW.c_9a65d7b2 AND d.c_5e74b8b5 IS NOT DISTINCT FROM NEW.c_8af1fe08) THEN
+        RAISE EXCEPTION 'a version tax row is a row of its approved draft';
+    END IF;
+    IF (SELECT count(*) FROM t_d60d088a x WHERE x.c_3ee480e1 = NEW.c_3ee480e1)
+       >= (SELECT v.c_e7789cfa FROM t_afe6d698 v WHERE v.c_1029c4ec = NEW.c_3ee480e1) THEN
+        RAISE EXCEPTION 'a version holds exactly its counted tax rows';
+    END IF;
     IF NEW.c_8af1fe08 IS NOT NULL THEN
         code := f_f05b684e(NEW.c_8af1fe08);
         IF code IS NOT NULL THEN RAISE EXCEPTION '%', code; END IF;
