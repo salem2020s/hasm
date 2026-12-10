@@ -11,7 +11,9 @@
 //   5. web                the production bundle (vite build) behind a small HTTPS static server.
 //   6. seed               through the real API only, as the seeded administrator (password, then the authenticator enrolment of the supported procedure, then a MFA session):
 //                         company profile and the approved generic chart-of-accounts template, a second user without any company access, and (E2E-005/006) the approver, dual-role and no-role users
-//                         provisioned through the access API and the offline tool (grant-import-approver), the approver and dual-role users with their own enrolled authenticator.
+//                         provisioned through the access API and the offline tool, the approver and dual-role users with their own enrolled authenticator. Their import-approver grant is a PRIVILEGED grant of the
+//                         independent-approval framework (Phase 4.1 S4a): a second identity administrator is created once by the OQ-9 option A bootstrap (bootstrap-second-admin, the first administrator's TOTP, then the second
+//                         administrator's own authenticator enrolment through the API), and every grant is an approval-request by one named administrator, an approval-approve by the OTHER, and grant-import-approver --approval.
 //   7. playwright         the specs of e2e-fullstack/specs, with the state file that names the URLs and the throw-away credentials.
 // Teardown always runs (API, static server). The PostgreSQL cluster and the run directory are removed by run.sh.
 import { spawn, spawnSync } from "node:child_process";
@@ -82,6 +84,8 @@ let pwChild = null;
 function run(cmd, args, { env, input, logName, cwd } = {}) {
   const logFile = join(LOGS, `${logName ?? "cmd"}.log`);
   const r = spawnSync(cmd, args, { env: env ?? baseEnv(), input, cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const printed = /enrolment code[^:]*:\s*([A-Z2-7]{16})/i.exec(r.stdout ?? "");   // a one-time enrolment code printed by the admin tool is registered for redaction BEFORE the log is written
+  if (printed) secret(printed[1]);
   writeFileSync(logFile, redact(`$ ${cmd} ${args.map((a) => (a.length > 40 ? "..." : a)).join(" ")}\n${r.stdout ?? ""}\n${r.stderr ?? ""}\n`), { flag: "a", mode: 0o600 });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", logFile };
 }
@@ -164,6 +168,7 @@ try {
       runtimePassword: secret(rnd()),
       adminLogin: "e2e.admin",
       adminPassword: secret(rnd(18) + "-Aa1"),
+      admin2Login: "e2e.admin2", admin2Password: secret(rnd(18) + "-Ff6"),
       viewerLogin: "e2e.viewer",
       viewerPassword: secret(rnd(18) + "-Bb2"),
       approverLogin: "e2e.approver", approverPassword: secret(rnd(18) + "-Cc3"),
@@ -331,8 +336,27 @@ try {
     const operatorRole = await makeRole("E2E Import Operator", ["company.imports.view", "company.imports.upload", "company.imports.submit", "company.imports.apply", "company.accounts.view", "company.accounts.create"]);
     await assign(approverId, readerRole);
     await assign(dualId, operatorRole);
-    tool(["grant-import-approver", S.approverLogin, companies.a]);
-    tool(["grant-import-approver", S.dualLogin, companies.a]);
+    // The independent-approval framework (S4a): the second identity administrator exists once, through the OQ-9 option A bootstrap (the first administrator proves their authenticator; the new administrator must enrol their own).
+    const admin2 = expectStatus(await call("POST", "/api/v1/admin/users", { login: S.admin2Login, displayName: "E2E Second Administrator", password: S.admin2Password, isIdentityAdministrator: false }), 201, "second administrator user");
+    const bootstrapOut = tool(["bootstrap-second-admin", S.admin2Login, "--operator", S.adminLogin], { HASM_BOOTSTRAP_OPERATOR_MFA_CODE: await nextCode(totpSecret, TOTP_FILE) });
+    const enrolmentCode = secret(/enrolment code[^:]*:\s*([A-Z2-7]{16})\s*$/im.exec(bootstrapOut)?.[1]);
+    if (!enrolmentCode) throw new Error("bootstrap-second-admin printed no enrolment code");
+    const admin2Login = expectStatus(await http("POST", "/api/v1/auth/login", { body: { login: S.admin2Login, password: S.admin2Password, client: "web" } }), 200, "second administrator login");
+    if (admin2Login.json?.status !== "mfa_enrolment_required") throw new Error(`the second administrator must be asked to enrol (${admin2Login.json?.status})`);
+    const admin2Begin = expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/begin", { body: { challenge: admin2Login.json.challenge, enrolmentCode, client: "web" } }), 200, "second administrator MFA enrol begin");
+    const admin2Totp = secret(admin2Begin.json.secret);
+    const admin2File = `${TOTP_FILE}-admin2`;
+    expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/confirm", { body: { challenge: admin2Login.json.challenge, code: await nextCode(admin2Totp, admin2File), client: "web" } }), 200, "second administrator MFA enrol confirm");
+    // every privileged grant: request by one named administrator, approval by the OTHER, then the grant command consumes the approval
+    const grantImportApprover = async (login) => {
+      const filed = tool(["approval-request", login, companies.a, "--role", "import-approver", "--operator", S.adminLogin], { HASM_OPERATOR_MFA_CODE: await nextCode(totpSecret, TOTP_FILE) });
+      const requestId = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(filed)?.[1];
+      if (!requestId) throw new Error(`approval-request for ${login} printed no request id`);
+      tool(["approval-approve", requestId, "--operator", S.admin2Login], { HASM_OPERATOR_MFA_CODE: await nextCode(admin2Totp, admin2File) });
+      tool(["grant-import-approver", login, companies.a, "--approval", requestId]);
+    };
+    await grantImportApprover(S.approverLogin);
+    await grantImportApprover(S.dualLogin);
     const enrol = async (login, password, file) => {
       const l = expectStatus(await http("POST", "/api/v1/auth/login", { body: { login, password, client: "web" } }), 200, `${login} login`);
       let c = sessionCookie(l);

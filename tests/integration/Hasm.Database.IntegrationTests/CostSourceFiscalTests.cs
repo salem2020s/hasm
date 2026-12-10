@@ -105,7 +105,7 @@ public class CostSourceFiscalTests : StockPostingTestBase
         var closed = Ok(await management.CloseYearAsync(Admin.Id, Company.Id, year.Id, year.Revision));
         var approver = await NewUser("source-fiscal-approver");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverOfflineAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantFiscalApproverUnapprovedAsync(approver.Login, Company.Id));
         var reason = new ReasonInput("Correction found in source fiscal evidence review");
         var request = Ok(await management.RequestYearReopenAsync(Admin.Id, Company.Id, year.Id, closed.Revision, reason));
         Ok(await management.ApproveRequestAsync(approver.Id, Company.Id, request.Id, request.Revision));

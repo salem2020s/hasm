@@ -19,7 +19,7 @@ public class AdministratorContinuityTests : AccessTestBase
     private async Task<UserState> StateOf(UserRecord user) => (UserState)await Scalar<short>($"SELECT {Users.State} FROM {Users.Table} WHERE {Users.Id} = @i", ("i", user.Id));
 
     private async Task MakeAdminOf(UserRecord user, Guid company) =>
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company));
 
     [PostgresFact]
     public async Task The_only_usable_administrator_cannot_be_disabled_or_locked_and_nothing_changes()
@@ -140,7 +140,7 @@ public class AdministratorContinuityTests : AccessTestBase
         Assert.Equal(Changed, await Auth.SetUserStateAsync(actor.Id, admin.Id, UserState.Locked));
 
         var rescuer = await NewPerson("rescuer");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(rescuer.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(rescuer.Login, company));
         Assert.Equal(LastAdmin, await Auth.SetUserStateAsync(actor.Id, rescuer.Id, UserState.Disabled));     // the recovered administrator is protected again
     }
 

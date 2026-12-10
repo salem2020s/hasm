@@ -125,6 +125,13 @@ public abstract class IdentityTestBase : PostgresTestBase
 
     protected async Task<UserRecord> NewUser(string login = "alice", string password = Pw, bool admin = false)
     {
+        // H2 (Phase 4.1 S4): AuthService.CreateUserAsync never accepts the identity-administrator flag. A test administrator is written through the store primitive, which stands for "the user became an administrator through
+        // bootstrap-admin or an approved role.grant.sensitive request" (the real routes are covered by ApprovalFrameworkTests and PrivilegeRoutingTests); it is not a route of the product.
+        if (admin)
+        {
+            Assert.True(LoginName.TryNormalize(login, out var normalized));
+            return await Store.CreateAdministratorUnapprovedAsync(normalized, "Display " + login, Passwords.Hash(password));
+        }
         var r = await Auth.CreateUserAsync(login, "Display " + login, password, admin);
         Assert.Equal(CreateUserStatus.Created, r.Status);
         return r.User!;

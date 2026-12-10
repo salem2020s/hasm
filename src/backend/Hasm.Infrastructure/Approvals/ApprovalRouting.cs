@@ -1,0 +1,104 @@
+using Hasm.Infrastructure.Access;
+
+namespace Hasm.Infrastructure.Approvals;
+
+/// <summary>How one route or administrative command relates to the independent-approval framework (plan section 7, finding H2). Every route and command must be classified; the inventory tests fail for an unclassified one.</summary>
+public enum RouteClass
+{
+    /// <summary>Changes who is privileged and may do so ONLY with an Approved request of the framework, consumed in the operation's transaction.</summary>
+    Routed,
+    /// <summary>Removed: the privilege-granting input is refused (never accepted).</summary>
+    Removed,
+    /// <summary>The initial administrator: allowed only while no identity administrator exists (re-checked in the transaction).</summary>
+    Bootstrap,
+    /// <summary>The DR custodian-quorum first grant: refuses until S7.</summary>
+    FirstGrantFailClosed,
+    /// <summary>Gives no privilege (a read, a revocation, a database-account grant, a backup, audit or key command, an ordinary role).</summary>
+    NotPrivilegeGranting,
+    /// <summary>Privilege-granting and NOT yet routed; each entry is explicit with its owner question, pinned by a test, and may only shrink (plan OQ-2).</summary>
+    PendingRoute,
+}
+
+public sealed record RouteRule(RouteClass Class, string Reason);
+
+/// <summary>
+/// The classification of EVERY administrative-tool command and of every non-GET route under <c>/api/v1/admin</c> and <c>/api/v1/access</c> (Phase 4.1 S4, plan section 7). The tool refuses an unclassified command at start-up, and
+/// <c>PrivilegeRoutingTests</c> enumerates the real command table and the real endpoint data source and fails when a command or route is missing here, when a Routed command has no approval switch, or when a grant command
+/// of a role that <see cref="PrivilegedAccess"/> classifies as privileged is not Routed. Adding a command or route without classifying it therefore cannot pass CI.
+/// </summary>
+public static class ApprovalRouting
+{
+    private static RouteRule Ok(string why) => new(RouteClass.NotPrivilegeGranting, why);
+    private static RouteRule Routed(string why) => new(RouteClass.Routed, why);
+
+    /// <summary>Preset role granted by each routed or grant command, for the tie to <see cref="PrivilegedAccess"/>.</summary>
+    public static IReadOnlyDictionary<string, Guid> GrantedPreset { get; } = new Dictionary<string, Guid>(StringComparer.Ordinal)
+    {
+        ["grant-company-admin"] = PresetRoles.CompanyAdministratorId,
+        ["grant-fiscal-approver"] = PresetRoles.FiscalApproverId,
+        ["grant-journal-approver"] = PresetRoles.JournalApproverId,
+        ["grant-import-approver"] = PresetRoles.ImportApproverId,
+        ["grant-cash-account-manager"] = PresetRoles.CashAccountManagerId,
+        ["grant-cash-account-sensitive-viewer"] = PresetRoles.CashAccountSensitiveViewerId,
+        ["grant-commercial-document-closer"] = PresetRoles.CommercialDocumentCloserId,
+    };
+
+    public static IReadOnlyDictionary<string, RouteRule> AdminCommands { get; } = new Dictionary<string, RouteRule>(StringComparer.Ordinal)
+    {
+        ["bootstrap-admin"] = new(RouteClass.Bootstrap, "creates the FIRST identity administrator only; refused (exit 5) once one exists, checked inside the transaction"),
+        ["bootstrap-second-admin"] = new(RouteClass.Bootstrap, "OQ-9 option A: promotes the SECOND identity administrator exactly once per installation (permanent MAC marker), only while exactly one active, MFA-enrolled administrator exists and its TOTP is proven; the target becomes EnrolmentRequired; offline tool only"),
+        ["approval-request"] = Ok("files a request as a named, MFA-proven identity administrator; grants nothing (the grant command consumes the Approved request)"),
+        ["approval-approve"] = Ok("approves a request as a DIFFERENT named, MFA-proven identity administrator; grants nothing by itself"),
+        ["grant-first-approver"] = new(RouteClass.FirstGrantFailClosed, "DR quorum first grant (D-105): refuses until the S7 verifier exists; no switch"),
+        ["grant-company-admin"] = Routed("Company Administrator preset: privileged (PrivilegedAccess.IsPrivilegedRole); with --approval the approved path, WITHOUT it only the D-536 genuine initial provisioning bootstrap (once per company, permanent marker, refuses after any administrator history)"),
+        ["grant-fiscal-approver"] = Routed("Fiscal Approver preset: approve action is privileged"),
+        ["grant-journal-approver"] = Routed("Journal Approver preset: approve action is privileged"),
+        ["grant-import-approver"] = Routed("Import Approver preset: approve action is privileged"),
+        ["grant-cash-account-manager"] = Routed("Cash Account Manager preset: PRIVILEGED (D-158)"),
+        ["grant-cash-account-sensitive-viewer"] = Routed("Cash Account Sensitive Viewer preset: PRIVILEGED (D-155, D-158)"),
+        ["grant-commercial-document-closer"] = Ok("Commercial Document Closer preset is NOT privileged (D-254); tied to PrivilegedAccess by a test, so a classification drift fails"),
+        ["revoke-fiscal-approver"] = Ok("removes a privilege"), ["revoke-journal-approver"] = Ok("removes a privilege"), ["revoke-import-approver"] = Ok("removes a privilege"),
+        ["revoke-cash-account-manager"] = Ok("removes a privilege"), ["revoke-cash-account-sensitive-viewer"] = Ok("removes a privilege"), ["revoke-commercial-document-closer"] = Ok("removes a privilege"),
+        ["grant-system-runtime"] = Ok("database privileges of the API runtime ACCOUNT (reviewed catalog), not a user privilege"),
+        ["grant-company-runtime"] = Ok("database privileges of the API runtime ACCOUNT, not a user privilege"),
+        ["init-system-db"] = Ok("schema migration"), ["register-company"] = Ok("registry row, no user privilege"), ["provision-company"] = Ok("schema migration"), ["migrate-companies"] = Ok("schema migration"),
+        ["identity-tag"] = Ok("tags existing rows; changes no privilege"), ["identity-audit-report"] = Ok("read-only report"),
+        ["tracking-precheck"] = Ok("read-only"), ["acknowledge-tracking-quantity-only"] = Ok("company setting, no user privilege"), ["activate-tracking"] = Ok("company setting, no user privilege"),
+        ["audit-keygen"] = Ok("key generation"), ["encryption-keygen"] = Ok("key generation"), ["audit-verify"] = Ok("read-only"), ["audit-readiness"] = Ok("read-only"), ["audit-anchor"] = Ok("audit anchoring"),
+        ["layout-check"] = Ok("read-only installer layout validation (Phase 4.5 E4 S1)"),
+        ["update-verify"] = Ok("read-only verifier"), ["postgres-preflight"] = Ok("read-only"),
+        ["backup-company"] = Ok("backup"), ["trial-restore-company"] = Ok("trial restore into a disposable database"), ["backup-recovery-test"] = Ok("backup verification"), ["drop-trial-restore"] = Ok("removes a disposable database"),
+        ["backup-recovery-keygen"] = Ok("key generation"), ["backup-run"] = Ok("backup"), ["backup-replicate"] = Ok("backup copy"), ["backup-replica-verify"] = Ok("backup verification"),
+        ["backup-signing-keygen"] = Ok("key generation"), ["backup-keys"] = Ok("key export"), ["backup-retention-plan"] = Ok("backup retention"), ["backup-retention-apply"] = Ok("backup retention"),
+        ["backup-hold-place"] = Ok("backup retention"), ["backup-hold-list"] = Ok("read-only"), ["encryption-key-retirement-report"] = Ok("read-only report"), ["backup-status"] = Ok("read-only"), ["backup-retention-preview"] = Ok("read-only"),
+    };
+
+    private const string Pending = "PENDING-ROUTE (plan OQ-2): privilege-granting when the role is classified privileged (D-096); stays protected by actor-holds-every-permission, MFA freshness (S3a) and administrator continuity until S4b";
+
+    public static IReadOnlyDictionary<string, RouteRule> ApiRoutes { get; } = new Dictionary<string, RouteRule>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["POST /api/v1/admin/users"] = new(RouteClass.Removed, "isIdentityAdministrator = true is refused (403 admin_approval_required): an administrator comes only from bootstrap-admin; promoting or creating one through an approved request has NO consumer yet (slice S4b, plan OQ-8)"),
+        ["POST /api/v1/admin/users/{id:guid}/state"] = Routed("re-activating an identity administrator restores central privilege: refused 409 admin_approval_required until S4b adds the request id (the store consumes an Approved request in its transaction); every other state change reduces privilege"),
+        ["POST /api/v1/admin/parties/proposals/{id:guid}/approve"] = Ok("shared party registry decision, no user privilege"),
+        ["POST /api/v1/admin/parties/proposals/{id:guid}/reject"] = Ok("shared party registry decision, no user privilege"),
+        ["POST /api/v1/access/roles"] = new(RouteClass.PendingRoute, Pending),
+        ["PUT /api/v1/access/roles/{id:guid}/permissions"] = new(RouteClass.PendingRoute, Pending),
+        ["POST /api/v1/access/roles/{id:guid}/deactivate"] = Ok("removes a privilege"),
+        ["POST /api/v1/access/members"] = new(RouteClass.PendingRoute, Pending + " (membership alone grants no permission)"),
+        ["DELETE /api/v1/access/members/{userId:guid}"] = Ok("removes a privilege"),
+        ["POST /api/v1/access/assignments"] = new(RouteClass.PendingRoute, Pending),
+        ["DELETE /api/v1/access/assignments/{id:guid}"] = Ok("removes a privilege"),
+        // the other mutating routes of the two endpoint classes that reach the identity and access services (review M-1): authentication and session routes, none of which changes anyone's privilege
+        ["POST /api/v1/auth/login"] = Ok("authentication"), ["POST /api/v1/auth/logout"] = Ok("ends the caller's own session"), ["POST /api/v1/auth/change-password"] = Ok("the caller's own password"),
+        ["POST /api/v1/auth/mfa/verify"] = Ok("second factor of a login"), ["POST /api/v1/auth/mfa/step-up"] = Ok("second factor of the current session"),
+        ["POST /api/v1/auth/mfa/enrol/begin"] = Ok("the caller's own enrolment"), ["POST /api/v1/auth/mfa/enrol/confirm"] = Ok("the caller's own enrolment"),
+        ["POST /api/v1/session/company"] = Ok("selects a company the caller is already a member of"), ["DELETE /api/v1/session/company"] = Ok("clears the selection"),
+        ["PUT /api/v1/access/mfa-policy"] = Ok("company MFA policy: only ever raises requirements, guarded by MFA freshness; not a privilege grant"),
+    };
+
+    /// <summary>The route keys that are PendingRoute: pinned by a test (the set can only shrink, never grow, without an explicit decision).</summary>
+    public static IReadOnlyList<string> PendingRoutes => [.. ApiRoutes.Where(r => r.Value.Class == RouteClass.PendingRoute).Select(r => r.Key).Order(StringComparer.Ordinal)];
+
+    /// <summary>Commands that must carry <c>--approval &lt;request id&gt;</c>.</summary>
+    public static IReadOnlyList<string> RoutedCommands => [.. AdminCommands.Where(c => c.Value.Class == RouteClass.Routed).Select(c => c.Key).Order(StringComparer.Ordinal)];
+}

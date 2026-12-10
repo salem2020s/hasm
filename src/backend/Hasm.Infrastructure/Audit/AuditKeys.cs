@@ -71,7 +71,7 @@ public sealed class AuditOptions
 public sealed class AuditKeyHandle
 {
     public const int MinimumKeyBytes = 32;
-    private readonly byte[] eventKey, checkpointKey;
+    private readonly byte[] eventKey, checkpointKey, approvalKey;
 
     public string Id { get; }
 
@@ -82,7 +82,12 @@ public sealed class AuditKeyHandle
         Id = id;
         eventKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, master, 32, info: Encoding.ASCII.GetBytes("hasm-audit/event/v1/" + id));
         checkpointKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, master, 32, info: Encoding.ASCII.GetBytes("hasm-audit/checkpoint/v1/" + id));
+        approvalKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, master, 32, info: Encoding.ASCII.GetBytes("hasm-audit/approval/v1/" + id));   // Phase 4.1 S4: the MAC of the independent-approval rows, a third domain of the same key (docs/PHASE-4.1-S4-PLAN.md section 4)
     }
+
+    /// <summary>The authentication code of an approval-request row (Phase 4.1 S4). A third HKDF domain of the audit key: a tag of an event or a checkpoint never verifies as an approval tag and the reverse.</summary>
+    public byte[] ApprovalMac(byte[] data) => HMACSHA256.HashData(approvalKey, data);
+    public bool VerifyApprovalMac(byte[] data, byte[] mac) => CryptographicOperations.FixedTimeEquals(ApprovalMac(data), mac);
 
     public byte[] EventMac(byte[] data) => HMACSHA256.HashData(eventKey, data);
     public byte[] CheckpointMac(byte[] data) => HMACSHA256.HashData(checkpointKey, data);
