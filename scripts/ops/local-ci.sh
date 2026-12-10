@@ -62,7 +62,8 @@ parity() { case "$1" in
   errorcodes-parity|frontend-build-test|backend-build-test|desktop-build) echo "exact commands; local OS/toolchain";;
   postgres-integration) echo "same tests; 1 isolated cluster, not 4 hosted shards";;
   e2e-smoke|ui-geometry) echo "same commands; local fonts/browser may differ (geometry is font-sensitive)";;
-  e2e-fullstack) echo "same script; needs isolated PostgreSQL";;
+  e2e-fullstack) echo "NOT WIRED locally: always SKIPPED (hosted job only)";;
+  picomatch-artifact-inspection) echo "NOT reproducible locally: always SKIPPED (Windows NSIS installer, hosted runner)";;
   picomatch-*) echo "partial (Linux; the NSIS installer inspection is Windows-only)";;
   *) echo "?";; esac; }
 
@@ -81,7 +82,7 @@ fi
 # ---- commands --------------------------------------------------------------------------------------------------------------------------
 LOGDIR="$(mktemp -d /tmp/hasm-local-ci-XXXXXX)"
 FE=src/frontend
-need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; return 99; }; }
+need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; return 78; }; }
 fe_install() { [ -d "$FE/node_modules" ] || (cd $FE && npm ci); }
 
 run_check() { case "$1" in
@@ -103,35 +104,38 @@ run_check() { case "$1" in
   backend-build-test)
       need dotnet && need node || return $?
       # every schema generator --check step of backend.yml, taken verbatim from the workflow
-      grep -oE 'node tools/(schema/[A-Za-z0-9._-]+\.cjs --check|loadtest/tests/smoke\.test\.js)' .github/workflows/backend.yml | sort -u | while read -r cmd; do
+      steps=$(grep -oE 'node tools/(schema/[A-Za-z0-9._-]+\.cjs --check|loadtest/tests/smoke\.test\.js)' .github/workflows/backend.yml | sort -u)
+      [ -n "$steps" ] || { echo "no schema --check steps found in backend.yml (format changed?): failing closed"; return 1; }
+      printf '%s\n' "$steps" | while read -r cmd; do
         case "$cmd" in *smoke*) node --test tools/loadtest/tests/smoke.test.js;; *) $cmd;; esac || exit 1
       done || return 1
       dotnet restore src/backend/Hasm.slnx && dotnet build src/backend/Hasm.slnx --no-restore --configuration Release && dotnet test src/backend/Hasm.slnx --no-build --configuration Release;;
   postgres-integration)
-      need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 99; }
+      need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 78; }
       bash scripts/test-pg/run-isolated.sh "$ROOT" --build;;
-  e2e-fullstack) echo "needs the isolated PostgreSQL cluster plus scripts/e2e-fullstack/run.sh environment (hosted job provisions roles); not wired locally"; return 99;;
+  e2e-fullstack) echo "needs the isolated PostgreSQL cluster plus scripts/e2e-fullstack/run.sh environment (hosted job provisions roles); not wired locally"; return 78;;
   picomatch-policy-validation) need npm && node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs \
       && fe_install && (cd $FE && npm run typecheck && npm test && npm run build) && node tools/verify/validate-picomatch-policy.cjs --root . \
       && node tools/verify/inspect-production-artifacts.cjs capture --root .;;
-  picomatch-artifact-inspection) echo "needs the Windows NSIS release installer build (hosted windows runner)"; return 99;;
-  merge-gate) echo "hosted-only: verify-head waits for GitHub check runs on the exact SHA"; return 99;;
+  picomatch-artifact-inspection) echo "needs the Windows NSIS release installer build (hosted windows runner)"; return 78;;
+  merge-gate) echo "hosted-only: verify-head waits for GitHub check runs on the exact SHA"; return 78;;
   *) echo "unknown check: $1" >&2; return 98;;
 esac; }
 
 # ---- run -------------------------------------------------------------------------------------------------------------------------------
 echo "local-ci: base=$BASE mode=$MODE selected: ${SEL:-<none>}   logs: $LOGDIR"
-FAILS=0; RES=()
+FAILS=0; SKIPS=0; RES=()
 for c in $SEL; do
   t0=$(date +%s); run_check "$c" >"$LOGDIR/$c.log" 2>&1; rc=$?; d=$(( $(date +%s) - t0 ))
   case $rc in
     0) st=PASS;;
-    99) st="SKIPPED (cannot reproduce locally: $(tail -n1 "$LOGDIR/$c.log"))";;
+    78) SKIPS=$((SKIPS+1)); st="SKIPPED (cannot reproduce locally: $(tail -n1 "$LOGDIR/$c.log"))";;
     *) st=FAIL; FAILS=$((FAILS+1));;
   esac
   line="$(printf '%-32s %s  [%ss]' "$c" "$st" "$d")"; echo "$line"; RES+=("$line")
   [ "$st" = FAIL ] && { echo "  --- last lines of $LOGDIR/$c.log"; tail -n 8 "$LOGDIR/$c.log" | sed 's/^/  | /'; }
 done
 echo "---- summary"; printf '%s\n' "${RES[@]:-}"
+echo "NOT PASSED (skipped, run only on hosted CI): $SKIPS"; [ -n "$SEL" ] || { echo "no checks selected: nothing was run"; exit 1; }
 echo "FAIL=$FAILS  (SKIPPED checks are NOT passed: they run only on hosted CI; see docs/LOCAL-CI-PARITY.md)"
 [ "$FAILS" -eq 0 ] || exit 1
