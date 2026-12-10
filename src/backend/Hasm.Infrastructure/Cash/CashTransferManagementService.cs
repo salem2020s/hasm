@@ -7,9 +7,9 @@ namespace Hasm.Infrastructure.Cash;
 /// Authorized entry point for cash transfers (the only thing the API calls). Permissions are re-read from Hasm_System on every call and are BRANCH-scoped: a transfer belongs to the branch of its cash or bank account, and a transfer of
 /// a branch the caller does not hold is never listed, never returned and never changed, and answers exactly like an unknown id (404). A caller who holds the permission of the action nowhere gets 403 before the company database
 /// is asked anything. Creating needs <c>create</c> on the branch of BOTH chosen accounts (an account of a branch the caller does not hold answers like an unknown account); updating needs <c>update</c>; submitting needs
-/// <c>submit</c>; cancelling needs <c>cancel</c>. The business rules live in <see cref="CashTransferService"/> and PostgreSQL; the client is never trusted for any of them. Nothing here approves, numbers or posts (D-214).
+/// <c>submit</c>; cancelling needs <c>cancel</c>. The business rules live in <see cref="CashTransferService"/> and PostgreSQL; the client is never trusted for any of them. Approval and the reverse action (S3b) need <c>approve</c> and <c>reverse</c> on the transfer's branch and are INERT until the D-214 gate is open (<see cref="CashTransferPostingService"/>); without a posting service they refuse like a closed gate.
 /// </summary>
-public sealed class CashTransferManagementService(AccessService access, CashTransferService transfers)
+public sealed class CashTransferManagementService(AccessService access, CashTransferService transfers, CashTransferPostingService? posting = null)
 {
     private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
     private static ConfigResult<T> Unknown<T>() => ConfigResult<T>.Fail(ConfigStatus.NotFound, "cash_transfer_not_found");
@@ -71,4 +71,22 @@ public sealed class CashTransferManagementService(AccessService access, CashTran
 
     public async Task<ConfigResult<CashTransferView>> CancelAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
         await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersCancel, ct) ?? await transfers.CancelAsync(userId, companyId, id, revision, reason, ct);
+
+    public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashTransfersApprove, () => posting!.ApproveAsync(userId, companyId, id, revision, ct), ct);
+
+    public Task<ConfigResult<CashTransferView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashTransfersReverse, () => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, ct), ct);
+
+    /// <summary>The permission of the action on the transfer's branch (403 / 404 as everywhere), then the action. The result carries the transfer's content only when the caller may also VIEW it on that branch (an approver without view receives the identifiers and the state, never the amount, texts or history).</summary>
+    private async Task<ConfigResult<CashTransferView>> ActAsync(Guid userId, Guid companyId, Guid id, string code, Func<Task<ConfigResult<CashTransferView>>> action, CancellationToken ct)
+    {
+        if (await Refusal(userId, companyId, id, code, ct) is { } refusal) return refusal;
+        if (posting is null) return ConfigResult<CashTransferView>.Fail(ConfigStatus.Conflict, CashVoucherPostingCodes.NotEnabled);
+        var r = await action();
+        if (!r.IsOk) return r;
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        return eff.Has(PermissionCatalog.Codes.CashTransfersView, ScopeTarget.Branch(r.Value!.BranchId)) ? r
+            : ConfigResult<CashTransferView>.Ok(r.Value with { Reference = null, Note = null, SubmittedBy = null, Amount = 0m, Events = [], Approval = null });
+    }
 }
