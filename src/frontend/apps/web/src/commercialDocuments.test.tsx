@@ -1124,6 +1124,17 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(document.getElementById("cd-currency")).not.toHaveAttribute("size");
   });
 
+  it("carries exactly one size role on the party control: the inner search Field has none, so no flex-basis turns into a height in the new-document header", async () => {
+    setup({}, PERMS, ["commercial_test"], []);
+    await go("#/commercial/documents");
+    await userEvent.click(await screen.findByRole("button", { name: "مستند جديد" }));
+    const input = await waitFor(() => { const e = document.getElementById("cd-party"); expect(e).not.toBeNull(); return e!; });
+    const sized = input.closest(".field")!.parentElement!.closest("[data-field-size]") as HTMLElement;
+    expect(sized.dataset.fieldSize).toBe("l");
+    expect(input.closest(".field")).not.toHaveAttribute("data-field-size");
+    expect(sized.querySelectorAll("[data-field-size]")).toHaveLength(0);
+  });
+
   it("saves from the History tab exactly the same payload and revision as before: only the edited field differs", async () => {
     const update = vi.fn().mockResolvedValue(doc({ revision: 2 }));
     setup({ updateCommercialDocument: update });
@@ -1310,5 +1321,30 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     await userEvent.click(within(summary).getByRole("button", { name: /^ملاحظة/ }));
     expect(box.open).toBe(true);
     expect(screen.getByLabelText("ملاحظة")).toHaveFocus();
+  });
+});
+
+describe("commercial document semantic field roles (RM-7c-6)", () => {
+  it("uses bounded list filters and puts the populated list before the informational note", async () => {
+    setup();
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    for (const id of ["cd-type", "cd-status", "cd-branch"]) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", "m");
+    }
+    expect(screen.getByTestId("commdocs-table").compareDocumentPosition(screen.getByTestId("no-effect-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sizes line controls, keeps their accessible labels and preserves the document notice", async () => {
+    setup();
+    await openDoc();
+    for (const [id, size] of Object.entries({ "cd-item-0": "m", "cd-unit-0": "s", "cd-qty-0": "s" })) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    }
+    expect(document.getElementById("cd-qty-0")).toHaveAccessibleName(catalog.ar["commdoc.quantity"]);
+    expect(document.getElementById("cd-unit-0")).toHaveAccessibleName(catalog.ar["commdoc.unit"]);
+    expect(document.getElementById("cd-item-0")).toHaveAccessibleName(catalog.ar["commdoc.find_item"]);
+    expect(screen.getByTestId("no-effect-note")).toBeInTheDocument();
+    expect(screen.getByTestId("line-0").compareDocumentPosition(screen.getByTestId("no-effect-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

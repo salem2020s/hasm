@@ -255,7 +255,7 @@
     {
       "id": "DF-05-unroled-fields",
       "df": "DF-05",
-      "title": "FIXED for Chart of Accounts by RM-7a: all four eligible fields have semantic size roles (zero unroled fields). The commercial documents list remains open with three unroled fields pinned.",
+      "title": "FIXED for Chart of Accounts by RM-7a and for the Commercial documents list by RM-7c-6: every eligible field has a semantic size role (zero unroled fields).",
       "source": "docs/DESIGN-FIDELITY-DOD.md G6; field roles in app.css .field[data-field-size]",
       "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
       "cases": [
@@ -284,6 +284,15 @@
           "viewport": "1920x1080",
           "state": "none",
           "metric": "unroledFields",
+          "expected": 0
+        },
+        {
+          "screens": [
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "roledFields",
           "expected": 3
         }
       ]
