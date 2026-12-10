@@ -26,10 +26,11 @@ public static class RecoveryCodes
     public static IReadOnlyList<string> All { get; } = [NotApplicable, RequiresResolution, Inconsistent, Unclassified, AlreadySatisfied, EffectNotRegistered, MappingVersionChanged, IssueVersionChanged, Busy];
 }
 
-/// <summary>The recovery classes of design section 3. <see cref="Candidate"/> marks a document whose dry run WOULD POST (the cause was removed).</summary>
+/// <summary>The recovery classes of design section 3. A document whose dry run WOULD POST (the cause was removed) is class A (or C for a Cancelled journal) with operation Rerun.</summary>
 public enum RecoveryClass { Unclassified = 0, A = 1, B = 2, B0 = 3, C = 4, D = 5, E = 6 }
 
 /// <summary>What the caller may do next. Only <see cref="Rerun"/> permits a write (and only in R3, behind its own preconditions).</summary>
+/// <summary>Value 0 is never produced (kept so that a default value is never a valid operation).</summary>
 public enum RecoveryOperation { None = 0, Rerun = 1, NotRecoverable = 2, RequiresResolution = 3, Inconsistent = 4, AlreadySatisfied = 5, EffectNotRegistered = 6, RefusedByEffect = 7, Unclassified = 8 }
 
 /// <summary>The kind of the dry-run outcome of the recheck (5.1): the judge and planner run read-only on the facts of the transaction.</summary>
@@ -49,8 +50,8 @@ public enum RecoveryDryRunKind
     NoEffect = 5,
 }
 
-/// <summary>The facts the classifier needs: the S4b derived reason (candidate set and classes C/D; null if none), the dry-run outcome and whether the dead journal under the key is Reversed (not Cancelled).</summary>
-public sealed record RecoveryProbe(string? DerivedReason, RecoveryDryRunKind DryRun, string? DryRunCode = null, bool KeyJournalReversed = false);
+/// <summary>The facts the classifier needs: the S4b derived reason (candidate set and classes C/D; null if the document is NOT in the S4b pending list, which can never be re-run), the dry-run outcome and whether the dead journal under the key is Reversed (not Cancelled). Every parameter is required: there is no fail-open default (review L-1).</summary>
+public sealed record RecoveryProbe(string? DerivedReason, RecoveryDryRunKind DryRun, string? DryRunCode, bool KeyJournalReversed);
 
 /// <summary>The classification. <see cref="Code"/> is the stable recovery code (null for Rerun); <see cref="ReportedReason"/> is the effect's own reason (Pending or refusal code) or the derived reason, for display (design Q8).</summary>
 public sealed record RecoveryClassification(RecoveryClass Class, RecoveryOperation Operation, string? Code, string? ReportedReason);
@@ -70,6 +71,14 @@ public static class RecoveryClassifier
         public const string ConfigurationInvalid = "accounting_configuration_invalid";
         public const string EventExceedsDocument = "accounting_event_exceeds_document";
         public const string EventEmpty = "accounting_event_empty";
+    }
+
+    // Copies of the fiscal period gate codes (FiscalModel PostingPeriodCheck), pinned by a test.
+    private static class Period
+    {
+        public const string None = "no_fiscal_period";
+        public const string FinalClosed = "fiscal_period_final_closed";
+        public const string SoftClosed = "fiscal_period_soft_closed";
     }
 
     private static readonly HashSet<string> ClassA = new(StringComparer.Ordinal)
@@ -115,8 +124,15 @@ public static class RecoveryClassifier
             case RecoveryDryRunKind.NoEffect: return new(RecoveryClassOf(derived), RecoveryOperation.EffectNotRegistered, RecoveryCodes.EffectNotRegistered, derived);
             case RecoveryDryRunKind.AlreadyExists: return new(RecoveryClassOf(derived), RecoveryOperation.AlreadySatisfied, RecoveryCodes.AlreadySatisfied, derived);
             case RecoveryDryRunKind.WouldPost:
-                return new(derived == CommercialAccountingPendingReasons.EffectFailed ? RecoveryClass.C : RecoveryClass.A, RecoveryOperation.Rerun, null, derived);
+                // the ONLY write-allowing outcome (review M-1): a Rerun needs a derived class A reason, or a Cancelled (not Reversed, handled above) failed journal; a document absent from the S4b pending list is never re-run.
+                // Limitation (review L-4): the earlier cause (class E or B0) that held the document is not kept once the dry run would post; the derived reason is reported.
+                if (derived == CommercialAccountingPendingReasons.EffectFailed) return new(RecoveryClass.C, RecoveryOperation.Rerun, null, derived);
+                return derived is not null && ClassA.Contains(derived) ? new(RecoveryClass.A, RecoveryOperation.Rerun, null, derived) : Unclassified(derived);
             case RecoveryDryRunKind.Refused:
+                // the effect repeats the period gate and REFUSES with the period codes; at recovery a missing or closed period is Pending class A (design section 9, invariant 5), never a refusal (review M-2).
+                // Journal-service abort codes (the effect relays them as refusals) stay unclassified on purpose: they are not enumerated and are never treated as recoverable.
+                if (probe.DryRunCode is Period.None) return ClassifyPending(CommercialAccountingPendingReasons.PeriodMissing);
+                if (probe.DryRunCode is Period.FinalClosed or Period.SoftClosed) return ClassifyPending(CommercialAccountingPendingReasons.PeriodClosed);
                 return !string.IsNullOrEmpty(probe.DryRunCode) && EffectRefusals.Contains(probe.DryRunCode)
                     ? new(RecoveryClassOf(derived), RecoveryOperation.RefusedByEffect, probe.DryRunCode, probe.DryRunCode)
                     : Unclassified(probe.DryRunCode);

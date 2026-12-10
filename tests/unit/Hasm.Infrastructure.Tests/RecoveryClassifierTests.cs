@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.CommercialAccounting;
+using Hasm.Infrastructure.CompanyConfiguration;
 
 namespace Hasm.Infrastructure.Tests;
 
@@ -158,7 +159,62 @@ public class RecoveryClassifierTests
     public void NullProbeAndUndefinedKindAreProgrammingErrors()
     {
         Assert.Throws<ArgumentNullException>(() => RecoveryClassifier.Classify(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => RecoveryClassifier.Classify(new RecoveryProbe("accounting_effect_missing", (RecoveryDryRunKind)77)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RecoveryClassifier.Classify(new RecoveryProbe("accounting_effect_missing", (RecoveryDryRunKind)77, null, false)));
+    }
+
+    [Fact]
+    public void ANullDerivedReasonNeverAllowsARerunWhateverTheDryRunSays()   // review M-1: the document is not in the S4b pending list
+    {
+        foreach (var kind in Enum.GetValues<RecoveryDryRunKind>())
+            foreach (var code in new string?[] { null, "accounting_amount_out_of_range", "accounting_period_closed", "accounting_tax_not_supported" })
+                foreach (var reversed in new[] { false, true })
+                    Assert.NotEqual(RecoveryOperation.Rerun, C(null, kind, code, reversed).Operation);
+        Assert.Equal(RecoveryClass.Unclassified, C(null, RecoveryDryRunKind.WouldPost).Class);
+        Assert.Equal(RecoveryCodes.Unclassified, C(null, RecoveryDryRunKind.WouldPost).Code);
+    }
+
+    [Fact]
+    public void RerunIsOnlyEverProducedForClassAReasonsOrACancelledFailedJournal()
+    {
+        var reruns = new List<string>();
+        foreach (var reason in CommercialAccountingPendingReasons.All)
+            foreach (var reversed in new[] { false, true })
+                if (C(reason, RecoveryDryRunKind.WouldPost, null, reversed).Operation == RecoveryOperation.Rerun) reruns.Add(reason + (reversed ? ":reversed" : ""));
+        Assert.Equal(new[] { "accounting_configuration_missing", "accounting_configuration_missing:reversed", "accounting_effect_failed", "accounting_effect_missing", "accounting_effect_missing:reversed", "accounting_period_closed", "accounting_period_closed:reversed", "accounting_period_missing", "accounting_period_missing:reversed", "accounting_trigger_unresolved", "accounting_trigger_unresolved:reversed" }.OrderBy(x => x), reruns.OrderBy(x => x));
+    }
+
+    [Theory]   // review M-2: the effect repeats the period gate and refuses with the gate codes; at recovery that is Pending class A
+    [InlineData("no_fiscal_period", "accounting_period_missing")]
+    [InlineData("fiscal_period_final_closed", "accounting_period_closed")]
+    [InlineData("fiscal_period_soft_closed", "accounting_period_closed")]
+    public void PeriodGateRefusalsAreClassAPendingNotRefusalsAndNotUnclassified(string gate, string reported)
+    {
+        var r = C("accounting_effect_missing", RecoveryDryRunKind.Refused, gate);
+        Assert.Equal((RecoveryClass.A, RecoveryOperation.NotRecoverable, RecoveryCodes.NotApplicable, reported), (r.Class, r.Operation, r.Code, r.ReportedReason));
+    }
+
+    [Fact]
+    public void JournalServiceAbortCodesStayUnclassified()
+    {
+        foreach (var code in new[] { "journal_not_balanced", "account_not_postable" })
+            Assert.Equal(RecoveryCodes.Unclassified, C("accounting_effect_missing", RecoveryDryRunKind.Refused, code).Code);
+    }
+
+    [Fact]
+    public void CopiedCodesEqualTheirSources()   // review L-2
+    {
+        var planner = typeof(RecoveryClassifier).GetNestedType("Planner", System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var (mine, theirs) in new[]
+        {
+            ("ResidualNegative", CommercialRevenueRefusals.ResidualNegative), ("TaxNotSupported", CommercialRevenueRefusals.TaxNotSupported), ("CurrencyNotSupported", CommercialRevenueRefusals.CurrencyNotSupported),
+            ("ConfigurationInvalid", CommercialRevenueRefusals.ConfigurationInvalid), ("EventExceedsDocument", CommercialRevenueRefusals.EventExceedsDocument), ("EventEmpty", CommercialRevenueRefusals.EventEmpty),
+        })
+            Assert.Equal(theirs, (string)planner.GetField(mine)!.GetRawConstantValue()!);
+        Assert.Equal(6, planner.GetFields().Length);
+        var period = typeof(RecoveryClassifier).GetNestedType("Period", System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(PostingPeriodCheck.NoPeriod, (string)period.GetField("None")!.GetRawConstantValue()!);
+        Assert.Equal(PostingPeriodCheck.FinalClosed, (string)period.GetField("FinalClosed")!.GetRawConstantValue()!);
+        Assert.Equal(PostingPeriodCheck.SoftClosed, (string)period.GetField("SoftClosed")!.GetRawConstantValue()!);
     }
 
     [Fact]
