@@ -64,6 +64,7 @@ public static class SystemRuntimePrivileges
         new("Approval", SystemSchema.Approval.Table, Read),
         new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
         new("CompanyBootstrap", SystemSchema.CompanyBootstrap.Table, Read),                    // D-536: the permanent initial-provisioning marker is written by the administrative tool (owner account) only
+        new("SecurityNotice", SystemSchema.SecurityNotice.Table, Read),                      // DRAFT system 0047 (Phase 4.1 S5): notices are written by the administrative tool and the future S5 service in the same transaction as the audit event; until S5 exists the runtime account only READS (least privilege)
         new("AdminBootstrap", SystemSchema.AdminBootstrap.Table, Read),                        // OQ-9 option A: the permanent one-time marker of the second identity administrator is written by the administrative tool (owner account) only
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
