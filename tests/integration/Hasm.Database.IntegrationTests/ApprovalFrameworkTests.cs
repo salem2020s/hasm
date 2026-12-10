@@ -555,6 +555,23 @@ public class ApprovalFrameworkTests : AccessTestBase
     }
 
     [PostgresFact]
+    public async Task The_services_themselves_refuse_a_privileged_grant_or_an_administrator_without_an_approval()
+    {
+        await Setup();                                                                                               // defence in depth, review L-1: not only the tool refuses
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var member = await NewMember(company, admin);
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Access.GrantFiscalApproverOfflineAsync(member.Login, company));
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Access.GrantCashAccountManagerOfflineAsync(member.Login, company));
+        Assert.Equal(AccessService.FiscalApproverStatus.ApprovalRefused, await Access.GrantJournalApproverOfflineAsync(member.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.ApprovalRefused, await Access.BootstrapCompanyAdministratorAsync(member.Login, company));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.UserId} = @u", ("u", member.Id)));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Access.GrantCommercialDocumentCloserOfflineAsync(member.Login, company));   // a role that is not privileged needs none
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Store.CreateUserAsync("sneaky2", "Sneaky", Passwords.Hash(Pw), isAdministrator: true));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {U.Table} WHERE {U.Login} = 'sneaky2'"));
+    }
+
+    [PostgresFact]
     public async Task User_creation_never_accepts_the_administrator_flag_and_bootstrap_refuses_once_an_administrator_exists()
     {
         await Setup();
