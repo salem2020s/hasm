@@ -9,7 +9,7 @@ Bounded UI closeout (branch `ui/rm-7c-closeout`). This record states what was ve
 | RM-7c-3 ledger reports, financial statements (PR 688) | merged | review record `docs/review-records/PR-688-review.md` read; jsdom role tests in the full vitest run below |
 | RM-7c-4 imports, fiscal closing (PR 690) | merged | `imports.test.tsx`, `importMapping.test.tsx`, `fiscalclosing.test.tsx` in the full vitest run |
 | RM-7c-5 retention, attachments, notes, history, mapping (PR 691) | merged | `attachments.test.tsx`, `notes.test.tsx`, `retention.test.tsx` in the full vitest run |
-| RM-7c-6 commercial documents (PR 692) | OPEN, NOT merged (waits for the owner label `ci-change-approved` on the DF-05 pin commit) | independent review `docs/review-records/PR-692-review.md` (approve at 29ea0345; read, not re-run here) |
+| RM-7c-6 commercial documents (PR 692) | OPEN, NOT merged | code approved at 29ea0345 by the independent review; the live head f63600db adds merges of main and the owner-authorized DF-05 pin commit a44a39c0 after that approved code head, so 692 still needs its exact-head gates and the owner label `ci-change-approved` before any merge; review `docs/review-records/PR-692-review.md` read, not re-run here |
 | RM-7c-2 cash movement report (this PR) | this PR | `evidence/rm-7c-2/README.md` |
 
 ## 2. Executed in this closeout (PR head on main a9197632)
@@ -36,8 +36,9 @@ Bounded UI closeout (branch `ui/rm-7c-closeout`). This record states what was ve
 2. Real-backend UI verification: not run in this closeout; the cash movement change is verified with the browser mock and jsdom only.
 3. Accessibility: axe scans cover a representative screen set at 1366x768 and 960x600 in AR and EN with a recorded baseline; keyboard walkthroughs are partial (jsdom accessible-name assertions, some keyboard specs); manual screen-reader passes are NOT VERIFIED.
 4. Combined workspace-tool states (navigation, calculator side dock, Learning Mode, Information Panel together): covered only where combined-state specs exist (journal, accounts, workbook specs, commercial list and existing document per the PR 692 review), not every screen. Cash movement was captured without tools.
-5. PR 692 (RM-7c-6) is not merged: the DF-05 commercial pin needs the owner's `ci-change-approved` label on a separate protected commit; `ui-geometry` is expected red on that PR until then.
+5. PR 692 (RM-7c-6) is not merged: code approved at 29ea0345 by the independent review; the live head f63600db adds merges of main and the owner-authorized DF-05 pin commit a44a39c0 after that approved code head, so 692 still needs its exact-head gates and the owner label `ci-change-approved` before any merge.
 6. RM-7c-7 / G4 (Medium, OPEN): sealed existing commercial document at 960x600 needs a page scroll to see the first line row (pre-existing on main).
-7. Low follow-ups (open): retention record picker and attachment picker without size roles; PHONE-X wraps after the hyphen at stocktake 1366x768; Lines table at 960 without `tabindex` and accessible name; an axe heading-order finding; cash movement table at 960x600 scrolls inside its wrapper (identical on main).
+7. Low follow-ups (open): retention record picker and attachment picker without size roles; PHONE-X wraps after the hyphen at stocktake 1366x768; Lines table at 960 without `tabindex` and accessible name; an axe heading-order finding.
+7a. RM-7c-8 (Medium, OPEN, pre-existing, same on main): cash movement result table at 960x600 is 201 px (AR) / 304 px (EN) wider than its 654 px wrapper; Debit, Credit and Running balance are clipped with no scroll cue (the wrapper is a focusable named region). Needs a design decision (column priority or optional columns, amounts before the description, or a shared scroll cue); not fixed here.
 8. `journalAssistLatency.test.tsx` is timing-sensitive (see section 2); not changed here.
 9. Hosted CI on the closeout head: see the PR; nothing in this file claims it.
