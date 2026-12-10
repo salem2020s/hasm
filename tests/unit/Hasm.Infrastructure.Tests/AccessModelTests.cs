@@ -45,7 +45,7 @@ public class AccessModelTests
         // The short-close code (D-201) is held by the dedicated preset Commercial Document Closer only (X4-PRESET-ROLE, D-254): Company Administrator is not widened.
         string[] dedicatedPreset = [PermissionCatalog.Codes.CommercialClose];
         // The cash voucher codes (Phase 3.14 S2a) are in the catalog and in NO preset role: Company Administrator is not widened, and a dedicated preset is a system migration with its own review (D-254).
-        string[] noPreset = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse];
+        string[] noPreset = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
         Assert.All(noPreset, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         // The cash transfer codes (Phase 3.14 S3a) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
