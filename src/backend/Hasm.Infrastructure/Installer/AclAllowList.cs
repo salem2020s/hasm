@@ -156,7 +156,7 @@ public static class AclPolicy
         new(PrincipalClass.System, AclLevel.None, AclLevel.Full),
         new(PrincipalClass.Administrators, AclLevel.None, AclLevel.Full),
         new(PrincipalClass.TrustedInstaller, AclLevel.None, AclLevel.Full),
-        new(PrincipalClass.ServiceAccount, AclLevel.None, AclLevel.Modify),
+        new(PrincipalClass.ServiceAccount, AclLevel.None, AclLevel.Read),
         new(PrincipalClass.Users, AclLevel.None, AclLevel.Read),
         new(PrincipalClass.AuthenticatedUsers, AclLevel.None, AclLevel.Read),
     ];
@@ -207,9 +207,9 @@ public static class AclPolicy
         {
             var cls = Cls(ace.Principal);
             // An ACE that does not apply to the ancestor itself only describes its children (the data root breaks inheritance): it grants nothing on the ancestor.
-            if (area == LayoutArea.Ancestor && (ace.Inheritance & AceInheritance.ThisFolder) == 0) continue;
+            if (area == LayoutArea.Ancestor && ace.Inheritance != AceInheritance.None && (ace.Inheritance & AceInheritance.ThisFolder) == 0) continue; // an empty or absent list means this folder only (fail closed)
             // A data root CREATOR OWNER ACE that is inherit-only (stock %ProgramData% style) never applies to the folder itself.
-            if (area == LayoutArea.DataRoot && cls == PrincipalClass.CreatorOwner && (ace.Inheritance & AceInheritance.ThisFolder) == 0) continue;
+            if (area == LayoutArea.DataRoot && cls == PrincipalClass.CreatorOwner && ace.Inheritance != AceInheritance.None && (ace.Inheritance & AceInheritance.ThisFolder) == 0) continue;
             if (ace.Type == AceType.Deny)
             {
                 // A deny can only narrow access, so it never makes an area less safe; a deny on a principal the area needs would break the service or the administrators.

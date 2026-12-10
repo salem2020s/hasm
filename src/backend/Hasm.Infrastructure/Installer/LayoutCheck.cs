@@ -124,9 +124,9 @@ public static class LayoutCheck
             {
                 var type = e.Type?.ToLowerInvariant() switch { "allow" => AceType.Allow, "deny" => AceType.Deny, _ => throw new InvalidDataException("type") };
                 var rights = AceRights.None;
-                foreach (var r in e.Rights ?? []) rights |= ParseFlag<AceRights>(r);
+                foreach (var r in e.Rights ?? throw new InvalidDataException("rights")) rights |= ParseFlag<AceRights>(r);
                 var inh = AceInheritance.None;
-                foreach (var r in e.Inheritance ?? []) inh |= ParseFlag<AceInheritance>(r);
+                foreach (var r in e.Inheritance ?? throw new InvalidDataException("inheritance")) inh |= ParseFlag<AceInheritance>(r);
                 entries.Add(new AclEntry(e.Principal ?? throw new InvalidDataException("principal"), type, rights, inh, e.Inherited));
             }
             return new DirectoryAcl(d.Owner, d.InheritanceProtected, entries);

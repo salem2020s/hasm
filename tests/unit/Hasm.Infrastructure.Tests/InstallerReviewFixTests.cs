@@ -358,7 +358,7 @@ public sealed class InstallerReviewFixTests
                 {
                     Assert.Equal("facts_unknown", PreservationRules.Decide(PLayout, op, a, p, Facts(dir: null, created: true, empty: true)).Code);
                     Assert.Equal("facts_unknown", PreservationRules.Decide(PLayout, op, a, p, Facts(anc: null, created: true, empty: true)).Code);
-                    if (a != PathAction.Create) Assert.Equal("facts_unknown", PreservationRules.Decide(PLayout, op, a, p, Facts(rp: null, created: true, empty: true)).Code);
+                    Assert.Equal("facts_unknown", PreservationRules.Decide(PLayout, op, a, p, Facts(rp: null, created: true, empty: true)).Code);
                 }
     }
 
@@ -379,9 +379,46 @@ public sealed class InstallerReviewFixTests
     }
 
     [Fact]
-    public void Create_may_leave_the_leaf_reparse_fact_unknown_but_never_true()
+    public void Create_must_state_the_leaf_is_not_a_reparse_point()
     {
-        Assert.True(PreservationRules.Decide(PLayout, InstallOperation.FreshInstall, PathAction.Create, PLayout.ProgramRoot, Facts(rp: null)).Allowed);
+        Assert.True(PreservationRules.Decide(PLayout, InstallOperation.FreshInstall, PathAction.Create, PLayout.ProgramRoot, Facts(rp: false)).Allowed);
+        Assert.Equal("facts_unknown", PreservationRules.Decide(PLayout, InstallOperation.FreshInstall, PathAction.Create, PLayout.ProgramRoot, Facts(rp: null)).Code);
         Assert.False(PreservationRules.Decide(PLayout, InstallOperation.FreshInstall, PathAction.Create, PLayout.ProgramRoot, Facts(rp: true)).Allowed);
+    }
+
+    // ---- re-review N1: an empty or absent inheritance list must not hide a grant on an ancestor ----
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"none\"")]
+    public void Ancestor_ace_with_empty_or_none_inheritance_counts_as_this_folder(string inheritance)
+    {
+        var ace = Ace("Everyone", "\"read\",\"write\"", inheritance);
+        var badAnc = Dir("NT AUTHORITY\\\\SYSTEM", false, Ace("NT AUTHORITY\\\\SYSTEM", All), ace);
+        var (code, output, _) = CheckJson(Snapshot(ancestor: badAnc));
+        Assert.Equal(1, code);
+        Assert.Contains("area=ancestor code=broad_principal_not_allowed principal=Everyone path=C:\\ProgramData", output);
+        var l = Layout();
+        Assert.Contains(AclPolicy.Evaluate(LayoutArea.Ancestor, Anc(Sys, new AclEntry("Everyone", AceType.Allow, AceRights.Write, AceInheritance.None)), l).Findings, f => f.Code == "broad_principal_not_allowed");
+        Assert.Contains(AclPolicy.Evaluate(LayoutArea.DataRoot, Root(Sys, Adm, new AclEntry("CREATOR OWNER", AceType.Allow, AceRights.Write, AceInheritance.None)), l).Findings, f => f.Code == "principal_not_allowed");
+    }
+
+    [Theory]
+    [InlineData("""{ "principal": "Everyone", "type": "allow", "rights": ["write"] }""")]
+    [InlineData("""{ "principal": "Everyone", "type": "allow", "inheritance": ["thisFolder"] }""")]
+    public void Ace_without_inheritance_or_rights_field_is_malformed(string ace)
+    {
+        var anc = $$"""{ "owner": "NT AUTHORITY\\SYSTEM", "inheritanceProtected": false, "entries": [ {{ace}} ] }""";
+        var (code, _, error) = CheckJson(Snapshot(ancestor: anc));
+        Assert.Equal(1, code);
+        Assert.Contains("acl_file_malformed", error);
+    }
+
+    // ---- re-review N2: the service account may only read an ancestor of the data root ----
+    [Fact]
+    public void Service_account_may_not_write_an_ancestor_of_the_data_root()
+    {
+        var l = Layout();
+        Assert.Contains(AclPolicy.Evaluate(LayoutArea.Ancestor, Anc(Sys, Allow(Svc, M)), l).Findings, f => f.Code == "rights_exceed_allowed");
+        Assert.Empty(AclPolicy.Evaluate(LayoutArea.Ancestor, Anc(Sys, Allow(Svc, R)), l).Findings);
     }
 }

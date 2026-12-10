@@ -29,8 +29,8 @@ public static class PreservationRules
     {
         var check = WindowsPathRules.Validate(path);
         if (!check.Ok) return Deny("path_invalid");
-        // Unknown probe facts fail closed. The leaf's own reparse flag is only meaningful for something that exists, so a Create may leave it unknown but never true.
-        if (facts.IsDirectory is null || facts.AncestorReparsePoint is null || (action != PathAction.Create && facts.IsReparsePoint is null)) return Deny("facts_unknown");
+        // Unknown probe facts fail closed. A Create too must state the leaf is not a reparse point (a planted junction at the target is refused).
+        if (facts.IsDirectory is null || facts.AncestorReparsePoint is null || facts.IsReparsePoint is null) return Deny("facts_unknown");
         if (facts.AncestorReparsePoint == true) return Deny("ancestor_reparse_point");
         if (facts.IsReparsePoint == true) return Deny("reparse_point");
         var p = check.Normalized;
