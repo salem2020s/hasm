@@ -300,6 +300,7 @@ function existingNames() {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
       if (p === outSql || p === outCs) continue;
+      if (/\d{4}_company_cash_(voucher|transfer)_approval\.sql$|CompanySchema\.Cash(Voucher|Transfer)Approval\.cs$/.test(p)) continue;   // a later migration (Phase 3.14 S2b, company 0064) references these names
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

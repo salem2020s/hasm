@@ -295,3 +295,26 @@ describe("financial statements: optional columns (W1-S3)", () => {
     expect(screen.getByTestId("st-line-4101").querySelectorAll("td")).toHaveLength(2);
   });
 });
+
+// RM-7c-3: preserve the same field roles across statement kinds and date modes.
+describe("financial statement field sizing (RM-7c-3)", () => {
+  it("assigns semantic roles to dates, fiscal selectors and report filters", async () => {
+    render({ listCostCenters: vi.fn().mockResolvedValue({ costCenters: [{ id: "c1", code: "CC1", nameAr: "مركز", nameEn: "Center" }], can: {} }) });
+    await go("#/accounting/statements");
+    await screen.findByTestId("st-form");
+    const role = (id: string, size: string) => {
+      const field = document.getElementById(id);
+      expect(field, id).not.toBeNull();
+      expect(field?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    };
+    for (const [id, size] of Object.entries({ from: "s", to: "s", mode: "m", comparison: "m", branch: "m", cc: "m", version: "m" })) role("st-" + id, size);
+    await userEvent.click(screen.getByRole("tab", { name: A("st.tab.balance-sheet") }));
+    expect(document.getElementById("st-from")).toBeNull();
+    role("st-to", "s");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.period_mode")), "period");
+    role("st-year", "l");
+    role("st-period", "l");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_year")), "y26");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_period")), "y26-p1");
+  });
+});

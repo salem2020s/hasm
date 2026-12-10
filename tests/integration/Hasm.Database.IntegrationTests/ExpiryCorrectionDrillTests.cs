@@ -29,7 +29,7 @@ public class ExpiryCorrectionMigrationDrillTests : StockPostingTestBase
         await create.ExecuteNonQueryAsync();
         await using var settings = new NpgsqlCommand($"CREATE TABLE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);   // the table of 0060 stays a placeholder throughout: this drill migrates to 0059 only
         await settings.ExecuteNonQueryAsync();
-        foreach (var table in new[] { CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table })   // Phase 3.8C S4b (migration 0061): placeholders in this pre-0061 drill
+        foreach (var table in new[] { CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table, CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table })   // Phase 3.8C S4b (migration 0061): placeholders in this pre-0061 drill
         {
             await using var createReassign = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await createReassign.ExecuteNonQueryAsync();

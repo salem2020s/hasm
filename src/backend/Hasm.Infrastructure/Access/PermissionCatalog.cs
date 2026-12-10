@@ -184,10 +184,10 @@ public sealed partial class PermissionCatalog
         // Cash vouchers (Phase 3.14 slice S2a, docs/PHASE-3.14.md section 6, D-156): BRANCH-scoped (a voucher belongs to the branch of its cash or bank account). S2a carries ONLY the actions that have a route: view, create, update,
         // submit (and withdraw) and cancel. Approve and reverse, which the plan names for this resource, arrive with the slice that implements them (S2b, behind the D-214 review gate): a code without a route is not created early.
         // In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): a preset for these codes is a system migration with its own review.
-        new("company.cashvouchers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
+        new("company.cashvouchers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Reverse]),   // Phase 3.14 S2b (D-522): approve (privileged by action) and reverse (privileged, PrivilegedPermissions); both INERT behind the D-214 gate and in no preset
         // Cash transfers (Phase 3.14 slice S3a, docs/PHASE-3.14.md sections 5b and 6, D-211 Q7, D-269): BRANCH-scoped (a transfer belongs to the one branch of its two accounts). Only the actions that have a route: view, create, update,
-        // submit and cancel; approve and reverse arrive with the slice that implements them (S3b, behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
-        new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
+        // submit and cancel; approve and reverse arrived with S3b (behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
+        new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Reverse]),   // Phase 3.14 S3b: approve (privileged by action) and reverse (privileged, PrivilegedPermissions); both INERT behind the D-214 gate and in no preset
         // Purchasing (Phase 3.15 slice S1, docs/PHASE-3.15.md section 6, D-280): BRANCH-scoped (a purchase document belongs to its branch). Only the actions that have a service in S1: view the purchase details of a document and update them
         // (header and entered prices); create, submit, approve, cancel and close arrive with the slices that implement them (a code without a route is not created early). Entering or overriding a price is its OWN privileged
         // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
@@ -365,11 +365,15 @@ public sealed partial class PermissionCatalog
         public const string CashVouchersUpdate = "company.cashvouchers.update";
         public const string CashVouchersSubmit = "company.cashvouchers.submit";
         public const string CashVouchersCancel = "company.cashvouchers.cancel";
+        public const string CashVouchersApprove = "company.cashvouchers.approve";
+        public const string CashVouchersReverse = "company.cashvouchers.reverse";
         public const string CashTransfersView = "company.cashtransfers.view";
         public const string CashTransfersCreate = "company.cashtransfers.create";
         public const string CashTransfersUpdate = "company.cashtransfers.update";
         public const string CashTransfersSubmit = "company.cashtransfers.submit";
         public const string CashTransfersCancel = "company.cashtransfers.cancel";
+        public const string CashTransfersApprove = "company.cashtransfers.approve";
+        public const string CashTransfersReverse = "company.cashtransfers.reverse";
         public const string PurchasingView = "company.purchasing.view";
         public const string PurchasingUpdate = "company.purchasing.update";
         public const string PurchasingPricingUpdate = "company.purchasing.pricing.update";
@@ -440,11 +444,11 @@ public static class PresetRoles
     /// company until a preset or a grant path is approved and built. This list is the exclusion that keeps the Company Administrator definition equal to its seed.
     /// </summary>
     private static readonly string[] CashVoucherCodes =
-        [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
+        [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse];
 
     /// <summary>The cash transfer permissions (Phase 3.14 slice S3a): in the catalog and in NO preset role, exactly like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a preset or grant path is its own reviewed change, D-254).</summary>
     private static readonly string[] CashTransferCodes =
-        [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
+        [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
 
     /// <summary>The purchasing permissions (Phase 3.15 slice S1): in the catalog and in NO preset role, like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a purchasing preset needs the paired-trigger pattern and its own review, D-254).</summary>
     private static readonly string[] PurchasingCodes =

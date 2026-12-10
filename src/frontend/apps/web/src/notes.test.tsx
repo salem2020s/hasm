@@ -207,3 +207,14 @@ describe("personal notes screen", () => {
     expect(await screen.findByTestId("notes-error")).toHaveTextContent("الملاحظة غير موجودة");
   });
 });
+
+describe("note field sizing (RM-7c-5)", () => {
+  it.each(["ar", "en"])("keeps the title bounded and the body fluid in %s", async (locale) => {
+    localStorage.setItem("hasm.locale", locale);
+    await open(notesApi());
+    await userEvent.click(screen.getByTestId("notes-new"));
+    for (const [id, size] of Object.entries({ "notes-filter": "m", "note-title": "l", "note-body": "fluid", "note-scope": "m" })) {
+      expect(screen.getByTestId(id).closest(".field"), id).toHaveAttribute("data-field-size", size);
+    }
+  });
+});

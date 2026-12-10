@@ -1,5 +1,7 @@
 # Consolidated owner decision package, 2026-12-09
 
+**ANSWERED 2026-12-09** by the owner (direct instruction relayed by the lead); the answers are recorded in `docs/DECISIONS.md` D-527 to D-530 and the register entry OWNER-2026-12-09-ODP-ANSWERS of `docs/INTEGRATION-STATUS.md`. The body below is the original presentation, unchanged; where it says "Nothing is decided" it describes the state before the answers. Items whose exact protected change still needs separate authorization: ODP-07, 09, 10, 11, 15; ODP-22 stays pending.
+
 Status: PRESENTATION ONLY (docs only). Nothing in this file is decided. No migration is added or allocated, no code, test, workflow or protected file is changed. Prepared at the owner's request of 2026-12-09 ("prepare the remaining owner decision packages with authoritative accounting references, recommended answers, alternatives and consequences"), from `origin/main` at `38ac71a8` (PR 670), by a Claude agent. Every "Recommended" entry is a proposal. Once you answer, the answer is recorded once in `docs/DECISIONS.md` and in the owner-decision register of `docs/INTEGRATION-STATUS.md` (`CLAUDE.md`), and the affected behaviour stays fail-closed until then.
 
 ## 0. How to read this package

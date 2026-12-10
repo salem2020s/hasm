@@ -209,6 +209,13 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 
 /* ---- Tables ---- */
 .table-wrap { position: relative; /* contains visually-hidden cells so they cannot widen the page */ overflow-x: auto; margin-block-end: var(--space-2); }
+/* Stock line cells and the tracking panel (S5). Sizes come from the field-size tokens so the text-size preference applies. */
+.cell-xs { min-inline-size: var(--field-xs-pref); }
+.cell-s { min-inline-size: var(--field-s-min); }
+.cell-m { min-inline-size: var(--field-m-min); }
+.cell-m input, .cell-m select { min-inline-size: var(--field-s-min); inline-size: 100%; box-sizing: border-box; }
+.cell-unit select { min-inline-size: var(--field-s-min); }
+.tracking-panel { min-inline-size: 0; max-inline-size: 100%; margin-block-start: var(--space-4); }
 .data-table { border-collapse: collapse; width: 100%; font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
 .data-table th { background: var(--color-surface); color: var(--color-text-muted); font-weight: var(--weight-bold); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.03em; }
 /* Table-heading no-wrap rule (UI roadmap 1a): a column heading stays on one line (no mid-phrase wrap, no letter-by-letter break) in EN LTR and AR RTL; a wide table scrolls inside .table-wrap. A heading that may wrap opts in with .th-wrap. Logical properties only, so it mirrors. */

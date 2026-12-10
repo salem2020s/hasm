@@ -128,3 +128,13 @@ describe("mapping aids (R5-B7)", () => {
     for (const k of keys) expect(catalog.ar[k], k).toBeTruthy();
   });
 });
+
+describe("mapping option sizing (RM-7c-4)", () => {
+  it("keeps separator controls compact and date formats readable", async () => {
+    render();
+    await open();
+    for (const [id, size] of Object.entries({ "imp-decimal": "s", "imp-thousands": "s", "imp-date": "m" })) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    }
+  });
+});

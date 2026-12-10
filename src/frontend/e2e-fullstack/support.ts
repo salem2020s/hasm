@@ -94,3 +94,25 @@ export { expect };
 /** The state-changing request header of the API (see `H`), exported for the specs that call the API of a browser context directly. */
 export const API_HEADERS = H;
 export const apiUrl = url;
+
+/** Creates the next fiscal year that is CONTIGUOUS with the live state (the API refuses a gap): starts the day after the latest existing year, or at `firstStart` when there is none. Works alone and in any suite order. */
+export async function createNextFiscalYear(admin: APIRequestContext, name: string, firstStart = "2033-01-01", side: "after" | "before" = "after") {
+  const listed = await admin.get(url("/api/v1/company/fiscal-years"));
+  expect(listed.status(), "list fiscal years").toBe(200);
+  const years = (await listed.json()).years as { startDate: string; endDate: string }[];
+  let start = firstStart;
+  if (years.length > 0 && side === "before") {
+    // the year BEFORE the earliest one (contiguous): no pending document of another scenario is dated earlier, so closing its periods is not blocked by them (`period_close_blocked`)
+    const d = new Date(`${years.map((y) => y.startDate).sort()[0]}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() - 1);
+    start = d.toISOString().slice(0, 10);
+  } else if (years.length > 0) {
+    const last = years.map((y) => y.endDate).sort().at(-1)!;
+    const d = new Date(`${last}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    start = d.toISOString().slice(0, 10);
+  }
+  const created = await admin.post(url("/api/v1/company/fiscal-years"), { headers: H, data: { name, startDate: start, periodType: "monthly" } });
+  expect(created.status(), `create fiscal year ${name} from ${start}: ${await created.text()}`).toBe(201);
+  return (await created.json()) as { id: string; startDate: string; periods: { id: string; number: number; status: string; revision: number }[] };
+}

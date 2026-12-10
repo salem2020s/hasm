@@ -4,13 +4,17 @@ namespace Hasm.Infrastructure.Cash;
 // voucher, gives it an official number, creates a journal entry or changes a balance: financial posting for cash and bank stays closed until the reviews D-214 requires are recorded.
 
 /// <summary>Business audit events of cash vouchers (company stream, inside the block 2100-2199 of Phase 3.14; 2100-2107 are the cash account master). Persisted codes: never renumber.
-/// 2113 is deliberately UNUSED (no withdrawal exists: the approved state machine has no submitted -> draft transition); it is left free, not reused for another event. 2115-2129 are left to the later voucher slice.</summary>
+/// 2113 is deliberately UNUSED (no withdrawal exists: the approved state machine has no submitted -> draft transition); it is left free, not reused for another event. 2115 and 2116 are the S2b approval and reverse events; 2117-2129 are left free.</summary>
 public static class CashVoucherAuditEvents
 {
     public const short Created = 2110;
     public const short Updated = 2111;
     public const short Submitted = 2112;
     public const short Cancelled = 2114;
+    /// <summary>S2b (D-522, inert behind D-214): an independent approver approved the voucher, it received its official number and its journal entry was created in the same transaction.</summary>
+    public const short Approved = 2115;
+    /// <summary>S2b: the privileged voucher-level reverse action voided the voucher (its pending entry cancelled) or reversed its posted entry. 2116 is the last code of S2b; 2117-2129 stay free.</summary>
+    public const short Reversed = 2116;
 }
 
 /// <summary>A receipt (money comes into the cash or bank account) or a payment (money leaves it). Stored as a smallint.</summary>
@@ -36,13 +40,31 @@ public sealed record CashVoucherLineView(int LineNo, Guid AccountId, decimal Amo
 public sealed record CashVoucherEventView(CashVoucherEventKind Kind, CashVoucherStatus? FromStatus, CashVoucherStatus ToStatus, long Revision, Guid ActorUserId, string? Reason, DateTimeOffset AtUtc);
 
 /// <summary>A voucher as read. <see cref="Total"/> is the sum of the current lines (derived, never stored). There is no official number, no approver and no accounting state in this slice.</summary>
+/// <summary>The accounting state of an approved voucher, DERIVED from the approval, the void row and the status of its journal entry (nothing stores it): the entry is pending in the journal workflow, posted, voided (the pending entry was cancelled by the privileged reverse action), reversal pending (the reversal entry is not posted yet) or reversed. Inconsistent is a failure state that no code path produces (PostgreSQL refuses it); it is shown rather than guessed.</summary>
+public enum CashVoucherAccountingState { NotApproved = 0, Pending = 1, Posted = 2, Voided = 3, ReversalPending = 4, Reversed = 5, Inconsistent = 6 }
+
+/// <summary>The void row of an approved voucher: kind 1 voided (the pending draft entry was cancelled), kind 2 reversed (the posted entry was reversed by <see cref="ReversalEntryId"/>).</summary>
+public sealed record CashVoucherVoidView(short Kind, string Reason, Guid ActorId, DateTimeOffset AtUtc, Guid? ReversalEntryId);
+
+/// <summary>The approval of a voucher: who, when, at which revision, the official number (allocated at approval and never reused, also when the voucher is voided later), its ONE journal entry and the derived accounting state.</summary>
+public sealed record CashVoucherApprovalView(Guid ApprovedBy, DateTimeOffset ApprovedAtUtc, long ApprovedRevision, string OfficialNumber, Guid JournalEntryId, short JournalEntryStatus, CashVoucherAccountingState AccountingState, CashVoucherVoidView? Void);
+
 public sealed record CashVoucherView(Guid Id, CashVoucherKind Kind, Guid CashAccountId, Guid BranchId, string Currency, DateOnly VoucherDate, Guid? PartyId, string? Reference, string? Note, CashVoucherStatus Status,
-    Guid? SubmittedBy, Guid UpdatedBy, long Revision, Guid CreatedBy, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, decimal Total, IReadOnlyList<CashVoucherLineView> Lines, IReadOnlyList<CashVoucherEventView> Events, bool Replayed = false);
+    Guid? SubmittedBy, Guid UpdatedBy, long Revision, Guid CreatedBy, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, decimal Total, IReadOnlyList<CashVoucherLineView> Lines, IReadOnlyList<CashVoucherEventView> Events, bool Replayed = false, CashVoucherApprovalView? Approval = null);
 
 public sealed record CashVoucherFilter(CashVoucherStatus? Status = null, CashVoucherKind? Kind = null, Guid? CashAccountId = null, Guid? BranchId = null, IReadOnlyList<Guid>? AllowedBranches = null, int Limit = 50, int Offset = 0);
 
 public static class CashVoucherRules
 {
+    /// <summary>The source key of the ONE journal entry of a voucher (docs/PHASE-3.14.md section 3, principle 1). Lower-case canonical form of the id, so PostgreSQL can compare it with the voucher id as text.</summary>
+    public static string JournalKey(Guid voucherId) => "cashvoucher:" + voucherId.ToString("D");
+
+    /// <summary>Derives the accounting state (see <see cref="CashVoucherAccountingState"/>) from what is stored. <paramref name="voidKind"/> is null when no void row exists; <paramref name="entryStatus"/> is the journal status (1 draft ... 6 cancelled).</summary>
+    public static CashVoucherAccountingState Derive(bool approved, short entryStatus, short? voidKind) => !approved ? CashVoucherAccountingState.NotApproved
+        : voidKind == 1 ? (entryStatus == 6 ? CashVoucherAccountingState.Voided : CashVoucherAccountingState.Inconsistent)
+        : voidKind == 2 ? (entryStatus == 5 ? CashVoucherAccountingState.Reversed : entryStatus == 4 ? CashVoucherAccountingState.ReversalPending : CashVoucherAccountingState.Inconsistent)
+        : entryStatus is 1 or 2 or 3 ? CashVoucherAccountingState.Pending : entryStatus == 4 ? CashVoucherAccountingState.Posted : entryStatus == 5 ? CashVoucherAccountingState.Reversed : CashVoucherAccountingState.Inconsistent;
+
     /// <summary>One line less than a journal entry admits (<c>JournalValidation.MaxLines</c>): the later slice turns a voucher into ONE entry with the cash line and these counter lines, so a voucher that could never be posted is not accepted.</summary>
     public const int MaxLines = 499;
     /// <summary>The largest amount a journal line admits; a single line and the voucher total (the cash line of the later entry) both stay within it.</summary>

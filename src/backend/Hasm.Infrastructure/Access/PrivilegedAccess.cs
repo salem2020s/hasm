@@ -45,8 +45,12 @@ public static class PrivilegedAccess
         // Phase 3.14 S2a: docs/PHASE-3.14.md section 6 lists view, create, submit and cancel of vouchers as ordinary and does NOT classify the voucher's update; its pin sentence (section 8) names "update" among the privileged
         // actions. An unclassified permission is privileged (D-096, when in doubt), so editing a draft voucher counts as privileged until the lead or the owner says otherwise.
         "company.cashvouchers.update",
+        // Phase 3.14 S2b (D-522): the privileged voiding action of an approved voucher (docs/PHASE-3.14.md section 6); approve is privileged by action.
+        "company.cashvouchers.reverse",
         // Phase 3.14 S3a: the same fail-closed reading for the update of a draft transfer (D-269).
         "company.cashtransfers.update",
+        // Phase 3.14 S3b: the privileged voiding action of an approved transfer (docs/PHASE-3.14.md section 6); approve is privileged by action.
+        "company.cashtransfers.reverse",
         // Phase 3.15 S1: the same fail-closed reading for editing the purchase details of a draft (docs/PHASE-3.15.md section 6: update is privileged; view is ordinary).
         "company.purchasing.update",
     };
@@ -61,9 +65,9 @@ public static class PrivilegedAccess
         "company.inventorysettings", "company.inventoryaccounting", "company.stockdocs", "company.stockbalance", "company.stocktake", "company.parties", "company.tax",
         "company.partyroles", "company.salesreps", "company.pricing", "company.commercialdocs", "company.attachments",
         "company.cashaccounts",
-        // Phase 3.14 S2a: view, create, submit and cancel of cash vouchers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions (see there). Approve is privileged by action when S2b adds it; reverse is then listed in PrivilegedPermissions.
+        // Phase 3.14 S2a: view, create, submit and cancel of cash vouchers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions (see there). Approve is privileged by action and reverse is listed in PrivilegedPermissions (S2b).
         "company.cashvouchers",
-        // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action when S3b adds it.
+        // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action and reverse is listed in PrivilegedPermissions (S3b).
         "company.cashtransfers",
         // Phase 3.15 S1: view of the purchase details is ordinary; update is in PrivilegedPermissions; company.purchasing.pricing is a privileged resource (PrivilegedResources).
         "company.purchasing",

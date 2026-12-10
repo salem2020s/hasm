@@ -151,3 +151,14 @@ describe("fiscal-year closing screen", () => {
     await waitFor(() => expect(client.reverseYearClosing).toHaveBeenCalledWith("y1"));
   });
 });
+
+describe("fiscal closing field sizing (RM-7c-4)", () => {
+  it("uses the same long role for account and fiscal-year selection", async () => {
+    render();
+    await go("#/company/fiscal-closing");
+    await screen.findByTestId("fyc-net");
+    for (const id of ["fyc-equity", "fyc-year"]) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", "l");
+    }
+  });
+});

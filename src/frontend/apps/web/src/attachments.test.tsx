@@ -111,3 +111,13 @@ describe("attachments tab of the party editor", () => {
     await waitFor(() => expect(client.removeAttachment).toHaveBeenCalledWith("a1", "رُفع بالخطأ", 1));
   });
 });
+
+describe("attachment field sizing (RM-7c-5)", () => {
+  it("allows room for file names and removal reasons", async () => {
+    setup(["company.attachments.view"]);
+    const panel = await open();
+    expect(panel.getByLabelText(A("att.choose_file")).closest(".field")).toHaveAttribute("data-field-size", "fluid");
+    await userEvent.click(within(panel.getByTestId("att-contract.pdf")).getByRole("button", { name: A("att.remove") }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText(new RegExp("^" + esc(A("att.reason")))).closest(".field")).toHaveAttribute("data-field-size", "fluid");
+  });
+});

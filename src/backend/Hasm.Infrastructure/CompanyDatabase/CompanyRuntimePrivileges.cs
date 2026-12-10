@@ -215,6 +215,14 @@ public static class CompanyRuntimePrivileges
         // Phase 3.14 slice S3a (company migration 0041): cash transfers WITHOUT posting (D-214). The transfer advances by revision-fenced updates and is never deleted; its history is APPEND-ONLY.
         (CompanySchema.CashTransfer.Table, ["SELECT", "INSERT", "UPDATE"]),
         (CompanySchema.CashTransferEvent.Table, ["SELECT", "INSERT"]),
+        // Phase 3.14 slice S2b (company migration 0064): cash voucher approval, INERT behind the D-214 gate. The review table is READ-ONLY for the runtime role (the two independent reviews are recorded on the owner connection by the offline administrative
+        // command; PostgreSQL refuses UPDATE, DELETE and TRUNCATE for every writer); the approval and void rows are append-only (INSERT only, the guards refuse every other statement) and the approval insert is refused while the gate is closed.
+        (CompanySchema.CashPostingReview.Table, ["SELECT"]),
+        (CompanySchema.CashVoucherApproval.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.CashVoucherVoid.Table, ["SELECT", "INSERT"]),
+        // Phase 3.14 slice S3b (company migration 0065): cash transfer approval, INERT behind the same D-214 gate (the review table is the one of migration 0064, read-only for the runtime role); approval and void rows are append-only.
+        (CompanySchema.CashTransferApproval.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.CashTransferVoid.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>

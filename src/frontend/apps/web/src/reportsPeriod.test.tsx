@@ -296,3 +296,27 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
     expect(level.value).toBe("2");
   });
 });
+
+// RM-7c-3: semantic sizing is presentation only; period/filter requests are
+// still covered by the existing behavioural tests above.
+describe("ledger report field sizing (RM-7c-3)", () => {
+  it("assigns semantic roles to custom dates, fiscal selectors and both report tabs", async () => {
+    render({ listCostCenters: vi.fn().mockResolvedValue({ costCenters: [{ id: "c1", code: "CC1", nameAr: "مركز", nameEn: "Center" }], can: {} }) });
+    await go("#/accounting/reports");
+    await screen.findByTestId("rep-form");
+    const role = (id: string, size: string) => {
+      const field = document.getElementById(id);
+      expect(field, id).not.toBeNull();
+      expect(field?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    };
+    for (const [id, size] of Object.entries({ from: "s", to: "s", mode: "m", comparison: "m", level: "s", sort: "m", branch: "m", cc: "m" })) role("rep-" + id, size);
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.period_mode")), "period");
+    role("rep-year", "l");
+    role("rep-period", "l");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_year")), "y26");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_period")), "y26-p1");
+    await userEvent.click(screen.getByRole("tab", { name: A("rep.general_ledger") }));
+    role("rep-account", "l");
+    role("rep-grouping", "m");
+  });
+});

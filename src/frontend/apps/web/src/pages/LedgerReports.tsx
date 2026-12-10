@@ -170,51 +170,51 @@ function LedgerReportsScreen() {
           <fieldset disabled={busy}>
             <CollapsibleFilters summary={filterSummary} actions={actions} persistId="ledger">
             {tab === "gl" && (
-              <Field id="rep-account" label={t("rep.account")} required>
+              <Field id="rep-account" size="L" label={t("rep.account")} required>
                 {(a) => <select {...a} value={f.accountId} onChange={(x) => setF({ ...f, accountId: x.target.value })}><option value="">{t("jrn.choose_account")}</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
               </Field>
             )}
             {years.length > 0 && (
-              <Field id="rep-mode" label={t("rep.period_mode")}>
+              <Field id="rep-mode" size="M" label={t("rep.period_mode")}>
                 {(a) => <select {...a} value={f.mode} onChange={(x) => setF({ ...f, mode: x.target.value as Mode })}><option value="custom">{t("rep.period_custom")}</option><option value="year">{t("rep.period_year")}</option><option value="period">{t("rep.period_period")}</option></select>}
               </Field>
             )}
             {f.mode !== "custom" && (
-              <Field id="rep-year" label={t("rep.fiscal_year")} required>
+              <Field id="rep-year" size="L" label={t("rep.fiscal_year")} required>
                 {(a) => <select {...a} value={f.fiscalYearId} onChange={(x) => setF({ ...f, fiscalYearId: x.target.value, fiscalPeriodId: "" })}><option value="">{t("rep.choose")}</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.startDate} .. {y.endDate})</option>)}</select>}
               </Field>
             )}
             {f.mode === "period" && (
-              <Field id="rep-period" label={t("rep.fiscal_period")} required>
+              <Field id="rep-period" size="L" label={t("rep.fiscal_period")} required>
                 {(a) => <select {...a} value={f.fiscalPeriodId} onChange={(x) => setF({ ...f, fiscalPeriodId: x.target.value })}><option value="">{t("rep.choose")}</option>{(selectedYear?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.number} ({p.startDate} .. {p.endDate})</option>)}</select>}
               </Field>
             )}
             {f.mode === "custom" && (
               <>
-                <Field id="rep-from" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
-                <Field id="rep-to" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                <Field id="rep-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
+                <Field id="rep-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
               </>
             )}
             {tab === "tb" && (
               <>
-                <Field id="rep-comparison" label={t("rep.comparison")}>
+                <Field id="rep-comparison" size="M" label={t("rep.comparison")}>
                   {(a) => <select {...a} value={f.comparison} onChange={(x) => setF({ ...f, comparison: x.target.value as ReportComparison })}><option value="none">{t("rep.cmp_none")}</option><option value="previous_period">{t("rep.cmp_previous_period")}</option><option value="previous_year">{t("rep.cmp_previous_year")}</option></select>}
                 </Field>
-                <Field id="rep-level" label={t("rep.max_level")}>
+                <Field id="rep-level" size="S" label={t("rep.max_level")}>
                   {(a) => <select {...a} value={f.maxLevel} onChange={(x) => setF({ ...f, maxLevel: x.target.value })}><option value="">{t("rep.level_all")}</option>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{t("rep.level_n", { n: String(n + 1) })}</option>)}</select>}
                 </Field>
-                <Field id="rep-sort" label={t("rep.sort")}>
+                <Field id="rep-sort" size="M" label={t("rep.sort")}>
                   {(a) => <select {...a} value={f.sort} onChange={(x) => setF({ ...f, sort: x.target.value })}>{["code", "name", "closing_desc", "closing_asc"].map((s) => <option key={s} value={s}>{t(`rep.sort_${s}`)}</option>)}</select>}
                 </Field>
               </>
             )}
             {tab === "gl" && (
-              <Field id="rep-grouping" label={t("rep.grouping")}>
+              <Field id="rep-grouping" size="M" label={t("rep.grouping")}>
                 {(a) => <select {...a} value={f.grouping} onChange={(x) => setF({ ...f, grouping: x.target.value as "none" | "month" })}><option value="none">{t("rep.group_none")}</option><option value="month">{t("rep.group_month")}</option></select>}
               </Field>
             )}
-            <Field id="rep-branch" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
-            {centers.length > 0 && <Field id="rep-cc" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
+            <Field id="rep-branch" size="M" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
+            {centers.length > 0 && <Field id="rep-cc" size="M" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
             <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
             {tab === "tb" && <div className="field"><label><input type="checkbox" checked={f.includeZero} onChange={(x) => setF({ ...f, includeZero: x.target.checked })} /> {t("rep.include_zero")}</label></div>}
             </CollapsibleFilters>

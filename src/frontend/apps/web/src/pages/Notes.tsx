@@ -131,7 +131,7 @@ export function NotesPage() {
       {error && <Banner kind="error" testId="notes-error">{error}</Banner>}
       <div className="notes-layout">
         <Card title={t("notes.list")} className="notes-list-card">
-          <Field id="notes-filter" label={t("notes.filter")}>
+          <Field id="notes-filter" size="M" label={t("notes.filter")}>
             {(aria) => (
               <select {...aria} data-testid="notes-filter" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
                 <option value="all">{t("notes.filter.all")}</option>
@@ -161,14 +161,14 @@ export function NotesPage() {
               {conflict && (
                 <Banner kind="warning" testId="notes-conflict">{t("notes.conflict")} {selected !== NEW && <button type="button" className="link" data-testid="notes-reload" onClick={() => { setConflict(false); void load(selected); }}>{t("notes.reload")}</button>}</Banner>
               )}
-              <Field id="note-title" label={t("notes.field.title")} required error={titleError ?? undefined}>
+              <Field id="note-title" size="L" label={t("notes.field.title")} required error={titleError ?? undefined}>
                 {(aria) => <input {...aria} ref={titleRef} type="text" dir="auto" maxLength={MAX_TITLE} value={draft.title} data-testid="note-title" onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}
               </Field>
-              <Field id="note-body" label={t("notes.field.body")} hint={t("notes.chars", { n: draft.body.length, max: MAX_BODY })}>
+              <Field id="note-body" size="Fluid" label={t("notes.field.body")} hint={t("notes.chars", { n: draft.body.length, max: MAX_BODY })}>
                 {(aria) => <textarea {...aria} rows={12} dir="auto" maxLength={MAX_BODY} value={draft.body} data-testid="note-body" onChange={(e) => setDraft({ ...draft, body: e.target.value })} />}
               </Field>
               {selected === NEW ? (
-                <Field id="note-scope" label={t("notes.field.scope")} hint={t("notes.scope.hint")}>
+                <Field id="note-scope" size="M" label={t("notes.field.scope")} hint={t("notes.scope.hint")}>
                   {(aria) => (
                     <select {...aria} data-testid="note-scope" value={draft.scope} onChange={(e) => setDraft({ ...draft, scope: e.target.value as Draft["scope"] })}>
                       <option value="personal">{t("notes.scope.personal")}</option>
