@@ -8,7 +8,7 @@ public sealed class InstallerPreservationTests
 {
     private static readonly InstallLayout Layout = InstallLayout.Resolve(InstallerLayoutTests.Default()).Layout!;
     // Test convenience only: production PathFacts has no defaults (unknown facts are null and refused).
-    private static PathFacts F(bool? dir = true, bool? reparse = false, bool created = false, bool empty = false, bool? ancestorReparse = false) => new(dir, reparse, created, empty, ancestorReparse);
+    private static PathFacts F(bool? dir = true, bool? reparse = false, bool created = false, bool empty = false, bool? ancestorReparse = false) => new(dir, reparse, created, empty, ancestorReparse, true);
     private static readonly PathFacts Plain = F();
     private static readonly InstallOperation[] AllOps = [InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback];
     private static readonly PathAction[] AllActions = [PathAction.Create, PathAction.Overwrite, PathAction.Remove];

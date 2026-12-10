@@ -344,7 +344,7 @@ public sealed class InstallerReviewFixTests
 
     // ---- M2: preservation facts fail closed ----
     private static readonly InstallLayout PLayout = Layout();
-    private static PathFacts Facts(bool? dir = true, bool? rp = false, bool created = false, bool empty = false, bool? anc = false) => new(dir, rp, created, empty, anc);
+    private static PathFacts Facts(bool? dir = true, bool? rp = false, bool created = false, bool empty = false, bool? anc = false) => new(dir, rp, created, empty, anc, true);
     private static readonly InstallOperation[] Ops = [InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback];
     private static readonly PathAction[] Actions = [PathAction.Create, PathAction.Overwrite, PathAction.Remove];
 

@@ -10,7 +10,10 @@ namespace Hasm.Infrastructure.Installer;
 /// A first install writes ONE marker file <see cref="FileName"/> directly inside each of the three directories, as the LAST step of the install (the commit point). The marker records the set id, the kind and the install-journal entry that was current at
 /// that moment (its sequence number and entry hash). The journal is an append-only hash chain (<see cref="InstallJournalChain"/>): every later entry (an upgrade, a repair) links to the previous one, so the marker stays valid across upgrades.
 /// A later install over the directory accepts it only when the marker parses strictly, its self-checksum holds, its kind equals the directory, and the caller's journal evidence (the entry at the marker's sequence and EVERY later entry up to the current head)
-/// contains an entry with the marker's sequence and hash and a verified, gap-free hash chain from there to the current head; a journal that is older, truncated, rewritten, for another set or silent about the marker's entry does not match.
+/// contains an entry with the marker's sequence and hash and a verified, gap-free hash chain from there. WHAT THE CHAIN CANNOT PROVE: without an externally anchored head (<see cref="JournalAnchor"/>, supplied by the later OS slice from a source outside the
+/// preserved directories) the evidence may have been cut back to the marker's own entry or any later entry, or continued on a fork after it; only journals that end before the marker's entry, omit it, are internally broken or belong to another set are refused.
+/// With an anchor the LAST entry must equal the anchored sequence and hash, which closes truncation and forks. Adoption never writes into a preserved area (the decision function denies every overwrite and removal there), so accepting a stale journal cannot lose data;
+/// it can only let the install continue to the preflight and migration-prefix check of design rule 5, which refuse on their own evidence.
 /// The marker is NOT an authenticity proof: it has no secret key (key custody is E5 and decided nowhere here), so it detects accidents, a foreign directory and a mismatched or older journal, not a deliberate forgery by someone who can already write the directory.
 /// Pure: bytes in, verdict out. Reading the directory and the journal is done by the caller through <see cref="IExistingAreaProbe"/>.
 /// </summary>
@@ -81,12 +84,15 @@ public static class PreservedSetMarker
 /// <summary>One install-journal entry. <see cref="HashSha256"/> = SHA-256 of the canonical text of sequence, previous hash and payload digest (see <see cref="InstallJournalChain.ComputeHash"/>); the payload digest is opaque to this helper (the journal content is a later slice).</summary>
 public sealed record InstallJournalEntry(long Sequence, string PreviousHashSha256, string PayloadSha256, string HashSha256);
 
-/// <summary>The evidence the caller supplies: the set id and the journal entries from the marker's own sequence up to the CURRENT head, in order.</summary>
-public sealed record InstallJournalEvidence(string SetId, IReadOnlyList<InstallJournalEntry> EntriesFromMarker);
+/// <summary>The current journal head as recorded OUTSIDE the preserved directories (later OS slice; for example a signed or ACL-protected record). When present, the evidence must end exactly there.</summary>
+public sealed record JournalAnchor(long Sequence, string HashSha256);
+
+/// <summary>The evidence the caller supplies: the set id and the journal entries from the marker's own sequence up to the current head, in order, and optionally the externally anchored head.</summary>
+public sealed record InstallJournalEvidence(string SetId, IReadOnlyList<InstallJournalEntry> EntriesFromMarker, JournalAnchor? Anchor = null);
 
 public static class InstallJournalChain
 {
-    /// <summary>The previous-hash value of the very first entry of a journal.</summary>
+    /// <summary>The previous-hash value of the very first entry (sequence 0) of a journal.</summary>
     public static readonly string Genesis = new('0', 64);
 
     public static string ComputeHash(long sequence, string previousHash, string payloadSha256) =>
@@ -102,9 +108,13 @@ public static class InstallJournalChain
 
     private static bool Consistent(InstallJournalEntry e) =>
         e.Sequence >= 0 && PreservedSetMarker.IsLowerHex64(e.PreviousHashSha256) && PreservedSetMarker.IsLowerHex64(e.PayloadSha256) && PreservedSetMarker.IsLowerHex64(e.HashSha256)
+        && (e.Sequence != 0 || string.Equals(e.PreviousHashSha256, Genesis, StringComparison.Ordinal))
         && string.Equals(ComputeHash(e.Sequence, e.PreviousHashSha256, e.PayloadSha256), e.HashSha256, StringComparison.Ordinal);
 
-    /// <summary>True only when the evidence is for the marker's set, starts with the marker's entry (same sequence and hash) and every following entry links to its predecessor with a recomputed, matching hash and the next sequence number.</summary>
+    /// <summary>
+    /// True only when the evidence is for the marker's set, starts with the marker's entry (same sequence and hash), every following entry links to its predecessor with a recomputed, matching hash and the next sequence number
+    /// (an entry with sequence 0 must follow <see cref="Genesis"/>), and, when an anchor is supplied, the last entry is exactly the anchored head. Without an anchor head freshness is NOT proven (see the type comment of <see cref="PreservedSetMarker"/>).
+    /// </summary>
     public static bool Verify(PreservedSetMarker.Marker marker, InstallJournalEvidence? evidence)
     {
         if (evidence is null || evidence.EntriesFromMarker is null || evidence.EntriesFromMarker.Count == 0) return false;
@@ -117,50 +127,74 @@ public static class InstallJournalChain
             var cur = evidence.EntriesFromMarker[i];
             if (cur is null || cur.Sequence != prev.Sequence + 1 || !string.Equals(cur.PreviousHashSha256, prev.HashSha256, StringComparison.Ordinal) || !Consistent(cur)) return false;
         }
+        if (evidence.Anchor is { } a)
+        {
+            var last = evidence.EntriesFromMarker[^1];
+            if (last.Sequence != a.Sequence || !string.Equals(last.HashSha256, a.HashSha256, StringComparison.Ordinal)) return false;
+        }
         return true;
     }
 }
 
-/// <summary>What the classifier may ask of the file system. Every member returns null when the answer could not be obtained (fail closed). Implemented by the OS slice; faked in tests.</summary>
+/// <summary>One directory entry as listed by the probe. The kind matters: a marker or an area folder that is a directory or reparse point of the wrong kind is never trusted.</summary>
+public sealed record DirEntry(string Name, bool IsDirectory, bool IsReparsePoint);
+
+/// <summary>What the classifier and the gate may ask of the file system. Every member returns null when the answer could not be obtained (fail closed). Implemented by the OS slice; faked in tests. A caller takes ONE <see cref="AreaSnapshot"/> per folder; no decision re-reads.</summary>
 public interface IExistingAreaProbe
 {
     /// <summary>True, false, or null when unknown. A reparse point at the path must be reported as null or refused by the implementation.</summary>
     bool? DirectoryExists(string path);
-    /// <summary>Entry names (not paths) directly inside the directory, or null when unreadable.</summary>
-    IReadOnlyList<string>? ListEntryNames(string path);
+    /// <summary>Entries directly inside the directory, or null when unreadable.</summary>
+    IReadOnlyList<DirEntry>? ListEntries(string path);
     /// <summary>At most <paramref name="maxBytes"/>+1 bytes of the file, or null when unreadable.</summary>
     byte[]? ReadFile(string path, int maxBytes);
 }
 
+/// <summary>Everything one inspection of one folder observed, taken once (existence, listing, marker bytes). Decisions are pure functions of a snapshot, so a folder cannot change between two reads inside one decision.</summary>
+public sealed record AreaSnapshot(bool? Exists, IReadOnlyList<DirEntry>? Entries, byte[]? MarkerBytes);
+
 public static class ExistingAreaClassifier
 {
-    /// <summary>Classifies the existing <c>data\</c>, <c>secrets\</c> or <c>config\</c> directory with the Q6 marker rule, then applies <see cref="PreservationRules.ClassifyExisting"/>. Other areas are not applicable.</summary>
-    public static ExistingContentOutcome Classify(LayoutArea area, InstallLayout layout, IExistingAreaProbe probe, InstallJournalEvidence? journal)
+    /// <summary>Reads the folder exactly once: existence, listing and (only when the exact marker file name is listed as a plain file) the marker bytes.</summary>
+    public static AreaSnapshot Snapshot(string dir, IExistingAreaProbe probe)
+    {
+        var exists = probe.DirectoryExists(dir);
+        if (exists != true) return new AreaSnapshot(exists, null, null);
+        var entries = probe.ListEntries(dir);
+        byte[]? marker = null;
+        if (entries is not null && entries.Any(e => e.Name == PreservedSetMarker.FileName && !e.IsDirectory && !e.IsReparsePoint))
+            marker = probe.ReadFile(dir + "\\" + PreservedSetMarker.FileName, PreservedSetMarker.MaxBytes);
+        return new AreaSnapshot(true, entries, marker);
+    }
+
+    /// <summary>Convenience: one snapshot, then <see cref="Classify(LayoutArea, AreaSnapshot, InstallJournalEvidence?)"/>.</summary>
+    public static ExistingContentOutcome Classify(LayoutArea area, InstallLayout layout, IExistingAreaProbe probe, InstallJournalEvidence? journal) =>
+        area is LayoutArea.Data or LayoutArea.Secrets or LayoutArea.Config ? Classify(area, Snapshot(layout.PathOf(area), probe), journal) : ExistingContentOutcome.NotApplicable;
+
+    /// <summary>Classifies the existing <c>data\</c>, <c>secrets\</c> or <c>config\</c> directory from ONE snapshot with the Q6 marker rule, then applies <see cref="PreservationRules.ClassifyExisting"/>.</summary>
+    public static ExistingContentOutcome Classify(LayoutArea area, AreaSnapshot snapshot, InstallJournalEvidence? journal)
     {
         if (area is not (LayoutArea.Data or LayoutArea.Secrets or LayoutArea.Config)) return ExistingContentOutcome.NotApplicable;
-        var dir = layout.PathOf(area);
-        var exists = probe.DirectoryExists(dir);
-        if (exists is null) return ExistingContentOutcome.RefuseForeignContent; // unknown is never "absent"
-        if (exists == false) return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(false, 0, false, false, null));
-        var names = probe.ListEntryNames(dir);
-        if (names is null) return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, -1, false, false, null));
+        if (snapshot.Exists is null) return ExistingContentOutcome.RefuseForeignContent; // unknown is never "absent"
+        if (snapshot.Exists == false) return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(false, 0, false, false, null));
+        var entries = snapshot.Entries;
+        if (entries is null) return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, -1, false, false, null));
 
-        var markerName = names.Contains(PreservedSetMarker.FileName) ? PreservedSetMarker.FileName : names.FirstOrDefault(n => string.Equals(n, PreservedSetMarker.FileName, StringComparison.OrdinalIgnoreCase));
-        var hasMarker = markerName is not null;
+        // The exact canonical name wins; any other spelling of it is a different (foreign) entry, and a directory or reparse point under that name is never a marker.
+        var exact = entries.FirstOrDefault(e => e.Name == PreservedSetMarker.FileName);
+        var variant = entries.Any(e => e.Name != PreservedSetMarker.FileName && string.Equals(e.Name, PreservedSetMarker.FileName, StringComparison.OrdinalIgnoreCase));
+        var hasMarker = exact is not null || variant;
         var valid = false;
         bool? journalMatches = null;
-        if (hasMarker)
+        if (exact is { IsDirectory: false, IsReparsePoint: false } && !variant)
         {
-            // Only the exact canonical name counts; a case variant is a different (foreign) file on a case-sensitive volume and is refused rather than trusted.
-            var parsed = markerName == PreservedSetMarker.FileName
-                ? PreservedSetMarker.Parse(probe.ReadFile(dir + "\\" + PreservedSetMarker.FileName, PreservedSetMarker.MaxBytes))
-                : new PreservedSetMarker.ParseResult(false, "marker_name_case", null);
+            var parsed = PreservedSetMarker.Parse(snapshot.MarkerBytes);
             if (parsed.Ok && parsed.Marker!.Kind == area.ToString().ToLowerInvariant())
             {
                 valid = true;
                 journalMatches = InstallJournalChain.Verify(parsed.Marker, journal);
             }
         }
-        return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, names.Count, hasMarker, valid, journalMatches));
+        return PreservationRules.ClassifyExisting(area, new ExistingAreaFacts(true, entries.Count, hasMarker, valid, journalMatches));
     }
 }

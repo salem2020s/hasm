@@ -9,7 +9,11 @@ public enum PathAction { Create = 0, Overwrite, Remove }
 /// <see cref="AncestorReparsePoint"/>: any directory between the layout root and the path (inclusive of the root's own ancestors) is a junction or symbolic link. The installer must additionally act by handle opened without
 /// reparse traversal (a probe followed by a path-based delete is open to a time-of-check/time-of-use swap); this pure function cannot enforce that.
 /// </summary>
-public sealed record PathFacts(bool? IsDirectory, bool? IsReparsePoint, bool CreatedByThisRun, bool IsEmptyDirectory, bool? AncestorReparsePoint);
+/// <remarks>
+/// <see cref="ExclusiveCreate"/> (default false = refused): for a Create, the caller states that it will create the path with create-NEW semantics (the operation fails if anything already exists there, including a folder another user created between the
+/// inspection and the call, which any user can do inside <c>%ProgramData%</c>), and that it will re-inspect the result with <see cref="ExistingFolderGate.VerifyCreated"/> before writing into it.
+/// </remarks>
+public sealed record PathFacts(bool? IsDirectory, bool? IsReparsePoint, bool CreatedByThisRun, bool IsEmptyDirectory, bool? AncestorReparsePoint, bool ExclusiveCreate = false);
 
 public sealed record PreservationDecision(bool Allowed, string Code);
 
@@ -32,6 +36,7 @@ public static class PreservationRules
         // Unknown probe facts fail closed. A Create too must state the leaf is not a reparse point (a planted junction at the target is refused).
         if (facts.IsDirectory is null || facts.AncestorReparsePoint is null || facts.IsReparsePoint is null) return Deny("facts_unknown");
         if (facts.AncestorReparsePoint == true) return Deny("ancestor_reparse_point");
+        if (action == PathAction.Create && !facts.ExclusiveCreate) return Deny("create_not_exclusive");
         if (facts.IsReparsePoint == true) return Deny("reparse_point");
         var p = check.Normalized;
 

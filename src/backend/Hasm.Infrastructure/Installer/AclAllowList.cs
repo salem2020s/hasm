@@ -222,7 +222,7 @@ public static class AclPolicy
             if (ace.Level == AclLevel.None && !createChild) continue;
             var rule = rules.FirstOrDefault(r => r.Who == cls);
             // Q9 (E2 parity, IsProtectedAncestor): on an ancestor, ANY principal may hold read and plain create rights, because they cannot remove or replace an existing child; nothing stronger is accepted.
-            if (area == LayoutArea.Ancestor && ace.Level <= AclLevel.Read && (rule is null || rule.Max >= AclLevel.Read)) continue;
+            if (area == LayoutArea.Ancestor && ace.Level <= AclLevel.Read) continue;
             if (rule is null)
             {
                 findings.Add(new AclFinding(area, IsBroad(cls) ? "broad_principal_not_allowed" : "principal_not_allowed", Label(ace.Principal)));
