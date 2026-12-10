@@ -39,19 +39,26 @@ public class CashPreActivationPinTests
     {
         var s = Source("Ledger", "JournalService.cs");
         var post = s.IndexOf("public async Task<ConfigResult<JournalEntryView>> PostAsync(", StringComparison.Ordinal);
-        var guard = s.IndexOf("CashFundsAtPosting.GuardAsync(work, id, ct)", post, StringComparison.Ordinal);
+        var lockCash = s.IndexOf("CashFundsAtPosting.LockAsync(work, id, ct)", post, StringComparison.Ordinal);
+        var require = s.IndexOf("RequireAsync(work, id, expectedRevision.Value, ct)", post, StringComparison.Ordinal);
+        var check = s.IndexOf("CashFundsAtPosting.CheckAsync(work, id, cashLocked, ct)", post, StringComparison.Ordinal);
         var gate = s.IndexOf("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.EntryDate, allowSoftClosed, ct)", post, StringComparison.Ordinal);
         var number = s.IndexOf("NumberingService.IssueOrRefuseAsync(", post, StringComparison.Ordinal);
-        Assert.True(post > 0 && guard > post && gate > guard && number > gate);
+        Assert.True(post > 0 && lockCash > post && require > lockCash, "the cash rows are locked BEFORE the entry row (review M-1 of PR 714)");
+        Assert.True(check > require && gate > check && number > gate, "the rule runs before the period gate and before a number is issued");
 
         var f = Source("Ledger", "CashFundsAtPosting.cs");
         Assert.Contains("FOR UPDATE", f);                                           // the cash account row is locked first
         Assert.Contains("ORDER BY c.{CA.Id}", f);                                   // in ascending id order (the order of the transfer approval)
+        Assert.Contains("NotCarryforward(\"e\")", f);                               // review H-1: carryforward entries are never counted
         Assert.Contains("posted - c.Net - committed < 0", f);                       // the rule
         Assert.Contains("e.{JE.Id} <> @e", f);                                      // the entry itself is not its own commitment
         Assert.Contains("cashvoucher:%", f);
         Assert.Contains("cashtransfer:%", f);
         Assert.Equal("cash_insufficient_funds", CashFundsCode());
+        // the approval-time checks of vouchers and transfers exclude carryforward entries too
+        Assert.Contains("CashFundsAtPosting.NotCarryforward(\"e\")", Source("Cash", "CashVoucherPostingService.cs"));
+        Assert.Contains("CashFundsAtPosting.NotCarryforward(\"e\")", Source("Cash", "CashTransferPostingService.cs"));
     }
 
     private static string CashFundsCode() => Hasm.Infrastructure.Cash.CashVoucherPostingCodes.InsufficientFunds;

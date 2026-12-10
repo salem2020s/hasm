@@ -408,6 +408,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         return await MutateAsync(companyId, async work =>
         {
             await BaseCurrencyLock.AcquireSharedAsync(work.Connection, work.Transaction, ct);   // orders this posting against a base-currency change (the history lock)
+            var cashLocked = await CashFundsAtPosting.LockAsync(work, id, ct);   // Phase 3.14 pre-activation (D-213), review M-1 of PR 714: the cash account rows first, then the entry row (the order of the transfer reverse)
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
             // S4d-6d (design 3.5a, PLACEMENT; addendum 6): posting a REVERSAL ENTRY turns its original into Reversed, so it is protected on behalf of the original; any other journal under a revenue or reconciliation key must not be posted beside a zero-value record. Before the period gate, numbering and the audit.
             if (cur.Status == JournalStatus.Approved)
@@ -418,7 +419,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             if (cur.Status is JournalStatus.Posted or JournalStatus.Reversed) throw new Abort(ConfigStatus.Ok, "unchanged");   // idempotent retry
             if (cur.Status != JournalStatus.Approved) throw new Abort(ConfigStatus.Conflict, cur.Status == JournalStatus.Cancelled ? "entry_cancelled" : "entry_not_approved");
             // Phase 3.14 pre-activation (D-213): no entry takes a cash or bank ledger account below zero or takes money an approved voucher or transfer has reserved. Before the period gate (the cash row, then the period row: the order of the approvals) and before a number is issued.
-            await CashFundsAtPosting.GuardAsync(work, id, ct);
+            await CashFundsAtPosting.CheckAsync(work, id, cashLocked, ct);
             var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.EntryDate, allowSoftClosed, ct);   // locks the period row FOR SHARE until commit
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
             string branchCode; int yearLabel; Guid yearId;

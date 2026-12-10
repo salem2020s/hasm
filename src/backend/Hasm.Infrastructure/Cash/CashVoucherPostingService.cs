@@ -180,7 +180,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
         decimal available;
         await using (var q = new NpgsqlCommand(
             $"SELECT COALESCE(sum(CASE WHEN e.{JE.Status} IN (4, 5) THEN y.{JL.BaseDebit} - y.{JL.BaseCredit} ELSE -y.{JL.BaseCredit} END), 0) FROM {JL.Table} y JOIN {JE.Table} e ON e.{JE.Id} = y.{JL.Entry} " +
-            $"WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (1, 2, 3, 4, 5)", work.Connection, work.Transaction))
+            $"WHERE y.{JL.Account} = @gl AND e.{JE.Status} IN (1, 2, 3, 4, 5) AND {CashFundsAtPosting.NotCarryforward("e")}", work.Connection, work.Transaction))
         {
             q.Parameters.AddWithValue("gl", gl);
             available = (decimal)(await q.ExecuteScalarAsync(ct))!;
