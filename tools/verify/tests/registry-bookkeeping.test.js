@@ -121,3 +121,47 @@ test("with the owner flag set a registry edit still passes (label path unchanged
   const root = repoWith(addClass);
   assert.deepStrictEqual(guard.run(root, "main", { CI_CHANGE_APPROVED: "1" }), []);
 });
+
+// ---- adversarial cases (final-head review preparation, D-543) ----
+const G = '"GammaTests": 3,';
+test("adversarial: a duplicate key (new class repeating an existing one, or repeated on a new line) is not bookkeeping and is a finding", () => {
+  for (const edit of [t => t.replace('"BetaTests": 5,', '"BetaTests": 5, "AlphaTests": 3,').replace("(15 tests", "(18 tests"), t => t.replace('"BetaTests": 5,', '"BetaTests": 5,\n                "BetaTests": 3,').replace("(15 tests", "(18 tests")]) {
+    const root = repoWith(edit);
+    assert.strictEqual(guard.registryBookkeeping(root, "main").bookkeeping, false);
+    assert.ok(guard.run(root, "main", {}).length > 0);
+  }
+});
+test("adversarial: a class added with count 0 is not bookkeeping", () => {
+  const root = repoWith(t => t.replace('"BetaTests": 5,', '"BetaTests": 5, "GammaTests": 0,'));
+  const r = guard.registryBookkeeping(root, "main");
+  assert.strictEqual(r.bookkeeping, false); assert.match(r.reasons[0], /count below 1/);
+});
+test("adversarial: a comment-only addition, a header-only raise and a blank added line are not bookkeeping", () => {
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => t.replace("                # a comment", "                # a comment\n                # extra")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => t.replace("(15 tests", "(18 tests")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace(G, G + "\n")), "main").bookkeeping, false);
+});
+test("adversarial: comment smuggling stays inert text inside the registry block; closing the block, a comment or a workflow key outside it are not accepted", () => {
+  const smuggled = repoWith(t => addClass(t).replace(G, G + " # runs-on: self-hosted\n                # continue-on-error: true"));
+  assert.strictEqual(guard.registryBookkeeping(smuggled, "main").bookkeeping, true);   // text inside the literal block scalar, not YAML structure
+  const outside = t => t.split("\n").filter(l => !/^ {14,}/.test(l)).join("\n").replace(/\(\d+ tests/, "(N tests");
+  assert.strictEqual(outside(fs.readFileSync(path.join(smuggled, WF), "utf8")), outside(BACKEND));   // everything outside the block is identical
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace(G, G + "\n            }\n            EXPECTED2 = {")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace("        env:", "        # x\n        env:")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace("        env:", "        continue-on-error: true\n        env:")), "main").bookkeeping, false);
+});
+test("adversarial: whitespace tricks (trailing space, tab, tab indent, short indent, NBSP) are not bookkeeping", () => {
+  for (const edit of [t => addClass(t).replace(G, G + " "), t => addClass(t).replace(G, G + "\t"), t => addClass(t).replace('"BetaTests": 5,', '"BetaTests": 5,\n\t\t\t\t\t\t\t\t"DeltaTests": 1,'), t => addClass(t).replace('"BetaTests": 5,', '"BetaTests": 5,\n  "DeltaTests": 1,'), t => addClass(t).replace(G, G + " ")]) {
+    assert.strictEqual(guard.registryBookkeeping(repoWith(edit), "main").bookkeeping, false);
+  }
+});
+test("adversarial: a valid registry edit combined with another workflow change (runner, name, needs) is not bookkeeping", () => {
+  for (const [from, to] of [["runs-on: ubuntu-latest\n    steps:\n      - run: dotnet test", "runs-on: self-hosted\n    steps:\n      - run: dotnet test"], ["name: Backend", "name: Backend2"], ["  postgres-integration:\n", "  postgres-integration:\n    needs: []\n"]]) {
+    assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace(from, to)), "main").bookkeeping, false, from);
+  }
+});
+test("adversarial: a lowered count combined with a raised count and an unchanged sum is not bookkeeping and is a finding", () => {
+  const root = repoWith(t => t.replace('"AlphaTests": 10, "BetaTests": 5,', '"AlphaTests": 12, "BetaTests": 3,'));
+  assert.strictEqual(guard.registryBookkeeping(root, "main").bookkeeping, false);
+  assert.ok(guard.run(root, "main", {}).some(f => /was lowered from 5 to 3/.test(f)));
+});

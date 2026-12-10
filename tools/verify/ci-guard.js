@@ -502,6 +502,7 @@ function registryBookkeeping(root, base) {
   for (const [k, v] of Object.entries(bo.map)) { if (!(k in bn.map)) return no(`class ${k} was removed`); if (bn.map[k] < v) return no(`count of ${k} was lowered`); if (bn.map[k] > v) res.countsRaised.push(k); }
   res.classesAdded = Object.keys(bn.map).filter(k => !(k in bo.map));
   if (!res.classesAdded.length && !res.countsRaised.length) return no("no class was added and no count was raised");
+  if (res.classesAdded.some(k => !(bn.map[k] > 0))) return no("an added class has a count below 1 (a class without tests is not bookkeeping)");
   const newOrder = Object.keys(bn.map).filter(k => k in bo.map); if (Object.keys(bo.map).some((k, i) => newOrder[i] !== k)) return no("existing registry entries were reordered");
   const carrierOf = t => REG_CARRIER.exec(t.split("\n").find(l => REG_CARRIER.test(l)) || ""); const po = carrierOf(oldText), pn = carrierOf(newText);
   if ((po && po[1] + po[3]) !== (pn && pn[1] + pn[3])) return no("the carrier step title text changed beyond the count");
