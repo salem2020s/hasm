@@ -462,9 +462,10 @@ const jobLevelNames = text => (norm(text).match(/^    name\s*:/gm) || []).length
 
 // ---- R-REG (owner decision DP-02, 2026-12-10; docs/CI-REGISTRY-BOOKKEEPING-POLICY-PROPOSAL.md option (ii)) ----
 // A POSITIVE classification, not a restriction: it documents and tests what a routine registry bookkeeping edit of backend.yml looks like. It never produces a finding; every rule above and below stays byte for byte.
-// An edit is "registry bookkeeping" only when the whole diff of backend.yml (base against the working tree, zero context lines) consists of registry entry lines, comment lines INSIDE the EXPECTED block and the
-// registry carrier step title, every changed line sits at its exact position (old lines inside the old block, new lines inside the new block), nothing is removed or lowered, and the carrier title equals the registry sum.
-// A whole-file rewrite or line-ending change is one large diff and is therefore not bookkeeping. The count of an added or raised class is verified by pg-shard in the same run (discovery: class set and upper bound; TRX check: exact count).
+// An edit is "registry bookkeeping" only when the whole diff of backend.yml (base against the working tree, zero context lines; in CI the tree is the merge ref and the base is origin/main, so this equals base...HEAD, and on a stale
+// local base the result can only become false) consists of registry entry lines, ADDED comment lines inside the EXPECTED block and the registry carrier step title, every changed line sits at its exact position (old lines inside
+// the old block, new lines inside the new block), at least one class is added or one count raised, nothing is removed, lowered, reordered or re-worded, only printable ASCII is present, the carrier text is the base's and the carrier title equals the registry sum.
+// A whole-file rewrite or line-ending change is one large diff and is therefore not bookkeeping. ci-guard checks NOTHING about discovery or execution: the added or raised count must be verified in the Backend workflow run on the same head (pg-shard discover: class set and upper bound; check-shard and verify: exact TRX count).
 const REG_LINE = /^ {14,}(?:# .*|"[A-Za-z0-9_]+": \d+(?:, "[A-Za-z0-9_]+": \d+)*,?(?: # .*)?)$/;
 const REG_CARRIER = /^( +(?:- )?name: Registry of the expected PostgreSQL test counts \()(\d+)( tests, checked per class by the gates above\))$/;
 function registryRegion(text) {
@@ -482,6 +483,7 @@ function registryBookkeeping(root, base) {
   const newText = fs.readFileSync(p, "utf8");
   if (oldText === newText) return no("backend.yml is unchanged");
   if (/\r/.test(oldText + newText)) return no("a carriage return is present (whole-file or line-ending rewrite)");
+  if (badChars(oldText) || badChars(newText)) return no("a character other than printable ASCII is present");
   const bo = parseRegistry(oldText), bn = parseRegistry(newText), ro = registryRegion(oldText), rn = registryRegion(newText);
   if (!bo || !bn || !ro || !rn || bn.errors.length || bo.errors.length) return no("the registry block of the base or of the head could not be read");
   let diff; try { diff = git(root, ["diff", "--no-renames", "--no-color", "-U0", base, "--", BACKEND_WF]); } catch { return no("the diff could not be computed"); }
@@ -493,16 +495,21 @@ function registryBookkeeping(root, base) {
     const body = l.slice(1); changed++;
     const r = l[0] === "-" ? ro : rn; const at = l[0] === "-" ? oldNo++ : newNo++;
     const inBlock = at >= r.first && at <= r.last;
+    if (inBlock && l[0] === "-" && /^\s*#/.test(body)) return no("a registry comment line was removed or re-worded (only added comment lines are accepted)");
     if (inBlock ? !REG_LINE.test(body) : !(REG_CARRIER.test(body) && at === r.carrier)) return no(`a changed line is outside the registry block or not a registry line: ${JSON.stringify(body.slice(0, 60))}`);
   }
   if (!changed) return no("no changed lines");
   for (const [k, v] of Object.entries(bo.map)) { if (!(k in bn.map)) return no(`class ${k} was removed`); if (bn.map[k] < v) return no(`count of ${k} was lowered`); if (bn.map[k] > v) res.countsRaised.push(k); }
   res.classesAdded = Object.keys(bn.map).filter(k => !(k in bo.map));
+  if (!res.classesAdded.length && !res.countsRaised.length) return no("no class was added and no count was raised");
+  const newOrder = Object.keys(bn.map).filter(k => k in bo.map); if (Object.keys(bo.map).some((k, i) => newOrder[i] !== k)) return no("existing registry entries were reordered");
+  const carrierOf = t => REG_CARRIER.exec(t.split("\n").find(l => REG_CARRIER.test(l)) || ""); const po = carrierOf(oldText), pn = carrierOf(newText);
+  if ((po && po[1] + po[3]) !== (pn && pn[1] + pn[3])) return no("the carrier step title text changed beyond the count");
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   res.headerFrom = ro.carrierCount; res.headerTo = rn.carrierCount;
   if (rn.carrier !== null && rn.carrierCount !== sum(bn.map)) return no(`the registry carrier title says ${rn.carrierCount}, the registry totals ${sum(bn.map)}`);
   res.bookkeeping = true;
-  res.summary = `registry bookkeeping edit: ${res.classesAdded.length} classes added, ${res.countsRaised.length} counts raised, header ${res.headerFrom === null ? "n/a" : res.headerFrom}->${res.headerTo === null ? "n/a" : res.headerTo}, registry total ${sum(bo.map)}->${sum(bn.map)}, discovery/execution verified by pg-shard in the same run`;
+  res.summary = `registry bookkeeping edit: ${res.classesAdded.length} classes added, ${res.countsRaised.length} counts raised, header ${res.headerFrom === null ? "n/a" : res.headerFrom}->${res.headerTo === null ? "n/a" : res.headerTo}, registry total ${sum(bo.map)}->${sum(bn.map)}, discovery and execution are NOT checked by ci-guard: verify the Backend workflow (pg-shard discover, check-shard, verify) on the same head`;
   return res;
 }
 
@@ -591,7 +598,7 @@ if (require.main === module) {
   const base = get("--base"); const root = path.resolve(get("--root") || ".");
   if (!base) { console.error("usage: ci-guard.js --base <ref> [--root <dir>]"); process.exit(2); }
   const findings = run(root, base);
-  try { const rb = registryBookkeeping(root, base); if (rb.bookkeeping) console.log("CI guard: " + rb.summary); } catch { /* informational only */ }
+  try { if (!findings.length) { const rb = registryBookkeeping(root, base); if (rb.bookkeeping) console.log("CI guard: " + rb.summary); } } catch { /* informational only */ }
   if (findings.length) { console.error("CI GUARD FAILED:\n - " + findings.join("\n - ")); process.exit(1); }
   console.log("CI guard: no weakening of verification found against " + base);
 }

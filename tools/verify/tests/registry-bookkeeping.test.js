@@ -21,26 +21,27 @@ jobs:
   postgres-integration:
     runs-on: ubuntu-latest
     steps:
-      - name: Registry of the expected PostgreSQL test counts (15 tests, checked per class by the gates above)
-        run: |
-          python3 - <<'PY'
-          EXPECTED = {
-              "AlphaTests": 10, "BetaTests": 5,
-              # a comment
-          }
-          PY
+      - if: \${{ steps.reuse.outputs.reuse != 'true' }}
+        name: Registry of the expected PostgreSQL test counts (15 tests, checked per class by the gates above)
+        # note about the registry
+        env:
+          EXPECTED_REGISTRY: |
+            EXPECTED = {
+                "AlphaTests": 10, "BetaTests": 5,
+                # a comment
+            }
 `;
 /** Creates a repo whose base has BACKEND and whose head has edit(BACKEND); returns the root. */
-function repoWith(edit) {
+function repoWith(edit, baseText = BACKEND) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-rreg-")); dirs.push(root);
   git(root, "init", "-q", "-b", "main");
   fs.mkdirSync(path.join(root, ".github/workflows"), { recursive: true });
-  fs.writeFileSync(path.join(root, WF), BACKEND);
+  fs.writeFileSync(path.join(root, WF), baseText);
   fs.writeFileSync(path.join(root, ".github/required-checks.json"), JSON.stringify({ checks: [{ name: "backend-build-test", paths: ["**"] }] }));
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base");
   git(root, "checkout", "-q", "-b", "pr");
-  fs.writeFileSync(path.join(root, WF), edit(BACKEND));
-  git(root, "add", "-A"); git(root, "commit", "-q", "-m", "change");
+  fs.writeFileSync(path.join(root, WF), edit(baseText));
+  git(root, "add", "-A"); git(root, "commit", "-q", "--allow-empty", "-m", "change");
   return root;
 }
 const addClass = t => t.replace('"BetaTests": 5,', '"BetaTests": 5, "GammaTests": 3,').replace("(15 tests", "(18 tests");
@@ -51,12 +52,39 @@ test("a registry-only edit (new class, raised count, header) is classified as bo
   assert.strictEqual(r.bookkeeping, true, r.reasons.join(";"));
   assert.deepStrictEqual(r.classesAdded, ["GammaTests"]); assert.deepStrictEqual(r.countsRaised, ["AlphaTests"]);
   assert.strictEqual(r.headerFrom, 15); assert.strictEqual(r.headerTo, 20);
-  assert.match(r.summary, /1 classes added, 1 counts raised, header 15->20.*verified by pg-shard in the same run/);
+  assert.match(r.summary, /1 classes added, 1 counts raised, header 15->20.*NOT checked by ci-guard/);
   assert.deepStrictEqual(guard.run(root, "main", {}), []);   // today's behaviour: no finding and no flag needed
 });
-test("a comment inside the registry block is bookkeeping too", () => {
-  const root = repoWith(t => t.replace("# a comment", "# a different comment"));
-  assert.strictEqual(guard.registryBookkeeping(root, "main").bookkeeping, true);
+test("an ADDED comment line next to an added class is accepted; a comment-only, re-worded or removed comment is not", () => {
+  const withNote = repoWith(t => addClass(t).replace("                # a comment", "                # a comment\n                # GammaTests: new class"));
+  assert.strictEqual(guard.registryBookkeeping(withNote, "main").bookkeeping, true);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => t.replace("# a comment", "# a different comment")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace("                # a comment\n", "")), "main").bookkeeping, false);
+});
+test("reordered entries, a changed carrier text and non-ASCII characters are not bookkeeping", () => {
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace('"AlphaTests": 10, "BetaTests": 5,', '"BetaTests": 5, "AlphaTests": 10,')), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace("checked per class by the gates above", "checked per class")), "main").bookkeeping, false);
+  assert.strictEqual(guard.registryBookkeeping(repoWith(t => addClass(t).replace("# a comment", "# a\u00a0comment")), "main").bookkeeping, false);
+});
+test("the CLI prints the classification only when the guard has no findings, and the line says discovery is NOT checked", () => {
+  const ok = repoWith(addClass);
+  const out = execFileSync("node", [path.join(__dirname, "../ci-guard.js"), "--base", "main", "--root", ok], { encoding: "utf8" });
+  assert.match(out, /registry bookkeeping edit: 1 classes added.*NOT checked by ci-guard.*Backend workflow/);
+  const bad = repoWith(t => addClass(t).replace("# a comment", "# a\u00a0comment"));
+  const r = require("child_process").spawnSync("node", [path.join(__dirname, "../ci-guard.js"), "--base", "main", "--root", bad], { encoding: "utf8" });
+  assert.doesNotMatch(r.stdout, /registry bookkeeping edit/);
+});
+test("a synthetic bookkeeping edit of a copy of the REAL backend.yml is classified", () => {
+  const real = fs.readFileSync(path.join(__dirname, "../../../", WF), "utf8");
+  const n = Number(/\((\d+) tests, checked per class/.exec(real)[1]);
+  const root = repoWith(t => t, real);
+  const first = /^( +EXPECTED = \{\n)( +)("[A-Za-z0-9_]+": )(\d+)/m.exec(real);
+  const edited = real.replace(first[0], `${first[1]}${first[2]}"SyntheticBookkeepingTests": 2,\n${first[2]}${first[3]}${Number(first[4]) + 1}`).replace(`(${n} tests`, `(${n + 3} tests`);
+  fs.writeFileSync(path.join(root, WF), edited);
+  const r = guard.registryBookkeeping(root, "main");
+  assert.strictEqual(r.bookkeeping, true, r.reasons.join(";"));
+  assert.deepStrictEqual(r.classesAdded, ["SyntheticBookkeepingTests"]); assert.strictEqual(r.countsRaised.length, 1);
+  assert.strictEqual(r.headerFrom, n); assert.strictEqual(r.headerTo, n + 3);
 });
 test("an added class with a header that differs from the registry sum is not bookkeeping", () => {
   const root = repoWith(t => t.replace('"BetaTests": 5,', '"BetaTests": 5, "GammaTests": 3,'));
