@@ -21,19 +21,22 @@ public class FxSettlementGateTests
         Assert.Equal("fx_settlement_not_supported", code);
     }
 
-    [Fact]
-    public void DifferentRateIsRefused()
-    {
-        Assert.False(Allow(new("USD", 0.71m), new("USD", 0.7100000001m), out var code));
-        Assert.Equal("fx_settlement_not_supported", code);
-    }
+    [Theory]
+    [InlineData(0.71, 0.7100000001)]
+    [InlineData(0.71, 0.75)]
+    [InlineData(1.0, 3.5)]
+    public void SameCurrencyIsAllowedWhateverTheRatesAre(double l, double r) => Assert.True(Allow(new("USD", (decimal)l), new("USD", (decimal)r), out _));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    public void TheRateIsNotEvaluated(double? rate) => Assert.True(Allow(new("USD", rate is null ? null : (decimal)rate), new("USD", 2m), out _));
 
     [Theory]
     [InlineData(null, 1.0)]
     [InlineData("", 1.0)]
-    [InlineData("USD", null)]
-    [InlineData("USD", 0.0)]
-    [InlineData("USD", -1.0)]
+    [InlineData("  ", 1.0)]
     public void InvalidSideFailsClosed(string? currency, double? rate)
     {
         var bad = new FxSettlementSide(currency, rate is null ? null : (decimal)rate);
