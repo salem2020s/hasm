@@ -432,6 +432,8 @@ public static class PresetRoles
     public static readonly Guid CashAccountSensitiveViewerId = new("5c1b0f6e-0000-4a00-8000-00000000000b");
     /// <summary>X4-PRESET-ROLE (D-254, Option A; plan docs/X4-PRESET-ROLES-PLAN.md section 3.3): the role that may close the remaining quantity of a partially fulfilled commercial document short (D-201). NOT privileged (Close is not a privileged action, the resource is ordinary). Dedicated preset: Company Administrator is not widened. The id ...09 is left to the planned Inventory Cost Approver.</summary>
     public static readonly Guid CommercialDocumentCloserId = new("5c1b0f6e-0000-4a00-8000-00000000000c");
+    /// <summary>X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7; DRAFT system migration 0046, branch-only and NOT authorized): approve and reverse of cash vouchers and cash transfers with the view of both. PRIVILEGED. Company Administrator is not widened. Inert: the approval itself stays behind the D-214 gate.</summary>
+    public static readonly Guid CashApproverId = new("5c1b0f6e-0000-4a00-8000-00000000000d");
 
     public const string CompanyAdministratorKey = "company-administrator";
 
@@ -503,6 +505,12 @@ public static class PresetRoles
             // X4 (system migration 0041): the short-close preset (D-201), assigned offline only (grant-commercial-document-closer). View is seeded with Close because the action is taken on a document the holder must read (its revision is the
             // precondition of the request), as every approver preset pairs its action with the view of its resource. It holds no create, update, submit, approve or cancel code, and neither it nor the Commercial Approver holds the other's action.
             [CommercialDocumentCloserId] = ("commercial-document-closer", new HashSet<string> { PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialClose }),
+            // X4 (DRAFT system migration 0046, PA-7): the cash approver. Approve and reverse of vouchers and transfers plus the view of both; no create, update, submit or cancel code (separation of duties), no cash account code. Assigned offline only; not in Company Administrator.
+            [CashApproverId] = ("cash-approver", new HashSet<string>
+            {
+                PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse,
+                PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse,
+            }),
             [AccessAuditorId] = ("access-auditor", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,
