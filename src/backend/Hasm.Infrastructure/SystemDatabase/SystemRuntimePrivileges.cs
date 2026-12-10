@@ -63,7 +63,7 @@ public static class SystemRuntimePrivileges
         new("Approval", SystemSchema.Approval.Table, Append,
             [SystemSchema.Approval.Status, SystemSchema.Approval.NotBeforeUtc, SystemSchema.Approval.ApprovedBy, SystemSchema.Approval.ApprovedAtUtc, SystemSchema.Approval.Evidence, SystemSchema.Approval.EnrolmentCodeHash, SystemSchema.Approval.ClosedBy, SystemSchema.Approval.ClosedAtUtc,
              SystemSchema.Approval.ExecutedAtUtc, SystemSchema.Approval.ExecutedBy, SystemSchema.Approval.Revision, SystemSchema.Approval.MacKeyId, SystemSchema.Approval.Mac]),
-        new("RestoreEpoch", SystemSchema.RestoreEpoch.Table, Read),
+        new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
         new("MigrationJournal", SystemSchema.MigrationJournalTable, None),                     // the API never reads the system journal

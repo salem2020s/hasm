@@ -34,7 +34,7 @@ const TEMPLATE = `-- Migration (system): the independent-approval framework (Pha
 -- named by mac_key_id, computed by the service over every other column) so a row forged or altered by someone with raw database access fails verification in the service; the key never enters the database. status: 0 Pending,
 -- 1 Approved, 2 Rejected, 3 Cancelled, 4 Executed, 5 Expired. The database enforces the SHAPE and the STATE MACHINE (who may be approver, which transitions exist, that a decision never changes, that a closed row is final, no delete);
 -- the service enforces everything that needs a key or another table (eligibility, MFA freshness, the MAC, the payload hash, the restore epoch).
--- {{RestoreEpoch}} is the append-only record of system restores: a request carries the epoch (and its random id) it was made in and can execute only while that epoch is still the latest, so a restore expires every older request.
+-- {{RestoreMarker}} is the append-only record of system restores: a request carries the epoch (and its random id) it was made in and can execute only while that epoch is still the latest, so a restore expires every older request.
 -- NO SHADOWING: the functions run with the rights of the writing session; every relation is written public.<table> and variable types are taken from qualified columns.
 
 CREATE TABLE {{Approval}} (
@@ -116,30 +116,30 @@ $$;
 CREATE TRIGGER {{Approval.TrGuard}} BEFORE UPDATE OR DELETE ON {{Approval}} FOR EACH ROW EXECUTE FUNCTION {{Approval.FnGuard}}();
 REVOKE ALL ON TABLE {{Approval}} FROM PUBLIC;
 
-CREATE TABLE {{RestoreEpoch}} (
-    {{RestoreEpoch.Epoch}} bigint NOT NULL,
-    {{RestoreEpoch.EpochId}} uuid NOT NULL,
-    {{RestoreEpoch.InstallationId}} uuid NULL,
-    {{RestoreEpoch.RestoredAtUtc}} timestamptz NOT NULL,
-    {{RestoreEpoch.RecordedBy}} varchar(200) NOT NULL,
-    CONSTRAINT {{RestoreEpoch.Pk}} PRIMARY KEY ({{RestoreEpoch.Epoch}}),
-    CONSTRAINT {{RestoreEpoch.UqEpochId}} UNIQUE ({{RestoreEpoch.EpochId}}),
-    CONSTRAINT {{RestoreEpoch.CkValues}} CHECK ({{RestoreEpoch.Epoch}} >= 1 AND char_length({{RestoreEpoch.RecordedBy}}) >= 1)
+CREATE TABLE {{RestoreMarker}} (
+    {{RestoreMarker.Epoch}} bigint NOT NULL,
+    {{RestoreMarker.EpochId}} uuid NOT NULL,
+    {{RestoreMarker.InstallationId}} uuid NULL,
+    {{RestoreMarker.RestoredAtUtc}} timestamptz NOT NULL,
+    {{RestoreMarker.RecordedBy}} varchar(200) NOT NULL,
+    CONSTRAINT {{RestoreMarker.Pk}} PRIMARY KEY ({{RestoreMarker.Epoch}}),
+    CONSTRAINT {{RestoreMarker.UqEpochId}} UNIQUE ({{RestoreMarker.EpochId}}),
+    CONSTRAINT {{RestoreMarker.CkValues}} CHECK ({{RestoreMarker.Epoch}} >= 1 AND char_length({{RestoreMarker.RecordedBy}}) >= 1)
 );
 
 -- append-only and contiguous: the next epoch is exactly the greatest plus one; an epoch is never changed or removed
-CREATE FUNCTION {{RestoreEpoch.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION {{RestoreMarker.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    latest public.{{RestoreEpoch}}.{{RestoreEpoch.Epoch}}%TYPE;
+    latest public.{{RestoreMarker}}.{{RestoreMarker.Epoch}}%TYPE;
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'restore_epoch_append_only'; END IF;
-    SELECT max(e.{{RestoreEpoch.Epoch}}) INTO latest FROM public.{{RestoreEpoch}} AS e;
-    IF NEW.{{RestoreEpoch.Epoch}} <> COALESCE(latest, 0) + 1 THEN RAISE EXCEPTION 'restore_epoch_not_next'; END IF;
+    SELECT max(e.{{RestoreMarker.Epoch}}) INTO latest FROM public.{{RestoreMarker}} AS e;
+    IF NEW.{{RestoreMarker.Epoch}} <> COALESCE(latest, 0) + 1 THEN RAISE EXCEPTION 'restore_epoch_not_next'; END IF;
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER {{RestoreEpoch.TrGuard}} BEFORE INSERT OR UPDATE OR DELETE ON {{RestoreEpoch}} FOR EACH ROW EXECUTE FUNCTION {{RestoreEpoch.FnGuard}}();
-REVOKE ALL ON TABLE {{RestoreEpoch}} FROM PUBLIC;
+CREATE TRIGGER {{RestoreMarker.TrGuard}} BEFORE INSERT OR UPDATE OR DELETE ON {{RestoreMarker}} FOR EACH ROW EXECUTE FUNCTION {{RestoreMarker.FnGuard}}();
+REVOKE ALL ON TABLE {{RestoreMarker}} FROM PUBLIC;
 `;
 
 function prefixOf(token) {

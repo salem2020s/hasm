@@ -6,7 +6,7 @@
 -- named by mac_key_id, computed by the service over every other column) so a row forged or altered by someone with raw database access fails verification in the service; the key never enters the database. status: 0 Pending,
 -- 1 Approved, 2 Rejected, 3 Cancelled, 4 Executed, 5 Expired. The database enforces the SHAPE and the STATE MACHINE (who may be approver, which transitions exist, that a decision never changes, that a closed row is final, no delete);
 -- the service enforces everything that needs a key or another table (eligibility, MFA freshness, the MAC, the payload hash, the restore epoch).
--- t_2fe8780b is the append-only record of system restores: a request carries the epoch (and its random id) it was made in and can execute only while that epoch is still the latest, so a restore expires every older request.
+-- t_d12ee43a is the append-only record of system restores: a request carries the epoch (and its random id) it was made in and can execute only while that epoch is still the latest, so a restore expires every older request.
 -- NO SHADOWING: the functions run with the rights of the writing session; every relation is written public.<table> and variable types are taken from qualified columns.
 
 CREATE TABLE t_90e09b4d (
@@ -88,27 +88,27 @@ $$;
 CREATE TRIGGER r_7b92e457 BEFORE UPDATE OR DELETE ON t_90e09b4d FOR EACH ROW EXECUTE FUNCTION f_b34c5596();
 REVOKE ALL ON TABLE t_90e09b4d FROM PUBLIC;
 
-CREATE TABLE t_2fe8780b (
-    c_ede0981a bigint NOT NULL,
-    c_99d41710 uuid NOT NULL,
-    c_10998c2a uuid NULL,
-    c_86725d1a timestamptz NOT NULL,
-    c_f1961890 varchar(200) NOT NULL,
-    CONSTRAINT k_2dea4452 PRIMARY KEY (c_ede0981a),
-    CONSTRAINT k_63d4ff23 UNIQUE (c_99d41710),
-    CONSTRAINT k_f38fcf81 CHECK (c_ede0981a >= 1 AND char_length(c_f1961890) >= 1)
+CREATE TABLE t_d12ee43a (
+    c_65f60faa bigint NOT NULL,
+    c_e6a5c8af uuid NOT NULL,
+    c_c9659d04 uuid NULL,
+    c_29f2d759 timestamptz NOT NULL,
+    c_1f1871ff varchar(200) NOT NULL,
+    CONSTRAINT k_6a8b22ac PRIMARY KEY (c_65f60faa),
+    CONSTRAINT k_78f7a2f5 UNIQUE (c_e6a5c8af),
+    CONSTRAINT k_583a50e7 CHECK (c_65f60faa >= 1 AND char_length(c_1f1871ff) >= 1)
 );
 
 -- append-only and contiguous: the next epoch is exactly the greatest plus one; an epoch is never changed or removed
-CREATE FUNCTION f_11f238bc() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION f_eab70668() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    latest public.t_2fe8780b.c_ede0981a%TYPE;
+    latest public.t_d12ee43a.c_65f60faa%TYPE;
 BEGIN
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'restore_epoch_append_only'; END IF;
-    SELECT max(e.c_ede0981a) INTO latest FROM public.t_2fe8780b AS e;
-    IF NEW.c_ede0981a <> COALESCE(latest, 0) + 1 THEN RAISE EXCEPTION 'restore_epoch_not_next'; END IF;
+    SELECT max(e.c_65f60faa) INTO latest FROM public.t_d12ee43a AS e;
+    IF NEW.c_65f60faa <> COALESCE(latest, 0) + 1 THEN RAISE EXCEPTION 'restore_epoch_not_next'; END IF;
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER r_d2569270 BEFORE INSERT OR UPDATE OR DELETE ON t_2fe8780b FOR EACH ROW EXECUTE FUNCTION f_11f238bc();
-REVOKE ALL ON TABLE t_2fe8780b FROM PUBLIC;
+CREATE TRIGGER r_c450fa6d BEFORE INSERT OR UPDATE OR DELETE ON t_d12ee43a FOR EACH ROW EXECUTE FUNCTION f_eab70668();
+REVOKE ALL ON TABLE t_d12ee43a FROM PUBLIC;

@@ -4,7 +4,7 @@ using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.Security;
 using Npgsql;
 using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
-using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreEpoch;
+using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreMarker;
 
 namespace Hasm.Infrastructure.Approvals;
 
@@ -343,14 +343,14 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         return list;
     }
 
-    public sealed record RestoreEpochResult(long Epoch, Guid EpochId, int Expired);
+    public sealed record RestoreRecordResult(long Epoch, Guid EpochId, int Expired);
 
     /// <summary>
     /// Records a system restore (called by the restore procedure AFTER the data is restored; the administrative tool's account, which alone may write the epoch table): appends epoch max+1 with a fresh random id, and expires every Pending and Approved
     /// request (audited). Invalidation does not depend on this sweep: a request executes only while its stored (epoch, id) equals the latest epoch, so even an un-swept or re-inserted older row can never run. Rows that do not verify are NOT re-signed
     /// (that would bless a forgery): they stay as they are, unusable, and are audited as integrity refusals.
     /// </summary>
-    public async Task<RestoreEpochResult> RecordRestoreEpochAsync(Guid? installationId, string recordedBy, CancellationToken ct = default)
+    public async Task<RestoreRecordResult> RecordRestoreEpochAsync(Guid? installationId, string recordedBy, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(recordedBy) || recordedBy.Length > 200) throw new ArgumentException("The recorder is 1 to 200 characters.", nameof(recordedBy));
         var now = Micro(clock.GetUtcNow());
@@ -379,6 +379,6 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         }
         receipts.Add(await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(ApprovalAuditEvents.RestoreEpochRecorded, null, null, epochId, $"epoch: {epoch}; expired: {expired}; recorder: {OfflineOperator.Sanitize(recordedBy)}"), ct));
         await audit.CommitAsync(tx, receipts, ct);
-        return new RestoreEpochResult(epoch, epochId, expired);
+        return new RestoreRecordResult(epoch, epochId, expired);
     }
 }

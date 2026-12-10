@@ -6,7 +6,7 @@ using Hasm.Infrastructure.Security;
 using Npgsql;
 using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
 using AE = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
-using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreEpoch;
+using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreMarker;
 using Ra = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 

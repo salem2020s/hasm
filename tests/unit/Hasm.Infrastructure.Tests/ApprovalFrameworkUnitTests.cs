@@ -88,7 +88,7 @@ public class ApprovalFrameworkUnitTests
     [Fact]
     public void The_physical_names_are_the_deterministic_derivation_of_their_tokens_and_unique()
     {
-        foreach (var (type, entity) in new[] { (typeof(SystemSchema.Approval), "Approval"), (typeof(SystemSchema.RestoreEpoch), "RestoreEpoch") })
+        foreach (var (type, entity) in new[] { (typeof(SystemSchema.Approval), "Approval"), (typeof(SystemSchema.RestoreMarker), "RestoreMarker") })
         {
             var all = type.GetFields().Where(f => f.IsLiteral).ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!);
             foreach (var (field, name) in all)
@@ -100,7 +100,7 @@ public class ApprovalFrameworkUnitTests
         }
         Assert.Equal(SystemSchema.Map.Count, SystemSchema.Map.Values.Distinct().Count());
         var elsewhere = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Where(s => s.Version != Version).Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        foreach (var name in typeof(SystemSchema.Approval).GetFields().Concat(typeof(SystemSchema.RestoreEpoch).GetFields()).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
+        foreach (var name in typeof(SystemSchema.Approval).GetFields().Concat(typeof(SystemSchema.RestoreMarker).GetFields()).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
             Assert.DoesNotContain(name, elsewhere);
     }
 
@@ -115,7 +115,7 @@ public class ApprovalFrameworkUnitTests
         Assert.Equal(2, Regex.Matches(sql, @"\bCREATE\s+TRIGGER\b").Count);
         Assert.DoesNotMatch(new Regex(@"\b(OR\s+REPLACE|DROP|ALTER|INSERT\s+INTO|UPDATE\s+t_|DISABLE|ENABLE|SECURITY\s+DEFINER|search_path|set_config)\b", RegexOptions.IgnoreCase), sql);
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.Approval.Table} FROM PUBLIC", sql);
-        Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.RestoreEpoch.Table} FROM PUBLIC", sql);
+        Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.RestoreMarker.Table} FROM PUBLIC", sql);
         Assert.Contains($"REFERENCES {SystemSchema.User.Table} ({SystemSchema.User.Id})", sql);
         MigrationGuard.EnsureAcceptable(script.Name, script.Sql);
     }
@@ -129,15 +129,15 @@ public class ApprovalFrameworkUnitTests
             SystemSchema.Approval.RequestedAtUtc, SystemSchema.Approval.ExpiresAtUtc, SystemSchema.Approval.RestoreEpoch, SystemSchema.Approval.RestoreEpochId };
         Assert.Empty(approval.UpdateColumns!.Intersect(identity));
         Assert.Equal(13, approval.UpdateColumns!.Length);
-        Assert.Equal(["SELECT"], SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreEpoch").Privileges);
-        Assert.Null(SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreEpoch").UpdateColumns);
+        Assert.Equal(["SELECT"], SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreMarker").Privileges);
+        Assert.Null(SystemRuntimePrivileges.Tables.Single(t => t.Logical == "RestoreMarker").UpdateColumns);
     }
 
     [Fact]
     public void Neither_table_is_a_secret_store_and_the_admin_tool_executor_is_bounded_and_safe()
     {
         Assert.DoesNotContain("Approval.Table", SystemSchema.SecretStoreTables.Keys);
-        Assert.DoesNotContain("RestoreEpoch.Table", SystemSchema.SecretStoreTables.Keys);
+        Assert.DoesNotContain("RestoreMarker.Table", SystemSchema.SecretStoreTables.Keys);
         var executor = ApprovalClaim.AdminToolExecutor();
         Assert.Matches(@"^admin-tool:[A-Za-z0-9._:-]+@[A-Za-z0-9._:-]+$", executor);
         Assert.True(executor.Length <= 200);

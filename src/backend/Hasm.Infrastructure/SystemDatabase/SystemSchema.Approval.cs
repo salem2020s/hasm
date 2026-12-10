@@ -43,25 +43,25 @@ public static partial class SystemSchema
         public const string TrGuard = "r_7b92e457";
     }
 
-    public static class RestoreEpoch
+    public static class RestoreMarker
     {
-        public const string Table = "t_2fe8780b";
-        public const string Epoch = "c_ede0981a";
-        public const string EpochId = "c_99d41710";
-        public const string InstallationId = "c_10998c2a";
-        public const string RestoredAtUtc = "c_86725d1a";
-        public const string RecordedBy = "c_f1961890";
-        public const string Pk = "k_2dea4452";
-        public const string UqEpochId = "k_63d4ff23";
-        public const string CkValues = "k_f38fcf81";
-        public const string FnGuard = "f_11f238bc";
-        public const string TrGuard = "r_d2569270";
+        public const string Table = "t_d12ee43a";
+        public const string Epoch = "c_65f60faa";
+        public const string EpochId = "c_e6a5c8af";
+        public const string InstallationId = "c_c9659d04";
+        public const string RestoredAtUtc = "c_29f2d759";
+        public const string RecordedBy = "c_1f1871ff";
+        public const string Pk = "k_6a8b22ac";
+        public const string UqEpochId = "k_78f7a2f5";
+        public const string CkValues = "k_583a50e7";
+        public const string FnGuard = "f_eab70668";
+        public const string TrGuard = "r_c450fa6d";
     }
 
     private static IReadOnlyDictionary<string, string> ApprovalMap { get; } = new Dictionary<string, string>
     {
         ["Approval.Table"] = Approval.Table,
-        ["RestoreEpoch.Table"] = RestoreEpoch.Table,
+        ["RestoreMarker.Table"] = RestoreMarker.Table,
         ["Approval.Id"] = Approval.Id,
         ["Approval.Operation"] = Approval.Operation,
         ["Approval.TargetRef"] = Approval.TargetRef,
@@ -95,15 +95,15 @@ public static partial class SystemSchema
         ["Approval.IxRequestedBy"] = Approval.IxRequestedBy,
         ["Approval.FnGuard"] = Approval.FnGuard,
         ["Approval.TrGuard"] = Approval.TrGuard,
-        ["RestoreEpoch.Epoch"] = RestoreEpoch.Epoch,
-        ["RestoreEpoch.EpochId"] = RestoreEpoch.EpochId,
-        ["RestoreEpoch.InstallationId"] = RestoreEpoch.InstallationId,
-        ["RestoreEpoch.RestoredAtUtc"] = RestoreEpoch.RestoredAtUtc,
-        ["RestoreEpoch.RecordedBy"] = RestoreEpoch.RecordedBy,
-        ["RestoreEpoch.Pk"] = RestoreEpoch.Pk,
-        ["RestoreEpoch.UqEpochId"] = RestoreEpoch.UqEpochId,
-        ["RestoreEpoch.CkValues"] = RestoreEpoch.CkValues,
-        ["RestoreEpoch.FnGuard"] = RestoreEpoch.FnGuard,
-        ["RestoreEpoch.TrGuard"] = RestoreEpoch.TrGuard,
+        ["RestoreMarker.Epoch"] = RestoreMarker.Epoch,
+        ["RestoreMarker.EpochId"] = RestoreMarker.EpochId,
+        ["RestoreMarker.InstallationId"] = RestoreMarker.InstallationId,
+        ["RestoreMarker.RestoredAtUtc"] = RestoreMarker.RestoredAtUtc,
+        ["RestoreMarker.RecordedBy"] = RestoreMarker.RecordedBy,
+        ["RestoreMarker.Pk"] = RestoreMarker.Pk,
+        ["RestoreMarker.UqEpochId"] = RestoreMarker.UqEpochId,
+        ["RestoreMarker.CkValues"] = RestoreMarker.CkValues,
+        ["RestoreMarker.FnGuard"] = RestoreMarker.FnGuard,
+        ["RestoreMarker.TrGuard"] = RestoreMarker.TrGuard,
     };
 }
