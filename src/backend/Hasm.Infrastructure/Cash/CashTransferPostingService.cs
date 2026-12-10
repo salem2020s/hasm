@@ -154,7 +154,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
                 await ins.ExecuteNonQueryAsync(ct);
             }
             await work.AppendAuditAsync(new AuditEventData(CashTransferAuditEvents.Approved, ActorUserId: actor, SubjectId: cur.Id,
-                Detail: $"cash transfer approved r{cur.Revision} number={number.Number} entry={entry.Header.Id:N} amount={cur.Amount.ToString(CultureInfo.InvariantCulture)}"), ct);
+                Detail: $"cash transfer approved r{cur.Revision} number={number.Number} entry={entry.Header.Id:N} amount={cur.Amount.ToString(CultureInfo.InvariantCulture)}{(gate.State == FiscalPeriodState.SoftClosed && allowSoftClosed ? " softclosed=permitted" : "")}"), ct);
         }, ct);
 
     /// <summary>
@@ -196,6 +196,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
             var entry = await JournalService.LoadViewAsync(work.Connection, work.Transaction, approval.JournalEntryId, true, ct) ?? throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.EntryState);
             Guid? reversalId = null;
             short kind;
+            var softClosedUsed = false;
             switch (entry.Header.Status)
             {
                 case JournalStatus.Draft or JournalStatus.PendingApproval or JournalStatus.Approved:
@@ -211,6 +212,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
                     // PR 702 review L-2: a reversal that could never post (its date in a Soft Closed, Final Closed or missing period) can also never be cancelled, so it is refused up front, before anything is drafted
                     var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, allowSoftClosed, ct);
                     if (!reversalGate.Allowed) throw new Abort(ConfigStatus.Conflict, reversalGate.Reason ?? "period_not_open");
+                    softClosedUsed = reversalGate.State == FiscalPeriodState.SoftClosed && allowSoftClosed;   // PA-1 review L-1
                     // the money the transfer brought to the target may have been spent since: the credit of its reversal needs the funds like a payment does (the pending reversal then commits them)
                     await RequireFundsAsync(work, cur.Amount, toGl, ct);
                     var description = $"Reversal of cash transfer {approval.OfficialNumber}";
@@ -222,7 +224,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
                     throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.EntryState);
             }
             await work.AppendAuditAsync(new AuditEventData(CashTransferAuditEvents.Reversed, ActorUserId: actor, SubjectId: cur.Id,
-                Detail: $"cash transfer {(kind == 1 ? "voided" : "reversed")} number={approval.OfficialNumber} entry={approval.JournalEntryId:N}{(reversalId is { } r ? $" reversal={r:N}" : "")}"), ct);
+                Detail: $"cash transfer {(kind == 1 ? "voided" : "reversed")} number={approval.OfficialNumber} entry={approval.JournalEntryId:N}{(reversalId is { } r ? $" reversal={r:N}" : "")}{(softClosedUsed ? " softclosed=permitted" : "")}"), ct);
         }, ct);
     }
 

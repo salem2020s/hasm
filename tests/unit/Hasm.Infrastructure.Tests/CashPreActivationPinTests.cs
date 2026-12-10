@@ -33,7 +33,12 @@ public class CashPreActivationPinTests
         Assert.DoesNotContain("reversalDate.Value, true", s);   // PA-1 (D-157): soft closed only through the caller's permission, never a literal
         Assert.DoesNotContain("cur.VoucherDate, true", s);
         Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.VoucherDate, allowSoftClosed, ct)", s);
-        Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", Source("Cash", "CashVoucherManagementService.cs"));
+        Assert.Contains("bool allowSoftClosed = false", s);   // review L-3: the default of both public methods is fail closed
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(s, @"bool allowSoftClosed = false").Count);
+        var mgmt = Source("Cash", "CashVoucherManagementService.cs");
+        Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", mgmt);
+        Assert.Contains("posting!.ApproveAsync(userId, companyId, id, revision, soft, ct)", mgmt);   // the derived value, not a literal, is what is passed
+        Assert.Contains("posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct)", mgmt);
         var draft = s.IndexOf("journal.ReverseInWorkAsync(", StringComparison.Ordinal);
         Assert.True(gate > 0 && draft > gate, "the reversal date is checked before the reversal entry is drafted");
     }

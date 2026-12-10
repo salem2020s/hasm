@@ -164,7 +164,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 await ins.ExecuteNonQueryAsync(ct);
             }
             await work.AppendAuditAsync(new AuditEventData(CashVoucherAuditEvents.Approved, ActorUserId: actor, SubjectId: cur.Id,
-                Detail: $"cash voucher approved r{cur.Revision} number={number.Number} entry={entry.Header.Id:N} total={cur.Total.ToString(CultureInfo.InvariantCulture)}"), ct);
+                Detail: $"cash voucher approved r{cur.Revision} number={number.Number} entry={entry.Header.Id:N} total={cur.Total.ToString(CultureInfo.InvariantCulture)}{(gate.State == FiscalPeriodState.SoftClosed && allowSoftClosed ? " softclosed=permitted" : "")}"), ct);
         }, ct);
 
     /// <summary>
@@ -213,6 +213,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
             var entry = await JournalService.LoadViewAsync(work.Connection, work.Transaction, approval.JournalEntryId, true, ct) ?? throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.EntryState);
             Guid? reversalId = null;
             short kind;
+            var softClosedUsed = false;
             switch (entry.Header.Status)
             {
                 case JournalStatus.Draft or JournalStatus.PendingApproval or JournalStatus.Approved:
@@ -228,6 +229,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                     // PR 662 review r3 L-1 / PR 702 review L-2: a reversal that could never post (its date in a Soft Closed, Final Closed or missing period) can also never be cancelled, so it is refused up front, before anything is drafted
                     var reversalGate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, allowSoftClosed, ct);
                     if (!reversalGate.Allowed) throw new Abort(ConfigStatus.Conflict, reversalGate.Reason ?? "period_not_open");
+                    softClosedUsed = reversalGate.State == FiscalPeriodState.SoftClosed && allowSoftClosed;   // PA-1 review L-1
                     // the money the receipt brought may have been spent since: the credit of its reversal needs the funds like a payment does (the same single-statement figure; the pending reversal then commits them)
                     if (cur.Kind == CashVoucherKind.Receipt) await RequireFundsAsync(work, cur, gl, ct);
                     var description = $"Reversal of cash voucher {approval.OfficialNumber}";
@@ -239,7 +241,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                     throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.EntryState);
             }
             await work.AppendAuditAsync(new AuditEventData(CashVoucherAuditEvents.Reversed, ActorUserId: actor, SubjectId: cur.Id,
-                Detail: $"cash voucher {(kind == 1 ? "voided" : "reversed")} number={approval.OfficialNumber} entry={approval.JournalEntryId:N}{(reversalId is { } r ? $" reversal={r:N}" : "")}"), ct);
+                Detail: $"cash voucher {(kind == 1 ? "voided" : "reversed")} number={approval.OfficialNumber} entry={approval.JournalEntryId:N}{(reversalId is { } r ? $" reversal={r:N}" : "")}{(softClosedUsed ? " softclosed=permitted" : "")}"), ct);
         }, ct);
     }
 

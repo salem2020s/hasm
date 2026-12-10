@@ -162,6 +162,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         await Fund(GlA, 500m);
         var plain = await Approver();
         var holder = await AsMember([.. Approvers, PermissionCatalog.Codes.JournalSoftClosedPost]);
+        async Task<long> Tagged() => await Sql<long>($"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table} WHERE {CompanySchema.BusinessAudit.Detail} LIKE '%softclosed=permitted%'");   // PA-1 review L-1: the audit shows that the permission was USED
         var (t1, rev1) = await SubmittedT("tsoft-key-0001", 10m, date: "2026-02-10");
         var (t2, rev2) = await SubmittedT("tsoft-key-0002", 10m, date: "2026-02-11");
         var feb = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!;
@@ -173,6 +174,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         var ok = await ApproveT(holder, t1, rev1);
         Assert.Equal(HttpStatusCode.OK, ok.Status);                                                                      // the holder: approved, numbered, ONE pending entry
         Assert.EndsWith("000001", NumberIn(ok));
+        Assert.Equal(1L, await Tagged());                                                                                // the approval audit records that the soft-closed permission was used
         Assert.Equal((1L, 1L), (await Approvals(), await Entries($"{JE.Status} = 1 AND {JE.SourceKey} LIKE 'cashtransfer:%'")));
         var entry = await EntryOf(t1);
         var sub1 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, entry, await EntryRev(entry));
@@ -182,6 +184,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ActT(plain, t1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })));
         Assert.Equal(0L, await Rows(VD.Table));
         Assert.Equal(HttpStatusCode.OK, (await ActT(holder, t1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })).Status);
+        Assert.Equal(2L, await Tagged());                                                                                // and the reversal audit too
         var reversal = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.Reverses} = '{entry}'");
         var sub2 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, reversal, await EntryRev(reversal));
         Assert.True(sub2.IsOk, sub2.Code);
@@ -197,6 +200,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await ActT(holder, t3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2026-02-20" })));
         Assert.Equal((HttpStatusCode.Conflict, "no_fiscal_period"), Refusal(await ActT(holder, t3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2027-06-01" })));
         Assert.Equal(1L, await Rows(VD.Table));
+        Assert.Equal(2L, await Tagged());                                                                                // an approval in an OPEN period by the same holder is not tagged
     }
 
     [PostgresFact]
