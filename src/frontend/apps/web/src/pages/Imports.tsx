@@ -109,7 +109,7 @@ export function ImportsPage() {
           <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); setOpenId(b.id); }} />
           <Card title={t("imp.history_title")}>
             <div className="toolbar" data-testid="imp-filters">
-              <Field id="imp-filter" label={t("imp.filter_status")}>
+              <Field id="imp-filter" size="M" label={t("imp.filter_status")}>
                 {(a) => (
                   <select {...a} value={filter} onChange={(e) => setFilter(e.target.value as ImportStatus | "")}>
                     <option value="">{t("imp.all_statuses")}</option>
@@ -117,7 +117,7 @@ export function ImportsPage() {
                   </select>
                 )}
               </Field>
-              <Field id="imp-filter-adapter" label={t("imp.col.adapter")}>
+              <Field id="imp-filter-adapter" size="M" label={t("imp.col.adapter")}>
                 {(a) => (
                   <select {...a} value={adapterFilter} onChange={(e) => setAdapterFilter(e.target.value)}>
                     <option value="">{t("imp.all_adapters")}</option>
@@ -181,14 +181,14 @@ function UploadCard({ adapters, onUploaded }: { adapters: ImportAdaptersResponse
   return (
     <Card title={t("imp.new_title")} hint={t("imp.file_hint", { mb: mb(adapters.limits.maxFileBytes), rows: String(adapters.limits.maxRows) })}>
       {act.error && <Banner kind="error" testId="imp-upload-error">{act.error}</Banner>}
-      <Field id="imp-adapter" label={t("imp.adapter")} required>
+      <Field id="imp-adapter" size="L" label={t("imp.adapter")} required>
         {(a) => (
           <select {...a} value={adapter} onChange={(e) => setAdapter(e.target.value)}>
             {usable.map((u: ImportAdapterInfo) => <option key={u.code} value={u.code}>{localName(u, locale)}</option>)}
           </select>
         )}
       </Field>
-      <Field id="imp-file" label={t("imp.file")} required>
+      <Field id="imp-file" size="Fluid" label={t("imp.file")} required>
         {(a) => <input {...a} type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); key.current = ""; }} />}
       </Field>
       <button type="button" className="primary" disabled={!file || !adapter || act.busy} onClick={() => void upload()}>{t("imp.upload")}</button>
@@ -325,7 +325,7 @@ function StageCard({ batch, act }: { batch: ImportBatch; act: Act }) {
   return (
     <Card title={t("imp.stage_title")} hint={t("imp.stage_hint")}>
       {!csv && (
-        <Field id="imp-sheet" label={t("imp.sheet")}>
+        <Field id="imp-sheet" size="L" label={t("imp.sheet")}>
           {(a) => (
             <select {...a} value={sheet} onChange={(e) => setSheet(Number(e.target.value))}>
               {batch.sheets.map((s) => <option key={s.index} value={s.index}>{s.name}{s.hidden ? ` ${t("imp.sheet_hidden")}` : ""} ({s.rows})</option>)}
@@ -333,15 +333,15 @@ function StageCard({ batch, act }: { batch: ImportBatch; act: Act }) {
           )}
         </Field>
       )}
-      <Field id="imp-header" label={t("imp.header_row")} error={headerValid ? undefined : t("field.invalid")}>
+      <Field id="imp-header" size="S" label={t("imp.header_row")} error={headerValid ? undefined : t("field.invalid")}>
         {(a) => <input {...a} inputMode="numeric" value={header} onChange={(e) => setHeader(e.target.value)} />}
       </Field>
       {csv && (
         <>
-          <Field id="imp-encoding" label={t("imp.encoding")}>
+          <Field id="imp-encoding" size="M" label={t("imp.encoding")}>
             {(a) => <select {...a} value={encoding} onChange={(e) => setEncoding(e.target.value)}>{ENCODINGS.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
           </Field>
-          <Field id="imp-delimiter" label={t("imp.delimiter")}>
+          <Field id="imp-delimiter" size="S" label={t("imp.delimiter")}>
             {(a) => <select {...a} value={delimiter} onChange={(e) => setDelimiter(e.target.value)}>{DELIMS.map(([v, k]) => <option key={k} value={v}>{t(k)}</option>)}</select>}
           </Field>
         </>
@@ -455,13 +455,13 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
         </tbody>
       </table></div>
       <div className="form-row">
-        <Field id="imp-decimal" label={t("imp.opt.decimal")}>
+        <Field id="imp-decimal" size="S" label={t("imp.opt.decimal")}>
           {(a) => <select {...a} value={state.decimal} onChange={(e) => setState({ ...state, decimal: e.target.value, thousands: e.target.value === "," ? "." : "," })}>{defs.options.decimalSeparators.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
         </Field>
-        <Field id="imp-thousands" label={t("imp.opt.thousands")}>
+        <Field id="imp-thousands" size="S" label={t("imp.opt.thousands")}>
           {(a) => <select {...a} value={state.thousands} onChange={(e) => setState({ ...state, thousands: e.target.value })}>{defs.options.thousandsSeparators.map((x) => <option key={x} value={x}>{x === "" ? t("imp.opt.none") : x === " " ? t("imp.opt.space") : x}</option>)}</select>}
         </Field>
-        <Field id="imp-date" label={t("imp.opt.date")}>
+        <Field id="imp-date" size="M" label={t("imp.opt.date")}>
           {(a) => <select {...a} value={state.date} onChange={(e) => setState({ ...state, date: e.target.value })}>{defs.options.dateFormats.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
         </Field>
       </div>
@@ -469,7 +469,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
         <legend>{t("imp.tpl.title")}</legend>
         <p className="hint">{t("imp.tpl.hint")}</p>
         <div className="form-row">
-          <Field id="imp-tpl-pick" label={t("imp.tpl.apply_label")}>
+          <Field id="imp-tpl-pick" size="L" label={t("imp.tpl.apply_label")}>
             {(a) => <select {...a} value={tplPick} onChange={(e) => { setTplPick(e.target.value); setTplNote(null); }}><option value="">{t("imp.map_none")}</option>{templates.filter((x) => !x.isRetired).map((x) => <option key={x.id} value={x.name}>{x.name} (v{x.version})</option>)}</select>}
           </Field>
           <button type="button" disabled={!tplPick} data-testid="imp-tpl-apply" onClick={() => void (async () => {
@@ -486,7 +486,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
         </div>
         {tplNote && <p role="status" data-testid="imp-tpl-note">{tplNote}</p>}
         <div className="form-row">
-          <Field id="imp-tpl-name" label={t("imp.tpl.save_label")} hint={batch.mapping ? t("imp.tpl.save_hint") : t("imp.tpl.save_first")}>
+          <Field id="imp-tpl-name" size="L" label={t("imp.tpl.save_label")} hint={batch.mapping ? t("imp.tpl.save_hint") : t("imp.tpl.save_first")}>
             {(a) => <input {...a} value={tplName} maxLength={100} onChange={(e) => setTplName(e.target.value)} />}
           </Field>
           <button type="button" disabled={!batch.mapping || tplName.trim() === ""} data-testid="imp-tpl-save" onClick={() => void (async () => {
@@ -577,7 +577,7 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
   return (
     <Card title={t("imp.rows_title")}>
       {error && <Banner kind="error">{error}</Banner>}
-      <Field id="imp-rows-filter" label={t("imp.filter")}>
+      <Field id="imp-rows-filter" size="M" label={t("imp.filter")}>
         {(a) => (
           <select {...a} value={status} onChange={(e) => { setStatus(Number(e.target.value)); setOffset(0); }}>
             {FILTERS.map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
@@ -667,7 +667,7 @@ function ApprovalCard({ batch, act, canSubmit }: { batch: ImportBatch; act: Act;
       {status === "submitted" && canApprove && (
         independent ? (
           <>
-            <Field id="imp-comment" label={t("imp.comment")} error={commentError ? t("imp.comment_required_reject") : undefined}>
+            <Field id="imp-comment" size="Fluid" label={t("imp.comment")} error={commentError ? t("imp.comment_required_reject") : undefined}>
               {(a) => <textarea {...a} rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />}
             </Field>
             <div className="actions">
@@ -757,10 +757,10 @@ function SettingsCard() {
     <Card title={t("imp.settings_title")}>
       {act.error && <Banner kind="error" testId="imp-settings-error">{act.error}</Banner>}
       {act.notice && <Banner kind="success">{act.notice}</Banner>}
-      <Field id="imp-retention" label={t("imp.settings_retention")}>
+      <Field id="imp-retention" size="S" label={t("imp.settings_retention")}>
         {(a) => <input {...a} inputMode="numeric" value={retention} disabled={!canConfigure} onChange={(e) => setRetention(e.target.value)} />}
       </Field>
-      <Field id="imp-pending" label={t("imp.settings_pending")}>
+      <Field id="imp-pending" size="S" label={t("imp.settings_pending")}>
         {(a) => <input {...a} inputMode="numeric" value={pending} disabled={!canConfigure} onChange={(e) => setPending(e.target.value)} />}
       </Field>
       {canConfigure && (

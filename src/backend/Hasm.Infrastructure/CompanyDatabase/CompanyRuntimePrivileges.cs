@@ -220,6 +220,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CashPostingReview.Table, ["SELECT"]),
         (CompanySchema.CashVoucherApproval.Table, ["SELECT", "INSERT"]),
         (CompanySchema.CashVoucherVoid.Table, ["SELECT", "INSERT"]),
+        // Phase 3.14 slice S3b (company migration 0065): cash transfer approval, INERT behind the same D-214 gate (the review table is the one of migration 0064, read-only for the runtime role); approval and void rows are append-only.
+        (CompanySchema.CashTransferApproval.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.CashTransferVoid.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>
