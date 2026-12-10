@@ -101,9 +101,23 @@ public class CashTransferApprovalSchemaTests
         var cash = Path.Combine(Root(), "src", "backend");
         var source = File.ReadAllText(Path.Combine(cash, "Hasm.Infrastructure", "Cash", "CashTransferPostingService.cs"));
         Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, false, ct)", source);   // allowSoftClosed: false (owner question Q-D)
-        // the D-214 gate stays closed: no C# file writes the review table
+        // the D-214 gate stays closed: no C# file writes the review table (PR 702 review L-4: aliases, interpolated and qualified names, lower-case SQL and the physical name are all covered)
+        var physical = CompanySchema.CashPostingReview.Table;
         var offenders = Directory.EnumerateFiles(cash, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
-            .Select(f => (f, text: File.ReadAllText(f))).Where(x => x.text.Contains("CompanySchema.CashPostingReview", StringComparison.Ordinal) && Regex.IsMatch(x.text, @"INSERT INTO \{(RV|CashPostingReview)\.Table\}")).Select(x => x.f).ToList();
+            .Select(f => (f, text: File.ReadAllText(f))).Where(x =>
+            {
+                var aliases = Regex.Matches(x.text, @"using\s+(\w+)\s*=\s*[\w.]*CashPostingReview\s*;").Select(m => m.Groups[1].Value).Append("CashPostingReview").Distinct();
+                var names = string.Join("|", aliases.Select(Regex.Escape));
+                return Regex.IsMatch(x.text, $@"(?is)\b(insert\s+into|copy)\s+[^;]{{0,40}}?(\{{(?:CompanySchema\.)?(?:{names})\.Table\}}|{physical})");
+            }).Select(x => x.f).ToList();
         Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void The_review_insert_scan_recognises_every_spelling_of_such_a_statement()
+    {
+        var physical = CompanySchema.CashPostingReview.Table;
+        foreach (var text in new[] { "INSERT INTO {CompanySchema.CashPostingReview.Table} (a)", "insert into {PR.Table} (a)", "Insert  Into " + physical + " (a)", "INSERT INTO {CashPostingReview.Table}(a)" })
+            Assert.Matches($@"(?is)\b(insert\s+into|copy)\s+[^;]{{0,40}}?(\{{(?:CompanySchema\.)?(?:PR|CashPostingReview)\.Table\}}|{physical})", text);
     }
 }

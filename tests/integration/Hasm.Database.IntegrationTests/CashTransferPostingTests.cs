@@ -2,6 +2,7 @@ using System.Net;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Cash;
 using Hasm.Infrastructure.CompanyConfiguration;
+using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -307,6 +308,29 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
     }
 
     [PostgresFact]
+    public async Task The_reversal_date_of_a_posted_transfer_must_fall_in_an_open_period_so_a_reversal_that_can_never_post_is_refused_up_front()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 100m);
+        var (id, rev) = await SubmittedT("trdate-key-0001", 30m);
+        var approver = await Approver();
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(approver, id, rev)).Status);
+        var entry = await EntryOf(id);
+        await PostEntry(entry, await EntryRev(entry));
+        var apr = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 4, 10)))!;
+        var closed = await Fiscal.SoftCloseAsync(Admin.Id, Company.Id, apr.Id, apr.Revision);
+        Assert.True(closed.IsOk, closed.Code);
+        var before = (await Entries(), await Events(CashTransferAuditEvents.Reversed));
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-04-10" })));
+        var fin = await Fiscal.FinalCloseAsync(Admin.Id, Company.Id, apr.Id, closed.Value!.Revision);
+        Assert.True(fin.IsOk, fin.Code);
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-04-10" })));
+        Assert.Equal((HttpStatusCode.Conflict, "no_fiscal_period"), Refusal(await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2027-06-01" })));
+        Assert.Equal((before, 0L), ((await Entries(), await Events(CashTransferAuditEvents.Reversed)), await Rows(VD.Table)));   // nothing was drafted, nothing was voided
+        Assert.Equal(HttpStatusCode.OK, (await ActT(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-03-12" })).Status);   // the same transfer can still be reversed in an open period
+    }
+
+    [PostgresFact]
     public async Task The_journal_module_refuses_to_cancel_edit_or_reverse_a_transfer_owned_entry_and_so_does_PostgreSQL()
     {
         await StartP(); await OpenGate();
@@ -547,5 +571,55 @@ public class CashTransferPostingAccessTests : CashTransferPostingTestBase
         var (id, rev) = await SubmittedT("taccess-key-002", 10m);
         await OpenGate();
         Assert.Equal(HttpStatusCode.Forbidden, (await ApproveT(await SignIn(Admin), id, rev)).Status);
+    }
+}
+
+/// <summary>The REAL per-company runtime role (role-capable disposable cluster only): it cannot write the D-214 review table or change an approval, and the whole transfer approval and reverse path (its triggers read the review, journal and cash tables with invoker rights) works under it.</summary>
+public class CashTransferPostingRuntimeRoleTests : CashTransferPostingTestBase
+{
+    protected override bool RolesRequired => true;
+
+    private static async Task<string?> Try(NpgsqlConnection conn, string sql)
+    {
+        try { await using var cmd = new NpgsqlCommand(sql, conn); await cmd.ExecuteNonQueryAsync(); return null; }
+        catch (PostgresException ex) { return ex.SqlState; }
+    }
+
+    [PostgresRoleFact]
+    public async Task The_runtime_role_cannot_write_the_review_table_or_change_an_approval_and_runs_the_whole_transfer_approval_and_reverse_path()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 100m);
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
+        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
+        var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(Company.Id))!;
+        var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false }.ConnectionString;
+        var resolver = RealResolver();
+        var tx = new CompanyAuditedTransactions(resolver, Audit, Clock);
+        var transfers = new CashTransferService(resolver, tx, Clock);
+        var posting = new CashTransferPostingService(resolver, tx, new JournalService(resolver, tx, Clock), Clock);
+        var creator = Guid.NewGuid();
+        var created = await transfers.CreateAsync(creator, Company.Id, new CashTransferInput(BoxA, BoxB, new DateOnly(2026, 3, 10), 10m, null, null, "rt-tkey-000001"));
+        Assert.True(created.IsOk, created.Code);
+        var id = created.Value!.Id;
+        Assert.True((await transfers.SubmitAsync(creator, Company.Id, id, 1)).IsOk);
+        var approved = await posting.ApproveAsync(Guid.NewGuid(), Company.Id, id, 2);
+        Assert.True(approved.IsOk, approved.Code);
+        Assert.Equal(CashVoucherAccountingState.Pending, approved.Value!.Approval!.AccountingState);
+        Assert.True((await posting.ReverseAsync(Guid.NewGuid(), Company.Id, id, 2, "runtime", null)).IsOk);
+
+        await using var rt = new NpgsqlConnection(cs);
+        await rt.OpenAsync();
+        Assert.Empty(await Hasm.Infrastructure.CompanyDatabase.CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
+        Assert.Null(await Try(rt, $"SELECT count(*) FROM {RV.Table}"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"INSERT INTO {RV.Table} ({RV.Kind}, {RV.Reference}, {RV.RecordedBy}, {RV.RecordedAtUtc}) VALUES (1, 'x', 'y', now())"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"UPDATE {RV.Table} SET {RV.Reference} = 'x'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DELETE FROM {RV.Table}"));
+        foreach (var table in new[] { AP.Table, VD.Table })
+        {
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"UPDATE {table} SET {(table == AP.Table ? AP.OfficialNumber : VD.Reason)} = 'x'"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DELETE FROM {table}"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"TRUNCATE {table} CASCADE"));
+        }
     }
 }

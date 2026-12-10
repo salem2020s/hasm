@@ -251,7 +251,7 @@ public class NumberingAccessTests : NumberingTestBase
         Assert.DoesNotContain(roles.Where(r => r.PresetKey != "company-administrator").SelectMany(r => r.Permissions), p => p.StartsWith("company.numbering"));
         var (viewer, _) = await Holder(PermissionCatalog.Codes.NumberingView);
         var (configurer, _) = await Holder(PermissionCatalog.Codes.NumberingConfigure);
-        Assert.Equal(9, Ok(await NMgmt.ListAsync(viewer.Id, Company.Id)).Count);                       // journal entries, three stock documents, stocktake, stock adjustment, purchase order, tracking reassignment, cash voucher
+        Assert.Equal(10, Ok(await NMgmt.ListAsync(viewer.Id, Company.Id)).Count);                       // journal entries, three stock documents, stocktake, stock adjustment, purchase order, tracking reassignment, cash voucher, cash transfer
         Assert.Equal(ConfigStatus.Forbidden, (await NMgmt.PutRuleAsync(viewer.Id, Company.Id, "journal_entry", 0, Rule())).Status);
         Assert.Equal(ConfigStatus.Forbidden, (await NMgmt.ListAsync(configurer.Id, Company.Id)).Status);
         Assert.Equal(1, Ok(await NMgmt.PutRuleAsync(configurer.Id, Company.Id, "journal_entry", 0, Rule("ZZ"))).Revision);
