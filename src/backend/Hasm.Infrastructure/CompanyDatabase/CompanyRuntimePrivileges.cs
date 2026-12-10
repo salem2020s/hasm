@@ -223,6 +223,10 @@ public static class CompanyRuntimePrivileges
         // Phase 3.14 slice S3b (company migration 0065): cash transfer approval, INERT behind the same D-214 gate (the review table is the one of migration 0064, read-only for the runtime role); approval and void rows are append-only.
         (CompanySchema.CashTransferApproval.Table, ["SELECT", "INSERT"]),
         (CompanySchema.CashTransferVoid.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.PurchaseAccountingDraft.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.15 S4a (company 0066): revision-fenced purchase mapping draft; never DELETE or TRUNCATE (PostgreSQL refuses both)
+        (CompanySchema.PurchaseAccountingDraftTax.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the tax declaration rows of a draft, changed only while it is a draft (PostgreSQL guard)
+        (CompanySchema.PurchaseAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
+        (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
     ];
 
     /// <summary>

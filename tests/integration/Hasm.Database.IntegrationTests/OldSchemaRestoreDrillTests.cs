@@ -21,7 +21,7 @@ namespace Hasm.Database.IntegrationTests;
 public abstract class OldSchemaRestoreDrillBase : BranchTestBase
 {
     /// <summary>The recorded older schema: migrations up to and including this version are applied before the backup is taken.</summary>
-    protected const int OldVersion = 50;
+    protected virtual int OldVersion => 50;
 
     protected readonly string Work = Path.Combine(Path.GetTempPath(), "hasm-oldrestore-" + Guid.NewGuid().ToString("N"));
     private List<MigrationScript>? scripts;
@@ -160,6 +160,32 @@ public class OldSchemaRestoreDrillTests : OldSchemaRestoreDrillBase
 {
     [PostgresFact]
     public async Task A_backup_taken_before_migration_0051_restores_into_a_clean_slot_and_the_migrator_brings_it_to_the_latest_schema_intact()
+    {
+        var before = await BackUpDropAndRestore();
+        await AssertUpgraded(before);
+    }
+}
+
+/// <summary>V-4 remainder: the same drill for a backup taken at company schema 0051 (before 0052).</summary>
+public class OldSchemaRestore0051DrillTests : OldSchemaRestoreDrillBase
+{
+    protected override int OldVersion => 51;
+
+    [PostgresFact]
+    public async Task A_backup_taken_before_migration_0052_restores_into_a_clean_slot_and_the_migrator_brings_it_to_the_latest_schema_intact()
+    {
+        var before = await BackUpDropAndRestore();
+        await AssertUpgraded(before);
+    }
+}
+
+/// <summary>V-4 remainder: the same drill for a backup taken at company schema 0049 (before 0050).</summary>
+public class OldSchemaRestore0049DrillTests : OldSchemaRestoreDrillBase
+{
+    protected override int OldVersion => 49;
+
+    [PostgresFact]
+    public async Task A_backup_taken_before_migration_0050_restores_into_a_clean_slot_and_the_migrator_brings_it_to_the_latest_schema_intact()
     {
         var before = await BackUpDropAndRestore();
         await AssertUpgraded(before);

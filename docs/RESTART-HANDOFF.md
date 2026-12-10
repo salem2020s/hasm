@@ -8,6 +8,8 @@ Status document for resuming autonomous work in a NEW session. It records state 
 
 > SUPERSEDED NOTE (2026-12-10): the agent cap statements below (three or four agents) are superseded by D-539 (permanent minimum of five agents); text kept as history.
 
+> CURRENT AGENT LIMIT (owner 2026-12-10, D-541): STRICT MAXIMUM of five concurrent agents in total (lead + at most four subagents); running agents finish, no replacements until within the limit.
+
 **Main at writing (19:45 UTC; its push CI runs finished green earlier, about 18:50-19:10 UTC): `c9cfdc37` (merge of PR 643); the handover PR itself merges after it. Push CI of `c9cfdc37` and `50ad24ce` (PR 681): Backend, E2E full-stack, Frontend, Desktop, UI geometry, Verification, Error-code parity, Picomatch all SUCCESS (verified on GitHub).** FIRST ACTION of the next session: `gh api repos/salem2020s/hasm/actions/runs?branch=main&event=push`; a failing push run suspends merges.
 
 **Merged this session after the interim section (latest first):** 643 (ChatGPT UI-LEARN-639 learning-panel copy; independent re-review APPROVE, record docs/review-pr643-3; a Claude assistant merged main and produced the 48-screenshot evidence at ChatGPT's request), 681 (B-5 e2e batch 2: E2E-010 stock posting, E2E-011 backup-route absence), 680 (non-vacuous public-connect ACL test via acldefault, mutation-proven), 679 (B-5 batch 1), 678 (C-4 supplier FOR SHARE), 677, 675, 673 and the earlier list in the interim section. Review records of 677 onward sit on `docs/review-pr*` branches (e.g. docs/review-pr672, -pr680, -pr681, -pr643-3).
