@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.SystemDatabase;
 using System.Net;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Cash;
@@ -45,6 +46,26 @@ public abstract class CashTransferPostingTestBase : CashTransferTestBase
         var y = await Fiscal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2026", new DateOnly(2026, 1, 1), "monthly"));
         Assert.True(y.IsOk, y.Code);
         Maker = await AsMember(Teller);
+    }
+
+    // ---- PA-5 helpers (approval policy of the cash transfer single approval step) ----
+    protected ApprovalPolicyService Policies => factory!.Services.GetRequiredService<ApprovalPolicyService>();
+
+    /// <summary>The role (system database) the test helper created for a member: the stage role of a policy.</summary>
+    protected async Task<Guid> RoleOf(Guid userId)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"SELECT {SystemSchema.RoleAssignment.RoleId} FROM {SystemSchema.RoleAssignment.Table} WHERE {SystemSchema.RoleAssignment.UserId} = @u", conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        return (Guid)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    protected async Task<ApprovalPolicyView> NewPolicy(string docType, decimal min, Guid? role, string name = "p", Guid? branch = null)
+    {
+        var r = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput(docType, "any", branch, min, 1, name, name, Stages: [new ApprovalStageInput(1, role)]));
+        Assert.True(r.IsOk, $"{r.Code} {string.Join(",", r.Fields?.Select(f => f.Field + ":" + f.Code) ?? [])}");
+        return r.Value!;
     }
 
     protected Task OpenGate() => Sql($"INSERT INTO {RV.Table} ({RV.Kind}, {RV.Reference}, {RV.RecordedBy}, {RV.RecordedAtUtc}) VALUES (1, 'review-records/accounting', 'owner', now()), (2, 'review-records/security', 'owner', now())");
@@ -152,6 +173,49 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
     {
         var u = await Holder(permissions, ScopeKind.Company, null);
         return (u.Id, await SignIn(u));
+    }
+
+    /// <summary>PA-5 (D-545, D-212): the approval-policy engine decides WHO may do the single approval step of a transfer, by branch, amount and role.</summary>
+    [PostgresFact]
+    public async Task An_approval_policy_decides_who_may_do_the_single_approval_step_of_a_transfer_by_amount_and_role_and_a_refusal_writes_and_numbers_nothing()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 1000m);
+        var plain = await Approver();
+        var designatedUser = await Holder(Approvers, ScopeKind.Company, null);
+        var designated = await SignIn(designatedUser);
+        var role = await RoleOf(designatedUser.Id);
+        var policy = await NewPolicy("cash_transfer", 100m, role);
+        var (small, rs) = await SubmittedT("tpol-key-0001", 10m);
+        var (big, rb) = await SubmittedT("tpol-key-0002", 150m);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(plain, small, rs)).Status);                                   // below the minimum: no policy applies
+        var before = (await Approvals(), await Entries());
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await ApproveT(plain, big, rb)));
+        Assert.Equal(before, (await Approvals(), await Entries()));
+        var ok = await ApproveT(designated, big, rb);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        Assert.EndsWith("000002", NumberIn(ok));                                                                        // the refusal consumed no number
+        // a policy of the voucher type never applies to a transfer, and an inactive transfer policy no longer restricts
+        await NewPolicy("cash_voucher", 0m, await RoleOf((await Holder(Approvers, ScopeKind.Company, null)).Id));
+        var (again, ra) = await SubmittedT("tpol-key-0003", 200m);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await ApproveT(plain, again, ra)));
+        Assert.True((await Policies.DeactivateAsync(Admin.Id, Company.Id, policy.Id, policy.Revision)).IsOk);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(plain, again, ra)).Status);
+    }
+
+    [PostgresFact]
+    public async Task A_transfer_policy_is_single_step_only_and_a_policy_of_the_transfer_branch_restricts_from_then_on()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 1000m);
+        var role = await RoleOf((await Holder(Approvers, ScopeKind.Company, null)).Id);
+        var multi = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_transfer", "any", null, 0m, 2, "p", "p"));
+        Assert.Equal("requiredApprovals:single_step_only", string.Join(",", multi.Fields!.Select(f => f.Field + ":" + f.Code)));
+        var (t, rev) = await SubmittedT("tpol-key-0004", 10m);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(await Approver(), t, rev)).Status);                          // no policy yet
+        await NewPolicy("cash_transfer", 0m, role, "main", Main);                                                      // the main branch policy now restricts
+        var (t2, rev2) = await SubmittedT("tpol-key-0005", 10m);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await ApproveT(await Approver(), t2, rev2)));
     }
 
     [PostgresFact]

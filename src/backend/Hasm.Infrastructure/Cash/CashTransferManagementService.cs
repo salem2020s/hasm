@@ -73,7 +73,7 @@ public sealed class CashTransferManagementService(AccessService access, CashTran
         await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersCancel, ct) ?? await transfers.CancelAsync(userId, companyId, id, revision, reason, ct);
 
     public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
-        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashTransfersApprove, () => posting!.ApproveAsync(userId, companyId, id, revision, ct), ct);
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashTransfersApprove, async () => await posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, ct), ct);
 
     public Task<ConfigResult<CashTransferView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
         ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashTransfersReverse, () => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, ct), ct);

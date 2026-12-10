@@ -73,7 +73,7 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
         await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersCancel, ct) ?? await vouchers.CancelAsync(userId, companyId, id, revision, reason, ct);
 
     public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
-        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, () => posting!.ApproveAsync(userId, companyId, id, revision, ct), ct);
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, async () => await posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, ct), ct);
 
     public Task<ConfigResult<CashVoucherView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
         ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersReverse, () => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, ct), ct);

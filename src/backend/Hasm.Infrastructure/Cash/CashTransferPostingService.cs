@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Access;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Hasm.Infrastructure.Audit;
@@ -102,7 +103,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// Approves a SUBMITTED transfer bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the transfer's ONE two-sided journal entry (a pending draft, source key <c>cashtransfer:&lt;id&gt;</c>) in
     /// the same transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
     /// </summary>
-    public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
+    public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, IReadOnlyList<GrantedRole>? approverGrants = null, CancellationToken ct = default) =>
         Run(companyId, id, expectedRevision, async (work, cur) =>
         {
             if (cur.Approval is { } existing)
@@ -116,6 +117,9 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
             // both cash account rows are locked FIRST, in id order (before the share locks the validation takes on them): approvals, payments and transfers on either account run one after the other, which is what makes the no-negative rule race-free (D-213)
             var (fromGl, toGl) = await LockAccountsAsync(work, cur, ct);
             var (branchId, _) = await CashTransferService.RequireValidAsync(work, cur.FromAccountId, cur.ToAccountId, cur.Amount, null, ct);   // the account rules again (an account can change after submission)
+
+            // PA-5 (D-545, D-212): the approval-policy engine decides who may do the SINGLE approval step; refused before the period gate, the funds rule, the number and the entry
+            if (await CashApprovalPolicy.CheckAsync(work, DocumentTypes.CashTransfer, branchId, cur.Amount, approverGrants, ct) is { } policyRefusal) throw new Abort(ConfigStatus.Conflict, policyRefusal);
 
             var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate, false, ct);
             if (!gate.Allowed) throw new Abort(ConfigStatus.Conflict, gate.Reason ?? "period_not_open");
