@@ -29,7 +29,22 @@ No other violation (any impact) was reported on the scanned screens in either lo
 
 All other newly scanned screens and states had no violation at either size. Still no CI workflow runs `qa:screens`; the extension was run locally (command above).
 
+## Coverage extension (branch `ui/axe-scope-extension`, 2026-12-10)
+Added to `axe.spec.ts` (each in Arabic and English at 1366x768 and 960x600, synthetic mock data only):
+* S5 tracking UI: stock documents list; the stock document editor with its tracking panel open (lot line with expiry); stocktakes list; the stocktake editor with its tracking panel open; stock balances (balances tab); the tracking balances tab (with the expiry-window settings); the lot trace view.
+* Screens opened with the DEFAULT mock (`<screen>-default`): ledger reports, report center, financial statements, statement mapping, imports, fiscal closing, attachment retention, notes, history, cash movement, cash vouchers, cash transfers, cash accounts, negative stock. LIMITATION: the mock does not implement most of their endpoints, so these were scanned in their loading/empty/error state, NOT with data, dialogs, filters applied or results shown. Their data states, the commercial document editor (reserved by an open PR) and the import mapping/decision panels remain NOT covered.
+* New check: axe `heading-order` is a best-practice rule outside the WCAG tag set, so each scan now also runs it in a separate pass (`withRules(["heading-order"])`); any finding FAILS the test (no baseline entry exists for it). The failure message of the serious/critical check now also names the first node and axe's explanation.
+
+| Rule | Impact | Where | Result |
+|---|---|---|---|
+| `heading-order` (best practice) | moderate | tracking panel heading of the stock document editor (`#sd-tracking-heading`) and the stocktake editor (`#stk-tracking-heading`): an `h3` directly after the page `h1` (found in the PR 682 review) | FIXED: the panel heading is an `h2` (the editor inside keeps its `h3`), same visual size through `.tracking-panel > h2` (`app.css`). Regression: `stocktakes.test.tsx` and `stockDocuments.test.tsx` assert the heading levels H2 then H3; the axe pass fails on any recurrence. |
+| `target-size` (WCAG 2.5.8) | serious | stocktake tracking panel, English, 1366x768, first scan position only: the "Add" button was reported "partially obscured" (81.8 x 14.4 px visible) by the sticky action bar until scrolled | RECORDED, no code change: after `scrollIntoView` of the button (the scan now does this) no violation remains in both locales, so the content is reachable and not permanently hidden. Residual risk: at that scroll position the last control of the panel can sit partly under the sticky Save/Cancel bar; whether the page needs bottom scroll padding is a design-fidelity question for the shell owner, to be confirmed in the keyboard walkthrough (WCAG 2.4.11). |
+
+Result of the extended run (command above, `E2E_CHANNEL=chrome`): see the PR description for counts; the earlier 18 screens/states are unchanged and clean. No baseline entry was added; no rule was excluded or relaxed.
+
 ## Not covered (still open under V-3)
+* Native Windows/Tauri (WebView2) rendering, a manual keyboard walkthrough of the new screens, and screen readers (NVDA, JAWS, VoiceOver, Narrator): NOT VERIFIED.
+* Data states of the RM-7c screens (results, dialogs, filters, error banners with data), the commercial document editor, import mapping and decision panels, cash voucher/transfer editors, 1920x1080, the dark theme.
 * Real screen readers (NVDA, JAWS, VoiceOver, Narrator with Tauri WebView2): NOT VERIFIED.
 * Screens and states not listed above (every other module, dialogs not opened by the scan, error states, 1920x1080, hover and focus states, the calculator, pagination bars on other lists).
 * axe finds only machine-detectable problems; focus order, reading order, announcements of live regions and the meaning of labels need manual testing.
