@@ -288,6 +288,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var amounts = ReadAmounts(doc, input);
         if (doc.Status != (int)StockDocStatus.Approved) throw Conflict("document_not_approved");
         if (expectedRevision != doc.Revision) throw new StockDocumentService.Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, doc.Revision);
+        await PlanGuardReader.RequireDocumentPostableAsync(work, documentId, epoch, ct);   // 3.8D E2c: a document bound to a live plan is posted only by that plan's execution (the database rule of 0036 stays the backstop)
         return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed, epoch);
     }
 

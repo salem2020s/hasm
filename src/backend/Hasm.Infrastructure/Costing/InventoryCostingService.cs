@@ -485,6 +485,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         }
         if (originalKind == (short)CostOperationKind.Reversal) throw new CostingException("reversal_cannot_be_reversed");
         if (reversedBy is not null) throw new CostingException("already_reversed");
+        await PlanGuardReader.RequireReversibleAsync(work, originalId, ct);   // 3.8D E2c: an epoch member, or an operation an epoch took entries back from, is never reversed (the database rule of 0036 stays the backstop)
         var originals = new List<StoredEntry>();
         await using (var q = new NpgsqlCommand($"SELECT {EN.Id}, {EN.PositionId}, {EN.ItemId}, {EN.WarehouseId}, {EN.Kind}, {EN.Direction}, {EN.Quantity}, {EN.Amount}, {EN.Seq} FROM {EN.Table} WHERE {EN.OperationId} = @o ORDER BY {EN.Id} DESC", work.Connection, work.Transaction))
         {

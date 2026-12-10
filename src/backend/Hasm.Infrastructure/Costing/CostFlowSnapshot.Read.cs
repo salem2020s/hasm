@@ -53,7 +53,7 @@ internal sealed partial class CostFlowSnapshotService
             $"(e.{CE.Kind}=2 AND d.{SD.TargetWarehouseId} IS NULL AND d.{SD.SourceWarehouseId}=e.{CE.WarehouseId}) OR " +
             $"(e.{CE.Kind}=3 AND d.{SD.SourceWarehouseId}=e.{CE.WarehouseId}) OR (e.{CE.Kind}=4 AND d.{SD.TargetWarehouseId}=e.{CE.WarehouseId})))";
         await using (var q = Query($"SELECT e.{CE.Id},e.{CE.OperationId},e.{CE.PositionId},e.{CE.ItemId},e.{CE.WarehouseId},e.{CE.Seq},e.{CE.EffectiveDate},e.{CE.Kind},e.{CE.Direction}," +
-            $"e.{CE.Quantity},e.{CE.Amount},e.{CE.QuantityAfter},e.{CE.ValueAfter},e.{CE.ReversesEntryId},o.{CO.Id},o.{CO.Kind},o.{CO.EffectiveDate},o.{CO.SourceType},o.{CO.SourceId},o.{CO.ReversesOperationId},o.{CO.ReversedByOperationId},{proof} " +
+            $"e.{CE.Quantity},e.{CE.Amount},e.{CE.QuantityAfter},e.{CE.ValueAfter},e.{CE.ReversesEntryId},o.{CO.Id},o.{CO.Kind},o.{CO.EffectiveDate},o.{CO.SourceType},o.{CO.SourceId},o.{CO.ReversesOperationId},o.{CO.ReversedByOperationId},{proof},{PlanGuardReader.IsEpochMemberSql($"e.{CE.OperationId}")} " +
             $"FROM {CE.Table} e LEFT JOIN {CP.Table} p ON p.{CP.Id}=e.{CE.PositionId} LEFT JOIN {CO.Table} o ON o.{CO.Id}=e.{CE.OperationId} " +
             $"WHERE {SelectedEntry("e", "p")} OR (e.{CE.ItemId}=@i AND e.{CE.OperationId}=ANY(@ops)) LIMIT @limit"))
         {
@@ -61,6 +61,7 @@ internal sealed partial class CostFlowSnapshotService
             while (await r.ReadAsync(ct))
             {
                 budget.Entry(); if (r.IsDBNull(14)) throw Inconsistent();
+                if (r.GetBoolean(22)) throw new CostingException(PlanGuardReader.PlanOnEpochPosition);   // 3.8D E2c: a history that contains an epoch member is refused (X5/X6 for readers)
                 entries.Add(new(r.GetInt64(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetGuid(4), r.GetInt64(5), r.GetFieldValue<DateOnly>(6),
                     (CostEntryKind)r.GetInt16(7), r.GetInt16(8), r.GetDecimal(9), r.GetDecimal(10), r.GetDecimal(11), r.GetDecimal(12),
                     (CostOperationKind)r.GetInt16(15), r.GetFieldValue<DateOnly>(16), r.IsDBNull(17) ? null : r.GetString(17),
