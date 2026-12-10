@@ -50,7 +50,10 @@ The generator draft was run in a throwaway COPY of the worktree (never committed
 ## 6b. Binding items before the real slice (review round 3)
 * **P-3 money decimals.** The guard rounds to the BASE CURRENCY minor units (`Currency.MinorUnits`) while the sealed `LineNet` of 0046 uses the company PRICING money decimals. Whether the two can differ is NOT shown here (a pricing setting could be coarser or finer than the currency). BINDING before the real slice is merged: either the guard refuses a valuation when the company pricing money decimals differ from the base currency minor units (preferred, one more read of the sealed pricing setting), or the real slice proves with a test that they cannot differ. Until then the draft is not authorized for build.
 
+## 6c. Local implementation (2026-12-10, branch `feature/3.15-s5-local`, NOT AUTHORIZED, no PR)
+The real generator `tools/schema/company-0067-receipt-valuation.cjs`, the migration 0067 and the tests exist on the branch only. P-3 is resolved by the guard (the sealed pricing money decimals must equal the base currency minor units, else refused). Q-1 (header comment) is fixed. **Q-S5-1 is APPROVED by the owner (2026-12-10):** a short-closed order line keeps the recorded receipt valuation and nothing is invented to allocate the rounding residue; S6 stays fail-closed on any invoice difference (no approved rounding policy): see `docs/PHASE-3.15-S5-MIGRATION-AUTHORIZATION-PACKAGE.md` sections 3 and 4 (one precise S6 question there).
+
 ## 7. Open items
-1. Q-S5-1 (section 2, short close residue): one owner CONFIRMATION, recommendation accept.
+1. Q-S5-1: APPROVED by the owner 2026-12-10 (see 6c). The S6 rounding question is recorded in the authorization package section 4.
 2. Class B authorization of the exact diff, requested once when the real generator output exists and has passed the independent accounting and database-safety reviews.
 3. The tests of the real slice (counts reported then): the probe list above as committed tests; derivation unit tests with the shared vectors; 16 concurrent receipts; rollback of the whole approval on any refusal; generic receipts and issues bit-identical; the new class needs its registry line under the standing policy.
