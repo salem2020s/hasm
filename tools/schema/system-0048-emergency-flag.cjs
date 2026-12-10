@@ -39,11 +39,11 @@ ALTER TABLE [[User.Table]]
 CREATE UNIQUE INDEX {{EmergencyFlag.UqEmergency}} ON [[User.Table]] ({{EmergencyFlag.IsEmergency}}) WHERE {{EmergencyFlag.IsEmergency}};
 
 -- LEAST PRIVILEGE: the runtime account holds table-level INSERT and UPDATE on the user table (SystemRuntimePrivileges), which would also cover this new column. The guard below therefore refuses ANY insert of true and ANY change of the flag
--- unless the executing role holds TRUNCATE on the user table, which only the owner (the administrative account of the offline tool) does: the runtime catalog never grants TRUNCATE (SystemRuntimePrivileges, pinned by test). Probed by the tests with the real runtime role.
+-- unless the executing role holds REFERENCES on the user table, which only the owner (the administrative account of the offline tool) does: the runtime catalog never grants REFERENCES (SystemRuntimePrivileges, pinned by test). Probed by the tests with the real runtime role.
 CREATE FUNCTION {{EmergencyFlag.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF (TG_OP = 'INSERT' AND NEW.{{EmergencyFlag.IsEmergency}}) OR (TG_OP = 'UPDATE' AND NEW.{{EmergencyFlag.IsEmergency}} IS DISTINCT FROM OLD.{{EmergencyFlag.IsEmergency}}) THEN
-        IF NOT has_table_privilege(current_user, TG_RELID, 'TRUNCATE') THEN
+        IF NOT has_table_privilege(current_user, TG_RELID, 'REFERENCES') THEN
             RAISE EXCEPTION 'emergency_flag_owner_only';
         END IF;
     END IF;
