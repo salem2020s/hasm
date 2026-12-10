@@ -75,6 +75,24 @@ public static partial class SystemSchema
         public const string TrGuard = "r_ec4f4775";
     }
 
+    public static class AdminBootstrap
+    {
+        public const string Table = "t_c4486388";
+        public const string Slot = "c_ae792646";
+        public const string UserId = "c_e5bb2483";
+        public const string OperatorId = "c_0b3aceea";
+        public const string ConsumedAtUtc = "c_e50b7949";
+        public const string ConsumedBy = "c_9dedb0c4";
+        public const string MacKeyId = "c_e40d8a1e";
+        public const string Mac = "c_d565d4af";
+        public const string Pk = "k_5de25f18";
+        public const string FkUser = "k_52ca9e2d";
+        public const string FkOperator = "k_33895055";
+        public const string CkValues = "k_0df57b57";
+        public const string FnGuard = "f_5b8551f9";
+        public const string TrGuard = "r_edf9e533";
+    }
+
     private static IReadOnlyDictionary<string, string> ApprovalMap { get; } = new Dictionary<string, string>
     {
         ["Approval.Table"] = Approval.Table,
@@ -135,5 +153,19 @@ public static partial class SystemSchema
         ["CompanyBootstrap.CkValues"] = CompanyBootstrap.CkValues,
         ["CompanyBootstrap.FnGuard"] = CompanyBootstrap.FnGuard,
         ["CompanyBootstrap.TrGuard"] = CompanyBootstrap.TrGuard,
+        ["AdminBootstrap.Table"] = AdminBootstrap.Table,
+        ["AdminBootstrap.Slot"] = AdminBootstrap.Slot,
+        ["AdminBootstrap.UserId"] = AdminBootstrap.UserId,
+        ["AdminBootstrap.OperatorId"] = AdminBootstrap.OperatorId,
+        ["AdminBootstrap.ConsumedAtUtc"] = AdminBootstrap.ConsumedAtUtc,
+        ["AdminBootstrap.ConsumedBy"] = AdminBootstrap.ConsumedBy,
+        ["AdminBootstrap.MacKeyId"] = AdminBootstrap.MacKeyId,
+        ["AdminBootstrap.Mac"] = AdminBootstrap.Mac,
+        ["AdminBootstrap.Pk"] = AdminBootstrap.Pk,
+        ["AdminBootstrap.FkUser"] = AdminBootstrap.FkUser,
+        ["AdminBootstrap.FkOperator"] = AdminBootstrap.FkOperator,
+        ["AdminBootstrap.CkValues"] = AdminBootstrap.CkValues,
+        ["AdminBootstrap.FnGuard"] = AdminBootstrap.FnGuard,
+        ["AdminBootstrap.TrGuard"] = AdminBootstrap.TrGuard,
     };
 }

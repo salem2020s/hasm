@@ -63,6 +63,7 @@ public static class SystemRuntimePrivileges
         new("Approval", SystemSchema.Approval.Table, Read),
         new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
         new("CompanyBootstrap", SystemSchema.CompanyBootstrap.Table, Read),                    // D-536: the permanent initial-provisioning marker is written by the administrative tool (owner account) only
+        new("AdminBootstrap", SystemSchema.AdminBootstrap.Table, Read),                        // OQ-9 option A: the permanent one-time marker of the second identity administrator is written by the administrative tool (owner account) only
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
         new("MigrationJournal", SystemSchema.MigrationJournalTable, None),                     // the API never reads the system journal

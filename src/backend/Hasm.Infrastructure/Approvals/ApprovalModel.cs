@@ -21,7 +21,9 @@ public static class ApprovalAuditEvents
 {
     public const short Requested = 1341, Approved = 1342, Rejected = 1343, Cancelled = 1344, Expired = 1345, Executed = 1346, IntegrityRefused = 1347, RestoreEpochRecorded = 1348, FirstGrantRefused = 1349,
         /// <summary>D-536 (OQ-8): the permanent marker of a company's genuine initial provisioning was written with the first Company Administrator grant / an attempt was refused because the marker or an administrator history exists.</summary>
-        InitialBootstrapConsumed = 1350, InitialBootstrapRefused = 1351;
+        InitialBootstrapConsumed = 1350, InitialBootstrapRefused = 1351,
+        /// <summary>OQ-9 option A: the permanent one-time marker of the second identity administrator was written / an attempt was refused (cause in the detail; never a code or secret).</summary>
+        SecondAdministratorBootstrapped = 1352, SecondAdministratorRefused = 1353;
 }
 
 /// <summary>Per-operation rules that are not accounting policy: the operation code, whether the target is a user (the approver may not be the target), whether the approver must enter evidence, the cooling-off between approval and execution and the lifetime. Configurable defaults, see plan OQ-3.</summary>
@@ -107,4 +109,13 @@ public static class CompanyBootstrapMarker
 
     public static byte[] Compute(Hasm.Infrastructure.Audit.AuditKeyHandle key, Guid companyId, Guid userId, DateTimeOffset consumedAtUtc, string consumedBy) =>
         key.ApprovalMac(new Security.MacInput(MacDomain).Add(companyId).Add(userId).Add(consumedAtUtc).Add(consumedBy).Add(key.Id).ToBytes());
+}
+
+/// <summary>The authentication code of the permanent one-time marker of the second identity administrator bootstrap (OQ-9 option A): the audit-key domain of the other markers, over every column but the tag, with its own label.</summary>
+public static class AdminBootstrapMarker
+{
+    public const string MacDomain = "hasm.admin-bootstrap.v1";
+
+    public static byte[] Compute(Hasm.Infrastructure.Audit.AuditKeyHandle key, Guid userId, Guid operatorId, DateTimeOffset consumedAtUtc, string consumedBy) =>
+        key.ApprovalMac(new Security.MacInput(MacDomain).Add(1L).Add(userId).Add(operatorId).Add(consumedAtUtc).Add(consumedBy).Add(key.Id).ToBytes());
 }

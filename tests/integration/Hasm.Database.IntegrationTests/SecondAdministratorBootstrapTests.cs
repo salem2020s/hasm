@@ -1,0 +1,347 @@
+using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Approvals;
+using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.Identity;
+using Npgsql;
+using AB = Hasm.Infrastructure.SystemDatabase.SystemSchema.AdminBootstrap;
+using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
+using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserMfa;
+using Us = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+
+namespace Hasm.Database.IntegrationTests;
+
+/// <summary>
+/// Owner decision OQ-9, option A: the strictly limited OFFLINE-ONLY bootstrap of the SECOND identity administrator. Mandatory MFA (the operator proves the first administrator's TOTP; the new administrator must enrol), a permanent ONE-TIME marker,
+/// audit evidence and no reusable bypass: only while exactly one active, enrolled administrator exists, never again after use (deleting or deactivating either administrator changes nothing), separation of duties preserved.
+/// </summary>
+public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
+{
+    private const string Exec1 = "admin-tool:tester@host";
+    private SecondAdministratorBootstrapService Service = null!;
+    private int people;
+
+    private async Task Setup()
+    {
+        await PrepareAsync();
+        var trail = AuditTrail.FromOptions(Opts("k1"), Clock);
+        Service = new SecondAdministratorBootstrapService(Options.BuildSystemConnectionString(admin: true), Clock, trail, TestIdentityKeys.Instance,
+            new MfaVerifier(FileMfa, new MfaAttemptLimiter(FileStore, Clock), Clock));
+    }
+
+    public override async Task DisposeAsync()
+    {
+        if (Service is not null) await Service.DisposeAsync();
+        await base.DisposeAsync();
+    }
+
+    /// <summary>An identity administrator with an enrolled authenticator whose secret the test keeps (to produce the operator's code).</summary>
+    private async Task<(UserRecord User, byte[] Secret)> EnrolledAdmin(string prefix = "first")
+    {
+        var login = prefix + Interlocked.Increment(ref people);
+        var user = await FileStore.CreateAdministratorUnapprovedAsync(login, "Display " + login, Passwords.Hash(Pw));
+        var secret = Totp.GenerateSecret();
+        var id = await FileMfa.CreatePendingAsync(user.Id, secret, null);
+        Assert.True(await FileMfa.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
+        return (user, secret);
+    }
+
+    private async Task<UserRecord> Plain(string prefix = "plain")
+    {
+        var login = prefix + Interlocked.Increment(ref people);
+        return await FileStore.CreateUserAsync(login, "Display " + login, Passwords.Hash(Pw), isAdministrator: false);
+    }
+
+    private string Code(byte[] secret, long offset = 0) => Totp.Compute(secret, Totp.StepFor(Clock.GetUtcNow()) + offset);
+    private Task<long> Markers() => Scalar<long>($"SELECT count(*) FROM {AB.Table}");
+    private Task<long> Events(short code) => Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = @e", ("e", code));
+    private Task<bool> IsAdmin(Guid user) => Scalar<bool>($"SELECT {Us.IsIdentityAdministrator} FROM {Us.Table} WHERE {Us.Id} = @u", ("u", user));
+
+    private async Task AssertNothingChanged(Guid target, long refusals)
+    {
+        Assert.False(await IsAdmin(target));
+        Assert.Equal(MfaState.None, await FileMfa.GetStateAsync(target));
+        Assert.Equal((0L, 0L, refusals), (await Markers(), await Events(ApprovalAuditEvents.SecondAdministratorBootstrapped), await Events(ApprovalAuditEvents.SecondAdministratorRefused)));
+    }
+
+    [PostgresFact]
+    public async Task The_bootstrap_makes_a_second_administrator_with_mandatory_mfa_a_signed_permanent_marker_and_audit_evidence()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        var result = await Service.BootstrapAsync(first.Login, Code(secret), target.Login, Exec1);
+        Assert.True(result.IsOk, result.Cause);
+        Assert.Matches("^[A-Z2-7]{16}$", result.EnrolmentCode);
+
+        // the target is an administrator whose second factor is REQUIRED (not yet enrolled): no bypass of D-080 (4)
+        Assert.True(await IsAdmin(target.Id));
+        Assert.Equal(MfaState.EnrolmentRequired, await FileMfa.GetStateAsync(target.Id));
+        Assert.True(await FileMfa.CheckEnrolmentCodeAsync(target.Id, result.EnrolmentCode));
+        Assert.Equal(MfaState.Enrolled, await FileMfa.GetStateAsync(first.Id));                                    // the operator is unchanged
+        Assert.True(await IsAdmin(first.Id));
+
+        // the marker is signed under the audit key and any alteration is detectable
+        Assert.Equal(1L, await Markers());
+        await using (var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true)))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand($"SELECT {AB.UserId}, {AB.OperatorId}, {AB.ConsumedAtUtc}, {AB.ConsumedBy}, {AB.MacKeyId}, {AB.Mac} FROM {AB.Table}", conn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            Assert.True(await r.ReadAsync());
+            var key = new FileAuditKeyRing(Opts("k1")).Find(r.GetString(4))!;
+            var (u, o, at, by, mac) = (r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), (byte[])r.GetValue(5));
+            Assert.Equal((target.Id, first.Id, Exec1), (u, o, by));
+            Assert.Equal(mac, AdminBootstrapMarker.Compute(key, u, o, at, by));
+            Assert.NotEqual(mac, AdminBootstrapMarker.Compute(key, Guid.NewGuid(), o, at, by));
+            Assert.NotEqual(mac, AdminBootstrapMarker.Compute(key, u, Guid.NewGuid(), at, by));
+            Assert.NotEqual(mac, AdminBootstrapMarker.Compute(key, u, o, at.AddSeconds(1), by));
+            Assert.NotEqual(mac, AdminBootstrapMarker.Compute(key, u, o, at, "someone-else"));
+        }
+
+        // audit evidence: the consumed event (operator, target, executor), the MFA state change, no refusal; the chain verifies and no secret is in it
+        Assert.Equal((1L, 0L), (await Events(ApprovalAuditEvents.SecondAdministratorBootstrapped), await Events(ApprovalAuditEvents.SecondAdministratorRefused)));
+        var report = await FileVerifier().VerifyAsync(AuditStream.System);
+        Assert.Equal(AuditVerdict.Verified, report.Verdict);
+        var details = string.Join("|", (await Events(AuditStream.System)).Select(e => e.Detail));
+        Assert.DoesNotContain(result.EnrolmentCode!, details);
+        Assert.DoesNotContain(Code(secret), details);
+        Assert.Contains($"operator: {first.Id:D}", details);
+        Assert.Contains($"target: {target.Id:D}", details);
+
+        // separation of duties still holds: the new administrator is NOT an approver until the authenticator is enrolled, and nobody approves their own request
+        var firstActor = new ApprovalActor(first.Id, Clock.GetUtcNow());
+        var secondActor = new ApprovalActor(target.Id, Clock.GetUtcNow());
+        var payload = ApprovalPayload.RoleGrant(Guid.NewGuid(), PresetRoles.FiscalApproverId, (await Plain("grantee")).Id);
+        var filed = await FileApprovals.RequestAsync(firstActor, ApprovalOperation.RoleGrantSensitive, payload);
+        Assert.True(filed.IsOk, filed.Code);
+        Assert.Equal("approver_not_eligible", (await FileApprovals.ApproveAsync(secondActor, filed.Value!.Id, null)).Code);   // EnrolmentRequired: not eligible
+        Assert.Equal("self_approval", (await FileApprovals.ApproveAsync(firstActor, filed.Value.Id, null)).Code);
+        var enrolSecret = Totp.GenerateSecret();
+        var pending = await FileMfa.CreatePendingAsync(target.Id, enrolSecret, null);
+        Assert.True(await FileMfa.ActivatePendingAsync(target.Id, pending, Totp.StepFor(Clock.GetUtcNow()) - 10, null, consumeEnrolmentCode: true));
+        var approved = await FileApprovals.ApproveAsync(new ApprovalActor(target.Id, Clock.GetUtcNow()), filed.Value.Id, null);
+        Assert.True(approved.IsOk, approved.Code);                                                                  // after enrolment the two different administrators complete an approval
+    }
+
+    [PostgresFact]
+    public async Task The_operators_second_factor_is_mandatory_wrong_missing_replayed_or_not_enrolled_refuses_and_changes_nothing()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        long refusals = 0;
+        foreach (var code in new string?[] { "000000", "", null, "not a code" })
+        {
+            var r = await Service.BootstrapAsync(first.Login, code, target.Login, Exec1);
+            Assert.False(r.IsOk);
+            Assert.Equal("operator_mfa_invalid", r.Cause);
+            await AssertNothingChanged(target.Id, ++refusals);
+        }
+        // a code of the wrong person (a stranger's secret) is no proof either
+        var other = Totp.GenerateSecret();
+        Assert.Equal("operator_mfa_invalid", (await Service.BootstrapAsync(first.Login, Code(other), target.Login, Exec1)).Cause);
+        await AssertNothingChanged(target.Id, ++refusals);
+
+        // a password-only administrator (no enrolled authenticator, MFA state None) cannot be the operator
+        var unenrolled = await FileStore.CreateAdministratorUnapprovedAsync("noauth" + Interlocked.Increment(ref people), "x", Passwords.Hash(Pw));
+        Assert.Equal("operator_not_enrolled_administrator", (await Service.BootstrapAsync(unenrolled.Login, "123456", target.Login, Exec1)).Cause);
+        await AssertNothingChanged(target.Id, ++refusals);
+        // an operator who is no administrator and an unknown operator
+        var plainOp = await Plain("notadmin");
+        Assert.Equal("operator_not_enrolled_administrator", (await Service.BootstrapAsync(plainOp.Login, "123456", target.Login, Exec1)).Cause);
+        Assert.Equal("operator_not_enrolled_administrator", (await Service.BootstrapAsync("nobody-here", "123456", target.Login, Exec1)).Cause);
+        refusals += 2;
+        await AssertNothingChanged(target.Id, refusals);
+    }
+
+    [PostgresFact]
+    public async Task A_code_that_was_used_cannot_be_replayed_to_authorize_the_bootstrap()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        var code = Code(secret);
+        Assert.True((await Service.BootstrapAsync(first.Login, code, target.Login, Exec1)).IsOk);
+        // the marker is consumed: even the same (replayed) code and any new one refuse, whatever the cause reported
+        var again = await Plain();
+        var replay = await Service.BootstrapAsync(first.Login, code, again.Login, Exec1);
+        Assert.False(replay.IsOk);
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        Assert.Equal("marker_consumed", (await Service.BootstrapAsync(first.Login, Code(secret), again.Login, Exec1)).Cause);
+        Assert.False(await IsAdmin(again.Id));
+        Assert.Equal(1L, await Markers());
+    }
+
+    [PostgresFact]
+    public async Task It_works_only_while_exactly_one_administrator_exists()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var (second, _) = await EnrolledAdmin("other");                                                             // two administrators already exist: the circle does not exist, the normal approval path applies
+        var target = await Plain();
+        Assert.Equal("not_exactly_one_administrator", (await Service.BootstrapAsync(first.Login, Code(secret), target.Login, Exec1)).Cause);
+        await AssertNothingChanged(target.Id, 1);
+
+        // a DEACTIVATED second administrator still counts as an administrator row: deactivation never turns "two" back into "one"
+        await Exec($"UPDATE {Us.Table} SET {Us.State} = 1 WHERE {Us.Id} = @u", ("u", second.Id));
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        Assert.Equal("not_exactly_one_administrator", (await Service.BootstrapAsync(first.Login, Code(secret), target.Login, Exec1)).Cause);
+        Assert.Equal(0L, await Markers());
+    }
+
+    [PostgresFact]
+    public async Task The_marker_is_permanent_and_deleting_or_deactivating_either_administrator_never_re_opens_it()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        Assert.True((await Service.BootstrapAsync(first.Login, Code(secret), target.Login, Exec1)).IsOk);
+        var third = await Plain("third");
+
+        // the marker cannot be changed or removed by any ordinary write
+        Assert.Contains("admin_bootstrap_marker_permanent", (await Assert.ThrowsAsync<PostgresException>(() => Exec($"DELETE FROM {AB.Table}"))).MessageText);
+        Assert.Contains("admin_bootstrap_marker_permanent", (await Assert.ThrowsAsync<PostgresException>(() => Exec($"UPDATE {AB.Table} SET {AB.ConsumedBy} = 'x'"))).MessageText);
+        // only one row can exist at all
+        await using (var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true)))
+        {
+            await conn.OpenAsync();
+            await using var dup = new NpgsqlCommand($"INSERT INTO {AB.Table} ({AB.Slot}, {AB.UserId}, {AB.OperatorId}, {AB.ConsumedAtUtc}, {AB.ConsumedBy}, {AB.MacKeyId}, {AB.Mac}) VALUES (1, @u, @o, now(), 'x', 'k1', @m)", conn);
+            dup.Parameters.AddWithValue("u", third.Id); dup.Parameters.AddWithValue("o", first.Id); dup.Parameters.AddWithValue("m", new byte[32]);
+            await Assert.ThrowsAsync<PostgresException>(() => dup.ExecuteNonQueryAsync());
+        }
+
+        // deactivating the new administrator, then the operator, then demoting everyone: the marker alone refuses
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        await Exec($"UPDATE {Us.Table} SET {Us.State} = 1 WHERE {Us.Id} = @u", ("u", target.Id));
+        Assert.Equal("marker_consumed", (await Service.BootstrapAsync(first.Login, Code(secret), third.Login, Exec1)).Cause);
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        await Exec($"UPDATE {Us.Table} SET {Us.State} = 1 WHERE {Us.Id} = @u", ("u", first.Id));
+        Assert.False((await Service.BootstrapAsync(first.Login, Code(secret), third.Login, Exec1)).IsOk);
+        // a user can never be deleted while the marker names them (foreign keys), so the marker cannot be orphaned
+        await Assert.ThrowsAsync<PostgresException>(() => Exec($"DELETE FROM {Us.Table} WHERE {Us.Id} = @u", ("u", target.Id)));
+        Assert.False(await IsAdmin(third.Id));
+        Assert.Equal(1L, await Markers());
+        Assert.Equal(1L, await Events(ApprovalAuditEvents.SecondAdministratorBootstrapped));
+    }
+
+    [PostgresFact]
+    public async Task The_target_must_be_an_existing_active_authentic_user_without_an_administrator_flag_or_a_second_factor()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        long refusals = 0;
+        Assert.Equal("operator_is_target", (await Service.BootstrapAsync(first.Login, Code(secret), first.Login, Exec1)).Cause); refusals++;
+        Assert.Equal("target_not_found", (await Service.BootstrapAsync(first.Login, Code(secret), "no-such-person", Exec1)).Cause); refusals++;
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        var disabled = await Plain("disabled");
+        await Exec($"UPDATE {Us.Table} SET {Us.State} = 1 WHERE {Us.Id} = @u", ("u", disabled.Id));                         // (this changes the tagged state: the row also no longer verifies, so it is not found)
+        Assert.Contains((await Service.BootstrapAsync(first.Login, Code(secret), disabled.Login, Exec1)).Cause, new[] { "target_not_found", "target_not_active" }); refusals++;
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        var enrolled = await Plain("enrolled");
+        var id = await FileMfa.CreatePendingAsync(enrolled.Id, Totp.GenerateSecret(), null);
+        Assert.True(await FileMfa.ActivatePendingAsync(enrolled.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
+        Assert.Equal("target_mfa_state_not_none", (await Service.BootstrapAsync(first.Login, Code(secret), enrolled.Login, Exec1)).Cause); refusals++;
+        Clock.Advance(TimeSpan.FromSeconds(120));
+        var forged = await Plain("forged");
+        await Exec($"UPDATE {Us.Table} SET {Us.IsIdentityAdministrator} = true WHERE {Us.Id} = @u", ("u", forged.Id));      // a raw write without a valid tag is not a user
+        Assert.Contains((await Service.BootstrapAsync(first.Login, Code(secret), forged.Login, Exec1)).Cause, new[] { "target_not_found", "not_exactly_one_administrator" }); refusals++;
+        Assert.Equal((0L, refusals), (await Markers(), await Events(ApprovalAuditEvents.SecondAdministratorRefused)));
+        Assert.Equal(MfaState.Enrolled, await FileMfa.GetStateAsync(enrolled.Id));                                          // an existing second factor is never touched
+    }
+
+    [PostgresFact]
+    public async Task Simultaneous_attempts_with_valid_codes_have_exactly_one_winner()
+    {
+        await Setup();
+        var (first, secret) = await EnrolledAdmin();
+        var targets = new[] { await Plain("race"), await Plain("race"), await Plain("race") };
+        var codes = new[] { Code(secret, -1), Code(secret, 0), Code(secret, 1) };                                           // three different valid steps: replay protection cannot be what serializes them
+        var results = await Task.WhenAll(targets.Select((t, i) => Task.Run(() => Service.BootstrapAsync(first.Login, codes[i], t.Login, Exec1))));
+        Assert.Equal(1, results.Count(r => r.IsOk));
+        Assert.Equal(1L, await Markers());
+        var admins = 0;
+        foreach (var t in targets) if (await IsAdmin(t.Id)) admins++;
+        Assert.Equal(1, admins);
+        Assert.Equal(AuditVerdict.Verified, (await FileVerifier().VerifyAsync(AuditStream.System)).Verdict);
+    }
+
+    [PostgresFact]
+    public async Task After_the_bootstrap_two_named_administrators_complete_a_privileged_grant_through_the_tool_and_every_proof_is_mandatory()
+    {
+        await Setup();
+        var company = await NewCompany();
+        var member = await MemberAsync(company, "importer");
+        var (first, secret1) = await EnrolledAdmin();
+        var second = await Plain("second");
+        var boot = await Service.BootstrapAsync(first.Login, Code(secret1), second.Login, Exec1);
+        Assert.True(boot.IsOk, boot.Cause);
+        var secret2 = Totp.GenerateSecret();                                                                        // the new administrator enrols (what the enrolment code is for)
+        var pending = await FileMfa.CreatePendingAsync(second.Id, secret2, null);
+        Assert.True(await FileMfa.ActivatePendingAsync(second.Id, pending, Totp.StepFor(Clock.GetUtcNow()) - 10, null, consumeEnrolmentCode: true));
+        var env = ToolEnv();
+        var real = Totp.StepFor(DateTimeOffset.UtcNow);
+
+        // usage and proof: no code in the environment and no terminal, a wrong code, a plain user, an unknown person: all refused, nothing filed
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", first.Login)).Exit);
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "commercial-document-closer", "--operator", first.Login)).Exit);   // not a privileged role: no request
+        env["HASM_OPERATOR_MFA_CODE"] = "000000";
+        Assert.Equal(1, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", first.Login)).Exit);
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        Assert.Equal(1, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", member.Login)).Exit);   // a plain user is no administrator
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table}"));
+
+        var filed = await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", first.Login);
+        Assert.True(filed.Exit == 0, filed.All);
+        var request = Guid.Parse(System.Text.RegularExpressions.Regex.Match(filed.Out, "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").Value);
+
+        // not yet approved: the grant refuses; the second administrator approves; the grant then works exactly once
+        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString())).Exit);
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real);
+        var approved = await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login);
+        Assert.True(approved.Exit == 0, approved.All);
+        var granted = await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString());
+        Assert.True(granted.Exit == 0, granted.All);
+        Assert.Equal(1L, await RoleCount(member.Id, company, PresetRoles.ImportApproverId));
+        Assert.Equal(AuditVerdict.Verified, (await FileVerifier().VerifyAsync(AuditStream.System)).Verdict);
+    }
+
+    [PostgresFact]
+    public async Task The_administrative_tool_runs_it_once_with_the_operators_code_from_the_environment_and_never_again()
+    {
+        var company = await PrepareAsync();
+        var (first, secret) = await EnrolledAdmin();
+        var target = await Plain();
+        var env = ToolEnv();
+
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login)).Exit);                           // usage: no operator
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login, "--operator")).Exit);
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login, "--operator", first.Login, Code(secret))).Exit);   // a code is never an argument
+        var noCode = await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login, "--operator", first.Login);
+        Assert.Equal(2, noCode.Exit);
+        Assert.Contains("HASM_BOOTSTRAP_OPERATOR_MFA_CODE", noCode.Err);
+
+        env["HASM_BOOTSTRAP_OPERATOR_MFA_CODE"] = "000000";
+        var wrong = await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login, "--operator", first.Login);
+        Assert.Equal(1, wrong.Exit);
+        Assert.Contains("operator_mfa_invalid", wrong.Err);
+        Assert.False(await IsAdmin(target.Id));
+
+        env["HASM_BOOTSTRAP_OPERATOR_MFA_CODE"] = Totp.Compute(secret, Totp.StepFor(DateTimeOffset.UtcNow));
+        var ok = await AdminTool.RunWith(Options, env, "bootstrap-second-admin", target.Login, "--operator", first.Login);
+        Assert.True(ok.Exit == 0, ok.All);
+        Assert.Contains("One-time enrolment code", ok.Out);
+        Assert.Contains("permanently consumed", ok.Out);
+        Assert.True(await IsAdmin(target.Id));
+        Assert.Equal(MfaState.EnrolmentRequired, await FileMfa.GetStateAsync(target.Id));
+
+        var third = await Plain("third");
+        env["HASM_BOOTSTRAP_OPERATOR_MFA_CODE"] = Totp.Compute(secret, Totp.StepFor(DateTimeOffset.UtcNow) + 1);        // a NEW valid code (the earlier one is spent): the refusal is the permanent marker, not the replay guard
+        var repeat = await AdminTool.RunWith(Options, env, "bootstrap-second-admin", third.Login, "--operator", first.Login);
+        Assert.Equal(9, repeat.Exit);
+        Assert.Contains("marker_consumed", repeat.Err);
+        Assert.False(await IsAdmin(third.Id));
+        Assert.Equal((1L, 2L), (await Events(ApprovalAuditEvents.SecondAdministratorBootstrapped), await Events(ApprovalAuditEvents.SecondAdministratorRefused)));
+        Assert.Equal(AuditVerdict.Verified, (await FileVerifier().VerifyAsync(AuditStream.System)).Verdict);
+        Assert.DoesNotContain(env["HASM_BOOTSTRAP_OPERATOR_MFA_CODE"]!, wrong.All + repeat.All + ok.All);
+    }
+}

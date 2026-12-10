@@ -22,6 +22,9 @@ using Npgsql;
 //   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 3 = settings invalid, 1 = another check failed)
 //   Hasm.Admin grant-company-admin <login> <company-id>  (D-536 OQ-8: WITHOUT --approval, the GENUINE INITIAL PROVISIONING bootstrap of a company: allowed once, only for a company with no Company Administrator history and no consumed permanent marker; afterwards exit 9 and only --approval works)
 //   Hasm.Admin grant-company-admin|grant-fiscal-approver|grant-journal-approver|grant-import-approver|grant-cash-account-manager|grant-cash-account-sensitive-viewer <login> <company-id> --approval <request-id>  (Phase 4.1 S4, H2: these grants of a PRIVILEGED role need an Approved request of the independent-approval framework, consumed in the grant's own transaction; without --approval the command refuses, exit 9; a request is created and approved by two different MFA-verified administrators, S4b)
+//   Hasm.Admin bootstrap-second-admin <target-login> --operator <first-administrator-login>  (OQ-9 option A: OFFLINE-ONLY, ONCE per installation (permanent marker), only while exactly one identity administrator exists; the operator proves the first administrator's second factor (HASM_BOOTSTRAP_OPERATOR_MFA_CODE or a hidden prompt, never an argument); the target becomes an administrator with MFA ENROLMENT REQUIRED and receives a one-time enrolment code shown once; audited 1352/1353; exit 9 when already consumed or not exactly one administrator)
+//   Hasm.Admin approval-request <login> <company-id> --role <key> --operator <administrator-login>  (Phase 4.1 S4a, D-099: files a role.grant.sensitive request as the NAMED identity administrator, whose TOTP the operator supplies in HASM_OPERATOR_MFA_CODE or a hidden prompt; prints the request id)
+//   Hasm.Admin approval-approve <request-id> --operator <administrator-login>  (approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
@@ -109,6 +112,11 @@ var validUsage = command switch
 {
     "init-system-db" or "register-company" or "grant-system-runtime" => args.Length == 1,
     "bootstrap-admin" => args.Length is 2 or 3,
+    "bootstrap-second-admin" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[3]),
+    // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
+    "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
+        && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    "approval-approve" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "identity-tag" => args.Length is 1 or 2,
     "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
     "provision-company" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
@@ -159,7 +167,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login> | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -454,6 +462,74 @@ try
                     Console.Error.WriteLine($"Not created: {result.Status}.");
                     return Usage;
             }
+        }
+        case "approval-request":
+        case "approval-approve":
+        {
+            // D-099: the operator is a NAMED identity administrator whose second factor is proven here; the framework then applies its own rules (eligibility, separation of duties, freshness) exactly as for any actor.
+            var operatorLogin = command == "approval-request" ? args[6] : args[3];
+            var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                code = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(options.BuildSystemConnectionString(admin: true), identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(operatorLogin, code);
+                if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
+                await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                if (command == "approval-request")
+                {
+                    var targetId = LoginName.TryNormalize(args[1], out var normalizedTarget) ? await UserIdOfAsync(options, normalizedTarget) : Guid.Empty;
+                    if (targetId == Guid.Empty) { Console.Error.WriteLine("No user with that login; nothing was changed."); return Failed; }
+                    var roleId = ApprovalRouting.GrantedPreset["grant-" + args[4]];
+                    var filed = await approvals.RequestAsync(actor, ApprovalOperation.RoleGrantSensitive, ApprovalPayload.RoleGrant(companyId, roleId, targetId));
+                    if (!filed.IsOk) { Console.Error.WriteLine($"Refused ({filed.Code}); nothing was changed."); return ApprovalRequired; }
+                    Console.WriteLine($"Approval request {filed.Value!.Id} filed (role grant {args[4]}); a DIFFERENT enrolled identity administrator must approve it, then run the grant command with --approval {filed.Value.Id}.");
+                    return Ok;
+                }
+                var approved = await approvals.ApproveAsync(actor, approvalRequestId!.Value, null);
+                if (!approved.IsOk) { Console.Error.WriteLine($"Refused ({approved.Code}); nothing was changed."); return ApprovalRequired; }
+                Console.WriteLine($"Approval request {approved.Value!.Id} approved; run the grant command with --approval {approved.Value.Id}.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "bootstrap-second-admin":
+        {
+            // OQ-9 option A: no reusable bypass. The operator's TOTP is never an argument (process listings, history).
+            var code = Environment.GetEnvironmentVariable("HASM_BOOTSTRAP_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_BOOTSTRAP_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                code = ReadHidden("Authenticator code of the first administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            SecondAdministratorResult outcome;
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var verifier = new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System);
+                await using var bootstrap = new SecondAdministratorBootstrapService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys, verifier);
+                outcome = await bootstrap.BootstrapAsync(args[3], code, args[1], ApprovalClaim.AdminToolExecutor());
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+            if (!outcome.IsOk)
+            {
+                Console.Error.WriteLine($"Refused ({outcome.Cause}); nothing was changed. The refusal was audited.");
+                return outcome.Cause is "marker_consumed" or "not_exactly_one_administrator" ? ApprovalRequired : Failed;
+            }
+            Console.WriteLine("The second identity administrator was created and the one-time bootstrap is permanently consumed. The new administrator must enrol an authenticator before they can approve anything.");
+            Console.WriteLine($"One-time enrolment code (valid {SecondAdministratorBootstrapService.CodeLifetime.TotalHours:0} hours, shown ONLY now, hand it over out of band): {outcome.EnrolmentCode}");
+            return Ok;
         }
         case "grant-company-admin":
         {

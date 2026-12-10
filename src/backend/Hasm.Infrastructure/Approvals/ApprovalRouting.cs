@@ -46,6 +46,9 @@ public static class ApprovalRouting
     public static IReadOnlyDictionary<string, RouteRule> AdminCommands { get; } = new Dictionary<string, RouteRule>(StringComparer.Ordinal)
     {
         ["bootstrap-admin"] = new(RouteClass.Bootstrap, "creates the FIRST identity administrator only; refused (exit 5) once one exists, checked inside the transaction"),
+        ["bootstrap-second-admin"] = new(RouteClass.Bootstrap, "OQ-9 option A: promotes the SECOND identity administrator exactly once per installation (permanent MAC marker), only while exactly one active, MFA-enrolled administrator exists and its TOTP is proven; the target becomes EnrolmentRequired; offline tool only"),
+        ["approval-request"] = Ok("files a request as a named, MFA-proven identity administrator; grants nothing (the grant command consumes the Approved request)"),
+        ["approval-approve"] = Ok("approves a request as a DIFFERENT named, MFA-proven identity administrator; grants nothing by itself"),
         ["grant-first-approver"] = new(RouteClass.FirstGrantFailClosed, "DR quorum first grant (D-105): refuses until the S7 verifier exists; no switch"),
         ["grant-company-admin"] = Routed("Company Administrator preset: privileged (PrivilegedAccess.IsPrivilegedRole); with --approval the approved path, WITHOUT it only the D-536 genuine initial provisioning bootstrap (once per company, permanent marker, refuses after any administrator history)"),
         ["grant-fiscal-approver"] = Routed("Fiscal Approver preset: approve action is privileged"),
