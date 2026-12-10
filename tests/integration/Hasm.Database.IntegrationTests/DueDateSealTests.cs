@@ -2,6 +2,7 @@ using Hasm.Infrastructure.CompanyDatabase;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using DD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentDueDate;
 using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.Receivables;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -86,5 +87,30 @@ public class DueDateSealTests : CommercialTestBase
         await SetSeal("{Date} + 0", "0");                                                                     // zero days (cash terms) is valid
         var ok = await Approved("seal-check-0005");
         Assert.Equal("2026-06-15/0", await Seal(ok.Id));
+    }
+
+    [PostgresFact]
+    public async Task The_open_item_reader_lists_only_approved_documents_of_the_named_types_with_the_sealed_due_date_and_never_writes()
+    {
+        await PrepareSeal();
+        var reader = new OpenItemReader(Resolver, OpenItemAllocations.None);
+        var other = await NewCustomerId("C2");
+        var sealedDoc = await Approved("reader-0001");                                         // sealed: 2026-06-15 + 30
+        await SetSeal("NULL", "NULL");
+        var unsealed = Ok(await Docs.ApproveAsync(approver, Company.Id, (Ok(await Docs.SubmitAsync(Admin.Id, Company.Id, (await NewDraft(branch, other, item, unit, "reader-0002")).Id, 1))).Id, 2));   // approved with no seal, other party
+        await NewDraft(branch, party, item, unit, "reader-0003");                              // a draft is never listed
+        var before = await Sql<long>($"SELECT count(*) FROM {CD.Table}");
+        Assert.Empty(await reader.ListAsync(Company.Id, []));                                  // no registered type: inert
+        Assert.Empty(await reader.ListAsync(Company.Id, ["no_such_type"]));
+        var all = await reader.ListAsync(Company.Id, [CommercialTestType.Name]);
+        Assert.Equal([sealedDoc.Id, unsealed.Id], all.Select(x => x.DocumentId));              // due date first, no due date last
+        Assert.Equal(new DateOnly(2026, 7, 15), all[0].DueDate); Assert.Equal(sealedDoc.TotalGross, all[0].Amount); Assert.Equal(0m, all[0].Allocated);
+        Assert.Null(all[1].DueDate);
+        Assert.Equal([unsealed.Id], (await reader.ListAsync(Company.Id, [CommercialTestType.Name], partyId: other)).Select(x => x.DocumentId));
+        Assert.Empty(await reader.ListAsync(Company.Id, [CommercialTestType.Name], branchId: Guid.NewGuid()));
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {CD.Table}"));
+        var report = AgeingCalculator.Build(all, new DateOnly(2026, 8, 20));                   // 36 days past due: the 31-60 band; the unsealed one is not aged
+        Assert.Equal(sealedDoc.TotalGross, report.CurrencyTotals.Single().Buckets[2]);
+        Assert.Equal(unsealed.TotalGross, report.CurrencyTotals.Single().NoDueDate);
     }
 }

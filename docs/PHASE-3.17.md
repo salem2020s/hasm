@@ -173,3 +173,17 @@ ALTER TABLE commercial_documents
 ```
 
 Needs from the owner/lead: (a) authorise the additive seal migration (Class B, exact SQL to be pinned after the schema generator output); (b) confirm Q-R11 (seal at approval from the party role `TermDays`); (c) confirm Q-R1 option 1. Until then R1 stays unbuilt. Next unblocked work that needs no migration: R2 report shapes are blocked by R1; 3.17 has no other migration-free slice besides P-FX (done).
+
+## P-TERMS migration drafted, R1 and R2 built (inert, branch-only)
+
+**Migration (NOT AUTHORIZED, branch only):** `0069_company_due_date_seal.sql` with generator `tools/schema/company-0069-due-date-seal.cjs`; exact SQL, impact, evidence and registry delta in `docs/PHASE-3.17-DUE-DATE-MIGRATION-AUTHORIZATION-PACKAGE.md`. It follows the sketch above except one reported deviation (the seal is dropped when a document returns to draft, because the existing re-approval path clears approval, seal and snapshots) and one addition (CHECK due date = document date + sealed days).
+
+**R1 (built, inert):** `Hasm.Infrastructure.Receivables.OpenItemReader` (read-only; approved documents of the receivable/payable types the CALLER names, none is registered so the default is empty; sealed gross total, sealed due date or null, allocated total from `IOpenItemAllocations`, whose only implementation reports zero because R3 is unbuilt) and `OpenItemRules` (fail closed on negative amount or allocation, allocation above amount, bad currency). No permission, endpoint or frontend yet: the `company.receivables.read` family needs permission-catalog and classification pins (none in any preset).
+**R2 (built as pure functions):** `AgeingCalculator` (due-date basis, buckets 0 / 30 / 60 / 90 as a display configuration per Q-R7 = A, D-530; per party and currency, no cross-currency sums; a document with no sealed due date is listed under "no due date" and never aged; documents dated after the as-of date and fully allocated documents are left out) and `StatementBuilder` (one party, one currency, opening, running balance, closing; the caller supplies the sign).
+
+**Open questions (not decided, ARQ for the lead; no accounting rule was invented):**
+* Q-PT-1: is "the invoice date" for the due date the document date, or the supplier document date (purchase header) for purchase invoices? Implemented: the document date (the CHECK ties the sealed date to it).
+* Q-PT-2: are sales and purchase invoices sealed by the same generic columns (implemented) or per type?
+* Q-PT-3 (R2): as-of ageing uses the CURRENT allocated total because allocations are undated (R3 unbuilt); a historical as-of report needs dated allocations (R3).
+* Q-PT-4 (R2): the sign convention per document type (receivable versus payable, invoice versus credit or debit note) and the document type classification belong to the type registrations of 3.15/3.16; the statement takes a signed amount from the caller. Base-currency totals need the document rate and are NOT in R2 yet (document-currency rows only).
+* Q-PT-5: the default bounds 30/60/90 are a display configuration; where it is stored (company setting or report parameter) is open.
