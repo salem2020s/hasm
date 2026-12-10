@@ -60,6 +60,16 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(page.getByTestId("cashmov-closing")).toContainText("950.000");
       await expect(page.getByTestId("cashmov-number-masked")).toHaveCount(0);
       await noScroll();
+      // RM-7c-8: before any scrolling, the debit, credit and running balance of the first row are fully inside the wrapper (at 960x600 the table scrolls, the amounts must not be what hides), and the wrapper is a keyboard-reachable named region
+      const amounts = await page.evaluate(() => {
+        const wrap = document.querySelector(".report-table-wrap") as HTMLElement; wrap.scrollLeft = 0;
+        const w = wrap.getBoundingClientRect();
+        const cells = [...document.querySelectorAll("[data-testid=cashmov-row-0] td.num")].map((c) => c.getBoundingClientRect());
+        return { n: cells.length, inside: cells.every((c) => c.left >= w.left - 1 && c.right <= w.right + 1), scrolls: wrap.scrollWidth > wrap.clientWidth, tabindex: wrap.getAttribute("tabindex") };
+      });
+      expect(amounts.n, "debit, credit and running balance cells").toBe(3);
+      if (vp.width >= 960) expect(amounts.inside, "the three amount cells are visible without scrolling").toBe(true);   // a 390 px phone scrolls by design
+      if (amounts.scrolls) expect(amounts.tabindex).toBe("0");
       // layout (PR 495 review M2 and L1): the description keeps a readable width (the table scrolls instead of breaking words), the running balance is reachable by scrolling the wrapper, and a scrolling wrapper is keyboard-focusable
       const layout = await page.evaluate(() => {
         const wrap = document.querySelector(".report-table-wrap") as HTMLElement;
@@ -72,7 +82,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       });
       expect(layout.descWidth, "description keeps a readable width").toBeGreaterThanOrEqual(150);
       expect(layout.descBroken, "description text is not clipped").toBe(false);
-      expect(layout.lastVisible, "the running balance column is reachable by scrolling").toBe(true);
+      expect(layout.lastVisible, "the last column (description) is reachable by scrolling").toBe(true);
       if (layout.scrolls) { expect(layout.tabindex).toBe("0"); expect(layout.role).toBe("region"); expect(layout.name).toBe(t("cashmov.title")); }
       await page.evaluate(() => { (document.querySelector(".report-table-wrap") as HTMLElement).scrollLeft = 0; });
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

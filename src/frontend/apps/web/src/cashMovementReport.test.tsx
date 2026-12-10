@@ -77,6 +77,22 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
     for (const [id, role] of Object.entries({ "cashmov-account": "l", "cashmov-from": "s", "cashmov-to": "s" })) expect(wrap(id), id).toHaveAttribute("data-field-size", role);
   });
 
+  it("puts debit, credit and running balance before source and description, so the amounts stay visible when the table scrolls at 960x600 (RM-7c-8)", async () => {
+    await enter();
+    await pick("c1");
+    await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
+    const table = await screen.findByTestId("cashmov-table");
+    const heads = within(table.querySelector("thead") as HTMLElement).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads).toEqual([T("rep.col.date"), T("rep.col.number"), T("rep.col.debit"), T("rep.col.credit"), T("rep.col.running"), T("cashmov.col.source"), T("rep.col.description")]);
+    const cells = within(screen.getByTestId("cashmov-row-0")).getAllByRole("cell");
+    expect(cells).toHaveLength(7);
+    expect(cells[2]).toHaveTextContent("0.000"); expect(cells[3]).toHaveTextContent("300.000"); expect(cells[4]).toHaveTextContent("700.000");
+    expect(cells[5]).toHaveTextContent(T("cashmov.source.non_voucher")); expect(cells[6]).toHaveTextContent("Rent");
+    expect(table.parentElement).toHaveAttribute("tabindex", "0");                       // the scrolling wrapper stays a keyboard-reachable named region
+    expect(table.parentElement).toHaveAttribute("aria-label", T("cashmov.title"));
+    expect(screen.getByTestId("cashmov-total")).toHaveTextContent("700.000");
+  });
+
   it("shows the bank number ONLY in its masked form", async () => {
     await enter();
     await pick("c2");

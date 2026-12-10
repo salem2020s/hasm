@@ -85,7 +85,8 @@ const FROZEN = [
   "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|100|0.3",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|0|-",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|roledFields|4|-",
-  "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
+  "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|0|-",
+  "DF-05-unroled-fields|commercial|*|1920x1080|none|roledFields|3|-",
   "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"0px\"|-",
   "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnWrapScrolls|false|-"
 ];
@@ -115,7 +116,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
   "src/frontend/e2e-geometry/check-tab-strip-run.cjs": "3289a4a25e2c3cba1abb3412764e41cc4b33323e77d73744afa51c6562e95327",
-  "src/frontend/e2e-geometry/known-gaps.json": "3fe41ca8c8096ace892517b64dc4238947497bbdb2951fad05902056daaad5b0",
+  "src/frontend/e2e-geometry/known-gaps.json": "0b224eb0bf27d37ff55cf6f9d648d89cafd351b945f4d9fb8cb3f8a95c66d208",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/e2e-qa/tabStrip.spec.ts": "4196a510f11c318eb5fd17138e8ab98a4e8be3b9ee204626975995f784acd921",
   "src/frontend/playwright.qa.config.ts": "c42c0b6c2840278ed449fb991793df931fedb674b9991e32559ae04cab1ac0be",
