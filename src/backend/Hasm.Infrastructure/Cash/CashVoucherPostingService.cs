@@ -173,7 +173,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
     /// that is not yet posted, and of any other pending journal credit is committed. Pending DEBITS are not counted (a receipt is not money until it posts). Both figures come from ONE statement (one snapshot) taken AFTER the cash account row is
     /// locked FOR UPDATE; a journal line insert on this account takes a SHARE lock on that row (company migration 0064), so a line committed before the lock is seen and a line being written waits for this transaction: the approval cannot overdraw
     /// beside a journal entry. A posting moves an entry from pending to posted, which leaves the figure unchanged for a credit and can only raise it for a debit. No overdraft facility is modelled, so the same rule applies to bank accounts (fail closed).
-    /// What this does NOT do (owner question Q-F): re-check the balance when a pending entry is POSTED, or refuse a manual journal that overdraws the account.
+    /// The posted balance excludes the fiscal-year carryforward entries and their reversals (review H-1 of PR 714). The same rule is also applied when a pending entry is POSTED and to every manual journal (<c>CashFundsAtPosting</c>, called from <c>JournalService.PostAsync</c>).
     /// </summary>
     private static async Task RequireFundsAsync(CompanyAuditedWork work, CashVoucherView cur, Guid gl, CancellationToken ct)
     {

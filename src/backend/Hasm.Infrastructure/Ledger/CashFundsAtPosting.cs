@@ -33,17 +33,21 @@ internal static class CashFundsAtPosting
     /// Step 1, BEFORE the journal entry row is locked (review M-1 of PR 714: the transfer reverse locks the cash rows and then the entry, so posting must take the same order): reads the credited cash-bound accounts of the entry and locks
     /// their cash account rows FOR UPDATE in ascending id order. A carryforward entry (or its reversal) is exempt (it restates balances, never moves money) and returns nothing.
     /// </summary>
-    public static async Task<IReadOnlyList<(Guid CashId, Guid Gl, decimal Net)>> LockAsync(CompanyAuditedWork work, Guid entryId, CancellationToken ct)
+    private static async Task<List<(Guid CashId, Guid Gl, decimal Net)>> ReadCreditedAsync(CompanyAuditedWork work, Guid entryId, CancellationToken ct)
     {
         var credited = new List<(Guid CashId, Guid Gl, decimal Net)>();
-        await using (var q = new NpgsqlCommand(
+        await using var q = new NpgsqlCommand(
             $"SELECT c.{CA.Id}, c.{CA.AccountId}, sum(l.{JL.BaseCredit} - l.{JL.BaseDebit}) FROM {JL.Table} l JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry} JOIN {CA.Table} c ON c.{CA.AccountId} = l.{JL.Account} " +
-            $"WHERE l.{JL.Entry} = @e AND {NotCarryforward("e")} GROUP BY c.{CA.Id}, c.{CA.AccountId} HAVING sum(l.{JL.BaseCredit} - l.{JL.BaseDebit}) > 0 ORDER BY c.{CA.Id}", work.Connection, work.Transaction))
-        {
-            q.Parameters.AddWithValue("e", entryId);
-            await using var r = await q.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) credited.Add((r.GetGuid(0), r.GetGuid(1), r.GetDecimal(2)));
-        }
+            $"WHERE l.{JL.Entry} = @e AND {NotCarryforward("e")} GROUP BY c.{CA.Id}, c.{CA.AccountId} HAVING sum(l.{JL.BaseCredit} - l.{JL.BaseDebit}) > 0 ORDER BY c.{CA.Id}", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("e", entryId);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) credited.Add((r.GetGuid(0), r.GetGuid(1), r.GetDecimal(2)));
+        return credited;
+    }
+
+    public static async Task<IReadOnlyList<(Guid CashId, Guid Gl, decimal Net)>> LockAsync(CompanyAuditedWork work, Guid entryId, CancellationToken ct)
+    {
+        var credited = await ReadCreditedAsync(work, entryId, ct);
         // the rows are locked in ascending id order, one statement at a time (the order of the transfer approval), before any figure is read
         foreach (var c in credited)
         {
@@ -54,9 +58,12 @@ internal static class CashFundsAtPosting
         return credited;
     }
 
-    /// <summary>Step 2, after the entry was loaded and found Approved: the rule, on the accounts locked by <see cref="LockAsync"/>. An Approved entry's lines never change, so the amounts read in step 1 stand.</summary>
+    /// <summary>Step 2, after the entry was loaded and found Approved: the rule, on the accounts locked by <see cref="LockAsync"/>. The credited lines are re-read under the entry lock and must equal the step 1 list (else 409 concurrent_change).</summary>
     public static async Task CheckAsync(CompanyAuditedWork work, Guid entryId, IReadOnlyList<(Guid CashId, Guid Gl, decimal Net)> credited, CancellationToken ct)
     {
+        // review L-4 of PR 714: the lines were read before the entry row was locked; now that it is locked and found Approved they are read again, and any difference (a draft edited in between) is a retryable conflict, never a skipped check
+        var again = await ReadCreditedAsync(work, entryId, ct);
+        if (!again.SequenceEqual(credited)) throw new JournalService.Abort(ConfigStatus.Conflict, "concurrent_change");
         foreach (var c in credited)
         {
             decimal posted, committed;

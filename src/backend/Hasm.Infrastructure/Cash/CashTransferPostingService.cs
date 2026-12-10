@@ -162,7 +162,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// when AVAILABLE money is below <paramref name="amount"/>. Available = the POSTED balance of the account's ledger account (entries Posted or Reversed) minus every PENDING credit to that ledger account (entries Draft, Pending approval or
     /// Approved). Both figures come from ONE statement (one snapshot) taken AFTER the cash account row is locked FOR UPDATE; a journal line insert on this account takes a SHARE lock on that row (company migration 0064), so a line committed
     /// before the lock is seen and a line being written waits for this transaction. Identical in meaning to <see cref="CashVoucherPostingService"/>; No overdraft facility is modelled (fail closed, owner question Q-E).
-    /// What this does NOT do (owner question Q-F): re-check the balance when a pending entry is POSTED, or refuse a manual journal that overdraws the account.
+    /// The posted balance excludes the fiscal-year carryforward entries and their reversals (review H-1 of PR 714). The same rule is also applied when a pending entry is POSTED and to every manual journal (<c>CashFundsAtPosting</c>, called from <c>JournalService.PostAsync</c>).
     /// </summary>
     private static async Task RequireFundsAsync(CompanyAuditedWork work, decimal amount, Guid gl, CancellationToken ct)
     {
