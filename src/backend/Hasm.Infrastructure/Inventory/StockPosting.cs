@@ -206,7 +206,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     /// stock positions, and the audit stream lock last. A caller that already holds row locks of its own must therefore call this EARLY (before taking them) or take that advisory lock FIRST; taking its row locks
     /// first and the advisory lock afterwards inverts the order against a concurrent posting or branch change and can deadlock (PostgreSQL 40P01).</para>
     /// </summary>
-    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default, IssueCounterOverride? issueCounter = null)
+    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default, IssueCounterOverride? issueCounter = null, EpochWriteScope? epoch = null)
     {
         issueCounter?.EnsureWellFormed();                                              // a malformed override is a programming error: thrown before the savepoint, nothing was written
         var savepoint = "hasm_post_inwork_" + Guid.NewGuid().ToString("N");            // unique, so nested or repeated calls in one transaction never clash
@@ -228,7 +228,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
         try
         {
-            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct, issueCounter);
+            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct, issueCounter, false, epoch);
             await work.Transaction.ReleaseAsync(savepoint, ct);
             return view;
         }
@@ -265,7 +265,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>The body of the posting transaction (formerly the lambda of <see cref="PostAsync"/>, unchanged): throws <see cref="Replay"/> for an already posted document, so that the public entry ends its own transaction without a mutation.</summary>
-    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false)
+    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null)
     {
         await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction))
         {
@@ -282,18 +282,21 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
                 var again = ReadAmounts(doc, input);
                 if (existing.Lines.Any(l => !again.TryGetValue(l.LineNo, out var a) || a != l.Amount)) throw Conflict("already_posted");
             }
+            if (epoch is not null) throw new CostingException("epoch_event_already_posted");   // E2b: a scoped call never reports success for a document that was already posted
             throw new Replay(existing);                              // nothing was written: the transaction ends without a mutation
         }
         var amounts = ReadAmounts(doc, input);
         if (doc.Status != (int)StockDocStatus.Approved) throw Conflict("document_not_approved");
         if (expectedRevision != doc.Revision) throw new StockDocumentService.Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, doc.Revision);
-        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed);
+        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed, epoch);
     }
 
-    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false)
+    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null)
     {
         var type = (StockDocType)doc.DocType;
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // Phase 3.8D E2b: the issue-counter override adds a journal of its own: refused for the executor's event posting before anything is validated or written
+        if (epoch is not null && issueCounter is not null) throw new CostingException("epoch_event_unsupported");
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
@@ -318,14 +321,17 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         IReadOnlyList<StockPostingLineView>? journalLines = null;                       // the lines the journal books when they differ from what was posted (negative-stock exception, Phase 3.8B-3)
         // Phase 3.8C S2c/S2d: the tracked items of the document (the gate was checked by ResolveLines above). ONLY these paths set the engine opt-in (T13): the complete tracking is written in this same transaction, below
         var trackedItems = await TrackingLedger.TrackedItemsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
+        // Phase 3.8D E2b: the executor's own event posting (a scope is passed) supports the plain receipt, issue and transfer only; every variant that adds writes of its own fails closed
+        if (epoch is not null && trackedItems.Count > 0) throw new CostingException("epoch_event_unsupported");
         if (type == StockDocType.Receipt)
         {
             // Phase 3.8B-3: open obligations of these positions are settled first (oldest first); only the rest of each line enters the position
             settling = await PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct, trackedItems.Count > 0);
             // a tracked item never has an open obligation (its issue is refused), and a settled receipt would put less than the tracked quantity into the position: fail closed
             if (settling is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");
+            if (epoch is not null && settling is not null) throw new CostingException("epoch_event_unsupported");
             var request = settling is null
-                ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0)
+                ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }
                 : new CostingReceiptRequest(key, date, source, [.. settling.Remainders.Select(r => new CostingReceiptLine(r.ItemId, warehouse, r.Quantity, r.Amount))], settling.Remainders.Count == 0, settling.Positions);
             // accounting configuration is needed before the stock moves only when there is value to book
             if (doc.Lines.Sum(l => amounts[l.LineNo]) > 0) config = await EnsureConfiguredAsync(work, groups.Values.Distinct(), true, ct);
@@ -340,9 +346,10 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             negative = await PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0);
             if (negative is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");   // S2d: a tracked item is never part of an obligation; a document that mixes both fails closed
             if (negative is not null && issueCounter is not null) throw Conflict(IssueClearingRefusals.IssueSourceUnreadable);   // design C1: the negative-stock variant adds a provisional value the reclassification could not read
+            if (epoch is not null && negative is not null) throw new CostingException("epoch_event_unsupported");
             if (negative is null)
             {
-                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))], TrackedItemsAccepted: trackedItems.Count > 0), ct);
+                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
                 for (var i = 0; i < doc.Lines.Count; i++) postingLines.Add(new StockPostingLineView(doc.Lines[i].LineNo, doc.Lines[i].ItemId, warehouse, doc.Lines[i].BaseQuantity, result.Lines[i].Amount));
                 if (result.Lines.Sum(l => l.Amount) > 0)
                 {
@@ -366,7 +373,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         {
             // the engine refuses duplicate items in one transfer, so equal items of the document are summed first (the sum is exact decimal arithmetic)
             var perItem = doc.Lines.GroupBy(l => l.ItemId).Select(g => new CostingTransferLine(g.Key, g.Sum(l => l.BaseQuantity))).ToList();
-            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(key, date, source, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem, TrackedItemsAccepted: trackedItems.Count > 0), ct);
+            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(key, date, source, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem, TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
             var n = 0;
             foreach (var o in result.Lines.Where(l => l.Direction < 0)) postingLines.Add(new StockPostingLineView(++n, o.ItemId, o.WarehouseId, o.Quantity, o.Amount));
         }
@@ -385,7 +392,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             state = StockAccountingState.Pending;
         }
         // 5. the durable record, its first accounting state and the audit event, in the same transaction
-        var postingId = Guid.NewGuid();
+        // Phase 3.8D E2b: the executor's own event posting is the posting its execution row names (the database rule of company migration 0036: a plan-bound document is posted only by the execution of that plan); every ordinary posting generates its id
+        var postingId = epoch is null ? Guid.NewGuid() : await EventPostingIdReader.ReadAsync(work, epoch, ct);
         await using (var ins = new NpgsqlCommand(
             $"INSERT INTO {P.Table} ({P.Id}, {P.DocumentId}, {P.DocType}, {P.EffectiveDate}, {P.PostedAtUtc}, {P.PostedBy}, {P.CostOperationId}, {P.AccountingVersionId}, {P.JournalEntryId}, {P.TotalValue}) VALUES (@id, @d, @t, @e, @at, @by, @op, @v, @j, @tv)", work.Connection, work.Transaction))
         {

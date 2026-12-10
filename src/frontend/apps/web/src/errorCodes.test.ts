@@ -91,7 +91,7 @@ const serverCodes = (): string[] => {
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
 const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys)\b/;
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
@@ -102,9 +102,12 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "invalid_impact_source", "invalid_replay_input", "source_branch_changed",
   ].map((c) => [c, "cost-flow/replay engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   ...Object.fromEntries([
+    "epoch_execution_missing",
+  ].map((c) => [c, "replay epoch event posting id (slice E2b, Costing/EventPostingIdReader): no caller and no Hasm.Api endpoint exists yet (inert); translate when the executor endpoint is added"])),
+  ...Object.fromEntries([
     "classification_ambiguous", "classification_unavailable", "classification_unexpected_line", "closure_hash_mismatch", "compensation_inconsistent",
     "compensation_obligation_unsupported", "compensation_reversal_unsupported", "epoch_layer_consumed", "epoch_not_a_suffix", "epoch_order_inconsistent",
-    "epoch_partial_transfer_unsupported", "epoch_reversal_in_history", "epoch_schedule_inconsistent", "epoch_scope_wrong_transaction", "epoch_storno_negative", "invalid_compensation_input",
+    "epoch_partial_transfer_unsupported", "epoch_reversal_in_history", "epoch_scope_wrong_transaction", "epoch_storno_negative", "invalid_compensation_input",
     "invalid_impact_snapshot", "plan_not_stored", "replay_total_out_of_range", "source_fiscal_year_changed", "unposted_effect",
   ].map((c) => [c, "compensation/epoch/replay engine (Costing/, not InventoryCostingService or CostingMath): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   ...Object.fromEntries([

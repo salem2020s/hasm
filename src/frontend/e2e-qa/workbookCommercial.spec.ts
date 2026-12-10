@@ -63,6 +63,25 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
     };
     const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
 
+    test("RM-7c-6: populated list uses semantic roles and exposes its first row", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      const table = page.getByTestId("commdocs-table");
+      await expect(table).toBeVisible();
+      for (const id of ["cd-type", "cd-status", "cd-branch"]) {
+        await expect(page.locator(`#${id}`).locator("xpath=ancestor::*[@data-field-size][1]")).toHaveAttribute("data-field-size", "m");
+      }
+      await settle(page, api);
+      const row = page.getByTestId(`doc-${DOC_ID}`);
+      const rect = await row.boundingBox();
+      expect(rect, "first row has geometry").not.toBeNull();
+      expect(rect!.y, "first row starts in viewport").toBeGreaterThanOrEqual(0);
+      expect(rect!.y + rect!.height, "complete first row visible without vertical scrolling").toBeLessThanOrEqual(vp.height + 1);
+      await noOverflow(page);
+      await shot(page, api, "rm7c6-list");
+      expect(writes).toEqual([]);
+    });
+
     test("saved document: identity fields, seal metadata and Save are on screen from every tab with zero tab changes", async ({ page }) => {
       const writes: string[] = [];
       const api = await enter(page, locale, t, writes);
@@ -118,6 +137,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
       await noOverflow(page);
+      // RM-7c-6 regression guard: the lines table fits its wrapper with all tools docked (no cell min-width pushes the Remove column out of reach)
+      expect(await page.evaluate(() => { const t = document.querySelector("[data-testid=line-0]")!.closest("table")!; const w = t.parentElement!; return t.getBoundingClientRect().width <= w.clientWidth + 1; }), "lines table fits without inner horizontal scroll").toBe(true);
       console.log(`R4-7b commercial ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "doc-header")}`);
       await page.locator("#cd-qty-0").focus();
       const r = await page.evaluate(() => {
@@ -136,6 +157,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await expect(page.getByTestId("doc-header")).toBeVisible();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeInViewport();
       await shot(page, api, "new-empty");
+      // RM-7c-6 regression guard: the party search Field must not carry a second size role (its flex-basis became a HEIGHT and pushed the first editable line below the sticky bar)
+      await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial new ${locale} ${vp.name}`);
       await page.getByTestId("commercial-actions").getByRole("button", { name: t("inv.save") }).click();
       const summary = page.getByTestId("error-summary");
       await expect(summary).toBeVisible();

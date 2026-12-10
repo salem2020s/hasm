@@ -15,7 +15,8 @@ import { Amount, AmountCell, CollapsibleFilters, isolatedRange, ReportFormatProv
  * posting exists (plan I2). Exports (CSV, XLSX, PDF) are the server's complete result and need the separate ledger-report export permission. Nothing here filters or computes data.
  */
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const COLUMNS = ["date", "number", "source", "description", "debit", "credit", "running"] as const;
+/** Amounts come right after the identifying columns (RM-7c-8): at 960x600 the table scrolls inside its wrapper, and the debit, credit and running balance must be visible before any scrolling; source and description (min 12rem, PR 495 M2) follow and scroll. */
+const COLUMNS = ["date", "number", "debit", "credit", "running", "source", "description"] as const;
 const NUM = new Set<string>(["debit", "credit", "running"]);
 
 export function CashMovementPage() {
@@ -99,11 +100,11 @@ function CashMovementScreen() {
           <form onSubmit={(e) => void show(e)} className="filters" data-testid="cashmov-form">
             <fieldset disabled={busy}>
               <CollapsibleFilters summary={isolatedRange(`${formatDateOnly(f.from, fmt)} .. ${formatDateOnly(f.to, fmt)}`)} actions={actions}>
-                <Field id="cashmov-account" label={t("cashmov.account")} required>
+                <Field id="cashmov-account" size="L" label={t("cashmov.account")} required>
                   {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
-                <Field id="cashmov-from" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
-                <Field id="cashmov-to" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
+                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
                 <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
               </CollapsibleFilters>
             </fieldset>
@@ -130,15 +131,15 @@ function CashMovementScreen() {
                 <ReportRow key={`${l.entryId}-${i}`} testId={`cashmov-row-${i}`}>
                   <td className="nowrap"><bdi dir="ltr">{formatDateOnly(l.entryDate, fmt)}</bdi></td>
                   <td className="nowrap">{canOpenEntry ? <a href="#/accounting/journal" data-testid={`cashmov-open-${i}`} onClick={() => openEntry(l.entryId)}><bdi dir="ltr">{l.number}</bdi></a> : <bdi dir="ltr">{l.number}</bdi>}</td>
-                  <td className="nowrap" data-testid={`cashmov-source-${i}`}>{t(`cashmov.source.${l.source}`) === `cashmov.source.${l.source}` ? l.source : t(`cashmov.source.${l.source}`)}</td>
-                  <td className="cell-text">{l.lineDescription ?? l.entryDescription ?? ""}</td>
                   <AmountCell value={l.debit} minDecimals={isoMinorUnits(l.currency)} />
                   <AmountCell value={l.credit} minDecimals={isoMinorUnits(l.currency)} />
                   <AmountCell value={l.runningBalance} minDecimals={mu} />
+                  <td className="nowrap" data-testid={`cashmov-source-${i}`}>{t(`cashmov.source.${l.source}`) === `cashmov.source.${l.source}` ? l.source : t(`cashmov.source.${l.source}`)}</td>
+                  <td className="cell-text">{l.lineDescription ?? l.entryDescription ?? ""}</td>
                 </ReportRow>
               ))}
             </tbody>
-            <tfoot><ReportRow kind="total" testId="cashmov-total"><th colSpan={4}>{t("jrn.total")}</th><AmountCell value={data.totalDebit} minDecimals={mu} /><AmountCell value={data.totalCredit} minDecimals={mu} /><AmountCell value={data.closing} minDecimals={mu} /></ReportRow></tfoot>
+            <tfoot><ReportRow kind="total" testId="cashmov-total"><th colSpan={2}>{t("jrn.total")}</th><AmountCell value={data.totalDebit} minDecimals={mu} /><AmountCell value={data.totalCredit} minDecimals={mu} /><AmountCell value={data.closing} minDecimals={mu} /><td colSpan={2} /></ReportRow></tfoot>
           </ReportTable>
           {data.lines.length === 0 && <p data-testid="cashmov-empty">{t("rep.empty")}</p>}
           {data.totalLines > data.offset + data.lines.length && <button type="button" onClick={() => void show(undefined, data.offset + data.lines.length)}>{t("rep.next_page")}</button>}

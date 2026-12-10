@@ -300,6 +300,8 @@ describe("stocktake tracking panel placement (D8)", () => {
     await userEvent.click(first);
     const panel = screen.getByTestId("stk-tracking-panel");
     expect(panel).toHaveClass("tracking-panel");
+    // axe heading-order regression: the panel heading is an h2 (the page title is the h1) and the editor inside it an h3
+    expect(within(panel).getAllByRole("heading").map((h) => h.tagName)).toEqual(["H2", "H3"]);
     expect(panel).not.toHaveAttribute("style");
     expect(panel.closest(".table-wrap")).toBeNull();
     expect(panel.closest("table")).toBeNull();
