@@ -251,6 +251,54 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         Assert.Equal(HttpStatusCode.OK, (await ApproveT(a, t, rev)).Status);
         var (small, rs) = await SubmittedT("h1t-key-0002", 50m);                                                                        // below 100 only the older no-role policy matches
         Assert.Equal(HttpStatusCode.OK, (await ApproveT(await Approver(), small, rs)).Status);
+
+    /// <summary>PA-1 (D-157, owner decision D-545): the approver or reverser who holds company.journalsoftclosed.post may act into a Soft Closed period; everyone else is refused as before; Final Closed and missing periods are refused for the holder too.</summary>
+    [PostgresFact]
+    public async Task A_holder_of_the_soft_closed_permission_approves_and_reverses_into_a_soft_closed_period_a_non_holder_does_not_and_final_closed_is_refused_for_both()
+    {
+        await StartP(); await OpenGate();
+        await Fund(GlA, 500m);
+        var plain = await Approver();
+        var holder = await AsMember([.. Approvers, PermissionCatalog.Codes.JournalSoftClosedPost]);
+        async Task<long> Tagged() => await Sql<long>($"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table} WHERE {CompanySchema.BusinessAudit.Detail} LIKE '%softclosed=permitted%'");   // PA-1 review L-1: the audit shows that the permission was USED
+        var (t1, rev1) = await SubmittedT("tsoft-key-0001", 10m, date: "2026-02-10");
+        var (t2, rev2) = await SubmittedT("tsoft-key-0002", 10m, date: "2026-02-11");
+        var feb = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!;
+        var closed = await Fiscal.SoftCloseAsync(Admin.Id, Company.Id, feb.Id, feb.Revision);
+        Assert.True(closed.IsOk, closed.Code);
+        var before = await Entries();
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ApproveT(plain, t1, rev1)));   // without the permission: refused, nothing written
+        Assert.Equal((0L, before), (await Approvals(), await Entries()));
+        var ok = await ApproveT(holder, t1, rev1);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);                                                                      // the holder: approved, numbered, ONE pending entry
+        Assert.EndsWith("000001", NumberIn(ok));
+        Assert.Equal(1L, await Tagged());                                                                                // the approval audit records that the soft-closed permission was used
+        Assert.Equal((1L, 1L), (await Approvals(), await Entries($"{JE.Status} = 1 AND {JE.SourceKey} LIKE 'cashtransfer:%'")));
+        var entry = await EntryOf(t1);
+        var sub1 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, entry, await EntryRev(entry));
+        Assert.True(sub1.IsOk, sub1.Code);
+        var posted = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, entry, sub1.Value!.Header.Revision, true);               // the journal's own rule: the poster's permission
+        Assert.True(posted.IsOk, posted.Code);
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ActT(plain, t1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })));
+        Assert.Equal(0L, await Rows(VD.Table));
+        Assert.Equal(HttpStatusCode.OK, (await ActT(holder, t1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })).Status);
+        Assert.Equal(2L, await Tagged());                                                                                // and the reversal audit too
+        var reversal = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.Reverses} = '{entry}'");
+        var sub2 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, reversal, await EntryRev(reversal));
+        Assert.True(sub2.IsOk, sub2.Code);
+        var rposted = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, reversal, sub2.Value!.Header.Revision, true);
+        Assert.True(rposted.IsOk, rposted.Code);
+        var fin = await Fiscal.FinalCloseAsync(Admin.Id, Company.Id, feb.Id, (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!.Revision);
+        Assert.True(fin.IsOk, fin.Code);
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await ApproveT(holder, t2, rev2)));
+        var (t3, rev3) = await SubmittedT("tsoft-key-0003", 10m);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveT(holder, t3, rev3)).Status);
+        var e3 = await EntryOf(t3);
+        await PostEntry(e3, await EntryRev(e3));
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await ActT(holder, t3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2026-02-20" })));
+        Assert.Equal((HttpStatusCode.Conflict, "no_fiscal_period"), Refusal(await ActT(holder, t3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2027-06-01" })));
+        Assert.Equal(1L, await Rows(VD.Table));
+        Assert.Equal(2L, await Tagged());                                                                                // an approval in an OPEN period by the same holder is not tagged
     }
 
     [PostgresFact]
@@ -466,7 +514,7 @@ public class CashTransferPostingLifecycleTests : CashTransferPostingTestBase
         var feb = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!;
         var closed = await Fiscal.SoftCloseAsync(Admin.Id, Company.Id, feb.Id, feb.Revision);
         Assert.True(closed.IsOk, closed.Code);
-        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ApproveT(approver, soft, r1)));   // fail closed, like S2b: no soft-closed permission rule is built (owner question Q-D)
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await ApproveT(approver, soft, r1)));   // without company.journalsoftclosed.post: refused (PA-1, D-157; the holder is covered by A_holder_of_the_soft_closed_permission...)
         var fin = await Fiscal.FinalCloseAsync(Admin.Id, Company.Id, feb.Id, closed.Value!.Revision);
         Assert.True(fin.IsOk, fin.Code);
         Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await ApproveT(approver, soft, r1)));

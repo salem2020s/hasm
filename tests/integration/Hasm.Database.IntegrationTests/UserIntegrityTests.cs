@@ -192,7 +192,7 @@ public class UserIntegrityTests : RestrictedRuntimeIdentityTestBase
         var code = await mfa.IssueEnrolmentCodeAsync(user.Id, TimeSpan.FromHours(1), null);
         Assert.True(await UserTagIsValid(user.Id));
         Assert.True(await mfa.CheckEnrolmentCodeAsync(user.Id, code));
-        var admin = (await auth.CreateUserAsync("boss", "Boss", Pw, true)).User!;
+        var admin = (await auth.BootstrapAdministratorAsync("boss", "Boss", Pw))!.User!;
         Assert.Equal(SetStateOutcome.Changed, await store.SetStateAsync(admin.Id, user.Id, UserState.Disabled));
         Assert.True(await UserTagIsValid(user.Id));
         Assert.Equal(SetStateOutcome.Changed, await store.SetStateAsync(admin.Id, user.Id, UserState.Active));

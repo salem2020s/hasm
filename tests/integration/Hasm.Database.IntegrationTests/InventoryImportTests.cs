@@ -68,7 +68,7 @@ public class InventoryImportTests : ImportTestBase
     {
         var sub = Ok(await Imports.SubmitAsync(Admin.Id, Company.Id, validated.Id, validated.Revision));
         var (user, _) = await Member([PermissionCatalog.Codes.ItemsView, PermissionCatalog.Codes.UnitsView, PermissionCatalog.Codes.ItemGroupsView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(user.Login, Company.Id));
         return Ok(await Imports.DecideAsync(user.Id, Company.Id, sub.Id, sub.Revision, true, null));
     }
 

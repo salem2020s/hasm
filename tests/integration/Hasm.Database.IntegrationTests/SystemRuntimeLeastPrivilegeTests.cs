@@ -114,6 +114,76 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
     private static string ExpectedAcl() => string.Join("\n", SystemRuntimePrivileges.Tables.SelectMany(t =>
         t.Privileges.Select(p => $"{t.Table}:{p}").Concat((t.UpdateColumns ?? []).Select(c => $"{t.Table}.{c}:UPDATE"))).Order(StringComparer.Ordinal));
 
+    /// <summary>A fresh restricted runtime login that has NOT been granted anything, to prove that a refused grant changes nothing.</summary>
+    private async Task StartUngranted()
+    {
+        var reason = PostgresRoleTestEnvironment.Evaluate();
+        if (reason is not null) throw new InvalidOperationException($"Role-isolation gate is closed: {reason}");
+        await StartCompanies();
+        (runtimeRole, runtimePassword) = await NewLoginRole();
+        RuntimeOptions = OptionsFor(runtimeRole, runtimePassword);
+    }
+
+    private async Task AssertGrantRefusedByAuditSetup(IDictionary<string, string?> audit)
+    {
+        var aclBefore = await AclOf(runtimeRole);
+        var run = await AdminTool.RunWith(RuntimeOptions, audit, "grant-system-runtime");
+        Assert.Equal(6, run.Exit);
+        Assert.Contains("grant-system-runtime refused: the audit trail is not usable", run.Err);
+        Assert.Contains("nothing was changed", run.Err);
+        Assert.Equal(aclBefore, await AclOf(runtimeRole));                                                       // the pre-check ran BEFORE the grant: no privilege change
+        Assert.Equal("", aclBefore);
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} BETWEEN 2400 AND 2409"));
+        Assert.DoesNotContain(runtimePassword, run.All);
+    }
+
+    [PostgresRoleFact]
+    public async Task Grant_system_runtime_without_any_audit_configuration_exits_6_before_changing_anything()
+    {
+        await StartUngranted();
+        await AssertGrantRefusedByAuditSetup(new Dictionary<string, string?> { ["Hasm__Audit__KeyDirectory"] = null, ["Hasm__Audit__ActiveKeyId"] = null, ["Hasm__Audit__CheckpointDirectory"] = null });
+    }
+
+    [PostgresRoleFact]
+    public async Task Grant_system_runtime_with_an_unusable_checkpoint_store_exits_6_before_changing_anything()
+    {
+        await StartUngranted();
+        var root = Path.Combine(Path.GetTempPath(), "hasm-grant-unusable-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            FileAuditKeyRing.Generate(Path.Combine(root, "keys"), "k1");
+            await File.WriteAllTextAsync(Path.Combine(root, "afile"), "x");                                         // a regular file where the checkpoint directory should be
+            await AssertGrantRefusedByAuditSetup(new Dictionary<string, string?>
+            {
+                ["Hasm__Audit__KeyDirectory"] = Path.Combine(root, "keys"), ["Hasm__Audit__ActiveKeyId"] = "k1", ["Hasm__Audit__CheckpointDirectory"] = Path.Combine(root, "afile", "checkpoints"),
+            });
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [PostgresRoleFact]
+    public async Task The_system_grant_and_its_audit_event_commit_together_or_not_at_all()
+    {
+        await StartUngranted();
+        var aclBefore = await AclOf(runtimeRole);
+        var root = Path.Combine(Path.GetTempPath(), "hasm-grant-atomic-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            FileAuditKeyRing.Generate(Path.Combine(root, "keys"), "k1");
+            var trail = AuditTrail.FromOptions(new AuditOptions { KeyDirectory = Path.Combine(root, "keys"), ActiveKeyId = "k1", CheckpointDirectory = Path.Combine(root, "checkpoints") }, Clock);
+            // the event cannot be built (it throws inside the grant's transaction): the whole grant is rolled back
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SystemRuntimeAdministration.GrantAsync(RuntimeOptions, (trail, (Func<SystemRuntimeFindings, AuditEventData>)(_ => throw new InvalidOperationException("event")))));
+            Assert.Equal(aclBefore, await AclOf(runtimeRole));
+            Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} BETWEEN 2400 AND 2409"));
+            // and when it works, the privileges and the event are both there
+            var granted = await SystemRuntimeAdministration.GrantAsync(RuntimeOptions, (trail, f => new AuditEventData(Hasm.Infrastructure.Security.OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: "t")));
+            Assert.Empty(granted.Findings.Violations);
+            Assert.Equal(ExpectedAcl(), await AclOf(runtimeRole));
+            Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = 2400"));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
     [PostgresRoleFact]
     public async Task The_MFA_flows_work_under_the_actual_restricted_runtime_role_and_the_gate_accepts_it()
     {
@@ -454,6 +524,17 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         Assert.Equal(companyAclBefore, await InCompany<string>(company.PhysicalDatabaseName, "SELECT COALESCE(string_agg(c.relname || COALESCE(c.relacl::text, '-'), ',' ORDER BY c.relname), '') FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace"));
         Assert.Equal(aclBefore, await AclOf(runtimeRole));
         Assert.Equal(ownerBefore, await OwnerState());
+
+        // the command audits both outcomes in the SYSTEM stream (F-392 remainder): no actor user, the operator, the scope, the outcome; never a role name, a password or a database name
+        var op = Hasm.Infrastructure.Security.OfflineOperator.Current();
+        var tool = await AdminTool.RunWith(RuntimeOptions, null, "grant-system-runtime");
+        Assert.True(tool.Exit == 0, tool.All);
+        var refused = await AdminTool.RunWith(Options, null, "grant-system-runtime");                   // the administrative account as the runtime account
+        Assert.Equal(1, refused.Exit);
+        Assert.Contains("runtime_account_is_admin_account", refused.Err);
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = 2400 AND {Ev.StreamKey} = 'system' AND {Ev.ActorUserId} IS NULL AND {Ev.Detail} = 'runtime grant scope: system; outcome: granted; violations: 0; operator: {op}'"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = 2401 AND {Ev.StreamKey} = 'system' AND {Ev.ActorUserId} IS NULL AND {Ev.Detail} = 'runtime grant scope: system; outcome: refused; code: runtime_account_is_admin_account; operator: {op}'"));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} BETWEEN 2400 AND 2409 AND ({Ev.Detail} LIKE '%{runtimeRole}%' OR {Ev.Detail} LIKE '%{runtimePassword}%' OR {Ev.Detail} LIKE '%{Options.SystemDatabaseName}%')"));
     }
 
     [PostgresRoleFact]
@@ -536,7 +617,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         var validator = new KnownScopeValidator();
         await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
         var admin = await NewUser("poladmin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorAsync(admin.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
         var plain = await NewUser("polplain");
         Assert.True((await ownerAccess.GrantMembershipAsync(admin.Id, company, plain.Login)).IsOk);
         await Exec($"UPDATE {U.Table} SET {SystemSchema.UserMfa.State} = 2 WHERE {U.Id} = @i", ("i", admin.Id));      // the administrator has an authenticator (the lock-out guard of the policy)

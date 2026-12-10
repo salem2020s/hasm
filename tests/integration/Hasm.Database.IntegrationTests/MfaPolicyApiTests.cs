@@ -276,7 +276,7 @@ public class MfaPolicyApiTests : AccessTestBase
         var company = await NewCompany();
         var enrolled = await NewAdmin(company, "enrolled");
         var root = await NewUser("rootadmin", admin: true);                                                           // identity administrator, MFA state None
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(root.Login, company));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(root.Login, company));
         var rootToken = await PasswordLogin(root);
         Assert.Equal(HttpStatusCode.OK, await Select(rootToken, company));                                           // selected while the policy is still Off
 

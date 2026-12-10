@@ -73,17 +73,19 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
         await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersCancel, ct) ?? await vouchers.CancelAsync(userId, companyId, id, revision, reason, ct);
 
     public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
-        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, async () => await posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, ct), ct);
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, async soft => await posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, soft, ct), ct);
 
     public Task<ConfigResult<CashVoucherView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
-        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersReverse, () => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, ct), ct);
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersReverse, soft => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct), ct);
 
     /// <summary>The permission of the action on the voucher's branch (403 / 404 as everywhere), then the action. The result carries the voucher's content only when the caller may also VIEW it on that branch (an approver without view receives the identifiers and the state, never the party, texts, lines or history).</summary>
-    private async Task<ConfigResult<CashVoucherView>> ActAsync(Guid userId, Guid companyId, Guid id, string code, Func<Task<ConfigResult<CashVoucherView>>> action, CancellationToken ct)
+    private async Task<ConfigResult<CashVoucherView>> ActAsync(Guid userId, Guid companyId, Guid id, string code, Func<bool, Task<ConfigResult<CashVoucherView>>> action, CancellationToken ct)
     {
         if (await Refusal(userId, companyId, id, code, ct) is { } refusal) return refusal;
         if (posting is null) return ConfigResult<CashVoucherView>.Fail(ConfigStatus.Conflict, CashVoucherPostingCodes.NotEnabled);
-        var r = await action();
+        // PA-1 (D-157, owner decision D-545): the approver or reverser may act into a Soft Closed period only with the existing company-scope permission company.journalsoftclosed.post (the journal's own rule); Final Closed stays refused
+        var soft = await access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct);
+        var r = await action(soft);
         if (!r.IsOk) return r;
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         return eff.Has(PermissionCatalog.Codes.CashVouchersView, ScopeTarget.Branch(r.Value!.BranchId)) ? r
