@@ -536,6 +536,14 @@ public static class AdminTool
             ["Hasm__Database__AllowInsecureTransport"] = "true", ["Hasm__Database__CompanyCredentialDirectory"] = o.CompanyCredentialDirectory,
         };
         foreach (var (k, v) in extra ?? new Dictionary<string, string?>()) env[k] = v;
+        // The runtime grant commands are audited (fail closed without a configured audit trail): unless the test configures its own audit, give them a key ring and checkpoint store that is stable per system database.
+        if (args is ["grant-system-runtime" or "grant-company-runtime", ..] && !env.ContainsKey("Hasm__Audit__KeyDirectory"))
+        {
+            var root = Path.Combine(Path.GetTempPath(), "hasm-grant-audit-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(o.SystemDatabaseName ?? "")))[..16].ToLowerInvariant());
+            var keys = Path.Combine(root, "keys");
+            if (!Directory.Exists(keys)) { Hasm.Infrastructure.Audit.FileAuditKeyRing.Generate(keys, "k1"); AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(root, true); } catch (Exception) { } }; }
+            env["Hasm__Audit__KeyDirectory"] = keys; env["Hasm__Audit__ActiveKeyId"] = "k1"; env["Hasm__Audit__CheckpointDirectory"] = Path.Combine(root, "checkpoints");
+        }
         foreach (var (k, v) in env) if (v is null) info.Environment.Remove(k); else info.Environment[k] = v;
         using var process = Process.Start(info)!;
         if (stdin is not null) await process.StandardInput.WriteAsync(stdin);
@@ -622,6 +630,7 @@ public class CompanyAdminToolTests : CompanyRuntimeTestBase
         Assert.Contains("role_privilege_required", run.Err);
         Assert.Contains("CREATEROLE", run.Err);
         AssertNoLeak([run.All], c);
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.AuditEvent.Table} WHERE {SystemSchema.AuditEvent.EventType} = 2403 AND {SystemSchema.AuditEvent.SubjectId} = '{c.Id}' AND {SystemSchema.AuditEvent.Detail} = 'runtime grant scope: company; outcome: refused; code: role_privilege_required; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}'"));
     }
 }
 
@@ -655,6 +664,53 @@ public class CompanyAdminToolRoleTests : CompanyRuntimeTestBase
         AssertNoLeak([first.All, second.All, rotate.All], c);
         Assert.DoesNotContain(password, first.All + second.All + rotate.All);
         Assert.NotEqual(password, (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(c.Id))!.Password);
+
+        // each grant is audited in the SYSTEM stream (F-392 remainder): subject = the company, no actor user, the operator, flags only; never the role name, the password or the database name
+        var ev = SystemSchema.AuditEvent.Table;
+        var op = Hasm.Infrastructure.Security.OfflineOperator.Current();
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {ev} WHERE {SystemSchema.AuditEvent.EventType} = 2402 AND {SystemSchema.AuditEvent.StreamKey} = 'system' AND {SystemSchema.AuditEvent.ActorUserId} IS NULL AND {SystemSchema.AuditEvent.SubjectId} = '{c.Id}' AND {SystemSchema.AuditEvent.Detail} = 'runtime grant scope: company; outcome: granted; role_created: yes; credential_written: yes; login_verified: yes; operator: {op}'"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {ev} WHERE {SystemSchema.AuditEvent.EventType} = 2402 AND {SystemSchema.AuditEvent.SubjectId} = '{c.Id}' AND {SystemSchema.AuditEvent.Detail} = 'runtime grant scope: company; outcome: granted; role_created: no; credential_written: no; login_verified: yes; operator: {op}'"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {ev} WHERE {SystemSchema.AuditEvent.EventType} = 2402 AND {SystemSchema.AuditEvent.SubjectId} = '{c.Id}' AND {SystemSchema.AuditEvent.Detail} = 'runtime grant scope: company; outcome: granted; role_created: no; credential_written: yes; login_verified: yes; operator: {op}'"));
+        var runtimeRole = CompanyRuntimeRole.NameFor(c.PhysicalDatabaseName);
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {ev} WHERE {SystemSchema.AuditEvent.EventType} BETWEEN 2400 AND 2409 AND ({SystemSchema.AuditEvent.Detail} LIKE '%{runtimeRole}%' OR {SystemSchema.AuditEvent.Detail} LIKE '%{password}%' OR {SystemSchema.AuditEvent.Detail} LIKE '%{c.PhysicalDatabaseName}%')"));
+    }
+
+    private async Task AssertCompanyGrantRefusedByAuditSetup(Guid id, string physicalName, IDictionary<string, string?> audit, bool rotate)
+    {
+        var options = Configured(useRoleAdmin: true);
+        var role = CompanyRuntimeRole.NameFor(physicalName);
+        var run = rotate ? await AdminTool.RunWith(options, audit, "grant-company-runtime", id.ToString(), "--rotate-credential") : await AdminTool.RunWith(options, audit, "grant-company-runtime", id.ToString());
+        Assert.Equal(6, run.Exit);
+        Assert.Contains("grant-company-runtime refused: the audit trail is not usable", run.Err);
+        Assert.Contains("nothing was changed", run.Err);
+        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM pg_roles WHERE rolname = @r", ("r", role)));      // the pre-check ran BEFORE the grant: no role, no credential
+        Assert.Null(await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(id));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.AuditEvent.Table} WHERE {SystemSchema.AuditEvent.EventType} BETWEEN 2400 AND 2409"));
+    }
+
+    [PostgresRoleFact]
+    public async Task Grant_company_runtime_without_any_audit_configuration_exits_6_before_changing_anything()
+    {
+        await StartCompanies();
+        var c = await ReadyCompany();
+        await AssertCompanyGrantRefusedByAuditSetup(c.Id, c.PhysicalDatabaseName, new Dictionary<string, string?> { ["Hasm__Audit__KeyDirectory"] = null, ["Hasm__Audit__ActiveKeyId"] = null, ["Hasm__Audit__CheckpointDirectory"] = null }, rotate: false);
+    }
+
+    [PostgresRoleFact]
+    public async Task Grant_company_runtime_with_an_unusable_checkpoint_store_exits_6_before_changing_anything_also_with_rotation()
+    {
+        await StartCompanies();
+        var c = await ReadyCompany();
+        var root = Path.Combine(Path.GetTempPath(), "hasm-grant-unusable-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            FileAuditKeyRing.Generate(Path.Combine(root, "keys"), "k1");
+            await File.WriteAllTextAsync(Path.Combine(root, "afile"), "x");                                         // a regular file where the checkpoint directory should be
+            var audit = new Dictionary<string, string?> { ["Hasm__Audit__KeyDirectory"] = Path.Combine(root, "keys"), ["Hasm__Audit__ActiveKeyId"] = "k1", ["Hasm__Audit__CheckpointDirectory"] = Path.Combine(root, "afile", "checkpoints") };
+            await AssertCompanyGrantRefusedByAuditSetup(c.Id, c.PhysicalDatabaseName, audit, rotate: false);
+            await AssertCompanyGrantRefusedByAuditSetup(c.Id, c.PhysicalDatabaseName, audit, rotate: true);
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 
     [PostgresRoleFact]

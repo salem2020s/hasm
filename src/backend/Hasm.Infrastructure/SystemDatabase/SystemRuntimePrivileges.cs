@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 
@@ -248,11 +249,16 @@ public sealed record SystemRuntimeGrantResult(SystemRuntimeFindings Findings);
 /// <c>Hasm.Admin grant-system-runtime</c>: converges the runtime account's privileges on the SYSTEM database to <see cref="SystemRuntimePrivileges.Tables"/>, in one transaction under the owner
 /// account. Refuses (changing nothing) when the runtime account is the administrative account, a superuser or an owner of system objects (the owner's privileges are never touched), when the
 /// account does not exist (this command never creates a role or sets a password), and when the connected database is not a migrated system database (never a company database).
-/// Safe to re-run. NOT audited in this slice (the same recorded limitation as <c>grant-company-runtime</c>).
+/// Safe to re-run. Audited by the command (system stream, event block 2400-2409, operator in the detail).
 /// </summary>
 public static class SystemRuntimeAdministration
 {
-    public static async Task<SystemRuntimeGrantResult> GrantAsync(Configuration.HasmDatabaseOptions options, CancellationToken ct = default)
+    /// <summary>
+    /// <paramref name="audit"/>: when given, the audit event built from the final findings is appended to the SYSTEM stream INSIDE this transaction and the transaction is committed through the trail
+    /// (<see cref="AuditTrail.CommitAsync(NpgsqlTransaction, AuditReceipt, CancellationToken)"/>), so the privilege change and its event commit together or not at all. The only step outside the
+    /// transaction is the database-level statements (they only ever narrow privileges) on the maintenance connection; they run before the event is appended.
+    /// </summary>
+    public static async Task<SystemRuntimeGrantResult> GrantAsync(Configuration.HasmDatabaseOptions options, (AuditTrail Trail, Func<SystemRuntimeFindings, AuditEventData> Event)? audit = null, CancellationToken ct = default)
     {
         options.EnsureValid(requireAdmin: true);
         var role = options.Username!;
@@ -299,7 +305,12 @@ public static class SystemRuntimeAdministration
         if (!await SystemRuntimePrivileges.HasRequiredAccessAsync(conn, role, ct))
             throw new SystemRuntimeGrantException("grants_not_effective", "The runtime grants did not take effect; nothing was changed.");
         var findings = await SystemRuntimePrivileges.FindAsync(conn, role, ct);
-        await tx.CommitAsync(ct);
+        if (audit is { } a)
+        {
+            var receipt = await a.Trail.AppendAsync(conn, tx, AuditStream.System, AuditCanonical.FromMicros(AuditCanonical.ToMicros(DateTimeOffset.UtcNow)), a.Event(findings), ct);
+            await a.Trail.CommitAsync(tx, receipt, ct);
+        }
+        else await tx.CommitAsync(ct);
         return new SystemRuntimeGrantResult(findings);
     }
 }

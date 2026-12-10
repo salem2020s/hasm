@@ -755,8 +755,28 @@ try
         {
             // Owner decision D-235. Codes and logical table names only; never a role name, a physical name or a secret.
             SystemRuntimeGrantResult granted;
-            try { granted = await SystemRuntimeAdministration.GrantAsync(options); }
-            catch (SystemRuntimeGrantException ex) { Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}"); return Failed; }
+            var grantTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var grantSystemConnection = options.BuildSystemConnectionString(admin: true);
+            var grantOperator = OfflineOperator.Current();
+            // The audit setup is validated BEFORE anything is changed (the same checks as a real write); the grant and its event then commit in ONE system-database transaction.
+            if (!await PreflightGrantAuditAsync(grantSystemConnection, grantTrail, "grant-system-runtime")) return AuditFailed;
+            try { granted = await SystemRuntimeAdministration.GrantAsync(options, (grantTrail, f => new AuditEventData(OfflineRuntimeGrantAuditEvents.SystemRuntimeGranted, Detail: OfflineRuntimeGrantAudit.GrantedDetail("system", f.Violations.Count, grantOperator)))); }
+            catch (SystemRuntimeGrantException ex)
+            {
+                Console.Error.WriteLine($"grant-system-runtime stopped ({ex.Code}): {ex.Message}");
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", ex.Code, grantOperator));
+                return Failed;
+            }
+            catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or AuditIntegrityException)
+            {
+                Console.Error.WriteLine($"grant-system-runtime: the audit event could not be written ({(ex is AuditUnavailableException u ? u.Code : ex is AuditIntegrityException i ? i.Code : "audit_not_configured")}); the grant transaction was rolled back (only database-level narrowing statements may have run).");
+                return AuditFailed;
+            }
+            catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+            {
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.SystemRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("system", "database_error", grantOperator, "failed"));
+                throw;
+            }
             Console.WriteLine("The runtime account now holds exactly the system catalog. Re-run after every system migration and after restoring a system database.");
             foreach (var note in granted.Findings.Notes) Console.WriteLine($"note: {note}");
             foreach (var violation in granted.Findings.Violations) Console.Error.WriteLine($"violation: {violation}");
@@ -816,14 +836,37 @@ try
         {
             var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
             RuntimeGrantResult result;
+            var grantTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var grantSystemConnection = options.BuildSystemConnectionString(admin: true);
+            var grantOperator = OfflineOperator.Current();
+            // Validated BEFORE anything is changed. The company database is another database than the system stream, so the event cannot share the grant's transaction: it is written after the grant (residual gap in docs/DEVELOPMENT.md).
+            if (!await PreflightGrantAuditAsync(grantSystemConnection, grantTrail, "grant-company-runtime")) return AuditFailed;
             try { result = await new CompanyRuntimeProvisioner(options, registry).GrantAsync(companyId, rotateCredential); }
-            catch (CompanyRuntimeProvisioningException ex) { Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}"); return Failed; }
-            catch (CompanyCredentialException ex) { Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): the credential store is unusable or unsafe."); return Failed; }
+            catch (CompanyRuntimeProvisioningException ex)
+            {
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): {ex.Message}");
+                var outcome = ex.Code == CompanyRuntimeProvisioningException.CredentialInstallFailed ? "failed_partial" : "refused";
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator, outcome), companyId);
+                return Failed;
+            }
+            catch (CompanyCredentialException ex)
+            {
+                Console.Error.WriteLine($"grant-company-runtime stopped ({ex.Code}): the credential store is unusable or unsafe.");
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex.Code, grantOperator), companyId);
+                return Failed;
+            }
+            catch (Exception ex) when (ex is CompanyNotFoundException or PostgresException or NpgsqlException)
+            {
+                await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGrantRefused, OfflineRuntimeGrantAudit.RefusedDetail("company", ex is CompanyNotFoundException ? "company_not_found" : "database_error", grantOperator, ex is CompanyNotFoundException ? "refused" : "failed"), companyId);
+                throw;
+            }
             if (result.Outcome == RuntimeGrantOutcome.InProgressElsewhere)
             {
                 Console.Error.WriteLine("Another process is working on this company; nothing was done.");
                 return InProgress;
             }
+            if (!await TryAuditGrantAsync(grantSystemConnection, grantTrail, OfflineRuntimeGrantAuditEvents.CompanyRuntimeGranted,
+                    OfflineRuntimeGrantAudit.GrantedDetail("company", 0, grantOperator, result.RoleCreated, result.CredentialWritten, result.LoginVerified), companyId)) return AuditFailed;
             Console.WriteLine(result.RoleCreated ? "Runtime login role created." : "Runtime login role already existed (verified safe).");
             Console.WriteLine(result.CredentialWritten ? "A new credential was generated and installed in the credential directory (never printed)." : "Existing credential kept.");
             Console.WriteLine("Runtime privileges applied and verified: this company database only; no ownership, DDL, or audit modification.");
@@ -1557,6 +1600,28 @@ static RestoreKeys LoadRestoreKeys(RestoreArgs a)
     try { pem = File.ReadAllText(a.RecoveryKeyFile!); }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new BackupException("recovery_key_unreadable"); }
     return new RestoreKeys(RecoveryPrivateKey.FromEncryptedPem(pem, passphrase), trust);
+}
+
+// Validates the whole audit setup before an offline grant changes anything (AuditFailed = exit 6, "the audit trail is not usable"); nothing was changed.
+static async Task<bool> PreflightGrantAuditAsync(string systemConnection, AuditTrail trail, string command)
+{
+    try { await OfflineRuntimeGrantAudit.PreflightAsync(systemConnection, trail); return true; }
+    catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or AuditIntegrityException or NpgsqlException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"{command} refused: the audit trail is not usable ({(ex is AuditUnavailableException a ? a.Code : ex is AuditIntegrityException i ? i.Code : ex is AuditConfigurationException ? "audit_not_configured" : "audit_write_failed")}); nothing was changed. Configure the audit keys and checkpoint directory and anchor the system stream first (docs/DEVELOPMENT.md).");
+        return false;
+    }
+}
+
+// Writes one grant audit event after the fact (refusals, and the company grant); false (with a message) when it cannot be written: the command then exits 6.
+static async Task<bool> TryAuditGrantAsync(string systemConnection, AuditTrail trail, short eventType, string detail, Guid? subject = null)
+{
+    try { await OfflineRuntimeGrantAudit.WriteAsync(systemConnection, trail, eventType, detail, subject); return true; }
+    catch (Exception ex) when (ex is AuditConfigurationException or AuditUnavailableException or NpgsqlException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"The system audit event {eventType} could not be written ({(ex is AuditUnavailableException a ? a.Code : ex is AuditConfigurationException ? "audit_not_configured" : "audit_write_failed")}); the operation is reported as FAILED. The grant itself may already have been applied.");
+        return false;
+    }
 }
 
 // Writes one backup audit event; false (with a message) when it cannot be written: the command then fails closed (D-118).
