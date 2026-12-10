@@ -177,3 +177,18 @@ describe("imports screen", () => {
     expect(screen.queryByRole("heading", { name: A("imp.title"), level: 1 })).toBeNull();
   });
 });
+
+// RM-7c-4: role metadata must survive localization and retain upload/filter access.
+describe("import field sizing", () => {
+  it.each(["ar", "en"])("sizes list and upload controls in %s", async (locale) => {
+    localStorage.setItem("hasm.locale", locale);
+    render(batch("validated", { plan }));
+    await go("#/company/imports");
+    await screen.findByTestId("imp-row-b1");
+    await waitFor(() => {
+      for (const [id, size] of Object.entries({ "imp-filter": "m", "imp-filter-adapter": "m", "imp-adapter": "l", "imp-file": "fluid" })) {
+        expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+      }
+    });
+  });
+});
