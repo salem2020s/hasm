@@ -87,7 +87,7 @@ public class EndpointConstraintMatrixPart2ImportTests : ImportTestBase
         cookie = await SignIn(Admin);
         var R = new[] { "412:revision_conflict" };
         var (approverUser, _) = await Member([PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(approverUser.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(approverUser.Login, Company.Id));
         var approver = await SignIn(approverUser);
 
         // an upload with an idempotency key (the key race is resolved to the original batch, #165): every answer is that batch, and exactly ONE exists

@@ -117,7 +117,7 @@ public class YearEndApprovalTests : YearEndHardeningBase
         // The approver approves while authorized, then loses the delegation before the entry is posted.
         var a = await NewUser("yearendapprover1");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, a.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(a.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(a.Login, Company.Id));
         var approved = Ok(await JMg.DecideAsync(a.Id, Company.Id, e.Header.Id, sub.Header.Revision, new ApprovalDecisionInput(true, null)));
         Assert.Equal(JournalStatus.Approved, approved.Header.Status);
         Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Rbac.RevokeJournalApproverOfflineAsync(a.Login, Company.Id));
@@ -130,7 +130,7 @@ public class YearEndApprovalTests : YearEndHardeningBase
         var again = Ok(await Journal.SubmitAsync(Admin.Id, Company.Id, e.Header.Id, w.Header.Revision));
         var b = await NewUser("yearendapprover2");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, b.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(b.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(b.Login, Company.Id));
         var approvedAgain = Ok(await JMg.DecideAsync(b.Id, Company.Id, e.Header.Id, again.Header.Revision, new ApprovalDecisionInput(true, null)));
         var posted = Ok(await JMg.PostAsync(poster.Id, Company.Id, e.Header.Id, approvedAgain.Header.Revision));
         Assert.Equal(JournalStatus.Posted, posted.Header.Status);
@@ -148,7 +148,7 @@ public class YearEndApprovalTests : YearEndHardeningBase
     {
         var (delegated, _) = await Member([PermissionCatalog.Codes.RolesView, PermissionCatalog.Codes.RolesCreate, PermissionCatalog.Codes.AssignmentsView, PermissionCatalog.Codes.AssignmentsCreate, PermissionCatalog.Codes.AssignmentsDelete,
             PermissionCatalog.Codes.JournalView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(delegated.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(delegated.Login, Company.Id));
         var created = await Rbac.CreateRoleAsync(delegated.Id, Company.Id, "year-end-stage", [PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalApprove]);
         Assert.True(created.IsOk, created.Code);
         var stageRole = created.Value!.Id;
@@ -157,7 +157,7 @@ public class YearEndApprovalTests : YearEndHardeningBase
         Assert.Equal(stageRole, Assert.Single(sub.Plan!).RoleId);
         var approver = await NewUser("yearendstagerole");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(approver.Login, Company.Id));
         var touched = new[] { e.Header.BranchId }.Concat(e.Lines.Select(l => l.BranchId)).Distinct().ToList();
         var here = new List<Guid>();
         foreach (var b in touched) { var a = await Rbac.AssignRoleAsync(delegated.Id, Company.Id, approver.Id, stageRole, ScopeKind.Branch, b); Assert.True(a.IsOk, a.Code); here.Add(a.Value!.Id); }

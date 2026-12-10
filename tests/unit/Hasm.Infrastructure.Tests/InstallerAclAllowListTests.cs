@@ -19,7 +19,7 @@ public sealed class InstallerAclAllowListTests
 
     private static readonly AclEntry Sys = Allow("NT AUTHORITY\\SYSTEM", F), Adm = Allow(@"BUILTIN\Administrators", F);
 
-    private static DirectoryAcl GoodProgram() => Acl("NT SERVICE\\TrustedInstaller", false, Allow("NT SERVICE\\TrustedInstaller", F), Sys, Adm, Allow(Svc, R), Allow(@"BUILTIN\Users", R));
+    private static DirectoryAcl GoodProgram() => Acl("NT SERVICE\\TrustedInstaller", true, Allow("NT SERVICE\\TrustedInstaller", F), Sys, Adm, Allow(Svc, R), Allow(@"BUILTIN\Users", R));
     private static DirectoryAcl GoodConfig() => Acl(@"BUILTIN\Administrators", true, Sys, Adm, Allow(Svc, R));
     private static DirectoryAcl GoodSecrets() => Acl("NT AUTHORITY\\SYSTEM", true, Sys, Adm, Allow(Svc, M));
     private static DirectoryAcl GoodData() => Acl(@"BUILTIN\Administrators", true, Sys, Adm, Allow(Svc, M));
@@ -150,10 +150,10 @@ public sealed class InstallerAclAllowListTests
     }
 
     [Fact]
-    public void Program_does_not_require_broken_inheritance()
+    public void Program_requires_broken_inheritance_too_q4()
     {
         Assert.Empty(Codes(LayoutArea.Program, GoodProgram() with { InheritanceProtected = true }));
-        Assert.Empty(Codes(LayoutArea.Program, GoodProgram() with { InheritanceProtected = false }));
+        Assert.Equal(["inheritance_not_protected"], Codes(LayoutArea.Program, GoodProgram() with { InheritanceProtected = false }));
     }
 
     [Theory]

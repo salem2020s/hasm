@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2904 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2974 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -346,7 +346,7 @@ jobs:
                 # Phase 3.1A-1 company runtime foundation. The two role suites (CompanyRuntimeIsolationTests, CompanyAdminToolRoleTests) use REAL distinct
                 # PostgreSQL principals and run only here, on the job-local service with the CREATEROLE test account; they are skipped on ordinary servers.
                 "CompanyRuntimeResolutionTests": 14, "CompanyMigrationTests": 11, "CompanyRuntimeGrantGuardTests": 3, "CompanyBusinessAuditTests": 15,
-                "CompanyAdminToolTests": 5, "CompanyRuntimeIsolationTests": 17, "CompanyAdminToolRoleTests": 2,
+                "CompanyAdminToolTests": 5, "CompanyRuntimeIsolationTests": 17, "CompanyAdminToolRoleTests": 4,
                 # Phase 3.1A-2 company configuration (migration 0003, system migration 0006, services, API, projection)
                 "CompanyConfigurationMigrationTests": 4, "CompanyProfileTests": 12, "CompanySettingsTests": 5, "CompanyCurrencyTests": 8,
                 "CompanyNameProjectionTests": 5, "CompanyHistoryTests": 2, "CompanyConfigurationApiTests": 11,
@@ -427,7 +427,7 @@ jobs:
                 "TaxConfigTests": 12,
                 "TaxApiTests": 4,
                 # Owner decision D-235 (M2-TOTP): least-privilege system runtime account for the TOTP secret store, with a real restricted login role, the gate, the grant routine and the real API (no migration yet).
-                "SystemRuntimeLeastPrivilegeTests": 16,
+                "SystemRuntimeLeastPrivilegeTests": 19,
                 # Audit head integrity slice 1 (docs/AUDIT-HEAD-INTEGRITY-PLAN.md option (a); system migration 0042 and company migration 0042): the link guard on the system and business audit tables.
                 "AuditHeadLinkTests": 5, "CompanyAuditHeadLinkTests": 2, "AuditHeadLinkRuntimeRoleTests": 1,
                 # Release 1 acceptance, cross-module accounting scenarios: company isolation over HTTP across every read family, the fiscal life cycle to year end, inventory valuation = inventory ledger.
@@ -551,6 +551,8 @@ jobs:
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
                 # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "PersonalNoteTests": 9, "PersonalNoteApiTests": 7, "PersonalNoteRuntimeRoleTests": 2,
+                # Phase 4.1 S4a (system migration 0045, D-536; registry-only edit authorized by the owner): the independent-approval framework, the real tool process, the restricted runtime role, the initial-provisioning bootstrap
+                "ApprovalFrameworkTests": 40, "ApprovalAdminToolTests": 5, "ApprovalRuntimeRoleTests": 2, "CompanyBootstrapTests": 7, "SecondAdministratorBootstrapTests": 11,
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2, "PagingStabilityTests": 2,
                 # Phase 3.13 G7 sub-slice 1 (D-317; company migration 0048): the company mode policy per business flow (anchor, type flow, draft, append-only policy, guards G7a and G7b, the single lock entry), the API and its constraint-matrix probe; INERT (no document type has a flow)

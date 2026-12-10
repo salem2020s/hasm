@@ -56,7 +56,7 @@ public class AttachmentRetentionDatabaseTests : InventoryTestBase
     private async Task<UserRecord> Approver()
     {
         var (user, _) = await Member([PermissionCatalog.Codes.RetentionView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverUnapprovedAsync(user.Login, Company.Id));
         return user;
     }
     private static async Task Refused(Task t) { var ex = await Assert.ThrowsAnyAsync<Exception>(() => t); Assert.True(ex is PostgresException or AggregateException, ex.GetType().Name); }
@@ -288,7 +288,7 @@ public class AttachmentRetentionDatabaseTests : InventoryTestBase
         var admin = await Mgmt.CapabilitiesAsync(Admin.Id, Company.Id);
         Assert.Equal((true, true, true, false, true), (admin.View, admin.Configure, admin.Hold, admin.Approve, admin.Execute));
         var (offline, _) = await Member([PermissionCatalog.Codes.RetentionView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverOfflineAsync(offline.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantRetentionApproverUnapprovedAsync(offline.Login, Company.Id));
         Ok(await Mgmt.ApprovePolicyAsync(offline.Id, Company.Id, drafted.Id, drafted.Revision, "acknowledged"));
         var granted = await Mgmt.CapabilitiesAsync(offline.Id, Company.Id);
         Assert.Equal((true, false, false, true, false), (granted.View, granted.Configure, granted.Hold, granted.Approve, granted.Execute));
