@@ -152,3 +152,24 @@ Read for this document at `origin/main` `89b364c1`: `docs/ROADMAP.md` (3.16, 3.1
 ## P-FX status (built, inert)
 
 `Hasm.Infrastructure.Commercial.FxSettlementGate.TryAllow` (pure, no migration, no caller yet) allows only same currency AND numerically equal rate; everything else, including a missing, blank or non-positive currency or rate, is refused with `fx_settlement_not_supported` (fail closed). Open questions (not decided here): (1) is the rate compared exactly or at a tolerance (implemented: exact decimal equality); (2) a base-currency document with no stored rate: treated as refused unless the caller supplies rate 1 (ARQ for the lead). Callers (3.15 S6, 3.16 S3/B3, 3.17 R3) are not wired. Tests: `FxSettlementGateTests` (unit, no database).
+
+## R1 and P-TERMS: migration need (OWNER AUTHORIZATION ITEM, no migration file written)
+
+Checked at branch `feature/3.17-pfx` (base `4dcc8c48` plus P-FX): R1 (open-item read model) and the purchase side of P-TERMS cannot be built without a company migration, so neither was implemented (no code, no migration file).
+
+Evidence: no `due_date`/`DueDate` anywhere under `src/backend` (search), so no document can carry a sealed due date; no `purchase_invoice` or `sales_invoice` type is registered (search); no allocation table exists (R3). R1 "refuses to age a document with no sealed due date", and the seal is the P-TERMS column. Without the column R1 could only list documents with no due date and no allocated total, which is a stub, not the planned read model.
+
+Proposed (not allocated; the lead allocates the company number at implementation, ROADMAP says company only; physical names generated through `tools/schema/company-00NN-*.cjs --check`; names below are logical):
+
+```sql
+-- logical sketch, P-TERMS seal (additive, nullable, no backfill, no default)
+ALTER TABLE commercial_documents
+  ADD COLUMN due_date date NULL,
+  ADD COLUMN terms_days_sealed integer NULL CHECK (terms_days_sealed >= 0);
+-- seal-once rule: set only at approval by the type's approval step; a trigger or
+-- the existing posted/approved immutability guard must refuse later change.
+-- R1 itself needs no further DDL if the open amount is derived with a plain query;
+-- allocated totals come from the R3 allocation table (separate migration, R3).
+```
+
+Needs from the owner/lead: (a) authorise the additive seal migration (Class B, exact SQL to be pinned after the schema generator output); (b) confirm Q-R11 (seal at approval from the party role `TermDays`); (c) confirm Q-R1 option 1. Until then R1 stays unbuilt. Next unblocked work that needs no migration: R2 report shapes are blocked by R1; 3.17 has no other migration-free slice besides P-FX (done).
