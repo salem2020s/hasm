@@ -90,7 +90,7 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//];
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//];
 const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
@@ -113,6 +113,11 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered"
   ].map((c) => [c, "purchase-document services (Purchasing/PurchaseDocument*Service): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "already_executed", "approval_integrity_failed", "approval_key_unavailable", "approval_payload_hash_mismatch", "approver_is_target", "approver_no_longer_eligible", "approver_not_eligible", "cooling_off",
+    "cooling_off_exceeds_expiry", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "epoch_mismatch", "evidence_required", "first_grant_not_available", "invalid_evidence",
+    "invalid_executor", "invalid_payload", "invalid_token", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): consumed only by the administrative tool and the services; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
   unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
 };
 
