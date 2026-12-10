@@ -103,3 +103,6 @@ Classes: MAT = mandatory accounting treatment (for an entity applying IFRS; Syri
 1. Answer "present S1 (3.15 S5 0067) for exact-SQL authorization" once: it releases 3.15 S6-S12 and then 3.16/3.17; with S2 (due date, Q-R11, Q-R1 option 1) it releases the 3.17 reports.
 2. Answer P1 (tier semantics), then P2 order (S5 PA-3 before D-214): it releases cash approval and the cash half of 3.14/3.17.
 3. Answer P3-P5 as recommended in one line: it releases 3.13 S4d-8 R3; answer ESC-1 (P6) to release the shape-2 gates; start P14 professional validation now (long pole).
+
+## Decision recorded 2026-12-10: P9 APPROVED
+DR token signature scheme: ECDSA P-256 using the supported .NET cryptographic libraries (no new dependency), subject to independent security review, secure key management, signature validation and replay protection. Unblocks the local development of 4.1 S7 (draft only). It does NOT authorize the S7 migrations (installation id, DR key registry, nonce tables: each needs its own exact-SQL authorization) or any security-safeguard change; UnavailableDrTokenVerifier stays the only verifier until the reviewed implementation is authorized.
