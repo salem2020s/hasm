@@ -13,6 +13,9 @@ using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using CU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Currency;
 using CT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransfer;
 using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferEvent;
+using AP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferApproval;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using VD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransferVoid;
 
 namespace Hasm.Infrastructure.Cash;
 
@@ -24,7 +27,7 @@ namespace Hasm.Infrastructure.Cash;
 /// </summary>
 public sealed partial class CashTransferService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock)
 {
-    private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
+    internal sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
         public ConfigResult<T> To<T>() => status == ConfigStatus.Invalid && fields is not null ? ConfigResult<T>.Invalid(fields) : ConfigResult<T>.Fail(status, code, currentRevision);
     }
@@ -64,7 +67,7 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
         r.GetGuid(13), r.GetFieldValue<DateTimeOffset>(14), r.GetFieldValue<DateTimeOffset>(15), []);
 
     /// <summary>The transfer (and, when asked, its history). <paramref name="forUpdate"/> locks the row for a revision-fenced change.</summary>
-    private static async Task<CashTransferView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, bool forUpdate, bool withEvents, CancellationToken ct)
+    internal static async Task<CashTransferView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, bool forUpdate, bool withEvents, CancellationToken ct)
     {
         CashTransferView head;
         await using (var q = new NpgsqlCommand($"SELECT {Cols} FROM {CT.Table} t WHERE t.{CT.Id} = @id{(forUpdate ? " FOR UPDATE" : "")}", conn, tx))
@@ -83,7 +86,22 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
             while (await r.ReadAsync(ct))
                 events.Add(new CashTransferEventView((CashTransferEventKind)r.GetInt16(0), r.IsDBNull(1) ? null : (CashTransferStatus)r.GetInt16(1), (CashTransferStatus)r.GetInt16(2), r.GetInt64(3), r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetFieldValue<DateTimeOffset>(6)));
         }
-        return head with { Events = events };
+        return head with { Events = events, Approval = await ApprovalAsync(conn, tx, id, ct) };
+    }
+
+    /// <summary>The approval of the transfer with its derived accounting state; null while it is not approved (S3b). One query, no lock: the transfer row lock of a writer already serialises approval and void.</summary>
+    internal static async Task<CashTransferApprovalView?> ApprovalAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand(
+            $"SELECT a.{AP.ApprovedBy}, a.{AP.ApprovedAtUtc}, a.{AP.TransferRevision}, a.{AP.OfficialNumber}, a.{AP.JournalEntryId}, e.{JE.Status}, d.{VD.Kind}, d.{VD.Reason}, d.{VD.ActorId}, d.{VD.AtUtc}, d.{VD.ReversalEntryId} " +
+            $"FROM {AP.Table} a JOIN {JE.Table} e ON e.{JE.Id} = a.{AP.JournalEntryId} LEFT JOIN {VD.Table} d ON d.{VD.TransferId} = a.{AP.TransferId} WHERE a.{AP.TransferId} = @id", conn, tx);
+        q.Parameters.AddWithValue("id", id);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        short? voidKind = r.IsDBNull(6) ? null : r.GetInt16(6);
+        var entryStatus = r.GetInt16(5);
+        var v = voidKind is null ? null : new CashTransferVoidView(voidKind.Value, r.GetString(7), r.GetGuid(8), r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetGuid(10));
+        return new CashTransferApprovalView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetInt64(2), r.GetString(3), r.GetGuid(4), entryStatus, CashVoucherRules.Derive(true, entryStatus, voidKind), v);
     }
 
     public async Task<CashTransferView?> GetAsync(Guid companyId, Guid id, CancellationToken ct = default)
@@ -157,7 +175,7 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
     /// comparison of the two branches can reveal where it is. Returns the common branch and the currency. The fiscal period of the date is NOT checked: the plan checks it at approval and at posting.
     /// PostgreSQL enforces the account rules again (migration 0041).
     /// </summary>
-    private static async Task<(Guid BranchId, string Currency)> RequireValidAsync(CompanyAuditedWork work, Guid fromId, Guid toId, decimal amount, Func<Guid, bool>? mayUseBranch, CancellationToken ct)
+    internal static async Task<(Guid BranchId, string Currency)> RequireValidAsync(CompanyAuditedWork work, Guid fromId, Guid toId, decimal amount, Func<Guid, bool>? mayUseBranch, CancellationToken ct)
     {
         string? baseCode = null; int? minor = null;
         await using (var c = new NpgsqlCommand($"SELECT cc.{CC.Code}, cu.{CU.MinorUnits} FROM {CC.Table} cc JOIN {CU.Table} cu ON cu.{CU.Code} = cc.{CC.Code} WHERE cc.{CC.IsBase} AND cc.{CC.Enabled}", work.Connection, work.Transaction))
@@ -302,6 +320,7 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
         if (errors.Count > 0) return Task.FromResult(ConfigResult<CashTransferView>.Invalid(errors));
         return Transition(companyId, id, expectedRevision, async (work, cur) =>
         {
+            if (cur.Approval is not null) throw new Abort(ConfigStatus.Conflict, "cash_transfer_approved_is_final");   // S3b: an approved transfer is final
             if (cur.Status != CashTransferStatus.Draft) throw new Abort(ConfigStatus.Conflict, "cash_transfer_not_draft");
             if (input.FromAccountId is { } f && f != cur.FromAccountId) throw Invalid("fromAccountId", "cash_account_immutable");
             if (input.ToAccountId is { } t && t != cur.ToAccountId) throw Invalid("toAccountId", "cash_account_immutable");
@@ -337,6 +356,7 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
         if (text.Length is < 1 or > CashTransferRules.MaxTextLength || text.Any(char.IsControl)) return Task.FromResult(ConfigResult<CashTransferView>.Invalid([new FieldError("reason", "reason_required")]));
         return Transition(companyId, id, expectedRevision, async (work, cur) =>
         {
+            if (cur.Approval is not null) throw new Abort(ConfigStatus.Conflict, "cash_transfer_approved_is_final");   // S3b: an approved transfer is final; only the privileged reverse action undoes it
             if (cur.Status is not (CashTransferStatus.Draft or CashTransferStatus.Submitted)) throw new Abort(ConfigStatus.Conflict, "cash_transfer_not_cancellable");
             await SetStatusAsync(work, cur, CashTransferStatus.Cancelled, cur.SubmittedBy, ct);
             await AppendEventAsync(work, cur.Id, CashTransferEventKind.Cancelled, cur.Status, CashTransferStatus.Cancelled, cur.Revision + 1, actor, text, CashTransferAuditEvents.Cancelled, $"cash transfer cancelled r{cur.Revision + 1}", ct);
