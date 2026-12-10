@@ -279,6 +279,8 @@ export const serviceErrorsAr: Record<string, string> = {
   "error.scope_not_verifiable": "تعذر التحقق من نطاق الإسناد المحدد.",
   // inventory and commercial documents
   "error.min_stock_exists": "يوجد حد أدنى للمخزون لهذه المادة في هذا المستودع.",
+  "error.invalid_selection": "الاختيار غير صالح: تحقق من الشركات والفترة المحددة.",
+  "error.mixed_base_currency": "الشركات المختارة لا تشترك في العملة الأساسية نفسها، لذا لا يمكن تجميعها.",
   "error.min_stock_not_found": "لا يوجد حد أدنى للمخزون لهذه المادة.",
   "error.backdated_not_supported": "لا يُقبل تاريخ أسبق من آخر حركة للمادة في المستودع.",
   "error.epoch_position_method_unsupported": "إعادة احتساب الحركات المؤرخة سابقاً غير متاحة بعد لطريقة التكلفة المعتمدة لهذه المادة في المستودع.",
@@ -342,6 +344,8 @@ export const serviceErrorsEn: Record<string, string> = {
   "error.last_administrator": "The last company administrator cannot be removed.",
   "error.scope_not_verifiable": "The selected assignment scope could not be verified.",
   "error.min_stock_exists": "A minimum stock level already exists for this item in this warehouse.",
+  "error.invalid_selection": "The selection is not valid: check the selected companies and period.",
+  "error.mixed_base_currency": "The selected companies do not share the same base currency, so they cannot be aggregated.",
   "error.min_stock_not_found": "No minimum stock level exists for this item.",
   "error.backdated_not_supported": "A date earlier than the item's last movement in the warehouse is not accepted.",
   "error.epoch_position_method_unsupported": "Recalculating back-dated movements is not yet available for the cost method of this item in the warehouse.",
