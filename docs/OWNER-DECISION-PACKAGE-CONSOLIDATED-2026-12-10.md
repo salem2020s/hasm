@@ -1,5 +1,7 @@
 # Consolidated owner decisions and a proposed delegation policy, 2026-12-10
 
+Superseded as the working list by `docs/OWNER-DECISIONS-FINAL-2026-12-10.md` (kept here as history).
+
 Status: PROPOSAL for the owner. Nothing here changes `CLAUDE.md` or any rule, and nothing is decided by this file. It consolidates (does not replace) `docs/OWNER-DECISION-PACKAGE-2026-12-09.md` (ODP-01..25), the owner answers recorded as D-524 and D-527 to D-530, `docs/RESTART-HANDOFF.md` section 4 (branch `docs/handover-2026-12-10`), `docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md`, `docs/PHASE-3.13-SHAPE2-O2-DESIGN.md` and the PR 734 design. Not read in full (NOT VERIFIED): the D-numbers of the ODP-16..19 sub-questions and `docs/ROADMAP-AUDIT-3.16-3.27-2026-12-10.md`. Accounting references: `docs/ACCOUNTING-REFERENCE-PLAYBOOK.md` (AR-n) and `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md`; IFRS applicability to unlisted Syrian entities stays unresolved (F-1, R-01).
 
 ## Part 1. Classification
