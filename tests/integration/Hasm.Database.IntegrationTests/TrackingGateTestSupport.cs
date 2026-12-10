@@ -7,6 +7,9 @@ using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
 using TL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingLine;
 using TG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingGate;
 using TR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingReconcile;
+using PLN = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompensationPlan;
+using EPM = Hasm.Infrastructure.CompanyDatabase.CompanySchema.EpochMember;
+using EPL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.EpochEntryLineage;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -48,5 +51,9 @@ internal static class TrackingGateTestSupport
         : table == TG.Table ? $"placeholder integer, {TG.Id} smallint, {TG.Active} boolean"                                                                                                                                                              // S2c: the receipt validation reads the gate
         : table == CompanySchema.TrackingReassignment.Table ? "placeholder integer, " + string.Join(", ", CompanyRuntimePrivileges.ColumnUpdates.Single(c => c.Table == table).Columns.Select(c => c + " integer"))
         : table == ISR.Table ? $"placeholder integer, {ISR.State} smallint, {ISR.WarehouseId} uuid, {ISR.ItemId} uuid"
+        // 3.8D E2c: the ordinary posting, reversal and readers now ask these tables (empty until a plan or an epoch exists), so a drill below company migration 0036 needs the columns they read
+        : table == PLN.Table ? $"placeholder integer, {PLN.Id} uuid, {PLN.DocumentId} uuid, {PLN.Status} smallint"
+        : table == EPM.Table ? $"placeholder integer, {EPM.OperationId} uuid"
+        : table == EPL.Table ? $"placeholder integer, {EPL.OriginalEntryId} bigint"
         : "placeholder integer";
 }
