@@ -346,7 +346,7 @@ jobs:
                 # Phase 3.1A-1 company runtime foundation. The two role suites (CompanyRuntimeIsolationTests, CompanyAdminToolRoleTests) use REAL distinct
                 # PostgreSQL principals and run only here, on the job-local service with the CREATEROLE test account; they are skipped on ordinary servers.
                 "CompanyRuntimeResolutionTests": 14, "CompanyMigrationTests": 11, "CompanyRuntimeGrantGuardTests": 3, "CompanyBusinessAuditTests": 15,
-                "CompanyAdminToolTests": 5, "CompanyRuntimeIsolationTests": 17, "CompanyAdminToolRoleTests": 2,
+                "CompanyAdminToolTests": 5, "CompanyRuntimeIsolationTests": 17, "CompanyAdminToolRoleTests": 4,
                 # Phase 3.1A-2 company configuration (migration 0003, system migration 0006, services, API, projection)
                 "CompanyConfigurationMigrationTests": 4, "CompanyProfileTests": 12, "CompanySettingsTests": 5, "CompanyCurrencyTests": 8,
                 "CompanyNameProjectionTests": 5, "CompanyHistoryTests": 2, "CompanyConfigurationApiTests": 11,
@@ -427,7 +427,7 @@ jobs:
                 "TaxConfigTests": 12,
                 "TaxApiTests": 4,
                 # Owner decision D-235 (M2-TOTP): least-privilege system runtime account for the TOTP secret store, with a real restricted login role, the gate, the grant routine and the real API (no migration yet).
-                "SystemRuntimeLeastPrivilegeTests": 16,
+                "SystemRuntimeLeastPrivilegeTests": 19,
                 # Audit head integrity slice 1 (docs/AUDIT-HEAD-INTEGRITY-PLAN.md option (a); system migration 0042 and company migration 0042): the link guard on the system and business audit tables.
                 "AuditHeadLinkTests": 5, "CompanyAuditHeadLinkTests": 2, "AuditHeadLinkRuntimeRoleTests": 1,
                 # Release 1 acceptance, cross-module accounting scenarios: company isolation over HTTP across every read family, the fiscal life cycle to year end, inventory valuation = inventory ledger.
