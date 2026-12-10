@@ -1,0 +1,31 @@
+-- DRAFT NOT AUTHORIZED, NOT A MIGRATION, NOT NUMBERED. Phase 3.15 S5 receipt valuation record. See docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md.
+-- Readable placeholder names; the real file is generated with opaque names (seed like 0066) and gets the next free company number at merge.
+-- Forward-only and ADDITIVE: one table, its guards and grants. No existing object is replaced, nothing is seeded.
+
+CREATE TABLE receipt_valuation (
+    document_id          uuid        NOT NULL,                       -- the goods receipt (commercial document)
+    line_no              integer     NOT NULL,
+    amount               numeric(19,4) NOT NULL CHECK (amount > 0),  -- base currency, the amount handed to stock posting
+    basis                smallint    NOT NULL CHECK (basis IN (1, 2)), -- 1 po_snapshot, 2 verified_information
+    po_document_id       uuid        NULL,
+    po_line_no           integer     NULL,
+    po_line_net          numeric(19,4) NULL,
+    ordered_quantity     numeric(19,6) NULL,
+    quantity_received    numeric(19,6) NULL,
+    is_residual          boolean     NULL,
+    attachment_count     integer     NULL,
+    valuation_approver   uuid        NOT NULL,
+    approved_at_utc      timestamptz NOT NULL,
+    tx_id                bigint      NOT NULL,
+    content_hash         char(64)    NOT NULL,
+    PRIMARY KEY (document_id, line_no),
+    CHECK ((basis = 1 AND po_document_id IS NOT NULL AND po_line_no IS NOT NULL AND po_line_net IS NOT NULL AND ordered_quantity > 0 AND quantity_received > 0 AND is_residual IS NOT NULL AND attachment_count IS NULL)
+        OR (basis = 2 AND po_document_id IS NULL AND po_line_no IS NULL AND po_line_net IS NULL AND ordered_quantity IS NULL AND quantity_received IS NULL AND is_residual IS NULL AND attachment_count >= 1))
+);
+
+-- GUARDS (to be written in the generator, reviewed as Class B):
+--  1. BEFORE INSERT: tx_id = txid_current(); approver differs from the receipt's creator, last editor and submitter; basis 1: amount equals the
+--     proportional derivation round(po_line_net * quantity_received / ordered_quantity, minor unit) or, when is_residual, po_line_net minus the sum of earlier receipts' amounts of that PO line.
+--  2. BEFORE UPDATE OR DELETE OR TRUNCATE: refused (append-only).
+--  3. DEFERRED constraint trigger at COMMIT: every line of the approved receipt has exactly one row, and its amount equals the stock posting line amount.
+-- GRANTS: SELECT, INSERT to the runtime role only; REVOKE ALL FROM PUBLIC.
