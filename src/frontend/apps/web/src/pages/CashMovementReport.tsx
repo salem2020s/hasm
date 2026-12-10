@@ -99,11 +99,11 @@ function CashMovementScreen() {
           <form onSubmit={(e) => void show(e)} className="filters" data-testid="cashmov-form">
             <fieldset disabled={busy}>
               <CollapsibleFilters summary={isolatedRange(`${formatDateOnly(f.from, fmt)} .. ${formatDateOnly(f.to, fmt)}`)} actions={actions}>
-                <Field id="cashmov-account" label={t("cashmov.account")} required>
+                <Field id="cashmov-account" size="L" label={t("cashmov.account")} required>
                   {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
-                <Field id="cashmov-from" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
-                <Field id="cashmov-to" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                <Field id="cashmov-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
+                <Field id="cashmov-to" size="S" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
                 <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
               </CollapsibleFilters>
             </fieldset>
