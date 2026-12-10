@@ -4,6 +4,9 @@
 // everything the signed-in user may see (a user with a narrower scope sees less: use a company-wide user). Counts are MEASURED here and are what
 // a results file's verdict is based on.
 const PAGE = 500;
+// The automatic journal entry that posting a stock document creates ("Stock receipt <number>" / "Stock issue <number>"). Allowed because the stock documents and items that cause it are themselves
+// checked below to be load-test data (LT-S-... references, LT- items); any other entry still refuses the company.
+const AUTO_STOCK = /^Stock (receipt|issue) \S+$/;
 
 async function pagedWithTotal(client, name, key) {
   const out = []; let offset = 0, total = Infinity;
@@ -24,7 +27,7 @@ async function inspectCompany(client) {
   const foreign = []; const note = (kind, v) => { if (foreign.length < 5) foreign.push(`${kind} ${JSON.stringify(v)}`); foreign.count = (foreign.count || 0) + 1; };
   const items = await pagedWithTotal(client, "items", "items"); for (const x of items) if (!String(x.code).startsWith("LT-")) note("item", x.code);
   const parties = await pagedWithTotal(client, "parties", "parties"); for (const x of parties) if (!String(x.code).startsWith("LT-")) note("party", x.code);
-  const journals = await journalEntries(client); for (const x of journals) if (!String(x.description || "").startsWith("LT entry ")) note("journal entry", x.number || x.id);
+  const journals = await journalEntries(client); for (const x of journals) if (!String(x.description || "").startsWith("LT entry ") && !AUTO_STOCK.test(String(x.description || ""))) note("journal entry", x.number || x.id);
   const docs = await pagedWithTotal(client, "stockDocList", "documents"); for (const x of docs) if (!String(x.reference || "").startsWith("LT-S-")) note("stock document", x.number || x.id);
   return { measured: { items: items.length, parties: parties.length, journals: journals.length, stockDocs: docs.length }, foreign, foreignCount: foreign.count || 0 };
 }

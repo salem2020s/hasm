@@ -89,3 +89,28 @@ test("perf by-id lookup scenarios for items and parties exist, rotate over real 
   assert.ok(urls.every((u) => /\/inventory\/items\/i[12]$/.test(u)), urls.join());
   assert.strictEqual(new Set(urls).size, 2);
 });
+
+test("perf stock_balances_paged reads the stock-balances route only (first page of 50)", async () => {
+  assert.ok(perf.SCENARIO_IDS.includes("stock_balances_paged"));
+  const urls = [];
+  const client = { request: async (method, url, opts) => { urls.push(`${method} ${url} ${JSON.stringify(opts.query)}`); return { status: 200, ms: 1, json: { balances: [1, 2] } }; } };
+  const r = await perf.runPerf({ client, ctx: { year: 2026, accountIds: ["a"], sizes: {} }, warmup: 0, iterations: 2, only: ["stock_balances_paged"] });
+  assert.strictEqual(r[0].samples, 2);
+  assert.strictEqual(r[0].rowsInLastResponse, 2);
+  assert.ok(urls.every((u) => u.startsWith("GET /api/v1/company/stock-balances ") && u.endsWith('{"limit":50,"offset":0}')), urls.join());
+});
+
+test("the company check accepts the automatic 'Stock receipt/issue <number>' entry of a stock posting but still refuses any other foreign journal entry", async () => {
+  const { inspectCompany } = require("../lib/company");
+  const entries = [{ id: "1", description: "LT entry 000001" }, { id: "2", description: "Stock receipt SD-000001" }, { id: "3", description: "Stock issue SD-000002" }];
+  const client = { call: async (name, params, opts) => {
+    const o = (opts && opts.query && opts.query.offset) || 0;
+    if (name === "journalList") return { json: { entries: o === 0 ? entries : [] } };
+    if (name === "items") return { json: { items: [], total: 0 } };
+    if (name === "parties") return { json: { parties: [], total: 0 } };
+    return { json: { documents: [], total: 0 } };
+  } };
+  assert.strictEqual((await inspectCompany(client)).foreignCount, 0);
+  entries.push({ id: "4", description: "Stock receipt SD-1 and a manual note" }, { id: "5", description: "Rent" });
+  assert.strictEqual((await inspectCompany(client)).foreignCount, 2);
+});
