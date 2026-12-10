@@ -58,6 +58,23 @@ public static partial class SystemSchema
         public const string TrGuard = "r_c450fa6d";
     }
 
+    public static class CompanyBootstrap
+    {
+        public const string Table = "t_3e4977b9";
+        public const string CompanyId = "c_7e8bc01b";
+        public const string UserId = "c_8f82f255";
+        public const string ConsumedAtUtc = "c_526e1493";
+        public const string ConsumedBy = "c_16c502aa";
+        public const string MacKeyId = "c_7ea781a8";
+        public const string Mac = "c_f5f1bcbb";
+        public const string Pk = "k_f4089624";
+        public const string FkCompany = "k_fc8aef9c";
+        public const string FkUser = "k_8738ffb4";
+        public const string CkValues = "k_522d9c0a";
+        public const string FnGuard = "f_ea96e7cd";
+        public const string TrGuard = "r_ec4f4775";
+    }
+
     private static IReadOnlyDictionary<string, string> ApprovalMap { get; } = new Dictionary<string, string>
     {
         ["Approval.Table"] = Approval.Table,
@@ -105,5 +122,18 @@ public static partial class SystemSchema
         ["RestoreMarker.CkValues"] = RestoreMarker.CkValues,
         ["RestoreMarker.FnGuard"] = RestoreMarker.FnGuard,
         ["RestoreMarker.TrGuard"] = RestoreMarker.TrGuard,
+        ["CompanyBootstrap.Table"] = CompanyBootstrap.Table,
+        ["CompanyBootstrap.CompanyId"] = CompanyBootstrap.CompanyId,
+        ["CompanyBootstrap.UserId"] = CompanyBootstrap.UserId,
+        ["CompanyBootstrap.ConsumedAtUtc"] = CompanyBootstrap.ConsumedAtUtc,
+        ["CompanyBootstrap.ConsumedBy"] = CompanyBootstrap.ConsumedBy,
+        ["CompanyBootstrap.MacKeyId"] = CompanyBootstrap.MacKeyId,
+        ["CompanyBootstrap.Mac"] = CompanyBootstrap.Mac,
+        ["CompanyBootstrap.Pk"] = CompanyBootstrap.Pk,
+        ["CompanyBootstrap.FkCompany"] = CompanyBootstrap.FkCompany,
+        ["CompanyBootstrap.FkUser"] = CompanyBootstrap.FkUser,
+        ["CompanyBootstrap.CkValues"] = CompanyBootstrap.CkValues,
+        ["CompanyBootstrap.FnGuard"] = CompanyBootstrap.FnGuard,
+        ["CompanyBootstrap.TrGuard"] = CompanyBootstrap.TrGuard,
     };
 }

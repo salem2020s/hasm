@@ -85,7 +85,7 @@ public class ApprovalAdminToolTests : ApprovalToolTestBase
     {
         var company = await PrepareAsync();
         var member = await MemberAsync(company, "plainmember");
-        foreach (var command in ApprovalRouting.RoutedCommands)
+        foreach (var command in ApprovalRouting.RoutedCommands.Where(c => c != "grant-company-admin"))   // the company administrator has the D-536 initial-provisioning bootstrap, tested below
         {
             var run = await AdminTool.RunWith(Options, ToolEnv(), command, member.Login, company.ToString());
             Assert.Equal(9, run.Exit);
@@ -135,20 +135,29 @@ public class ApprovalAdminToolTests : ApprovalToolTestBase
     }
 
     [PostgresFact]
-    public async Task The_company_administrator_grant_is_routed_the_same_way()
+    public async Task The_first_company_administrator_is_the_one_initial_provisioning_bootstrap_and_every_later_grant_needs_an_approval()
     {
         var company = await PrepareAsync();
-        var member = await MemberAsync(company, "futureadmin");
-        Assert.Equal(9, (await AdminTool.RunWith(Options, ToolEnv(), "grant-company-admin", member.Login, company.ToString())).Exit);
-        var request = await ApprovedGrantAsync(company, PresetRoles.CompanyAdministratorId, member.Id);
-        var run = await AdminTool.RunWith(Options, ToolEnv(), "grant-company-admin", member.Login, company.ToString(), "--approval", request.ToString());
-        Assert.True(run.Exit == 0, run.All);
-        Assert.Contains("Company Administrator role were granted (approval consumed)", run.Out);
-        Assert.Equal(1L, await RoleCount(member.Id, company, PresetRoles.CompanyAdministratorId));
-        // an approved Company Administrator request cannot be spent on the Fiscal Approver
+        var first = await MemberAsync(company, "futureadmin");
         var second = await MemberAsync(company, "futureadmin2");
-        var other = await ApprovedGrantAsync(company, PresetRoles.CompanyAdministratorId, second.Id);
-        Assert.Equal(9, (await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", second.Login, company.ToString(), "--approval", other.ToString())).Exit);
+        var boot = await AdminTool.RunWith(Options, ToolEnv(), "grant-company-admin", first.Login, company.ToString());          // D-536: no --approval, genuine initial provisioning
+        Assert.True(boot.Exit == 0, boot.All);
+        Assert.Contains("initial provisioning", boot.Out);
+        Assert.Equal(1L, await RoleCount(first.Id, company, PresetRoles.CompanyAdministratorId));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.CompanyBootstrap.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.CompanyBootstrap.CompanyId} = @c", ("c", company)));
+        var again = await AdminTool.RunWith(Options, ToolEnv(), "grant-company-admin", second.Login, company.ToString());           // a second bootstrap is refused
+        Assert.Equal(9, again.Exit);
+        Assert.Contains("past its initial provisioning", again.Err);
+        Assert.Equal(0L, await RoleCount(second.Id, company, PresetRoles.CompanyAdministratorId));
+        var request = await ApprovedGrantAsync(company, PresetRoles.CompanyAdministratorId, second.Id);                            // the approved path still works
+        var run = await AdminTool.RunWith(Options, ToolEnv(), "grant-company-admin", second.Login, company.ToString(), "--approval", request.ToString());
+        Assert.True(run.Exit == 0, run.All);
+        Assert.Contains("approval consumed", run.Out);
+        Assert.Equal(1L, await RoleCount(second.Id, company, PresetRoles.CompanyAdministratorId));
+        // an approved Company Administrator request cannot be spent on the Fiscal Approver
+        var third = await MemberAsync(company, "futureadmin3");
+        var other = await ApprovedGrantAsync(company, PresetRoles.CompanyAdministratorId, third.Id);
+        Assert.Equal(9, (await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", third.Login, company.ToString(), "--approval", other.ToString())).Exit);
         Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(other));
     }
 

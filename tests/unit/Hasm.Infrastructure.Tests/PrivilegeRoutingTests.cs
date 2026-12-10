@@ -77,7 +77,7 @@ public class PrivilegeRoutingTests
         foreach (var command in ApprovalRouting.RoutedCommands) Assert.Contains($"\"{command}\"", labels);
         Assert.Equal(ApprovalRouting.RoutedCommands.Count, Regex.Matches(labels, @"""grant-[a-z-]+""").Count);
         // each routed branch refuses when no request id was given, before any database work
-        Assert.Contains("grant-company-admin grants a privileged role and needs --approval", source);
+        Assert.Contains("BootstrapInitialCompanyAdministratorAsync(args[1], companyId", source);   // D-536: the one unapproved company-administrator path
         Assert.Contains("if (granting && !closer && approvalRequestId is null)", source);
         // and consumes the request in the grant's own transaction through the service, never by a separate call
         Assert.DoesNotContain("ClaimAsync(", source);
@@ -99,9 +99,9 @@ public class PrivilegeRoutingTests
     /// </summary>
     private static readonly string[] Primitives =
     [
-        "AssignRoleAsync(", "SetRolePermissionsAsync(", "GrantMembershipAsync(", "BootstrapCompanyAdministratorUnapprovedAsync(", "BootstrapAdministratorAsync(", "CreateUserAsync(", "SetUserStateAsync(",
-        "GrantFiscalApproverUnapprovedAsync(", "GrantJournalApproverUnapprovedAsync(", "GrantImportApproverUnapprovedAsync(", "GrantCommercialApproverUnapprovedAsync(", "GrantRetentionApproverUnapprovedAsync(",
-        "GrantCashAccountManagerUnapprovedAsync(", "GrantCashAccountSensitiveViewerUnapprovedAsync(", "GrantCommercialDocumentCloserOfflineAsync(", "CreateInitialAdministratorAsync(",
+        "AssignRoleAsync(", "SetRolePermissionsAsync(", "GrantMembershipAsync(", "BootstrapCompanyAdministratorAsync(", "BootstrapInitialCompanyAdministratorAsync(", "BootstrapAdministratorAsync(", "CreateUserAsync(", "SetUserStateAsync(",
+        "GrantFiscalApproverOfflineAsync(", "GrantJournalApproverOfflineAsync(", "GrantImportApproverOfflineAsync(", "GrantCommercialApproverOfflineAsync(", "GrantRetentionApproverOfflineAsync(",
+        "GrantCashAccountManagerOfflineAsync(", "GrantCashAccountSensitiveViewerOfflineAsync(", "GrantCommercialDocumentCloserOfflineAsync(", "CreateInitialAdministratorAsync(",
     ];
 
     /// <summary>The ONLY handler methods of the endpoint classes that may call a privilege primitive (review M-1: allowed by method, not by file). The same names are the keys of PrivilegeRouteInventoryTests.GuardedHandlers, which pins each to its one classified route.</summary>

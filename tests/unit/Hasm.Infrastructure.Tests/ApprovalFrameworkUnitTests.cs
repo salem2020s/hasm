@@ -75,7 +75,7 @@ public class ApprovalFrameworkUnitTests
     public void The_audit_codes_are_the_allocated_block_and_unique()
     {
         var codes = typeof(ApprovalAuditEvents).GetFields().Where(f => f.IsLiteral).Select(f => (short)f.GetRawConstantValue()!).Order().ToArray();
-        Assert.Equal(Enumerable.Range(1341, 9).Select(i => (short)i), codes);
+        Assert.Equal(Enumerable.Range(1341, 11).Select(i => (short)i), codes);
     }
 
     private static string Derive(string token)
@@ -88,7 +88,7 @@ public class ApprovalFrameworkUnitTests
     [Fact]
     public void The_physical_names_are_the_deterministic_derivation_of_their_tokens_and_unique()
     {
-        foreach (var (type, entity) in new[] { (typeof(SystemSchema.Approval), "Approval"), (typeof(SystemSchema.RestoreMarker), "RestoreMarker") })
+        foreach (var (type, entity) in new[] { (typeof(SystemSchema.Approval), "Approval"), (typeof(SystemSchema.RestoreMarker), "RestoreMarker"), (typeof(SystemSchema.CompanyBootstrap), "CompanyBootstrap") })
         {
             var all = type.GetFields().Where(f => f.IsLiteral).ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!);
             foreach (var (field, name) in all)
@@ -100,7 +100,7 @@ public class ApprovalFrameworkUnitTests
         }
         Assert.Equal(SystemSchema.Map.Count, SystemSchema.Map.Values.Distinct().Count());
         var elsewhere = Regex.Matches(string.Join("\n", MigrationScript.LoadEmbedded().Where(s => s.Version != Version).Select(s => s.Sql)), @"\b[tcfkr]_[0-9a-f]{8}\b").Select(m => m.Value).ToHashSet();
-        foreach (var name in typeof(SystemSchema.Approval).GetFields().Concat(typeof(SystemSchema.RestoreMarker).GetFields()).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
+        foreach (var name in typeof(SystemSchema.Approval).GetFields().Concat(typeof(SystemSchema.RestoreMarker).GetFields()).Concat(typeof(SystemSchema.CompanyBootstrap).GetFields()).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
             Assert.DoesNotContain(name, elsewhere);
     }
 
@@ -110,9 +110,9 @@ public class ApprovalFrameworkUnitTests
         var script = MigrationScript.LoadEmbedded().Single(s => s.Version == Version);
         Assert.Equal("0045_admin_approval", Path.GetFileNameWithoutExtension(script.Name));
         var sql = Regex.Replace(script.Sql, "--[^\n]*", "");
-        Assert.Equal(2, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
-        Assert.Equal(2, Regex.Matches(sql, @"\bCREATE\s+FUNCTION\b").Count);
-        Assert.Equal(2, Regex.Matches(sql, @"\bCREATE\s+TRIGGER\b").Count);
+        Assert.Equal(3, Regex.Matches(sql, @"\bCREATE\s+TABLE\b").Count);
+        Assert.Equal(3, Regex.Matches(sql, @"\bCREATE\s+FUNCTION\b").Count);
+        Assert.Equal(3, Regex.Matches(sql, @"\bCREATE\s+TRIGGER\b").Count);
         Assert.DoesNotMatch(new Regex(@"\b(OR\s+REPLACE|DROP|ALTER|INSERT\s+INTO|UPDATE\s+t_|DISABLE|ENABLE|SECURITY\s+DEFINER|search_path|set_config)\b", RegexOptions.IgnoreCase), sql);
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.Approval.Table} FROM PUBLIC", sql);
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.RestoreMarker.Table} FROM PUBLIC", sql);
@@ -123,7 +123,7 @@ public class ApprovalFrameworkUnitTests
     [Fact]
     public void The_runtime_account_may_only_read_the_approval_tables_until_an_endpoint_needs_more()
     {
-        foreach (var logical in new[] { "Approval", "RestoreMarker" })
+        foreach (var logical in new[] { "Approval", "RestoreMarker", "CompanyBootstrap" })
         {
             var grant = SystemRuntimePrivileges.Tables.Single(t => t.Logical == logical);
             Assert.Equal(["SELECT"], grant.Privileges);

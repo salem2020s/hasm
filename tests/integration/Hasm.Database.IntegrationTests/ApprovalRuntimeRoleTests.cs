@@ -1,6 +1,7 @@
 using Npgsql;
 using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
 using E = Hasm.Infrastructure.SystemDatabase.SystemSchema.RestoreMarker;
+using B = Hasm.Infrastructure.SystemDatabase.SystemSchema.CompanyBootstrap;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -24,6 +25,7 @@ public class ApprovalRuntimeRoleTests : RestrictedRuntimeIdentityTestBase
             $"INSERT INTO {E.Table} ({E.Epoch}, {E.EpochId}, {E.RestoredAtUtc}, {E.RecordedBy}) VALUES (1, gen_random_uuid(), now(), 'attacker')",
             $"UPDATE {E.Table} SET {E.RecordedBy} = 'x'", $"DELETE FROM {E.Table}", $"TRUNCATE {E.Table}",
             $"INSERT INTO {A.Table} ({A.Id}) VALUES (gen_random_uuid())",
+            $"INSERT INTO {B.Table} ({B.CompanyId}) VALUES (gen_random_uuid())", $"UPDATE {B.Table} SET {B.Mac} = {B.Mac}", $"DELETE FROM {B.Table}", $"TRUNCATE {B.Table}",
             $"UPDATE {A.Table} SET {A.Status} = 1", $"UPDATE {A.Table} SET {A.Mac} = {A.Mac}", $"UPDATE {A.Table} SET {A.Payload} = {A.Payload}",
             $"DELETE FROM {A.Table}", $"TRUNCATE {A.Table}",
         })

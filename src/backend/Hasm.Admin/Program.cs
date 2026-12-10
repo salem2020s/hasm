@@ -20,6 +20,7 @@ using Npgsql;
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
 //   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 3 = settings invalid, 1 = another check failed)
+//   Hasm.Admin grant-company-admin <login> <company-id>  (D-536 OQ-8: WITHOUT --approval, the GENUINE INITIAL PROVISIONING bootstrap of a company: allowed once, only for a company with no Company Administrator history and no consumed permanent marker; afterwards exit 9 and only --approval works)
 //   Hasm.Admin grant-company-admin|grant-fiscal-approver|grant-journal-approver|grant-import-approver|grant-cash-account-manager|grant-cash-account-sensitive-viewer <login> <company-id> --approval <request-id>  (Phase 4.1 S4, H2: these grants of a PRIVILEGED role need an Approved request of the independent-approval framework, consumed in the grant's own transaction; without --approval the command refuses, exit 9; a request is created and approved by two different MFA-verified administrators, S4b)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
@@ -456,20 +457,28 @@ try
         }
         case "grant-company-admin":
         {
-            // Offline initial/recovery administration: no HTTP endpoint exists for this. H2 (Phase 4.1 S4): the Company Administrator is a privileged role, so the grant needs an Approved request of the independent-approval
-            // framework (--approval), consumed in the grant's own transaction. Audited without an actor user.
-            if (approvalRequestId is null) { Console.Error.WriteLine("grant-company-admin grants a privileged role and needs --approval <request id> of an Approved request (docs/PHASE-4.1-S4-PLAN.md); nothing was changed."); return ApprovalRequired; }
+            // Offline initial/recovery administration: no HTTP endpoint exists for this. The Company Administrator is a privileged role, so a grant normally needs an Approved request of the independent-approval framework (--approval),
+            // consumed in the grant's own transaction. OWNER DECISION D-536 (OQ-8): WITHOUT --approval the command is the GENUINE INITIAL PROVISIONING bootstrap: it succeeds only for a company that never had a Company Administrator and
+            // never consumed its permanent bootstrap marker (transactionally enforced and audited); after that, or after any administrator history, it refuses (exit 9) and the approved path is the only one. Audited without an actor user.
             var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
-            await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
-            var claim = new ApprovalClaim(approvals, approvalRequestId.Value, ApprovalClaim.AdminToolExecutor());
             await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, trail) { OfflineOperator = OfflineOperator.Current() };
+            ApprovalClaim? claim = null;
             AccessService.BootstrapStatus status;
-            try { status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId, default, claim); }
+            try
+            {
+                if (approvalRequestId is null) status = await access.BootstrapInitialCompanyAdministratorAsync(args[1], companyId, ApprovalClaim.AdminToolExecutor());
+                else
+                {
+                    await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                    claim = new ApprovalClaim(approvals, approvalRequestId.Value, ApprovalClaim.AdminToolExecutor());
+                    status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId, default, claim);
+                }
+            }
             catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId): the approval cannot be verified. Nothing was changed."); return BadConfig; }
             switch (status)
             {
                 case AccessService.BootstrapStatus.Granted:
-                    Console.WriteLine("Company membership and the Company Administrator role were granted (approval consumed).");
+                    Console.WriteLine(approvalRequestId is null ? "Company membership and the Company Administrator role were granted (initial provisioning; the company's bootstrap is now permanently consumed)." : "Company membership and the Company Administrator role were granted (approval consumed).");
                     return Ok;
                 case AccessService.BootstrapStatus.AlreadyAdministrator:
                     Console.WriteLine("The user is already a Company Administrator of this company; nothing changed (the approval was not consumed).");
@@ -477,8 +486,11 @@ try
                 case AccessService.BootstrapStatus.CompanyUnavailable:
                     Console.Error.WriteLine("The company does not exist or is not Ready; nothing was changed.");
                     return Failed;
+                case AccessService.BootstrapStatus.NotInitialProvisioning:
+                    Console.Error.WriteLine("This company is past its initial provisioning (a Company Administrator was granted before, or its bootstrap was consumed): the grant needs --approval <request id> of an Approved request (docs/PHASE-4.1-S4-PLAN.md); nothing was changed.");
+                    return ApprovalRequired;
                 case AccessService.BootstrapStatus.ApprovalRefused:
-                    Console.Error.WriteLine($"The approval was refused ({claim.RefusalCode}); nothing was changed.");
+                    Console.Error.WriteLine($"The approval was refused ({claim?.RefusalCode}); nothing was changed.");
                     return ApprovalRequired;
                 default:
                     Console.Error.WriteLine("No active user with that login; nothing was changed.");

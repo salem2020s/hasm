@@ -47,7 +47,7 @@ public static class ApprovalRouting
     {
         ["bootstrap-admin"] = new(RouteClass.Bootstrap, "creates the FIRST identity administrator only; refused (exit 5) once one exists, checked inside the transaction"),
         ["grant-first-approver"] = new(RouteClass.FirstGrantFailClosed, "DR quorum first grant (D-105): refuses until the S7 verifier exists; no switch"),
-        ["grant-company-admin"] = Routed("Company Administrator preset: privileged (PrivilegedAccess.IsPrivilegedRole)"),
+        ["grant-company-admin"] = Routed("Company Administrator preset: privileged (PrivilegedAccess.IsPrivilegedRole); with --approval the approved path, WITHOUT it only the D-536 genuine initial provisioning bootstrap (once per company, permanent marker, refuses after any administrator history)"),
         ["grant-fiscal-approver"] = Routed("Fiscal Approver preset: approve action is privileged"),
         ["grant-journal-approver"] = Routed("Journal Approver preset: approve action is privileged"),
         ["grant-import-approver"] = Routed("Import Approver preset: approve action is privileged"),

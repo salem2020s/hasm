@@ -807,7 +807,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// <summary>Operating-system operator recorded in the audit detail of the OFFLINE grants and revocations (F-392); null leaves the detail unchanged (the API never sets it).</summary>
     public string? OfflineOperator { get; init; }
 
-    public enum BootstrapStatus { Granted, AlreadyAdministrator, UserNotFound, CompanyUnavailable, ApprovalRefused }
+    public enum BootstrapStatus { Granted, AlreadyAdministrator, UserNotFound, CompanyUnavailable, ApprovalRefused, NotInitialProvisioning }
 
     /// <summary>
     /// Offline initial/recovery administration: makes an active user a member of a ready company with the preset
@@ -849,6 +849,69 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId, PresetRoles.CompanyAdministratorId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append("scope: company; bootstrap", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return inserted ? BootstrapStatus.Granted : BootstrapStatus.AlreadyAdministrator;
+    }
+
+    /// <summary>
+    /// OWNER DECISION D-536 (OQ-8): the first Company Administrator of a company, WITHOUT an approval, only for GENUINE INITIAL PROVISIONING, which is defined here and fails closed: the company has NO permanent bootstrap marker AND no assignment
+    /// of the Company Administrator role was EVER recorded for it (revoked rows count: assignments are revoked, never deleted). Under the company advisory lock (two simultaneous attempts: exactly one wins) the membership, the assignment and the
+    /// permanent, MAC-authenticated marker (<see cref="CompanyBootstrapMarker"/>) are written in ONE transaction with their audit events (company stream and system event 1350), so deleting or deactivating that administrator never re-opens it: every
+    /// later grant needs an Approved request (<see cref="BootstrapCompanyAdministratorAsync"/>). A refusal is audited (1351) and changes nothing. Offline tool only: there is no API path.
+    /// </summary>
+    public async Task<BootstrapStatus> BootstrapInitialCompanyAdministratorAsync(string login, Guid companyId, string executedBy, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(executedBy) || executedBy.Length > 200) throw new ArgumentException("The executor is 1 to 200 characters.", nameof(executedBy));
+        if (!LoginName.TryNormalize(login, out var normalized)) return BootstrapStatus.UserNotFound;
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await AdministratorContinuity.LockCompanyAsync(conn, tx, companyId, ct);
+        var now = AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow()));
+
+        bool consumed, history;
+        await using (var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {SystemDatabase.SystemSchema.CompanyBootstrap.Table} WHERE {SystemDatabase.SystemSchema.CompanyBootstrap.CompanyId} = @c)", conn, tx))
+        { q.Parameters.AddWithValue("c", companyId); consumed = (bool)(await q.ExecuteScalarAsync(ct))!; }
+        await using (var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {A.Table} WHERE {A.CompanyId} = @c AND {A.RoleId} = @r)", conn, tx))
+        { q.Parameters.AddWithValue("c", companyId); q.Parameters.AddWithValue("r", PresetRoles.CompanyAdministratorId); history = (bool)(await q.ExecuteScalarAsync(ct))!; }
+        if (consumed || history)
+        {
+            var refusal = await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(ApprovalAuditEvents.InitialBootstrapRefused, null, null, companyId,
+                Security.OfflineOperator.Append($"operation: company.bootstrap.initial; company: {companyId:D}; cause: {(consumed ? "marker" : "administrator history")}; executor: {executedBy}", OfflineOperator)), ct);
+            await audit.CommitAsync(tx, refusal, ct);
+            return BootstrapStatus.NotInitialProvisioning;
+        }
+
+        var member = await GrantCoreAsync(conn, tx, null, companyId, normalized, ct);
+        if (!member.IsOk && member.Code != "already_member")
+            return member.Code == "company_unavailable" ? BootstrapStatus.CompanyUnavailable : BootstrapStatus.UserNotFound;
+        Guid userId;
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        {
+            find.Parameters.AddWithValue("l", normalized);
+            if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;
+            userId = found;
+        }
+        await using (var ins = new NpgsqlCommand(
+            $"INSERT INTO {A.Table} ({A.Id}, {A.UserId}, {A.CompanyId}, {A.RoleId}, {A.ScopeKind}, {A.ScopeId}, {A.GrantedAtUtc}, {A.GrantedBy}) VALUES (@i, @u, @c, @r, 0, NULL, @t, NULL)", conn, tx))
+        {
+            ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", userId); ins.Parameters.AddWithValue("c", companyId);
+            ins.Parameters.AddWithValue("r", PresetRoles.CompanyAdministratorId); ins.Parameters.AddWithValue("t", now);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        var key = audit.Services.Keys.GetActive();
+        var mac = CompanyBootstrapMarker.Compute(key, companyId, userId, now, executedBy);
+        await using (var mk = new NpgsqlCommand(
+            $"INSERT INTO {SystemDatabase.SystemSchema.CompanyBootstrap.Table} ({SystemDatabase.SystemSchema.CompanyBootstrap.CompanyId}, {SystemDatabase.SystemSchema.CompanyBootstrap.UserId}, {SystemDatabase.SystemSchema.CompanyBootstrap.ConsumedAtUtc}, " +
+            $"{SystemDatabase.SystemSchema.CompanyBootstrap.ConsumedBy}, {SystemDatabase.SystemSchema.CompanyBootstrap.MacKeyId}, {SystemDatabase.SystemSchema.CompanyBootstrap.Mac}) VALUES (@c, @u, @t, @b, @k, @m)", conn, tx))
+        {
+            mk.Parameters.AddWithValue("c", companyId); mk.Parameters.AddWithValue("u", userId); mk.Parameters.AddWithValue("t", now); mk.Parameters.AddWithValue("b", executedBy);
+            mk.Parameters.AddWithValue("k", key.Id); mk.Parameters.AddWithValue("m", mac);
+            await mk.ExecuteNonQueryAsync(ct);
+        }
+        await WriteAuditAsync(conn, tx, null, companyId, userId, PresetRoles.CompanyAdministratorId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append("scope: company; initial provisioning bootstrap", OfflineOperator), ct);
+        var consumedReceipt = await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(ApprovalAuditEvents.InitialBootstrapConsumed, null, userId, companyId,
+            Security.OfflineOperator.Append($"operation: company.bootstrap.initial; company: {companyId:D}; executor: {executedBy}", OfflineOperator)), ct);
+        pendingReceipts.GetOrCreateValue(tx).Add(consumedReceipt);
+        await CommitAuditedAsync(tx, ct);
+        return BootstrapStatus.Granted;
     }
 
     // ------------------------------------------------------------------ fiscal approver delegation (offline only)

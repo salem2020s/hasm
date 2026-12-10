@@ -62,6 +62,7 @@ public static class SystemRuntimePrivileges
         // uses the owner account, and there is no approval endpoint yet), so the runtime account may only READ them (review L-2, least privilege). Slice S4b adds exactly the INSERT and the transition-column UPDATE its endpoints need, with the test of the real role.
         new("Approval", SystemSchema.Approval.Table, Read),
         new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
+        new("CompanyBootstrap", SystemSchema.CompanyBootstrap.Table, Read),                    // D-536: the permanent initial-provisioning marker is written by the administrative tool (owner account) only
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
         new("MigrationJournal", SystemSchema.MigrationJournalTable, None),                     // the API never reads the system journal
