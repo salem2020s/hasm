@@ -161,19 +161,18 @@ export function CommercialDocumentsPage() {
         actions={canCreate && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new", docType: types[0]! }); })}>{t("commdoc.new")}</button>} />
       {types.length === 0 && <Banner kind="info" testId="no-types">{t("commdoc.none_activated")}</Banner>}
       {types.length > 0 && !can("company.commercialdocs.create") && <Banner kind="info" testId="read-only">{t("commdoc.read_only")}</Banner>}
-      <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("commdoc.list")}>
         <ListToolbar pager={pager} testId="commdocs-toolbar" dirty={!!(type || status || branch)} onClear={() => { setType(""); setStatus(""); setBranch(""); }}
           tools={<ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" />}
           filters={{ persistId: "commdocs", summary: filterSummary, children: <>
-          <Field id="cd-type" label={t("commdoc.type")}>
+          <Field id="cd-type" size="M" label={t("commdoc.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
           </Field>
-          <Field id="cd-status" label={t("commdoc.status")}>
+          <Field id="cd-status" size="M" label={t("commdoc.status")}>
             {(aria) => <select {...aria} value={status} onChange={(e) => { setStatus(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`commdoc.status.${x}`)}</option>)}</select>}
           </Field>
-          <Field id="cd-branch" label={t("commdoc.branch")}>
+          <Field id="cd-branch" size="M" label={t("commdoc.branch")}>
             {(aria) => <select {...aria} value={branch} onChange={(e) => { setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
           </Field>
         </> }} />
@@ -193,6 +192,7 @@ export function CommercialDocumentsPage() {
         </DataTable>
         <Pagination pager={pager} total={total} />
       </Card>
+      <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
     </section>
   );
 }
@@ -354,24 +354,22 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <p className="hint">{t("commdoc.lines_hint")}</p>
-          <div className="table-wrap">
-            <table className="data-table">
-              <caption className="visually-hidden">{t("commdoc.tab.lines")}</caption>
-              <thead><tr><th scope="col">#</th><th scope="col">{t("commdoc.item")}</th><th scope="col">{t("commdoc.unit")}</th><th scope="col">{t("commdoc.quantity")}</th>{sealed && <th scope="col">{t("commdoc.line_net")}</th>}<th scope="col" /></tr></thead>
-              <tbody>
+          <DataTable label={t("commdoc.tab.lines")} density="compact" columns={[
+            { key: "line", header: "#" }, { key: "item", header: t("commdoc.item") }, { key: "unit", header: t("commdoc.unit") }, { key: "quantity", header: t("commdoc.quantity") },
+            ...(sealed ? [{ key: "net", header: t("commdoc.line_net"), numeric: true }] : []), { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
+          ]}>
                 {form.lines.map((l, i) => (
                   <tr key={l.key} data-testid={`line-${i}`}>
                     <td>{i + 1}</td>
                     <td><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.defaultUnitId } : r)) }))} /></td>
                     <td>
-                      <Field id={`cd-unit-${i}`} label={t("commdoc.unit")} error={errors[`lines[${i}].unitId`]}>
+                      <Field id={`cd-unit-${i}`} size="S" labelHidden label={t("commdoc.unit")} error={errors[`lines[${i}].unitId`]}>
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
                     <td>
-                      <Field id={`cd-qty-${i}`} label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
+                      <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                       </Field>
                     </td>
@@ -379,10 +377,9 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
                     <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("commdoc.remove_line")}</button>}</td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+          </DataTable>
           {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "" }] }))}>{t("commdoc.add_line")}</button>}
+          <p className="hint">{t("commdoc.lines_hint")}</p>
         </div>
       ),
     },
@@ -454,7 +451,6 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       <PageHeader title={doc ? (doc.officialNumber ?? t("commdoc.unnumbered")) : t("commdoc.new")}
         description={doc ? `${doc.docType} — ${doc.documentDate} — ${partyNames.get(doc.partyId) ?? ""}` : t("commdoc.new_subtitle")}
         actions={doc && <span className={statusChip(status)} data-testid="doc-status">{t(`commdoc.status.${status}`)}</span>} />
-      <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
       {doc && status === 3 && canEdit && <Banner kind="info" testId="reapproval-note">{t("commdoc.reapproval_note")}</Banner>}
       {!canEdit && !isNew && <Banner kind="info" testId="form-read-only">{t("commdoc.read_only_doc")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("commdoc.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
@@ -472,6 +468,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
           </section>
         )}
         <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
+        <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
         <div className="actions jrn-actions" data-testid="commercial-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("inv.save")}</button>}
@@ -490,7 +487,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         <ConfirmDialog title={dialog === "reject" ? t("commdoc.reject") : t("commdoc.cancel_document")} message={dialog === "reject" ? t("commdoc.reject_message") : t("commdoc.cancel_message")} confirmLabel={t("form.confirm")}
           onCancel={() => setDialog(null)}
           onConfirm={() => { if (!reason.trim()) { setReasonError(t("commdoc.reason_required")); return; } setReasonError(null); void act(() => (dialog === "reject" ? auth.api.rejectCommercialDocument(doc.id, reason.trim(), rev) : auth.api.cancelCommercialDocument(doc.id, reason.trim(), rev)), t(dialog === "reject" ? "commdoc.rejected" : "commdoc.cancelled")); }}>
-          <Field id="cd-reason" label={t("commdoc.reason")} error={reasonError ?? undefined} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />}</Field>
+          <Field id="cd-reason" size="Fluid" label={t("commdoc.reason")} error={reasonError ?? undefined} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />}</Field>
         </ConfirmDialog>
       )}
     </section>
@@ -571,8 +568,8 @@ function ItemPicker({ id, item, disabled, error, onPick }: { id: string; item: I
     <div>
       {item && <div><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
       {!disabled && (
-        <Field id={id} label={t("commdoc.find_item")} error={error}>
-          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
+        <Field id={id} size="M" labelHidden label={t("commdoc.find_item")} error={error}>
+          {(aria) => <input {...aria} type="search" value={term} placeholder={t("commdoc.find_item")} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
         </Field>
       )}
       {denied && <p className="hint" data-testid="item-denied">{t("commdoc.item_lookup_denied")}</p>}
@@ -781,16 +778,16 @@ function LinksPanel({ doc, canLink, canClose }: { doc: CommercialDocument; canLi
                 getLabel={(c) => `\u2068${c.officialNumber ?? shortId(c.id)}\u2069 — \u2068${c.docType}\u2069`} noneLabel={t("form.select")} reloadKey={kind} disabled={!kind} invalid={!!errors.fromDocumentId} required />
               {errors.fromDocumentId && <p className="field-error">{errors.fromDocumentId}</p>}
             </div>
-            <Field id="cl-source-line" label={t("commdoc.links.source_line")} error={clean(errors, "fromLineNo")} required>
+            <Field id="cl-source-line" size="S" label={t("commdoc.links.source_line")} error={clean(errors, "fromLineNo")} required>
               {(aria) => <select {...aria} value={sourceLine} disabled={!source} onChange={(e) => setSourceLine(e.target.value)}><option value="">{t("form.select")}</option>{(source?.lines ?? []).map((l) => <option key={l.lineNo} value={l.lineNo}>#{l.lineNo} — {l.quantity}</option>)}</select>}
             </Field>
-            <Field id="cl-target-line" label={t("commdoc.links.target_line")} error={clean(errors, "toLineNo")} required>
+            <Field id="cl-target-line" size="S" label={t("commdoc.links.target_line")} error={clean(errors, "toLineNo")} required>
               {(aria) => <select {...aria} value={targetLine} onChange={(e) => setTargetLine(e.target.value)}><option value="">{t("form.select")}</option>{doc.lines.map((l) => <option key={l.lineNo} value={l.lineNo}>#{l.lineNo} — {l.quantity}</option>)}</select>}
             </Field>
-            <Field id="cl-kind" label={t("commdoc.links.kind")} error={clean(errors, "kind")} required>
+            <Field id="cl-kind" size="M" label={t("commdoc.links.kind")} error={clean(errors, "kind")} required>
               {(aria) => <select {...aria} value={kind} onChange={(e) => { setKind(Number(e.target.value) as DocumentLinkKind | 0); setSourceId(""); setSource(null); setSourceLine(""); }}><option value={0}>{t("form.select")}</option>{LINK_KINDS.filter((k) => kinds.includes(k)).map((k) => <option key={k} value={k}>{t(`commdoc.links.kind.${k}`)}</option>)}</select>}
             </Field>
-            <Field id="cl-quantity" label={t("commdoc.links.quantity")} error={clean(errors, "quantity")} required>
+            <Field id="cl-quantity" size="S" label={t("commdoc.links.quantity")} error={clean(errors, "quantity")} required>
               {(aria) => <input {...aria} value={quantity} inputMode="decimal" dir="ltr" autoComplete="off" onChange={(e) => setQuantity(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />}
             </Field>
           </div>
@@ -886,7 +883,7 @@ function ShortClosePanel({ doc, quantities, canClose, onClosed }: { doc: Commerc
         {offered && <div className="actions"><button type="button" className="danger" data-testid="short-close" disabled={busy} onClick={() => { setReason(""); setReasonError(null); setDialog(true); }}>{t("commdoc.close.action")}</button></div>}
         {dialog && (
           <ConfirmDialog idPrefix="sc-" title={t("commdoc.close.action")} message={t("commdoc.close.message")} confirmLabel={t("form.confirm")} confirmDisabled={busy} onCancel={() => setDialog(false)} onConfirm={() => void close()}>
-            <Field id="sc-reason" label={t("commdoc.reason")} error={reasonError ?? undefined} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />}</Field>
+            <Field id="sc-reason" size="Fluid" label={t("commdoc.reason")} error={reasonError ?? undefined} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />}</Field>
           </ConfirmDialog>
         )}
       </div>
