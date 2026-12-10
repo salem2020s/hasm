@@ -238,10 +238,12 @@ public class SecurityHardeningApiTests : AccessTestBase
         await StartApi();
         await SeedRoot();
         var cookie = await RootCookie();
-        var second = await Send(HttpMethod.Post, "/api/v1/admin/users",
+        // H2 (Phase 4.1 S4): the API never creates an identity administrator (the flag is refused); the second administrator is seeded through the store, standing in for an approved role.grant.sensitive request
+        var refusedCreate = await Send(HttpMethod.Post, "/api/v1/admin/users",
             new { login = "root2", displayName = "Second", password = "Second-Passphrase-Strong-2", isIdentityAdministrator = true }, "198.51.100.250", cookie: cookie);
-        Assert.Equal(HttpStatusCode.Created, second.Status);
-        var secondId = second.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, refusedCreate.Status);
+        Assert.Equal("approval_required", refusedCreate.Error);
+        var secondId = (await Store.CreateUserAsync("root2", "Second", new PasswordService(100_000).Hash("Second-Passphrase-Strong-2"), isAdministrator: true)).Id;
 
         // root may disable root2 (root remains); root cannot touch itself
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/admin/users/{secondId}/state", new { state = "disabled" }, "198.51.100.250", cookie: cookie)).Status);

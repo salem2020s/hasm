@@ -43,7 +43,7 @@ public sealed record AuthenticatedSession(
     Guid SessionId, Guid UserId, string Login, string DisplayName, bool IsIdentityAdministrator,
     SessionClient Client, DateTimeOffset IdleExpiresAtUtc, DateTimeOffset AbsoluteExpiresAtUtc, DateTimeOffset? MfaVerifiedAtUtc = null, MfaState MfaState = MfaState.None, Guid? SelectedCompanyId = null);
 
-public enum CreateUserStatus { Created, InvalidLogin, WeakPassword, InvalidDisplayName, LoginTaken }
+public enum CreateUserStatus { Created, InvalidLogin, WeakPassword, InvalidDisplayName, LoginTaken, ApprovalRequired }
 public sealed record CreateUserResult(CreateUserStatus Status, UserRecord? User = null, IReadOnlyList<string>? PasswordProblems = null);
 
 public enum ChangePasswordStatus { Changed, InvalidCurrentPassword, WeakPassword, Throttled }
@@ -409,6 +409,8 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
     /// <summary>Administrative creation of a user (there is no self-registration). The caller must already be authorized.</summary>
     public async Task<CreateUserResult> CreateUserAsync(string? login, string? displayName, string? password, bool isIdentityAdministrator, CancellationToken ct = default, Guid? actorUserId = null)
     {
+        // H2 (Phase 4.1 S4): the identity-administrator flag is NEVER accepted on user creation; an administrator is created by bootstrap-admin (none exists yet) or becomes one through an approved role.grant.sensitive request
+        if (isIdentityAdministrator) return new CreateUserResult(CreateUserStatus.ApprovalRequired);
         var (precheck, normalized, name) = Precheck(login, displayName, password);
         if (precheck is not null) return precheck;
         try
@@ -444,16 +446,16 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         }
     }
 
-    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive }
+    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused }
 
     /// <summary>
     /// Administrative lifecycle change. An administrator cannot change their own state, and no change may leave a company without a usable
     /// Company Administrator or the system without an Active identity administrator (see <see cref="IdentityStore.SetStateAsync"/>).
     /// </summary>
-    public async Task<SetStateStatus> SetUserStateAsync(Guid actorUserId, Guid targetUserId, UserState state, CancellationToken ct = default)
+    public async Task<SetStateStatus> SetUserStateAsync(Guid actorUserId, Guid targetUserId, UserState state, CancellationToken ct = default, Hasm.Infrastructure.Approvals.ApprovalClaim? approval = null)
     {
         if (actorUserId == targetUserId) return SetStateStatus.OwnAccount;
-        var outcome = await store.SetStateAsync(actorUserId, targetUserId, state, ct);
+        var outcome = await store.SetStateAsync(actorUserId, targetUserId, state, ct, approval);
         if (outcome != SetStateOutcome.Changed)
         {
             logger?.LogWarning("auth.user_state outcome={Outcome} actor={Actor} user={UserId} state={State}", outcome, actorUserId, targetUserId, state);
@@ -462,6 +464,8 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
                 SetStateOutcome.LastCompanyAdministrator => SetStateStatus.LastCompanyAdministrator,
                 SetStateOutcome.LastIdentityAdministrator => SetStateStatus.LastIdentityAdministrator,
                 SetStateOutcome.ActorNotActive => SetStateStatus.ActorNotActive,
+                SetStateOutcome.ApprovalRequired => SetStateStatus.ApprovalRequired,
+                SetStateOutcome.ApprovalRefused => SetStateStatus.ApprovalRefused,
                 _ => SetStateStatus.NotFound,
             };
         }

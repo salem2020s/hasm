@@ -204,6 +204,7 @@ public static class AuthEndpoints
             CreateUserStatus.Created => Results.Json(
                 new { id = result.User!.Id, login = result.User.Login, displayName = result.User.DisplayName, state = "Active", isIdentityAdministrator = result.User.IsIdentityAdministrator },
                 statusCode: 201),
+            CreateUserStatus.ApprovalRequired => Error(403, "approval_required"),   // H2: the identity-administrator flag is never accepted on creation (Phase 4.1 S4)
             CreateUserStatus.LoginTaken => Error(409, "login_taken"),
             CreateUserStatus.InvalidLogin => Error(400, "invalid_login"),
             CreateUserStatus.InvalidDisplayName => Error(400, "invalid_display_name"),
@@ -228,6 +229,8 @@ public static class AuthEndpoints
             AuthService.SetStateStatus.LastCompanyAdministrator => Error(409, "last_company_administrator"),
             AuthService.SetStateStatus.LastIdentityAdministrator => Error(409, "last_identity_administrator"),
             AuthService.SetStateStatus.ActorNotActive => Error(403, "forbidden"),
+            // H2 (Phase 4.1 S4): re-activating an identity administrator is a sensitive grant. Until slice S4b adds the approval endpoints and the request id on this route, it is refused here (fail closed); see docs/PHASE-4.1-S4-PLAN.md section 7.
+            AuthService.SetStateStatus.ApprovalRequired or AuthService.SetStateStatus.ApprovalRefused => Error(409, "approval_required"),
             _ => Error(404, "not_found"),
         };
     }

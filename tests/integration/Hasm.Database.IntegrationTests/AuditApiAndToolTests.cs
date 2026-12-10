@@ -233,7 +233,7 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, AuditTrail.FromOptions(Opts("k1"), Clock), keys: TestIdentityKeys.Instance);
         var auth = new AuthService(store, Passwords, AuthSettings);
-        Assert.Equal(CreateUserStatus.Created, (await auth.CreateUserAsync("reported", "Reported", Pw, true)).Status);
+        Assert.Equal(CreateUserStatus.Created, (await auth.BootstrapAdministratorAsync("reported", "Reported", Pw))!.Status);
         var encryption = new Dictionary<string, string?>
         {
             ["Hasm__Encryption__KeyDirectory"] = Environment.GetEnvironmentVariable("Hasm__Encryption__KeyDirectory"), ["Hasm__Encryption__ActiveKeyId"] = "k1", ["Hasm__Encryption__AllowInsecureFilePermissions"] = "true",
@@ -259,7 +259,7 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         await StartAccess();
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, AuditTrail.FromOptions(Opts("k1"), Clock), keys: TestIdentityKeys.Instance);
-        Assert.Equal(CreateUserStatus.Created, (await new AuthService(store, Passwords, AuthSettings).CreateUserAsync("reported2", "Reported", Pw, true)).Status);
+        Assert.Equal(CreateUserStatus.Created, (await new AuthService(store, Passwords, AuthSettings).BootstrapAdministratorAsync("reported2", "Reported", Pw))!.Status);
         var encryption = new Dictionary<string, string?>
         {
             ["Hasm__Encryption__KeyDirectory"] = Environment.GetEnvironmentVariable("Hasm__Encryption__KeyDirectory"), ["Hasm__Encryption__ActiveKeyId"] = "k1", ["Hasm__Encryption__AllowInsecureFilePermissions"] = "true"

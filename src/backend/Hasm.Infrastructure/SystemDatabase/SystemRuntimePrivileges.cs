@@ -58,7 +58,13 @@ public static class SystemRuntimePrivileges
         new("UserPreference", SystemSchema.UserPreference.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.UserPreference.Value, SystemSchema.UserPreference.Revision, SystemSchema.UserPreference.UpdatedAtUtc]),
         // W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes. PersonalNoteService reads, inserts, replaces the title, body, revision and time and deletes the caller's own rows; owner, company and creation time never change.
         new("PersonalNote", SystemSchema.PersonalNote.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.PersonalNote.Title, SystemSchema.PersonalNote.Body, SystemSchema.PersonalNote.Revision, SystemSchema.PersonalNote.UpdatedAtUtc]),
-        new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                      // administrative tool only (owner account)
+        // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval framework. ApprovalService inserts a request and changes it only through the legal transitions (the guard trigger enforces the state machine and that the identity
+        // columns and a decision never change): the UPDATE column list is the transition columns, never the identity, payload, hash, requester, expiry or epoch columns; no DELETE. The restore-epoch table is written ONLY by the administrative tool (owner account): the runtime reads it.
+        new("Approval", SystemSchema.Approval.Table, Append,
+            [SystemSchema.Approval.Status, SystemSchema.Approval.NotBeforeUtc, SystemSchema.Approval.ApprovedBy, SystemSchema.Approval.ApprovedAtUtc, SystemSchema.Approval.Evidence, SystemSchema.Approval.EnrolmentCodeHash, SystemSchema.Approval.ClosedBy, SystemSchema.Approval.ClosedAtUtc,
+             SystemSchema.Approval.ExecutedAtUtc, SystemSchema.Approval.ExecutedBy, SystemSchema.Approval.Revision, SystemSchema.Approval.MacKeyId, SystemSchema.Approval.Mac]),
+        new("RestoreEpoch", SystemSchema.RestoreEpoch.Table, Read),
+        new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                   // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
         new("MigrationJournal", SystemSchema.MigrationJournalTable, None),                     // the API never reads the system journal
     ];

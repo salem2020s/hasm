@@ -22,7 +22,7 @@ public enum SessionClient : short { Web = 0, Desktop = 1 }
 public enum SessionRevocation : short { Logout = 0, Administrative = 1, PasswordChanged = 2 }
 public enum ThrottleScope : short { Login = 0, Source = 1 }
 
-public enum SetStateOutcome { Changed, NotFound, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive }
+public enum SetStateOutcome { Changed, NotFound, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused }
 
 public sealed record UserRecord(
     Guid Id, string Login, string DisplayName, string PasswordHash, UserState State, bool IsIdentityAdministrator,
@@ -213,7 +213,7 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     /// actor must still be Active inside the lock (mutual disabling by two administrators cannot both succeed).
     /// Re-activating a user is never blocked. A company that already has no administrator does not block anything.
     /// </summary>
-    public async Task<SetStateOutcome> SetStateAsync(Guid? actorUserId, Guid userId, UserState state, CancellationToken ct = default)
+    public async Task<SetStateOutcome> SetStateAsync(Guid? actorUserId, Guid userId, UserState state, CancellationToken ct = default, Hasm.Infrastructure.Approvals.ApprovalClaim? approval = null)
     {
         var companyLocks = new SortedSet<string>(StringComparer.Ordinal);
         for (var attempt = 0; attempt < 6; attempt++)
@@ -257,6 +257,17 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
                         return SetStateOutcome.LastCompanyAdministrator;
             }
 
+            // H2 (Phase 4.1 S4): re-activating an identity administrator restores central privilege, so it is a sensitive grant: it needs an Approved request of the independent-approval framework, consumed in THIS transaction (before any audit
+            // event of it is written). Every other state change reduces privilege and is unchanged.
+            AuditReceipt? claimReceipt = null;
+            if (state == UserState.Active && isIdentityAdmin && current != UserState.Active)
+            {
+                if (approval is null) return SetStateOutcome.ApprovalRequired;
+                var claimed = await approval.Service.ClaimAsync(conn, tx, approval, Hasm.Infrastructure.Approvals.ApprovalOperation.RoleGrantSensitive, Hasm.Infrastructure.Approvals.ApprovalPayload.AdministratorReactivation(userId), ct);
+                if (!claimed.IsOk) { approval.RefusalCode = claimed.Code; return SetStateOutcome.ApprovalRefused; }
+                claimReceipt = claimed.Value;
+            }
+
             // the state is a covered field: it changes through the tagged primitive (verified row, revision +1, re-tag under CAS). Leaving Active is a security-reducing change and is allowed on a row that does not verify
             // (it keeps its invalid tag); re-activating a user requires an authentic row.
             var changed = await UserRow.ChangeAsync(conn, tx, RequireKeys(), userId, async () =>
@@ -270,7 +281,7 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
             if (!changed) return SetStateOutcome.NotFound;
             if (state != UserState.Active) await RevokeUserSessionsAsync(conn, tx, keys, userId, SessionRevocation.Administrative, null, now, ct, bumpRevision: false);
             var receipt = await AuditAsync(conn, tx, AuditEventTypes.UserStateChanged, actorUserId, userId, $"state: {state}", ct);
-            await audit.CommitAsync(tx, receipt, ct);
+            await audit.CommitAsync(tx, claimReceipt is null ? [receipt] : [claimReceipt, receipt], ct);
             return SetStateOutcome.Changed;
         }
         throw new InvalidOperationException("Administrator continuity locking did not converge.");
