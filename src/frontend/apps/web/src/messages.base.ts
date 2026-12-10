@@ -64,6 +64,7 @@ export const baseAr: Record<string, string> = {
   "error.cannot_change_own_state": "لا يمكنك تغيير حالة حسابك بنفسك.",
   "error.last_company_administrator": "لا يمكن إيقاف آخر مدير للشركة.",
   "error.last_identity_administrator": "لا يمكن إيقاف آخر مدير للهويات.",
+  "error.admin_approval_required": "هذا الإجراء يمنح صلاحية مدير للهويات ويتطلب موافقة مستقلة من مدير آخر؛ لم يتم أي تغيير.",
   // The limits named here (12 and 128 characters, at least 4 different characters) must follow the constants of PasswordPolicy.cs (MinLength, MaxLength, distinct-character rule).
   "error.password.too_short": "أقل من الحد الأدنى للطول (12 حرفاً)",
   "error.password.too_long": "أطول من الحد الأقصى (128 حرفاً)",
@@ -728,6 +729,7 @@ export const baseEn: Record<string, string> = {
   "error.cannot_change_own_state": "You cannot change the state of your own account.",
   "error.last_company_administrator": "The last company administrator cannot be deactivated.",
   "error.last_identity_administrator": "The last identity administrator cannot be deactivated.",
+  "error.admin_approval_required": "This action grants identity-administrator privilege and needs an independent approval by another administrator; nothing was changed.",
   // Keep in step with PasswordPolicy.cs (MinLength 12, MaxLength 128, at least 4 distinct characters).
   "error.password.too_short": "shorter than the minimum length (12 characters)",
   "error.password.too_long": "longer than the maximum (128 characters)",

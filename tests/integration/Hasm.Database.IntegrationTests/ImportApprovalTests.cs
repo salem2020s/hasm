@@ -103,7 +103,7 @@ public class ImportApprovalTests : ImportTestBase
     private async Task<Hasm.Infrastructure.Identity.UserRecord> Approver(bool preset = true)
     {
         var (user, _) = await Member([PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(user.Login, Company.Id));
         return user;
     }
 
@@ -174,7 +174,7 @@ public class ImportApprovalTests : ImportTestBase
         await Prepare();
         var (uploader, _) = await Member([PermissionCatalog.Codes.ImportsView, PermissionCatalog.Codes.ImportsUpload, PermissionCatalog.Codes.ImportsSubmit, PermissionCatalog.Codes.AccountsCreate, PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
         var (submitter, _) = await Member([PermissionCatalog.Codes.ImportsView, PermissionCatalog.Codes.ImportsSubmit, PermissionCatalog.Codes.AccountsCreate, PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(submitter.Login, Company.Id));      // holds the approval permission too, yet cannot approve what they submitted
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(submitter.Login, Company.Id));      // holds the approval permission too, yet cannot approve what they submitted
         var v = await ValidatedBatch(by: uploader.Id);
         var sub = Ok(await IMg.SubmitAsync(submitter.Id, Company.Id, v.Id, v.Revision));                                                                          // created by one person, submitted by another
         Assert.Equal((uploader.Id, submitter.Id), (sub.CreatedBy, sub.SubmittedBy));
@@ -193,7 +193,7 @@ public class ImportApprovalTests : ImportTestBase
         Assert.Equal("P0001", await Fails($"UPDATE {Ib.Table} SET {Ib.Status} = 10, {Ib.TerminalAtUtc} = now(), {Ib.Revision} = {Ib.Revision} + 1 WHERE {Ib.Id} = '{v.Id}'"));       // nor to Rejected
         // an approver needs the approval permission AND the right to see the data
         var (noView, _) = await Member([PermissionCatalog.Codes.ImportsView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(noView.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(noView.Login, Company.Id));
         Assert.Equal(ConfigStatus.Forbidden, (await IMg.DecideAsync(noView.Id, Company.Id, v.Id, sub.Revision, true, null)).Status);
         var (noApprove, _) = await Member([PermissionCatalog.Codes.ImportsView, PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
         Assert.Equal(ConfigStatus.Forbidden, (await IMg.DecideAsync(noApprove.Id, Company.Id, v.Id, sub.Revision, true, null)).Status);

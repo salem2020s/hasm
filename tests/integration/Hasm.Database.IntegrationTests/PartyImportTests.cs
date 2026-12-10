@@ -61,7 +61,7 @@ public class PartyImportTests : ImportTestBase
     {
         var sub = Ok(await Imports.SubmitAsync(Admin.Id, Company.Id, validated.Id, validated.Revision));
         var (user, _) = await Member([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(user.Login, Company.Id));
         var a = Ok(await Imports.DecideAsync(user.Id, Company.Id, sub.Id, sub.Revision, true, null));
         return Ok(await IMg.ApplyAsync(Admin.Id, Company.Id, a.Id, a.Revision));
     }
@@ -137,7 +137,7 @@ public class PartyImportTests : ImportTestBase
         var v = await Validate("F1,One,,organization,واحد,,,\nF2,Two,,individual,اثنان,,,\n");
         var sub = Ok(await Imports.SubmitAsync(Admin.Id, Company.Id, v.Id, v.Revision));
         var (user, _) = await Member([PermissionCatalog.Codes.PartiesView], ScopeKind.Company, null);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverOfflineAsync(user.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantImportApproverUnapprovedAsync(user.Login, Company.Id));
         var a = Ok(await Imports.DecideAsync(user.Id, Company.Id, sub.Id, sub.Revision, true, null));
         var result = await IMg.ApplyAsync(Admin.Id, Company.Id, a.Id, a.Revision);
         Assert.Equal((ConfigStatus.Conflict, "simulated_failure"), (result.Status, result.Code));

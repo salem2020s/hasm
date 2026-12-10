@@ -111,7 +111,7 @@ public class LastAdministratorTests : AccessTestBase
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ra.Table} a JOIN {SystemSchema.User.Table} u ON u.{SystemSchema.User.Id} = a.{Ra.UserId} WHERE a.{Ra.CompanyId} = @c AND a.{Ra.RoleId} = @r AND u.{SystemSchema.User.State} = 0", ("c", company), ("r", PresetRoles.CompanyAdministratorId)));
 
         Ok(await Access.RevokeMembershipAsync(op.Id, company, other.Id));                                                       // total == 0 administrators: nothing to protect
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync((await NewPerson("rescuer")).Login, company)); // offline recovery
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync((await NewPerson("rescuer")).Login, company)); // offline recovery
         var rescuer = Ok(await Access.ListMembersAsync(op.Id, company)).Single(m => m.Login.StartsWith("rescuer"));
         Assert.True(await Access.IsAllowedAsync(rescuer.UserId, company, Codes.RolesCreate, ScopeTarget.Company));
     }
