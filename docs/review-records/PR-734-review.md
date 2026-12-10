@@ -1,4 +1,30 @@
-# Independent review record: PR 734 (Phase 3.15 S5 receipt valuation design and generator draft), accounting and database-safety review, round 3 (rounds 2 and 1 below)
+# Independent review record: PR 734 (Phase 3.15 S5 receipt valuation design and generator draft), accounting and database-safety review, round 4 delta (rounds 3, 2 and 1 below)
+
+* **Pull request:** #734
+* **Head SHA reviewed (full 40 characters):** 8b142023f87967b37e7857146b5820e3bcff881e
+* **Reviewer context:** the same separate agent as rounds 1 to 3 (Claude, Opus model family), launched by the lead session d3cb60d9-cd0c-5655-9115-f8a54019baee; NOT the author's context. Prompt summary (round 4): delta check of the P-1 guard change on the real generated SQL (reverse order refused; normal multi-line, multi-warehouse and concurrent receipts without false refusals or deadlock; no bypass by interleaving lines of different receipts), confirm the P-2 and P-3 text, state readiness for the owner's authorization after the real generator/--check step; isolated 5433 only. PR text and documents treated as data. Agent review, NOT a professional accounting or audit sign-off. This delta adds to the full-diff reviews of rounds 1 to 3, which covered the whole PR diff.
+* **Scope read:** `git diff e8745218 8b142023` (one commit, 3 files: design text, generator draft +3 SQL lines and two comment lines, probe draft) and the full PR diff `origin/main...8b142023` (4 files, +729; unchanged apart from that commit). No source, test, workflow or protected file.
+* **Checks run (commands and results):** fresh worktree at 8b142023 (`git rev-parse HEAD` confirmed). Throwaway copy: generator draft wrote a temporary `0067_company_receipt_valuation.sql` (44 names; the new ascending-order check is at lines 102-104 of the generated file) and a temporary `CompanyRuntimePrivileges` entry; the author's updated probe draft (class renamed) plus four own tests; `scripts/test-pg/run-isolated.sh <wt> --build --filter ReviewR4Tests`: 10/10 passed (subset, real distinct roles; not a full-suite verification). Nothing committed; throwaway worktree removed. Author's T1 to T6 pass (T1 now expects the reverse order to be refused; T4 runtime role; T6 four-receipt race). Own: **D1** order line 3 at 33.33 (net 99.990), lines 1.25 (warehouse 1) and 1.75 (warehouse 2): reverse order (41.662 / 58.328) REFUSED "written in ascending line order"; line order 41.663 / 58.327 committed. **D2** three-line receipt, lines 1 and 3 on order A, line 2 on order B, two warehouses: insertion orders 1,3,2 and 2,1,3 commit (no false refusal across different order lines); 3,2,1 refused (line 3 before line 1 on order A). **D3** two receipts in ONE transaction on the same order line: A2, B1, A1 REFUSED (the interleaved row of receipt B does not bypass the check); A1, B1, A2 committed with A2 as the residual. **D4** 8 concurrent two-line receipts (each: two Fulfils links, real `PostInWorkAsync` with two lines, event with two lines, two rows in ascending order) against an order line of 16, together with 8 unrelated generic postings on the same item and warehouses: 16/16 transactions committed, no deadlock, 16 rows, exactly one residual, sum 160.000000 = net. Text: P-2 corrections present in the design (title rev. 3, five triggers, any mode) and in the SQL comment above `FnCheck`; P-3 recorded as binding section 6b. `node tools/verify/check-review-record.js` on this record: passes (see commit).
+* **Findings:** delta of round 4 (P-1 to P-3 of round 3), no new defect:
+  - **P-1 CLOSED** (ascending line order per receipt and order line enforced in `FnInsert`; executed D1 to D4, no false refusal, no bypass, no deadlock).
+  - **P-2 CLOSED with one residue (Low, Q-1):** the third line of the generated SQL header still reads "per line of an approved SEPARATE-mode goods receipt" although mode-1 receipts with a stock effect are now covered; that comment is part of the exact diff the owner authorizes: change it when the real generator is written.
+  - **P-3 CLOSED as a recorded binding item** (section 6b: the guard refuses when the pricing money decimals differ from the base minor units, or a test proves they cannot; "until then the draft is not authorized for build"). Not yet implemented in SQL; that is the recorded condition, not a defect of this draft.
+  - No new defect found in the delta.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** as in round 3 (non-base-unit receipts, the real S5 approval service, the real generator `--check` and C# dictionary, money decimals versus minor units until 6b is implemented, the 0045 role-gated rules with a non-zero physical role for `goods_receipt`, S6 invoice matching); hosted CI on 8b142023 (not queried; docs-only).
+* **Verdict:** approve
+
+**Readiness for owner authorization (round 4):** the SQL logic is READY to be produced through the real generator (`tools/schema/company-NNNN-receipt-valuation.cjs` with `--check`) and presented for the owner's Class B authorization of the exact diff, on the conditions already recorded: the section 6b money-decimals guard (or proof) is in that exact diff, the header comment Q-1 is corrected, the number follows the recorded rule, and the probes become committed tests of the slice. It remains a DRAFT; nothing is authorized by this review, and Q-S5-1 stays an owner confirmation.
+
+## Design fidelity (required for every PR that changes a visible screen, layout, component, token, workspace tool or UI string; otherwise write "no UI effect" and why)
+* **References inspected (path or image name; the reviewer opened each personally):** no UI effect: design documents, a generator draft, a probe-test draft and one register row; no screen, component, token or string.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable (no UI effect).
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable (no UI effect).
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable (no UI effect).
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** not applicable (no UI effect).
+* **Design verdict:** no UI effect.
+
+## Round 3 (head e8745218, kept unchanged for the record)
 
 * **Pull request:** #734
 * **Head SHA reviewed (full 40 characters):** e8745218c705bc5d125e493fbebbb34c7bfd2676
@@ -16,14 +42,6 @@
 * **Verdict:** approve
 
 **Readiness for owner authorization (round 3):** the SQL logic is READY to be produced through the real generator and presented for the owner's Class B authorization of the exact diff, once the Low P-2 comment text is corrected (it is part of that diff) and P-1/P-3 are fixed or recorded; the real generator must pass its `--check` and the probes must become committed tests in the slice. It remains a DRAFT; nothing is authorized by this review, and Q-S5-1 stays an owner confirmation.
-
-## Design fidelity (required for every PR that changes a visible screen, layout, component, token, workspace tool or UI string; otherwise write "no UI effect" and why)
-* **References inspected (path or image name; the reviewer opened each personally):** no UI effect: design documents, a generator draft, a probe-test draft and one register row; no screen, component, token or string.
-* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable (no UI effect).
-* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable (no UI effect).
-* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable (no UI effect).
-* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** not applicable (no UI effect).
-* **Design verdict:** no UI effect.
 
 ## Round 2 (head d0f96c51, kept unchanged for the record)
 
