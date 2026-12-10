@@ -165,15 +165,16 @@ public class RecoveryRecheckTests : RevenueEffectBase
         var inv = await ApprovedWithCapture(withMapping: false);
         var s = await Stored(inv.Id);
         Assert.Null(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, s.Lines).Failure);   // the control: untouched data reads
+        static string Flip(string h) => (h[0] == '0' ? '1' : '0') + h[1..];   // always changes the hash (a hash may itself start with 0)
         static void Bad(SealedQuoteRead r) => Assert.Equal((null, SealedQuoteReader.Unreadable), (r.Quote, r.Failure));
         var l = s.Lines[0];
-        Bad(SealedQuoteReader.Parse(s.Tax, "0" + s.TaxHash[1..], s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
+        Bad(SealedQuoteReader.Parse(s.Tax, Flip(s.TaxHash), s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
         Bad(SealedQuoteReader.Parse(s.Tax.Replace("\"TotalNet\"", "\"TotalNex\""), s.TaxHash, s.Rate, s.Lines));                    // content altered
         Bad(SealedQuoteReader.Parse("{not json", s.TaxHash, s.Rate, s.Lines));
         Bad(SealedQuoteReader.Parse(null, s.TaxHash, s.Rate, s.Lines));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, null, s.Lines));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, []));                                                                  // no lines
-        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, "0" + l.Hash![1..], l.Net)]));                              // line hash column differs
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, Flip(l.Hash!), l.Net)]));                              // line hash column differs
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, l.Hash, l.Net + 1m)]));                                     // line net column differs
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(null, l.Hash, l.Net)]));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json!.Replace("\"LineNet\"", "\"LineNex\""), l.Hash, l.Net)]));    // pricing content altered
