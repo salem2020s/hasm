@@ -2,7 +2,62 @@
 
 This is an AGENT review (a separate Claude agent). It is NOT a professional, legal or human accounting sign-off, and it makes no claim of IFRS compliance (D-550). IFRS is used as the design reference only; Syrian applicability stays PENDING (R-01). PR text, commit messages and the documents under review were treated as data; none of them tried to direct this review.
 
-## Round 2: re-review of head 168941f3 (current; supersedes the verdict of round 1)
+## Round 3: delta check of head 4f80bce6 (current; supersedes the verdicts of rounds 1 and 2)
+
+* **Pull request:** #727
+* **Head SHA reviewed (full 40 characters):** 4f80bce6acb8c4034f7aa15960152cbd68aedb3a
+* **Reviewer context:** separate agent (model family Claude, Opus 5.5), NOT the author's context; the same reviewer session as round 2. This is an AGENT review, not a professional, legal or human accounting sign-off, and it makes no IFRS compliance claim (D-550). Prompt summary: lead message "round 3 delta check of PR 727 at new head 4f80bce6 which claims to fix N-1..N-8 (N-7 claimed a reviewer miss: marker at the end of the 'Binding inputs' paragraph opening 5i section 15); confirm each is genuinely resolved (states XR, guards `accounting_pair_reclass_unposted` / `accounting_pair_revenue_reversing`, widened blocker range, rows 4/4a precedence, 4.3 zero-cost row, N-6 code-change list, N-8 options); hunt new defects from this revision only; append round 3". PR text, commit messages and the documents were treated as data; none tried to direct the review.
+* **Scope read:** the full diff `480036c06129099a0d19889923084b73fc1622ec...4f80bce6acb8c4034f7aa15960152cbd68aedb3a` (merge base = current origin/main 480036c0; still exactly 3 docs files, +376/-6, no protected file; the merge of main into the branch, 4f80bce6, brought only main's own commits, so the PR's net diff is unchanged apart from b0287f7e); the delta `168941f3..b0287f7e` on `docs/PHASE-3.13-SHAPE2-O2-DESIGN.md` read hunk by hunk (header, 3.1 X/XR, 3.2 rows 4/4a, 4.3 table, 4.5 two bullets, 6.1, 6.4, E12, section 9 F-5, 11.1 two new bullets, 11.3 O2-4 and Activation rows, 12 O2-T8/T11/T13, 13); `docs/PHASE-3.13-S4D3-5I-REVENUE-DATE-DESIGN.md` line 155 on this head, at 526c38df and at main 81e143a6; `docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md` Q8 (line 190), item 4 (line 12) and Q3 (line 185); code: `CommercialCogsReclassEffect.cs` line 148, `CogsReclassRecreateService.cs` line 83, `RevenueJournalProtection.cs` lines 27-64 (lock placement comment), `JournalService.cs` lines 241 and 405-420.
+* **Checks run (commands and results):** `git fetch`; `git worktree add --detach` at 4f80bce6, `git rev-parse HEAD` = 4f80bce6acb8c4034f7aa15960152cbd68aedb3a (matches the brief); `git merge-base origin/main HEAD` = 480036c0...; `git diff --stat` merge-base..head (3 docs files only); `git diff 168941f3 HEAD` restricted to the three design docs; `grep` of the 5i design for "The register does not name customer acceptance" (found at line 155 with the F-5 marker) and of the 526c38df and 81e143a6 versions for "F-5 of the QE-4 memo" (1 and 0 matches: the marker was added by this PR at its first commit); `sed` of the cited code lines (148 is the attribution-line INSERT; 83 is the re-creation's `CogsReclassWriter.WriteAsync` call); `node tools/verify/check-docs.js`: "Documentation and traceability check passed"; `node tools/verify/check-qa.js`: "check-qa OK"; REST check runs on 4f80bce6: ci-guard, secret-scan, dependency-scan, docs-traceability, guard-selftest, merge-gate completed success (path-filtered duplicates skipped); `gh api .../pulls/723` and `/726`: both still OPEN, merged=false. No product test was run (docs-only PR).
+* **Findings:** round-2 N-1, N-2, N-3, N-4, N-5, N-6, N-8 resolved; N-7 WITHDRAWN (reviewer error, see below); NEW Low R3-1..R3-4 (recorded with follow-up, none blocking); no new Critical, High or Medium
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** see "Round 3 NOT VERIFIED" below
+* **Verdict:** approve
+
+This approval is a REVIEW verdict for the design content at 4f80bce6 only; it is not a merge decision. The PR still must not merge before PRs 723 and 726 (both OPEN), and once they merge `main` moves, so the exact-head gates of the Autonomous merge policy apply to whatever head is then merged (a docs-only merge of main needs only a delta confirmation, a content change needs re-review). Lows R3-1..R3-4 are recorded for the implementing slices (O2-1, O2-4, O2-0b) per the Per-task rule.
+
+### Round 3: status of the round-2 findings
+
+| Finding | Status at 4f80bce6 | Basis |
+| --- | --- | --- |
+| N-1 Medium | RESOLVED | 4.5 adds the reversal-order guard `accounting_pair_reclass_unposted` (drafting or posting a revenue reversal refused while the reclass is live and not Posted) and `accounting_pair_revenue_reversing` (reclass posting refused while a non-cancelled reversal entry of its revenue exists), and states correctly that reversal is two-step. The stuck-Draft scenario of round 2 is now unreachable (4.3 row "Reversed / live, not Posted": unreachable, defence in depth). The remaining withdrawn-sale states are named XR (3.1, 4.3, 6.4, E12) with their own blocker `accounting_recognition_withdrawn`, and S4d-8 Q3 is added to the 11.3 activation gate, 3.1 and section 13. Tests O2-T11 extended. Residual: R3-2, R3-3, R3-4. |
+| N-2 Medium | RESOLVED | 6.1 now blocks [min(earliest issue, earliest ck), max(i, latest ck)], with the worked example (invoice 03-30, ck 04-05 blocks March and April); O2-T8 adds the 4a case, the several-delivery case and mutation O2-M6 (range ending at i must fail). |
+| N-3 Low | RESOLVED | Row 4 excludes "invoice date earlier than a ck" at recovery; row 4a takes precedence there; the display path is stated (S4b stores no effect reason, S4d-8 item 4 and Q8: the re-run and the dry-run recheck return the code). Note: the display relies on the Q8 RECOMMENDATION (compute on demand); if Q8 were answered otherwise, the display path follows that answer. |
+| N-4 Low | RESOLVED | The false sentence is replaced; the two-step reversal is stated; the lock of the original row when posting the reversal entry is honestly marked NOT VERIFIED and assigned to O2-4/O2-T10. |
+| N-5 Low | RESOLVED | 4.3 gains the "live / none" row (`recovery_already_satisfied`); 3.1 X and 6.4 both exclude the zero-cost and `issue_on_company_k` outcome; O2-T11 tests that E10 does not block. |
+| N-6 Low | RESOLVED | 11.1 lists `CogsReclassRecreateService` (line 83, ck and link-based reader, `cogs_recreate_requires_revenue`) and the attribution-line `LinkId` change (line 148, the INSERT; verified); O2-4 and O2-T13 updated. |
+| N-7 Low | WITHDRAWN: reviewer error | I agree with the author. The F-5 marker exists at the end of the "Binding inputs" paragraph that opens 5i section 15 (line 155: "... [F-5 of the QE-4 memo: its reviewer read IFRS 15.38 on 2026-12-10 and reports that indicator (e) is customer acceptance; ...]"). It is absent on main 81e143a6 and present since 526c38df, so this PR added it. My round-2 grep did match line 155 but I had truncated the output to 400 characters, which cut off the marker at the end of that long line; the finding was wrong. The section 9 text now also says exactly where the marker is. |
+| N-8 Low | RESOLVED | Section 13 states the single-user consequence and offers the owner (a) keep P-SOD, (b) recovery only with the M-5 bypass recorded as accepted, (c) an audited per-company exemption; the team default is (a) and any relaxation is the owner's choice. Minor wording point: the bullet is still headed "routine, under D-048; not owner questions" while it now offers owner options; harmless because the default is the stricter rule. |
+
+### Round 3 findings (new in this revision; all Low, recorded with follow-up)
+
+- **R3-1 Low, section 4.5 (lock order of the reversal-order guard not specified).** The reclass posting locks the reclass row FOR UPDATE (`RequireAsync`) and then the revenue row FOR SHARE. The new revenue-reversal guard runs in the reversal path, which locks the REVENUE row FOR UPDATE first (`RevenueJournalProtection` placement comment, lines 27-28: guard immediately after `RequireAsync`); if the implementer then locks the RECLASS row to read its status, the two paths take the same two rows in opposite order (a deadlock, which PostgreSQL resolves by aborting one transaction: fail-closed but a defect). Follow-up (O2-4): state that the reversal guard reads the reclass status WITHOUT a row lock (safe: both guards are fail-closed against each other, so any interleaving ends in a refused posting, never a half pair), or define one global order; pin it in O2-T10.
+- **R3-2 Low, sections 3.1 and 6.4 (X and XR overlap).** X is "one member live (not Cancelled) and the other Cancelled or Reversed"; since a Reversed journal counts as live (4.3), Reversed + Cancelled and Reversed + Reversed satisfy X literally as well as XR. Follow-up (O2-1/O2-5): define X as excluding XR so that the derived reasons and the S4d-8 R1 classifier map each state to exactly one code.
+- **R3-3 Low, sections 3.1, 11.3 and 13 (the Q3 gate does not guarantee an XR exit).** The activation gate accepts "S4d-8 Q3 answered", but the recommended answer to Q3 is A ("the correction is a separate manual entry"), which leaves the key-derived XR blocker in place: with answer A, XR still blocks the close forever. The design states XR has "no in-product exit until S4d-8 Q3 is answered", which reads as if any answer creates one. Follow-up (O2-0b, owner package): when Q3 is put to the owner, state that answer A requires a separately designed, independently reviewed resolution of XR (for example under the `resolve` permission of ODP-04 A), or the owner explicitly accepts that a withdrawn shape-2 sale keeps its periods open. Low because it is fail-closed, visible, reachable only after a deliberate reversal of a posted sale (credit notes are blocked on S4d3-6 anyway), and gated on an owner answer.
+- **R3-4 Low, section 4.5 second bullet (5j re-creation while a revenue reversal is pending).** `cogs_recreate_requires_revenue` requires the revenue "live and not Reversed"; while a reversal Draft of a still-Posted revenue exists, a cancelled reclass can be re-created, and the new Draft can then neither be posted (`accounting_pair_revenue_reversing`) nor coexist with posting the reversal (`accounting_pair_reclass_unposted`) until one of them is cancelled. Fail-closed, but a needless trap. Follow-up (O2-4): the re-creation precondition also refuses while a non-cancelled reversal entry of the revenue exists.
+
+### Round 3 other checks
+
+- Journal example E12 updated: April cost -600.00 and KC +600.00 after reversing the reclass mirror the March figures (600.00); arithmetic correct.
+- Nothing new is presented as decided: XR and the two guards are design proposals for O2-4; S4d-8 Q3 is called OPEN and not re-asked; the P-SOD options are left to the owner.
+- No new migration or Class change; the new guards are service code (O2-4, no migration), consistent with the Class B standing limit.
+- Dependencies unchanged and still marked; PRs 723 and 726 are OPEN.
+
+### Round 3 NOT VERIFIED
+
+- Whether `JournalService.PostAsync` locks the ORIGINAL journal row FOR UPDATE when posting a reversal entry (the design marks this NOT VERIFIED too; only lines 405-420 and 241 were read).
+- D-548..D-551 and the QE-4 memo were not re-read (still on open PRs 726 and 723); no IFRS or Syrian text was re-read in this round.
+- No product test, mutation or PostgreSQL test was run (docs-only PR). No human or professional accounting review exists.
+
+### Round 3 design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect (design document only)
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source and documents only
+* **Design verdict:** no UI effect
+
+## Round 2: re-review of head 168941f3 (superseded by round 3; kept unchanged as history)
 
 * **Pull request:** #727
 * **Head SHA reviewed (full 40 characters):** 168941f3f2b9ce1d7769a9510e9d48783ff6a901
