@@ -123,7 +123,7 @@ public sealed class InstallerReviewFixTests
         var sys = Ace("NT AUTHORITY\\\\SYSTEM", All); var adm = Ace("BUILTIN\\\\Administrators", All);
         var areas = new List<string>
         {
-            "\"program\": " + Dir("NT SERVICE\\\\TrustedInstaller", false, sys, adm, Ace(svc, "\"read\",\"execute\"")),
+            "\"program\": " + Dir("NT SERVICE\\\\TrustedInstaller", true, sys, adm, Ace(svc, "\"read\",\"execute\"")),
             "\"config\": " + Dir("BUILTIN\\\\Administrators", true, sys, adm, Ace(svc, "\"read\"")),
             "\"secrets\": " + Dir("BUILTIN\\\\Administrators", true, sys, adm, Ace(svc, "\"read\"")),
             "\"data\": " + Dir("BUILTIN\\\\Administrators", true, sys, adm, Ace(svc, "\"read\",\"write\",\"delete\"")),
@@ -239,7 +239,7 @@ public sealed class InstallerReviewFixTests
         var l = Layout();
         var acls = AclPolicy.RequiredAreas.ToDictionary(a => a, a => a switch
         {
-            LayoutArea.Program => new DirectoryAcl("S-1-5-18", false, [Sys, Adm, Allow(Svc, R)]),
+            LayoutArea.Program => new DirectoryAcl("S-1-5-18", true, [Sys, Adm, Allow(Svc, R)]),
             LayoutArea.Config => new DirectoryAcl("S-1-5-18", true, [Sys, Adm, Allow(Svc, R)]),
             LayoutArea.DataRoot => Root(Sys, Adm),
             LayoutArea.Data or LayoutArea.Logs => new DirectoryAcl("S-1-5-18", true, [Sys, Adm, Allow(Svc, M)]),
@@ -344,7 +344,7 @@ public sealed class InstallerReviewFixTests
 
     // ---- M2: preservation facts fail closed ----
     private static readonly InstallLayout PLayout = Layout();
-    private static PathFacts Facts(bool? dir = true, bool? rp = false, bool created = false, bool empty = false, bool? anc = false) => new(dir, rp, created, empty, anc);
+    private static PathFacts Facts(bool? dir = true, bool? rp = false, bool created = false, bool empty = false, bool? anc = false) => new(dir, rp, created, empty, anc, true);
     private static readonly InstallOperation[] Ops = [InstallOperation.FreshInstall, InstallOperation.Upgrade, InstallOperation.Repair, InstallOperation.Uninstall, InstallOperation.FailedInstallRollback];
     private static readonly PathAction[] Actions = [PathAction.Create, PathAction.Overwrite, PathAction.Remove];
 
