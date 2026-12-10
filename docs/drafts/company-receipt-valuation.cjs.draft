@@ -24,7 +24,7 @@ const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unk
 
 const T = "{{ReceiptValuation}}";
 const c = (n) => `{{ReceiptValuation.${n}}}`;
-const TEMPLATE = `-- DRAFT (not numbered, not authorized): receipt valuation record, Phase 3.15 S5. Forward-only and ADDITIVE: ONE table, its guard and check functions and their triggers (three of them on EXISTING tables: new triggers only,
+const TEMPLATE = `-- DRAFT (not numbered, not authorized): receipt valuation record, Phase 3.15 S5. Forward-only and ADDITIVE: ONE table, its guard and check functions and their triggers (five of them on EXISTING tables: new triggers only,
 -- no existing function, trigger, constraint, column or row is replaced or modified); nothing is seeded; runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT, INSERT).
 -- WHAT IT IS: per line of an approved SEPARATE-mode goods receipt, the base-currency amount handed to stock posting, with its provenance (D-205, D-313 Q-P4 a1 b1 c1). PostgreSQL re-derives the amount from the SEALED sources
 -- (purchase order line net and quantity of company migration 0046, the receipt line, the Fulfils link rows, earlier valuation rows of the same order line) and refuses anything else; the amount must equal the stock posting line the physical event of the receipt points to.
@@ -125,6 +125,9 @@ BEGIN
         -- the residual is decided from the quantity ALREADY VALUED (earlier valuation rows of this order line, whatever receipt or line they belong to), never from links: a link of a sibling line of the same receipt has no valuation row yet
         SELECT coalesce(sum(v.${c("QuantityReceived")}), 0) INTO valued_qty FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
         IF valued_qty + rl_qty > po_qty THEN RAISE EXCEPTION 'the valued quantity of an order line never exceeds its ordered quantity'; END IF;
+        -- the split of the last lines depends on the insertion order, so the order is fixed: the lines of one receipt that draw on the same order line are valued in ascending line number
+        IF EXISTS (SELECT 1 FROM ${T} v WHERE v.${c("DocumentId")} = NEW.${c("DocumentId")} AND v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no AND v.${c("LineNo")} > NEW.${c("LineNo")}) THEN
+            RAISE EXCEPTION 'the valuation rows of one receipt for one order line are written in ascending line order'; END IF;
         SELECT coalesce(sum(v.${c("Amount")}), 0) INTO prior FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
         residual := (valued_qty + rl_qty = po_qty);                          -- this line completes the order line (a short-closed line is never completed: its valued quantity plus the closed quantity equal the line)
         expected := CASE WHEN residual THEN round(po_net, minor) - prior ELSE round(po_net * rl_qty / po_qty, minor) END;   -- round(numeric, n): half away from zero (C# MidpointRounding.AwayFromZero)
@@ -166,8 +169,8 @@ $$;
 CREATE TRIGGER ${c("TrUpdateDelete")} BEFORE UPDATE OR DELETE ON ${T} FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuation.FnAppendOnly}}();
 CREATE TRIGGER ${c("TrTruncate")} BEFORE TRUNCATE ON ${T} FOR EACH STATEMENT EXECUTE FUNCTION {{ReceiptValuation.FnAppendOnly}}();
 
--- THE COMMIT CHECK (fail closed when a counterpart does not exist): an APPROVED separate-mode goods receipt has exactly one valuation row per line, whose stored hash matches, and each amount equals its stock posting line.
--- Fired DEFERRED from three sides, so no single missing or reordered write can bypass it: the valuation insert, the receipt document reaching approved, and a stock posting line insert whose stock document is a receipt's event.
+-- THE COMMIT CHECK (fail closed when a counterpart does not exist): an APPROVED goods receipt WITH A STOCK EFFECT (a separate-mode receipt always, a direct-mode receipt once it has a physical event) has exactly one valuation row per line, whose stored hash matches, and each amount equals its stock posting line.
+-- Fired DEFERRED from FIVE sides (the valuation insert, the receipt document reaching approved in separate mode, a physical event insert, a physical event line insert, and a stock posting line insert whose stock document is a receipt's event), so no single missing or reordered write on these paths can bypass it.
 -- SET CONSTRAINTS ALL IMMEDIATE only makes the check run earlier, where a missing counterpart refuses (fail closed). Posting lines and valuation rows are append-only, so a checked pair cannot change afterwards.
 CREATE FUNCTION {{ReceiptValuation.FnCheck}}(doc uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE

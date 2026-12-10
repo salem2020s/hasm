@@ -214,7 +214,7 @@ END $$;");
         var ok = await Tx([Ins(gr2.Id, 1, 30m, 1, po2.Id, 1, net, 7m, 3m, 0m, false, p2, 1, apr2, at2), Ins(gr2.Id, 2, 40m, 1, po2.Id, 1, net, 7m, 4m, 30m, true, p2, 2, apr2, at2)]);
         Console.WriteLine($"N1-OK {ok}");
         Assert.Null(ok);
-        // reverse insertion order (line 2 first): 40 non-residual, then line 1 residual 30
+        // reverse insertion order (line 2 first) is REFUSED by the ascending-line-order rule
         var po3 = await PoApproved(7m, 10m, 0m);
         var gr3 = await ReceiptApproved(2, po3.Id, (3m, null), (4m, null));
         var (apr3, at3) = await ApprovedFacts(gr3.Id);
@@ -222,8 +222,8 @@ END $$;");
         Assert.Null(await Event(gr3.Id, 1, 2, 2, sd3, (1, 1, 3m), (2, 2, 4m)));
         var rev = await Tx([Ins(gr3.Id, 2, 40m, 1, po3.Id, 1, net, 7m, 4m, 0m, false, p3, 2, apr3, at3), Ins(gr3.Id, 1, 30m, 1, po3.Id, 1, net, 7m, 3m, 40m, true, p3, 1, apr3, at3)]);
         Console.WriteLine($"N1-REV {rev}");
-        Assert.Null(rev);
-        Assert.Equal(140m, await Sql<decimal>($"SELECT sum({RV.Amount}) FROM {RV.Table}"));
+        Assert.NotNull(rev);                                                       // P-1: the reverse order is refused (ascending line order is enforced)
+        Assert.Equal(70m, await Sql<decimal>($"SELECT sum({RV.Amount}) FROM {RV.Table}"));
     }
 
     [PostgresRoleFact]
