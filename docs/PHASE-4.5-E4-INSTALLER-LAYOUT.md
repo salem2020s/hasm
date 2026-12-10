@@ -132,4 +132,15 @@ Not asked again: update-signing key custody (D-231), who applies a production up
 
 ## 12. Slices this document unblocks (none started)
 
-Layout and ACL helper with verification tests; WiX MSI skeleton with service registration and preservation-first uninstall (first slice that needs a Windows CI job, so an owner instruction for the workflow); program-directory switch adapter for the 4.4 apply path; E10 design review and implementation after E6. E6, E7 and E8 stay at their roadmap positions.
+**S1, layout and ACL path helper with verification tests: DELIVERED as pure code, not yet wired to any installer** (`src/backend/Hasm.Infrastructure/Installer/`: `WindowsPathRules`, `InstallLayout`, `AclPolicy` allow-list evaluator on plain-data ACEs, `PreservationRules`, and the read-only `Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--acl-json <file>]`; unit tests `Installer*Tests`; it makes no OS call, reads no ACL itself, writes nothing, handles no key material and decides nothing reserved to E5 or licensing). Nothing was run on Windows: effective-ACL reading, reparse-point probing and the real directory creation order stay NOT VERIFIED until the later slice that applies and reads real ACLs. Items the design is silent on, kept fail-closed and listed for the owner (S1 open questions):
+
+1. Owner rule outside Logs: the helper requires the directory owner to be SYSTEM or Administrators (TrustedInstaller also on Program) for every area, because an owner holds WRITE_DAC implicitly; the design states it only for logs.
+2. Service-account maximum on `secrets\` is Modify (never WRITE_DAC/WRITE_OWNER); `data\` requires Modify on the data root (design: "modify on the attachment tree"; narrower scoping needs the subdirectory names, not defined); `config\` read only; `logs\` Modify.
+3. Minimum levels for SYSTEM and Administrators on the Program tree are Modify (design says they are the only writers).
+4. CREATOR OWNER and the app-package groups (ALL APPLICATION PACKAGES, ALL RESTRICTED APP PACKAGES) that Program Files normally inherits are reported as non-compliant; whether the installer breaks inheritance on the program tree or accepts them is undecided.
+5. A per-user profile directory as a root (`C:\Users\<name>\...`) is only a warning (`pending_user_profile_root`); `C:\Users\Public` is refused.
+6. The marker or manifest that makes an existing `data\` or `secrets\` a "recognizable preserved set", and what "journal matches" means, are not defined; the helper consumes them as facts (`ExistingAreaFacts`) and refuses on unknown.
+7. Reparse points cannot be proven by name: the helper refuses 8.3 aliases, trailing dots and spaces, devices, streams and confusable characters, and takes reparse-point findings from a later OS probe as data.
+8. Explicit data removal (question 6 above) is not offered by any helper decision: there is no input that authorises removing preserved data.
+
+Next slices: WiX MSI skeleton with service registration and preservation-first uninstall (first slice that needs a Windows CI job, so an owner instruction for the workflow); program-directory switch adapter for the 4.4 apply path; E10 design review and implementation after E6. E6, E7 and E8 stay at their roadmap positions.
