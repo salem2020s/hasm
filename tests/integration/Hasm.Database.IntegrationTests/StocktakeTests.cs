@@ -64,7 +64,7 @@ public class StocktakeTests : StocktakeTestBase
         var empty = await ReadyCompany();
         Credentials.Set(empty.Id, new CompanyCredential(CompanyRuntimeRole.NameFor(empty.PhysicalDatabaseName), "unused-in-single-principal-tests"));
         var user = await NewUser("qa24admin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, empty.Id));
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, empty.Id));
         var eff = await Rbac.GetEffectivePermissionsAsync(user.Id, empty.Id);
         foreach (var code in new[] { PermissionCatalog.Codes.StocktakeView, PermissionCatalog.Codes.StocktakeCreate, PermissionCatalog.Codes.StocktakeUpdate, PermissionCatalog.Codes.StocktakeSubmit, PermissionCatalog.Codes.StocktakeApprove, PermissionCatalog.Codes.StocktakeCancel })
             Assert.True(eff.HasCompanyWide(code), code);

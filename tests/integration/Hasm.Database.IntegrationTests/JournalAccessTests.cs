@@ -218,14 +218,14 @@ public class JournalAccessTests : JournalTestBase
         Assert.Equal("cannot_grant_permission", (await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "approvers", [PermissionCatalog.Codes.JournalApprove])).Code);
         var approver = await NewUser("japprover");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, approver.Login)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(approver.Login, Company.Id));
-        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantJournalApproverOfflineAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.AlreadyApprover, await Rbac.GrantJournalApproverUnapprovedAsync(approver.Login, Company.Id));
         // A user who both holds approval and created the entry still cannot approve it.
         var both = await NewUser("jboth");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, both.Login)).IsOk);
         var role = (await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "maker2", [PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalCreate, PermissionCatalog.Codes.JournalSubmit])).Value!;
         Assert.True((await Rbac.AssignRoleAsync(Admin.Id, Company.Id, both.Id, role.Id, ScopeKind.Company, null)).IsOk);
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(both.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(both.Login, Company.Id));
         var own = Ok(await JMg.CreateAsync(both.Id, Company.Id, Simple()));
         Ok(await JMg.SubmitAsync(both.Id, Company.Id, own.Header.Id, 1));
         Assert.Equal("separation_of_duties", (await JMg.DecideAsync(both.Id, Company.Id, own.Header.Id, 1, new ApprovalDecisionInput(true, null))).Code);
@@ -241,7 +241,7 @@ public class JournalAccessTests : JournalTestBase
         Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await Rbac.RevokeJournalApproverOfflineAsync(approver.Login, Company.Id));
         Assert.Equal(ConfigStatus.Forbidden, (await JMg.DecideAsync(approver.Id, Company.Id, d.Header.Id, 1, new ApprovalDecisionInput(true, null))).Status);
         Assert.Equal(0L, await Count(Company, Ad.Table));
-        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverOfflineAsync(approver.Login, Company.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(approver.Login, Company.Id));
         Assert.Equal(JournalStatus.Approved, Ok(await JMg.DecideAsync(approver.Id, Company.Id, d.Header.Id, 1, new ApprovalDecisionInput(true, null))).Header.Status);
         Assert.Equal(JournalStatus.Posted, Ok(await JMg.PostAsync(maker.Id, Company.Id, d.Header.Id, 1)).Header.Status);
     }
