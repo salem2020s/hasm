@@ -250,7 +250,7 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 * **Definition of Done:** the common Definition of Done above, plus the acceptance criteria and tests of this phase
 
 ### Phase 3.13 — Commercial document framework
-* **Exact approved scope:** SRS 4.3, 4.4, 7.2, 7.3, 7.6, 19.2, 19.3, 19.7, 21.1
+* **Exact approved scope:** SRS 4.3, 4.4, 4.6, 7.2, 7.3, 7.6, 19.2, 19.3, 19.7, 21.1
 * **Prerequisites:** 3.7C, 3.9B, 3.10, 3.11
 * **Deliverables:** Shared life cycle with three independent tracks (commercial status, physical delivery/receipt, accounting posting), links between documents, partial fulfilment, numbering per type/branch/year, approval and re-approval, snapshot storage, idempotency keys, reuse of the 3.7 accounting-pending mechanism; a shared posted-business-transaction counting hook (a no-op until Phase 4.2 gives it the Trial definition of OD-12) that every later posting phase calls; document-level foreign-currency rule: documents may be created and posted at their dated document rate, while settling or allocating them across currencies or rates is refused (fail closed) until Phase 3.18.
 * **Acceptance criteria:** A business event creates exactly one stock and one ledger effect; separate and direct modes both supported.
@@ -258,6 +258,7 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 * **Database migration implications:** company
 * **Security and accounting risk:** Critical
 * **Definition of Done:** the common Definition of Done above, plus the acceptance criteria and tests of this phase
+* **Notes:** Sub-track 3.13-NC (owner 2026-12-11, D-576, SRS 4.6): Notification, Approval and Document Communication Center, docs/PHASE-NOTIFICATION-CENTER.md. Core slices S1-S3 (Claude) and S5-S6 (Codex, UI-MOD E1-E3) are migration-free; S4 (security notices) ships with 4.1 S5 (system 0047, authorized); S7 alert adapters ship with 3.17/3.19/3.21; optional S8 needs new SQL and separate authorization. Not a new phase (55-phase baseline unchanged).
 
 ### Phase 3.14 — Cash and bank accounts, vouchers and transfers
 * **Exact approved scope:** SRS 3.5, 10.1; RR-4 source

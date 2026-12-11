@@ -56,6 +56,14 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | D10 | Update UI 4.4 and installer UI 4.5 | BLK-B | ROADMAP 4.4 not started; 4.5 only E-slices (internal preview); E4 owner questions pending (INTEGRATION-STATUS OWNER-2026-12-10-E4-S1-OPEN-QUESTIONS): BLK-O |
 | D11 | RM-9 evidence pack, RM-10 native Windows/Tauri evidence | NS | native evidence NOT VERIFIABLE by agents: record NOT VERIFIED |
 
+### E. Notification Center UI (PROPOSED, owner 2026-12-11, D-576; plan `docs/PHASE-NOTIFICATION-CENTER.md`; the lead confirms these rows in COORDINATION)
+| ID | Item | Status | Backend state |
+|---|---|---|---|
+| E1 | Shell indicator (count, accessible name, not colour-only) + notification panel with shared `Tabs` (Approvals, My requests, Security, Alerts), shared `DataTable`/`Pagination`, ETag polling (60 s visible, on focus), AR/EN, 3 sizes, focus return (NC S5) | BLK-B | needs NC S1/S2 contract (`/api/v1/company/inbox`, `/inbox/summary`, `/inbox/my-requests`, `/api/v1/me/inbox/companies`); not on main |
+| E2 | Deep links and document activity panel in document screens (NC S6) | BLK-B | needs NC S3 `/documents/{kind}/{id}/activity` |
+| E3 | Optional inline approve/reject from the panel calling the EXISTING source endpoints (If-Match, MFA-fresh refusals mirrored) | BLK-B | source endpoints exist on main; waits for E1 |
+| E4 | Security tab content (notice text from numeric code, AR/EN, mark read) | DEFER-MIG | NC S4 = 4.1 S5, system 0047 authorized but not merged |
+
 Count: 14 (A) + 2 (B) + 4 (C) + 11 (D) = 31 batch items. Wave-1 dependency-ready (no new API): A1-A9, A11-A14, B1, B2, C1-C4 (19). D1 partly; D2-D10 deferred or blocked per the rows.
 
 ## 2. API CONTRACTS (agreed BEFORE work; Claude owns backend/API, Codex owns frontend)
@@ -71,6 +79,7 @@ Rule: the frontend mirrors DTO shapes and refusal codes only and never re-implem
 | D8 | none | all | not planned |
 | D9/D10 | `admin/users`, `access`, auth routes | approval inbox, update, installer: none | missing |
 | A9 | `ImportEndpoints` (verify shapes) | wizard needs may exceed it | confirm first |
+| E1-E4 (proposed) | source approve/reject routes; `me/preferences` | NC inbox, summary, my-requests, companies, activity, security notices | Claude writes it (NC S1-S3) before Codex starts; `api-contract` issue |
 Contract gaps total: 9 items without a usable contract on main (D1 partial, D2, D3, D4, D5, D6, D7, D8, D9/D10).
 
 ## 3. OWNERSHIP AND RESERVATIONS
