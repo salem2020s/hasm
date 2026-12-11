@@ -411,7 +411,7 @@ public partial class EpochScheduleTests
     }
 }
 
-/// <summary>Slice E1 is inert: nothing in the backend calls, registers or even names the derivation. The later slices (E2, E3) replace this pin with the list of their allowed callers.</summary>
+/// <summary>Slice E1 is inert: nothing in the backend calls, registers or even names the derivation. Slice E3 adds exactly one allowed caller: CompensationPlanExecutor.cs (the executor, itself unwired). Any other file is still an offender.</summary>
 public class EpochScheduleReachabilityTests
 {
     private static string SourceRoot()
@@ -425,7 +425,7 @@ public class EpochScheduleReachabilityTests
     public void No_backend_source_outside_the_derivation_itself_references_it()
     {
         var offenders = Directory.EnumerateFiles(SourceRoot(), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && Path.GetFileName(f) is not ("EpochSchedule.cs" or "EpochContent.cs" or "EpochText.cs"))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && Path.GetFileName(f) is not ("EpochSchedule.cs" or "EpochContent.cs" or "EpochText.cs" or "CompensationPlanExecutor.cs"))
             .Where(f => File.ReadAllText(f).Contains("EpochSchedule", StringComparison.Ordinal) || File.ReadAllText(f).Contains("EpochContent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("EpochText", StringComparison.Ordinal))
             .Select(Path.GetFileName).ToList();
         Assert.Empty(offenders);

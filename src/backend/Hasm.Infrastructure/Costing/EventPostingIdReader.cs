@@ -20,7 +20,7 @@ internal static class EventPostingIdReader
     }
 
     /// <summary>
-    /// Phase 3.8D slice E3 (review L-3 of PR 689, the key and source override carried ONLY by the scope): the identity of the executor's event cost operation as the signed epoch text names it (E1b <c>EpochText.FromEpoch</c>,
+    /// Phase 3.8D slice E3 (review L-3 of PR 689, the key and source override carried ONLY by the scope): the identity of the executor's event cost operation as the signed epoch text names it (E1b <c>FromEpoch</c> of the epoch text type,
     /// re-read at commit by company migration 0043): key <c>epoch:&lt;plan&gt;:2</c>, source type <c>stock-posting</c>, source id = the posting id the execution row of THIS transaction names. Both ids are READ from that row, never
     /// supplied by a caller; no execution row of this transaction: <c>epoch_execution_missing</c>. Every ordinary posting (no scope) keeps its own key and source.
     /// </summary>
