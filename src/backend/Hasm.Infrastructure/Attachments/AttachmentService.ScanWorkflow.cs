@@ -131,8 +131,11 @@ public sealed partial class AttachmentService
                 await using var r = await q.ExecuteReaderAsync(ct);
                 if (await r.ReadAsync(ct)) { state = r.GetInt16(0); scannedAt = r.IsDBNull(1) ? null : r.GetFieldValue<DateTime>(1); } else { state = null; scannedAt = null; }
             }
-            if (state is 3) return new RescanOutcome(3, "already_infected");
-            if (state is 5) return new RescanOutcome(5, "release_request_pending");
+            if (state is 3 or 5)
+            {   // nothing changes; the attempt is still audited (a business transaction always carries an audit event)
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment re-scan skipped state={state}"), ct);
+                return state is 3 ? new RescanOutcome(3, "already_infected") : new RescanOutcome(5, "release_request_pending");
+            }
             var now = Now; if (scannedAt is { } old && now <= old) now = old.AddTicks(10);   // a later result is strictly newer than the recorded one
             var label = result.Verdict.ToString().ToLowerInvariant();
             if (state is null)
@@ -196,8 +199,7 @@ public sealed partial class AttachmentService
                     ? $"UPDATE {SC.Table} SET {SC.State} = 6, {SC.ReleasedBy} = @u, {SC.ReleasedAtUtc} = @t, {SC.ApprovalReason} = @why, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 5"
                     : $"UPDATE {SC.Table} SET {SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 5";
                 var rows = await ExecAsync(work, sql, p => { p.AddWithValue("u", actor); p.AddWithValue("t", now); p.AddWithValue("id", id); if (approve) p.AddWithValue("why", reason!); }, ct);
-                if (rows == 0) return 0;
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: approve ? "attachment release approved" : "attachment release request rejected"), ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: rows == 0 ? "attachment release decision found no release request" : approve ? "attachment release approved" : "attachment release request rejected"), ct);
                 return rows;
             }, ct);
             return n == 0 ? ConfigResult<RescanOutcome>.Fail(ConfigStatus.Conflict, "no_release_request") : ConfigResult<RescanOutcome>.Ok(new RescanOutcome((short)(approve ? 6 : 4), approve ? "released" : "rejected"));
@@ -253,9 +255,8 @@ public sealed partial class AttachmentService
                     ? $"UPDATE {QL.Table} SET {QL.Status} = 2, {QL.Version} = (SELECT coalesce(max(v.{QL.Version}), 0) + 1 FROM {QL.Table} v), {QL.DecidedBy} = @u, {QL.DecidedAtUtc} = @t, {QL.DecisionReason} = @r WHERE {QL.Id} = @id AND {QL.Status} = 1"
                     : $"UPDATE {QL.Table} SET {QL.Status} = 3, {QL.DecidedBy} = @u, {QL.DecidedAtUtc} = @t, {QL.DecisionReason} = @r WHERE {QL.Id} = @id AND {QL.Status} = 1",
                     p => { p.AddWithValue("u", actor); p.AddWithValue("t", now); p.AddWithValue("r", reason!.Trim()); p.AddWithValue("id", requestId); }, ct);
-                if (rows == 0) return false;
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, SubjectId: requestId, Detail: approve ? "quota limit approved" : "quota limit rejected"), ct);
-                return true;
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, SubjectId: requestId, Detail: rows == 0 ? "quota limit decision found no pending request" : approve ? "quota limit approved" : "quota limit rejected"), ct);
+                return rows > 0;
             }, ct);
             if (!found) return ConfigResult<QuotaLimitView>.Fail(ConfigStatus.NotFound, "quota_request_not_found");
         }

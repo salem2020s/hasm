@@ -440,7 +440,8 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         if (row.View is null || row.View.IsRemoved) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.NotFound, "attachment_not_found");
         if (row.View.IsSensitive && !allowSensitive) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Forbidden, "forbidden");
         // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served; no scan row = served as before (not claimed scanned)
-        if (await IsBlockedAsync(companyId, id, ct)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        // a PENDING row (never scanned, for example re-enrolled after a restore) is scanned below when scanning is enabled; every other blocked state is final here
+        if (await IsBlockedAsync(companyId, id, ct) && !(options.Scanner.Enabled && await ScanStateAsync(companyId, id, ct) == 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         byte[] plain;
         try
         {

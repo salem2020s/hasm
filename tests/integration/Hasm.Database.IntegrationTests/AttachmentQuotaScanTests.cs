@@ -256,7 +256,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Svc = Make(on);                                                                                       // scanning is now enabled
         Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanned now, clean, served
         Assert.Equal((short)2, await ScanState(legacy));
-        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{legacy}'"));   // enrolment and result in the history
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{legacy}'"));   // the result is in the append-only history
         d.Reply = "stream: Eicar-Test-Signature FOUND";
         Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, infected, false)).Code);   // infected: recorded, final, refused
         Assert.Equal((short)3, await ScanState(infected));
@@ -295,6 +295,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Fails(await Svc.ApproveReleaseAsync(other, Company.Id, id, "x"), ConfigStatus.Conflict, "no_release_request");
 
         // an UNAVAILABLE file: scanner down -> state 4 through the pending row, then a successful re-scan files the release request of the acting user
+        d.Reply = "stream: OK";
         var u = Ok(await Up([.. Pdf, 51], name: "u.pdf")).Id;
         await Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{u}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
         await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{u}'");
@@ -312,7 +313,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     public async Task A_stored_quota_needs_a_request_and_an_independent_approval_overrides_the_default_and_the_dedicated_permission_is_required()
     {
         await Prepare();
-        Svc = Make(new AttachmentScannerOptions(), quota: 50);                                               // the configured quota holds two 25-byte files
+        Svc = Make(new AttachmentScannerOptions(), quota: 51);                                               // the configured quota holds a 25-byte and a 26-byte file
         var m = new AttachmentManagementService(Rbac, Svc);
         Ok(await Up()); Ok(await Up([.. Pdf, 52]));
         Fails(await Up([.. Pdf, 53]), ConfigStatus.Conflict, "quota_exceeded");
@@ -349,7 +350,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Svc = new AttachmentService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), opts, Clock, new ClamdScanner(sc));
         Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
         Assert.Equal((30, 0L), ((await Svc.UsageAsync(Company.Id)).QuarantineRetentionDays, (await Svc.UsageAsync(Company.Id)).QuarantineDisposalEligibleFiles));
-        File.SetLastWriteTimeUtc(Quarantined()[0], DateTime.UtcNow.AddDays(-31));
+        File.SetLastWriteTimeUtc(Quarantined()[0], Clock.GetUtcNow().UtcDateTime.AddDays(-31));
         Assert.Equal(1L, (await Svc.UsageAsync(Company.Id)).QuarantineDisposalEligibleFiles);                 // eligible only: reported, never deleted
         Assert.Single(Quarantined());
     }
