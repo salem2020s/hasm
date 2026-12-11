@@ -69,7 +69,7 @@ public sealed class AllocatableDocumentTypes(IReadOnlyDictionary<string, Documen
 }
 
 /// <summary>
-/// The audited company-side store of ALLOCATION RECORDS (Phase 3.17 slice R3, docs/PHASE-3.17.md section 5; company migration 0070, branch only, NOT AUTHORIZED). RECORD ONLY: nothing here writes a journal entry, changes a voucher or a document, moves cash, or
+/// The audited company-side store of ALLOCATION RECORDS (Phase 3.17 slice R3, docs/PHASE-3.17.md section 5; company migration 0070, owner-authorized 2026-12-11). RECORD ONLY: nothing here writes a journal entry, changes a voucher or a document, moves cash, or
 /// calls the counting hook (no posting happens, so there is no counted business event; a reflection test pins that this class does not reference the counter). <b>No authorization here by design:</b> the permission wrapper (receivables allocate / approve /
 /// un-allocate, none in any preset, administrator not widened) is a later step that needs the permission catalog and classification pins; until then no endpoint exposes this service.
 /// A request is a proposal; an INDEPENDENT approver (another user) approves exactly that request, and that approval row is the allocation; an un-allocation is a new row with a reason, never an update. Every write is audited in the same transaction.

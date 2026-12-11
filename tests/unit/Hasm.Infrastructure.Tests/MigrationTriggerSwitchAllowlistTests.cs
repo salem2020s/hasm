@@ -41,7 +41,7 @@ public class MigrationTriggerSwitchAllowlistTests
         "0034_company_mfa_policy.sql",
         "0036_cash_account_presets.sql",   // X4-PRESET-ROLE: the first approved NEW use
         "0041_commercial_document_closer.sql",   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
-        "0046_cash_approver_preset.sql"   // PA-7 DRAFT (branch-only, NOT authorized): the Cash Approver preset
+        "0046_cash_approver_preset.sql"   // PA-7 (owner-authorized 2026-12-11): the Cash Approver preset
     ];
 
     private static IReadOnlyList<MigrationScript> System_ => MigrationScript.LoadEmbedded();

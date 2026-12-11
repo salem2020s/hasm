@@ -8,7 +8,7 @@ using SR = Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNoticeRead;
 
 namespace Hasm.Database.IntegrationTests;
 
-/// <summary>DRAFT system migrations 0047 (security notice) and 0048 (emergency flag), Phase 4.1 S5/S6, owner-account level facts on the isolated cluster. Branch-only, not authorized.</summary>
+/// <summary>system migrations 0047 (security notice) and 0048 (emergency flag), Phase 4.1 S5/S6, owner-account level facts on the isolated cluster. Branch-only, not authorized.</summary>
 public class S5S6DraftMigrationTests : AuditTestBase
 {
     private async Task<Guid> NewUser(string login)

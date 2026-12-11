@@ -5,7 +5,7 @@ using Hasm.Infrastructure.SystemDatabase;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// Phase 3.14 follow-up PA-7 (D-254 Option A, ODP-03 C): the Cash Approver preset (DRAFT system migration 0046, branch-only, NOT authorized). Least privilege and separation of duties are pinned
+/// Phase 3.14 follow-up PA-7 (D-254 Option A, ODP-03 C): the Cash Approver preset (system migration 0046, owner-authorized 2026-12-11). Least privilege and separation of duties are pinned
 /// at the definition AND at the migration text; the preset is granted to no existing role and Company Administrator is not widened. Nothing here activates the cash voucher or transfer posting gate (D-214).
 /// </summary>
 public class CashApproverPresetTests

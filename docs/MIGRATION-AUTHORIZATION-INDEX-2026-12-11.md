@@ -85,3 +85,17 @@ Copy-ready lines (one per migration; reply with the numbers you authorize and an
 - AUTHORIZE 0074_company_bank_reconciliation.sql, SHA-256 322d484479fbb69a2b03beadceb3e6927ec020251720e483bb9eab60be80e167, commit fc10da3594c62d310e46846073bada1b3078e2b1, with B-Q1 = (a)/(b)/(c, as drafted) and B-Q2 = ____.
 - AUTHORIZE 0075_company_print_templates.sql, SHA-256 2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41, commit fc10da3594c62d310e46846073bada1b3078e2b1.
 Separate protected lines (each only if intended): "AUTHORIZE the ApprovedTriggerSwitches entry for 0046"; "AUTHORIZE the MigrationGuardTests pin for 0048"; "AUTHORIZE the backend.yml --check steps for generators X" (with the `ci-change-approved` label applied by the owner).
+
+## 9. Owner authorization record (recorded 2026-12-11 on batch/3-migrations; source: the owner's direct session message of 2026-12-11, relayed by the lead; recorded once)
+The owner individually AUTHORIZED, on 2026-12-11, exactly these 10 SQL files (file, full SHA-256, commit), each at the number shown (renumbering or any change of the SQL body voids the authorization):
+- 0046_cash_approver_preset.sql, a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b, commit 8358db2e1146e9b4c8228d686a8ee4487d06aca4.
+- 0047_security_notice.sql, 4641a08a07aeedc156ca850238d34cf1a5dd8e23dca67fff0eb7473d19e60a55, commit 0b1f4394c850a39dd1b5e4547acf1e1ba5e46a00.
+- 0048_emergency_flag.sql, 8f62eb0fb326bb2bfcfa5e2c7439f7ea1305587e0b3c5808c2ce6cb393d957b2, commit 0b1f4394c850a39dd1b5e4547acf1e1ba5e46a00.
+- 0067_company_receipt_valuation.sql, 19274410c97a3f90fd2fbb68fe698d8b3e24d156c552e869c29758fc18edbc04, commit f310483e0b213ab5f463d8996f1a494e86f0049f.
+- 0068_company_sales_foundation.sql, a45738af9b4c624a1b759b637790021b26fee3bc2021a93244e61b01ba6610bb, commit 84ae721f0244b7202bf125b940d39bbac9315bfc.
+- 0069_company_due_date_seal.sql, 44105895739f072ad79adf8e4973b76852a6e92a695cabed5a09b50b4ceb0a36, commit f790919b7e2658e46de31c08aa0905a543330ec7.
+- 0070_company_allocation_records.sql, c8254d53bf53503593fd1cad82b50d72755266c3ec676b5def937c56954344ba, commit f790919b7e2658e46de31c08aa0905a543330ec7.
+- 0071_company_cheque_register.sql, 8a70d4ea6e5ae998b55fbefa4307888c6dac707451a3cf04e039d22788bae62d, commit a34d62e3aa71d28018c2524f51f5ff013fa75b46.
+- 0073_company_recurring_run_ledger.sql, 9732882e17d7e2bbf8559babc531ab959b164f9bec484add4e129b3b3c1b8193, commit fc10da3594c62d310e46846073bada1b3078e2b1 (cannot integrate until 0072 exists).
+- 0075_company_print_templates.sql, 2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41, commit fc10da3594c62d310e46846073bada1b3078e2b1 (cannot integrate until 0072 and 0074 exist).
+NOT authorized: 0072 and 0074 (revised under new policies, new hashes, a separate authorization is pending); the numbers 0072 and 0074 stay reserved for them. The protected patches A (0046 ApprovedTriggerSwitches entry, bound to a92baf0b...8a6b and the two listed triggers) and B (0048 MigrationGuardTests pin) are authorized by the owner's direct message of 2026-12-11 (`origin/docs/protected-diffs-batch3` @ 961b8a21). Patch C (the backend.yml `--check` steps) is NOT applied and awaits the owner's `ci-change-approved` label; for batch 3 only the reduced `docs/protected-diffs/generator-check-steps-batch3-8.patch` (8 steps) applies. D-214 stays closed; nothing is activated.

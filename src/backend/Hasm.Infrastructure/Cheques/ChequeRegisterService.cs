@@ -17,7 +17,7 @@ namespace Hasm.Infrastructure.Cheques;
 
 /// <summary>
 /// Phase 3.19 slice b: the cheque register, its transitions, audit and idempotency. NO POSTING: no journal entry, stock or bank movement is written (D-214 closed). The state machine is enforced twice, by
-/// <see cref="ChequeStateMachine"/> here and by the rule function and guards in PostgreSQL (company migration 0071, provisional, NOT AUTHORIZED). Endorsement is refused from every state (R-01 pending). A state is left at most once
+/// <see cref="ChequeStateMachine"/> here and by the rule function and guards in PostgreSQL (company migration 0071, owner-authorized 2026-12-11). Endorsement is refused from every state (R-01 pending). A state is left at most once
 /// (unique cheque + from state), so a cheque is never deposited or collected twice. Every mutation is ONE company transaction with its audit event, idempotent per (actor, key) for a registration and per (cheque, key) for a
 /// transition (a replay returns the original; a reused key with another payload is refused). No authorization here by design: a management wrapper would carry the permission (open question Q-CHQ-4). Each company is its own
 /// database, so company isolation is the resolver's.
