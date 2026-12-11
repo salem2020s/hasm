@@ -16,7 +16,7 @@ Builds on, does not repeat: `docs/DATA-MIGRATION-WIZARD-DESIGN-PILOT.md` (R5-C2:
 | 6 Tax | A: informational historical tax details and approved opening tax balances; never auto redeclare/recompute; jurisdiction evidence before tax activation | Opening tax balances are ordinary trial-balance lines on the company's tax accounts. No tax column exists in the opening templates; historical tax detail belongs to reference history (M7) and is display-only. |
 | 7 References | Preserve searchable source references and stable source identities | `source_ref` is mandatory and unique per file in every template; `document_ref` kept as text; nothing renumbered, nothing generated. |
 | 8 Trial | B: genuine opening-only imports and approved opening entries do NOT consume the Trial transaction limit; ordinary effective-history transactions are counted or need a paid entitlement; other Trial entitlements and anti-circumvention apply | `MigrationTrialCounting` classifier (section 7). Multi-currency stays a paid entitlement (SRS 15). Anti-circumvention rules: PENDING-EVIDENCE (slice M9). |
-| 9 Duties | A: separate prepare/approve/apply/accept; submitter never approves own migration; only an APPROVED small-company fallback that keeps independence | Four pairwise-distinct actors (section 4) as the design's STRICTER interpretation (the owner text requires separate duties and no self-approval; it does not say four different people). No fallback exists until one is approved: a company with fewer than four eligible users cannot complete a migration (fail closed). CONFLICT recorded once in the owner-decision register (`OWNER-2026-12-11-3.27-DUTIES-VS-TRIAL`, `docs/INTEGRATION-STATUS.md`): a Trial company has at most two users (SRS 15), so topic 8 (Trial opening imports not counted) cannot be used while four distinct actors are required; the owner decides the small-company fallback (and whether pairwise distinctness of all four duties is intended). |
+| 9 Duties | A: separate prepare/approve/apply/accept; submitter never approves own migration; only an APPROVED small-company fallback that keeps independence. Follow-up owner decision OWNER-2026-12-11-3.27-DUTIES-VS-TRIAL (D-578): a CONFIGURABLE two-person maker-checker profile for Trial and small companies, the four-person profile kept for organizations that require it | Two stored per-company duty profiles, `FourPerson` (default) and `TwoPerson`, with the exact actor-role matrix of section 4.1; all four duties always performed; approval bound to the frozen plan hash and evidence digest (company context and profile included); every permission enforced; any post-approval change needs Withdraw and renewed approval; profile changes need independent approval and never happen while a stage is open; the profile in force is frozen on the stage and recorded in the evidence. Policy authorization only: the setting store needs SQL (slice M4), apply stays disabled, and an independent security and accounting review is required before activation. |
 | 10 Evidence | Retain encrypted originals and immutable reconciliation evidence under reviewed retention/legal hold; no automatic purge | SHA-256 of exact bytes and a deterministic evidence digest are computed now; storage and retention (M8) need SQL and a reviewed retention design. |
 | 11 Recovery | Verified recoverable backup AND rehearsed recovery before applying financial stages | Apply preconditions (section 6) refuse without both pieces of evidence. |
 | 12 Corrections | Post-cutover corrections only through authorized accounting documents; no free edit, delete or overwrite of opening data | Applied and accepted stages are immutable (`opening_data_immutable`). |
@@ -55,16 +55,59 @@ States: `Draft` -> `Prepared` -> `Approved` -> `Applied` -> `Accepted`; `Rejecte
 
 | Transition | Actor | Preconditions | Refusals |
 |---|---|---|---|
-| prepare (Draft -> Prepared) | preparer (the user who created the draft; recorded at creation) | every file parsed and validated, reconciliation passed; plan hash AND evidence digest frozen | `not_stage_preparer`, `reconciliation_failed`, `plan_hash_missing`, `evidence_digest_missing`, `stale_revision` |
-| approve (Prepared -> Approved) | approver | approver != preparer; plan hash presented equals the frozen hash; a FRESH reconciliation digest equals the frozen evidence digest | `self_approval_forbidden`, `plan_changed_since_approval`, `evidence_changed_since_approval` |
+| prepare (Draft -> Prepared) | preparer (the user who created the draft; recorded at creation) | every file parsed and validated, reconciliation passed; plan hash AND evidence digest frozen | `not_stage_preparer`, `permission_denied`, `reconciliation_failed`, `plan_hash_missing`, `evidence_digest_missing`, `stale_revision` |
+| approve (Prepared -> Approved) | approver | approver != preparer (every profile); plan hash presented equals the frozen hash; a FRESH reconciliation digest equals the frozen evidence digest | `self_approval_forbidden`, `plan_changed_since_approval`, `evidence_changed_since_approval` |
 | reject (Prepared -> Rejected) | approver | approver != preparer | `self_approval_forbidden` |
-| apply (Approved -> Applied) | applier | apply capability authorized (OFF in this phase); applier differs from preparer and approver; plan hash unchanged; a FRESH reconciliation, computed with the CURRENT company context, has passed and its evidence digest equals the frozen one (so a change of base currency, currencies or minor units, control-account classification, entitlement or data after approval blocks BEFORE any write); verified recoverable backup; rehearsed recovery; cutover period still open | `apply_not_authorized`, `duty_separation_violation`, `plan_changed_since_approval`, `reconciliation_failed`, `evidence_changed_since_approval`, `backup_not_verified`, `recovery_not_rehearsed`, `cutover_period_not_open` |
-| accept (Applied -> Accepted) | accepter | accepter differs from preparer, approver and applier; post-apply reconciliation passed | `duty_separation_violation`, `post_apply_reconciliation_failed` |
+| apply (Approved -> Applied) | applier | apply capability authorized (OFF in this phase); applier is never the approver; in `FourPerson` also never the preparer (section 4.1); plan hash unchanged; a FRESH reconciliation, computed with the CURRENT company context, has passed and its evidence digest equals the frozen one (so a change of base currency, currencies or minor units, control-account classification, entitlement or data after approval blocks BEFORE any write); verified recoverable backup; rehearsed recovery; cutover period still open | `apply_not_authorized`, `duty_separation_violation`, `plan_changed_since_approval`, `reconciliation_failed`, `evidence_changed_since_approval`, `backup_not_verified`, `recovery_not_rehearsed`, `cutover_period_not_open` |
+| accept (Applied -> Accepted) | accepter | accepter is never the preparer nor the applier; in `FourPerson` also never the approver (section 4.1); post-apply reconciliation passed | `duty_separation_violation`, `post_apply_reconciliation_failed` |
 | cancel (Draft/Prepared/Approved -> Cancelled) | Draft: the preparer; Prepared/Approved: preparer or approver | not applied | `not_stage_preparer`, `opening_data_immutable`, `duty_separation_violation` |
 | edit (Draft only) | the preparer | Draft | `not_stage_preparer`, `opening_data_immutable` (Applied/Accepted), `stage_not_editable` (other states) |
-| any transition | | expected revision equals current; actor id is not empty | `stale_revision`, `actor_invalid`, `invalid_transition` |
+| withdraw (Prepared/Approved -> Draft) | the preparer | not applied; the caller clears the approver and the frozen plan hash and evidence digest (`ClearsApproval`), so preparation and approval are repeated | `not_stage_preparer`, `invalid_transition`, `opening_data_immutable` |
+| any transition | | expected revision equals current; actor id is not empty; the stage profile is valid; the company's CURRENT stored profile is known and equals the profile frozen on the stage; the actor holds the action's permission | `stale_revision`, `actor_invalid`, `duty_profile_invalid`, `duty_profile_unknown`, `duty_profile_changed`, `permission_denied`, `invalid_transition` |
 
-The small-company fallback (topic 9) is not defined: no rule relaxes the four distinct duties (`duty_separation_fallback_not_approved` is reported when a caller asks for it). Permission checks (who may hold each duty) are server-side in M4/M10 through the permission catalog; the pure rules above add the identity constraints only.
+An ad-hoc relaxation beyond the stored profile is refused (`duty_separation_fallback_not_approved`). Permissions are re-read server side and passed to the pure rules; the permission codes below are PROPOSED for the permission catalog in slice M4 (catalog process; nothing is seeded here).
+
+### 4.1 Duty profiles and actor-role matrix (owner decision OWNER-2026-12-11-3.27-DUTIES-VS-TRIAL, D-578)
+
+Both profiles always perform all four duties in order (prepare, approve, apply, accept); no profile skips a duty, none can be completed by one person, and no third profile exists (`MigrationDutyProfile` has exactly two values).
+
+| Duty | Permission | FourPerson (default, stricter) | TwoPerson (configurable maker-checker) |
+|---|---|---|---|
+| prepare (also edit, withdraw, cancel in Draft) | `company.migration.prepare` | the draft's creator (P) | the draft's creator (P) |
+| approve / reject | `company.migration.approve` | A != P | A != P |
+| apply | `company.migration.apply` | X not in {P, A} | X != A (X = P allowed) |
+| accept | `company.migration.accept` | C not in {P, A, X} | C not in {P, X} (C = A allowed) |
+| cancel Prepared/Approved | prepare (P) or approve (A) | P or A | P or A |
+| minimum distinct users | | 4 | 2 |
+
+Pairs that may NEVER coincide: FourPerson: every pair. TwoPerson: P-A (the preparer never approves), A-X (the approver never applies the plan they approved, so nobody both approves and executes), X-C (nobody accepts their own execution) and P-C (nobody accepts their own preparation). Pairs that MAY coincide in TwoPerson only: P-X (the maker executes the approved, hash-bound plan, which they can no longer change) and A-C (the checker accepts the applied result after the post-apply reconciliation). With exactly two users the only completion is: user 1 prepares and applies, user 2 approves and accepts. A third eligible user may take apply or accept within the same rules.
+
+Profile setting: a stored per-company setting (slice M4; needs company SQL and the permission seed, separate exact-SQL authorization). A change needs a requester holding `company.migration.profile.request` and a DIFFERENT approver holding `company.migration.profile.approve` (`profile_change_self_approval`, `permission_denied`), is refused while any stage is in Draft, Prepared, Approved or Applied (`profile_change_during_migration`), is refused when the company has fewer eligible users than the requested profile needs (`duty_profile_needs_more_users`), and an unchanged or unknown profile is refused (`profile_unchanged`, `duty_profile_invalid`). The profile in force is frozen on the stage at creation and is part of the context fingerprint, so the evidence digest records it and any change after approval also changes the digest. Default when no setting exists: FourPerson. A Trial company (two users, SRS 15) uses TwoPerson; FourPerson is infeasible for it.
+
+Acceptance tests (unit level, `tests/unit/Hasm.Infrastructure.Tests/DataMigrationStageTests.cs`):
+
+| Id | Requirement |
+|---|---|
+| AT-327-DUTY-01 | FourPerson completes with four distinct users |
+| AT-327-DUTY-02 | a Trial two-user company completes the TwoPerson profile (user 1 prepares and applies, user 2 approves and accepts) |
+| AT-327-DUTY-03 | FourPerson is infeasible with two users; no profile needs fewer than two users; only two profiles exist |
+| AT-327-DUTY-04 | no duty can be skipped in either profile |
+| AT-327-DUTY-05 | the preparer never approves or rejects (both profiles) |
+| AT-327-DUTY-06 | the approver never applies (both profiles) |
+| AT-327-DUTY-07 | the accepter is never the preparer nor the applier (both profiles) |
+| AT-327-DUTY-08 | FourPerson forbids the P-X and A-C coincidences that TwoPerson allows; a third user may still apply or accept |
+| AT-327-DUTY-09 | the TwoPerson matrix is exhaustive for two users |
+| AT-327-DUTY-10 | a profile change mid-flight blocks every transition |
+| AT-327-DUTY-11 | unknown or invalid profiles are refused; the default is FourPerson |
+| AT-327-DUTY-12 | a profile change needs independent approval, both permissions, no open stage and enough users |
+| AT-327-DUTY-13 | any modification after approval (files, plan, context, evidence, failed reconciliation) blocks apply |
+| AT-327-DUTY-14 | withdraw returns to Draft, clears the approval and requires renewed preparation and approval |
+| AT-327-DUTY-15 | withdraw only from Prepared or Approved |
+| AT-327-DUTY-16 | approval binds the frozen plan hash and evidence digest |
+| AT-327-DUTY-17 | the evidence records the profile in force |
+| AT-327-DUTY-18 | every action needs its permission |
+
+Activation: this is a policy authorization only. `ApplyAuthorized` stays false; an independent security and accounting review of the profiles and of their wiring (M4, M10) is required before activation.
 
 ## 5. Validation and reconciliation (pure calculators)
 
@@ -91,7 +134,7 @@ Keys: (control kind, account, branch, currency). The caller supplies which accou
 ### 5.4 Evidence and plan hash
 - File hash: SHA-256 (lower-case hex) of the exact bytes.
 - Plan hash: SHA-256 over a canonical, length-prefixed serialization of template codes and versions, file hashes (ordered by template), cutover date and company timezone id. A change in any of them invalidates the approval.
-- Evidence digest: SHA-256 over the plan hash, a company-context fingerprint (base currency; every enabled currency with its minor units; cutover; multi-currency entitlement; control-account classification; all in ordinal order) and the canonical serialization of the reconciliation report (totals, rows, issues). Frozen at Prepare; Approve and Apply recompute it and must obtain the same value. It is the value an immutable evidence record (M8) stores and re-verifies.
+- Evidence digest: SHA-256 over the plan hash, a company-context fingerprint (base currency; every enabled currency with its minor units; cutover; multi-currency entitlement; duty profile in force (D-578); control-account classification; all in ordinal order) and the canonical serialization of the reconciliation report (totals, rows, issues). Frozen at Prepare; Approve and Apply recompute it and must obtain the same value. It is the value an immutable evidence record (M8) stores and re-verifies.
 
 ## 6. Cutover and timezone (`MigrationCutoverRules`)
 The cutover date must equal the start date of a period whose status is Open (`cutover_not_period_start`, `cutover_period_not_open`, `cutover_period_unknown`). A timestamp belongs before the cutover when its date in the company timezone (IANA or Windows id resolved by .NET) is earlier than the cutover date; an unknown timezone refuses (`timezone_unknown`). The company timezone is mandatory (no server-local default).
@@ -115,7 +158,7 @@ Opening-only content (opening trial balance, opening open items, opening stock) 
 | M1 | Canonical CSV/XLSX template reader, context validation, trial balance totals, control-balance and FC-residual reconciliation, plan hash and evidence digest, stage state machine with duties and apply preconditions, cutover rules, Trial classifier, refusal codes | none | LOCAL implementation in this branch (`src/backend/Hasm.Infrastructure/DataMigration/`), unit tests |
 | M2 | Read-only analysis service: reference lookups (accounts, parties, items, warehouses, units, branches, inventory account per item), P1 stateless analysis endpoint, audit event without a batch subject | none if the audit point holds (pilot P1) | next; needs its implementation plan |
 | M3 | Canonical template downloads (CSV and XLSX with Text-formatted amount columns), bilingual headers help | none | later |
-| M4 | Stage, cutover, plan hash, actors, evidence digest records; permissions `company.migration.prepare/approve/apply/accept` via the permission catalog | company SQL + system permission seed | needs exact-SQL authorization |
+| M4 | Stage, cutover, plan hash, actors, evidence digest records; the per-company duty profile setting (D-578); permissions `company.migration.prepare/approve/apply/accept` and `company.migration.profile.request/approve` via the permission catalog | company SQL + system permission seed | needs exact-SQL authorization |
 | M5 | Opening AR/AP open items (3.17 model, source role `opening_migration`) | company SQL | needs exact-SQL authorization + accounting review |
 | M6 | Migration inventory movement and clearing | company SQL | needs exact-SQL authorization + accounting and costing review |
 | M7 | Reference history (non-posting) | company SQL | needs exact-SQL authorization |
@@ -132,7 +175,7 @@ File and template: `file.<reader code>` (from `ImportFileReader`: `file.empty_fi
 Validation: `currency_not_enabled`, `amount_precision_exceeds_currency`, `base_currency_amount_mismatch`, `multi_currency_not_entitled`, `document_on_or_after_cutover`, `due_before_document`, `layer_on_or_after_cutover`, `duplicate_balance_key`.
 Reconciliation: `trial_balance_not_balanced`, `control_balance_mismatch`, `subledger_account_not_control`, `control_kind_mismatch`, `inventory_control_foreign_currency`, `fc_residual_unexplained`.
 Cutover: `cutover_not_period_start`, `cutover_period_not_open`, `cutover_period_unknown`, `timezone_unknown`.
-Stage: `invalid_transition`, `stale_revision`, `actor_invalid`, `not_stage_preparer`, `evidence_digest_missing`, `evidence_changed_since_approval`, `self_approval_forbidden`, `duty_separation_violation`, `duty_separation_fallback_not_approved`, `plan_changed_since_approval`, `plan_hash_missing`, `reconciliation_failed`, `apply_not_authorized`, `backup_not_verified`, `recovery_not_rehearsed`, `post_apply_reconciliation_failed`, `opening_data_immutable`, `stage_not_editable`, `opening_already_applied`.
+Stage: `invalid_transition`, `stale_revision`, `actor_invalid`, `permission_denied`, `duty_profile_invalid`, `duty_profile_unknown`, `duty_profile_changed`, `duty_profile_needs_more_users`, `profile_change_self_approval`, `profile_change_during_migration`, `profile_unchanged`, `not_stage_preparer`, `evidence_digest_missing`, `evidence_changed_since_approval`, `self_approval_forbidden`, `duty_separation_violation`, `duty_separation_fallback_not_approved`, `plan_changed_since_approval`, `plan_hash_missing`, `reconciliation_failed`, `apply_not_authorized`, `backup_not_verified`, `recovery_not_rehearsed`, `post_apply_reconciliation_failed`, `opening_data_immutable`, `stage_not_editable`, `opening_already_applied`.
 
 ## 11. Tests
 
@@ -140,4 +183,4 @@ M1 (this branch): `tests/unit/Hasm.Infrastructure.Tests/DataMigration*Tests.cs`:
 Later (M10): PostgreSQL import tests with reconciliation on the isolated 5433 cluster: re-run refused without duplicate documents or balances; zero-write proof for analysis; interruption before and after commit; failed restore preflight.
 
 ## 12. PENDING-EVIDENCE (fail closed until resolved)
-Opening-balance equity/offset account policy; treatment of customer credit and supplier debit balances (advances); FC residual correction (Q-FX-1); inventory control in foreign currency; costing-method interaction of migrated layers; Trial anti-circumvention; small-company duty fallback and the four-actor requirement versus the Trial two-user limit (owner register `OWNER-2026-12-11-3.27-DUTIES-VS-TRIAL`); evidence retention periods per jurisdiction; tax activation per jurisdiction (topic 6). Professional validation of OR-22 remains required before any applying stage.
+Opening-balance equity/offset account policy; treatment of customer credit and supplier debit balances (advances); FC residual correction (Q-FX-1); inventory control in foreign currency; costing-method interaction of migrated layers; Trial anti-circumvention;  evidence retention periods per jurisdiction; tax activation per jurisdiction (topic 6). Professional validation of OR-22 remains required before any applying stage.
