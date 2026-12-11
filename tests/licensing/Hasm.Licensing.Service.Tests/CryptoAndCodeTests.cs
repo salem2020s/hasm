@@ -159,6 +159,17 @@ public class CryptoAndCodeTests
     }
 
     [Fact]
+    public void Base64url_decoding_is_strict()
+    {
+        var b = RandomNumberGenerator.GetBytes(64);
+        var enc = Canon.B64(b);
+        Assert.Equal(b, Canon.TryFromB64(enc));
+        const string Alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        Assert.Null(Canon.TryFromB64(enc[..^1] + Alpha[Alpha.IndexOf(enc[^1]) ^ 1]));   // same bytes in a lenient decoder, non-zero trailing bits
+        Assert.Null(Canon.TryFromB64(enc + "=")); Assert.Null(Canon.TryFromB64(enc + "A")); Assert.Null(Canon.TryFromB64("ab+/")); Assert.Null(Canon.TryFromB64(" " + enc)); Assert.Null(Canon.TryFromB64(""));
+    }
+
+    [Fact]
     public void Non_canonical_payload_is_refused()
     {
         var p = Payload();

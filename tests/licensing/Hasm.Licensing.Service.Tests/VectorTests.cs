@@ -70,6 +70,9 @@ public class VectorTests
         var payloadB64 = good[6..good.IndexOf('.', 6)];
         var last = payloadB64[^1]; var alt = "AQgw"[("AQgw".Contains(last) ? "AQgw".IndexOf(last) + 1 : 0) % 4];
         Add("non_canonical_base64_tail", good.Replace(payloadB64 + ".", payloadB64[..^1] + (last == 'A' ? 'B' : 'A') + "."), "license_malformed");
+        // a 64-byte signature leaves 4 unused bits in its last base64 character: flipping the lowest one decodes to the SAME bytes in a lenient decoder, so only a strict decoder refuses it
+        const string Alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        Add("non_canonical_base64_signature_tail", good[..^1] + Alpha[Alpha.IndexOf(good[^1]) ^ 1], "license_malformed");
         Add("pretty_json_signed", Sign(k1, "vec-key-1", Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Perp().ToCanonicalBytes()).Replace(",", ", "))), "license_malformed");
         Add("missing_field", Sign(k1, "vec-key-1", Encoding.UTF8.GetBytes("{\"format\":\"2\"}")), "license_malformed");
         Add("fractional_second_time", S(Perp() with { IssuedAt = "2027-03-01T09:00:00.5Z" }), "license_malformed");
