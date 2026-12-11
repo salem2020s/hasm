@@ -1,0 +1,38 @@
+diff --git a/.github/required-checks.json b/.github/required-checks.json
+index eaa08349..6ebde822 100644
+--- a/.github/required-checks.json
++++ b/.github/required-checks.json
+@@ -80,6 +80,20 @@
+         ".github/workflows/error-code-parity.yml"
+       ]
+     },
++    {
++      "name": "licensing-service-tests",
++      "count": 1,
++      "paths": [
++        "src/licensing/**",
++        "tests/licensing/**",
++        "src/backend/Hasm.Infrastructure/Licensing/**",
++        "tests/unit/Hasm.Infrastructure.Tests/EntitlementGoldenVectorTests.cs",
++        ".github/workflows/licensing.yml"
++      ],
++      "workflows": [
++        ".github/workflows/licensing.yml"
++      ]
++    },
+     {
+       "name": "e2e-fullstack",
+       "count": 1,
+diff --git a/tools/verify/check-docs.js b/tools/verify/check-docs.js
+index 70b76781..ca162487 100644
+--- a/tools/verify/check-docs.js
++++ b/tools/verify/check-docs.js
+@@ -29,7 +29,7 @@ function check(root) {
+   // the required-check manifest must mirror the path filters of the workflows that produce each check (a drift would silently drop or invent required checks)
+   try {
+     const manifest = JSON.parse(fs.readFileSync(path.join(root, ".github/required-checks.json"), "utf8"));
+-    const wfOf = { "backend-build-test": "backend.yml", "postgres-integration": "backend.yml", "frontend-build-test": "frontend.yml", "e2e-smoke": "frontend.yml", "ui-geometry": "ui-geometry.yml", "errorcodes-parity": "error-code-parity.yml", "e2e-fullstack": "e2e-fullstack.yml", "desktop-build": "desktop.yml", "picomatch-policy-validation": "picomatch-validation.yml", "picomatch-artifact-inspection": "picomatch-validation.yml" };
++    const wfOf = { "backend-build-test": "backend.yml", "postgres-integration": "backend.yml", "frontend-build-test": "frontend.yml", "e2e-smoke": "frontend.yml", "ui-geometry": "ui-geometry.yml", "errorcodes-parity": "error-code-parity.yml", "licensing-service-tests": "licensing.yml", "e2e-fullstack": "e2e-fullstack.yml", "desktop-build": "desktop.yml", "picomatch-policy-validation": "picomatch-validation.yml", "picomatch-artifact-inspection": "picomatch-validation.yml" };
+     const filters = f => [...fs.readFileSync(path.join(root, ".github/workflows", f), "utf8").matchAll(/paths\s*:\s*\[([^\]]*)\]/g)].flatMap(m => m[1].split(",").map(s => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean));
+     for (const c of manifest.checks) {
+       const f = wfOf[c.name] || "verification.yml";
