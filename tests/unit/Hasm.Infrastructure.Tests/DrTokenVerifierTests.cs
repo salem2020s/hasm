@@ -10,6 +10,8 @@ public class DrTokenVerifierTests
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
     private const string Install = "11111111-1111-1111-1111-111111111111";
     private static readonly Guid Target = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid Company = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly DateTimeOffset Epoch = Now.AddDays(-30);
 
     private sealed class Clock(DateTimeOffset t) : TimeProvider { public DateTimeOffset T = t; public override DateTimeOffset GetUtcNow() => T; }
     private sealed class Registry(DrKeySet s) : IDrKeyRegistry { public Task<DrKeySet> GetAsync(CancellationToken ct) => Task.FromResult(s); }
@@ -26,13 +28,13 @@ public class DrTokenVerifierTests
         public DrTokenVerifier Verifier;
         public Fixture(DateTimeOffset? restore = null, IReadOnlyList<DrPublicKey>? keys = null)
         {
-            Set = new DrKeySet(Install, restore ?? Now.AddDays(-30), keys ?? Keys.Select((k, i) => new DrPublicKey("k" + (i + 1), k.ExportSubjectPublicKeyInfo())).ToList());
+            Set = new DrKeySet(Install, restore ?? Epoch, keys ?? Keys.Select((k, i) => new DrPublicKey("k" + (i + 1), k.ExportSubjectPublicKeyInfo())).ToList());
             Verifier = new DrTokenVerifier(new Registry(Set), Nonces, Clock, Audit);
         }
-        public static DrTokenPayload Payload(string? nonce = null, string op = "mfa.dr.reset", string? install = null, string? target = null, DateTimeOffset? issued = null, TimeSpan? nbOff = null, TimeSpan? life = null, string reason = "lost authenticator")
+        public static DrTokenPayload Payload(string? nonce = null, string op = "mfa.dr.reset", string? install = null, string? target = null, string kind = "user", string? company = null, DateTimeOffset? epoch = null, DateTimeOffset? issued = null, TimeSpan? nbOff = null, TimeSpan? life = null, string reason = "lost authenticator")
         {
             var i = issued ?? Now.AddMinutes(-5);
-            return new(op, install ?? Install, target ?? Target.ToString("D"), i, i + (nbOff ?? TimeSpan.Zero), i + (life ?? TimeSpan.FromHours(1)), nonce ?? DrTokenCodec.Base64UrlEncode(RandomNumberGenerator.GetBytes(16)), reason);
+            return new(op, install ?? Install, kind, kind is "user" or "user-in-company" ? (target ?? Target.ToString("D")) : "", kind is "company" or "user-in-company" ? (company ?? Company.ToString("D")) : "", DrTokenCodec.FormatTime(epoch ?? Epoch), i, i + (nbOff ?? TimeSpan.Zero), i + (life ?? TimeSpan.FromHours(1)), nonce ?? DrTokenCodec.Base64UrlEncode(RandomNumberGenerator.GetBytes(16)), reason);
         }
         public static byte[] Sign(ECDsa k, byte[] payload)
         {
@@ -40,6 +42,7 @@ public class DrTokenVerifierTests
         }
         public string Token(DrTokenPayload p, params int[] signers) { var b = DrTokenCodec.Encode(p); return DrTokenCodec.Assemble(b, signers.Select(i => ("k" + (i + 1), Sign(Keys[i], b)))); }
         public Task<DrTokenVerdict> Verify(string t, string op = "mfa.dr.reset", Guid? target = null) => Verifier.VerifyAsync(t, new DrTokenExpectation(op, target ?? Target, null), default);
+        public Task<DrTokenVerdict> VerifyExp(string t, DrTokenExpectation e) => Verifier.VerifyAsync(t, e, default);
     }
 
     [Fact]
@@ -82,8 +85,8 @@ public class DrTokenVerifierTests
         Assert.Equal("dr_token_expired", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddHours(-3), life: TimeSpan.FromHours(1)), 0, 1))).Code);
         Assert.Equal("dr_token_expired", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddHours(-2), life: TimeSpan.FromHours(2)), 0, 1))).Code); // now == expiresAt
         Assert.Equal("dr_token_not_yet_valid", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddMinutes(-1), nbOff: TimeSpan.FromMinutes(10)), 0, 1))).Code);
-        Assert.True((await f.Verify(f.Token(Fixture.Payload(issued: Now.AddSeconds(-10), nbOff: TimeSpan.FromSeconds(50)), 0, 1))).Accepted); // inside 60 s skew
-        Assert.Equal("dr_token_not_yet_valid", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddSeconds(61)), 0, 1))).Code);
+        Assert.True((await f.Verify(f.Token(Fixture.Payload(issued: Now.AddSeconds(-10), nbOff: TimeSpan.FromSeconds(50)), 0, 1))).Accepted); // notBefore keeps the 60 s skew; issuedAt gets none
+        Assert.Equal("dr_token_not_yet_valid", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddSeconds(1)), 0, 1))).Code);
     }
 
     [Fact]
@@ -108,16 +111,58 @@ public class DrTokenVerifierTests
     [Fact]
     public async Task Token_issued_before_the_restore_epoch_is_refused()
     {
-        var f = new Fixture(restore: Now.AddMinutes(-4));
-        Assert.Equal("dr_token_before_restore_epoch", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddMinutes(-5)), 0, 1))).Code);
-        Assert.True((await f.Verify(f.Token(Fixture.Payload(issued: Now.AddMinutes(-3)), 0, 1))).Accepted);
+        var e = Now.AddMinutes(-4); var f = new Fixture(restore: e);
+        Assert.Equal("dr_token_before_restore_epoch", (await f.Verify(f.Token(Fixture.Payload(epoch: e, issued: Now.AddMinutes(-5)), 0, 1))).Code);
+        Assert.True((await f.Verify(f.Token(Fixture.Payload(epoch: e, issued: Now.AddMinutes(-3)), 0, 1))).Accepted);
+        Assert.Equal("dr_token_wrong_restore_epoch", (await f.Verify(f.Token(Fixture.Payload(issued: Now.AddMinutes(-3)), 0, 1))).Code); // signed epoch differs from the installation's
     }
 
     [Fact]
     public async Task Key_change_without_target_binds_to_the_installation_id()
     {
-        var f = new Fixture(); var p = Fixture.Payload(op: "dr.keys.change", target: Install);
+        var f = new Fixture(); var p = Fixture.Payload(op: "dr.keys.change", kind: "installation");
         Assert.True((await f.Verifier.VerifyAsync(f.Token(p, 1, 2), new DrTokenExpectation("dr.keys.change", null, null), default)).Accepted);
+    }
+
+    [Fact]
+    public async Task Every_part_of_the_expectation_must_be_bound_same_user_other_company_and_each_part()
+    {
+        var f = new Fixture(); var other = Guid.NewGuid();
+        var both = f.Token(Fixture.Payload(kind: "user-in-company"), 0, 1);
+        var userOnly = f.Token(Fixture.Payload(kind: "user"), 0, 1);
+        var companyOnly = f.Token(Fixture.Payload(kind: "company"), 0, 1);
+        var inst = f.Token(Fixture.Payload(kind: "installation"), 0, 1);
+        // same user, other company (the review finding)
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(both, new("mfa.dr.reset", Target, other))).Code);
+        // token bound to a user only does not cover an expectation that also carries a company, and vice versa
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(userOnly, new("mfa.dr.reset", Target, Company))).Code);
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(both, new("mfa.dr.reset", Target, null))).Code);
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(both, new("mfa.dr.reset", null, Company))).Code);
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(both, new("mfa.dr.reset", other, Company))).Code);
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(companyOnly, new("mfa.dr.reset", null, other))).Code);
+        // a user or company token never satisfies an installation-level expectation, and the installation token satisfies nothing else
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(userOnly, new("mfa.dr.reset", null, null))).Code);
+        Assert.Equal("dr_token_wrong_target", (await f.VerifyExp(inst, new("mfa.dr.reset", Target, null))).Code);
+        // wrong operation, installation, restore epoch (one per part)
+        Assert.Equal("dr_token_wrong_operation", (await f.VerifyExp(both, new("emergency.activate", Target, Company))).Code);
+        Assert.Equal("dr_token_wrong_installation", (await f.VerifyExp(f.Token(Fixture.Payload(kind: "user-in-company", install: Guid.NewGuid().ToString("D")), 0, 1), new("mfa.dr.reset", Target, Company))).Code);
+        Assert.Equal("dr_token_wrong_restore_epoch", (await f.VerifyExp(f.Token(Fixture.Payload(kind: "user-in-company", epoch: Epoch.AddDays(-1)), 0, 1), new("mfa.dr.reset", Target, Company))).Code);
+        // none of the refusals burned a nonce: the exact match is still accepted, once
+        Assert.True((await f.VerifyExp(both, new("mfa.dr.reset", Target, Company))).Accepted);
+        Assert.Equal("dr_token_replayed", (await f.VerifyExp(both, new("mfa.dr.reset", Target, Company))).Code);
+    }
+
+    [Fact]
+    public async Task Unauthenticated_strings_never_reach_the_audit_sink_and_authenticated_ones_are_sanitised()
+    {
+        var f = new Fixture(); var rogue = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var evil = Fixture.Payload(op: "x\r\nFORGED audit line\u0007"); var b = DrTokenCodec.Encode(evil);
+        await f.Verify(DrTokenCodec.Assemble(b, [("k1", Fixture.Sign(rogue, b)), ("k2", Fixture.Sign(f.Keys[1], b))]));
+        Assert.All(f.Audit.Events, e => { Assert.Null(e.Item2); Assert.Null(e.Item3); });
+        // authenticated but hostile operation text: sanitised and limited
+        var signedEvil = Fixture.Payload(op: "x\r\nFORGED" + new string('a', 200)); var b2 = DrTokenCodec.Encode(signedEvil);
+        await f.Verify(DrTokenCodec.Assemble(b2, [("k1", Fixture.Sign(f.Keys[0], b2)), ("k2", Fixture.Sign(f.Keys[1], b2))]));
+        var op = f.Audit.Events[^1].Item2!; Assert.True(op.Length <= 64); Assert.DoesNotContain('\n', op); Assert.DoesNotContain('\r', op);
     }
 
     [Fact]
@@ -178,16 +223,16 @@ public class DrTokenVerifierTests
     }
 
     [Theory]
-    [InlineData("operation")] [InlineData("installationId")] [InlineData("target")] [InlineData("issuedAt")] [InlineData("notBefore")] [InlineData("expiresAt")] [InlineData("nonce")] [InlineData("reason")]
+    [InlineData("operation")] [InlineData("installationId")] [InlineData("targetKind")] [InlineData("userId")] [InlineData("companyId")] [InlineData("restoreEpoch")] [InlineData("issuedAt")] [InlineData("notBefore")] [InlineData("expiresAt")] [InlineData("nonce")] [InlineData("reason")]
     public async Task Tampering_with_any_signed_field_is_refused(string field)
     {
-        var f = new Fixture(); var p = Fixture.Payload(); var b = DrTokenCodec.Encode(p);
+        var f = new Fixture(); var p = Fixture.Payload(kind: "user-in-company"); var b = DrTokenCodec.Encode(p);
         var sigs = new[] { ("k1", Fixture.Sign(f.Keys[0], b)), ("k2", Fixture.Sign(f.Keys[1], b)) };
         var text = Encoding.UTF8.GetString(b);
         var i = text.IndexOf("\"" + field + "\":\"", StringComparison.Ordinal) + field.Length + 4;
         var chars = text.ToCharArray(); chars[i] = chars[i] == 'a' ? 'b' : 'a';
         var tampered = DrTokenCodec.Assemble(Encoding.UTF8.GetBytes(new string(chars)), sigs);
-        var v = await f.Verify(tampered);
+        var v = await f.VerifyExp(tampered, new DrTokenExpectation("mfa.dr.reset", Target, Company));
         Assert.False(v.Accepted);
     }
 
@@ -243,14 +288,47 @@ public class DrTokenVerifierTests
         Assert.Equal(1, results.Count(r => r.Accepted));
     }
 
-    [Fact]
-    public void Unavailable_verifier_remains_the_only_registration_and_this_verifier_is_not_referenced_by_production_wiring()
+    private static string RepoRoot()
     {
         var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
-        Assert.NotNull(root);
-        var hits = Directory.EnumerateFiles(Path.Combine(root!, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(x => !x.EndsWith("DrTokenVerifier.cs") && File.ReadAllText(x).Contains("DrTokenVerifier(", StringComparison.Ordinal) && !File.ReadAllText(x).Contains("UnavailableDrTokenVerifier(", StringComparison.Ordinal)).ToList();
-        Assert.Empty(hits);
+        Assert.NotNull(root); return root!;
+    }
+
+    /// <summary>Whole-word scan of every production .cs file for the S7 types. Pinned: only DrTokenVerifier.cs may name them; FirstGrant.cs may name IDrTokenVerifier/UnavailableDrTokenVerifier only.</summary>
+    internal static List<string> WiringViolations(IEnumerable<(string Path, string Text)> files)
+    {
+        var banned = new System.Text.RegularExpressions.Regex(@"(?<![A-Za-z0-9_])(DrTokenVerifier|IDrKeyRegistry|IDrNonceStore|InMemoryDrNonceStore|DrKeySet|DrTokenCodec)(?![A-Za-z0-9_])");
+        var res = new List<string>();
+        foreach (var (path, text) in files)
+        {
+            var name = System.IO.Path.GetFileName(path);
+            if (name == "DrTokenVerifier.cs") continue;
+            foreach (var m in banned.Matches(text).Cast<System.Text.RegularExpressions.Match>()) res.Add(name + ": " + m.Value);
+            if (name != "FirstGrant.cs" && System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![A-Za-z0-9_])(IDrTokenVerifier|UnavailableDrTokenVerifier)(?![A-Za-z0-9_])")) res.Add(name + ": seam type used outside FirstGrant.cs");
+        }
+        return res;
+    }
+
+    [Fact]
+    public void Unavailable_verifier_is_the_only_registration_and_the_real_verifier_is_not_wired_anywhere()
+    {
+        var files = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.cs", SearchOption.AllDirectories).Where(x => !x.Contains("/obj/") && !x.Contains("/bin/")).Select(x => (x, File.ReadAllText(x))).ToList();
+        Assert.Empty(WiringViolations(files));
+        var fg = files.Single(f => f.x.EndsWith("FirstGrant.cs")).Item2;
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(fg, @"new UnavailableDrTokenVerifier\(\)").Count);
+        Assert.DoesNotContain(typeof(FirstGrantService).GetConstructors().Where(c => c.IsPublic).SelectMany(c => c.GetParameters()), p => p.ParameterType == typeof(IDrTokenVerifier) || p.ParameterType == typeof(IDrKeyRegistry) || p.ParameterType == typeof(IDrNonceStore));
+    }
+
+    [Fact]
+    public void The_wiring_scan_catches_di_registration_and_a_second_constructor_mutations()
+    {
+        var m10 = new[] { ("Startup.cs", "services.AddSingleton<IDrTokenVerifier, DrTokenVerifier>();") };
+        Assert.NotEmpty(WiringViolations(m10));
+        var m10b = new[] { ("Startup.cs", "services.AddSingleton<IDrTokenVerifier, UnavailableDrTokenVerifier>();") };
+        Assert.NotEmpty(WiringViolations(m10b)); // even the seam type outside FirstGrant.cs is a new registration point
+        var m11 = new[] { ("FirstGrant.cs", "public FirstGrantService(string c) : this(c, new DrTokenVerifier(r, n, t)) { }") };
+        Assert.NotEmpty(WiringViolations(m11));
+        Assert.Empty(WiringViolations([("FirstGrant.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;")]));
     }
 }
 
