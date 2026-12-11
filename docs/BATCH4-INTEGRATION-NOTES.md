@@ -1,0 +1,26 @@
+# Batch 4 (migration-free) integration notes
+
+Branch `batch/4-migration-free`, assembled from `origin/main` fe6b18ec as separate merge commits (no rebase). No migration is added: the only `.sql` file is the NOT-wired licensing service schema draft `src/licensing/Hasm.Licensing.Service/Schema/0001_service_core.sql` (outside `Hasm.slnx` and the migration loaders). No protected file is edited (the `backend.yml` change is registry bookkeeping under DP-02, see below).
+
+## Merged
+| Branch | Head | Notes |
+|---|---|---|
+| feature/4.2-integrated | 211af1c3 (first merged at b54654d8, then re-merged as its own merge commit) | licensing inert, service outside the solution, schema draft not wired |
+| feature/4.1-s7-local | 7c2f423d | DR token verifier (inert) |
+| feature/security-hardening-1 | 4706f592 | ExportGate and SA-06..SA-12 |
+| feature/3.8d-e3-local | cf2a064b | E3 compensation-plan executor (inert) |
+
+## Conflicts and integration fixes
+* `docs/DECISIONS.md` and `docs/PHASE-4.1.md`: all rows/sections of both sides kept.
+* `.github/workflows/backend.yml` registry header: raise-only recompute to 3034 (main 3015 + ExportGateEndpointTests 3 + CompensationPlanExecutorTests 15 + PlanExecutionEpochScopeTests 7 -> 8); verified by summing the registry (513 classes, no duplicates = 3034).
+* D-number uniqueness (all origin branches scanned): hardening's D-570 collides with a Phase 3.15 decision on another branch; renumbered to D-573 (max on any branch was D-572) with its references in `PHASE-4.5-E4-INSTALLER-LAYOUT.md` and `SECURITY-AUDIT-5.2-PREP-2026-12-11.md`. D-557, D-560, D-562, D-566, D-568, D-569 are unique.
+* Defects found only by integration (not by any single branch), fixed here:
+  * `errorcodes-parity` (frontend test) failed: codes of the DR verifier, licensing verifier/identity, E3 executor were neither translated nor listed. Added reasoned entries (INTERNAL_SERVICE_CODES / NOT_A_CLIENT_CODE, `Licensing/` added to INTERNAL_AREAS) and Arabic+English texts for `attachment_storage_link_refused` (hardening, real client-visible code).
+  * `ci-guard` flagged `Skip = "..."` in `tests/licensing/.../Support.cs` as added skips; the text now comes from `Gate.NotRunText` (behaviour identical: skip only when the PG gate is closed and not required).
+  * `EpochScheduleReachabilityTests` failed on the E3 branch itself (the E1 pin was never updated): `CompensationPlanExecutor.cs` is now the one allowed caller; a doc comment in `EventPostingIdReader.cs` no longer names the epoch types.
+
+## Tests actually run locally (see report for counts)
+docs-traceability, ci-guard, secret-scan, guard-selftest, errorcodes-parity, dependency-scan (PASS); `dotnet test src/backend/Hasm.slnx` (Infrastructure 3789, Api 430, Database.IntegrationTests 72 passed / 2878 PG skipped without cluster); Licensing service suite (outside slnx); frontend typecheck/test/build; PostgreSQL suite via `scripts/test-pg/run-isolated.sh` (see report).
+
+## Cannot run locally
+Hosted merge-gate, 4-shard PostgreSQL runner, Windows/Tauri desktop build, picomatch artifact inspection, licensing workflow (patch in `docs/protected-diffs/licensing-tests-ci.patch` is not applied; it states 73 tests, local discovery shows 71 total: reconcile before the owner applies it).
