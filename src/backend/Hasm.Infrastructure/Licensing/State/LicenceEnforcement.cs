@@ -6,7 +6,7 @@ namespace Hasm.Infrastructure.Licensing.State;
 /// </summary>
 public enum LicensedOperation
 {
-    // --- always allowed in every state (3.3 READ-ONLY set: data is never held hostage) ---
+    // --- always allowed in every state (3.3 READ-ONLY set as amended by owner decision D-577 / Q-4: data is never held hostage) ---
     SignIn,
     Read,
     Report,
@@ -14,21 +14,28 @@ public enum LicensedOperation
     Backup,
     /// <summary>Verified restore of the installation's OWN backup (3.3). A restore never lowers the Trial or t_eff floors (7.6).</summary>
     RestoreOwnBackup,
-    /// <summary>Saving the in-progress draft (SRS 19.6 rule 6: drafts are never lost; design 3.3).</summary>
-    DraftSave,
-    /// <summary>Licence screens: activate, import file/token, refresh, renew.</summary>
+    /// <summary>
+    /// Keeping an EXISTING in-progress draft when the licence state changes (SRS 19 rule 6: drafts are never lost; D-577 Q-4): the draft stays stored and readable. This class never creates or modifies a draft;
+    /// no state ever deletes, hides or discards a draft.
+    /// </summary>
+    DraftRetain,
+    /// <summary>Licence screens and licence recovery: activate, import file/token, refresh, renew.</summary>
     LicenceManagement,
 
-    // --- writes: refused in every read-only state ---
+    // --- writes: refused in every licence read-only state (D-577 Q-4 mode 2) ---
+    /// <summary>Creating a new draft or editing an existing one. Allowed under Trial rules (also at the Trial limit) and Full; refused when read-only (drafts are preserved, not created or edited further).</summary>
+    DraftCreateOrEdit,
     /// <summary>A posting that is a counted Trial event (D-215, 7.6 classification).</summary>
     CountedPosting,
-    /// <summary>A posting that is a genuine correction or reversal of an already posted event (never counted, allowed at the Trial limit, refused only when read-only).</summary>
+    /// <summary>A genuine correction or reversal linked to an already posted event (never counted when its target is a counted event, allowed at the Trial limit, refused when read-only). The counter decides whether it counts.</summary>
     CorrectionPosting,
     /// <summary>Approval or execution of a document that is not itself a posting.</summary>
     DocumentApproval,
     MasterDataWrite,
     BusinessDataWrite,
     SettingsWrite,
+    /// <summary>Any import (master data, opening data, transactions). Refused when read-only; otherwise allowed (imported postings are counted at the posting chokepoint like any other).</summary>
+    Import,
     CreateCompany,
     /// <summary>Creating or enabling a user (enabled users count, 7.1).</summary>
     CreateOrEnableUser,
@@ -48,9 +55,10 @@ public sealed record EnforcementDecision(bool Allowed, string Code)
 }
 
 /// <summary>
-/// The read-only and limit enforcement contract as a PURE policy: (state, usage, request) -> decision. Total; unknown operations, null inputs and inconsistent states are refused.
-/// Read-only means: no business-data and no master-data writes, no postings (corrections included), no approvals, no new companies, users, branches or warehouses; reading, reporting, export, backup,
-/// verified restore of own backups, draft save, sign-in and the licence screens stay allowed (3.3 [M]; Q-4 recommended "master data blocked").
+/// The read-only and limit enforcement contract as a PURE policy: (state, usage, request) -> decision. Total; unknown operations, null inputs and inconsistent states are refused. Two modes (owner decision D-577):
+/// (1) TRIAL LIMIT REACHED (Capability TrialRules): new counted postings are refused; linked corrections, drafts, master-data management within the Trial limits and every always-allowed class stay allowed.
+/// (2) LICENCE READ-ONLY (Capability ReadOnly: expired, unverified, suspended, unentitled version, unlicensed over limit): only sign-in, read, report, export, backup, verified restore of own backup, retaining existing
+/// drafts and licence recovery are allowed; new or edited drafts, postings, reversals/corrections, approvals, imports, master-data, business-data and settings writes and new companies/users/branches/warehouses are refused.
 /// </summary>
 public static class LicenceEnforcementPolicy
 {
@@ -70,6 +78,8 @@ public static class LicenceEnforcementPolicy
                     return EnforcementDecision.Refuse("trial_limit_reached");
                 return EnforcementDecision.Allow;
             case LicensedOperation.CorrectionPosting:
+            case LicensedOperation.DraftCreateOrEdit:
+            case LicensedOperation.Import:
             case LicensedOperation.DocumentApproval:
             case LicensedOperation.MasterDataWrite:
             case LicensedOperation.BusinessDataWrite:
@@ -91,7 +101,7 @@ public static class LicenceEnforcementPolicy
     }
 
     public static bool IsAlwaysAllowed(LicensedOperation op) => op is LicensedOperation.SignIn or LicensedOperation.Read or LicensedOperation.Report or LicensedOperation.Export or LicensedOperation.Backup
-        or LicensedOperation.RestoreOwnBackup or LicensedOperation.DraftSave or LicensedOperation.LicenceManagement;
+        or LicensedOperation.RestoreOwnBackup or LicensedOperation.DraftRetain or LicensedOperation.LicenceManagement;
 
     /// <summary>A base module (not gated) is always allowed; a gated module only with a licensed state whose SIGNED features list it. Trial never has a gated module (SRS 15). A malformed code is refused.</summary>
     public static bool IsFeatureAllowed(LicenceSnapshot state, string? code)

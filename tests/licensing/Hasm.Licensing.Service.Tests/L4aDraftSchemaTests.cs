@@ -106,12 +106,14 @@ public class L4aDraftSchemaTests
     }
 
     /// <summary>The posting-transaction statement sequence of the draft (comment at its end); returns the outcome like TrialCounterModel.Apply.</summary>
-    private static async Task<TrialCountOutcome> CountAsync(Db db, string kind, string source, long limit, long floor = 0)
+    private static async Task<TrialCountOutcome> CountAsync(Db db, string kind, string source, long limit, long floor = 0, (string Kind, string Source)? corrects = null)
     {
         await using var conn = await db.Source.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         async Task<object?> S(string sql, params object[] a) { await using var c = new NpgsqlCommand(sql, conn, tx); foreach (var x in a) c.Parameters.Add(new NpgsqlParameter { Value = x }); return await c.ExecuteScalarAsync(); }
         await S("UPDATE trial_counter SET n = GREATEST(n, $1) WHERE singleton", floor);
+        // (2a) D-577 Q-7: a linked correction is excluded only when its target is an already counted event; otherwise it counts like a new posting
+        if (corrects is { } t && await S("SELECT 1 FROM trial_counted_event WHERE kind = $1 AND source_id = $2", t.Kind, t.Source) is not null) { await tx.CommitAsync(); return TrialCountOutcome.NotCounted; }
         if (await S("SELECT 1 FROM trial_counted_event WHERE kind = $1 AND source_id = $2", kind, source) is not null) { await tx.CommitAsync(); return TrialCountOutcome.AlreadyCounted; }
         await S("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, $1, $2, now(), ''::bytea, ''::bytea)", kind, source);
         if (await S("UPDATE trial_counter SET n = n + 1 WHERE singleton AND n < $1 RETURNING n", limit) is null) { await tx.RollbackAsync(); return TrialCountOutcome.LimitReached; }
@@ -143,6 +145,8 @@ public class L4aDraftSchemaTests
         Assert.Equal(TrialCountOutcome.Counted, await CountAsync(db, "commercial_chain", "root-1", 100));
         Assert.Equal(TrialCountOutcome.AlreadyCounted, await CountAsync(db, "commercial_chain", "root-1", 100));
         Assert.Equal(TrialCountOutcome.LimitReached, await CountAsync(db, "journal_manual", "s-101", 100));
+        Assert.Equal(TrialCountOutcome.NotCounted, await CountAsync(db, "journal_reversal", "r-5", 100, corrects: ("journal_manual", "s-5")));        // AT-L4A-Q7-01 on PostgreSQL
+        Assert.Equal(TrialCountOutcome.LimitReached, await CountAsync(db, "journal_reversal", "r-x", 100, corrects: ("journal_manual", "never")));   // AT-L4A-Q7-03 on PostgreSQL
         var (row, ev) = await ReadAsync(db);
         Assert.Equal((100L, 100L, 100), (row.N, row.Events, ev.Count));
         Assert.True(TrialChain.Verify(row, ev));                                                       // SQL chain == C# chain, byte for byte

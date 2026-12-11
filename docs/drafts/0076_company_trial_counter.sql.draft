@@ -111,6 +111,8 @@ CREATE CONSTRAINT TRIGGER trial_counter_consistency_event AFTER INSERT ON public
 -- The posting transaction (service code of the wiring slice, at the domain posting chokepoint of each counted document type, inside the posting transaction; mirrored by TrialCounterModel.Apply):
 --   (1) UPDATE public.trial_counter SET n = GREATEST(n, $floor) WHERE singleton;                       -- floor = max(system trial_high_water for this lineage, protected local state file)
 --       (1) also takes the counter row lock, so every counting transaction of the company is serialised from here to commit.
+--   (2a) linked correction or reversal only (owner decision D-577 / Q-7): SELECT 1 FROM public.trial_counted_event WHERE kind = $target_kind AND source_id = $target_source;
+--       found: a genuine correction of an already counted transaction: nothing is counted, nothing refunded, done. Not found (unknown, not counted, or lost by a restore): it counts like a new posting (steps 2 and 3).
 --   (2) SELECT 1 FROM public.trial_counted_event WHERE kind = $kind AND source_id = $source;              -- found: already counted (retry, replay, same chain root): proceed, nothing more
 --       else INSERT INTO public.trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, $kind, $source, now(), ''::bytea, ''::bytea);   -- trigger fills the chain
 --       NOT "INSERT ... ON CONFLICT DO NOTHING": a BEFORE INSERT trigger fires before the conflict check, so the chain trigger would advance the counter for a skipped row (the deferred

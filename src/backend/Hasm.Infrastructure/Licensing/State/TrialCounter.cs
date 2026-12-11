@@ -12,7 +12,11 @@ public enum PostingNature
 {
     /// <summary>A unique, user-originated business transaction at its first successful posting (D-215). Counts whatever the channel.</summary>
     BusinessTransaction,
-    /// <summary>A genuine correction or reversal of an already posted event (it names that event in <see cref="PostingFact.Corrects"/>). Never counts, never refunds.</summary>
+    /// <summary>
+    /// A genuine correction or reversal EXPLICITLY LINKED to an already counted transaction (it names that event in <see cref="PostingFact.Corrects"/>; owner decision D-577 / Q-7). It never consumes another Trial
+    /// transaction and never refunds the original. Whether the link is to an ALREADY COUNTED event is decided by the counter against its own ledger (<see cref="TrialCounterModel.Apply"/>): a correction whose target
+    /// is not a counted event of this company (unknown, not counted, or lost by a restore of an older database) is not a genuine correction of a counted transaction and COUNTS like a new posting.
+    /// </summary>
     Correction,
     /// <summary>System-generated entries, replay epochs, automatic compensation, closing entries, technical operations (D-215, SRS 15.6). Never count.</summary>
     SystemGenerated,
@@ -45,6 +49,9 @@ public sealed record TrialClassification(bool Counts, string Reason);
 /// <summary>Pure classification (D-215 counting semantics, 7.6). Total; anything not provably excluded COUNTS (fail closed against loopholes).</summary>
 public static class TrialCountingRules
 {
+    /// <summary>Reason of a well-formed, linked correction before the counter has checked that its target is an already counted event.</summary>
+    public const string LinkedCorrectionCandidate = "linked_correction_candidate";
+
     public static TrialClassification Classify(PostingFact fact)
     {
         ArgumentNullException.ThrowIfNull(fact);
@@ -54,8 +61,9 @@ public static class TrialCountingRules
             case PostingNature.MasterDataImport: return new(false, "master_data_import");
             case PostingNature.Cancellation: return new(false, "cancellation_no_refund");
             case PostingNature.Correction:
-                // a correction must name the event it corrects and must not name itself; a "correction" without a target is an independent transaction and counts (D-215: an independent adjustment counts)
-                return fact.Corrects is { IsWellFormed: true } t && t != fact.Key ? new(false, "correction_of_posted_event") : new(true, "correction_without_target_counts");
+                // a correction must name the event it corrects and must not name itself; a "correction" without a target is an independent transaction and counts (D-215: an independent adjustment counts).
+                // "linked_correction_candidate" is NOT yet an exclusion: the counter excludes it only when the target is an already counted event (D-577 Q-7).
+                return fact.Corrects is { IsWellFormed: true } t && t != fact.Key ? new(false, LinkedCorrectionCandidate) : new(true, "correction_without_target_counts");
             case PostingNature.OpeningData:
                 return IsGenuineOpeningData(fact.Opening) ? new(false, "genuine_opening_data") : new(true, "opening_data_outside_bounds_counts");
             case PostingNature.BusinessTransaction:
@@ -157,7 +165,7 @@ public sealed class TrialCounterModel
     /// <summary>
     /// Apply a posting. <paramref name="limit"/> = 100 under Trial rules, null when a licence lifts the limit (the counter keeps counting so usage stays known if the licence is later lost).
     /// <paramref name="floor"/> = the external high-water (system DB, local state file): N is first RAISED to it, so a restored old database continues from the floor, never from its own lower N.
-    /// Statements mirrored: (1) UPDATE trial_counter SET n = GREATEST(n, floor); (2) existence check, else INSERT trial_counted_event (never ON CONFLICT DO NOTHING: the BEFORE INSERT chain trigger fires before the conflict check); (3) if inserted: UPDATE trial_counter SET n = n + 1 WHERE n &lt; limit, no row -> raise (rollback).
+    /// Statements mirrored: (1) UPDATE trial_counter SET n = GREATEST(n, floor); (2a) linked correction: existence check of the TARGET (found: not counted, done; else it counts as a new posting); (2) existence check, else INSERT trial_counted_event (never ON CONFLICT DO NOTHING: the BEFORE INSERT chain trigger fires before the conflict check); (3) if inserted: UPDATE trial_counter SET n = n + 1 WHERE n &lt; limit, no row -> raise (rollback).
     /// </summary>
     public TrialCountResult Apply(PostingFact fact, DateTimeOffset at, long? limit, long floor = 0)
     {
@@ -165,6 +173,10 @@ public sealed class TrialCounterModel
         var c = TrialCountingRules.Classify(fact);
         lock (gate)
         {
+            // D-577 Q-7: a linked correction is excluded ONLY when its target is an already counted event of this ledger; otherwise it is a new transaction and counts (no bypass through a fabricated link,
+            // an import, an API or a restored older database that lost the original). Mirrored in SQL by an existence check of the target under the same counter row lock.
+            if (c.Reason == TrialCountingRules.LinkedCorrectionCandidate)
+                c = keys.Contains(fact.Corrects!) ? new(false, "correction_of_counted_event") : new(true, "correction_target_not_counted_counts");
             if (!c.Counts) return new(TrialCountOutcome.NotCounted, n, c.Reason);
             var raised = Math.Max(n, Math.Max(0, floor));          // (1) floor reconciliation, inside the same transaction
             if (keys.Contains(fact.Key)) { n = raised; return new(TrialCountOutcome.AlreadyCounted, n, "already_counted"); }   // (2) idempotent: retries, replays, the same chain root
