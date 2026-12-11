@@ -111,9 +111,19 @@ public sealed partial class AttachmentFileStore(AttachmentOptions options, Encry
             throw new EncryptionUnavailableException("attachment_storage_not_configured", $"{AttachmentOptions.SectionName}:StorageDirectory (an absolute path) is required.");
         var dir = Path.Combine(root, companyId.ToString("N"));
         AuditFilePermissions.CreateOwnerOnlyDirectory(root);
+        RefuseLink(root);   // BEFORE anything is created below it, so nothing is written through a link
         AuditFilePermissions.CreateOwnerOnlyDirectory(dir);
+        RefuseLink(dir);
         if (!encryption.AllowInsecureFilePermissions) AuditFilePermissions.EnsureNotWritableByOthers(dir);
         return dir;
+    }
+
+    /// <summary>Security audit 5.2 SA-12: the storage root and the company folder must be real directories; a symbolic link or junction there could redirect writes outside the storage (same rule as the backup code).</summary>
+    internal static void RefuseLink(string path)
+    {
+        var info = new DirectoryInfo(path);
+        if (info.LinkTarget is not null || (info.Exists && info.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+            throw new EncryptionUnavailableException("attachment_storage_link_refused", "The attachment storage folder must not be a symbolic link or junction.");
     }
 
     private string PathOf(Guid companyId, string name)
@@ -151,6 +161,7 @@ public sealed partial class AttachmentFileStore(AttachmentOptions options, Encry
             throw new EncryptionUnavailableException("attachment_storage_not_configured", $"{AttachmentOptions.SectionName}:StorageDirectory (an absolute path) is required.");
         var dir = Path.Combine(root, companyId.ToString("N"));
         if (!System.IO.Directory.Exists(dir)) throw new DirectoryNotFoundException("The company storage folder does not exist.");
+        RefuseLink(root); RefuseLink(dir);
         var path = Path.Combine(dir, name);
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
