@@ -7,7 +7,7 @@ namespace Hasm.Infrastructure.Tests;
 public class SupplierInvoiceMatcherTests
 {
     private static readonly Guid Sup = Guid.NewGuid(), Rcpt = Guid.NewGuid(), Grni = Guid.NewGuid(), Ctl = Guid.NewGuid(), TaxId = Guid.NewGuid(), TaxAcc = Guid.NewGuid();
-    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl);
+    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl, Sup, Guid.NewGuid());
     private static readonly Dictionary<Guid, TaxDeclaration> Taxes = new() { [TaxId] = new(TaxRecoverability.FullyRecoverable, TaxAcc) };
 
     private static ReceiptLineFacts R(decimal qty = 10m, decimal val = 100m, decimal tax = 0m, Guid? taxId = null, decimal pq = 0m, decimal pa = 0m, decimal pt = 0m, string cur = "USD", decimal? rate = null, Guid? sup = null) =>
@@ -142,4 +142,16 @@ public class SupplierInvoiceMatcherTests
         Assert.True(ok.Clearing!.Lines[0].IsFinalResidual);
         Assert.Equal(100m, 33.33m + 33.33m + ok.Clearing.Lines[0].GrniDebit);
     }
+
+    [Fact]
+    public void A_control_account_validated_for_another_supplier_is_refused()
+    {
+        var other = new ValidatedSupplierLiabilityAccount(Ctl, Guid.NewGuid(), Guid.NewGuid());
+        var res = SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, Grni, other, "USD");
+        Assert.Equal(SupplierInvoiceRefusal.SupplierControlAccountPartyMismatch, res.RefusalCode);
+    }
+
+    [Fact]
+    public void A_receipt_line_with_zero_valuation_is_refused_not_matched_with_zero_lines() =>
+        Assert.Equal(SupplierInvoiceRefusal.NetNotPositive, M(I(10m, 0m), R(val: 0m)).RefusalCode);
 }

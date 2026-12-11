@@ -14,6 +14,8 @@ public static class PurchaseAccountRefusal
     public const string SupplierControlAccountInactive = "supplier_control_account_inactive";
     public const string SupplierControlAccountMustBeLiability = "supplier_control_account_must_be_liability";
     public const string SupplierControlAccountCurrencyNotBase = "supplier_control_account_currency_not_base";
+    /// <summary>The validated control account belongs to another supplier party than the document (M-1 of the batch 6 review).</summary>
+    public const string SupplierControlAccountPartyMismatch = "supplier_control_account_party_mismatch";
     public const string InventoryAccountNotConfigured = "inventory_account_not_configured";
 }
 
@@ -27,7 +29,11 @@ public sealed record PostingAccountFacts(Guid Id, int Type, bool IsGroup, bool I
 public sealed record ValidatedSupplierLiabilityAccount
 {
     public Guid AccountId { get; }
-    internal ValidatedSupplierLiabilityAccount(Guid accountId) => AccountId = accountId;
+    /// <summary>The supplier PARTY this account was validated for (the document's supplier id is the party id); the planners refuse a document of any other supplier.</summary>
+    public Guid PartyId { get; }
+    /// <summary>The supplier party role that carries the account.</summary>
+    public Guid RoleId { get; }
+    internal ValidatedSupplierLiabilityAccount(Guid accountId, Guid partyId, Guid roleId) { AccountId = accountId; PartyId = partyId; RoleId = roleId; }
 }
 
 public sealed record SupplierLiabilityResolution(ValidatedSupplierLiabilityAccount? Account, string? RefusalCode) { public bool Accepted => Account is not null; }
@@ -50,7 +56,7 @@ public static class SupplierLiabilityAccountResolver
         if (!controlAccount.IsActive) return R(PurchaseAccountRefusal.SupplierControlAccountInactive);
         if (controlAccount.Type != (int)AccountType.Liability) return R(PurchaseAccountRefusal.SupplierControlAccountMustBeLiability);
         if (controlAccount.Policy == (int)AccountCurrencyPolicy.Specific && !string.Equals(controlAccount.Currency, baseCurrency, StringComparison.Ordinal)) return R(PurchaseAccountRefusal.SupplierControlAccountCurrencyNotBase);
-        return new(new ValidatedSupplierLiabilityAccount(id), null);
+        return new(new ValidatedSupplierLiabilityAccount(id, supplierRole.PartyId, supplierRole.Id), null);
     }
 }
 
@@ -74,7 +80,7 @@ public static class PurchaseInventoryAccountResolver
     {
         var id = InventoryAccountResolver.Resolve(groupAccounts, groupChain, companyDefault);
         if (id is null) return new(null, PurchaseAccountRefusal.InventoryAccountNotConfigured);
-        var f = chart.TryGetValue(id.Value, out var x) ? x : null;
+        var f = chart.TryGetValue(id.Value, out var x) && x.Id == id.Value ? x : null; // an entry whose own Id differs from the resolved id is treated as missing
         var code = InventoryAccountingService.CheckPostingAccount(f is null ? null : new InventoryAccountingService.AccountRow(f.Id, f.Type, f.IsGroup, f.IsActive, f.Policy, f.Currency), true, baseCurrency);
         return code is null ? new(new ResolvedPurchaseInventoryAccount(id.Value), null) : new(null, code);
     }

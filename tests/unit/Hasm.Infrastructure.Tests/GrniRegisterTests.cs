@@ -21,7 +21,7 @@ public class GrniRegisterTests
             decimal net = 0m;
             try { net = ReceiptValuationDerivation.Derive(l.RetainedValuation, l.QuantityReceived, qty, l.QuantityCleared + l.QuantityReturned, l.AmountCleared + l.AmountReturned, 2).Amount; } catch (ArgumentOutOfRangeException) { }
             var facts = new ReceiptLineFacts(doc, no, l.SupplierId, "USD", null, l.QuantityReceived, l.RetainedValuation, 0m, null, l.QuantityCleared, l.AmountCleared, 0m, l.QuantityReturned, l.AmountReturned, 0m);
-            var res = SupplierInvoiceMatcher.Match(new(l.SupplierId, "USD", null, 2, [new(doc, no, qty, net, 0m)]), [facts], new Dictionary<Guid, TaxDeclaration>(), Grni, new ValidatedSupplierLiabilityAccount(Ctl), "USD");
+            var res = SupplierInvoiceMatcher.Match(new(l.SupplierId, "USD", null, 2, [new(doc, no, qty, net, 0m)]), [facts], new Dictionary<Guid, TaxDeclaration>(), Grni, new ValidatedSupplierLiabilityAccount(Ctl, l.SupplierId, Guid.NewGuid()), "USD");
             if (!res.Accepted) return res;
             LedgerGrni -= res.Clearing!.Journal.Where(j => j.AccountId == Grni).Sum(j => j.Debit - j.Credit);
             Lines[(doc, no)] = l with { QuantityCleared = l.QuantityCleared + qty, AmountCleared = l.AmountCleared + res.Clearing.Lines[0].GrniDebit };
@@ -35,7 +35,7 @@ public class GrniRegisterTests
             decimal expected = 0m;
             try { expected = ReceiptValuationDerivation.Derive(l.RetainedValuation, l.QuantityReceived, qty, l.QuantityCleared + l.QuantityReturned, l.AmountCleared + l.AmountReturned, 2).Amount; } catch (ArgumentOutOfRangeException) { }
             var o = new PurchaseReturnOriginal(doc, no, l.SupplierId, "USD", null, l.QuantityReceived, l.RetainedValuation, 0m, null, true, false, l.QuantityCleared, l.AmountCleared, 0m, l.QuantityReturned, l.AmountReturned, 0m, 0m, 0m, 0m, Guid.NewGuid());
-            var res = PurchaseReturnPlanner.Plan(o, new(l.SupplierId, "USD", null, "USD", 2, true, qty, expected, true, null), new Dictionary<Guid, TaxDeclaration>(), Grni, new ValidatedSupplierLiabilityAccount(Ctl));
+            var res = PurchaseReturnPlanner.Plan(o, new(l.SupplierId, "USD", null, "USD", 2, true, qty, expected, true, null), new Dictionary<Guid, TaxDeclaration>(), Grni, new ValidatedSupplierLiabilityAccount(Ctl, l.SupplierId, Guid.NewGuid()));
             if (!res.Accepted) return res;
             LedgerGrni -= res.Plan!.Journal.Where(j => j.AccountId == Grni).Sum(j => j.Debit - j.Credit);
             Lines[(doc, no)] = l with { QuantityReturned = l.QuantityReturned + qty, AmountReturned = l.AmountReturned + res.Plan.Cost };

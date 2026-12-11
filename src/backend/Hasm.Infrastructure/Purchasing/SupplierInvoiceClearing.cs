@@ -19,6 +19,9 @@ public static class SupplierInvoiceRefusal
     public const string NonPositiveQuantity = "quantity_not_positive";
     public const string MappingMissing = "purchase_accounting_mapping_missing";
     public const string SupplierControlAccountMissing = "supplier_control_account_missing";
+    public const string SupplierControlAccountPartyMismatch = PurchaseAccountRefusal.SupplierControlAccountPartyMismatch;
+    /// <summary>A receipt line with a zero (or negative) matched valuation is refused, as in direct mode (O5-A).</summary>
+    public const string NetNotPositive = "net_amount_not_positive";
     public const string InvalidExchangeRate = ExchangeRateValidator.InvalidCode;
     public const string NoLines = "invoice_has_no_lines";
     public const string ReceiptLineInconsistent = "receipt_line_inconsistent";
@@ -35,7 +38,8 @@ public sealed record ReceiptLineFacts(Guid ReceiptDocumentId, int LineNo, Guid S
 /// <summary>An invoice line in BASE currency (the dated-rate conversion belongs to the commercial snapshot, never here). <c>Rate</c> is the rate the invoice was converted with; null for a base-currency document.</summary>
 public sealed record SupplierInvoiceLine(Guid ReceiptDocumentId, int ReceiptLineNo, decimal Quantity, decimal BaseNet, decimal BaseTax);
 
-public sealed record SupplierInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, int MinorUnits, IReadOnlyList<SupplierInvoiceLine> Lines);
+/// <summary><c>BaseMinorUnits</c> are the minor units of the BASE currency (all amounts here are base amounts, also for a foreign-currency document; never the document currency's units).</summary>
+public sealed record SupplierInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, int BaseMinorUnits, IReadOnlyList<SupplierInvoiceLine> Lines);
 
 public sealed record TaxDeclaration(int Recoverability, Guid? InputTaxAccountId);
 
@@ -75,6 +79,7 @@ public static class SupplierInvoiceMatcher
     {
         if (grniAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.MappingMissing);
         if (supplierControlAccount is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountMissing);
+        if (supplierControlAccount.PartyId != invoice.SupplierId) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountPartyMismatch);
         if (invoice.Lines.Count == 0) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NoLines);
         var seen = new HashSet<(Guid, int)>();
         var cleared = new List<ClearedLine>();
@@ -104,12 +109,13 @@ public static class SupplierInvoiceMatcher
             decimal expectedTax;
             try
             {
-            v = ReceiptValuationDerivation.Derive(r.RetainedValuation, r.QuantityReceived, line.Quantity, consumedQty, consumedAmount, invoice.MinorUnits);
+            v = ReceiptValuationDerivation.Derive(r.RetainedValuation, r.QuantityReceived, line.Quantity, consumedQty, consumedAmount, invoice.BaseMinorUnits);
             expectedTax = r.ExpectedTax == 0m && r.TaxId is null ? 0m
-                : ReceiptValuationDerivation.Derive(r.ExpectedTax, r.QuantityReceived, line.Quantity, consumedQty, consumedTax, invoice.MinorUnits).Amount;
+                : ReceiptValuationDerivation.Derive(r.ExpectedTax, r.QuantityReceived, line.Quantity, consumedQty, consumedTax, invoice.BaseMinorUnits).Amount;
             }
             catch (ArgumentOutOfRangeException) { return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ReceiptLineInconsistent, no); }
-            if (line.BaseNet != v.Amount && !InvoiceRoundingTolerance.Accepts(line.BaseNet, v.Amount, invoice.MinorUnits))
+            if (v.Amount <= 0m) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NetNotPositive, no);
+            if (line.BaseNet != v.Amount && !InvoiceRoundingTolerance.Accepts(line.BaseNet, v.Amount, invoice.BaseMinorUnits))
                 return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, no);
 
             if (line.BaseTax != expectedTax) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.TaxDiffersFromOrder, no);

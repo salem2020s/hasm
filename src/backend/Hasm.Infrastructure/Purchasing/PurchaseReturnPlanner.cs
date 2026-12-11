@@ -23,6 +23,7 @@ public static class PurchaseReturnRefusal
     public const string TaxAccountMissing = "tax_account_missing";
     public const string MappingMissing = "purchase_accounting_mapping_missing";
     public const string SupplierControlAccountMissing = "supplier_control_account_missing";
+    public const string SupplierControlAccountPartyMismatch = PurchaseAccountRefusal.SupplierControlAccountPartyMismatch;
 }
 
 /// <summary>
@@ -66,6 +67,7 @@ public static class PurchaseReturnPlanner
         if (r.Quantity <= 0m) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.NonPositiveQuantity);
         if (!r.PeriodOpen) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.PeriodNotOpen);
         if (o.SupplierId != r.SupplierId) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.PartyDiffers);
+        if (supplierControlAccount is not null && supplierControlAccount.PartyId != r.SupplierId) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SupplierControlAccountPartyMismatch);
         if (!string.Equals(o.CurrencyCode, r.CurrencyCode, StringComparison.Ordinal)) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.FxDifferenceNotSupported);
         if (!string.Equals(r.CurrencyCode, r.BaseCurrency, StringComparison.Ordinal) && (!ExchangeRateValidator.IsValid(r.ExchangeRate) || !ExchangeRateValidator.IsValid(o.ExchangeRate)))
             return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.InvalidExchangeRate);

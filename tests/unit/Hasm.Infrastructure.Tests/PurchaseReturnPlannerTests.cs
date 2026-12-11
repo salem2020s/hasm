@@ -7,7 +7,7 @@ namespace Hasm.Infrastructure.Tests;
 public class PurchaseReturnPlannerTests
 {
     private static readonly Guid Sup = Guid.NewGuid(), Grni = Guid.NewGuid(), Ctl = Guid.NewGuid(), Inv = Guid.NewGuid(), TaxId = Guid.NewGuid(), TaxAcc = Guid.NewGuid(), NrId = Guid.NewGuid();
-    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl);
+    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl, Sup, Guid.NewGuid());
     private static readonly Dictionary<Guid, TaxDeclaration> Taxes = new() { [TaxId] = new(TaxRecoverability.FullyRecoverable, TaxAcc), [NrId] = new(TaxRecoverability.NonRecoverable, null) };
 
     /// <summary>Uninvoiced original by default; <c>inv</c> sets the invoiced quantity (amount and tax then follow the S6 series, passed explicitly).</summary>
@@ -126,5 +126,13 @@ public class PurchaseReturnPlannerTests
     {
         Assert.True(P(O(ruq: 2m, rua: 66666.66m), R(1m, 33333.34m)).Accepted);
         Assert.Equal(PurchaseReturnRefusal.QuantityExceedsReturnable, P(O(ruq: 2m, rua: 66666.66m), R(2m, 1m)).RefusalCode);
+    }
+
+    [Fact]
+    public void A_control_account_validated_for_another_supplier_is_refused_even_for_an_invoiced_return()
+    {
+        var other = new ValidatedSupplierLiabilityAccount(Ctl, Guid.NewGuid(), Guid.NewGuid());
+        var res = PurchaseReturnPlanner.Plan(O(inv: 3m, invAmt: 100000m), R(1m, 33333.33m, 33333.33m), Taxes, Grni, other);
+        Assert.Equal(PurchaseReturnRefusal.SupplierControlAccountPartyMismatch, res.RefusalCode);
     }
 }

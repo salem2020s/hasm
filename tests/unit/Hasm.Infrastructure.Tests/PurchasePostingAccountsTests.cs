@@ -62,7 +62,7 @@ public class PurchasePostingAccountsTests
     [Fact]
     public void Planners_take_only_the_validated_type_and_refuse_when_absent()
     {
-        Assert.Equal(DirectInvoiceRefusal.SupplierControlAccountMissing, DirectSupplierInvoicePlanner.Plan(new(Guid.NewGuid(), "USD", null, false, 2, 0m, 0m, [new(Guid.NewGuid(), 1m, 10m, 0m, null, new ResolvedPurchaseInventoryAccount(Guid.NewGuid()))]), new Dictionary<Guid, Hasm.Infrastructure.Purchasing.TaxDeclaration>(), null).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.SupplierControlAccountMissing, DirectSupplierInvoicePlanner.Plan(new(Guid.NewGuid(), "USD", null, 2, 0m, 0m, [new(Guid.NewGuid(), 1m, 10m, 0m, null, new ResolvedPurchaseInventoryAccount(Guid.NewGuid()))]), new Dictionary<Guid, Hasm.Infrastructure.Purchasing.TaxDeclaration>(), null, "USD").RefusalCode);
     }
 
     // ---- S7-1 option B: the engine's own rule (item group, then parents, then the version default) and its posting-time check ----
@@ -90,5 +90,23 @@ public class PurchasePostingAccountsTests
         Assert.Equal("inventory_account_must_be_asset", Code(Asset(Inv1, type: (int)AccountType.Expense)));
         Assert.Equal("inventory_account_currency_not_base", Code(Asset(Inv1, policy: (int)AccountCurrencyPolicy.Specific, cur: "EUR")));
         Assert.Null(Code(Asset(Inv1)));
+    }
+
+    [Fact]
+    public void The_validated_account_carries_the_party_and_the_role_of_the_supplier_it_was_validated_for()
+    {
+        var role = Role(Acc);
+        var r = SupplierLiabilityAccountResolver.Resolve(role, Liab(), "USD");
+        Assert.Equal(role.PartyId, r.Account!.PartyId); Assert.Equal(role.Id, r.Account.RoleId);
+    }
+
+    [Fact]
+    public void A_chart_entry_whose_id_differs_from_the_resolved_inventory_account_is_treated_as_missing()
+    {
+        var acc = Guid.NewGuid();
+        var chart = new Dictionary<Guid, PostingAccountFacts> { [acc] = new(Guid.NewGuid(), (int)AccountType.Asset, false, true, (int)AccountCurrencyPolicy.Base, null) };
+        var r = PurchaseInventoryAccountResolver.Resolve(new Dictionary<Guid, Guid>(), [], acc, chart, "USD");
+        Assert.False(r.Accepted);
+        Assert.NotNull(r.RefusalCode);
     }
 }
