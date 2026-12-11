@@ -24,6 +24,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | A11 | UI-SCROLL-551: accessible bidirectional scrolling everywhere (shared `HorizontalScroll` primitive exists; adopt in remaining tables/forms/reports; scroll regions keyboard reachable with accessible name) | issue 551 | PART | no |
 | A12 | UI-FIX-1 pinned-commands dialog height limit, Save reachable at 1366x768 and 960x600 | issue 563 | verify main (may be fixed) | no |
 | A13 | Geometry/visual gate pins closed by A2/A3/A4 (`e2e-geometry/known-gaps.json`, `tools/verify/tests/known-gaps.test.js`): separate FINAL commit, flagged; owner applies `ci-change-approved` | COORD (f) | process | no |
+| A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a `<meta>` CSP in `src/frontend/apps/web/index.html` where headers cannot be set): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-561 | NS | no |
 
 ### B. Learning copy and localization QA
 | ID | Item | Src | Status | New API |
