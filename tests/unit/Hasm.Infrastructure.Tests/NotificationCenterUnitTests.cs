@@ -99,8 +99,8 @@ public class NotificationCenterUnitTests
         var slow = new FakeSource("slow", async ct => { await Task.Delay(TimeSpan.FromSeconds(30), ct); return InboxSourceResult<InboxItem>.Empty; });
         var deaf = new FakeSource("deaf", _ => { Thread.Sleep(15000); return Task.FromResult(InboxSourceResult<InboxItem>.Empty); });   // ignores its token
         var started = DateTime.UtcNow;
-        var r = await InboxService.FanOutAsync<FakeSource, InboxItem>([ok, cut, broken, slow, deaf], s => s.Key, (s, ct) => s.Run(ct), TimeSpan.FromMilliseconds(300), null, default);
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10), "the fan-out waited for a source beyond its bound");   // generous: the deaf source alone would take 15 s
+        var r = await InboxService.FanOutAsync<FakeSource, InboxItem>([ok, cut, broken, slow, deaf], s => s.Key, (s, ct) => s.Run(ct), TimeSpan.FromSeconds(3), null, default);   // generous healthy-source bound: a saturated CI machine must not exclude the healthy sources (L-5)
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(12), "the fan-out waited for a source beyond its bound");   // generous: the deaf source alone would take 15 s
         Assert.Equal(2, r.Items.Count);
         Assert.Equal(["broken", "deaf", "slow"], r.Unavailable.Order(StringComparer.Ordinal));
         Assert.Equal(["cut"], r.Truncated);
@@ -161,6 +161,17 @@ public class NotificationCenterUnitTests
         using var again = guard.TryEnter(a);
         Assert.NotNull(again);
         l2!.Dispose();
+    }
+
+    [Fact]
+    public async Task L7_releasing_a_slot_that_is_not_held_returns_instead_of_spinning()
+    {
+        var guard = new InboxRequestGuard();
+        var u = Guid.NewGuid();
+        var done = Task.Run(() => guard.Release(u));                                  // absent key: must return at once
+        Assert.Same(done, await Task.WhenAny(done, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.Equal(0, guard.InFlight(u));
+        Assert.NotNull(guard.TryEnter(u));                                           // the guard still works afterwards
     }
 
     [Fact]

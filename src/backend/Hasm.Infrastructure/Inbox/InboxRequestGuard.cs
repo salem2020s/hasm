@@ -22,11 +22,12 @@ public sealed class InboxRequestGuard(int max = InboxRequestGuard.DefaultMax)
 
     internal int InFlight(Guid userId) => inFlight.GetValueOrDefault(userId);
 
-    private void Release(Guid userId)
+    internal void Release(Guid userId)
     {
         while (true)
         {
             var n = inFlight.GetValueOrDefault(userId);
+            if (n == 0) return;   // nothing held (absent key): never spin on a failed TryRemove (L-7)
             if (n <= 1) { if (inFlight.TryRemove(new KeyValuePair<Guid, int>(userId, n))) return; }
             else if (inFlight.TryUpdate(userId, n - 1, n)) return;
         }
