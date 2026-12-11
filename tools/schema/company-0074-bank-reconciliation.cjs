@@ -13,22 +13,24 @@ const CA = "[[CashAccount.Table]]", JL = "[[JournalLine.Table]]", JE = "[[Journa
 run({
   defaultNumber: "0074", slug: "bank_reconciliation", csName: "BankReconciliation", mapName: "BankReconciliationMap", seed: "hasm.company.bank-reconciliation.v1:",
   title: "bank reconciliation (Phase 3.20 slice a)",
-  template: (MIGRATION) => `-- Migration ${MIGRATION}: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: SIX new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted
--- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session, the void columns of a match and the acknowledgement columns of a reversal flag; never DELETE or TRUNCATE).
+  template: (MIGRATION) => `-- Migration ${MIGRATION}: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: SIX new tables, their guard functions, indexes and triggers, no existing object is replaced or modified, nothing is seeded, runtime privileges are NOT granted
+-- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session, the void columns of a match and the acknowledgement columns of a reversal flag, never DELETE or TRUNCATE).
 -- INERT: nothing imports a statement, opens a session or writes a match in production, and NOTHING POSTS: a match is a link between a statement line and an existing POSTED ledger line of the bank account's bound general-ledger
--- account; differences, fees and adjustments are NOT written off here (separate approved documents are an open owner question, ARQ; tolerances and bank file formats are open as well, so none is encoded).
--- OWNER POLICY (2026-12-11), enforced by PostgreSQL: (0) the source of every import is recorded (format 1 CSV, 2 XLSX, 3 MT940, 4 CAMT.053, parser version, file hash, optional raw record text per line); a session is closed only with the recorded review of a user other than the closer; tolerance is ZERO
--- (a match is an exact amount at currency precision; nothing is ever written off or adjusted here); (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose):
--- ACCEPTED (1), recognised DUPLICATE (2, with the earlier line it repeats) or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence
--- of the line within it, and the running balance after the line (descriptions are compared trimmed, case-folded and whitespace-normalised; a different balance proves another transaction only when the statement position also differs); a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer records a durable,
--- append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note, by a user other than the importer. (2) ONE open reconciliation session per bank account (Release 1; a unique partial index). (3) A closed session and its matches NEVER change: when a
--- matched ledger line is later reversed (journal entry status 5), a durable flag records it for acknowledgement (never an automatic void, never a silent edit); an open session cannot be closed while it holds an active match on a reversed ledger line
--- that has no flag, and no session of a bank account can be closed while the account holds an unacknowledged reversal flag of an active match (acknowledgement by a user other than the closer of the session; opening a session is never blocked; nothing is ever auto-voided).
--- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file bytes are refused loudly, no line is lost), with an optional statement number; (2) their lines, append-only, in the currency of the bank account, with an
--- optional bank transaction identifier, statement sequence and running balance; (3) review decisions of held lines; (4) reconciliation sessions (open, then closed, forever); (5) matches: statement line to ledger line with a positive matched amount.
--- PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank account, the statement line is accepted (or a held line accepted by review), the ledger line is POSTED,
+-- account, differences, fees and adjustments are NOT written off here (separate approved documents are an open owner question, ARQ, tolerances and bank file formats are open as well, so none is encoded).
+-- OWNER POLICY (2026-12-11), enforced by PostgreSQL as far as a database can: (0) the source of every import is recorded (format 1 CSV, 2 XLSX, 3 MT940, 4 CAMT.053, parser version, file hash) and the ORIGINAL RECORD TEXT of every line is mandatory, tolerance is ZERO (a match is an exact amount at currency precision,
+-- nothing is ever written off or adjusted here). (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose): ACCEPTED (1), recognised DUPLICATE (2, with the earlier line it repeats)
+-- or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence of the line within it, and the running balance after the line (descriptions are compared trimmed, case-folded and whitespace-normalised,
+-- a different balance proves another transaction only when the statement position also differs, contradicting evidence from ANY earlier line holds the line), a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer
+-- records a durable, append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note, by a user other than the importer. (2) ONE open reconciliation session per bank account (Release 1, a unique partial index). (3) A reconciliation is finished in TWO recorded steps: a REVIEW by a user id that is
+-- not the opener and not a matcher of the session, only when the session is close-ready (it then accepts no further match or void), and a CLOSE by a user id other than the reviewer who has not acknowledged a reversal flag of it, a closed session and its matches NEVER change. PostgreSQL proves that these are different ids
+-- written in separate recorded steps in this order, it can NOT authenticate who a user id really is nor prove that the user holds a permission: the activation slice must bind each id to the authenticated principal and its permission (binding activation condition). (4) When a matched ledger line is later reversed (journal entry status 5), a durable flag records it
+-- for acknowledgement (never an automatic void, never a silent edit, acknowledgement by a user other than the closer of the session), a session cannot be reviewed or closed while an active match rests on a reversed ledger line that has no flag, and no session of a bank account can be closed while the account holds an
+-- unacknowledged reversal flag of an active match (opening a session is never blocked).
+-- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file bytes are refused loudly, no line is lost), with an optional statement number, (2) their lines, append-only, in the currency of the bank account, with an
+-- optional bank transaction identifier, statement sequence and running balance, (3) review decisions of held lines, (4) reconciliation sessions (open, then closed, forever), (5) matches: statement line to ledger line with a positive matched amount.
+-- PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE, READ COMMITTED only): the session is open and belongs to the bank account, the statement line is accepted (or a held line accepted by review), the ledger line is POSTED,
 -- on the account the bank account is bound to, in the statement currency and of the same direction as the statement line, the sum of the ACTIVE matches of a statement line never exceeds its amount and the sum of the ACTIVE matches of a ledger line
--- never exceeds its own amount (partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided (who, when) while its session is open, which frees its amount; (6) reversal flags.
+-- never exceeds its own amount (partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided (who, when) while its session is open, which frees its amount, (6) reversal flags.
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0074-bank-reconciliation.cjs (logical dictionary: CompanySchema.BankReconciliation.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE ${I} (
@@ -80,7 +82,7 @@ CREATE TABLE ${L} (
     ${l("ExternalId")} text NULL,
     ${l("Sequence")} integer NULL,
     ${l("RunningBalance")} numeric(20,4) NULL,
-    ${l("RawRecord")} text NULL,
+    ${l("RawRecord")} text NOT NULL,
     ${l("Disposition")} smallint NOT NULL,
     ${l("Basis")} smallint NOT NULL,
     ${l("RelatedLineId")} uuid NULL,
@@ -89,7 +91,7 @@ CREATE TABLE ${L} (
     CONSTRAINT ${l("UqLineNo")} UNIQUE (${l("ImportId")}, ${l("LineNo")}),
     CONSTRAINT ${l("UqAccountId")} UNIQUE (${l("Id")}, ${l("BankAccountId")}),
     CONSTRAINT ${l("FkRelated")} FOREIGN KEY (${l("RelatedLineId")}, ${l("BankAccountId")}) REFERENCES ${L} (${l("Id")}, ${l("BankAccountId")}),
-    CONSTRAINT ${l("CkValues")} CHECK (${l("LineNo")} > 0 AND ${l("Amount")} <> 0 AND ${l("Currency")} ~ '^[A-Z]{3}$' AND (${l("Sequence")} IS NULL OR ${l("Sequence")} >= 1) AND (${l("RawRecord")} IS NULL OR char_length(${l("RawRecord")}) BETWEEN 1 AND 4000)
+    CONSTRAINT ${l("CkValues")} CHECK (${l("LineNo")} > 0 AND ${l("Amount")} <> 0 AND ${l("Currency")} ~ '^[A-Z]{3}$' AND (${l("Sequence")} IS NULL OR ${l("Sequence")} >= 1) AND char_length(${l("RawRecord")}) BETWEEN 1 AND 4000
         AND ((${l("Disposition")} = 1 AND ${l("Basis")} IN (1, 2, 3) AND ${l("RelatedLineId")} IS NULL)
           OR (${l("Disposition")} = 2 AND ${l("Basis")} IN (4, 5, 6) AND ${l("RelatedLineId")} IS NOT NULL)
           OR (${l("Disposition")} = 3 AND ${l("Basis")} IN (7, 8, 9) AND ${l("RelatedLineId")} IS NOT NULL))
@@ -163,8 +165,8 @@ BEGIN
             v_none := c.id;   -- anything else (no balance, or another balance without a comparable position) is not decisive
         END IF;
     END LOOP;
-    IF v_dup IS NOT NULL THEN NEW.${l("Disposition")} := 2; NEW.${l("Basis")} := v_dup_basis; NEW.${l("RelatedLineId")} := v_dup;
-    ELSIF v_conflict IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 9; NEW.${l("RelatedLineId")} := v_conflict;
+    IF v_conflict IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 9; NEW.${l("RelatedLineId")} := v_conflict;   -- contradicting evidence from ANY earlier line takes precedence over a duplicate verdict from another
+    ELSIF v_dup IS NOT NULL THEN NEW.${l("Disposition")} := 2; NEW.${l("Basis")} := v_dup_basis; NEW.${l("RelatedLineId")} := v_dup;
     ELSIF v_none IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 8; NEW.${l("RelatedLineId")} := v_none;
     ELSE NEW.${l("Disposition")} := 1; NEW.${l("Basis")} := CASE WHEN v_ncand > 0 THEN 3 WHEN NEW.${l("ExternalId")} IS NOT NULL THEN 2 ELSE 1 END; END IF;
     RETURN NEW;
@@ -229,15 +231,15 @@ CREATE TABLE ${S} (
     CONSTRAINT ${s("UqAccountId")} UNIQUE (${s("Id")}, ${s("BankAccountId")}),
     CONSTRAINT ${s("CkValues")} CHECK (${s("Revision")} >= 1 AND ${s("Status")} IN (1, 2) AND ((${s("Status")} = 2) = (${s("ClosedBy")} IS NOT NULL AND ${s("ClosedAtUtc")} IS NOT NULL))
         AND ((${s("ClosedBy")} IS NULL) = (${s("ClosedAtUtc")} IS NULL))
-        AND ((${s("Status")} = 2) = (${s("ReviewedBy")} IS NOT NULL AND ${s("ReviewedAtUtc")} IS NOT NULL)) AND ((${s("ReviewedBy")} IS NULL) = (${s("ReviewedAtUtc")} IS NULL))
-        AND (${s("ReviewedBy")} IS NULL OR ${s("ReviewedBy")} <> ${s("ClosedBy")}))
+        AND (${s("Status")} <> 2 OR ${s("ReviewedBy")} IS NOT NULL) AND ((${s("ReviewedBy")} IS NULL) = (${s("ReviewedAtUtc")} IS NULL))
+        AND (${s("ReviewedBy")} IS NULL OR (${s("ReviewedBy")} <> ${s("OpenedBy")} AND ${s("ReviewedBy")} IS DISTINCT FROM ${s("ClosedBy")})))
 );
 -- Release 1: ONE open reconciliation session per bank account
 CREATE UNIQUE INDEX ${s("UqOpen")} ON ${S} (${s("BankAccountId")}) WHERE ${s("Status")} = 1;
 CREATE FUNCTION ${s("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW.${s("Status")} <> 1 OR NEW.${s("Revision")} <> 1 THEN RAISE EXCEPTION 'a reconciliation session starts open at revision 1'; END IF;
+        IF NEW.${s("Status")} <> 1 OR NEW.${s("Revision")} <> 1 OR NEW.${s("ReviewedBy")} IS NOT NULL THEN RAISE EXCEPTION 'a reconciliation session starts open, unreviewed, at revision 1'; END IF;
         IF NOT EXISTS (SELECT 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${s("BankAccountId")} AND a.[[CashAccount.Kind]] = 2) THEN
             RAISE EXCEPTION 'a reconciliation session belongs to a bank account (not a cash box)'; END IF;
         RETURN NEW;
@@ -246,10 +248,20 @@ BEGIN
     PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = OLD.${s("BankAccountId")} FOR NO KEY UPDATE;   -- the same row lock as a match insert: a close and a concurrent match are serialised
     IF NEW.${s("Id")} <> OLD.${s("Id")} OR NEW.${s("BankAccountId")} <> OLD.${s("BankAccountId")} OR NEW.${s("OpenedBy")} <> OLD.${s("OpenedBy")} OR NEW.${s("OpenedAtUtc")} <> OLD.${s("OpenedAtUtc")} THEN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
-    IF NOT (OLD.${s("Status")} = 1 AND NEW.${s("Status")} = 2 AND NEW.${s("Revision")} = OLD.${s("Revision")} + 1) THEN
-        RAISE EXCEPTION 'a reconciliation session is only closed (once, revision +1); a closed session never changes'; END IF;
-    IF NEW.${s("ReviewedBy")} IS NULL OR NEW.${s("ReviewedBy")} = NEW.${s("ClosedBy")} THEN
-        RAISE EXCEPTION 'a reconciliation session is closed only with the recorded review of a user other than the closer'; END IF;
+    -- two steps, each its own recorded action: (1) REVIEW by another user while the session is open (status stays open), (2) CLOSE by a user other than the reviewer; a closed session never changes
+    IF NOT (OLD.${s("Status")} = 1 AND NEW.${s("Status")} IN (1, 2) AND NEW.${s("Revision")} = OLD.${s("Revision")} + 1) THEN
+        RAISE EXCEPTION 'a reconciliation session is reviewed once and then closed once (revision +1 each); a closed session never changes'; END IF;
+    IF NEW.${s("Status")} = 1 THEN
+        IF OLD.${s("ReviewedBy")} IS NOT NULL OR NEW.${s("ReviewedBy")} IS NULL THEN RAISE EXCEPTION 'a reconciliation session is reviewed once while it is open'; END IF;
+        IF NEW.${s("ReviewedBy")} = OLD.${s("OpenedBy")} OR EXISTS (SELECT 1 FROM ${M} m WHERE m.${m("SessionId")} = OLD.${s("Id")} AND m.${m("MatchedBy")} = NEW.${s("ReviewedBy")}) THEN
+            RAISE EXCEPTION 'the independent reviewer of a session cannot be the user who opened it or matched in it'; END IF;
+    ELSE
+        IF OLD.${s("ReviewedBy")} IS NULL THEN RAISE EXCEPTION 'a reconciliation session is closed only after its independent review'; END IF;
+        IF NEW.${s("ReviewedBy")} IS DISTINCT FROM OLD.${s("ReviewedBy")} OR NEW.${s("ReviewedAtUtc")} IS DISTINCT FROM OLD.${s("ReviewedAtUtc")} THEN RAISE EXCEPTION 'the review of a session never changes'; END IF;
+        IF NEW.${s("ClosedBy")} = OLD.${s("ReviewedBy")} THEN RAISE EXCEPTION 'a reconciliation session is closed by a user other than its independent reviewer'; END IF;
+        IF EXISTS (SELECT 1 FROM ${F} f JOIN ${M} m ON m.${m("Id")} = f.${f("MatchId")} WHERE m.${m("SessionId")} = OLD.${s("Id")} AND f.${f("ReviewedBy")} = NEW.${s("ClosedBy")}) THEN
+            RAISE EXCEPTION 'the closer of a session cannot have acknowledged a reversal flag of it'; END IF;
+    END IF;
     IF EXISTS (SELECT 1 FROM ${M} m JOIN ${JL} j ON j.[[JournalLine.Id]] = m.${m("JournalLineId")} JOIN ${JE} e ON e.[[JournalEntry.Id]] = j.[[JournalLine.Entry]]
                 WHERE m.${m("SessionId")} = OLD.${s("Id")} AND m.${m("VoidedAtUtc")} IS NULL AND e.[[JournalEntry.Status]] <> 4
                   AND NOT EXISTS (SELECT 1 FROM ${F} f WHERE f.${f("MatchId")} = m.${m("Id")})) THEN
@@ -304,6 +316,7 @@ DECLARE
     sline numeric;
     scur text;
     sdisp smallint;
+    rvw uuid;
     jacct uuid;
     jcur text;
     jsigned numeric;
@@ -320,13 +333,15 @@ BEGIN
         IF OLD.${m("VoidedAtUtc")} IS NOT NULL OR NEW.${m("VoidedAtUtc")} IS NULL THEN RAISE EXCEPTION 'a bank match is voided once and stays voided'; END IF;
         PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = OLD.${m("BankAccountId")} FOR NO KEY UPDATE;
         IF (SELECT x.${s("Status")} FROM ${S} x WHERE x.${s("Id")} = OLD.${m("SessionId")}) <> 1 THEN RAISE EXCEPTION 'a match of a closed reconciliation session cannot be voided'; END IF;
+        IF EXISTS (SELECT 1 FROM ${S} x WHERE x.${s("Id")} = OLD.${m("SessionId")} AND x.${s("ReviewedBy")} IS NOT NULL) THEN RAISE EXCEPTION 'a reviewed session accepts no change of its matches'; END IF;
         RETURN NEW;
     END IF;
     IF NEW.${m("VoidedAtUtc")} IS NOT NULL THEN RAISE EXCEPTION 'a bank match is created active'; END IF;
     IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'bank matches are written under READ COMMITTED only'; END IF;
     PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${m("BankAccountId")} FOR NO KEY UPDATE;
-    SELECT x.${s("Status")} INTO st FROM ${S} x WHERE x.${s("Id")} = NEW.${m("SessionId")} AND x.${s("BankAccountId")} = NEW.${m("BankAccountId")};
+    SELECT x.${s("Status")}, x.${s("ReviewedBy")} INTO st, rvw FROM ${S} x WHERE x.${s("Id")} = NEW.${m("SessionId")} AND x.${s("BankAccountId")} = NEW.${m("BankAccountId")};
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'a match belongs to an open reconciliation session of the bank account'; END IF;
+    IF rvw IS NOT NULL THEN RAISE EXCEPTION 'a reviewed session accepts no further matches'; END IF;
     SELECT x.${l("Amount")}, btrim(x.${l("Currency")}), x.${l("Disposition")} INTO sline, scur, sdisp FROM ${L} x WHERE x.${l("Id")} = NEW.${m("StatementLineId")} AND x.${l("BankAccountId")} = NEW.${m("BankAccountId")};
     IF sline IS NULL THEN RAISE EXCEPTION 'the statement line belongs to the bank account of the session'; END IF;
     IF sdisp = 2 THEN RAISE EXCEPTION 'a statement line recognised as a duplicate cannot be matched'; END IF;

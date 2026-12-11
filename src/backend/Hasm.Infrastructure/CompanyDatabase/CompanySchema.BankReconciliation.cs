@@ -116,14 +116,14 @@ public static partial class CompanySchema
     public static class BankMatch
     {
         public const string Table = "t_834037ce";
-        public const string JournalLineId = "c_cce95318";
         public const string SessionId = "c_c6b278d4";
-        public const string VoidedAtUtc = "c_0a7ccc44";
+        public const string MatchedBy = "c_e8e037df";
         public const string Id = "c_5dca1736";
+        public const string JournalLineId = "c_cce95318";
+        public const string VoidedAtUtc = "c_0a7ccc44";
         public const string BankAccountId = "c_2c9e6762";
         public const string StatementLineId = "c_fd5a5055";
         public const string MatchedAmount = "c_d03bea70";
-        public const string MatchedBy = "c_e8e037df";
         public const string MatchedAtUtc = "c_206168e2";
         public const string VoidedBy = "c_106f9f1f";
         public const string Pk = "k_013f2120";
@@ -146,12 +146,12 @@ public static partial class CompanySchema
     {
         public const string Table = "t_bd613dea";
         public const string MatchId = "c_c86c542f";
+        public const string ReviewedBy = "c_6b8d57dd";
         public const string BankAccountId = "c_29746bf6";
         public const string Status = "c_f50f98af";
         public const string Id = "c_47e96467";
         public const string RecordedBy = "c_4a1fbc07";
         public const string RecordedAtUtc = "c_236a4e92";
-        public const string ReviewedBy = "c_6b8d57dd";
         public const string ReviewedAtUtc = "c_29c56a80";
         public const string ReviewNote = "c_72399025";
         public const string Pk = "k_251b2e2e";
@@ -255,12 +255,14 @@ public static partial class CompanySchema
         ["BankReconciliationSession.UqOpen"] = BankReconciliationSession.UqOpen,
         ["BankReconciliationSession.FnGuard"] = BankReconciliationSession.FnGuard,
         ["BankMatch"] = BankMatch.Table,
-        ["BankMatch.JournalLineId"] = BankMatch.JournalLineId,
         ["BankMatch.SessionId"] = BankMatch.SessionId,
-        ["BankMatch.VoidedAtUtc"] = BankMatch.VoidedAtUtc,
+        ["BankMatch.MatchedBy"] = BankMatch.MatchedBy,
         ["BankMatchFlag"] = BankMatchFlag.Table,
-        ["BankMatchFlag.MatchId"] = BankMatchFlag.MatchId,
         ["BankMatch.Id"] = BankMatch.Id,
+        ["BankMatchFlag.MatchId"] = BankMatchFlag.MatchId,
+        ["BankMatchFlag.ReviewedBy"] = BankMatchFlag.ReviewedBy,
+        ["BankMatch.JournalLineId"] = BankMatch.JournalLineId,
+        ["BankMatch.VoidedAtUtc"] = BankMatch.VoidedAtUtc,
         ["BankMatchFlag.BankAccountId"] = BankMatchFlag.BankAccountId,
         ["BankMatchFlag.Status"] = BankMatchFlag.Status,
         ["BankReconciliationSession.FnLock"] = BankReconciliationSession.FnLock,
@@ -272,7 +274,6 @@ public static partial class CompanySchema
         ["BankMatch.BankAccountId"] = BankMatch.BankAccountId,
         ["BankMatch.StatementLineId"] = BankMatch.StatementLineId,
         ["BankMatch.MatchedAmount"] = BankMatch.MatchedAmount,
-        ["BankMatch.MatchedBy"] = BankMatch.MatchedBy,
         ["BankMatch.MatchedAtUtc"] = BankMatch.MatchedAtUtc,
         ["BankMatch.VoidedBy"] = BankMatch.VoidedBy,
         ["BankMatch.Pk"] = BankMatch.Pk,
@@ -292,7 +293,6 @@ public static partial class CompanySchema
         ["BankMatchFlag.Id"] = BankMatchFlag.Id,
         ["BankMatchFlag.RecordedBy"] = BankMatchFlag.RecordedBy,
         ["BankMatchFlag.RecordedAtUtc"] = BankMatchFlag.RecordedAtUtc,
-        ["BankMatchFlag.ReviewedBy"] = BankMatchFlag.ReviewedBy,
         ["BankMatchFlag.ReviewedAtUtc"] = BankMatchFlag.ReviewedAtUtc,
         ["BankMatchFlag.ReviewNote"] = BankMatchFlag.ReviewNote,
         ["BankMatchFlag.Pk"] = BankMatchFlag.Pk,

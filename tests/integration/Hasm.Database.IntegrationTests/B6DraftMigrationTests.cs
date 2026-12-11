@@ -238,7 +238,7 @@ public class BankReconciliationTests : B6TestBase
         return id;
     }
 
-    private static StatementLineInput Line(decimal amount, string date = "2026-03-10", string? reference = null, string? ext = null, string cur = "JOD") => new(DateOnly.Parse(date), amount, cur, reference, ext);
+    private static StatementLineInput Line(decimal amount, string date = "2026-03-10", string? reference = null, string? ext = null, string cur = "JOD") => new(DateOnly.Parse(date), amount, cur, reference, ext, null, null, $"{date},{amount},{cur},{reference},{ext}");
     private static string Hash(string seed) => BankReconciliationService.FileHash(System.Text.Encoding.UTF8.GetBytes(seed));
 
     private async Task<StatementImportResult> Import(string seed, params StatementLineInput[] lines) => Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash(seed), lines));
@@ -249,6 +249,14 @@ public class BankReconciliationTests : B6TestBase
     {
         var e = await Posted(Entry(date, debit ? Dr(Cash.Id, amount) : Cr(Cash.Id, amount), debit ? Cr(Sales.Id, amount) : Dr(Sales.Id, amount)));
         return await Sql<Guid>($"SELECT {Jl.Id} FROM {Jl.Table} WHERE {Jl.Entry} = '{e.Header.Id}' AND {Jl.Account} = '{Cash.Id}'");
+    }
+
+    /// <summary>The two recorded steps: the independent review by <see cref="Reviewer"/>, then the close by <see cref="Actor"/>.</summary>
+    private async Task<ReconciliationSessionView> ReviewThenClose(Guid sessionId)
+    {
+        var cur = (await Bank.GetSessionAsync(Company.Id, sessionId))!;
+        var reviewed = Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, sessionId, cur.Revision));
+        return Ok(await Bank.CloseSessionAsync(Actor, Company.Id, sessionId, reviewed.Revision));
     }
 
     private async Task<ReconciliationSessionView> Open() => Ok(await Bank.OpenSessionAsync(Actor, Company.Id, account));
@@ -297,7 +305,7 @@ public class BankReconciliationTests : B6TestBase
         Assert.Equal(2L, await Events(BankReconciliationAuditEvents.LineHeldForReview));
         // PostgreSQL derives the verdict: a forged "accepted" row with an existing bank id and values is overwritten, the backstop index never sees two accepted lines of one id
         var imp = r.ImportId;
-        await Sql($"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.Reference}, {Bl.ExternalId}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 9, DATE '2026-03-10', 50, 'JOD', 'SAME', 'TX-3', 1, 1)");
+        await Sql($"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.Reference}, {Bl.ExternalId}, {Bl.RawRecord}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 9, DATE '2026-03-10', 50, 'JOD', 'SAME', 'TX-3', 'raw', 1, 1)");
         Assert.Equal("2", await Sql<string>($"SELECT {Bl.Disposition}::text FROM {Bl.Table} WHERE {Bl.LineNo} = 9"));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bl.Table} WHERE {Bl.ExternalId} = 'TX-3' AND {Bl.Disposition} = 1"));
     }
@@ -345,7 +353,7 @@ public class BankReconciliationTests : B6TestBase
         await Import("i0", Line(77m, reference: "SNAP"));
         var imp = Guid.NewGuid();
         var insImport = $"INSERT INTO {Bi.Table} ({Bi.Id}, {Bi.BankAccountId}, {Bi.FileSha256}, {Bi.SourceFormat}, {Bi.ParserVersion}, {Bi.LineCount}, {Bi.ImportedBy}, {Bi.ImportedAtUtc}) VALUES ('{imp}', '{account}', '{Hash("snap")}', 1, 'test-1', 1, '{Actor}', now())";
-        var insLine = $"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.Reference}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 1, DATE '2026-03-10', 77, 'JOD', 'SNAP', 1, 1)";
+        var insLine = $"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.Reference}, {Bl.RawRecord}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 1, DATE '2026-03-10', 77, 'JOD', 'SNAP', 'raw', 1, 1)";
         foreach (var level in new[] { System.Data.IsolationLevel.RepeatableRead, System.Data.IsolationLevel.Serializable })
             Assert.Contains("READ COMMITTED", await FailMessage(level, insImport, insLine));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bl.Table}"));                                   // nothing was written
@@ -378,6 +386,61 @@ public class BankReconciliationTests : B6TestBase
         Assert.Equal(((short)1, (short)3), (balances.Outcomes[0].Disposition, balances.Outcomes[0].Basis));        // both earlier candidates (balances 50 and 51) differ from 77: decisive evidence of another transaction
         Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("p5"), [Line(1m) with { Sequence = 0 }]), ConfigStatus.Invalid, "statement_line_invalid");
         Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("p6"), [Line(1m)], new string('x', 51)), ConfigStatus.Invalid, "statement_invalid");
+    }
+
+    [PostgresFact]
+    public async Task Contradicting_evidence_from_one_earlier_line_is_never_overridden_by_a_duplicate_verdict_from_another()
+    {
+        await Prep();
+        Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("a"), [Line(10m, reference: "COFFEE") with { Sequence = 3, RunningBalance = 50m }], "ST-1"));
+        var c = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("c"), [Line(10m, reference: "COFFEE") with { Sequence = 1, RunningBalance = 100m }], "ST-2"));
+        Assert.Equal(((short)1, (short)3), (c.Outcomes[0].Disposition, c.Outcomes[0].Basis));
+        // same position as A with another balance (contradiction) AND the balance of C at another statement (duplicate evidence): a human decides
+        var n = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("n"), [Line(10m, reference: "COFFEE") with { Sequence = 3, RunningBalance = 100m }], "ST-1"));
+        Assert.Equal(((short)3, (short)9), (n.Outcomes[0].Disposition, n.Outcomes[0].Basis));
+    }
+
+    [PostgresFact]
+    public async Task Recognised_duplicates_are_never_candidates_of_later_lines()
+    {
+        await Prep();
+        Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("ca"), [Line(10m, reference: "COFFEE", ext: "TX-A")]));
+        var b = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("cb"), [Line(10m, reference: "COFFEE", ext: "TX-A") with { Sequence = 9, RunningBalance = 999m }], "ST-5"));
+        Assert.Equal(((short)2, (short)4), (b.Outcomes[0].Disposition, b.Outcomes[0].Basis));                       // a duplicate by bank id, kept
+        // C matches the duplicate line B by position and balance, but B is not a candidate: against the accepted line A there is no decisive evidence
+        var c = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("cc"), [Line(10m, reference: "COFFEE") with { Sequence = 9, RunningBalance = 999m }], "ST-5"));
+        var a = await Sql<Guid>($"SELECT {Bl.Id} FROM {Bl.Table} WHERE {Bl.Disposition} = 1 AND {Bl.ExternalId} = 'TX-A'");
+        Assert.Equal(((short)3, (short)8, (Guid?)a), (c.Outcomes[0].Disposition, c.Outcomes[0].Basis, c.Outcomes[0].RelatedLineId));
+    }
+
+    [PostgresFact]
+    public async Task The_related_line_of_a_reused_bank_id_is_the_accepted_line_even_when_a_held_line_has_the_same_import_time()
+    {
+        await Prep();
+        var ids = Enumerable.Range(0, 8).Select(i => "X" + i).ToArray();
+        await Import("o1", ids.Select(x => Line(50m, reference: "R" + x, ext: x)).ToArray());
+        var held = await Import("o2", ids.Select(x => Line(60m, reference: "R" + x, ext: x)).ToArray());            // the same ids with another amount: held, related to the accepted line
+        Assert.All(held.Outcomes, o => Assert.Equal(((short)3, (short)7), (o.Disposition, o.Basis)));
+        var third = await Import("o3", ids.Select(x => Line(70m, reference: "R" + x, ext: x)).ToArray());           // a third amount: the related line must again be the ACCEPTED one (eight chances against a random tie-break)
+        for (var i = 0; i < ids.Length; i++)
+        {
+            var accepted = await Sql<Guid>($"SELECT {Bl.Id} FROM {Bl.Table} WHERE {Bl.ExternalId} = '{ids[i]}' AND {Bl.Disposition} = 1");
+            Assert.Equal(accepted, third.Outcomes[i].RelatedLineId);
+            Assert.Equal(accepted, held.Outcomes[i].RelatedLineId);
+        }
+    }
+
+    [PostgresFact]
+    public async Task The_original_record_text_is_mandatory_in_the_service_and_in_PostgreSQL()
+    {
+        await Prep();
+        Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("noraw"), [Line(3m) with { RawRecord = null }]), ConfigStatus.Invalid, "statement_line_invalid");
+        Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("noraw2"), [Line(3m) with { RawRecord = "" }]), ConfigStatus.Invalid, "statement_line_invalid");
+        Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("noraw3"), [Line(3m) with { RawRecord = new string('x', 4001) }]), ConfigStatus.Invalid, "statement_line_invalid");
+        var imp = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("rawok"), [Line(3m) with { RawRecord = new string('x', 4000) }])).ImportId;
+        Assert.NotNull(await Fails($"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 9, DATE '2026-03-10', 4, 'JOD', 1, 1)"));   // NOT NULL
+        Assert.NotNull(await Fails($"INSERT INTO {Bl.Table} ({Bl.Id}, {Bl.ImportId}, {Bl.BankAccountId}, {Bl.LineNo}, {Bl.ValueDate}, {Bl.Amount}, {Bl.Currency}, {Bl.RawRecord}, {Bl.Disposition}, {Bl.Basis}) VALUES ('{Guid.NewGuid()}', '{imp}', '{account}', 9, DATE '2026-03-10', 4, 'JOD', '', 1, 1)"));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bl.Table}"));
     }
 
     [PostgresFact]
@@ -422,7 +485,7 @@ public class BankReconciliationTests : B6TestBase
         Fails(await Bank.OpenSessionAsync(Actor, Company.Id, account), ConfigStatus.Conflict, "session_already_open");
         var other = await BankAccount("BK2", AnyAcc.Id);
         Ok(await Bank.OpenSessionAsync(Actor, Company.Id, other));                                                                   // another bank account has its own open session
-        Ok(await Bank.CloseSessionAsync(Actor, Company.Id, first.Id, first.Revision, Reviewer));
+        await ReviewThenClose(first.Id);
         var second = await Open();
         Assert.NotEqual(first.Id, second.Id);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bs.Table} WHERE {Bs.BankAccountId} = '{account}' AND {Bs.Status} = 1"));
@@ -441,7 +504,7 @@ public class BankReconciliationTests : B6TestBase
         var j = await Sql<Guid>($"SELECT {Jl.Id} FROM {Jl.Table} WHERE {Jl.Entry} = '{e.Header.Id}' AND {Jl.Account} = '{Cash.Id}'");
         var session = await Open();
         var m = Ok(await Bank.MatchAsync(Actor, Company.Id, session.Id, s, j, 100m));
-        if (closeBeforeReversal) Ok(await Bank.CloseSessionAsync(Actor, Company.Id, session.Id, session.Revision, Reviewer));
+        if (closeBeforeReversal) await ReviewThenClose(session.Id);
         var rev = Ok(await Journal.ReverseAsync(Maker, Company.Id, e.Header.Id, e.Header.Revision, new ReversalInput(new DateOnly(2026, 3, 12), "reverse")));
         var sub = Ok(await Journal.SubmitAsync(Maker, Company.Id, rev.Header.Id, rev.Header.Revision));
         Ok(await Journal.PostAsync(Checker3, Company.Id, rev.Header.Id, sub.Header.Revision, false));
@@ -481,14 +544,15 @@ public class BankReconciliationTests : B6TestBase
         await Prep();
         var (session, match, _) = await MatchedAndReverseLater(closeBeforeReversal: false);
         var open = (await Bank.GetSessionAsync(Company.Id, session))!;
-        var closeSql = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.ReviewedBy} = '{Reviewer}', {Bs.ReviewedAtUtc} = now(), {Bs.Revision} = {open.Revision + 1} WHERE {Bs.Id} = '{session}'";
-        Assert.Contains("no reversal flag yet", await FailMessage(System.Data.IsolationLevel.ReadCommitted, closeSql));                              // a direct close of an UNFLAGGED reversed match is refused by PostgreSQL
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, session, open.Revision, Reviewer), ConfigStatus.Conflict, "reversal_flag_open");                 // the close runs the scan first: flagged (report only), then refused until acknowledged
+        var closeSql = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.Revision} = {open.Revision + 1} WHERE {Bs.Id} = '{session}'";
+        var reviewSql = $"UPDATE {Bs.Table} SET {Bs.ReviewedBy} = '{Reviewer}', {Bs.ReviewedAtUtc} = now(), {Bs.Revision} = {open.Revision + 1} WHERE {Bs.Id} = '{session}'";
+        Assert.Contains("no reversal flag yet", await FailMessage(System.Data.IsolationLevel.ReadCommitted, reviewSql));                              // a direct review of an UNFLAGGED reversed match is refused by PostgreSQL                              // a direct close of an UNFLAGGED reversed match is refused by PostgreSQL
+        Fails(await Bank.ReviewSessionAsync(Reviewer, Company.Id, session, open.Revision), ConfigStatus.Conflict, "reversal_flag_open");                // the review runs the scan first: flagged (report only), then refused until acknowledged
         Assert.Equal(1, (await Bank.ListFlagsAsync(Company.Id, account, onlyOpen: true)).Count);
         Assert.Null((await Bank.GetMatchAsync(Company.Id, match))!.VoidedAtUtc);                                                                      // never auto-voided
         var flag = (await Bank.ListFlagsAsync(Company.Id)).Single();
         Ok(await Bank.AcknowledgeReversalAsync(Reviewer, Company.Id, flag.Id, "reviewed"));
-        Assert.False(Ok(await Bank.CloseSessionAsync(Actor, Company.Id, session, open.Revision, Reviewer)).IsOpen);
+        Assert.False((await ReviewThenClose(session)).IsOpen);
         // the alternative: voiding the match of a second open session frees it and needs no flag
         await Import("rv2", Line(5m, "2026-03-20"));
         var s2 = await Sql<Guid>($"SELECT {Bl.Id} FROM {Bl.Table} WHERE {Bl.Amount} = 5");
@@ -498,10 +562,10 @@ public class BankReconciliationTests : B6TestBase
         var m2 = Ok(await Bank.MatchAsync(Actor, Company.Id, ses2.Id, s2, j2, 5m));
         var rev = Ok(await Journal.ReverseAsync(Maker, Company.Id, e2.Header.Id, e2.Header.Revision, new ReversalInput(new DateOnly(2026, 3, 21), "r")));
         Ok(await Journal.PostAsync(Checker3, Company.Id, rev.Header.Id, Ok(await Journal.SubmitAsync(Maker, Company.Id, rev.Header.Id, rev.Header.Revision)).Header.Revision, false));
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, ses2.Id, ses2.Revision, Reviewer), ConfigStatus.Conflict, "reversal_flag_open");
+        Fails(await Bank.ReviewSessionAsync(Reviewer, Company.Id, ses2.Id, ses2.Revision), ConfigStatus.Conflict, "reversal_flag_open");
         Ok(await Bank.VoidMatchAsync(Actor, Company.Id, m2.Id));
         Assert.Equal(0, Ok(await Bank.RecordReversalFlagsAsync(Actor, Company.Id)));                                           // a voided match needs no flag
-        Assert.False(Ok(await Bank.CloseSessionAsync(Actor, Company.Id, ses2.Id, ses2.Revision, Reviewer)).IsOpen);
+        Assert.False((await ReviewThenClose(ses2.Id)).IsOpen);
         // a flag for a match whose ledger line is NOT reversed is refused by PostgreSQL
         var ses3 = await Open(); await Import("rv3", Line(9m, "2026-03-22"));
         var s3 = await Sql<Guid>($"SELECT {Bl.Id} FROM {Bl.Table} WHERE {Bl.Amount} = 9");
@@ -519,10 +583,10 @@ public class BankReconciliationTests : B6TestBase
         var (_, match, _) = await MatchedAndReverseLater(closeBeforeReversal: true);
         Assert.Equal(1, Ok(await Bank.RecordReversalFlagsAsync(Actor, Company.Id)));
         var next = await Open();                                                                                                    // opening is never blocked
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, next.Id, next.Revision, Reviewer), ConfigStatus.Conflict, "reversal_flag_open");  // closing the next session is
+        Fails(await Bank.ReviewSessionAsync(Reviewer, Company.Id, next.Id, next.Revision), ConfigStatus.Conflict, "reversal_flag_open");  // finishing the next session is
         var flag = (await Bank.ListFlagsAsync(Company.Id)).Single();
         Ok(await Bank.AcknowledgeReversalAsync(Reviewer, Company.Id, flag.Id, "handled"));
-        Assert.False(Ok(await Bank.CloseSessionAsync(Actor, Company.Id, next.Id, next.Revision, Reviewer)).IsOpen);
+        Assert.False((await ReviewThenClose(next.Id)).IsOpen);
         Assert.NotNull(match);
     }
 
@@ -538,20 +602,83 @@ public class BankReconciliationTests : B6TestBase
         Assert.Null(await FailMessage(System.Data.IsolationLevel.ReadCommitted, ins));
     }
 
+    private async Task<(ReconciliationSessionView session, Guid match)> SessionWithOneMatch(string seed)
+    {
+        await Import(seed, Line(40m));
+        var s = await Open();
+        var line = await StatementLine(1); var j = await PostedBankLine(40m);
+        var m = Ok(await Bank.MatchAsync(Actor, Company.Id, s.Id, line, j, 40m));
+        return (s, m.Id);
+    }
+
     [PostgresFact]
-    public async Task A_session_is_closed_only_with_the_recorded_review_of_another_user_and_a_closed_reconciliation_is_immutable()
+    public async Task The_reviewer_of_a_session_is_recorded_once_in_their_own_step_and_is_not_the_opener_or_a_matcher()
     {
         await Prep();
-        var s = await Open();
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, s.Id, s.Revision, Actor), ConfigStatus.Conflict, "reviewer_must_differ");
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, s.Id, s.Revision, Guid.Empty), ConfigStatus.Invalid, "session_invalid");
-        var raw = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.ReviewedBy} = {{0}}, {Bs.ReviewedAtUtc} = {{1}}, {Bs.Revision} = 2 WHERE {Bs.Id} = '{s.Id}'";
-        Assert.Contains("other than the closer", await FailMessage(System.Data.IsolationLevel.ReadCommitted, string.Format(raw, $"'{Actor}'", "now()")));   // PostgreSQL, not only the service
-        Assert.Contains("other than the closer", await FailMessage(System.Data.IsolationLevel.ReadCommitted, string.Format(raw, "NULL", "NULL")));
+        var (s, _) = await SessionWithOneMatch("rv1");
+        Fails(await Bank.ReviewSessionAsync(Actor, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "reviewer_not_independent");                // the opener and matcher cannot review
+        var reviewed = Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+        Assert.Equal((Reviewer, true), (reviewed.ReviewedBy, reviewed.IsOpen));
+        Fails(await Bank.ReviewSessionAsync(Guid.NewGuid(), Company.Id, s.Id, reviewed.Revision), ConfigStatus.Conflict, "session_already_reviewed");   // once
+        Assert.Equal(1L, await Events(BankReconciliationAuditEvents.SessionReviewed));
+    }
+
+    [PostgresFact]
+    public async Task A_session_cannot_be_closed_without_an_existing_review_and_a_reviewer_named_in_the_close_itself_is_refused()
+    {
+        await Prep();
+        var (s, _) = await SessionWithOneMatch("rv2");
+        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "session_not_reviewed");
+        var raw = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.Revision} = 2 WHERE {Bs.Id} = '{s.Id}'";
+        Assert.Contains("only after its independent review", await FailMessage(System.Data.IsolationLevel.ReadCommitted, raw));                        // PostgreSQL, not only the service
+        var ghostClose = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.ReviewedBy} = '{Guid.NewGuid()}', {Bs.ReviewedAtUtc} = now(), {Bs.Revision} = 2 WHERE {Bs.Id} = '{s.Id}'";
+        Assert.Contains("only after its independent review", await FailMessage(System.Data.IsolationLevel.ReadCommitted, ghostClose));              // a reviewer id named by the closer in the close itself never acted (probe P3)
         Assert.True((await Bank.GetSessionAsync(Company.Id, s.Id))!.IsOpen);
-        var closed = Ok(await Bank.CloseSessionAsync(Actor, Company.Id, s.Id, s.Revision, Reviewer));
+    }
+
+    [PostgresFact]
+    public async Task A_reviewed_session_accepts_no_further_match()
+    {
+        await Prep();
+        var (s, _) = await SessionWithOneMatch("rv3");
+        Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+        var j2 = await PostedBankLine(10m); var line2 = Ok(await Bank.ImportAsync(Actor, Company.Id, account, Hash("rv3b"), [Line(10m, "2026-03-12")])).Outcomes[0].LineId;
+        Fails(await Bank.MatchAsync(Actor, Company.Id, s.Id, line2, j2, 10m), ConfigStatus.Conflict, "session_reviewed");
+    }
+
+    [PostgresFact]
+    public async Task A_reviewed_session_accepts_no_void_of_its_matches()
+    {
+        await Prep();
+        var (s, m) = await SessionWithOneMatch("rv4");
+        Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+        Fails(await Bank.VoidMatchAsync(Actor, Company.Id, m), ConfigStatus.Conflict, "session_reviewed");
+    }
+
+    [PostgresFact]
+    public async Task The_reviewer_cannot_close_the_session_another_user_can_and_a_closed_reconciliation_is_immutable()
+    {
+        await Prep();
+        var (s, _) = await SessionWithOneMatch("rv5");
+        var reviewed = Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+        Fails(await Bank.CloseSessionAsync(Reviewer, Company.Id, s.Id, reviewed.Revision), ConfigStatus.Conflict, "closer_must_differ");
+        var closed = Ok(await Bank.CloseSessionAsync(Actor, Company.Id, s.Id, reviewed.Revision));
         Assert.Equal((Actor, Reviewer), (closed.ClosedBy, closed.ReviewedBy));
-        Assert.Equal("P0001", await Fails($"UPDATE {Bs.Table} SET {Bs.ReviewedBy} = '{Actor}' WHERE {Bs.Id} = '{s.Id}'"));                                  // immutable afterwards
+        Assert.Equal("P0001", await Fails($"UPDATE {Bs.Table} SET {Bs.ReviewedBy} = '{Actor}' WHERE {Bs.Id} = '{s.Id}'"));                           // immutable afterwards
+    }
+
+    [PostgresFact]
+    public async Task The_acknowledger_of_a_flag_of_an_open_session_cannot_become_its_closer()
+    {
+        await Prep();
+        var (session, _, _) = await MatchedAndReverseLater(closeBeforeReversal: false);
+        Assert.Equal(1, Ok(await Bank.RecordReversalFlagsAsync(Actor, Company.Id)));
+        var flag = (await Bank.ListFlagsAsync(Company.Id)).Single();
+        Ok(await Bank.AcknowledgeReversalAsync(Actor, Company.Id, flag.Id, "ack by the later closer"));                                              // an open session has no closer yet, the acknowledgement is accepted
+        var cur = (await Bank.GetSessionAsync(Company.Id, session))!;
+        var reviewed = Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, session, cur.Revision));
+        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, session, reviewed.Revision), ConfigStatus.Conflict, "closer_acknowledged_flag");       // D-572 (2): the closer cannot be the acknowledger
+        Assert.False(Ok(await Bank.CloseSessionAsync(Guid.NewGuid(), Company.Id, session, reviewed.Revision)).IsOpen);
     }
 
     [PostgresFact]
@@ -645,9 +772,9 @@ public class BankReconciliationTests : B6TestBase
         Fails(await Bank.MatchAsync(Actor, Company.Id, Guid.NewGuid(), inflow, debitLine, 100m), ConfigStatus.NotFound, "session_not_found");
         Fails(await Bank.MatchAsync(Actor, Company.Id, session.Id, inflow, debitLine, -1m), ConfigStatus.Invalid, "match_invalid");
         var m = Ok(await Bank.MatchAsync(Actor, Company.Id, session.Id, inflow, debitLine, 100m));
-        var closed = Ok(await Bank.CloseSessionAsync(Actor, Company.Id, session.Id, session.Revision, Reviewer));
+        var closed = await ReviewThenClose(session.Id);
         Assert.False(closed.IsOpen);
-        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, session.Id, closed.Revision, Reviewer), ConfigStatus.PreconditionFailed, "session_not_open_or_revision_mismatch");
+        Fails(await Bank.CloseSessionAsync(Actor, Company.Id, session.Id, closed.Revision), ConfigStatus.PreconditionFailed, "session_not_open_or_revision_mismatch");
         var j2 = await PostedBankLine(10m);
         Fails(await Bank.MatchAsync(Actor, Company.Id, session.Id, inflow, j2, 1m), ConfigStatus.Conflict, "session_not_open");
         Fails(await Bank.VoidMatchAsync(Actor, Company.Id, m.Id), ConfigStatus.Conflict, "session_closed");                                  // a closed session is frozen
@@ -795,6 +922,10 @@ public class CanonicalCsvParserTests
     [InlineData("date,amount,currency\n2026-03-10,5,jod\n", "currency_invalid")]
     [InlineData("date,amount,currency,sequence\n2026-03-10,5,JOD,0\n", "sequence_invalid")]
     [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD,\"open\n", "unterminated_quote")]
+    [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD,\"ab\"cd\n", "malformed_quote")]
+    [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD,ab\"cd\n", "malformed_quote")]
+    [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD, \"ab\"\n", "malformed_quote")]
+    [InlineData("date,amount,currency,statement_no\n2026-03-10,5,JOD,S1\n2026-03-11,6,JOD,S2\n", "statement_no_inconsistent")]
     public void Unsupported_or_ambiguous_input_is_refused_as_a_whole(string text, string code)
     {
         var r = CanonicalCsvParser.Parse(text);
@@ -809,6 +940,35 @@ public class CanonicalCsvParserTests
         var r = CanonicalCsvParser.Parse("date,amount,currency\n2026-03-10,5,JOD\n2026-03-11,x,JOD\n");
         Assert.False(r.IsOk);
         Assert.Equal([new CsvParseError(3, "amount_invalid")], r.Errors);
+    }
+
+    [Fact]
+    public void An_over_long_original_record_refuses_the_file_instead_of_dropping_the_evidence()
+    {
+        var r = CanonicalCsvParser.Parse("date,amount,currency,reference\n2026-03-10,5,JOD,\"" + new string(' ', 4100) + "x\"\n");
+        Assert.False(r.IsOk);
+        Assert.Contains(r.Errors, e => e.Code == "record_too_long");
+        var ok = CanonicalCsvParser.Parse("date,amount,currency,reference\n2026-03-10,5,JOD,\"a\"\"b\"\n");                  // a correctly escaped quote is fine
+        Assert.True(ok.IsOk); Assert.Equal("a\"b", ok.Lines[0].Reference);
+    }
+
+    [Fact]
+    public void The_statement_number_comes_only_from_the_source_file_and_stays_null_otherwise()
+    {
+        Assert.Null(CanonicalCsvParser.Parse("date,amount,currency\n2026-03-10,5,JOD\n").StatementNo);
+        Assert.Equal("ST-9", CanonicalCsvParser.Parse("date,amount,currency,statement_no\n2026-03-10,5,JOD,ST-9\n2026-03-11,6,JOD,ST-9\n").StatementNo);
+    }
+
+    [Fact]
+    public void The_strict_byte_entry_point_refuses_invalid_utf8_and_hashes_exactly_the_parsed_bytes()
+    {
+        var good = System.Text.Encoding.UTF8.GetBytes("date,amount,currency,reference\n2026-03-10,5,JOD,\u0627\u0644\n");
+        var r = CanonicalCsvParser.ParseBytes(good);
+        Assert.True(r.IsOk);
+        Assert.Equal(BankReconciliationService.FileHash(good), r.FileSha256);
+        var bad = good.Concat(new byte[] { 0xC3, 0x28 }).ToArray();
+        var refused = CanonicalCsvParser.ParseBytes(bad);
+        Assert.False(refused.IsOk); Assert.Contains(refused.Errors, e => e.Code == "encoding_invalid"); Assert.Null(refused.FileSha256);
     }
 }
 

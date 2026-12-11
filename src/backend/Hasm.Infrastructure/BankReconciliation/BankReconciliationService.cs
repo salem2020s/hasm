@@ -46,6 +46,7 @@ public static class BankReconciliationAuditEvents
     public const short LineReviewDecided = 2717;
     public const short ReversalFlagged = 2718;
     public const short ReversalAcknowledged = 2719;
+    public const short SessionReviewed = 2730;   // the independent review step (2710 to 2719 are taken)
 }
 
 /// <summary>
@@ -82,7 +83,12 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
             _ when m.Contains("held for review cannot be matched") => "statement_line_in_review",
             _ when m.Contains("only a statement line held for review") => "line_not_in_review",
             _ when m.Contains("importer of a statement line cannot decide") => "reviewer_must_differ",
-            _ when m.Contains("other than the closer") => "reviewer_must_differ",
+            _ when m.Contains("reviewed once while it is open") => "session_already_reviewed",
+            _ when m.Contains("independent reviewer of a session cannot be") => "reviewer_not_independent",
+            _ when m.Contains("closed only after its independent review") => "session_not_reviewed",
+            _ when m.Contains("other than its independent reviewer") => "closer_must_differ",
+            _ when m.Contains("closer of a session cannot have acknowledged") => "closer_acknowledged_flag",
+            _ when m.Contains("reviewed session accepts no") => "session_reviewed",
             _ when m.Contains("closer of a reconciliation session cannot acknowledge") => "acknowledger_must_differ",
             _ when m.Contains("no reversal flag yet cannot be closed") => "session_has_reversed_match",
             _ when m.Contains("unacknowledged reversal flag cannot close") => "reversal_flag_open",
@@ -123,7 +129,7 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         {
             string? r = string.IsNullOrWhiteSpace(l.Reference) ? null : l.Reference.Trim(), e = string.IsNullOrWhiteSpace(l.ExternalId) ? null : l.ExternalId.Trim();
             if (l.Amount == 0 || decimal.Round(l.Amount, 4) != l.Amount || Math.Abs(l.Amount) >= 1e16m /* 16 integer digits = numeric(20,4) */ || l.Currency is not { Length: 3 } || !l.Currency.All(ch => ch is >= 'A' and <= 'Z') || (r?.Length ?? 0) > 200 || (e?.Length ?? 0) > 200
-                || (l.RawRecord?.Length ?? 0) > 4000 || l.RawRecord?.Length == 0 || l.Sequence is < 1 || (l.RunningBalance is { } rb && (decimal.Round(rb, 4) != rb || Math.Abs(rb) >= 1e16m)))
+                || string.IsNullOrEmpty(l.RawRecord) || l.RawRecord.Length > 4000 || l.Sequence is < 1 || (l.RunningBalance is { } rb && (decimal.Round(rb, 4) != rb || Math.Abs(rb) >= 1e16m)))
                 return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_line_invalid");
             prepared.Add((l, r, e));
         }
@@ -313,11 +319,10 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         catch (Abort a) { return Failed<ReconciliationSessionView>(a); }
     }
 
-    /// <summary>Closes a session FINALLY: the closer is <paramref name="actor"/> and an independent reviewer (<paramref name="reviewedBy"/>, never the closer) is recorded with the close; whether that user is AUTHORIZED to review is the permission layer of the later activation slice (this service has no authorization by design). A closed reconciliation is immutable.</summary>
-    public async Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, Guid reviewedBy, CancellationToken ct = default)
+    /// <summary>The independent REVIEW step: <paramref name="actor"/> (never the opener, a matcher or the later closer of the session) records the review of a close-ready open session in their OWN action (the reversal scan runs first and only reports). After the review the session accepts no further match or void and can only be closed by another user. PostgreSQL proves different ids in separate ordered steps; binding the id to an authenticated, authorized principal is the activation slice's binding condition.</summary>
+    public async Task<ConfigResult<ReconciliationSessionView>> ReviewSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, CancellationToken ct = default)
     {
-        if (actor == Guid.Empty || sessionId == Guid.Empty || reviewedBy == Guid.Empty) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Invalid, "session_invalid");
-        if (reviewedBy == actor) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Conflict, "reviewer_must_differ");
+        if (actor == Guid.Empty || sessionId == Guid.Empty) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Invalid, "session_invalid");
         // the reversal scan runs at close (REPORT ONLY: it flags, it never voids or edits a match); PostgreSQL then refuses the close while a flag of the bank account is unacknowledged
         var current = await GetSessionAsync(companyId, sessionId, ct);
         if (current is { IsOpen: true })
@@ -331,8 +336,38 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
             {
                 try
                 {
-                    await using var c = new NpgsqlCommand($"UPDATE {Ses.Table} SET {Ses.Status} = 2, {Ses.ClosedBy} = @by, {Ses.ClosedAtUtc} = @now, {Ses.ReviewedBy} = @rv, {Ses.ReviewedAtUtc} = @now, {Ses.Revision} = {Ses.Revision} + 1 WHERE {Ses.Id} = @id AND {Ses.Revision} = @rev AND {Ses.Status} = 1", work.Connection, work.Transaction);
-                    c.Parameters.AddWithValue("id", sessionId); c.Parameters.AddWithValue("rev", expectedRevision); c.Parameters.AddWithValue("rv", reviewedBy); c.Parameters.AddWithValue("by", actor); c.Parameters.AddWithValue("now", clock.GetUtcNow());
+                    await using var c = new NpgsqlCommand($"UPDATE {Ses.Table} SET {Ses.ReviewedBy} = @by, {Ses.ReviewedAtUtc} = @now, {Ses.Revision} = {Ses.Revision} + 1 WHERE {Ses.Id} = @id AND {Ses.Revision} = @rev AND {Ses.Status} = 1", work.Connection, work.Transaction);
+                    c.Parameters.AddWithValue("id", sessionId); c.Parameters.AddWithValue("rev", expectedRevision); c.Parameters.AddWithValue("by", actor); c.Parameters.AddWithValue("now", clock.GetUtcNow());
+                    if (await c.ExecuteNonQueryAsync(ct) == 0) throw new Abort(ConfigStatus.PreconditionFailed, "session_not_open_or_revision_mismatch");
+                }
+                catch (PostgresException ex) { throw Map(ex); }
+                await work.AppendAuditAsync(new AuditEventData(BankReconciliationAuditEvents.SessionReviewed, ActorUserId: actor, SubjectId: sessionId, Detail: $"bank reconciliation session reviewed id={sessionId:N}"), ct);
+                return true;
+            }, ct);
+            return ConfigResult<ReconciliationSessionView>.Ok((await GetSessionAsync(companyId, sessionId, ct))!);
+        }
+        catch (Abort a) { return Failed<ReconciliationSessionView>(a); }
+    }
+
+    /// <summary>Closes a REVIEWED session finally; the closer is <paramref name="actor"/> and must be another user than the independent reviewer who recorded the review (<see cref="ReviewSessionAsync"/>); PostgreSQL refuses a close without a review, by the reviewer, or by a user who acknowledged a reversal flag of the session. A closed reconciliation is immutable.</summary>
+    public async Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, CancellationToken ct = default)
+    {
+        if (actor == Guid.Empty || sessionId == Guid.Empty) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Invalid, "session_invalid");
+        // the reversal scan runs at close (REPORT ONLY: it flags, it never voids or edits a match); PostgreSQL then refuses the close while a flag of the bank account is unacknowledged
+        var current = await GetSessionAsync(companyId, sessionId, ct);
+        if (current is { IsOpen: true })
+        {
+            var scan = await RecordReversalFlagsAsync(actor, companyId, current.BankAccountId, ct);
+            if (!scan.IsOk) return ConfigResult<ReconciliationSessionView>.Fail(scan.Status, scan.Code);
+        }
+        try
+        {
+            await transactions.ExecuteAsync(companyId, async work =>
+            {
+                try
+                {
+                    await using var c = new NpgsqlCommand($"UPDATE {Ses.Table} SET {Ses.Status} = 2, {Ses.ClosedBy} = @by, {Ses.ClosedAtUtc} = @now, {Ses.Revision} = {Ses.Revision} + 1 WHERE {Ses.Id} = @id AND {Ses.Revision} = @rev AND {Ses.Status} = 1", work.Connection, work.Transaction);
+                    c.Parameters.AddWithValue("id", sessionId); c.Parameters.AddWithValue("rev", expectedRevision); c.Parameters.AddWithValue("by", actor); c.Parameters.AddWithValue("now", clock.GetUtcNow());
                     if (await c.ExecuteNonQueryAsync(ct) == 0) throw new Abort(ConfigStatus.PreconditionFailed, "session_not_open_or_revision_mismatch");
                 }
                 catch (PostgresException ex) { throw Map(ex); }
