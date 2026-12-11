@@ -313,7 +313,8 @@ internal sealed class CompensationPlanExecutor(CompanyDatabaseResolver resolver,
         {
             q.Parameters.AddWithValue("i", plan.ItemId);
             q.Parameters.Add(new NpgsqlParameter("ws", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = plan.Closure.Select(c => c.Warehouse).ToArray() });
-            if (await q.ExecuteScalarAsync(ct) is DateOnly d && d > last) last = d;
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct) && !r.IsDBNull(0) && r.GetFieldValue<DateOnly>(0) is var d && d > last) last = d;
         }
         await Exec($"SELECT 1 FROM {FP.Table} WHERE {FP.StartDate} <= @to AND {FP.EndDate} >= @from ORDER BY {FP.StartDate} FOR SHARE", ("from", proposal.EffectiveDate), ("to", last));
         // L6: the accounts the event posting books (the resolved inventory-accounting configuration of the item's group); none when no configuration exists (the posting then refuses a valued event itself)
