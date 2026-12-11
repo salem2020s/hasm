@@ -73,7 +73,9 @@ public class CashApproverMigrationTests : PostgresTestBase
         await Exec($"INSERT INTO {Ro.Table} ({Ro.Id},{Ro.CompanyId},{Ro.PresetKey},{Ro.Name},{Ro.IsActive},{Ro.CreatedAtUtc},{Ro.UpdatedAtUtc}) VALUES ('5c1b0f6e-0000-4a00-8000-00000000000d', NULL, 'zz-planted', 'Planted', true, now(), now())");
         await Exec($"ALTER TABLE {Ro.Table} ENABLE TRIGGER {Ro.GuardTrigger}");
 
-        await Assert.ThrowsAnyAsync<Exception>(() => runner.ApplyAsync(All.Where(s => s.Version <= Approver.Version).ToList()));
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => runner.ApplyAsync(All.Where(s => s.Version <= Approver.Version).ToList()));
+        var pg = Assert.IsType<PostgresException>(failure is PostgresException ? failure : failure.InnerException);
+        Assert.Equal("23505", pg.SqlState);                                                            // the planted primary key, not any other failure
 
         await AssertBothEnabledAndNothingOff();                                                        // the pause was inside the failed transaction
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable} WHERE version = {Approver.Version}"));
