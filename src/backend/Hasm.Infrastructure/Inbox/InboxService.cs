@@ -55,7 +55,11 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
             {
                 // bounded even if a source ignores its token: the slower source is abandoned (its token is cancelled) and reported unavailable
                 var work = Task.Run(() => run(s, cts.Token), CancellationToken.None);
-                if (await Task.WhenAny(work, Task.Delay(timeout, ct)) != work)
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var delay = Task.Delay(timeout, delayCts.Token);
+                var first = await Task.WhenAny(work, delay);
+                if (first == work) await delayCts.CancelAsync();   // review L-2: the timer is released as soon as the source answers
+                if (first != work)
                 {
                     ct.ThrowIfCancellationRequested();
                     await cts.CancelAsync();
@@ -78,26 +82,32 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
     private static IReadOnlyList<InboxItem> Ordered(IEnumerable<InboxItem> items) => [.. items.OrderByDescending(i => i.AtUtc).ThenBy(i => i.Source, StringComparer.Ordinal).ThenBy(i => i.Id)];
 
     /// <summary>Items waiting for the caller's decision (FR-NC-1): pending items the caller may decide right now according to each source's own decide-path checks.</summary>
-    public async Task<InboxList<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+    public async Task<InboxList<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
+        await WaitingForAsync(userId, companyId, await access.GetEffectivePermissionsAsync(userId, companyId, ct), ct);
+
+    private async Task<InboxList<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         var r = await FanOutAsync(approvals, s => s.Key, (s, t) => s.WaitingForAsync(userId, companyId, eff, t), ct);
         return r with { Items = Ordered(r.Items) };
     }
 
     /// <summary>The caller's own requests (FR-NC-4): pending ones, and those decided in the last <see cref="InboxLimits.MyRequestsDays"/> days with their outcome and the source's rejection note.</summary>
-    public async Task<InboxList<InboxItem>> MyRequestsAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+    public async Task<InboxList<InboxItem>> MyRequestsAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
+        await MyRequestsAsync(userId, companyId, await access.GetEffectivePermissionsAsync(userId, companyId, ct), ct);
+
+    private async Task<InboxList<InboxItem>> MyRequestsAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         var since = clock.GetUtcNow().AddDays(-InboxLimits.MyRequestsDays);
         var r = await FanOutAsync(approvals, s => s.Key, (s, t) => s.RequestedByAsync(userId, companyId, eff, since, t), ct);
         return r with { Items = Ordered(r.Items) };
     }
 
     /// <summary>Operational alerts (FR-NC-9) for the caller in this company.</summary>
-    public async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+    public async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
+        await AlertsAsync(userId, companyId, await access.GetEffectivePermissionsAsync(userId, companyId, ct), ct);
+
+    private async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         var r = await FanOutAsync(alerts, s => s.Key, (s, t) => s.AlertsAsync(userId, companyId, eff, t), ct);
         return r with { Items = [.. r.Items.OrderBy(a => a.Source, StringComparer.Ordinal).ThenBy(a => a.Key, StringComparer.Ordinal)] };
     }
@@ -143,10 +153,14 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
     /// <summary>The counts of every category for one company (FR-NC-5); computed after permission filtering (SR-NC-3).</summary>
     public async Task<InboxSummary> SummaryAsync(Guid userId, Guid companyId, CancellationToken ct = default)
     {
-        var waiting = await WaitingForAsync(userId, companyId, ct);
-        var mine = await MyRequestsAsync(userId, companyId, ct);
-        var alertList = await AlertsAsync(userId, companyId, ct);
-        var prefs = await PreferencesAsync(userId, companyId, ct);
+        // review M-2: the permissions are read once and the three categories and the preferences run in PARALLEL, so a summary takes about one source bound, not three
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        var waitingTask = WaitingForAsync(userId, companyId, eff, ct);
+        var mineTask = MyRequestsAsync(userId, companyId, eff, ct);
+        var alertTask = AlertsAsync(userId, companyId, eff, ct);
+        var prefsTask = PreferencesAsync(userId, companyId, ct);
+        await Task.WhenAll(waitingTask, mineTask, alertTask, prefsTask);
+        var (waiting, mine, alertList, prefs) = (waitingTask.Result, mineTask.Result, alertTask.Result, prefsTask.Result);
         return Summarize(waiting.Items, mine.Items, alertList.Items, [.. waiting.Unavailable, .. mine.Unavailable, .. alertList.Unavailable], [.. waiting.Truncated, .. mine.Truncated, .. alertList.Truncated], prefs);
     }
 }

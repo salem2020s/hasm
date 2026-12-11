@@ -170,21 +170,24 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     /// purchasing gate, the source-visibility rule), the same stage authority on the branch and the same pure rules (<see cref="Ledger.ApprovalEligibility"/>); reads only, records nothing. The pricing, period and
     /// stock checks of the approval transaction are NOT anticipated: they answer at decision time as today.
     /// </summary>
-    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) => (await DecisionCheckAsync(user, company, id, ct)).Refusal;
+
+    /// <summary>The same check, also answering the document and the open stage it loaded (when the caller may decide) so the inbox needs no second read (review M-2).</summary>
+    internal async Task<(string? Refusal, CommercialDocumentView? View, int? Stage)> DecisionCheckAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
-        if (!a.IsOk) return a.Code ?? "forbidden";
+        if (!a.IsOk) return (a.Code ?? "forbidden", null, null);
         var v = a.Value!;
-        if (StoresSources(v) && !await MaySeeSourcesAsync(user, company, v.BranchId, PurchaseDocumentTypes.IsPurchaseType(v.DocType), ct)) return "forbidden";
-        if (v.Status != CommercialStatus.Submitted) return "document_not_submitted";
-        if (Ledger.ApprovalEligibility.IsNotIndependent(user, v.CreatedBy, v.LastEditedBy, v.SubmittedBy)) return "approver_not_independent";
+        if (StoresSources(v) && !await MaySeeSourcesAsync(user, company, v.BranchId, PurchaseDocumentTypes.IsPurchaseType(v.DocType), ct)) return ("forbidden", null, null);
+        if (v.Status != CommercialStatus.Submitted) return ("document_not_submitted", null, null);
+        if (Ledger.ApprovalEligibility.IsNotIndependent(user, v.CreatedBy, v.LastEditedBy, v.SubmittedBy)) return ("approver_not_independent", null, null);
         var progress = await documents.ApprovalProgressAsync(company, id, ct);
-        if (progress is null) return "commercial_document_not_found";
-        if (progress.Plan.Count == 0) return null;
+        if (progress is null) return ("commercial_document_not_found", null, null);
+        if (progress.Plan.Count == 0) return (null, v, null);
         var open = Ledger.ApprovalEligibility.OpenStage(progress.Plan);
-        if (open is null) return "approval_stage_complete";
-        if (Ledger.ApprovalEligibility.StageRoleMissing(open, StageRolesOnBranch(await access.GetEffectivePermissionsAsync(user, company, ct), v.BranchId))) return "approver_role_required";
-        return Ledger.ApprovalEligibility.AlreadyDecided(progress.Decisions, user, v.Revision) ? "already_decided" : null;
+        if (open is null) return ("approval_stage_complete", null, null);
+        if (Ledger.ApprovalEligibility.StageRoleMissing(open, StageRolesOnBranch(await access.GetEffectivePermissionsAsync(user, company, ct), v.BranchId))) return ("approver_role_required", null, null);
+        return Ledger.ApprovalEligibility.AlreadyDecided(progress.Decisions, user, v.Revision) ? ("already_decided", null, null) : (null, v, open.Stage);
     }
 
     public async Task<ConfigResult<CommercialDocumentView>> CancelAsync(Guid user, Guid company, Guid id, long? revision, string? reason, CancellationToken ct = default)

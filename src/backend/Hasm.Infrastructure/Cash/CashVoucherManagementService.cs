@@ -84,7 +84,7 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
     /// </summary>
     internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
     {
-        if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, ct) is { } refusal) return refusal.Code;
+        if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, ct) is { } refusal) return refusal.Code ?? "forbidden";
         if (posting is null) return CashVoucherPostingCodes.NotEnabled;
         var cur = await vouchers.GetAsync(companyId, id, ct);
         if (cur is null) return "cash_voucher_not_found";

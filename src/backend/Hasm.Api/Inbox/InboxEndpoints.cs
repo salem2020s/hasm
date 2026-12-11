@@ -47,6 +47,8 @@ public static class InboxEndpoints
 {
     private const int MaxCompanies = 50;
     private const int CompanyParallelism = 4;
+    /// <summary>The overall bound of <c>/api/v1/me/inbox/companies</c> (review M-2); companies not evaluated by then are reported unavailable.</summary>
+    internal static readonly TimeSpan CompaniesDeadline = TimeSpan.FromSeconds(15);
 
     public static void MapInboxEndpoints(this WebApplication app)
     {
@@ -91,7 +93,7 @@ public static class InboxEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (TryQuery(http, inbox, inbox.ApprovalSourceKeys, out var source, out var offset, out var limit) is { } bad) return bad;
-        return Page(await inbox.WaitingForAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), source, offset, limit);
+        return await Guarded(actor!.UserId, async () => Page(await inbox.WaitingForAsync(actor.UserId, actor.CompanyId, http.RequestAborted), source, offset, limit));
     }
 
     private static async Task<IResult> MyRequests(HttpContext http, AccessService access, InboxService inbox)
@@ -99,7 +101,7 @@ public static class InboxEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (TryQuery(http, inbox, inbox.ApprovalSourceKeys, out var source, out var offset, out var limit) is { } bad) return bad;
-        return Page(await inbox.MyRequestsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), source, offset, limit);
+        return await Guarded(actor!.UserId, async () => Page(await inbox.MyRequestsAsync(actor.UserId, actor.CompanyId, http.RequestAborted), source, offset, limit));
     }
 
     private static async Task<IResult> Alerts(HttpContext http, AccessService access, InboxService inbox)
@@ -107,12 +109,15 @@ public static class InboxEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (TryQuery(http, inbox, [InboxSources.LowStock], out var source, out var offset, out var limit) is { } bad) return bad;
-        var list = await inbox.AlertsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
-        var items = source is null ? list.Items : [.. list.Items.Where(a => a.Source == source)];
-        return Results.Json(new
+        return await Guarded(actor!.UserId, async () =>
         {
-            items = items.Skip(offset).Take(limit).Select(a => new { source = a.Source, key = a.Key, link = a.Link, fields = a.Fields }),
-            total = items.Count, offset, limit, digest = InboxService.DigestOf(list.Items), unavailable = list.Unavailable, truncated = list.Truncated,
+            var list = await inbox.AlertsAsync(actor.UserId, actor.CompanyId, http.RequestAborted);
+            var items = source is null ? list.Items : [.. list.Items.Where(a => a.Source == source)];
+            return Results.Json(new
+            {
+                items = items.Skip(offset).Take(limit).Select(a => new { source = a.Source, key = a.Key, link = a.Link, fields = a.Fields }),
+                total = items.Count, offset, limit, digest = InboxService.DigestOf(list.Items), unavailable = list.Unavailable, truncated = list.Truncated,
+            });
         });
     }
 
@@ -136,12 +141,15 @@ public static class InboxEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (http.Request.Query.Count > 0) return ListParameters.Invalid(http.Request.Query.Keys.First());
-        var s = await inbox.SummaryAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(SummaryBody(actor.CompanyId, s), JsonSerializerOptions.Web);
-        var etag = ETagOf(bytes);
-        http.Response.Headers.ETag = etag;
-        if (http.Request.Headers.IfNoneMatch.Any(v => v is not null && v.Split(',').Select(x => x.Trim()).Contains(etag, StringComparer.Ordinal))) return Results.StatusCode(StatusCodes.Status304NotModified);
-        return Results.Bytes(bytes, "application/json; charset=utf-8");
+        return await Guarded(actor!.UserId, async () =>
+        {
+            var s = await inbox.SummaryAsync(actor.UserId, actor.CompanyId, http.RequestAborted);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(SummaryBody(actor.CompanyId, s), JsonSerializerOptions.Web);
+            var etag = ETagOf(bytes);
+            http.Response.Headers.ETag = etag;
+            if (http.Request.Headers.IfNoneMatch.Any(v => v is not null && v.Split(',').Select(x => x.Trim()).Contains(etag, StringComparer.Ordinal))) return Results.StatusCode(StatusCodes.Status304NotModified);
+            return Results.Bytes(bytes, "application/json; charset=utf-8");
+        });
     }
 
     private static async Task<IResult> Activity(string docType, Guid id, HttpContext http, AccessService access, DocumentActivityService activity)
@@ -165,27 +173,40 @@ public static class InboxEndpoints
     {
         if (http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession session) return AccessEndpoints.Error(401, "unauthenticated");
         if (http.Request.Query.Count > 0) return ListParameters.Invalid(http.Request.Query.Keys.First());
-        var ct = http.RequestAborted;
-        var companies = (await access.ListAccessibleCompanySummariesAsync(session.UserId, ct)).Take(MaxCompanies).ToList();
-        var carriesProof = session.MfaState != MfaState.None && session.MfaVerifiedAtUtc is not null;
-        using var gate = new SemaphoreSlim(CompanyParallelism);
-        var results = await Task.WhenAll(companies.Select(async c =>
+        return await Guarded(session.UserId, async () =>
         {
-            await gate.WaitAsync(ct);
-            try
+            var ct = http.RequestAborted;
+            var companies = (await access.ListAccessibleCompanySummariesAsync(session.UserId, ct)).Take(MaxCompanies).ToList();
+            var carriesProof = session.MfaState != MfaState.None && session.MfaVerifiedAtUtc is not null;
+            // review M-2: ONE overall deadline for the whole request; a company not finished by then (or not even started) is reported unavailable, never guessed
+            using var all = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            all.CancelAfter(CompaniesDeadline);
+            using var gate = new SemaphoreSlim(CompanyParallelism);
+            var results = await Task.WhenAll(companies.Select(async c =>
             {
-                if (!carriesProof && await mfa.RequiresMfaAsync(session.UserId, c.Id, ct)) return (object)new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "mfa_required" };
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(InboxLimits.SourceTimeout * 2);
-                var s = await inbox.SummaryAsync(session.UserId, c.Id, cts.Token);
-                return (object)new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "ok", approvals = CountBody(s.Approvals), myRequests = CountBody(s.MyRequests), alerts = CountBody(s.Alerts), unread = s.Unread, unavailable = s.Unavailable };
-            }
-            catch (Exception) when (!ct.IsCancellationRequested)
-            {
-                return (object)new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "unavailable" };
-            }
-            finally { gate.Release(); }
-        }));
-        return Results.Json(new { companies = results });
+                object Unavailable() => new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "unavailable" };
+                try { await gate.WaitAsync(all.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Unavailable(); }
+                try
+                {
+                    if (!carriesProof && await mfa.RequiresMfaAsync(session.UserId, c.Id, all.Token)) return (object)new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "mfa_required" };
+                    var s = await inbox.SummaryAsync(session.UserId, c.Id, all.Token);
+                    return (object)new { companyId = c.Id, nameAr = c.NameAr, nameEn = c.NameEn, status = "ok", approvals = CountBody(s.Approvals), myRequests = CountBody(s.MyRequests), alerts = CountBody(s.Alerts), unread = s.Unread, unavailable = s.Unavailable };
+                }
+                catch (Exception) when (!ct.IsCancellationRequested) { return Unavailable(); }
+                finally { gate.Release(); }
+            }));
+            return Results.Json(new { companies = results });
+        });
+    }
+
+    private static readonly InboxRequestGuard Guard = new(InboxRequestGuard.DefaultMax);
+
+    /// <summary>Review M-2: a user's further concurrent inbox computation is refused at once with the existing <c>429 too_many_attempts</c> (see <see cref="InboxRequestGuard"/>).</summary>
+    internal static async Task<IResult> Guarded(Guid userId, Func<Task<IResult>> work)
+    {
+        using var lease = Guard.TryEnter(userId);
+        if (lease is null) return AccessEndpoints.Error(429, "too_many_attempts");
+        return await work();
     }
 }

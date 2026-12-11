@@ -178,19 +178,22 @@ public sealed class JournalManagementService(AccessService access, JournalServic
     /// Approval inbox (D-576, FR-NC-1): would a decision by the caller on this entry pass the decide path's own checks right now? Null = yes; otherwise the refusal code <see cref="DecideAsync"/> would answer.
     /// The same authorization (<c>company.journal.approve</c> covering the entry), the same stage authority and the same pure rules (<see cref="ApprovalEligibility"/>) as the decision; reads only, records nothing.
     /// </summary>
-    internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default) => (await DecisionCheckAsync(userId, companyId, id, ct)).Refusal;
+
+    /// <summary>The same check, also answering the entry it loaded (when the caller may decide it) so the inbox needs no second read (review M-2).</summary>
+    internal async Task<(string? Refusal, JournalEntryView? View)> DecisionCheckAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
     {
         var cur = await Authorized(userId, companyId, id, PermissionCatalog.Codes.JournalApprove, ct);
-        if (!cur.IsOk) return cur.Code ?? "forbidden";
+        if (!cur.IsOk) return (cur.Code ?? "forbidden", null);
         var v = cur.Value!;
-        if (v.Header.Status != JournalStatus.PendingApproval) return "entry_not_pending_approval";
+        if (v.Header.Status != JournalStatus.PendingApproval) return ("entry_not_pending_approval", null);
         var plan = v.Plan ?? [];
         var open = ApprovalEligibility.OpenStage(plan);
-        if (open is null && plan.Count > 0) return "approval_stage_complete";
-        if (ApprovalEligibility.IsCreatorOrSubmitter(userId, v.Header.CreatedBy, v.Header.SubmittedBy)) return "separation_of_duties";
+        if (open is null && plan.Count > 0) return ("approval_stage_complete", null);
+        if (ApprovalEligibility.IsCreatorOrSubmitter(userId, v.Header.CreatedBy, v.Header.SubmittedBy)) return ("separation_of_duties", null);
         var roles = await StageRolesAsync(await access.GetEffectivePermissionsAsync(userId, companyId, ct), companyId, ShapeOf(v), ct);
-        if (ApprovalEligibility.StageRoleMissing(open, roles)) return "approver_role_required";
-        return ApprovalEligibility.AlreadyDecided(v.Approvals, userId, v.Header.Revision) ? "already_decided" : null;
+        if (ApprovalEligibility.StageRoleMissing(open, roles)) return ("approver_role_required", null);
+        return ApprovalEligibility.AlreadyDecided(v.Approvals, userId, v.Header.Revision) ? ("already_decided", null) : (null, v);
     }
 
     public async Task<ConfigResult<JournalEntryView>> PostAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default)

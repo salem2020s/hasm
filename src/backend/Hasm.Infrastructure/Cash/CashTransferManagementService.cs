@@ -84,7 +84,7 @@ public sealed class CashTransferManagementService(AccessService access, CashTran
     /// </summary>
     internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
     {
-        if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersApprove, ct) is { } refusal) return refusal.Code;
+        if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersApprove, ct) is { } refusal) return refusal.Code ?? "forbidden";
         if (posting is null) return CashVoucherPostingCodes.NotEnabled;
         var cur = await transfers.GetAsync(companyId, id, ct);
         if (cur is null) return "cash_transfer_not_found";

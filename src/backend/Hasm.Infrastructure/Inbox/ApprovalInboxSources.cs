@@ -28,6 +28,15 @@ internal static class InboxAdapter
         return new(items, rows.Count > InboxLimits.ScanPerSource);
     }
 
+    /// <summary>Like <see cref="CollectAsync{T}"/> for adapters that need one detail read per row: at most <see cref="InboxLimits.DetailReadsPerList"/> rows are mapped (review M-2).</summary>
+    internal static async Task<InboxSourceResult<InboxItem>> CollectDetailedAsync<T>(IReadOnlyList<T> rows, Func<T, Task<InboxItem?>> map)
+    {
+        var items = new List<InboxItem>();
+        foreach (var row in rows.Take(InboxLimits.DetailReadsPerList))
+            if (await map(row) is { } item) items.Add(item);
+        return new(items, rows.Count > InboxLimits.DetailReadsPerList);
+    }
+
     internal static InboxSourceResult<InboxItem> Merge(params InboxSourceResult<InboxItem>[] parts) => new([.. parts.SelectMany(p => p.Items)], parts.Any(p => p.Truncated));
 }
 
@@ -52,10 +61,10 @@ public sealed class JournalInboxSource(JournalManagementService journal) : IAppr
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.JournalApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.JournalView)) return InboxSourceResult<InboxItem>.Empty;
         return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, JournalStatus.PendingApproval, ct), async h =>
         {
-            if (await journal.DecisionRefusalAsync(userId, companyId, h.Id, ct) is not null) return null;
-            var v = await journal.GetAsync(userId, companyId, h.Id, ct);
-            var stage = v.IsOk && v.Value!.Plan is { Count: > 0 } plan ? ApprovalEligibility.OpenStage(plan)?.Stage : null;
-            return Item(h, "pending", h.SubmittedAtUtc ?? h.UpdatedAtUtc, stage, null);
+            var (refusal, v) = await journal.DecisionCheckAsync(userId, companyId, h.Id, ct);   // the entry the check loaded is reused (no second read)
+            if (refusal is not null || v is null) return null;
+            var stage = v.Plan is { Count: > 0 } plan ? ApprovalEligibility.OpenStage(plan)?.Stage : null;
+            return Item(v.Header, "pending", v.Header.SubmittedAtUtc ?? v.Header.UpdatedAtUtc, stage, null);
         });
     }
 
@@ -100,10 +109,8 @@ public sealed class CommercialInboxSource(CommercialDocumentManagementService do
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CommercialApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.CommercialView)) return InboxSourceResult<InboxItem>.Empty;
         return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, CommercialStatus.Submitted, ct), async d =>
         {
-            if (await documents.DecisionRefusalAsync(userId, companyId, d.Id, ct) is not null) return null;
-            var progress = await documents.ApprovalProgressAsync(userId, companyId, d.Id, ct);
-            var stage = progress.IsOk && progress.Value!.Plan.Count > 0 ? ApprovalEligibility.OpenStage(progress.Value.Plan)?.Stage : null;
-            return Item(d, "pending", d.UpdatedAtUtc, stage, null);
+            var (refusal, v, stage) = await documents.DecisionCheckAsync(userId, companyId, d.Id, ct);   // the document and its open stage as the check loaded them (no second read)
+            return refusal is null && v is not null ? Item(v, "pending", v.UpdatedAtUtc, stage, null) : null;
         });
     }
 
@@ -147,19 +154,18 @@ public sealed class StockDocumentInboxSource(StockDocumentManagementService docu
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StockDocsApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.StockDocsView)) return InboxSourceResult<InboxItem>.Empty;
         return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, StockDocStatus.Submitted, ct), async s =>
         {
-            if (await documents.DecisionRefusalAsync(userId, companyId, s.Id, ct) is not null) return null;
-            var d = await documents.GetAsync(userId, companyId, s.Id, ct);
-            return d.IsOk ? Item(d.Value!, "pending", d.Value!.SubmittedAtUtc ?? d.Value.UpdatedAtUtc, null) : null;
+            var (refusal, d) = await documents.DecisionCheckAsync(userId, companyId, s.Id, ct);   // reused: no second read
+            return refusal is null && d is not null ? Item(d, "pending", d.SubmittedAtUtc ?? d.UpdatedAtUtc, null) : null;
         });
     }
 
     public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StockDocsView)) return InboxSourceResult<InboxItem>.Empty;
+        // the list rows carry no author, so authorship needs the detail: at most InboxLimits.DetailReadsPerList details per status are read (review M-2), the rest is reported truncated
         async Task<InboxSourceResult<InboxItem>> Of(StockDocStatus status, string state, bool decided) =>
-            await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, status, ct), async s =>
+            await InboxAdapter.CollectDetailedAsync([.. (await ListAsync(userId, companyId, status, ct)).Where(s => !decided || s.UpdatedAtUtc >= since)], async s =>
             {
-                if (decided && s.UpdatedAtUtc < since) return null;
                 var r = await documents.GetAsync(userId, companyId, s.Id, ct);
                 if (!r.IsOk) return null;
                 var d = r.Value!;
@@ -190,19 +196,18 @@ public sealed class StocktakeInboxSource(StocktakeManagementService stocktakes) 
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StocktakeApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.StocktakeView)) return InboxSourceResult<InboxItem>.Empty;
         return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, StocktakeStatus.Submitted, ct), async s =>
         {
-            if (await stocktakes.DecisionRefusalAsync(userId, companyId, s.Id, ct) is not null) return null;
-            var d = await stocktakes.GetAsync(userId, companyId, s.Id, ct);
-            return d.IsOk ? Item(d.Value!, "pending", d.Value!.SubmittedAtUtc ?? d.Value.UpdatedAtUtc, null) : null;
+            var (refusal, d) = await stocktakes.DecisionCheckAsync(userId, companyId, s.Id, ct);   // reused: no second read
+            return refusal is null && d is not null ? Item(d, "pending", d.SubmittedAtUtc ?? d.UpdatedAtUtc, null) : null;
         });
     }
 
     public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StocktakeView)) return InboxSourceResult<InboxItem>.Empty;
+        // the list rows carry no author: bounded detail reads per status as for stock documents (review M-2)
         async Task<InboxSourceResult<InboxItem>> Of(StocktakeStatus status, string state, bool decided) =>
-            await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, status, ct), async s =>
+            await InboxAdapter.CollectDetailedAsync([.. (await ListAsync(userId, companyId, status, ct)).Where(s => !decided || s.UpdatedAtUtc >= since)], async s =>
             {
-                if (decided && s.UpdatedAtUtc < since) return null;
                 var r = await stocktakes.GetAsync(userId, companyId, s.Id, ct);
                 if (!r.IsOk) return null;
                 var d = r.Value!;
@@ -437,7 +442,7 @@ public sealed class RetentionPolicyInboxSource(Hasm.Infrastructure.Attachments.A
     private const string Link = "/company/attachment-retention";
 
     private static InboxItem Item(Hasm.Infrastructure.Attachments.RetentionPolicyVersionView p, string state, DateTimeOffset at) =>
-        new(InboxSources.RetentionPolicy, p.Id, "retention_policy", state, p.Version.ToString(CultureInfo.InvariantCulture), InboxAdapter.Day(p.EffectiveFrom), null, null, null, p.DraftedBy, at, null, null, p.Revision, Link);
+        new(InboxSources.RetentionPolicy, p.Id, InboxSources.RetentionPolicy, state, p.Version.ToString(CultureInfo.InvariantCulture), InboxAdapter.Day(p.EffectiveFrom), null, null, null, p.DraftedBy, at, null, null, p.Revision, Link);
 
     private async Task<IReadOnlyList<Hasm.Infrastructure.Attachments.RetentionPolicyVersionView>> ListAsync(Guid user, Guid company, CancellationToken ct)
     {

@@ -144,4 +144,33 @@ public class NotificationCenterUnitTests
             Assert.False(UserPreferenceRegistry.ScopeFits(d, Guid.NewGuid(), "inbox"));                 // never per screen
         }
     }
+
+    [Fact]
+    public void M2_the_per_user_guard_admits_at_most_two_computations_per_user_and_releases_exactly_once()
+    {
+        var guard = new InboxRequestGuard();
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        var l1 = guard.TryEnter(a);
+        var l2 = guard.TryEnter(a);
+        Assert.NotNull(l1); Assert.NotNull(l2);
+        Assert.Null(guard.TryEnter(a));                                              // the third concurrent one is refused
+        Assert.Equal(2, guard.InFlight(a));                                          // the refusal took nothing
+        Assert.NotNull(guard.TryEnter(b));                                           // another user is independent
+        l1!.Dispose(); l1.Dispose();                                                 // a double dispose releases once
+        Assert.Equal(1, guard.InFlight(a));
+        using var again = guard.TryEnter(a);
+        Assert.NotNull(again);
+        l2!.Dispose();
+    }
+
+    [Fact]
+    public async Task M2_detail_reads_per_list_are_bounded_and_reported_as_truncated()
+    {
+        var reads = 0;
+        var rows = Enumerable.Range(0, InboxLimits.DetailReadsPerList + 7).ToList();
+        var r = await InboxAdapter.CollectDetailedAsync(rows, _ => { reads++; return Task.FromResult<InboxItem?>(null); });
+        Assert.Equal(InboxLimits.DetailReadsPerList, reads);
+        Assert.True(r.Truncated);
+        Assert.False((await InboxAdapter.CollectDetailedAsync(rows.Take(3).ToList(), _ => Task.FromResult<InboxItem?>(null))).Truncated);
+    }
 }

@@ -66,6 +66,8 @@ public static class InboxLimits
     public const int ScanPerSource = 200;
     /// <summary>"My requests" shows decided (approved or rejected) items of the last this-many days; pending items are always shown.</summary>
     public const int MyRequestsDays = 30;
+    /// <summary>Sources whose list rows carry no author (stock documents, stocktakes) read at most this many details per status for "my requests" (review M-2); beyond it the source is reported truncated.</summary>
+    public const int DetailReadsPerList = 50;
     /// <summary>One source may take at most this long per request; a slower source is reported <c>unavailable</c> (fail closed, never guessed).</summary>
     public static readonly TimeSpan SourceTimeout = TimeSpan.FromSeconds(10);
 }
