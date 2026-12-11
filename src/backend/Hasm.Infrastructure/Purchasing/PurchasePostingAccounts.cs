@@ -3,7 +3,7 @@ using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Parties;
 namespace Hasm.Infrastructure.Purchasing;
 
-/// <summary>Stable refusal codes of the purchase posting account resolution (owner decisions of 2026-12-11: Purchasing S6 option A, S7-1 option B; D-570). Part of the future API contract; persisted nowhere.</summary>
+/// <summary>Stable refusal codes of the purchase posting account resolution (owner decisions of 2026-12-11: Purchasing S6 option A, S7-1 option B; D-571). Part of the future API contract; persisted nowhere.</summary>
 public static class PurchaseAccountRefusal
 {
     public const string SupplierRoleMissing = "supplier_role_missing";

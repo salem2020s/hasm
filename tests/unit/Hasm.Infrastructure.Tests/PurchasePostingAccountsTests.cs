@@ -4,7 +4,7 @@ using Hasm.Infrastructure.Purchasing;
 
 namespace Hasm.Infrastructure.Tests;
 
-/// <summary>Owner decisions of 2026-12-11 (D-570): S6 option A (payable = the supplier role's configured, validated liability control account, no company-default fallback) and S7-1 option B (inventory account = the stock engine's own mapping and posting check). Pure; no database.</summary>
+/// <summary>Owner decisions of 2026-12-11 (D-571): S6 option A (payable = the supplier role's configured, validated liability control account, no company-default fallback) and S7-1 option B (inventory account = the stock engine's own mapping and posting check). Pure; no database.</summary>
 public class PurchasePostingAccountsTests
 {
     private static readonly Guid Acc = Guid.NewGuid();
