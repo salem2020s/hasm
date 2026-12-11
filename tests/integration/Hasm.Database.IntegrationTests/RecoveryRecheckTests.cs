@@ -179,7 +179,7 @@ public class RecoveryRecheckTests : RevenueEffectBase
     {
         await ApprovedWithCapture(withMapping: false);
         await ApproveMapping(Line(InvoiceType));
-        await Exec($"UPDATE {A.Table} SET {A.IsActive} = false WHERE {A.Id} = '{Revenue}'");
+        await Sql($"UPDATE {A.Table} SET {A.IsActive} = false, {A.Revision} = {A.Revision} + 1 WHERE {A.Id} = '{Revenue}'");
         var before = await Everything();
         var r = await Run(Recheck(capture), "accounting_effect_missing");
         Assert.Equal(RecoveryDryRunKind.Refused, r.DryRun);                                       // the journal service validation (account not postable) of the REAL effect, relayed
