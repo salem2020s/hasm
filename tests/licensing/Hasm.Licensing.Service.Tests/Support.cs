@@ -31,12 +31,12 @@ namespace Hasm.Licensing.Service.Tests
 
     public sealed class PgFactAttribute : FactAttribute
     {
-        public PgFactAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = "PostgreSQL test not run: " + r; }
+        public PgFactAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = $"PostgreSQL test not run: {r}"; }
     }
 
     public sealed class PgTheoryAttribute : TheoryAttribute
     {
-        public PgTheoryAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = "PostgreSQL test not run: " + r; }
+        public PgTheoryAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = $"PostgreSQL test not run: {r}"; }
     }
 
     public sealed class TestClock : TimeProvider
