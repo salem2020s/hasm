@@ -227,6 +227,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseAccountingDraftTax.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the tax declaration rows of a draft, changed only while it is a draft (PostgreSQL guard)
         (CompanySchema.PurchaseAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
+        (CompanySchema.Cheque.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.19 (company 0071, provisional, NOT AUTHORIZED): the cheque register; UPDATE only of the state (PostgreSQL guard: one revision, rule function, same-transaction transition record); never DELETE or TRUNCATE
+        (CompanySchema.ChequeTransition.Table, ["SELECT", "INSERT"]),   // Phase 3.19: the append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.ChequePolicyVersion.Table, ["SELECT", "INSERT"]),   // Phase 3.19: per-company cheque policy versions, append-only; empty means disabled (fail closed)
     ];
 
     /// <summary>
