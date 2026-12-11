@@ -73,7 +73,7 @@ public sealed class InvalidExchangeRateException(ExchangeRateCheck reason) : Exc
 /// <summary>
 /// THE central exchange-rate validator (owner directive 2026-12-10: removing rate EQUALITY restrictions never authorizes invalid rates). A usable rate is a present, strictly positive decimal not above
 /// <see cref="CurrencyMath.MaxRate"/> with at most <see cref="CurrencyMath.RateScale"/> decimals (never rounded silently). It says nothing about whether two documents' rates must match (they need not, IAS 21):
-/// it only rejects missing, zero, negative or otherwise unusable rates. Every path that enters, stores, resolves or applies a rate goes through here; <c>ExchangeRateValidatorGuardTests</c> scans for bypasses.
+/// it only rejects missing, zero, negative or otherwise unusable rates. Every path that enters, stores, resolves or applies a rate goes through here; <c>ExchangeRateValidatorTests.No_backend_rate_path_bypasses_the_central_validator</c> scans for bypasses.
 /// </summary>
 public static class ExchangeRateValidator
 {

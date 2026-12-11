@@ -9,8 +9,8 @@ public class AggregationReportTests
     private static readonly DateOnly F = new(2026, 1, 1), T = new(2026, 12, 31);
     private static TrialBalanceView Tb(string cur, decimal d) => new(F, T, cur, [], 0m, d, d, 0m, true);
 
-    private static AggregationReportService Svc(Dictionary<Guid, ConfigResult<TrialBalanceView>> map) =>
-        new((u, c, f, t, ct) => Task.FromResult(map.TryGetValue(c, out var r) ? r : ConfigResult<TrialBalanceView>.Fail(ConfigStatus.Forbidden, "forbidden")));
+    private static AggregationReportService Svc(Dictionary<Guid, ConfigResult<TrialBalanceView>> map, params Guid[] partial) =>
+        new((u, c, f, t, ct) => Task.FromResult(map.TryGetValue(c, out var r) ? r : ConfigResult<TrialBalanceView>.Fail(ConfigStatus.Forbidden, "forbidden")), (u, c, ct) => Task.FromResult(partial.Contains(c)));
 
     [Fact]
     public async Task Sums_authorized_companies_and_hides_unauthorized_ones()
@@ -33,5 +33,17 @@ public class AggregationReportTests
         var n = await s.TrialBalanceAsync(Guid.NewGuid(), [Guid.NewGuid()], F, T);
         Assert.Equal(ConfigStatus.Forbidden, n.Status);
         Assert.Equal(ConfigStatus.Invalid, (await s.TrialBalanceAsync(Guid.NewGuid(), [], F, T)).Status);
+    }
+
+    [Fact]
+    public async Task A_company_seen_only_in_part_is_flagged_and_the_total_is_marked_partial()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        var map = new Dictionary<Guid, ConfigResult<TrialBalanceView>> { [a] = ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 10m)), [b] = ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 5m)) };
+        var full = await Svc(map).TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
+        Assert.False(full.Value!.HasPartialScope);
+        var part = await Svc(map, b).TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
+        Assert.True(part.Value!.HasPartialScope);
+        Assert.Equal([false, true], part.Value.Companies.Select(c => c.IsPartialScope));
     }
 }

@@ -422,11 +422,19 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
         return ConfigResult<TrialBalanceView>.Ok(await reports.TrialBalanceAsync(companyId, new ReportScope(from, to, branchId, costCenterId, allowed, ccs, excludeClosing), includeZero, ct));
     }
 
+    /// <summary>True when the caller may see the ledger reports of the company only for some branches or cost centres (a figure is then a partial scope, not the company total).</summary>
+    public async Task<bool> IsPartialScopeAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+    {
+        var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, PermissionCatalog.Codes.LedgerReportsView, ct);
+        return ok && (allowed is not null || ccs is not null);
+    }
+
     public async Task<ConfigResult<DimensionSummaryView>> BranchSummaryAsync(Guid userId, Guid companyId, DateOnly from, DateOnly to, Guid? branchId, bool export, CancellationToken ct = default, bool excludeClosing = false)
     {
         var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, export ? PermissionCatalog.Codes.LedgerReportsExport : PermissionCatalog.Codes.LedgerReportsView, ct);
         if (!ok) return Denied<DimensionSummaryView>();
         if (Validate<DimensionSummaryView>(from, to, branchId, allowed, ccs) is { } bad) return bad;
+        if (ccs is not null && allowed is { Count: 0 }) return Denied<DimensionSummaryView>();   // the branch summary names branches: a viewer limited to cost centres uses the cost-centre summary instead
         return ConfigResult<DimensionSummaryView>.Ok(await reports.BranchSummaryAsync(companyId, new ReportScope(from, to, branchId, null, allowed, ccs, excludeClosing), ct));
     }
 
