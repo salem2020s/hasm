@@ -368,9 +368,9 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             // The decision is cast for the FIRST stage that is not complete (stages are strictly ordered); a stage bound to a role takes decisions only from holders of that role
             // (the caller supplies the roles the approver holds right now, read from the authorization store on this very call).
             var plan = await DocumentApprovals.PlanAsync(work.Connection, work.Transaction, id, cur.Revision, ct);
-            var open = plan.FirstOrDefault(p => p.Approved < p.Required);
+            var open = ApprovalEligibility.OpenStage(plan);
             if (open is null && plan.Count > 0) throw new Abort(ConfigStatus.Conflict, "approval_stage_complete");
-            if (actor != cur.CreatedBy && actor != cur.SubmittedBy && open?.RoleId is { } stageRole && (approverRoles is null || !approverRoles.Contains(stageRole))) throw new Abort(ConfigStatus.Forbidden, "approver_role_required");
+            if (!ApprovalEligibility.IsCreatorOrSubmitter(actor, cur.CreatedBy, cur.SubmittedBy) && ApprovalEligibility.StageRoleMissing(open, approverRoles)) throw new Abort(ConfigStatus.Forbidden, "approver_role_required");
             var result = await DocumentApprovals.RecordAsync(work, new ApprovalDecisionRequest(DocumentTypes.JournalEntry, id, cur.Revision, actor, cur.CreatedBy, cur.SubmittedBy, approve, input.Comment, open?.Stage ?? 1), clock.GetUtcNow().UtcDateTime, ct);
             switch (result.Status)
             {

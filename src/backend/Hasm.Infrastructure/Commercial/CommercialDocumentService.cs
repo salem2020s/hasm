@@ -572,7 +572,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         Transition(actor, companyId, id, expectedRevision, async (work, cur) =>
         {
             if (cur.Status != CommercialStatus.Submitted) throw new Abort(ConfigStatus.Conflict, "document_not_submitted");
-            if (actor == cur.SubmittedBy || actor == cur.CreatedBy || actor == cur.LastEditedBy) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
+            if (ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.LastEditedBy, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
             if (!PhysicalRoles.IsModeAllowed(await StoredRoleAsync(work, cur.Id, ct), cur.Mode)) throw new Abort(ConfigStatus.Conflict, "mode_not_allowed_for_type");   // M2 at approval as well (stored role, L-2)
             await RequireBranchAndParty(work, cur.BranchId, cur.PartyId, ct);
             if (!await DateInNumberYearAsync(work, cur.FiscalYearId, cur.DocumentDate, ct)) throw new Abort(ConfigStatus.Conflict, "date_outside_number_year");
@@ -587,8 +587,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             var plan = await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct);
             if (plan.Count > 0)
             {
-                var open = plan.FirstOrDefault(p => p.Approved < p.Required) ?? throw new Abort(ConfigStatus.Conflict, "approval_stage_complete");
-                if (open.RoleId is { } stageRole && (approverRoles is null || !approverRoles.Contains(stageRole))) throw new Abort(ConfigStatus.Forbidden, "approver_role_required");   // the roles come from the authorization store on this very call
+                var open = ApprovalEligibility.OpenStage(plan) ?? throw new Abort(ConfigStatus.Conflict, "approval_stage_complete");
+                if (ApprovalEligibility.StageRoleMissing(open, approverRoles)) throw new Abort(ConfigStatus.Forbidden, "approver_role_required");   // the roles come from the authorization store on this very call
                 var decision = await DocumentApprovals.RecordAsync(work, new ApprovalDecisionRequest(cur.DocType, cur.Id, cur.Revision, actor, cur.CreatedBy, cur.SubmittedBy, true, null, open.Stage), Now, ct);
                 if (decision.Status == ApprovalRecordStatus.SeparationOfDuties) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
                 if (decision.Status == ApprovalRecordStatus.AlreadyDecided) throw new Abort(ConfigStatus.Conflict, "already_decided");
@@ -647,9 +647,9 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         return Transition(actor, companyId, id, expectedRevision, async (work, cur) =>
         {
             if (cur.Status != CommercialStatus.Submitted) throw new Abort(ConfigStatus.Conflict, "document_not_submitted");
-            if (actor == cur.SubmittedBy || actor == cur.CreatedBy || actor == cur.LastEditedBy) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
-            var open = (await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct)).FirstOrDefault(p => p.Approved < p.Required);
-            if (open?.RoleId is { } stageRole && (rejecterRoles is null || !rejecterRoles.Contains(stageRole))) throw new Abort(ConfigStatus.Forbidden, "rejecter_role_required");
+            if (ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.LastEditedBy, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
+            var open = ApprovalEligibility.OpenStage(await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct));
+            if (ApprovalEligibility.StageRoleMissing(open, rejecterRoles)) throw new Abort(ConfigStatus.Forbidden, "rejecter_role_required");
             await SetStatusAsync(work, cur, CommercialStatus.Rejected, cur.SubmittedBy, ct);
             await AppendEventAsync(work, cur.Id, CommercialEventKind.Rejected, CommercialStatus.Submitted, CommercialStatus.Rejected, cur.Revision + 1, actor, text, CommercialAuditEvents.Rejected, $"commercial document rejected r{cur.Revision + 1}", ct);
         }, ct);

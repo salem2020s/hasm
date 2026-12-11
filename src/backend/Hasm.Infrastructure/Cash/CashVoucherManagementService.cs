@@ -78,6 +78,19 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
     public Task<ConfigResult<CashVoucherView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
         ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersReverse, soft => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct), ct);
 
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass the approve path's own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (approve on the record's
+    /// branch, 403/404 as there), a posting service at all, then the posting service's own pre-lock checks (<see cref="CashVoucherPostingService.DecisionRefusalAsync"/>). Reads only.
+    /// </summary>
+    public async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    {
+        if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, ct) is { } refusal) return refusal.Code;
+        if (posting is null) return CashVoucherPostingCodes.NotEnabled;
+        var cur = await vouchers.GetAsync(companyId, id, ct);
+        if (cur is null) return "cash_voucher_not_found";
+        return await posting.DecisionRefusalAsync(userId, companyId, cur, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, ct);
+    }
+
     /// <summary>The permission of the action on the voucher's branch (403 / 404 as everywhere), then the action. The result carries the voucher's content only when the caller may also VIEW it on that branch (an approver without view receives the identifiers and the state, never the party, texts, lines or history).</summary>
     private async Task<ConfigResult<CashVoucherView>> ActAsync(Guid userId, Guid companyId, Guid id, string code, Func<bool, Task<ConfigResult<CashVoucherView>>> action, CancellationToken ct)
     {

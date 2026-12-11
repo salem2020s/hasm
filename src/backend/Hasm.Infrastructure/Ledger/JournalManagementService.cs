@@ -174,6 +174,25 @@ public sealed class JournalManagementService(AccessService access, JournalServic
         return await journal.DecideAsync(userId, companyId, id, revision, input, ct, roles);
     }
 
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would a decision by the caller on this entry pass the decide path's own checks right now? Null = yes; otherwise the refusal code <see cref="DecideAsync"/> would answer.
+    /// The same authorization (<c>company.journal.approve</c> covering the entry), the same stage authority and the same pure rules (<see cref="ApprovalEligibility"/>) as the decision; reads only, records nothing.
+    /// </summary>
+    public async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    {
+        var cur = await Authorized(userId, companyId, id, PermissionCatalog.Codes.JournalApprove, ct);
+        if (!cur.IsOk) return cur.Code ?? "forbidden";
+        var v = cur.Value!;
+        if (v.Header.Status != JournalStatus.PendingApproval) return "entry_not_pending_approval";
+        var plan = v.Plan ?? [];
+        var open = ApprovalEligibility.OpenStage(plan);
+        if (open is null && plan.Count > 0) return "approval_stage_complete";
+        if (ApprovalEligibility.IsCreatorOrSubmitter(userId, v.Header.CreatedBy, v.Header.SubmittedBy)) return "separation_of_duties";
+        var roles = await StageRolesAsync(await access.GetEffectivePermissionsAsync(userId, companyId, ct), companyId, ShapeOf(v), ct);
+        if (ApprovalEligibility.StageRoleMissing(open, roles)) return "approver_role_required";
+        return ApprovalEligibility.AlreadyDecided(v.Approvals, userId, v.Header.Revision) ? "already_decided" : null;
+    }
+
     public async Task<ConfigResult<JournalEntryView>> PostAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default)
     {
         var cur = await Authorized(userId, companyId, id, PermissionCatalog.Codes.JournalPost, ct);

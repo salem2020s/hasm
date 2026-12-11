@@ -165,6 +165,28 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         return await documents.RejectAsync(user, company, id, revision, reason, ct, roles);
     }
 
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization (approve on the branch, the
+    /// purchasing gate, the source-visibility rule), the same stage authority on the branch and the same pure rules (<see cref="Ledger.ApprovalEligibility"/>); reads only, records nothing. The pricing, period and
+    /// stock checks of the approval transaction are NOT anticipated: they answer at decision time as today.
+    /// </summary>
+    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    {
+        var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
+        if (!a.IsOk) return a.Code ?? "forbidden";
+        var v = a.Value!;
+        if (StoresSources(v) && !await MaySeeSourcesAsync(user, company, v.BranchId, PurchaseDocumentTypes.IsPurchaseType(v.DocType), ct)) return "forbidden";
+        if (v.Status != CommercialStatus.Submitted) return "document_not_submitted";
+        if (Ledger.ApprovalEligibility.IsNotIndependent(user, v.CreatedBy, v.LastEditedBy, v.SubmittedBy)) return "approver_not_independent";
+        var progress = await documents.ApprovalProgressAsync(company, id, ct);
+        if (progress is null) return "commercial_document_not_found";
+        if (progress.Plan.Count == 0) return null;
+        var open = Ledger.ApprovalEligibility.OpenStage(progress.Plan);
+        if (open is null) return "approval_stage_complete";
+        if (Ledger.ApprovalEligibility.StageRoleMissing(open, StageRolesOnBranch(await access.GetEffectivePermissionsAsync(user, company, ct), v.BranchId))) return "approver_role_required";
+        return Ledger.ApprovalEligibility.AlreadyDecided(progress.Decisions, user, v.Revision) ? "already_decided" : null;
+    }
+
     public async Task<ConfigResult<CommercialDocumentView>> CancelAsync(Guid user, Guid company, Guid id, long? revision, string? reason, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialCancel, ct);
