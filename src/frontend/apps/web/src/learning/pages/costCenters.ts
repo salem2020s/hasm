@@ -9,8 +9,8 @@ export const costCentersAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.2B.md (S3)", "D-285"],
   what: {
-    ar: "مراكز التكلفة: شجرة متعددة المستويات مستقلة عن الفروع، يُوزَّع عليها جزء من سطور القيود لمتابعة التكاليف.",
-    en: "Cost centers: a multi-level tree separate from branches, to which part of entry lines is allocated so that costs can be followed.",
+    ar: "تُستخدم مراكز التكلفة لتتبّع التكاليف الموزّعة من سطور القيود. تنتظم المراكز في شجرة متعددة المستويات مستقلة عن الفروع.",
+    en: "Cost centers track costs allocated from journal lines. They form a hierarchy separate from the branch structure.",
   },
   why: {
     ar: "التوزيع على المراكز الفرعية النشطة وحدها يمنع احتساب أي مبلغ مرتين في التقارير، لأن المراكز الرئيسية (المجموعات) للتنظيم فقط.",

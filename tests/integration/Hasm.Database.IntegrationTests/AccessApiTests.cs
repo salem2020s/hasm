@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Security;
 using Hasm.Infrastructure.SystemDatabase;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -68,6 +69,9 @@ public class AccessApiTests : AccessTestBase
             });
         });
         client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false, AllowAutoRedirect = false });
+        // audit 5.2 SA-01/SA-03 (D-574): the pre-existing tests of this class test RBAC and policy behaviour, not the approval requirement (AccessApprovalApiTests does, with the switches off)
+        factory.Services.GetRequiredService<AccessService>().UnapprovedPrivilegedChangesForTests = true;
+        factory.Services.GetRequiredService<MfaPolicyService>().UnapprovedDowngradesForTests = true;
     }
 
     public override async Task DisposeAsync()
@@ -114,6 +118,48 @@ public class AccessApiTests : AccessTestBase
     }
 
     private Task<ApiResponse> Get(string path, string cookie) => Send(HttpMethod.Get, path, cookie: cookie);
+
+    // ---------------------------------------------------------------- audit 5.2 SA-01 (D-574): the approval requirement over HTTP (the class switch is turned OFF in this test)
+
+    [PostgresFact]
+    public async Task A_privileged_assignment_over_HTTP_needs_and_consumes_an_approved_request_exactly_once()
+    {
+        await StartApi();
+        factory!.Services.GetRequiredService<AccessService>().UnapprovedPrivilegedChangesForTests = false;
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var member = await NewMember(company, admin, "approved");
+        var cookie = await SignInAndSelect(admin, company);
+        var body = new { userId = member.Id, roleId = PresetRoles.AccessAuditorId, scope = "company" };
+
+        var refused = await Send(HttpMethod.Post, "/api/v1/access/assignments", body, cookie);
+        Assert.Equal((HttpStatusCode.Forbidden, "approval_required"), (refused.Status, refused.Json.GetProperty("error").GetString()));
+        var unknown = await Send(HttpMethod.Post, "/api/v1/access/assignments", new { body.userId, body.roleId, body.scope, approvalRequestId = Guid.NewGuid() }, cookie);
+        Assert.Equal((HttpStatusCode.Forbidden, "approval_not_found"), (unknown.Status, unknown.Json.GetProperty("error").GetString()));
+
+        // filed and approved offline by two different MFA-enrolled identity administrators (the administrative tool's path), bound to this executor and this exact assignment
+        var conn = Options.BuildSystemConnectionString(admin: true);
+        await using var mfa = new MfaStore(conn, Clock, Audit, new TotpSecretProtector(new InMemoryKekRing("k1", TestIdentityKeys.Master)), keys: TestIdentityKeys.Instance);
+        await using var approvals = new Hasm.Infrastructure.Approvals.ApprovalService(conn, Clock, Audit, AuditKeys, SessionKeys);
+        async Task<Hasm.Infrastructure.Approvals.ApprovalActor> Administrator(string login)
+        {
+            var user = await NewUser(login, admin: true);
+            var id = await mfa.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);
+            Assert.True(await mfa.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
+            return new Hasm.Infrastructure.Approvals.ApprovalActor(user.Id, Clock.GetUtcNow());
+        }
+        var filed = (await approvals.RequestAsync(await Administrator("apireq"), Hasm.Infrastructure.Approvals.ApprovalOperation.RoleGrantSensitive,
+            Hasm.Infrastructure.Approvals.AccessChangeApprovals.RoleAssignment(company, admin.Id, PresetRoles.AccessAuditorId, member.Id, ScopeKind.Company, null))).Value!;
+        Assert.True((await approvals.ApproveAsync(await Administrator("apiapp"), filed.Id, null)).IsOk);
+
+        var done = await Send(HttpMethod.Post, "/api/v1/access/assignments", new { body.userId, body.roleId, body.scope, approvalRequestId = filed.Id }, cookie);
+        Assert.Equal(HttpStatusCode.Created, done.Status);
+        Assert.True(await Allowed(member, company, Codes.AuditView));
+        var replay = await Send(HttpMethod.Post, "/api/v1/access/assignments", new { body.userId, body.roleId, body.scope, approvalRequestId = filed.Id }, cookie);
+        Assert.Equal((HttpStatusCode.Forbidden, "already_executed"), (replay.Status, replay.Json.GetProperty("error").GetString()));
+        Assert.Equal((short)Hasm.Infrastructure.Approvals.ApprovalStatus.Executed,
+            await Scalar<short>($"SELECT {SystemSchema.Approval.Status} FROM {SystemSchema.Approval.Table} WHERE {SystemSchema.Approval.Id} = @i", ("i", filed.Id)));
+    }
 
     // ---------------------------------------------------------------- authentication and company selection
 
@@ -505,7 +551,7 @@ public class AccessApiTests : AccessTestBase
         Assert.DoesNotContain("Npgsql", text);
         Assert.DoesNotContain("   at ", text);
         Assert.DoesNotContain("SELECT", text);
-        Assert.Equal(11L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.Role.Table}"));    // no role was created by any hostile request
+        Assert.Equal(12L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.Role.Table}"));    // no role was created by any hostile request
     }
 
     [PostgresFact]

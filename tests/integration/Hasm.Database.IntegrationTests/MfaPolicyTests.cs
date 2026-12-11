@@ -19,7 +19,7 @@ public class MfaPolicyTests : AccessTestBase
     private async Task Setup()
     {
         await StartAccess();
-        Policies = new MfaPolicyService(Options.BuildSystemConnectionString(admin: true), Clock, Audit, Access, Store);
+        Policies = new MfaPolicyService(Options.BuildSystemConnectionString(admin: true), Clock, Audit, Access, Store) { UnapprovedDowngradesForTests = true };
     }
 
     public override async Task DisposeAsync()

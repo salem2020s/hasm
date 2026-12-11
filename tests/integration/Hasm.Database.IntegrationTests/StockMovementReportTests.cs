@@ -169,6 +169,9 @@ public class StockMovementReportApiTests : StockBalanceTestBase
         Assert.Equal(System.Net.HttpStatusCode.OK, ok.Status);
         Assert.Equal((2, 140m, 14m), (ok.Json.GetProperty("rows").GetArrayLength(), ok.Json.GetProperty("totals").GetProperty("closingValue").GetDecimal(), ok.Json.GetProperty("totals").GetProperty("inQuantity").GetDecimal()));
         Assert.Equal(1, ok.Json.GetProperty("groups").GetArrayLength());
+        // D1: the unit-aware subtotal contract (D-328) is part of the HTTP payload, not only of the service record: one item base unit (PCS) gives a unit code, never an undefined field
+        Assert.Equal("PCS", ok.Json.GetProperty("totalsUnitCode").GetString());
+        Assert.Equal("PCS", ok.Json.GetProperty("groups")[0].GetProperty("unitCode").GetString());
         Assert.Equal(2, ok.Json.GetProperty("warehouses").GetArrayLength());
         Assert.Equal(1, ok.Json.GetProperty("items").GetArrayLength());
         var (onlyW1, _) = await Member([PermissionCatalog.Codes.StockBalanceView], ScopeKind.Warehouse, W1.Id);

@@ -34,6 +34,8 @@ public class AuditMigrationTests : AuditTestBase
         var company = await NewCompany();
         // Simulate an installation that only had migrations 1-4 and audit history written before any chain existed (disposable test database only).
         await Exec($"INSERT INTO {Au.Table} ({Au.OccurredAtUtc},{Au.CompanyId},{Au.EventCode},{Au.Detail}) VALUES (now(), @c, 1, 'old history'), (now(), @c, 2, NULL)", ("c", company));
+        // the security notice table of system migration 0047 references the audit event table; an installation that only had migrations 1-4 has neither, so the dependent constraint goes first (disposable test database only)
+        await Exec($"ALTER TABLE {SystemSchema.SecurityNotice.Table} DROP CONSTRAINT {SystemSchema.SecurityNotice.FkAudit}");
         await Exec($"DROP TABLE {Ev.Table}; DROP FUNCTION {Ev.GuardFunction}(); DELETE FROM {SystemSchema.MigrationJournalTable} WHERE version = 5");
         var legacyMax = await Scalar<long>($"SELECT max({Au.Id}) FROM {Au.Table}");
         var snapshot = $"SELECT md5(string_agg({Au.Id}::text || {Au.OccurredAtUtc}::text || {Au.EventCode}::text || coalesce({Au.Detail}, ''), '|' ORDER BY {Au.Id})) FROM {Au.Table} WHERE {Au.Id} <= {legacyMax}";

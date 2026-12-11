@@ -3,6 +3,7 @@
 # HASM_REQUIRE_PG_TESTS=1 and HASM_REQUIRE_PG_ROLE_TESTS=1 (a closed gate fails instead of skipping), then requires 0 failed and 0 skipped/not executed from the TRX counters.
 # Usage: scripts/test-pg/run-pg-tests.sh [--build] [extra dotnet test arguments, e.g. --filter "FullyQualifiedName~PricingApiTests"]
 # Without --build the solution must already be built in Release (dotnet build src/backend/Hasm.slnx -c Release).
+# HASM_TEST_PROJECT (a project directory below tests/, default the HASM suite) lets the SEPARATE licensing service tests (tests/licensing) use the same disposable-cluster harness.
 # Any extra argument makes the run a SUBSET: it is reported as such (never as a verification of the suite) (run-oneshot.sh additionally exits 4 for a passing subset).
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 assert_safe_locations
@@ -23,7 +24,19 @@ build=no
 if [[ "${1:-}" == "--build" ]]; then build=yes; shift; fi
 subset=no; [[ $# -eq 0 ]] || subset=yes
 cd "${REPO_ROOT}"
-[[ "${build}" == yes ]] && dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 9>&-    # fd 9 (the lock) is not inherited by build servers
+# Optional alternative test project (see the header): a project directory directly below tests/ of THIS checkout, no "..", no absolute path, no symlink, containing exactly one *.csproj. Anything else is refused.
+project="tests/integration/Hasm.Database.IntegrationTests"
+if [[ -n "${HASM_TEST_PROJECT:-}" ]]; then
+  [[ "${HASM_TEST_PROJECT}" =~ ^tests/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/?$ && "${HASM_TEST_PROJECT}" != *..* ]] || die "HASM_TEST_PROJECT must look like tests/<group>/<project> (got a refused value)."
+  project="${HASM_TEST_PROJECT%/}"
+  [[ -d "${project}" && ! -L "${project}" && "$(readlink -f "${project}")" == "${REPO_ROOT}/${project}" ]] || die "HASM_TEST_PROJECT is not a plain directory of this checkout."
+  [[ "$(find "${project}" -maxdepth 1 -name '*.csproj' | wc -l)" == 1 ]] || die "HASM_TEST_PROJECT must contain exactly one .csproj."
+  subset=yes   # never a verification of the HASM suite, even without extra arguments
+fi
+if [[ "${build}" == yes ]]; then
+  if [[ "${project}" == tests/integration/Hasm.Database.IntegrationTests ]]; then dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 9>&-    # fd 9 (the lock) is not inherited by build servers
+  else dotnet build "${project}" -c Release --nologo -v q 9>&-; fi
+fi
 
 # shellcheck disable=SC1090
 . "${ENV_FILE}"
@@ -34,7 +47,7 @@ trx_dir="${TEST_ROOT}/trx"
 rm -rf "${trx_dir}"; install -d -m 700 "${trx_dir}"
 start=$(date +%s)
 set +e
-dotnet test tests/integration/Hasm.Database.IntegrationTests --no-build -c Release --nologo \
+dotnet test "${project}" --no-build -c Release --nologo \
   --logger "trx;LogFileName=pg-integration.trx" --results-directory "${trx_dir}" "$@" 9>&-
 code=$?
 set -e
@@ -51,7 +64,7 @@ if [[ "${failed}" != "0" || "${executed}" != "${total}" || "${passed}" != "${tot
   die "Not clean: require 0 failed and 0 skipped/not executed with every test passed."
 fi
 if [[ "${subset}" == yes ]]; then
-  echo "SUBSET PASSED: ${passed}/${total} passed, 0 failed, 0 skipped - extra dotnet test arguments were given, so this is NOT a verification of the full suite (no per-class registry check)."
+  echo "SUBSET PASSED: ${passed}/${total} passed, 0 failed, 0 skipped - extra dotnet test arguments or an alternative project (${project}) were used, so this is NOT a verification of the HASM suite (no per-class registry check)."
 else
   echo "OK: ${passed}/${total} passed, 0 failed, 0 skipped."
 fi

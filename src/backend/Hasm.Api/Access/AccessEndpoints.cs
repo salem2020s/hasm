@@ -1,6 +1,7 @@
 using Hasm.Infrastructure.Security;
 using Hasm.Api.Auth;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Approvals;
 using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Configuration;
@@ -10,17 +11,28 @@ using Microsoft.AspNetCore.Http.Metadata;
 namespace Hasm.Api.Access;
 
 public sealed record SelectCompanyRequest(Guid? CompanyId);
-public sealed record SetMfaPolicyRequest(string? Policy, Guid[]? RoleIds);
-public sealed record CreateRoleRequest(string? Name, string[]? Permissions);
-public sealed record SetPermissionsRequest(string[]? Permissions);
-public sealed record GrantMembershipRequest(string? Login);
-public sealed record AssignRoleRequest(Guid? UserId, Guid? RoleId, string? Scope, Guid? ScopeId);
+// ApprovalRequestId (audit 5.2 SA-01/SA-03, D-574): the Approved request of the independent-approval framework that a PRIVILEGED change consumes (filed and approved by two different identity administrators with
+// `Hasm.Admin approval-request-access` / `approval-approve`); ignored for a change that is not privileged.
+public sealed record SetMfaPolicyRequest(string? Policy, Guid[]? RoleIds, Guid? ApprovalRequestId = null);
+public sealed record CreateRoleRequest(string? Name, string[]? Permissions, Guid? ApprovalRequestId = null);
+public sealed record SetPermissionsRequest(string[]? Permissions, Guid? ApprovalRequestId = null);
+public sealed record GrantMembershipRequest(string? Login, Guid? ApprovalRequestId = null);
+public sealed record AssignRoleRequest(Guid? UserId, Guid? RoleId, string? Scope, Guid? ScopeId, Guid? ApprovalRequestId = null);
 
 public static class AccessSetup
 {
     public static IServiceCollection AddHasmAccess(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(PermissionCatalog.Default);
+        // Audit 5.2 SA-01/SA-03 (D-574): the API CONSUMES Approved requests of the independent-approval framework (runtime account: SELECT, and UPDATE of the execution columns only); filing and approving stay offline
+        services.AddSingleton(sp => ApprovalService.ForRuntime(
+            () =>
+            {
+                var options = HasmDatabaseOptions.FromConfiguration(configuration);
+                options.EnsureValid(requireAdmin: false);
+                return options.BuildSystemConnectionString(admin: false);
+            },
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<AuditTrail>(), sp.GetRequiredService<IdentityKeys>()));
         // Phase 4.1 S3b-1b: the company MFA policy (same runtime connection; the service asks the access service for permissions and the identity store for the actor's MFA state)
         services.AddSingleton(sp => new MfaPolicyService(
             () =>
@@ -29,7 +41,7 @@ public static class AccessSetup
                 options.EnsureValid(requireAdmin: false);
                 return options.BuildSystemConnectionString(admin: false);
             },
-            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<AuditTrail>(), sp.GetRequiredService<AccessService>(), sp.GetRequiredService<IdentityStore>()));
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<AuditTrail>(), sp.GetRequiredService<AccessService>(), sp.GetRequiredService<IdentityStore>()) { Approvals = sp.GetRequiredService<ApprovalService>() });
         services.AddSingleton<ICompanyMfaPolicyEvaluator>(sp => sp.GetRequiredService<MfaPolicyService>());
         // Runtime (least-privilege) database account; never the provisioning administrator. Connection string is built lazily.
         services.AddSingleton(sp => new AccessService(
@@ -42,7 +54,7 @@ public static class AccessSetup
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<PermissionCatalog>(),
             sp.GetRequiredService<AuditTrail>(),
-            sp.GetRequiredService<CompanyBranchScopeValidator>(), sp.GetRequiredService<IdentityKeys>()));   // branch scope is confirmed against the real branches (and their activation epochs)
+            sp.GetRequiredService<CompanyBranchScopeValidator>(), sp.GetRequiredService<IdentityKeys>()) { Approvals = sp.GetRequiredService<ApprovalService>() });   // branch scope is confirmed against the real branches (and their activation epochs)
         return services;
     }
 }
@@ -71,11 +83,12 @@ public static class AccessEndpoints
         access.MapGet("/me", Me);
         access.MapGet("/permissions", PermissionCatalogView);
         access.MapGet("/roles", ListRoles);
-        access.MapPost("/roles", CreateRole).WithMetadata(new BodyLimit());
-        access.MapPut("/roles/{id:guid}/permissions", SetRolePermissions).WithMetadata(new BodyLimit());
+        // audit 5.2 SA-02 (owner option A, D-574): creating a role, replacing a role's permissions and granting membership need a FRESH second factor (15 minutes by default, Hasm:Auth:MfaFreshnessMinutes), like an assignment
+        access.MapPost("/roles", CreateRole).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
+        access.MapPut("/roles/{id:guid}/permissions", SetRolePermissions).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapPost("/roles/{id:guid}/deactivate", DeactivateRole).WithMetadata(new BodyLimit());
         access.MapGet("/members", ListMembers);
-        access.MapPost("/members", GrantMembership).WithMetadata(new BodyLimit());
+        access.MapPost("/members", GrantMembership).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapDelete("/members/{userId:guid}", RevokeMembership);
         access.MapGet("/assignments", ListAssignments);
         access.MapPost("/assignments", AssignRole).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
@@ -151,7 +164,7 @@ public static class AccessEndpoints
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
         if (!Hasm.Api.Company.CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return Error(400, "invalid_if_match");
-        return Map(await policies.SetAsync(actor!.UserId, actor.CompanyId, expected, kind.Value, body!.RoleIds, http.RequestAborted), PolicyResult);
+        return Map(await policies.SetAsync(actor!.UserId, actor.CompanyId, expected, kind.Value, body!.RoleIds, http.RequestAborted, body.ApprovalRequestId), PolicyResult);
     }
 
     // ---- company selection
@@ -227,7 +240,7 @@ public static class AccessEndpoints
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
         if (body is null) return Error(400, "invalid_request");
-        return Map(await access.CreateRoleAsync(actor!.UserId, actor.CompanyId, body.Name, body.Permissions, http.RequestAborted), r => Results.Json(RoleJson(r), statusCode: 201));
+        return Map(await access.CreateRoleAsync(actor!.UserId, actor.CompanyId, body.Name, body.Permissions, http.RequestAborted, body.ApprovalRequestId), r => Results.Json(RoleJson(r), statusCode: 201));
     }
 
     private static async Task<IResult> SetRolePermissions(Guid id, SetPermissionsRequest? body, HttpContext http, AccessService access)
@@ -235,7 +248,7 @@ public static class AccessEndpoints
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
         if (body is null) return Error(400, "invalid_request");
-        return Map(await access.SetRolePermissionsAsync(actor!.UserId, actor.CompanyId, id, body.Permissions, http.RequestAborted), r => Results.Json(RoleJson(r)));
+        return Map(await access.SetRolePermissionsAsync(actor!.UserId, actor.CompanyId, id, body.Permissions, http.RequestAborted, body.ApprovalRequestId), r => Results.Json(RoleJson(r)));
     }
 
     private static async Task<IResult> DeactivateRole(Guid id, HttpContext http, AccessService access)
@@ -260,7 +273,7 @@ public static class AccessEndpoints
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
         if (body is null) return Error(400, "invalid_request");
-        return Map(await access.GrantMembershipAsync(actor!.UserId, actor.CompanyId, body.Login, http.RequestAborted),
+        return Map(await access.GrantMembershipAsync(actor!.UserId, actor.CompanyId, body.Login, http.RequestAborted, body.ApprovalRequestId),
             m => Results.Json(new { userId = m.UserId, login = m.Login, displayName = m.DisplayName }, statusCode: 201));
     }
 
@@ -286,7 +299,7 @@ public static class AccessEndpoints
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
         if (body?.UserId is not { } userId || body.RoleId is not { } roleId || !TryParseScope(body.Scope, out var scope)) return Error(400, "invalid_request");
-        return Map(await access.AssignRoleAsync(actor!.UserId, actor.CompanyId, userId, roleId, scope, body.ScopeId, http.RequestAborted),
+        return Map(await access.AssignRoleAsync(actor!.UserId, actor.CompanyId, userId, roleId, scope, body.ScopeId, http.RequestAborted, body.ApprovalRequestId),
             a => Results.Json(new { id = a.Id, userId = a.UserId, roleId = a.RoleId, scope = ScopeName(a.Scope), scopeId = a.ScopeId }, statusCode: 201));
     }
 

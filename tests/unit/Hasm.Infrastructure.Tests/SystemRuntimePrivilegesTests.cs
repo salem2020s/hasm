@@ -41,12 +41,19 @@ public class SystemRuntimePrivilegesTests
             "Company=SELECT+UPDATE(3)", "User=SELECT,INSERT,UPDATE", "Session=SELECT,INSERT,UPDATE,DELETE", "LoginThrottle=SELECT,INSERT,UPDATE,DELETE", "UserCompanyAccess=SELECT,INSERT,UPDATE",
             "Role=SELECT,INSERT,UPDATE", "RolePermission=SELECT,INSERT,DELETE", "RoleAssignment=SELECT,INSERT,UPDATE", "CostCenterAssignment=SELECT,INSERT+UPDATE(2)", "AccessAudit=SELECT,INSERT",
             "AuditEvent=SELECT,INSERT", "GlobalParty=SELECT,INSERT,UPDATE", "PartyProposal=SELECT,INSERT,UPDATE", "PartyLink=SELECT,INSERT", "UserTotp=SELECT,INSERT+UPDATE(4)",
-            "MfaChallenge=SELECT,INSERT,DELETE+UPDATE(2)", "MfaPolicy=SELECT,INSERT+UPDATE(4)", "MfaPolicyRole=SELECT,INSERT,DELETE", "IdentityAnchor=SELECT,INSERT", "UserPreference=SELECT,INSERT,DELETE+UPDATE(3)", "PersonalNote=SELECT,INSERT,DELETE+UPDATE(4)", "Approval=SELECT", "RestoreMarker=SELECT", "CompanyBootstrap=SELECT", "AdminBootstrap=SELECT", "BackupLegalHold=", "BackupRetentionPin=", "MigrationJournal=",
+            "MfaChallenge=SELECT,INSERT,DELETE+UPDATE(2)", "MfaPolicy=SELECT,INSERT+UPDATE(4)", "MfaPolicyRole=SELECT,INSERT,DELETE", "IdentityAnchor=SELECT,INSERT", "UserPreference=SELECT,INSERT,DELETE+UPDATE(3)", "PersonalNote=SELECT,INSERT,DELETE+UPDATE(4)", "Approval=SELECT+UPDATE(6)", "RestoreMarker=SELECT", "CompanyBootstrap=SELECT", "SecurityNotice=SELECT", "SecurityNoticeRead=SELECT", "AdminBootstrap=SELECT", "BackupLegalHold=", "BackupRetentionPin=", "MigrationJournal=",
         ], actual);
         Assert.All(SystemRuntimePrivileges.Tables, t => Assert.DoesNotContain(t.Privileges, p => p is "TRUNCATE" or "REFERENCES" or "TRIGGER"));
         Assert.All(SystemRuntimePrivileges.Tables.Where(t => t.UpdateColumns is not null), t => Assert.DoesNotContain("UPDATE", t.Privileges));   // a column grant never sits beside the table grant
         Assert.DoesNotContain("UPDATE", Of("AuditEvent").Privileges);
         Assert.DoesNotContain("DELETE", Of("AuditEvent").Privileges);
+        // audit 5.2 SA-01 (D-574): the runtime account may only EXECUTE an approval: exactly the columns the claim writes, never a decision column, never INSERT or DELETE
+        Assert.Equal(Hasm.Infrastructure.Approvals.ApprovalService.ExecuteColumns.Order(StringComparer.Ordinal), Of("Approval").UpdateColumns!.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(SystemSchema.Approval.ApprovedBy, Of("Approval").UpdateColumns!);
+        Assert.DoesNotContain(SystemSchema.Approval.ApprovedAtUtc, Of("Approval").UpdateColumns!);
+        Assert.DoesNotContain(SystemSchema.Approval.Evidence, Of("Approval").UpdateColumns!);
+        Assert.DoesNotContain(SystemSchema.Approval.ClosedBy, Of("Approval").UpdateColumns!);
+        Assert.Equal(["SELECT"], Of("Approval").Privileges);
     }
 
     [Fact]

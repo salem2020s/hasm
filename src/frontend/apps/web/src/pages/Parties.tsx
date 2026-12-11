@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
-import { ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
+import { TableViewport, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { importPath } from "../importLinks";
@@ -115,7 +115,7 @@ export function PartiesPage() {
       )}
       <Card title={t("pty.list")}>
         <ListToolbar pager={pager} testId="pty-toolbar" search={{ testId: "pty-search", label: t("pty.search"), hint: t("pty.search_hint"), value: search, onChange: setSearch }} dirty={search !== ""} onClear={() => setSearch("")} />
-        <div className="table-wrap">
+        <TableViewport label={t("pty.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("pty.list")}</caption>
             <thead><tr><th scope="col">{t("pty.code")}</th><th scope="col">{t("pty.display_name")}</th><th scope="col">{t("pty.legal_name")}</th><th scope="col">{t("pty.link_state")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -130,7 +130,7 @@ export function PartiesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <Pagination pager={pager} total={total} />
       </Card>
     </section>
@@ -276,7 +276,7 @@ function PartyEditor({ editor, caps, onClose, onChanged, onSwitch }: { editor: E
     ...(doc ? [{
       id: "requests", label: t("pty.tab.requests"),
       content: (
-        <div className="table-wrap">
+        <TableViewport label={t("pty.tab.requests")}>
           <table className="data-table" data-testid="pty-requests">
             <caption className="visually-hidden">{t("pty.tab.requests")}</caption>
             <thead><tr><th scope="col">{t("ppa.kind")}</th><th scope="col">{t("pty.legal_name")}</th><th scope="col">{t("pty.request_status")}</th><th scope="col">{t("pty.attempts")}</th><th scope="col">{t("pty.last_error")}</th><th scope="col">{t("pty.created_at")}</th></tr></thead>
@@ -284,7 +284,7 @@ function PartyEditor({ editor, caps, onClose, onChanged, onSwitch }: { editor: E
               <tr key={r.id}><td>{t(`pty.request_kind.${r.kind}`)}</td><td><bdi>{r.legalNameAr}</bdi></td><td>{r.outcome ? t(`pty.outcome.${r.outcome}`) : t(`pty.request_status.${r.status}`)}{r.decisionNote && <> — <bdi data-testid="pty-decision-note">{r.decisionNote}</bdi></>}</td><td className="num">{r.attempts}</td><td><bdi dir="ltr">{r.lastErrorCode ?? ""}</bdi></td><td><bdi dir="ltr">{r.createdAtUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>
             ))}</tbody>
           </table>
-        </div>
+        </TableViewport>
       ),
     } as TabItem] : []),
   ];

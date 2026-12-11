@@ -1,5 +1,5 @@
 import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
-import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
@@ -165,7 +165,7 @@ export function StockBalancesPage() {
           {balError && <Banner kind="error">{balError}</Banner>}
           {!page ? <Loading /> : (
             <>
-              <div className="table-wrap">
+              <TableViewport label={t("stockbal.tab.balances")}>
                 <table className="data-table">
                   <caption className="visually-hidden">{t("stockbal.tab.balances")}</caption>
                   <thead><tr><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th>{cols.isVisible("avg_cost") && <th scope="col">{t("stockbal.avg_cost")}</th>}{cols.isVisible("method") && <th scope="col">{t("stockbal.method")}</th>}<th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -185,7 +185,7 @@ export function StockBalancesPage() {
                   </tbody>
                   <tfoot><tr><th scope="row" colSpan={3}>{t("stockbal.total_value")}</th><td className="num" data-testid="total-value"><bdi dir="ltr">{stockCost(page.totalValue, format)}</bdi></td><td colSpan={cols.visibleKeys.length - 3} /></tr></tfoot>
                 </table>
-              </div>
+              </TableViewport>
               <div className="toolbar" data-testid="paging">
                 <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
                 <span aria-live="polite">{t("inv.items.paging", { from: String(page.total === 0 ? 0 : offset + 1), to: String(offset + page.balances.length), total: String(page.total) })}</span>
@@ -221,7 +221,7 @@ export function StockBalancesPage() {
                   {(["csv", "xlsx", "pdf"] as const).map((ext) => <button key={ext} type="button" disabled={exporting || mvLoading} data-testid={`mv-export-${ext}`} onClick={() => void exportMovement(ext)}>{t(`stockbal.mv.export_${ext}`)}</button>)}
                 </div>
               )}
-              <div className="table-wrap">
+              <TableViewport label={t("stockbal.tab.movement")}>
                 <table className="data-table" data-testid="movement-table">
                   <caption className="visually-hidden">{t("stockbal.tab.movement")}</caption>
                   <thead>
@@ -242,17 +242,18 @@ export function StockBalancesPage() {
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode === null && mv.total > 0} /><td /></tr></tfoot>
+                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode == null && mv.total > 0} /><td /></tr></tfoot>
                 </table>
-              </div>
+              </TableViewport>
               <div className="toolbar" data-testid="mv-paging">
                 <button type="button" disabled={mvOffset === 0} onClick={() => void runMovement(Math.max(0, mvOffset - PAGE), false)}>{t("inv.items.previous")}</button>
                 <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
                 <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
               </div>
+              {(mv.groups.some((g) => g.unitCode === undefined) || (mv.total > 0 && mv.totalsUnitCode === undefined)) && <p className="hint" data-testid="mv-unit-unavailable">{t("stockbal.mv.unit_unavailable")}</p>}
               {(mv.groups.some((g) => g.unitCode === null) || (mv.total > 0 && mv.totalsUnitCode === null)) && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
               {mv.groups.length > 0 && (
-                <div className="table-wrap">
+                <TableViewport label={t("stockbal.mv.group_subtotals")}>
                   <table className="data-table" data-testid="movement-groups">
                     <caption>{t("stockbal.mv.group_subtotals")}</caption>
                     <thead><tr><th scope="col">{t("stockbal.mv.group")}</th><th scope="col">{t("stockbal.opening")}</th><th scope="col">{t("stockbal.in")}</th><th scope="col">{t("stockbal.out")}</th><th scope="col">{t("stockbal.closing")}</th></tr></thead>
@@ -260,15 +261,15 @@ export function StockBalancesPage() {
                       {mv.groups.map((g) => (
                         <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
                           <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableViewport>
               )}
             </>
           )}
@@ -302,7 +303,7 @@ export function StockBalancesPage() {
           {ledgerError && <Banner kind="error">{ledgerError}</Banner>}
           {ledger && ledger.total > ledger.rows.length && <Banner kind="error" testId="ledger-truncated">{t("stockbal.ledger_truncated", { shown: String(ledger.rows.length), total: String(ledger.total) })}</Banner>}
           {ledger && (
-            <div className="table-wrap">
+            <TableViewport label={t("stockbal.tab.ledger")}>
               <table className="data-table" data-testid="ledger-table">
                 <caption className="visually-hidden">{t("stockbal.tab.ledger")}</caption>
                 <thead><tr><th scope="col">{t("stock.date")}</th><th scope="col">{t("stockbal.kind")}</th><th scope="col">{t("stock.number")}</th><th scope="col">{t("stockbal.in")}</th><th scope="col">{t("stockbal.out")}</th><th scope="col">{t("stockbal.amount")}</th><th scope="col">{t("stockbal.quantity_after")}</th><th scope="col">{t("stockbal.value_after")}</th></tr></thead>
@@ -318,7 +319,7 @@ export function StockBalancesPage() {
                   <tr data-testid="ledger-closing"><th scope="row" colSpan={6}>{t("stockbal.closing")}</th><td className="num"><bdi dir="ltr">{stockQty(ledger.closingQuantity, format)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(ledger.closingValue, format)}</bdi></td></tr>
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           )}
         </div>
       ),
@@ -341,13 +342,13 @@ export function StockBalancesPage() {
                 <dt>{t("stockbal.difference")}</dt><dd><bdi dir="ltr" data-testid="rec-difference">{stockCost(rec.difference, format)}</bdi></dd>
               </dl>
               <Banner kind={rec.difference === 0 ? "success" : "error"} testId="rec-verdict">{rec.difference === 0 ? t("stockbal.rec_ok") : t("stockbal.rec_difference")}</Banner>
-              <div className="table-wrap">
+              <TableViewport label={t("stockbal.tab.reconciliation")}>
                 <table className="data-table">
                   <caption className="visually-hidden">{t("stockbal.tab.reconciliation")}</caption>
                   <thead><tr><th scope="col">{t("stockbal.account")}</th><th scope="col">{t("stockbal.ledger_value")}</th></tr></thead>
                   <tbody>{rec.accounts.map((a) => <tr key={a.accountId}><td><bdi dir="ltr">{a.code}</bdi> — <bdi>{invName({ code: a.code, nameAr: a.nameAr, nameEn: a.nameEn }, locale)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(a.ledgerBalance, format)}</bdi></td></tr>)}</tbody>
                 </table>
-              </div>
+              </TableViewport>
             </div>
           )}
         </div>

@@ -9,8 +9,8 @@ export const stockDocumentsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.5.md", "docs/PHASE-3.7A.md", "docs/PHASE-3.7B.md", "docs/PHASE-3.7C.md", "D-285"],
   what: {
-    ar: "مستندات حركة المخزون: سندات الاستلام والإخراج والتحويل بين المستودعات، من المسودة حتى الاعتماد ثم الترحيل.",
-    en: "Stock movement documents: receipts, issues and warehouse-to-warehouse transfers, from draft through approval to posting.",
+    ar: "تُوثّق مستندات حركة المخزون الاستلام والإخراج والتحويل بين المستودعات، وتتابع حالة المستند من المسودة إلى الاعتماد ثم الترحيل.",
+    en: "Stock movement documents record receipts, issues and warehouse transfers and track each document from draft through approval to posting.",
   },
   why: {
     ar: "الاعتماد لا يغيّر المخزون. تتحرك الكميات وتُقيَّم عند ترحيل المستند المعتمد، ويُنشأ عندها قيد محاسبي مسودة يمرّ بمسار الاعتماد والترحيل المعتاد.",

@@ -615,16 +615,16 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         await Exec($"INSERT INTO {SystemSchema.Company.Table} ({SystemSchema.Company.Id},{SystemSchema.Company.PhysicalDatabaseName},{SystemSchema.Company.ProvisioningState},{SystemSchema.Company.CreatedAtUtc},{SystemSchema.Company.StateChangedAtUtc}) VALUES (@i,@n,@s,now(),now())",
             ("i", company), ("n", Hasm.Infrastructure.Naming.PhysicalIdentifier.GenerateDatabaseName()), ("s", (short)Hasm.Infrastructure.Companies.ProvisioningState.Ready));
         var validator = new KnownScopeValidator();
-        await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
+        await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         var admin = await NewUser("poladmin");
         Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
         var plain = await NewUser("polplain");
         Assert.True((await ownerAccess.GrantMembershipAsync(admin.Id, company, plain.Login)).IsOk);
         await Exec($"UPDATE {U.Table} SET {SystemSchema.UserMfa.State} = 2 WHERE {U.Id} = @i", ("i", admin.Id));      // the administrator has an authenticator (the lock-out guard of the policy)
 
-        await using var access = new AccessService(RuntimeConnection, Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
+        await using var access = new AccessService(RuntimeConnection, Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         await using var identity = new IdentityStore(RuntimeConnection, Clock, Audit, keys: TestIdentityKeys.Instance);
-        await using var policies = new MfaPolicyService(RuntimeConnection, Clock, Audit, access, identity);
+        await using var policies = new MfaPolicyService(RuntimeConnection, Clock, Audit, access, identity) { UnapprovedDowngradesForTests = true };
 
         var none = (await policies.GetAsync(admin.Id, company)).Value!;                                          // no row yet: Off at revision 0
         Assert.Equal((CompanyMfaPolicyKind.Off, 0L), (none.Kind, none.Revision));
@@ -646,6 +646,52 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         await Denied(conn, $"DELETE FROM {SystemSchema.MfaPolicy.Table}");
         await Denied(conn, $"TRUNCATE {SystemSchema.MfaPolicy.Table}");
         await Denied(conn, $"UPDATE {SystemSchema.MfaPolicyRole.Table} SET {SystemSchema.MfaPolicyRole.RoleId} = gen_random_uuid()");
+        Assert.Empty((await SystemRuntimePrivileges.FindAsync(conn, runtimeRole)).Violations);
+    }
+
+    [PostgresRoleFact]
+    public async Task The_runtime_role_consumes_an_approved_access_change_and_can_write_no_decision_column()
+    {
+        // audit 5.2 SA-01 (D-574): the API's claim of an Approved request (SELECT ... FOR UPDATE and the Approved to Executed transition) runs on the RESTRICTED runtime role; filing and approving use the owner account (the tool)
+        await StartRestricted();
+        var company = Guid.NewGuid();
+        await Exec($"INSERT INTO {SystemSchema.Company.Table} ({SystemSchema.Company.Id},{SystemSchema.Company.PhysicalDatabaseName},{SystemSchema.Company.ProvisioningState},{SystemSchema.Company.CreatedAtUtc},{SystemSchema.Company.StateChangedAtUtc}) VALUES (@i,@n,@s,now(),now())",
+            ("i", company), ("n", Hasm.Infrastructure.Naming.PhysicalIdentifier.GenerateDatabaseName()), ("s", (short)Hasm.Infrastructure.Companies.ProvisioningState.Ready));
+        var owner = Options.BuildSystemConnectionString(admin: true);
+        var validator = new KnownScopeValidator();
+        await using var ownerAccess = new AccessService(owner, Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
+        var admin = await NewUser("aprtadmin");
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorUnapprovedAsync(admin.Login, company));
+        var member = await NewUser("aprtmember");
+        Assert.True((await ownerAccess.GrantMembershipAsync(admin.Id, company, member.Login)).IsOk);
+
+        await using var mfa = new MfaStore(owner, Clock, Audit, new TotpSecretProtector(new InMemoryKekRing("k1", TestIdentityKeys.Master)), keys: TestIdentityKeys.Instance);
+        await using var tool = new Hasm.Infrastructure.Approvals.ApprovalService(owner, Clock, Audit, AuditKeys, TestIdentityKeys.Instance);
+        async Task<Hasm.Infrastructure.Approvals.ApprovalActor> Administrator(string login)
+        {
+            var user = await NewUser(login, admin: true);
+            var id = await mfa.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);
+            Assert.True(await mfa.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 10, null));
+            return new Hasm.Infrastructure.Approvals.ApprovalActor(user.Id, Clock.GetUtcNow());
+        }
+        var filed = (await tool.RequestAsync(await Administrator("aprtreq"), Hasm.Infrastructure.Approvals.ApprovalOperation.RoleGrantSensitive,
+            Hasm.Infrastructure.Approvals.AccessChangeApprovals.RoleAssignment(company, admin.Id, PresetRoles.AccessAuditorId, member.Id, ScopeKind.Company, null))).Value!;
+        Assert.True((await tool.ApproveAsync(await Administrator("aprtapp"), filed.Id, null)).IsOk);
+
+        await using var runtimeApprovals = new Hasm.Infrastructure.Approvals.ApprovalService(RuntimeConnection, Clock, Audit, AuditKeys, TestIdentityKeys.Instance);
+        await using var access = new AccessService(RuntimeConnection, Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance) { Approvals = runtimeApprovals };
+        Assert.Equal("approval_required", (await access.AssignRoleAsync(admin.Id, company, member.Id, PresetRoles.AccessAuditorId, ScopeKind.Company, null)).Code);
+        Assert.True((await access.AssignRoleAsync(admin.Id, company, member.Id, PresetRoles.AccessAuditorId, ScopeKind.Company, null, default, filed.Id)).IsOk);
+        Assert.Equal((short)Hasm.Infrastructure.Approvals.ApprovalStatus.Executed,
+            await Scalar<short>($"SELECT {SystemSchema.Approval.Status} FROM {SystemSchema.Approval.Table} WHERE {SystemSchema.Approval.Id} = @i", ("i", filed.Id)));
+
+        // the runtime role holds UPDATE of the execution columns only: no decision column, no new request, no deletion
+        await using var conn = await As(RuntimeOptions);
+        await Denied(conn, $"UPDATE {SystemSchema.Approval.Table} SET {SystemSchema.Approval.ApprovedBy} = NULL");
+        await Denied(conn, $"UPDATE {SystemSchema.Approval.Table} SET {SystemSchema.Approval.Evidence} = 'x'");
+        await Denied(conn, $"UPDATE {SystemSchema.Approval.Table} SET {SystemSchema.Approval.ClosedBy} = NULL");
+        await Denied(conn, $"DELETE FROM {SystemSchema.Approval.Table}");
+        await Denied(conn, $"INSERT INTO {SystemSchema.Approval.Table} ({SystemSchema.Approval.Id}) VALUES (gen_random_uuid())");
         Assert.Empty((await SystemRuntimePrivileges.FindAsync(conn, runtimeRole)).Violations);
     }
 

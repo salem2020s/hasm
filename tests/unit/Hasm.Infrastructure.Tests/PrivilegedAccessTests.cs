@@ -24,7 +24,7 @@ public class PrivilegedAccessTests
             ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentretention", "company.attachmentssensitive",
              "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.purchasing.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(
             [PermissionAction.Approve, PermissionAction.FinalClose, PermissionAction.NegativeException, PermissionAction.Override, PermissionAction.Reopen],
             PrivilegedAccess.PrivilegedActions.OrderBy(a => a.ToString(), StringComparer.Ordinal).ToArray());
@@ -64,6 +64,7 @@ public class PrivilegedAccessTests
     [InlineData("company.attachmentretention.execute")]
     [InlineData("company.compensationplans.create")]              // Phase 3.8D step 5: planning, approving and executing a compensation plan rewrites the cost history
     [InlineData("company.compensationplans.approve")]
+    [InlineData("company.compensationplans.execute")]
     [InlineData("company.stocktracking.view")]                      // Phase 3.8C S3a (D-486)
     [InlineData("company.stocktracking.configure")]                 // Phase 3.8C S3a (D-486)
     [InlineData("company.stockreassignment.view")]                  // Phase 3.8C S4b (D-485): the reassignment changes which lot holds stock

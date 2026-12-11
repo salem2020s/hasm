@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { StatementMappingAccount, StatementMappingResponse, StatementMappingVersionInfo } from "@hasm/api-client";
-import { CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { TableViewport, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -218,7 +218,7 @@ export function StatementMappingPage() {
           <label className="check"><input type="checkbox" data-testid="sm-only-unclassified" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} /> {t("sm.filter_unclassified")}</label>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(SM_COLUMN_LABEL[k] ?? k)} testId="sm-columns" /></div>
-        <div className="table-wrap sticky-head" tabIndex={0} role="region" aria-label={t("sm.accounts_title")}>
+        <TableViewport label={t("sm.accounts_title")} className="sticky-head" role="region">
           <table className="data-table" data-testid="sm-table">
             <thead><tr><th scope="col">{t("cc.code")}</th><th scope="col">{t("cc.name")}</th>{cols.isVisible("type") && <th scope="col">{t("sm.type")}</th>}<th scope="col">{t("sm.section")}</th>{cols.isVisible("effective") && <th scope="col">{t("sm.effective")}</th>}{cols.isVisible("origin") && <th scope="col">{t("sm.origin")}</th>}</tr></thead>
             <tbody>
@@ -226,11 +226,11 @@ export function StatementMappingPage() {
               {tableRows}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </Card>
       <Card title={t("sm.versions_title")}>
         {versions.length === 0 ? <p>{t("sm.no_version")}</p> : (
-          <div className="table-wrap">
+          <TableViewport label={t("sm.versions_title")}>
             <table className="data-table" data-testid="sm-versions">
               <caption className="visually-hidden">{t("sm.versions_title")}</caption>
               <thead><tr>
@@ -255,7 +255,7 @@ export function StatementMappingPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
       </Card>
     </>

@@ -16,7 +16,9 @@ describe("shared table style", () => {
       for (const m of s.matchAll(/<table\b[^>]*>/g)) {
         if (!m[0].includes("data-table")) { bad.push(`${f}: ${m[0]}`); continue; }
         const before = s.slice(Math.max(0, m.index! - 200), m.index!);
-        if (!/<div\b(?=[^>]*\bclassName="(?:[^"]*\s)?table-wrap(?:\s[^"]*)?")[^>]*>\s*$/.test(before)) bad.push(`${f}: no table-wrap directly before ${m[0]}`);
+        const nativeWrapper = /<div\b(?=[^>]*\bclassName="(?:[^"]*\s)?table-wrap(?:\s[^"]*)?")[^>]*>\s*$/.test(before);
+        const sharedWrapper = /<TableViewport\b(?=[^>]*\blabel=)[^>]*>\s*$/.test(before);
+        if (!nativeWrapper && !sharedWrapper) bad.push(`${f}: no table-wrap or TableViewport directly before ${m[0]}`);
       }
     }
     expect(bad).toEqual([]);

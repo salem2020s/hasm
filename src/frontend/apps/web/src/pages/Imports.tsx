@@ -1,13 +1,14 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
-import { DataTable, useI18n } from "@hasm/ui";
+import { DataTable, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
-import { requestedAdapter } from "../importLinks";
+import { importBatchPath, requestedAdapter, requestedImportBatch } from "../importLinks";
 import { duplicateColumns, sampleCells, SAMPLE_ROWS, unmappedRequired } from "../importMapping";
-import { useRouteSearch } from "../router";
+import { navigate, useRouteSearch } from "../router";
+import { useScreenRefresh } from "../screenRefresh";
 
 /**
  * Imports (Phase 3.2D): ONE shared screen for the Web app and the Windows Desktop app. The screen only drives the server: it uploads the raw file, shows what the server found and records the user's
@@ -18,9 +19,12 @@ import { useRouteSearch } from "../router";
 const STATUSES: ImportStatus[] = ["uploaded", "staged", "mapped", "validated", "submitted", "approved", "applying", "applied", "failed", "rejected", "cancelled", "expired"];
 const LIST_LIMIT = 100;
 const TERMINAL: ImportStatus[] = ["applied", "rejected", "cancelled", "expired"];
+const APPROVAL_STATUSES: ImportStatus[] = ["validated", "submitted", "approved", "failed", "applied", "rejected"];
 const PAGE = 50;
 const STEPS = ["upload", "read", "map", "validate", "approve", "apply"] as const;
-const DONE_STEPS: Record<ImportStatus, number> = { uploaded: 1, staged: 2, mapped: 3, validated: 4, submitted: 5, approved: 5, applying: 6, applied: 6, failed: 5, rejected: 5, cancelled: 1, expired: 1 };
+type ImportStep = (typeof STEPS)[number];
+const stepTarget = (step: ImportStep) => `import-step-${step}`;
+const DONE_STEPS: Record<ImportStatus, number> = { uploaded: 1, staged: 2, mapped: 3, validated: 4, submitted: 4, approved: 5, applying: 6, applied: 6, failed: 5, rejected: 5, cancelled: 1, expired: 1 };
 
 /** Translated message for a failed call: field-level codes (for example the refusal reason of a file) first, then the screen's own error texts, then the generic ones. */
 function importError(t: (k: string, v?: Record<string, string>) => string, e: unknown): string {
@@ -82,7 +86,10 @@ export function ImportsPage() {
   const [adapterFilter, setAdapterFilter] = useState("");
   const [more, setMore] = useState(false);   // the server holds more than the LIST_LIMIT rows shown (one extra row is requested to know)
   const loadSeq = useRef(0);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const search = useRouteSearch();
+  const openId = requestedImportBatch(search);
+  const adapterContext = requestedAdapter(search);
+  const openBatch = (id: string | null) => navigate(importBatchPath(id, adapterContext));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -95,6 +102,7 @@ export function ImportsPage() {
   }, [auth.api, auth.handleError, filter, adapterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
+  useScreenRefresh(load, !openId);
   const retry = useLoadRetry(load, !!adapters && !!list && !loadError);
   if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-load-error" {...retry} />;
   if (!adapters || !list) return <Loading />;
@@ -103,10 +111,10 @@ export function ImportsPage() {
       <PageHeader title={t("imp.title")} description={t("imp.subtitle")} />
       <Banner kind="info">{t("imp.retention_note")}</Banner>
       {openId ? (
-        <BatchPanel key={openId} id={openId} adapters={adapters} onChanged={load} onClose={() => setOpenId(null)} />
+        <BatchPanel key={openId} id={openId} adapters={adapters} onChanged={load} onClose={() => openBatch(null)} />
       ) : (
         <>
-          <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); setOpenId(b.id); }} />
+          <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); openBatch(b.id); }} />
           <Card title={t("imp.history_title")}>
             <div className="toolbar" data-testid="imp-filters">
               <Field id="imp-filter" size="M" label={t("imp.filter_status")}>
@@ -128,7 +136,7 @@ export function ImportsPage() {
               {(filter || adapterFilter) && <button type="button" data-testid="imp-filter-clear" onClick={() => { setFilter(""); setAdapterFilter(""); document.getElementById("imp-filter")?.focus(); }}>{t("imp.filter_clear")}</button>}
             </div>
             {list.length === 0 ? <p role="status" data-testid="imp-none">{filter || adapterFilter ? t("imp.none_filtered") : t("imp.none")}</p> : (
-              <div className="table-wrap"><table className="data-table" data-testid="imp-list">
+              <TableViewport label={t("imp.history_title")}><table className="data-table" data-testid="imp-list">
                 <thead><tr><th>{t("imp.col.file")}</th><th>{t("imp.col.adapter")}</th><th>{t("imp.col.status")}</th><th>{t("imp.col.rows")}</th><th>{t("imp.col.created")}</th><th>{t("imp.col.expires")}</th><th /></tr></thead>
                 <tbody>
                   {list.map((b) => {
@@ -141,12 +149,12 @@ export function ImportsPage() {
                         <td>{b.rowCount}</td>
                         <td className="nowrap"><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
                         <td className="nowrap"><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
-                        <td><RowAction onClick={() => setOpenId(b.id)}>{t("imp.open")}</RowAction></td>
+                        <td><RowAction onClick={() => openBatch(b.id)}>{t("imp.open")}</RowAction></td>
                       </tr>
                     );
                   })}
                 </tbody>
-              </table></div>
+              </table></TableViewport>
             )}
             {more && <p className="hint" role="status" data-testid="imp-limit-note">{t("imp.list_limit", { n: String(LIST_LIMIT) })}</p>}
           </Card>
@@ -215,7 +223,10 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   const act = useAction(reload);
 
   const retry = useLoadRetry(reload, !!batch && !loadError);
-  if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />;
+  if (loadError) return <>
+    <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />
+    <button type="button" onClick={onClose}>{t("imp.back")}</button>
+  </>;
   if (!batch) return <Loading />;
   const adapter = adapters.adapters.find((a) => a.code === batch.adapter);
   const canUpload = auth.can("company.imports.upload") && (adapter?.canUpload ?? false);
@@ -224,7 +235,17 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   const canCancel = auth.can("company.imports.cancel") && (adapter?.canUpload ?? false);
   const status = batch.status;
   const finished = TERMINAL.includes(status);
-  const done = DONE_STEPS[status];
+  const done = status === "validated" && !batch.plan?.canApply ? 3 : DONE_STEPS[status];
+  const canRead = canUpload && batch.originalAvailable && ["uploaded", "staged", "mapped", "validated", "failed"].includes(status);
+  const canMap = canUpload && batch.rowsAvailable && ["staged", "mapped", "validated", "failed"].includes(status);
+  const canValidate = canUpload && !!batch.mapping && ["mapped", "validated", "failed"].includes(status);
+  const showApply = ((status === "approved" || status === "failed") && canApply) || status === "failed" || status === "applied" && !!batch.result;
+  const stepLinks: Partial<Record<ImportStep, boolean>> = { read: canRead, map: canMap, validate: canValidate || !!batch.plan, approve: APPROVAL_STATUSES.includes(status), apply: showApply };
+  const goToStep = (step: ImportStep) => {
+    const target = document.getElementById(stepTarget(step));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "start" });
+  };
 
   return (
     <>
@@ -232,8 +253,12 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
       {act.error && <Banner kind="error" testId="imp-error">{act.error}</Banner>}
       {act.notice && <Banner kind="success" testId="imp-notice">{act.notice}</Banner>}
       <Card>
-        <ol className="steps" aria-label={t("imp.title")} data-testid="imp-steps">
-          {STEPS.map((s, i) => <li key={s} className={i < done ? "step-done" : ""} aria-current={i === done ? "step" : undefined}>{t(`imp.step.${s}`)}</li>)}
+        <ol className="import-steps" aria-label={t("imp.title")} data-testid="imp-steps">
+          {STEPS.map((step, i) => (
+            <li key={step} data-complete={i < done || undefined} aria-current={!finished && i === done ? "step" : undefined}>
+              {stepLinks[step] ? <button type="button" aria-controls={stepTarget(step)} onClick={() => goToStep(step)}>{t(`imp.step.${step}`)}</button> : <span>{t(`imp.step.${step}`)}</span>}
+            </li>
+          ))}
         </ol>
         <dl className="facts" data-testid="imp-facts">
           <dt>{t("imp.col.status")}</dt><dd><Status status={status} /></dd>
@@ -246,32 +271,36 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
         </dl>
       </Card>
 
-      {canUpload && batch.originalAvailable && ["uploaded", "staged", "mapped", "validated", "failed"].includes(status) && <StageCard batch={batch} act={act} />}
-      {canUpload && batch.rowsAvailable && ["staged", "mapped", "validated", "failed"].includes(status) && <MappingCard batch={batch} act={act} />}
-      {canUpload && batch.mapping && ["mapped", "validated", "failed"].includes(status) && (
-        <Card title={t("imp.validate_title")} hint={t("imp.validate_hint")}>
-          <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(() => auth.api.dryRunImport(batch.id, batch.revision), t("imp.validated"))}>{t("imp.validate_button")}</button>
-        </Card>
-      )}
-      {batch.plan && <PlanCard batch={batch} />}
-      {batch.plan && batch.rowsAvailable && <RowsCard batch={batch} act={act} canDecide={canUpload && status === "validated"} />}
+      {canRead && <div id={stepTarget("read")} tabIndex={-1}><StageCard batch={batch} act={act} /></div>}
+      {canMap && <div id={stepTarget("map")} tabIndex={-1}><MappingCard batch={batch} act={act} /></div>}
+      {stepLinks.validate && <div id={stepTarget("validate")} tabIndex={-1}>
+        {canValidate && (
+          <Card title={t("imp.validate_title")} hint={t("imp.validate_hint")}>
+            <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(() => auth.api.dryRunImport(batch.id, batch.revision), t("imp.validated"))}>{t("imp.validate_button")}</button>
+          </Card>
+        )}
+        {batch.plan && <PlanCard batch={batch} />}
+        {batch.plan && batch.rowsAvailable && <RowsCard batch={batch} act={act} canDecide={canUpload && status === "validated"} />}
+      </div>}
 
-      <ApprovalCard batch={batch} act={act} canSubmit={canSubmit} />
-      {(status === "approved" || status === "failed") && canApply && (
-        <Card title={t("imp.apply_title")} hint={t("imp.apply_hint")}>
-          {status === "failed" && <FailureBlock batch={batch} />}
-          <button type="button" className="primary" data-testid="imp-apply" disabled={act.busy} onClick={() => setConfirm("apply")}>{t("imp.apply")}</button>
-        </Card>
-      )}
-      {status === "failed" && !canApply && <Card><FailureBlock batch={batch} /></Card>}
-      {status === "applied" && batch.result && (
-        <Card title={t("imp.result_title")}>
-          <dl className="facts" data-testid="imp-result">
-            <dt>{t("imp.result.operations")}</dt><dd>{String(batch.result["operations"] ?? "")}</dd>
-            <dt>{t("imp.result.applied_at")}</dt><dd><bdi dir="ltr">{String(batch.result["appliedAtUtc"] ?? "").slice(0, 19).replace("T", " ")}</bdi></dd>
-          </dl>
-        </Card>
-      )}
+      {stepLinks.approve && <div id={stepTarget("approve")} tabIndex={-1}><ApprovalCard batch={batch} act={act} canSubmit={canSubmit} /></div>}
+      {showApply && <div id={stepTarget("apply")} tabIndex={-1}>
+        {(status === "approved" || status === "failed") && canApply && (
+          <Card title={t("imp.apply_title")} hint={t("imp.apply_hint")}>
+            {status === "failed" && <FailureBlock batch={batch} />}
+            <button type="button" className="primary" data-testid="imp-apply" disabled={act.busy} onClick={() => setConfirm("apply")}>{t("imp.apply")}</button>
+          </Card>
+        )}
+        {status === "failed" && !canApply && <Card><FailureBlock batch={batch} /></Card>}
+        {status === "applied" && batch.result && (
+          <Card title={t("imp.result_title")}>
+            <dl className="facts" data-testid="imp-result">
+              <dt>{t("imp.result.operations")}</dt><dd>{String(batch.result["operations"] ?? "")}</dd>
+              <dt>{t("imp.result.applied_at")}</dt><dd><bdi dir="ltr">{String(batch.result["appliedAtUtc"] ?? "").slice(0, 19).replace("T", " ")}</bdi></dd>
+            </dl>
+          </Card>
+        )}
+      </div>}
 
       {!finished && status !== "applying" && (
         <Card>
@@ -433,7 +462,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
       {showSample && sampleFailed && <p role="status" data-testid="imp-sample-failed">{t("imp.mapx.sample_failed")}</p>}
       {missing.length > 0 && <Banner kind="warning" testId="imp-map-missing">{t("imp.mapx.missing_summary", { fields: missing.map(nameOf).join(t("list.separator")) })}</Banner>}
       {dups.size > 0 && <Banner kind="warning" testId="imp-map-dup-summary">{t("imp.mapx.dup_summary")}</Banner>}
-      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("imp.mapx.region")}><table className="data-table" data-testid="imp-mapping">
+      <TableViewport label={t("imp.mapx.region")} role="region"><table className="data-table" data-testid="imp-mapping">
         <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th>{showSample && sample && <th>{t("imp.mapx.sample")}</th>}<th>{t("imp.map_default")}</th></tr></thead>
         <tbody>
           {defs.fields.map((f) => (
@@ -453,7 +482,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table></TableViewport>
       <div className="form-row">
         <Field id="imp-decimal" size="S" label={t("imp.opt.decimal")}>
           {(a) => <select {...a} value={state.decimal} onChange={(e) => setState({ ...state, decimal: e.target.value, thousands: e.target.value === "," ? "." : "," })}>{defs.options.decimalSeparators.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
@@ -534,14 +563,17 @@ function PlanCard({ batch }: { batch: ImportBatch }) {
   const items: [string, number][] = [["total", s.total], ["valid", s.valid], ["exact", s.exact], ["invalid", s.invalid], ["conflict", s.conflict], ["resolved", s.resolved], ["operations", s.operations], ["blocking", s.blocking]];
   return (
     <Card title={t("imp.validate_title")}>
-      <dl className="facts" data-testid="imp-summary">
-        {items.map(([k, v]) => <div key={k} className="fact"><dt>{t(`imp.summary.${k}`)}</dt><dd data-testid={`imp-summary-${k}`}>{v}</dd></div>)}
+      <dl className="metric-row" data-testid="imp-summary">
+        {items.map(([k, v]) => <div key={k} className="metric-card metric-body">
+          <dt className="metric-label">{t(`imp.summary.${k}`)}</dt>
+          <dd className="metric-value" data-testid={`imp-summary-${k}`}>{v}</dd>
+        </div>)}
       </dl>
       {plan.reconciliation.length > 0 && (
         <>
           <h3>{t("imp.recon_title")}</h3>
-          <dl className="facts" data-testid="imp-recon">
-            {plan.reconciliation.map((r) => { const key = `imp.recon.${r.key}`; return <div key={r.key} className="fact"><dt>{t(key) === key ? r.key : t(key)}</dt><dd><bdi dir="ltr">{r.value}</bdi></dd></div>; })}
+          <dl className="info-list" data-testid="imp-recon">
+            {plan.reconciliation.map((r) => { const key = `imp.recon.${r.key}`; return <div key={r.key} className="info-row"><dt>{t(key) === key ? r.key : t(key)}</dt><dd><bdi dir="ltr">{r.value}</bdi></dd></div>; })}
           </dl>
         </>
       )}
@@ -551,42 +583,61 @@ function PlanCard({ batch }: { batch: ImportBatch }) {
 }
 
 const FILTERS: [string, number][] = [["all", 0], ["invalid", ImportRowStatus.invalid], ["conflict", ImportRowStatus.conflict], ["resolved", ImportRowStatus.resolved], ["exact", ImportRowStatus.exact], ["valid", ImportRowStatus.valid]];
+const REPORT_FILTERS: [string, number][] = [["invalid", ImportRowStatus.invalid], ["conflict", ImportRowStatus.conflict]];
 
 function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; canDecide: boolean }) {
   const { t } = useI18n();
   const auth = useAuth();
   const tRef = useRef(t);
   tRef.current = t;
-  const [status, setStatus] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<ImportRowsPage | null>(null);
+  const [tab, setTab] = useState("rows");
+  const [rowStatus, setRowStatus] = useState(0);
+  const [reportStatus, setReportStatus] = useState<number>(ImportRowStatus.invalid);
+  const report = tab === "report";
+  const status = report ? reportStatus : rowStatus;
+  const pager = usePagination([batch.id, tab, status], PAGE);
+  const filterRef = useRef<HTMLSelectElement>(null);
+  const { offset, limit } = pager;
   const [decisions, setDecisions] = useState<Record<number, string>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [attempt, retry] = useState(0);
+  const request = useMemo(() => ({ id: batch.id, revision: batch.revision, status, offset, limit, attempt }), [batch.id, batch.revision, status, offset, limit, attempt]);
+  const [result, setResult] = useState<{ request: typeof request; page: ImportRowsPage } | { request: typeof request; error: string } | null>(null);
+  const current = result?.request === request ? result : null;
+  const page = current && "page" in current ? current.page : null;
+  const error = current && "error" in current ? current.error : null;
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      try { const p = await auth.api.importRows(batch.id, { offset, limit: PAGE, status: status || undefined }); if (alive) { setPage(p); setError(null); } }
-      catch (e) { if (!auth.handleError(e) && alive) setError(importError(tRef.current, e)); }
+      try {
+        const page = await auth.api.importRows(request.id, { offset: request.offset, limit: request.limit, status: request.status || undefined });
+        if (alive) setResult({ request, page });
+      } catch (e) {
+        if (alive && !auth.handleError(e)) setResult({ request, error: importError(tRef.current, e) });
+      }
     })();
     return () => { alive = false; };
-  }, [batch.id, batch.revision, status, offset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auth.api, auth.handleError, request]);
 
   const pending = useMemo(() => Object.entries(decisions), [decisions]);
-  const total = page?.total ?? 0;
-  return (
-    <Card title={t("imp.rows_title")}>
-      {error && <Banner kind="error">{error}</Banner>}
+  const total = result && "page" in result && result.request.id === request.id && result.request.status === status ? result.page.total : 0;
+  const tableLabel = t(report ? "imp.error_report" : "imp.rows_title");
+  const content = (
+    <>
       <Field id="imp-rows-filter" size="M" label={t("imp.filter")}>
         {(a) => (
-          <select {...a} value={status} onChange={(e) => { setStatus(Number(e.target.value)); setOffset(0); }}>
-            {FILTERS.map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
+          <select {...a} ref={filterRef} value={status} onChange={(e) => (report ? setReportStatus : setRowStatus)(Number(e.target.value))}>
+            {(report ? REPORT_FILTERS : FILTERS).map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
           </select>
         )}
       </Field>
-      {!page ? <Loading /> : page.rows.length === 0 ? <p data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="imp-rows">
-          <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th><th>{t("imp.row_values")}</th><th>{t("imp.row_issues")}</th><th>{t("imp.row_resolution")}</th></tr></thead>
+      {error ? <><Banner kind="error">{error}</Banner><button type="button" onClick={() => {
+        filterRef.current?.focus();
+        retry((n) => n + 1);
+      }}>{t("retry")}</button></>
+        : !page ? <Loading /> : page.rows.length === 0 ? <p role="status" data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
+        <TableViewport label={tableLabel}><table className="data-table" data-testid="imp-rows">
+          <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th>{!report && <th>{t("imp.row_values")}</th>}<th>{t("imp.row_issues")}</th>{!report && <th>{t("imp.row_resolution")}</th>}</tr></thead>
           <tbody>
             {page.rows.map((r) => {
               const allowed = canDecide && (r.status === ImportRowStatus.conflict || r.status === ImportRowStatus.resolved) ? (r.allowedResolutions ?? []) : [];
@@ -595,34 +646,40 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
                 <tr key={r.rowNo} data-testid={`imp-r-${r.rowNo}`}>
                   <td><bdi dir="ltr">{r.rowNo}</bdi></td>
                   <td>{t(`imp.rowstatus.${r.status}`)}</td>
-                  <td><bdi dir="auto">{r.cells.slice(0, 6).map((c) => c ?? "").join(" | ")}</bdi></td>
+                  {!report && <td><bdi dir="auto">{r.cells.slice(0, 6).map((c) => c ?? "").join(" | ")}</bdi></td>}
                   <td>
                     {(r.issues ?? []).map((i, n) => { const key = `imp.issue.${i.code}`; return <div key={n}>{t(key) === key ? t("imp.issues_generic", { code: i.code }) : t(key, { detail: i.detail ?? "" })}</div>; })}
                     {r.explanation && <div className="hint"><bdi dir="auto">{r.explanation}</bdi></div>}
                   </td>
-                  <td>
+                  {!report && <td>
                     {allowed.length > 0 ? (
                       <select aria-label={`${t("imp.row_resolution")} ${r.rowNo}`} value={chosen} onChange={(e) => setDecisions({ ...decisions, [r.rowNo]: e.target.value })}>
                         <option value="">{t("imp.resolution.none")}</option>
                         {allowed.map((a) => <option key={a} value={a}>{t(`imp.resolution.${a}`)}</option>)}
                       </select>
                     ) : r.resolution ? t(`imp.resolution.${r.resolution}`) : ""}
-                  </td>
+                  </td>}
                 </tr>
               );
             })}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
+      <Pagination pager={pager} total={total} loading={!page} testId="imp-page" />
       <div className="actions">
-        <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("imp.prev")}</button>
-        <span data-testid="imp-page">{total === 0 ? "0" : t("imp.page", { from: String(offset + 1), to: String(Math.min(total, offset + PAGE)), total: String(total) })}</span>
-        <button type="button" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("imp.next")}</button>
-        {canDecide && (
+        {!report && canDecide && (
           <button type="button" className="primary" data-testid="imp-decide" disabled={act.busy || pending.length === 0}
             onClick={() => void act.run(async () => { const r = await auth.api.setImportResolutions(batch.id, pending.map(([rowNo, action]) => ({ rowNo: Number(rowNo), action: action === "" ? null : action })), batch.revision); setDecisions({}); return r; }, t("imp.decisions_saved"))}>{t("imp.apply_decisions")}</button>
         )}
       </div>
+    </>
+  );
+  return (
+    <Card title={t("imp.rows_title")}>
+      <Tabs value={tab} onChange={setTab} label={t("imp.step.validate")} tabs={[
+        { id: "rows", label: t("imp.rows_title"), content: !report && content },
+        { id: "report", label: t("imp.error_report"), content: report && content },
+      ]} />
     </Card>
   );
 }
@@ -639,16 +696,14 @@ function ApprovalCard({ batch, act, canSubmit }: { batch: ImportBatch; act: Act;
   const me = auth.user?.id;
   const independent = me !== undefined && batch.createdBy !== me && batch.submittedBy !== me;
   const canApprove = auth.can("company.imports.approve");
-  const show = ["validated", "submitted", "approved", "failed", "applied", "rejected"].includes(status);
 
   useEffect(() => {
-    if (!show || status === "validated") { setDecisions([]); return; }
+    if (status === "validated") { setDecisions([]); return; }
     let alive = true;
     void auth.api.importDecisions(batch.id).then((d) => { if (alive) setDecisions(d.decisions); }).catch(() => undefined);
     return () => { alive = false; };
   }, [batch.id, batch.revision, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!show) return null;
   const reject = () => {
     if (comment.trim() === "") { setCommentError(true); return; }
     setCommentError(false);

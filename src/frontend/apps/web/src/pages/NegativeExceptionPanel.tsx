@@ -1,5 +1,5 @@
 import { ApiError, type NegativeException, type StockDocument } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -76,7 +76,7 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
       {!plan.needed && <Banner kind="info" testId="neg-not-needed">{t("neg.not_needed")}</Banner>}
       {x.approvals.length > 0 && x.validApprovals === 0 && plan.needed && <Banner kind="warning" testId="neg-stale">{t("neg.stale_approval")}</Banner>}
       {error && <Banner kind="error" testId="neg-error">{error}</Banner>}
-      <div className="table-wrap">
+      <TableViewport label={t("neg.exception")}>
         <table className="data-table" data-testid="neg-plan">
           <caption className="visually-hidden">{t("neg.exception")}</caption>
           <thead><tr><th scope="col">#</th><th scope="col">{t("stock.item")}</th><th scope="col">{t("neg.on_hand")}</th><th scope="col">{t("neg.covered")}</th><th scope="col">{t("neg.uncovered")}</th><th scope="col">{t("neg.source")}</th><th scope="col">{t("neg.provisional_total")}</th><th scope="col">{t("neg.unit_cost")}</th></tr></thead>
@@ -95,7 +95,7 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
             })}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       <p data-testid="neg-approvals">{t("neg.approvals")}: {t("neg.approvals_n", { n: String(x.validApprovals), m: String(x.approvalsRequired) })}</p>
       {data.canApprove && x.enabled && plan.needed && (
         <div className="fields" data-testid="neg-approve-form">

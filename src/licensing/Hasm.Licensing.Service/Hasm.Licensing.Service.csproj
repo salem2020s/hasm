@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Central License Management and Activation Service (CLS). Separate deployable with its own database. It NEVER references HASM accounting, inventory or infrastructure code. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <InternalsVisibleTo>Hasm.Licensing.Service.Tests</InternalsVisibleTo>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <ProjectReference Include="..\Hasm.Licensing.Contracts\Hasm.Licensing.Contracts.csproj" />
+    <EmbeddedResource Include="Schema\*.sql" />
+    <InternalsVisibleTo Include="Hasm.Licensing.Service.Tests" />
+  </ItemGroup>
+</Project>

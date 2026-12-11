@@ -179,7 +179,7 @@ function FinancialStatementsScreen() {
             {data.applicable && (
               <>
                 <div className="table-toolbar"><HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={shown.hidden} />{data.hasComparative && <ColumnChooser visibility={cols} labelOf={(k) => t(`st.col.${k}`)} testId="st-columns" />}</div>
-                <ReportTable testId="st-table">
+                <ReportTable testId="st-table" scrollLabel={t(`st.tab.${data.kind}`)}>
                   <thead><tr><th>{t("st.col.item")}</th><th className="num">{t("st.col.amount")}</th>{showCmp && <th className="num">{t("st.col.comparative")}</th>}{showChange && <th className="num">{t("st.col.change")}</th>}</tr></thead>
                   <tbody>
                     {shown.lines.map((l, i) => {

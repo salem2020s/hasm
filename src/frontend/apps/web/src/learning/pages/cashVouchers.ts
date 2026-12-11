@@ -9,8 +9,8 @@ export const cashVouchersAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS 3.5 and 10.1 (ROADMAP Phase 3.14)", "docs/PHASE-3.14.md (S2a)", "D-214", "D-285"],
   what: {
-    ar: "سندات القبض والصرف: تسجيل سندات القبض والصرف النقدية والبنكية كمسودات ثم إرسالها. لا يوجد اعتماد أو ترحيل بعد.",
-    en: "Receipt and payment vouchers: record cash and bank receipt and payment vouchers as drafts, then submit them. There is no approval or posting yet.",
+    ar: "تُستخدم سندات القبض والصرف لتوثيق المقبوضات والمدفوعات النقدية والبنكية. تُحفظ كمسودات ثم تُرسل. لا يتوفر اعتمادها أو ترحيلها بعد.",
+    en: "Receipt and payment vouchers document cash and bank receipts and payments. Save them as drafts, then submit them. Approval and posting are not yet available.",
   },
   why: {
     ar: "يوثّق السند الأموال الداخلة (قبض) أو الخارجة (صرف) على صندوق أو حساب بنكي. وفي هذه المرحلة لا يُنشأ قيد ولا رقم رسمي ولا أثر على الرصيد.",

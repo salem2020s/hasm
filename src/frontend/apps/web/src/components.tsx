@@ -107,9 +107,9 @@ export { Field, type FieldProps } from "@hasm/ui";
  * to give the lines the room (D-400: a button, not a scroll trigger, so a scroll never moves a control under the pointer). The body stays mounted (`hidden`), so typed input is never lost, and it is
  * forced open while the screen shows errors so the error summary can focus a header control.
  */
-export function RecordHead({ label, summary, forceOpen, testId, children }: { label: string; summary: ReactNode; forceOpen?: boolean; testId?: string; children: ReactNode }) {
+export function RecordHead({ label, summary, forceOpen, compactInitialHeader = false, testId, children }: { label: string; summary: ReactNode; forceOpen?: boolean; compactInitialHeader?: boolean; testId?: string; children: ReactNode }) {
   const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => compactInitialHeader && !!window.matchMedia?.("(max-height: 42rem)").matches);
   const open = !collapsed || !!forceOpen;
   const bodyId = `${testId ?? "record-head"}-body`;
   return (

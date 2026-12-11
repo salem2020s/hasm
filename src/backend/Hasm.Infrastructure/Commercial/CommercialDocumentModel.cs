@@ -154,7 +154,7 @@ public sealed record CommercialDocumentView(Guid Id, string DocType, Guid Branch
     Guid? LastEditedBy = null, string? Fingerprint = null, Guid? FiscalYearId = null);
 
 /// <summary><c>PartyId</c>, <c>Currency</c> and <c>Search</c> (a literal part of the official number, case-insensitive) are server-side filters applied BEFORE paging, so a page and its total are exact (S6 Links, D-048).</summary>
-public sealed record CommercialDocumentFilter(CommercialStatus? Status = null, string? DocType = null, Guid? BranchId = null, IReadOnlyList<Guid>? AllowedBranches = null, int Limit = 50, int Offset = 0, Guid? PartyId = null, string? Currency = null, string? Search = null, IReadOnlyList<Guid>? AllowedPurchaseBranches = null);
+public sealed record CommercialDocumentFilter(CommercialStatus? Status = null, string? DocType = null, Guid? BranchId = null, IReadOnlyList<Guid>? AllowedBranches = null, int Limit = 50, int Offset = 0, Guid? PartyId = null, string? Currency = null, string? Search = null, IReadOnlyList<Guid>? AllowedPurchaseBranches = null, IReadOnlyList<Guid>? AllowedSalesBranches = null);
 
 /// <summary>One page of document headers and the number of documents matching the filters in all (before paging).</summary>
 public sealed record CommercialDocumentPage(IReadOnlyList<CommercialDocumentView> Items, long Total);

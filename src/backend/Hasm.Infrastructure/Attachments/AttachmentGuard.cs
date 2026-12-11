@@ -130,8 +130,11 @@ public sealed partial class AttachmentFileStore
         var qroot = Path.Combine(root, "_quarantine");
         var dir = Path.Combine(qroot, companyId.ToString("N"));
         AuditFilePermissions.CreateOwnerOnlyDirectory(root);
+        RefuseLink(root);   // SA-12: check after each folder, before anything is created below it
         AuditFilePermissions.CreateOwnerOnlyDirectory(qroot);
+        RefuseLink(qroot);
         AuditFilePermissions.CreateOwnerOnlyDirectory(dir);
+        RefuseLink(dir);
         var name = utcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + id.ToString("N") + ".quarantine";
         var path = Path.Combine(dir, name);
         AuditFilePermissions.CreateOwnerOnlyFile(path, bytes);
