@@ -10,8 +10,8 @@ Status: **DRAFT FOR REVIEW. NOT AUTHORIZED. NOT FOR MERGE. NOT FOR APPLICATION T
 ## 2. Identity of the drafts (sha256sum output, computed from the committed files)
 | File | Lines | Bytes | sha256 |
 |---|---|---|---|
-| `docs/drafts/0049_system_licence_state.sql.draft` | @L49 | @B49 | `@H49` |
-| `docs/drafts/0076_company_trial_counter.sql.draft` | @L76 | @B76 | `@H76` |
+| `docs/drafts/0049_system_licence_state.sql.draft` | 83 | 5848 | `0c3bf1bbd9d6e193d96323f3e3b36ddbc19c284285a9fb2d220eb0bc475d47ee` |
+| `docs/drafts/0076_company_trial_counter.sql.draft` | 120 | 9091 | `9b65830fc263c1ffb79c04f398b74a191320d335835f26a2013d7790463df1c1` |
 
 Both diffs are purely additive (new tables, functions, triggers); nothing existing is dropped, altered, disabled or seeded.
 
@@ -23,8 +23,15 @@ Both diffs are purely additive (new tables, functions, triggers); nothing existi
 * No grants in the files (granted by reviewed loader code like the existing migrations, a wiring-slice task). No seed: the counter row is created by company provisioning (wiring slice).
 * Forward-only: the loader refuses DROP; undoing needs a new authorized migration. Nothing in production reads or writes these tables in this slice.
 
-## 4. Evidence (executed; see section 6 for exact commands and results)
-@EVIDENCE
+## 4. Evidence (executed)
+All on the isolated disposable PostgreSQL 5433 cluster (fresh cluster per run, private network namespace), drafts at the hashes above:
+| Check | Command | Result |
+|---|---|---|
+| Licensing suite incl. `L4aDraftSchemaTests` (3 PostgreSQL tests applying both drafts to a throwaway database + 1 catalogue convergence test) | `HASM_TEST_PROJECT=tests/licensing/Hasm.Licensing.Service.Tests scripts/test-pg/run-isolated.sh <worktree> --build` | 77 passed, 0 failed, 0 skipped (the four L4a tests listed as Passed in the TRX); reported by the runner as SUBSET (alternative project, never a verification of the HASM suite) |
+| What the PostgreSQL tests prove | | both files apply cleanly; every guard refuses with SQLSTATE 23514 (serial/high-water/lineage/n never back, activation id fixed, same serial other bytes, no delete/truncate, events append-only, deferred consistency); exactly 100 counted with retries and a repeated chain root; 60 parallel postings at the boundary count exactly the 9 remaining; a restore floor of 90 continues at 91; the SQL chain verifies with the C# `TrialChain.Verify` byte for byte; the unsafe `ON CONFLICT DO NOTHING` form fails at commit |
+| App-side pure suite | `dotnet test tests/unit/Hasm.Infrastructure.Tests` | 3799 passed, 0 failed (59 in `LicenceStateTests`) |
+| Mutations | 19 own mutations of the pure rules | 18 killed, 1 equivalent (notes section 6) |
+| NOT RUN | | the HASM PostgreSQL integration suite (no HASM migration, loader or registry is touched); hosted CI (no PR); the independent security/accounting review (requested by the lead) |
 
 ## 5. Residuals (stated)
 A database superuser can disable triggers and rewrite rows; the chain detects a partial edit but not a consistent rewrite of the whole chain and counter; the system high-water and the protected local state file (L2) are independent floors, defeated only if all are rewritten (design 8.1). `licence_state` edits can only remove or downgrade rights because the file is re-verified with the embedded keys on every read. Detail: `docs/PHASE-4.2-L4A-NOTES.md` section 4.
