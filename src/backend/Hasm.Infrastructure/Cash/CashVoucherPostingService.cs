@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Access;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Hasm.Infrastructure.Audit;
@@ -105,7 +106,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
     /// Approves a SUBMITTED voucher bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the voucher's ONE journal entry (a pending draft, source key <c>cashvoucher:&lt;id&gt;</c>) in the same
     /// transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
     /// </summary>
-    public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, bool allowSoftClosed = false, CancellationToken ct = default) =>
+    public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, IReadOnlyList<GrantedRole>? approverGrants = null, bool allowSoftClosed = false, CancellationToken ct = default) =>
         Run(companyId, id, expectedRevision, async (work, cur) =>
         {
             if (cur.Approval is { } existing)
@@ -124,6 +125,9 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 gl = await q.ExecuteScalarAsync(ct) is Guid g ? g : throw new Abort(ConfigStatus.Conflict, "cash_account_not_found");
             }
             var (branchId, _) = await CashVoucherService.RequireValidAsync(work, cur.CashAccountId, cur.Lines, null, ct);   // the account and counter-account rules again (an account can change after submission)
+
+            // PA-5 (D-545, D-212): the approval-policy engine decides who may do the SINGLE approval step; refused before the period gate, the funds rule, the number and the entry
+            if (await CashApprovalPolicy.CheckAsync(work, DocumentTypes.CashVoucher, branchId, cur.Total, approverGrants, ct) is { } policyRefusal) throw new Abort(ConfigStatus.Conflict, policyRefusal);
 
             var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.VoucherDate, allowSoftClosed, ct);   // PA-1 (D-157): true only when the caller holds company.journalsoftclosed.post (company scope); Final Closed and missing periods are always refused
             if (!gate.Allowed) throw new Abort(ConfigStatus.Conflict, gate.Reason ?? "period_not_open");
