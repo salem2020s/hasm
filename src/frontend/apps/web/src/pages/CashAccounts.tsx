@@ -1,5 +1,5 @@
 import { ApiError, type CashAccount, type CashAccountGl, type CashAccountInput, type CashAccountKind, type CashAccountsResponse } from "@hasm/api-client";
-import { Combobox, SearchPicker, Tabs, contentLanguageOf, useI18n, type ComboboxOption, type PickerPage, type TabItem } from "@hasm/ui";
+import { TableViewport, Combobox, SearchPicker, Tabs, contentLanguageOf, useI18n, type ComboboxOption, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
@@ -146,7 +146,7 @@ export function CashAccountsPage() {
             )}
           </Field>
         </div>
-        <div className="table-wrap">
+        <TableViewport label={t("cash.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("cash.list")}</caption>
             <thead>
@@ -178,7 +178,7 @@ export function CashAccountsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </Card>
 
       {editor && (

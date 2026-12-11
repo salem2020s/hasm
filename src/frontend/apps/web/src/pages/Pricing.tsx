@@ -1,6 +1,6 @@
 import type { CustomerGroup, CustomerGroupAssignment, DiscountRule, DiscountRulesResponse, InventoryGroup, InventoryItem, InventoryUnit, PartyRole, PriceEntry, PriceList, PriceListsResponse, PricingPolicyResponse, PricingQuote } from "@hasm/api-client";
 import { ApiError } from "@hasm/api-client";
-import { SearchPicker, Tabs, fieldSizeAttrs, useI18n, type FieldSize, type TabItem } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, type FieldSize, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -357,7 +357,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
       <p className="hint">{t("pricing.groups.hint")}</p>
       <Banner kind="info" testId="pricing-groups-deactivate-note">{t("pricing.groups.deactivate_note")}</Banner>
       {data.pickers.customerGroups.length === 0 ? <p data-testid="pricing-groups-empty">{t("pricing.groups.empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="pricing-groups-table" aria-label={t("pricing.groups.list_label")}>
+        <TableViewport label={t("pricing.groups.list_label")}><table className="data-table" data-testid="pricing-groups-table" aria-label={t("pricing.groups.list_label")}>
           <thead><tr><th>{t("pricing.code")}</th><th>{t("pricing.name_ar")}</th><th>{t("pricing.name_en")}</th><th>{t("pricing.status")}</th><th>{t("pricing.actions")}</th></tr></thead>
           <tbody>
             {data.pickers.customerGroups.map((g) => (
@@ -372,7 +372,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-group-create">
@@ -388,7 +388,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
       <h3>{t("pricing.groups.assignments")}</h3>
       <p className="hint">{t("pricing.groups.assignments_hint")}</p>
       {data.pickers.assignments.length === 0 ? <p data-testid="pricing-assignments-empty">{t("pricing.groups.assignments_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="pricing-assignments-table">
+        <TableViewport label={t("pricing.groups.assignments")}><table className="data-table" data-testid="pricing-assignments-table">
           <thead><tr><th>{t("pricing.groups.party")}</th><th>{t("pricing.groups.group")}</th><th>{t("pricing.actions")}</th></tr></thead>
           <tbody>
             {[...data.pickers.assignments].sort(byCodeThenId(data.pickers)).map((a) => {
@@ -407,7 +407,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
               );
             })}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
     </div>
   );
@@ -466,7 +466,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
     <div data-testid="pricing-tab-lists">
       <Notices runner={runner} id="pricing-lists" />
       {data.lists.priceLists.length === 0 ? <p data-testid="pricing-lists-empty">{t("pricing.lists_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="pricing-lists-table">
+        <TableViewport label={t("pricing.tab.lists")}><table className="data-table" data-testid="pricing-lists-table">
           <thead><tr><th>{t("pricing.code")}</th><th>{t("pricing.name_ar")}</th><th>{t("pricing.priority")}</th><th>{t("pricing.currency")}</th><th>{t("pricing.customer")}</th><th>{t("pricing.customer_group")}</th><th>{t("pricing.valid")}</th><th>{t("pricing.status")}</th><th>{t("pricing.actions")}</th></tr></thead>
           <tbody>
             {data.lists.priceLists.map((l) => (
@@ -483,7 +483,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-list-create">
@@ -508,7 +508,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
           <Notices runner={entryRunner} id="pricing-entries" />
           <p className="hint">{t("pricing.entries_hint", { code: list.code })}</p>
           {entries.length === 0 ? <p data-testid="pricing-entries-empty">{t("pricing.entries_empty")}</p> : (
-            <div className="table-wrap"><table className="data-table" data-testid="pricing-entries-table">
+            <TableViewport label={t("pricing.entries")}><table className="data-table" data-testid="pricing-entries-table">
               <thead><tr><th>{t("pricing.target")}</th><th>{t("pricing.unit")}</th><th>{t("pricing.min_quantity")}</th><th>{t("pricing.unit_price")}</th><th>{t("pricing.status")}</th><th>{t("pricing.actions")}</th></tr></thead>
               <tbody>
                 {entries.map((e) => (
@@ -524,20 +524,20 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></TableViewport>
           )}
           {configure && (
             <fieldset disabled={entryRunner.busy} data-testid="pricing-entry-create">
               <legend>{t("pricing.add_entry")}</legend>
-              <Field id="pe-kind" label={t("pricing.target_kind")}>
+              <Field id="pe-kind" size="M" label={t("pricing.target_kind")}>
                 {(a) => <select {...a} value={entry.kind} onChange={(e) => setEntry({ ...entry, kind: e.target.value, targetId: "" })}><option value="item">{t("pricing.kind_item")}</option><option value="group">{t("pricing.kind_group")}</option></select>}
               </Field>
               {entry.kind === "item"
                 ? <ItemPicker id="pe-target" label={t("pricing.target")} value={entry.targetId} onChange={(v, it) => { names.remember(it); setEntry({ ...entry, targetId: v }); }} error={entryRunner.fields.itemId} />
                 : <ItemGroupPicker id="pe-target" value={entry.targetId} onChange={(v) => setEntry({ ...entry, targetId: v })} pickers={data.pickers} error={entryRunner.fields.itemId} />}
               <UnitPicker id="pe-unit" value={entry.unitId} onChange={(v) => setEntry({ ...entry, unitId: v })} pickers={data.pickers} error={entryRunner.fields.unitId} />
-              <Field id="pe-min" label={t("pricing.min_quantity")} hint={t("pricing.tier_hint")} error={bad(entry.minQuantity) ? t("field.invalid") : entryRunner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={entry.minQuantity} onChange={(e) => setEntry({ ...entry, minQuantity: e.target.value })} />}</Field>
-              <Field id="pe-price" label={t("pricing.unit_price")} required error={bad(entry.unitPrice) ? t("field.invalid") : entryRunner.fields.unitPrice}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={entry.unitPrice} onChange={(e) => setEntry({ ...entry, unitPrice: e.target.value })} />}</Field>
+              <Field id="pe-min" size="S" label={t("pricing.min_quantity")} hint={t("pricing.tier_hint")} error={bad(entry.minQuantity) ? t("field.invalid") : entryRunner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={entry.minQuantity} onChange={(e) => setEntry({ ...entry, minQuantity: e.target.value })} />}</Field>
+              <Field id="pe-price" size="S" label={t("pricing.unit_price")} required error={bad(entry.unitPrice) ? t("field.invalid") : entryRunner.fields.unitPrice}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={entry.unitPrice} onChange={(e) => setEntry({ ...entry, unitPrice: e.target.value })} />}</Field>
               <button type="button" className="primary" disabled={!entry.targetId || !entry.unitId || Number.isNaN(num(entry.unitPrice)) || Number.isNaN(num(entry.minQuantity))} onClick={() => void addEntry()}>{t("pricing.add_entry")}</button>
             </fieldset>
           )}
@@ -572,7 +572,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
       <Notices runner={runner} id="pricing-discounts" />
       <p className="hint">{t("pricing.discounts_hint")}</p>
       {data.discounts.discounts.length === 0 ? <p data-testid="pricing-discounts-empty">{t("pricing.discounts_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="pricing-discounts-table">
+        <TableViewport label={t("pricing.tab.discounts")}><table className="data-table" data-testid="pricing-discounts-table">
           <thead><tr><th>{t("pricing.code")}</th><th>{t("pricing.name_ar")}</th><th>{t("pricing.percent")}</th><th>{t("pricing.min_quantity")}</th><th>{t("pricing.priority")}</th><th>{t("pricing.scope")}</th><th>{t("pricing.valid")}</th><th>{t("pricing.status")}</th><th>{t("pricing.actions")}</th></tr></thead>
           <tbody>
             {data.discounts.discounts.map((d) => (
@@ -583,22 +583,22 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-discount-create">
           <legend>{t("pricing.create_discount")}</legend>
-          <Field id="pd-code" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="pd-name-ar" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="pd-name-en" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
-          <Field id="pd-percent" label={t("pricing.percent")} required error={bad(form.percent) ? t("field.invalid") : runner.fields.percent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />}</Field>
-          <Field id="pd-min" label={t("pricing.min_quantity")} error={bad(form.minQuantity) ? t("field.invalid") : runner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.minQuantity} onChange={(e) => setForm({ ...form, minQuantity: e.target.value })} />}</Field>
-          <Field id="pd-priority" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="pd-from" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
-          <Field id="pd-to" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="pd-code" size="S" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="pd-name-ar" size="L" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="pd-name-en" size="L" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <Field id="pd-percent" size="S" label={t("pricing.percent")} required error={bad(form.percent) ? t("field.invalid") : runner.fields.percent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />}</Field>
+          <Field id="pd-min" size="S" label={t("pricing.min_quantity")} error={bad(form.minQuantity) ? t("field.invalid") : runner.fields.minQuantity}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.minQuantity} onChange={(e) => setForm({ ...form, minQuantity: e.target.value })} />}</Field>
+          <Field id="pd-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
+          <Field id="pd-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="pd-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
           <CustomerSelect id="pd-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
           <CustomerGroupSelect id="pd-group" value={form.customerGroupId} onChange={(v) => setForm({ ...form, customerGroupId: v })} pickers={data.pickers} error={runner.fields.customerGroupId} disabled={form.customerId !== ""} />
-          <Field id="pd-scope" label={t("pricing.scope")} hint={t("pricing.scope_combine_hint")} error={runner.fields.itemId}>
+          <Field id="pd-scope" size="M" label={t("pricing.scope")} hint={t("pricing.scope_combine_hint")} error={runner.fields.itemId}>
             {(a) => <select {...a} value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value, targetId: "" })}><option value="all">{t("pricing.scope_all")}</option><option value="item">{t("pricing.kind_item")}</option><option value="group">{t("pricing.kind_group")}</option></select>}
           </Field>
           {form.scope !== "all" && (
@@ -652,22 +652,22 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
       {error && <Banner kind="error" testId="pricing-quote-error">{error}</Banner>}
       <fieldset disabled={busy} data-testid="pricing-quote-form">
         <legend>{t("pricing.quote.form")}</legend>
-        <Field id="pq-date" label={t("pricing.quote.date")} required>{(a) => <input {...a} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />}</Field>
-        <Field id="pq-currency" label={t("pricing.currency")} required>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
+        <Field id="pq-date" size="S" label={t("pricing.quote.date")} required>{(a) => <input {...a} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />}</Field>
+        <Field id="pq-currency" size="XS" label={t("pricing.currency")} required>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
         <ItemPicker id="pq-item" label={t("pricing.kind_item")} value={form.itemId} onChange={(v, picked) => { setPickedItem(picked); setForm({ ...form, itemId: v }); }} />
         <UnitPicker id="pq-unit" value={form.unitId} onChange={(v) => setForm({ ...form, unitId: v })} pickers={data.pickers} />
-        <Field id="pq-qty" label={t("pricing.quote.quantity")} required error={bad(form.quantity) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />}</Field>
+        <Field id="pq-qty" size="S" label={t("pricing.quote.quantity")} required error={bad(form.quantity) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />}</Field>
         <CustomerSelect id="pq-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} />
-        <Field id="pq-cost" label={t("pricing.quote.unit_cost")} hint={t("pricing.quote.unit_cost_hint")} error={bad(form.unitCost) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.unitCost} onChange={(e) => setForm({ ...form, unitCost: e.target.value })} />}</Field>
-        <Field id="pq-ov-price" label={t("pricing.quote.override_price")} hint={t("pricing.quote.override_hint")} error={bad(form.overridePrice) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.overridePrice} onChange={(e) => setForm({ ...form, overridePrice: e.target.value })} />}</Field>
-        <Field id="pq-ov-discount" label={t("pricing.quote.override_discount")} error={bad(form.overrideDiscount) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.overrideDiscount} onChange={(e) => setForm({ ...form, overrideDiscount: e.target.value })} />}</Field>
-        <Field id="pq-ov-reason" label={t("pricing.quote.override_reason")} required={wantsOverride}>{(a) => <input {...a} value={form.overrideReason} onChange={(e) => setForm({ ...form, overrideReason: e.target.value })} />}</Field>
+        <Field id="pq-cost" size="S" label={t("pricing.quote.unit_cost")} hint={t("pricing.quote.unit_cost_hint")} error={bad(form.unitCost) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.unitCost} onChange={(e) => setForm({ ...form, unitCost: e.target.value })} />}</Field>
+        <Field id="pq-ov-price" size="S" label={t("pricing.quote.override_price")} hint={t("pricing.quote.override_hint")} error={bad(form.overridePrice) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.overridePrice} onChange={(e) => setForm({ ...form, overridePrice: e.target.value })} />}</Field>
+        <Field id="pq-ov-discount" size="S" label={t("pricing.quote.override_discount")} error={bad(form.overrideDiscount) ? t("field.invalid") : undefined}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.overrideDiscount} onChange={(e) => setForm({ ...form, overrideDiscount: e.target.value })} />}</Field>
+        <Field id="pq-ov-reason" size="Fluid" label={t("pricing.quote.override_reason")} required={wantsOverride}>{(a) => <input {...a} value={form.overrideReason} onChange={(e) => setForm({ ...form, overrideReason: e.target.value })} />}</Field>
         <button type="button" className="primary" disabled={!valid} onClick={() => void run()}>{t("pricing.quote.run")}</button>
       </fieldset>
       {quote && r && (
         <div data-testid="pricing-quote-result">
           <h3>{t("pricing.quote.result")}</h3>
-          <div className="table-wrap"><table className="data-table">
+          <TableViewport label={t("pricing.quote.result")}><table className="data-table">
             <tbody>
               <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{formatPercentText(r.discountPercent, format)}</bdi></td></tr>
@@ -678,7 +678,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
               <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.snapshot")}</th><td><bdi dir="ltr">{formatCountText(quote.version, format)}</bdi> · <bdi dir="ltr" data-testid="pricing-quote-hash">{quote.contentHash.slice(0, 16)}…</bdi></td></tr>
             </tbody>
-          </table></div>
+          </table></TableViewport>
           <h4>{t("pricing.quote.trace")}</h4>
           <ul data-testid="pricing-quote-trace">{r.trace.map((s, i) => <li key={i}><bdi dir="ltr">{s.kind}: {s.ruleRef} — {s.outcome}</bdi></li>)}</ul>
         </div>

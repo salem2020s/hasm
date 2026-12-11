@@ -973,7 +973,7 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .record-head-chevron { inline-size: 0.75rem; block-size: 0.5rem; background: currentColor; clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%); }   /* open: a V pointing down. Left-right SYMMETRIC clip, so it never mirrors in RTL (an expand/collapse glyph is vertical) */
 .record-head-collapsed .record-head-chevron { transform: rotate(180deg); }   /* collapsed: points up, expand */
 @media (forced-colors: active) { .record-head-chevron { forced-color-adjust: none; background: ButtonText; } .record-head-toggle:disabled .record-head-chevron { background: GrayText; } }   /* the glyph is a background: forced colours would paint it Canvas and it would vanish */
-.record-head-summary { margin: 0; min-block-size: 1.75rem; display: flex; align-items: center; font-size: var(--text-label); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.record-head-summary { margin: 0; min-block-size: 1.75rem; align-content: center; font-size: var(--text-label); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .record-link-btn { background: none; border: 0; padding: 0 var(--space-1); min-block-size: 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 .field-label-row { display: flex; align-items: center; gap: var(--space-1); }
 .field-help-btn { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; padding: 0; border-radius: 50%; font-size: var(--text-label); line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
@@ -1011,23 +1011,23 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
   z-index: 3;
 }
 @supports selector(::-webkit-scrollbar:horizontal) {
-  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .dt-wrap {
+  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .table-wrap {
     margin-block-end: 0;
   }
-  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .dt-wrap::-webkit-scrollbar {
+  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .table-wrap::-webkit-scrollbar {
     width: 1rem;
     height: 0;
   }
-  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .dt-wrap::-webkit-scrollbar-track {
+  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .table-wrap::-webkit-scrollbar-track {
     background: var(--color-surface);
   }
-  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .dt-wrap::-webkit-scrollbar-thumb {
+  .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .table-wrap::-webkit-scrollbar-thumb {
     background: var(--color-text-muted);
     border: 3px solid var(--color-surface);
     border-radius: var(--radius-md);
   }
   @media (forced-colors: active) {
-    .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .dt-wrap::-webkit-scrollbar-thumb {
+    .workspace-table-scroll:has(> .horizontal-scroll-rail:not([hidden])) > .table-wrap::-webkit-scrollbar-thumb {
       background: ButtonText;
       border-color: Canvas;
     }
@@ -1036,6 +1036,12 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 @supports not selector(::-webkit-scrollbar:horizontal) {
   .workspace-table-scroll > .horizontal-scroll-rail { display: none; }
 }
+
+/* Import workflow steps use the same compact controls as other navigation. */
+.import-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); list-style: none; padding: 0; margin: 0 0 var(--space-3); }
+.import-steps li > span { display: inline-block; padding: var(--space-2); color: var(--color-text-muted); }
+.import-steps li[data-complete] > :is(button, span) { color: var(--color-primary); }
+.import-steps [aria-current="step"] > :is(button, span) { background: var(--color-mint); color: var(--color-primary); font-weight: var(--weight-bold); border-radius: var(--radius-sm); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

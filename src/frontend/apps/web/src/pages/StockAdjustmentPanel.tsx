@@ -1,5 +1,5 @@
 import { ApiError, type StockAdjustment } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -100,7 +100,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
         {p?.journalStatus && <Field id="adj-journal" size="M" label={t("stock.posting.journal_status")}>{(aria) => <input {...aria} readOnly value={t(`stock.posting.journal_status.${p.journalStatus}`)} />}</Field>}
       </div>
       <p className="hint">{t("stk.adj.hint")}</p>
-      <div className="table-wrap">
+      <TableViewport label={t("stk.tab.adjustment")}>
         <table className="data-table" data-testid="adj-lines">
           <caption className="visually-hidden">{t("stk.tab.adjustment")}</caption>
           <thead><tr><th scope="col">#</th><th scope="col">{t("stk.item")}</th><th scope="col">{t("stk.adj.type")}</th><th scope="col">{t("stk.adj.quantity")}</th><th scope="col">{t("stk.adj.counted")}</th><th scope="col">{t("stk.adj.book")}</th><th scope="col">{t("stk.reason")}</th><th scope="col">{t("stock.posting.amount")}</th></tr></thead>
@@ -126,7 +126,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
       {editable && <div className="actions"><button type="button" className="primary" data-testid="adj-post" disabled={busy} onClick={() => void post()}>{busy ? t("loading") : t("stk.adj.post")}</button></div>}
       {p?.reversal && <Banner kind="info" testId="adj-reversed">{`${t("stock.posting.reversed")}: ${p.reversal.effectiveDate} — ${p.reversal.reason}`}</Banner>}

@@ -1,5 +1,5 @@
 import { ApiError, type NegativeCloseReport, type NegativeItemFlag, type NegativeObligation, type NegativeStockSettings } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -117,7 +117,7 @@ function ItemsTab() {
     <div data-testid="neg-items">
       <p className="hint">{t("neg.items_hint")}</p>
       {error && <Banner kind="error" testId="neg-items-error">{error}</Banner>}
-      <div className="table-wrap">
+      <TableViewport label={t("neg.tab.items")}>
         <table className="data-table">
           <caption className="visually-hidden">{t("neg.tab.items")}</caption>
           <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("neg.item")}</th><th scope="col">{t("neg.valuation")}</th><th scope="col">{t("neg.tracked")}</th><th scope="col">{t("neg.eligible")}</th><th scope="col">{t("neg.open_obligation")}</th><th scope="col"><span className="visually-hidden">{t("neg.eligible")}</span></th></tr></thead>
@@ -136,7 +136,7 @@ function ItemsTab() {
             })}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
     </div>
   );
 }
@@ -145,7 +145,7 @@ function ObligationRows({ obligations }: { obligations: NegativeObligation[] }) 
   const { t, locale } = useI18n();
   const { format } = useDisplayFormat();
   return (
-    <div className="table-wrap">
+    <TableViewport label={t("neg.tab.obligations")}>
       <table className="data-table" data-testid="neg-obligations">
         <caption className="visually-hidden">{t("neg.tab.obligations")}</caption>
         <thead><tr><th scope="col">{t("neg.document")}</th><th scope="col">{t("neg.item")}</th><th scope="col">{t("neg.date")}</th><th scope="col">{t("neg.original_qty")}</th><th scope="col">{t("neg.provisional_total")}</th><th scope="col">{t("neg.open_qty")}</th><th scope="col">{t("neg.open_value")}</th><th scope="col">{t("neg.source")}</th><th scope="col">{t("neg.age")}</th><th scope="col">{t("neg.status")}</th><th scope="col">{t("neg.settlements")}</th></tr></thead>
@@ -173,7 +173,7 @@ function ObligationRows({ obligations }: { obligations: NegativeObligation[] }) 
           ))}
         </tbody>
       </table>
-    </div>
+    </TableViewport>
   );
 }
 

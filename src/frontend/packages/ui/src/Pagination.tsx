@@ -60,6 +60,7 @@ export interface Pager {
   limit: number;
   /** One-based current page. */
   page: number;
+  fixedSize?: boolean;
   goToPage(page: number): void;
   setPageSize(size: number): void;
   /** Back to the first page (a filter, search or sort changed). */
@@ -72,7 +73,7 @@ export interface Pager {
  * Page state of a list screen. `resetOn` is every value that defines WHICH rows the list holds (search text, filters, sort): when it changes the offset returns to 0 in the same render,
  * so no request is sent for a stale offset. Selection, sort and filter values live in the screen and are untouched by paging; changing the page size also returns to the first page.
  */
-export function usePagination(resetOn: readonly unknown[] = []): Pager {
+export function usePagination(resetOn: readonly unknown[] = [], fixedPageSize?: (typeof PAGE_SIZES)[number]): Pager {
   const [size, setSize] = usePageSize();
   const [offset, setOffset] = useState(0);
   const key = JSON.stringify(resetOn);
@@ -80,11 +81,11 @@ export function usePagination(resetOn: readonly unknown[] = []): Pager {
   let current = offset;
   if (seen !== key) { setSeen(key); setOffset(0); current = 0; }
   const focusRequest = useRef(false);
-  const limit = Math.min(size, MAX_SERVER_PAGE_SIZE);
+  const limit = Math.min(fixedPageSize ?? size, MAX_SERVER_PAGE_SIZE);
   const goToPage = useCallback((p: number) => setOffset(Math.max(0, Math.floor(p) - 1) * limit), [limit]);
   const reset = useCallback(() => setOffset(0), []);
-  const setPageSize = useCallback((n: number) => { setOffset(0); setSize(n); }, [setSize]);
-  return { offset: current, limit, page: Math.floor(current / limit) + 1, goToPage, setPageSize, reset, focusRequest };
+  const setPageSize = useCallback((n: number) => { if (fixedPageSize === undefined) { setOffset(0); setSize(n); } }, [fixedPageSize, setSize]);
+  return { offset: current, limit, page: Math.floor(current / limit) + 1, fixedSize: fixedPageSize !== undefined, goToPage, setPageSize, reset, focusRequest };
 }
 
 const ARROWS = {
@@ -142,12 +143,12 @@ export function Pagination({ pager, total, loading = false, testId = "paging" }:
         {nav(last, ARROWS.last, t("pg.last"), page >= last, "last")}
       </div>
       <small className="pg-progress" data-testid={`${testId}-progress`}>{t("pg.page_of", { page: empty ? 0 : page, pages })}</small>
-      <label className="pg-size" htmlFor={`${id}-size`}>
+      {!pager.fixedSize && <label className="pg-size" htmlFor={`${id}-size`}>
         <span>{t("pg.rows")}</span>
         <select id={`${id}-size`} value={limit} data-testid={`${testId}-size`} onChange={(e) => { focusRequest.current = false; pager.setPageSize(Number(e.target.value)); }}>
           {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-      </label>
+      </label>}
     </nav>
   );
 }

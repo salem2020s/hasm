@@ -1,5 +1,5 @@
 import type { HistoryEntry } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
@@ -52,7 +52,7 @@ export function HistoryPage() {
       <p className="hint toolbar-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
       </div>
       {!entries ? <Loading /> : entries.length === 0 ? <Banner kind="info" testId="history-empty">{t("history.empty")}</Banner> : (
-        <div className="table-wrap">
+        <TableViewport label={t("history.title")}>
         <table className="data-table history-table">
           <caption className="visually-hidden">{t("history.title")}</caption>
           <thead><tr>
@@ -80,7 +80,7 @@ export function HistoryPage() {
             ))}
           </tbody>
         </table>
-        </div>
+        </TableViewport>
       )}
       {more && entries && <div className="actions"><button type="button" onClick={() => void load(entries[entries.length - 1].id, true)}>{t("history.more")}</button></div>}
       </Card>

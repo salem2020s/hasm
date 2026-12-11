@@ -13,7 +13,7 @@ const CEILING_960 = 100;
 
 async function enterJournal(page: Page, locale: Locale, t: (k: string) => string) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.items.view", "company.ledgerreports.view"];   // all five Go destinations are offered
+  api.extraPermissions = ["company.items.view", "company.ledgerreports.view", "company.imports.view", "company.imports.upload"];   // all five Go destinations are offered
   api.prefs.set("learningMode|", { value: true, revision: 1 });
   await makeDeterministic(page);
   await api.install(page);
@@ -66,6 +66,12 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.getByTestId("user-menu")).toHaveCount(0);
       await expect(userBtn).toBeFocused();
       await expect(page.locator(".header-tools").getByRole("button", { name: locale === "ar" ? "English" : "العربية" })).toBeVisible();
+      const quick = page.getByTestId("quick-access-button");
+      await quick.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByTestId("quick-access").getByRole("menuitem", { name: t("cmd.palette.open") })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(quick).toBeFocused();
       const toggle = async (id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
       await toggle("learning"); await toggle("info"); await toggle("calculator");
       await expect(page.getByTestId("calculator")).toBeVisible();   // docked in the side tool bay (the desktop bottom dock was removed, D-497)

@@ -1,6 +1,6 @@
 import type { Branch, CostCenter, CostCentersResponse } from "@hasm/api-client";
 import { useScreenRefresh } from "../screenRefresh";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -129,7 +129,7 @@ export function CostCentersPage() {
       {editor && <Form key={`${editor.mode}-${"item" in editor ? editor.item.id : "new"}`} editor={editor} data={data} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {rows.length === 0 ? <p data-testid="cc-empty">{t("cc.empty")}</p> : (
-          <div className="table-wrap"><table className="data-table" data-testid="cc-table">
+          <TableViewport label={t("cc.title")}><table className="data-table" data-testid="cc-table">
             <thead><tr><th>{t("cc.code")}</th><th>{t("cc.name")}</th><th>{t("cc.kind")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {rows.map(({ c, level }) => (
@@ -150,7 +150,7 @@ export function CostCentersPage() {
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></TableViewport>
         )}
       </Card>
     </>

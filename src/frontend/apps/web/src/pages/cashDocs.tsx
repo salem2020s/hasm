@@ -1,5 +1,5 @@
 import type { CashAccount, CashDocEvent, CashDocStatus, WarehouseBranchRef } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { ConfirmDialog, Field } from "../components";
@@ -74,7 +74,7 @@ export function StatusChip({ status }: { status: CashDocStatus }) {
 export function EventsTable({ events, format }: { events: CashDocEvent[]; format: DisplayFormat }) {
   const { t } = useI18n();
   return (
-    <div className="table-wrap">
+    <TableViewport label={t("cashd.history")}>
       <table className="data-table" data-testid="cashd-history">
         <caption className="visually-hidden">{t("cashd.history")}</caption>
         <thead><tr><th scope="col">{t("cashd.history.at")}</th><th scope="col">{t("cashd.history.event")}</th><th scope="col">{t("cashd.history.change")}</th><th scope="col">{t("cashd.history.by")}</th><th scope="col">{t("cashd.history.reason")}</th></tr></thead>
@@ -91,7 +91,7 @@ export function EventsTable({ events, format }: { events: CashDocEvent[]; format
           ))}
         </tbody>
       </table>
-    </div>
+    </TableViewport>
   );
 }
 

@@ -88,6 +88,15 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
       await expect(page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
+      const headerToggle = page.getByTestId("record-head-toggle");
+      if (vp.height === 600) {
+        await expect(headerToggle).toHaveAttribute("aria-expanded", "false");
+        await expect(page.getByTestId("record-head-summary")).toBeInViewport();
+        await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `initial commercial ${locale} ${vp.name}`);
+        await headerToggle.focus();
+        await page.keyboard.press("Enter");
+        await expect(headerToggle).toHaveAttribute("aria-expanded", "true");
+      }
       const tabs = ["lines", "links", "history"] as const;
       for (const id of tabs) {
         await page.getByRole("tab", { name: new RegExp(`^${t(`commdoc.tab.${id}`)}`) }).click();
@@ -119,6 +128,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const sample = async (state: string) => {
         if (vp.height !== 600) return;
         await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+        await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -133,6 +143,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await openTool("info");
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
+      if (vp.height === 600) await page.getByTestId("record-head-toggle").click();
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();

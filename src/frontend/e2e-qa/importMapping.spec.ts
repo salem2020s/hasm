@@ -63,6 +63,11 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const api = await enter(page, locale, t);
       const shot = recorder(page, api, locale, vp);
       const table = page.getByTestId("imp-mapping");
+      const step = page.getByTestId("imp-steps").getByRole("button", { name: t("imp.step.map") });
+      await step.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#import-step-map")).toBeFocused();
+
       await expect(page.getByTestId("imp-sample-code")).toHaveCount(0);
       await shot("import-mapping", "default", { evidence: [table] });
       await page.getByTestId("imp-sample-toggle").check();
