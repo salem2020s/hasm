@@ -69,6 +69,12 @@ public static partial class CompanySchema
         public const string TrCheck = "r_af74dd2e";
     }
 
+    public static class ReceiptValuationLink
+    {
+        public const string FnCheck = "f_fbdaf97f";
+        public const string TrCheck = "r_803c8bd6";
+    }
+
     private static IReadOnlyDictionary<string, string> ReceiptValuationMap { get; } = new Dictionary<string, string>
     {
         ["ReceiptValuation"] = ReceiptValuation.Table,
@@ -115,5 +121,7 @@ public static partial class CompanySchema
         ["ReceiptValuationEvent.TrCheck"] = ReceiptValuationEvent.TrCheck,
         ["ReceiptValuationEventLine.FnCheck"] = ReceiptValuationEventLine.FnCheck,
         ["ReceiptValuationEventLine.TrCheck"] = ReceiptValuationEventLine.TrCheck,
+        ["ReceiptValuationLink.FnCheck"] = ReceiptValuationLink.FnCheck,
+        ["ReceiptValuationLink.TrCheck"] = ReceiptValuationLink.TrCheck,
     };
 }

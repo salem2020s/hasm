@@ -1,5 +1,5 @@
 -- Migration 0067: receipt valuation record (Phase 3.15 slice S5, design docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md, D-205, D-313 Q-P4 a1 b1 c1). Forward-only and ADDITIVE: ONE new table, its guard and check functions and their
--- triggers (on the new table: the insert guard, the append-only triggers and a deferred commit check; and FOUR deferred commit-check triggers on EXISTING tables: the commercial document, the physical event, the physical event line and the stock posting line; new
+-- triggers (on the new table: the insert guard, the append-only triggers and a deferred commit check; and FOUR deferred commit-check triggers and ONE immediate link-side trigger on EXISTING tables: the commercial document, the physical event, the physical event line, the stock posting line and the document link; new
 -- triggers only, no existing function, trigger, constraint, column or row is replaced or modified); nothing is seeded; runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT, INSERT).
 -- INERT: nothing registers or approves a goods receipt in production (no goods_receipt type is registered, nobody holds the valuation permission), so the table stays empty and the guards fire for no production row.
 -- WHAT IT IS: per line of an approved goods receipt WITH A STOCK EFFECT (a separate-mode receipt always, a direct-mode receipt once it has a physical event), the base-currency amount handed to stock posting, with its provenance (D-205, D-313 Q-P4
@@ -63,7 +63,7 @@ CREATE FUNCTION f_edc51194() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     dtype text; dstatus smallint; dmode smallint; dcur char(3); dapprover uuid; dapproved timestamptz; dcreated uuid; dedited uuid; dsubmitted uuid;
     base_cur char(3); minor smallint;
-    rl_id uuid; rl_qty numeric; rl_item uuid; po_money_dec int; po_snap_net numeric;
+    rl_id uuid; rl_qty numeric; rl_item uuid; rl_unit uuid; po_item uuid; po_unit uuid; po_money_dec int; po_snap_net numeric;
     nlinks int; link_qty numeric; po_line_id uuid; po_doc uuid; po_type text; po_line_no int; po_net numeric; po_qty numeric; valued_qty numeric; prior numeric; residual boolean; expected numeric;
     n_ev int; ev_id uuid; ev_stock uuid; ev_line int; ev_qty numeric; posting uuid; pl_amount numeric; pl_item uuid; pl_qty numeric;
     att_count int; att_evidence text;
@@ -85,7 +85,7 @@ BEGIN
     IF base_cur IS NULL OR btrim(dcur::text) <> base_cur THEN RAISE EXCEPTION 'a receipt valuation needs a receipt in the base currency'; END IF;
     SELECT k.c_b037f3d5 INTO minor FROM t_451e91be k WHERE k.c_b6064cf1 = base_cur;
     IF minor IS NULL OR NEW.c_88c0b825 <> minor THEN RAISE EXCEPTION 'the minor unit is that of the base currency'; END IF;
-    SELECT l.c_57d9a479, l.c_30743cc1, l.c_48ec30ff INTO rl_id, rl_qty, rl_item
+    SELECT l.c_57d9a479, l.c_30743cc1, l.c_48ec30ff, l.c_fec3491f INTO rl_id, rl_qty, rl_item, rl_unit
       FROM t_33fca2e4 l WHERE l.c_84431fb3 = NEW.c_76b9ae7a AND l.c_25794504 = NEW.c_03f8658a;
     IF rl_id IS NULL THEN RAISE EXCEPTION 'the valuation names a line of its receipt'; END IF;
     SELECT count(*), min(k.c_e817adff::text)::uuid, min(k.c_b7e71c2d) INTO nlinks, po_line_id, link_qty
@@ -93,7 +93,9 @@ BEGIN
     IF NEW.c_da274e2c = 1 THEN
         IF nlinks <> 1 OR link_qty <> rl_qty THEN RAISE EXCEPTION 'a purchase-order valuation needs exactly one Fulfils link covering the whole receipt line'; END IF;
         PERFORM 1 FROM t_33fca2e4 l WHERE l.c_57d9a479 IN (po_line_id, rl_id) ORDER BY l.c_57d9a479 FOR NO KEY UPDATE;
-        SELECT l.c_84431fb3, l.c_25794504 INTO po_doc, po_line_no FROM t_33fca2e4 l WHERE l.c_57d9a479 = po_line_id;
+        SELECT l.c_84431fb3, l.c_25794504, l.c_48ec30ff, l.c_fec3491f INTO po_doc, po_line_no, po_item, po_unit FROM t_33fca2e4 l WHERE l.c_57d9a479 = po_line_id;
+        -- the order line and the receipt line are the same ITEM in the same UNIT (checked here, independent of the role-gated link guard of 0045 and of the service): a different item or unit would value the receipt from another item's net or by a wrong proportion
+        IF po_item IS DISTINCT FROM rl_item OR po_unit IS DISTINCT FROM rl_unit THEN RAISE EXCEPTION 'the order line and the receipt line must have the same item and unit'; END IF;
         SELECT d.c_56e38e95 INTO po_type FROM t_04d17dc0 d WHERE d.c_cceb8d4c = po_doc;
         IF po_type IS DISTINCT FROM 'purchase_order' THEN RAISE EXCEPTION 'the source of a valuation is a purchase order'; END IF;
         -- the SEALED order line (company migration 0046): its net after line discount and its quantity; a line without a sealed row is ambiguous and refused
@@ -232,3 +234,21 @@ BEGIN
 END;
 $$;
 CREATE CONSTRAINT TRIGGER r_af74dd2e AFTER INSERT ON t_061f78a4 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_a13a5e44();
+
+-- the LINK side: a Fulfils link INTO a receipt line that already has a valuation row must be the one the row records (basis 1: from the recorded order line) and is refused for a basis 2 row (verified information is only for a line without any order link). Without this, a link written
+-- after the valuation would count the line as received against the order line while its quantity is not valued on the order, and the order line could never reach its residual. Immediate, new trigger on the existing link table (no existing object is changed).
+CREATE FUNCTION f_fbdaf97f() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    rdoc uuid; rno int; vbasis smallint; vpo uuid; vpono int;
+BEGIN
+    IF NEW.c_9c158568 <> 1 THEN RETURN NULL; END IF;
+    SELECT l.c_84431fb3, l.c_25794504 INTO rdoc, rno FROM t_33fca2e4 l WHERE l.c_57d9a479 = NEW.c_8702ed66;
+    SELECT v.c_da274e2c, v.c_424ba470, v.c_faad49f3 INTO vbasis, vpo, vpono FROM t_ec36e9b9 v WHERE v.c_76b9ae7a = rdoc AND v.c_03f8658a = rno;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF vbasis = 2 THEN RAISE EXCEPTION 'a valued receipt line on verified information takes no order link'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM t_33fca2e4 p WHERE p.c_57d9a479 = NEW.c_e817adff AND p.c_84431fb3 = vpo AND p.c_25794504 = vpono) THEN
+        RAISE EXCEPTION 'a valued receipt line takes no further link than the order line its valuation records'; END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER r_803c8bd6 AFTER INSERT ON t_9551bdbe FOR EACH ROW EXECUTE FUNCTION f_fbdaf97f();
