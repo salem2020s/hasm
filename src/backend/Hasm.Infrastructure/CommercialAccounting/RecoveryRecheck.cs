@@ -11,11 +11,11 @@ namespace Hasm.Infrastructure.CommercialAccounting;
 public sealed record RecoveryRecheckResult(RecoveryDryRunKind DryRun, string? DryRunCode, RecoveryClassification Classification);
 
 /// <summary>
-/// Phase 3.13 S4d-8 slice R2 (docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md 5.1): the READ-ONLY recheck. INERT: nothing calls it before R3 (the endpoint), and production registers no accounting effect, so it answers "no effect" for every type. It adds no accounting rule: it re-enters the SAME registered
-/// <see cref="ICommercialAccountingEffect"/> (never a copy of its logic) inside a PostgreSQL <c>READ ONLY</c> transaction that is NEVER committed (always rolled back by disposal; the sources contain no commit), so the database itself refuses every write. The outcome maps to the R1 <see cref="RecoveryProbe"/> and <see cref="RecoveryClassifier"/>:
-/// the effect's Pending and Refused outcomes are taken as returned; a replay (journal or live zero-value record) is AlreadyExists; the effect's first write is the journal INSERT, which comes only AFTER the judge, planner and period gate have passed (the journal service validates before it inserts), so the database refusal
-/// <c>25006 read_only_sql_transaction</c> raised by ApplyAsync means "everything passed and the draft journal WOULD be created" = WouldPost. Valid for effects whose first write follows every judgment (the revenue effect; pinned by the integration tests). No audit event is written (a pure read), no lock beyond the shared row locks the effect itself takes.
-/// The caller (R3) supplies the S4b derived reason (the candidate set) and the typed sealed quote; how the quote is rebuilt from the stored snapshots is an open point of the design (section 14, Q11). Permission and company scope are the caller's, as for the S4b report (<c>company.reconciliation.view</c>).
+/// Phase 3.13 S4d-8 slice R2 (docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md 5.1; decision D-555, reworked after the independent review of batch 1). INERT: nothing calls it before R3, and production registers no accounting effect, so it answers "no effect" for every type. It adds no accounting rule: it re-enters the SAME registered
+/// <see cref="ICommercialAccountingEffect"/> (never a copy of its logic) in a NORMAL company transaction that is ALWAYS rolled back (<c>RollbackAsync</c> in a finally, the sources contain no commit and no audited-transaction wrapper), so every refusal the real effect can produce (judge, planner, period gate, journal service validation such as an inactive account, unique key)
+/// is produced here by the real code, and WouldPost means "the real effect would have created its journal or record": it returned a non-replayed Journaled or ZeroValueRecorded result before the rollback. A READ ONLY transaction was REJECTED: PostgreSQL raises 25006 for FOR SHARE / FOR UPDATE too, and the effects take the period row FOR SHARE before their period verdict, so a closed period would have been reported as WouldPost.
+/// Consequences, stated honestly: the effect WRITES (journal, lines, records, audit event, within the transaction) and takes row locks (period FOR SHARE, key and stream locks) until the rollback; none of it survives (no commit, no anchoring: that happens only in the audited-transaction commit path this class never calls). The only residue of a rolled-back transaction are consumed sequence values (journal and record ids are Guids; no gapless number is issued by these effects, numbers are issued at posting/approval),
+/// pinned by the integration tests (byte-identical state, no locks left). A lock timeout (<c>lock_timeout</c> 5 s) or deadlock surfaces as the PostgreSQL exception for R3 to map to <c>recovery_busy</c>. The caller (R3) supplies the S4b derived reason and the typed sealed quote (<see cref="SealedQuoteReader"/>). Permission and company scope are the caller's, as for the S4b report.
 /// </summary>
 public sealed class RecoveryRecheck(CompanyDatabaseResolver resolver, AuditTrail trail, TimeProvider clock, ICommercialAccountingEffectRegistry registry)
 {
@@ -29,22 +29,22 @@ public sealed class RecoveryRecheck(CompanyDatabaseResolver resolver, AuditTrail
         if (effect is null) return Result(RecoveryDryRunKind.NoEffect, null, derivedReason, false);
         await using var conn = await resolver.OpenAsync(companyId, ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync(ct);   // first statement of the transaction: the database refuses every write from here on
-        var work = new CompanyAuditedWork(companyId, conn, tx, trail, clock);
-        var reversed = await KeyJournalReversedAsync(conn, tx, document.Id, ct);
-        AccountingEffectResult applied;
-        try { applied = await effect.ApplyAsync(work, document, quote, document.ApprovedBy ?? Guid.Empty, ct); }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction) { return Result(RecoveryDryRunKind.WouldPost, null, derivedReason, reversed); }
-        // a Journaled non-replay or a recorded zero value would have WRITTEN: impossible in a read-only transaction; fail closed rather than guess
-        return applied.Kind switch
+        try
         {
-            AccountingEffectKind.None => Result(RecoveryDryRunKind.NoEffect, null, derivedReason, reversed),
-            AccountingEffectKind.Pending => Result(RecoveryDryRunKind.Pending, applied.Code, derivedReason, reversed),
-            AccountingEffectKind.Refused => Result(RecoveryDryRunKind.Refused, applied.Code, derivedReason, reversed),
-            AccountingEffectKind.Journaled when applied.Replayed => Result(RecoveryDryRunKind.AlreadyExists, null, derivedReason, reversed),
-            AccountingEffectKind.ZeroValueRecorded when applied.Replayed => Result(RecoveryDryRunKind.AlreadyExists, null, derivedReason, reversed),
-            _ => throw new InvalidOperationException("The accounting effect reported a write inside a read-only recheck transaction."),
-        };
+            await using (var lt = new NpgsqlCommand("SET LOCAL lock_timeout = '5s'", conn, tx)) await lt.ExecuteNonQueryAsync(ct);   // a held lock fails the recheck instead of waiting for ever
+            var work = new CompanyAuditedWork(companyId, conn, tx, trail, clock);
+            var reversed = await KeyJournalReversedAsync(conn, tx, document.Id, ct);
+            var applied = await effect.ApplyAsync(work, document, quote, document.ApprovedBy ?? Guid.Empty, ct);
+            return applied.Kind switch
+            {
+                AccountingEffectKind.None => Result(RecoveryDryRunKind.NoEffect, null, derivedReason, reversed),
+                AccountingEffectKind.Pending => Result(RecoveryDryRunKind.Pending, applied.Code, derivedReason, reversed),
+                AccountingEffectKind.Refused => Result(RecoveryDryRunKind.Refused, applied.Code, derivedReason, reversed),
+                AccountingEffectKind.Journaled or AccountingEffectKind.ZeroValueRecorded => Result(applied.Replayed ? RecoveryDryRunKind.AlreadyExists : RecoveryDryRunKind.WouldPost, null, derivedReason, reversed),
+                _ => throw new InvalidOperationException("Unknown accounting effect outcome."),
+            };
+        }
+        finally { await tx.RollbackAsync(CancellationToken.None); }   // ALWAYS: nothing the effect wrote may survive; a failed rollback surfaces (the connection is then discarded)
     }
 
     private static RecoveryRecheckResult Result(RecoveryDryRunKind kind, string? code, string? derived, bool reversed) =>

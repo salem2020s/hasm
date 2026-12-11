@@ -50,18 +50,18 @@ public static class SealedQuoteReader
         {
             if (string.IsNullOrEmpty(taxJson) || string.IsNullOrEmpty(taxHash) || string.IsNullOrEmpty(rateRef) || lines.Count == 0) return Fail();
             var tax = JsonSerializer.Deserialize<TaxSnapshot>(taxJson);
-            if (tax is null || !string.Equals(tax.ContentHash, taxHash, StringComparison.Ordinal) || !TaxSnapshots.Verify(tax) || tax.Result.Lines.Count != lines.Count) return Fail();
+            if (tax is null || tax.Result is null || tax.Result.Lines is null || !string.Equals(tax.ContentHash, taxHash, StringComparison.Ordinal) || !TaxSnapshots.Verify(tax) || tax.Result.Lines.Count != lines.Count) return Fail();
             var results = new List<PricingResult>();
             foreach (var (json, hash, net) in lines)
             {
                 if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(hash) || net is null) return Fail();
                 var snap = JsonSerializer.Deserialize<PricingSnapshot>(json);
-                if (snap is null || !string.Equals(snap.ContentHash, hash, StringComparison.Ordinal) || !PricingSnapshots.Verify(snap) || snap.Result.LineNet != net.Value) return Fail();
+                if (snap is null || snap.Result is null || !string.Equals(snap.ContentHash, hash, StringComparison.Ordinal) || !PricingSnapshots.Verify(snap) || snap.Result.LineNet != net.Value) return Fail();
                 results.Add(snap.Result);
             }
             return new(new SealedAccountingQuote(results, tax, rateRef == "base"), null);
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or ArgumentException or NullReferenceException or FormatException or OverflowException) { return Fail(); }   // a malformed snapshot is invalid evidence
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or ArgumentException or FormatException or OverflowException) { return Fail(); }   // a malformed snapshot is invalid evidence
     }
 
     private static SealedQuoteRead Fail() => new(null, Unreadable);

@@ -15,15 +15,16 @@ public class RecoveryRecheckSourceTests
     }
 
     [Fact]
-    public void TheRecheckNeverCommitsWritesOrAuditsAndRunsInAReadOnlyTransactionFirst()
+    public void TheRecheckNeverCommitsOrAuditsAndAlwaysRollsBack()
     {
         var (own, _) = Sources();
-        foreach (var banned in new[] { "CommitAsync", ".Commit(", "AppendAuditAsync", "INSERT ", "UPDATE ", "DELETE ", "FOR UPDATE", "FOR NO KEY UPDATE", "CreateInWorkAsync", "new CommercialRevenueAccountingEffect" })
+        foreach (var banned in new[] { "CommitAsync", ".Commit(", "AppendAuditAsync", "CompanyAuditedTransactions", "SET TRANSACTION READ ONLY", "INSERT ", "UPDATE ", "DELETE ", "new CommercialRevenueAccountingEffect" })
             Assert.DoesNotContain(banned, own, StringComparison.Ordinal);
         var begin = own.IndexOf("BeginTransactionAsync", StringComparison.Ordinal);
-        var readOnly = own.IndexOf("SET TRANSACTION READ ONLY", StringComparison.Ordinal);
         var apply = own.IndexOf("effect.ApplyAsync", StringComparison.Ordinal);
-        Assert.True(begin > 0 && begin < readOnly && readOnly < apply, "READ ONLY must be set right after the transaction starts and before the effect runs");
+        var rollback = own.IndexOf("finally { await tx.RollbackAsync(", StringComparison.Ordinal);
+        Assert.True(begin > 0 && begin < apply && apply < rollback, "the effect runs inside a transaction that a finally block rolls back");
+        Assert.Contains("lock_timeout", own, StringComparison.Ordinal);
     }
 
     [Fact]

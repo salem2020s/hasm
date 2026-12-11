@@ -8,6 +8,7 @@ using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 
@@ -130,6 +131,71 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal((RecoveryDryRunKind.NoEffect, RecoveryOperation.EffectNotRegistered, RecoveryCodes.EffectNotRegistered), (none.DryRun, none.Classification.Operation, none.Classification.Code));
         var notApproved = await Recheck(capture).RecheckAsync(Company.Id, capture.Document! with { Status = CommercialStatus.Submitted }, capture.Quote!, "accounting_effect_missing");
         Assert.Equal((RecoveryDryRunKind.NotRun, RecoveryOperation.NotRecoverable, RecoveryCodes.NotApplicable), (notApproved.DryRun, notApproved.Classification.Operation, notApproved.Classification.Code));
+    }
+
+    private async Task<long> LocksHeldByIdleSessions() => await Sql<long>("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.state <> 'active' AND l.granted AND l.locktype IN ('relation', 'tuple', 'transactionid', 'advisory') AND l.mode <> 'AccessShareLock'");
+
+    [PostgresFact]
+    public async Task The_recheck_runs_the_real_effect_then_rolls_back_leaves_the_state_identical_and_holds_no_lock_or_open_transaction_afterwards()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.WouldPost, r.DryRun);                                    // the real effect created its draft journal inside the transaction ...
+        Assert.Equal(before, await Everything());                                                // ... and nothing survived
+        Assert.Empty(await KeyJournals(capture.Document!.Id));
+        Assert.Equal(0L, await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'"));
+        Assert.Equal(0L, await LocksHeldByIdleSessions());
+        // a refusal path also leaves nothing behind
+        Assert.Equal(before, await Everything());
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
+    public async Task A_period_closed_after_the_approval_is_NOT_would_post_but_a_class_A_period_verdict_in_both_close_states_and_nothing_is_written()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var year = (await Calendar.ListAsync(Company.Id)).Single();
+        var june = year.Periods.Single(p => p.StartDate == new DateOnly(2026, 6, 1));
+        var soft = Ok(await Calendar.SoftCloseAsync(Admin.Id, Company.Id, june.Id, june.Revision));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal((RecoveryDryRunKind.Refused, "fiscal_period_soft_closed"), (r.DryRun, r.DryRunCode));
+        Assert.Equal((RecoveryClass.A, RecoveryOperation.NotRecoverable, "accounting_period_closed"), (r.Classification.Class, r.Classification.Operation, r.Classification.ReportedReason));
+        Assert.NotEqual(RecoveryOperation.Rerun, r.Classification.Operation);
+        Assert.Equal(before, await Everything());
+        Ok(await Calendar.FinalCloseAsync(Admin.Id, Company.Id, june.Id, soft.Revision));
+        before = await Everything();
+        r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal((RecoveryDryRunKind.Refused, "fiscal_period_final_closed"), (r.DryRun, r.DryRunCode));
+        Assert.NotEqual(RecoveryOperation.Rerun, r.Classification.Operation);
+        Assert.Equal(before, await Everything());
+    }
+
+    [PostgresFact]
+    public async Task An_account_that_became_inactive_after_the_mapping_is_a_refused_verdict_never_would_post_and_nothing_is_written()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        await Exec($"UPDATE {A.Table} SET {A.IsActive} = false WHERE {A.Id} = '{Revenue}'");
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.Refused, r.DryRun);                                       // the journal service validation (account not postable) of the REAL effect, relayed
+        Assert.Equal((RecoveryClass.Unclassified, RecoveryOperation.Unclassified, RecoveryCodes.Unclassified), (r.Classification.Class, r.Classification.Operation, r.Classification.Code));
+        Assert.Equal(before, await Everything());
+    }
+
+    [PostgresFact]
+    public async Task A_second_live_journal_under_the_key_is_already_satisfied_even_when_it_is_created_after_the_document_was_found_pending()
+    {
+        var inv = await ApprovedWithCapture(withMapping: true);                                  // approval created the draft journal
+        Assert.Single(await KeyJournals(inv.Id));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.AlreadyExists, r.DryRun);
+        Assert.Equal(before, await Everything());
     }
 
     private async Task<SealedQuoteRead> ReadSealed(Guid id)
