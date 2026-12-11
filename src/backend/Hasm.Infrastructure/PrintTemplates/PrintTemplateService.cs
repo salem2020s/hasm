@@ -29,7 +29,7 @@ public static class PrintTemplateAuditEvents
 
 /// <summary>
 /// Phase 3.26 slice (a): the print template DATA MODEL only (company migration of tools/schema/company-0075-print-templates.cjs; NOT AUTHORIZED, branch only). INERT: no rendering engine, no designer, no preset template or code; the body
-/// is an opaque JSON object whose structure the rendering slice defines. <b>No authorization here by design</b> (the later management slice wraps it). Versions are immutable and numbered by PostgreSQL; a document is sealed to ONE
+/// is an opaque JSON object whose structure the rendering slice defines. <b>No authorization here by design</b> (the later management slice wraps it). Versions are immutable and their contiguous numbering and body hash are enforced by PostgreSQL; a document is sealed to ONE
 /// version, once, so a historic document reproduces its original template.
 /// </summary>
 public sealed class PrintTemplateService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock)
@@ -86,7 +86,7 @@ public sealed class PrintTemplateService(CompanyDatabaseResolver resolver, Compa
         catch (Abort a) { return Failed<PrintTemplateView>(a); }
     }
 
-    /// <summary>Adds the next immutable version (the number and the hash are derived by PostgreSQL; the caller never supplies a number). The body must be a JSON object of at most 1 MiB.</summary>
+    /// <summary>Adds the next immutable version (the number is computed under the template row lock and PostgreSQL re-checks it and the hash). The body must be a JSON object of at most 1 MiB.</summary>
     public async Task<ConfigResult<PrintTemplateVersionView>> AddVersionAsync(Guid actor, Guid companyId, Guid templateId, string body, CancellationToken ct = default)
     {
         if (actor == Guid.Empty || templateId == Guid.Empty || string.IsNullOrEmpty(body) || body.Length > MaxBodyChars) return ConfigResult<PrintTemplateVersionView>.Fail(ConfigStatus.Invalid, "print_template_body_invalid");
