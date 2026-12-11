@@ -40,6 +40,7 @@ public static partial class CompanySchema
         public const string Revision = "c_06d88c1c";
         public const string CreatedBy = "c_e0a5dbd8";
         public const string CreatedAtUtc = "c_60af2619";
+        public const string UpdatedBy = "c_362b6d71";
         public const string UpdatedAtUtc = "c_242ce136";
         public const string Pk = "k_a0470927";
         public const string FkAttachment = "k_ce05e727";
@@ -50,6 +51,32 @@ public static partial class CompanySchema
         public const string TrRow = "r_0cabca2f";
         public const string TrTruncate = "r_7b962762";
         public const string FnIsBlocked = "f_4486fa9d";
+    }
+
+    public static class AttachmentScanEvent
+    {
+        public const string Table = "t_ce4bd2b7";
+        public const string AttachmentId = "c_7465226a";
+        public const string Revision = "c_96212fb4";
+        public const string FromState = "c_7c518586";
+        public const string ToState = "c_7438b71b";
+        public const string ScannerName = "c_937ee82f";
+        public const string ScannedAtUtc = "c_2f2ba228";
+        public const string Signature = "c_53eeb04a";
+        public const string ReleaseRequestedBy = "c_62e14f3b";
+        public const string ReleaseRequestedAtUtc = "c_dd81c7be";
+        public const string ReleaseReason = "c_fb6d5790";
+        public const string ReleasedBy = "c_b372de9c";
+        public const string ReleasedAtUtc = "c_3bf1d242";
+        public const string ActorId = "c_8200fb86";
+        public const string AtUtc = "c_1d230c24";
+        public const string Pk = "k_aed71026";
+        public const string FkScan = "k_9ed40d58";
+        public const string FnGuard = "f_55f8a81d";
+        public const string TrRow = "r_41da5477";
+        public const string TrTruncate = "r_4bef48e0";
+        public const string FnRecord = "f_d27c9f5a";
+        public const string TrRecord = "r_c9eddad2";
     }
 
     private static IReadOnlyDictionary<string, string> AttachmentScanQuotaMap { get; } = new Dictionary<string, string>
@@ -84,6 +111,7 @@ public static partial class CompanySchema
         ["AttachmentScan.Revision"] = AttachmentScan.Revision,
         ["AttachmentScan.CreatedBy"] = AttachmentScan.CreatedBy,
         ["AttachmentScan.CreatedAtUtc"] = AttachmentScan.CreatedAtUtc,
+        ["AttachmentScan.UpdatedBy"] = AttachmentScan.UpdatedBy,
         ["AttachmentScan.UpdatedAtUtc"] = AttachmentScan.UpdatedAtUtc,
         ["AttachmentScan.Pk"] = AttachmentScan.Pk,
         ["AttachmentScan.FkAttachment"] = AttachmentScan.FkAttachment,
@@ -93,6 +121,28 @@ public static partial class CompanySchema
         ["AttachmentScan.FnGuard"] = AttachmentScan.FnGuard,
         ["AttachmentScan.TrRow"] = AttachmentScan.TrRow,
         ["AttachmentScan.TrTruncate"] = AttachmentScan.TrTruncate,
+        ["AttachmentScanEvent"] = AttachmentScanEvent.Table,
+        ["AttachmentScanEvent.AttachmentId"] = AttachmentScanEvent.AttachmentId,
+        ["AttachmentScanEvent.Revision"] = AttachmentScanEvent.Revision,
+        ["AttachmentScanEvent.FromState"] = AttachmentScanEvent.FromState,
+        ["AttachmentScanEvent.ToState"] = AttachmentScanEvent.ToState,
+        ["AttachmentScanEvent.ScannerName"] = AttachmentScanEvent.ScannerName,
+        ["AttachmentScanEvent.ScannedAtUtc"] = AttachmentScanEvent.ScannedAtUtc,
+        ["AttachmentScanEvent.Signature"] = AttachmentScanEvent.Signature,
+        ["AttachmentScanEvent.ReleaseRequestedBy"] = AttachmentScanEvent.ReleaseRequestedBy,
+        ["AttachmentScanEvent.ReleaseRequestedAtUtc"] = AttachmentScanEvent.ReleaseRequestedAtUtc,
+        ["AttachmentScanEvent.ReleaseReason"] = AttachmentScanEvent.ReleaseReason,
+        ["AttachmentScanEvent.ReleasedBy"] = AttachmentScanEvent.ReleasedBy,
+        ["AttachmentScanEvent.ReleasedAtUtc"] = AttachmentScanEvent.ReleasedAtUtc,
+        ["AttachmentScanEvent.ActorId"] = AttachmentScanEvent.ActorId,
+        ["AttachmentScanEvent.AtUtc"] = AttachmentScanEvent.AtUtc,
+        ["AttachmentScanEvent.Pk"] = AttachmentScanEvent.Pk,
+        ["AttachmentScanEvent.FkScan"] = AttachmentScanEvent.FkScan,
+        ["AttachmentScanEvent.FnGuard"] = AttachmentScanEvent.FnGuard,
+        ["AttachmentScanEvent.TrRow"] = AttachmentScanEvent.TrRow,
+        ["AttachmentScanEvent.TrTruncate"] = AttachmentScanEvent.TrTruncate,
+        ["AttachmentScanEvent.FnRecord"] = AttachmentScanEvent.FnRecord,
+        ["AttachmentScanEvent.TrRecord"] = AttachmentScanEvent.TrRecord,
         ["AttachmentScan.FnIsBlocked"] = AttachmentScan.FnIsBlocked,
     };
 }

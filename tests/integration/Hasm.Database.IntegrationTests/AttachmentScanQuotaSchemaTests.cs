@@ -7,6 +7,7 @@ using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 using LP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 using QL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentQuotaLimit;
 using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan;
+using EV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScanEvent;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -52,20 +53,23 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     private Task Limit(int version, long bytes = 1000, int warn = 80, int crit = 95, string reason = "needed") =>
         Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', {version}, {bytes}, {warn}, {crit}, '{reason}', '{userA}', now())");
 
-    private Task Enrol(Guid id, short state, bool scanned = false, string? signature = null)
+    private Task Insert(Guid id, short state) =>
+        Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{id}', {state}, {(state == 2 ? "'clamd'" : "NULL")}, {(state == 2 ? "now()" : "NULL")}, '{userA}', now(), '{userA}', now())");
+
+    /// <summary>Enrols as pending, then moves to the wanted state by a real transition (an infected or unavailable row can never be inserted).</summary>
+    private async Task Enrol(Guid id, short state, bool scanned = false, string? signature = null)
     {
-        var quarantine = state is 3 or 4 ? state.ToString() : "NULL";
-        var at = state == 1 ? "NULL" : "now()";
-        var scanner = state is 2 or 3 ? "'clamd'" : "NULL";
-        var sig = signature is null ? "NULL" : $"'{signature}'";
-        return Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.QuarantineState}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.Signature}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedAtUtc}) VALUES ('{id}', {state}, {quarantine}, {scanner}, {at}, {sig}, '{userA}', now(), now())");
+        await Insert(id, 1);
+        if (state == 3) await ToInfected(id, 1);
+        else if (state == 4) await ToUnavailable(id, 1);
+        else if (state == 2) await ToCleanState(id, 1);
     }
 
     private Task<short> State(Guid id) => Sql<short>($"SELECT {SC.State} FROM {SC.Table} WHERE {SC.AttachmentId} = '{id}'");
     private Task<bool> Blocked(Guid id) => Sql<bool>($"SELECT {SC.FnIsBlocked}('{id}')");
 
     private Task Move(Guid id, string set, long fromRevision) =>
-        Sql($"UPDATE {SC.Table} SET {set}, {SC.Revision} = {fromRevision + 1}, {SC.UpdatedAtUtc} = now() WHERE {SC.AttachmentId} = '{id}'");
+        Sql($"UPDATE {SC.Table} SET {set}, {SC.Revision} = {fromRevision + 1}, {SC.UpdatedBy} = '{userB}', {SC.UpdatedAtUtc} = now() WHERE {SC.AttachmentId} = '{id}'");
 
     private Task ToCleanState(Guid id, long rev) => Move(id, $"{SC.State} = 2, {SC.QuarantineState} = NULL, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now()", rev);
     private Task ToInfected(Guid id, long rev) => Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test'", rev);
@@ -98,19 +102,40 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     // ---------------------------------------------------------------------------------------------------------------- scan state machine
 
     [PostgresFact]
-    public async Task Scan_rows_start_only_as_pending_clean_infected_or_unavailable_and_unscanned_values_are_refused()
+    public async Task Scan_rows_start_only_as_pending_or_clean_never_infected_unavailable_or_released_and_bad_values_are_refused()
     {
         await Prepare();
         var id = await Upload();
-        await RefusedAny(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.QuarantineState}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedAtUtc}) VALUES ('{id}', 6, 3, '{userA}', now(), now())"));   // released directly
-        await RefusedAny(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedAtUtc}) VALUES ('{id}', 2, '{userA}', now(), now())"));                  // clean without a scan time and scanner
-        await RefusedAny(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedAtUtc}) VALUES ('{Guid.NewGuid()}', 1, '{userA}', now(), now())"));      // no such attachment
-        await RefusedAny(Enrol(id, 3));                                                                                                                                                                  // infected without a signature
-        await Enrol(id, 1);
+        Task Raw(Guid a, int state, string? q = null, string? scanner = null, string? scanned = null, string? sig = null) =>
+            Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.QuarantineState}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.Signature}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{a}', {state}, {q ?? "NULL"}, {(scanner is null ? "NULL" : "'" + scanner + "'")}, {scanned ?? "NULL"}, {(sig is null ? "NULL" : "'" + sig + "'")}, '{userA}', now(), '{userA}', now())");
+        await Refused(Raw(id, 3, "3", "clamd", "now()", "Eicar-Test"), "pending or clean");        // infected is reached only by a transition (D-412: no quarantined-at-upload attachment rows)
+        await Refused(Raw(id, 4, "4", null, "now()"), "pending or clean");                           // unavailable likewise
+        await Refused(Raw(id, 6, "3", "clamd", "now()", "Eicar-Test"), "pending or clean");          // released directly
+        await RefusedAny(Raw(id, 2));                                                                  // clean without a scan time and scanner
+        await RefusedAny(Raw(Guid.NewGuid(), 1));                                                      // no such attachment
+        await Insert(id, 1);
         Assert.Equal((short)1, await State(id));
-        await RefusedAny(Enrol(id, 1));                                                                                                                                                                  // one row per attachment
+        await RefusedAny(Insert(id, 1));                                                               // one row per attachment
         await Refused(Sql($"DELETE FROM {SC.Table}"), "never removed");
-        await Refused(Sql($"TRUNCATE {SC.Table}"), "never removed");
+        await RefusedAny(Sql($"TRUNCATE {SC.Table}"));   // refused (a table referenced by the history cannot be truncated; the guard trigger is the second line)
+    }
+
+    [PostgresFact]
+    public async Task Scan_identity_creation_data_and_the_revision_fence_are_enforced_and_history_is_append_only()
+    {
+        await Prepare();
+        var a = await Upload(); var other = await Upload();
+        await Insert(a, 1);
+        await Refused(Sql($"UPDATE {SC.Table} SET {SC.AttachmentId} = '{other}', {SC.Revision} = 2 WHERE {SC.AttachmentId} = '{a}'"), "immutable");              // a row can never be re-pointed to another attachment
+        await Refused(Sql($"UPDATE {SC.Table} SET {SC.CreatedBy} = '{userB}', {SC.Revision} = 2 WHERE {SC.AttachmentId} = '{a}'"), "immutable");
+        await Refused(Sql($"UPDATE {SC.Table} SET {SC.CreatedAtUtc} = now() - interval '1 day', {SC.Revision} = 2 WHERE {SC.AttachmentId} = '{a}'"), "immutable");
+        await Refused(Sql($"UPDATE {SC.Table} SET {SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Revision} = 3 WHERE {SC.AttachmentId} = '{a}'"), "revision must advance");   // skipping a revision
+        await Refused(Sql($"UPDATE {SC.Table} SET {SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() WHERE {SC.AttachmentId} = '{a}'"), "revision must advance");                          // not advancing
+        Assert.Equal((short)1, await State(a));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{a}'"));                                                                                                // refused changes wrote no event
+        await Refused(Sql($"UPDATE {EV.Table} SET {EV.ToState} = 2"), "append-only");
+        await Refused(Sql($"DELETE FROM {EV.Table}"), "append-only");
+        await Refused(Sql($"TRUNCATE {EV.Table}"), "append-only");
     }
 
     [PostgresFact]
@@ -126,44 +151,60 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Refused(ToInfected(a, 2), "never changes again");                          // clean is final (no later result changes it)
         await Refused(Move(a, $"{SC.ReleaseReason} = 'x'", 2), "never changes again");
 
-        var b = await Upload(); await Enrol(b, 3, signature: "Eicar-Test");
+        var b = await Upload(); await Enrol(b, 3);                                       // revision 2
         Assert.True(await Blocked(b));
-        await Refused(ToCleanState(b, 1), "not allowed");                                // infected -> clean is refused
-        await Refused(ToUnavailable(b, 1), "not allowed");
-        await Refused(Release(b, 1, userB), "not allowed");                              // infected -> released directly is refused
-        await Refused(Move(b, $"{SC.State} = 5, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x', {SC.Signature} = NULL", 1), "keeps the recorded scan result");
+        await Refused(ToCleanState(b, 2), "not allowed");                                // infected -> clean is refused
+        await Refused(ToUnavailable(b, 2), "not allowed");
+        await Refused(Release(b, 2, userB), "not allowed");                              // infected -> released directly is refused
+        await Refused(Move(b, $"{SC.State} = 5, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x', {SC.Signature} = NULL", 2), "keeps the recorded scan result");
         Assert.Equal((short)3, await State(b));
         Assert.True(await Blocked(b));
 
-        var c = await Upload(); await Enrol(c, 4);                                       // scanner unavailable: quarantined, blocked, never "scanned"
+        var c = await Upload(); await Enrol(c, 4);                                       // scanner unavailable (revision 2): blocked, never "scanned"
         Assert.True(await Blocked(c));
-        await Move(c, $"{SC.State} = 1, {SC.QuarantineState} = NULL, {SC.ScannedAtUtc} = NULL", 1);   // re-scan
+        await Move(c, $"{SC.State} = 1, {SC.QuarantineState} = NULL, {SC.ScannedAtUtc} = NULL", 2);   // re-scan
         Assert.True(await Blocked(c));
-        await ToUnavailable(c, 2);
-        await ToCleanState(c, 3);                                                        // a later clean result releases an UNAVAILABLE (not infected) quarantine
+        await ToUnavailable(c, 3);
+        await ToCleanState(c, 4);                                                        // a later clean result ends an UNAVAILABLE (not infected) result
         Assert.False(await Blocked(c));
     }
 
     [PostgresFact]
-    public async Task Quarantine_release_is_a_two_person_workflow_bound_to_the_recorded_request_and_a_rejected_request_returns_to_quarantine()
+    public async Task Quarantine_release_is_a_two_person_workflow_bound_to_the_recorded_request_and_every_step_stays_in_the_history()
     {
         await Prepare();
-        var id = await Upload(); await Enrol(id, 3, signature: "Eicar-Test");
-        await RefusedAny(RequestRelease(id, 1, userA, "  "));                           // a written reason is required
-        await RequestRelease(id, 1, userA);
+        var id = await Upload(); await Enrol(id, 3);                                     // revision 2
+        await RefusedAny(RequestRelease(id, 2, userA, "  "));                           // a written reason is required
+        await RequestRelease(id, 2, userA);                                              // revision 3
         Assert.Equal((short)5, await State(id));
         Assert.True(await Blocked(id));                                                  // a requested release still blocks
-        await RefusedAny(Release(id, 2, userA));                                         // the requester can never release
-        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseReason} = 'other reason'", 2), "exactly the recorded request");
-        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}'", 2), "exactly the recorded request");
-        await Move(id, $"{SC.State} = 3, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL", 2);   // rejected: back to quarantine
+        await RefusedAny(Release(id, 3, userA));                                         // the requester can never release
+        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseReason} = 'other reason'", 3), "exactly the recorded request");
+        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}'", 3), "exactly the recorded request");
+        await Move(id, $"{SC.State} = 3, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL", 3);   // rejected (revision 4): back to quarantine
         Assert.True(await Blocked(id));
-        await RequestRelease(id, 3, userA);
-        await Release(id, 4, userB);                                                     // a different user
+        await RequestRelease(id, 4, userA, "second try");                                // revision 5
+        await Release(id, 5, userB);                                                     // revision 6, a different user
         Assert.Equal((short)6, await State(id));
         Assert.False(await Blocked(id));
-        await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3", 5), "never changes again");   // released is final
+        await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3", 6), "never changes again");   // released is final
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SC.Table} WHERE {SC.ReleasedBy} IS DISTINCT FROM {SC.ReleaseRequestedBy}"));
+
+        // M2: the history keeps every step, including the REJECTED request (who, why, when), which the current row no longer carries
+        Assert.Equal(6L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}'"));
+        Assert.Equal($"{userA}|false positive|5|3", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleaseReason} || '|' || {EV.FromState}::text || '|' || {EV.ToState}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));   // rejection 5 -> 3
+        Assert.Equal($"{userA}|{userB}", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleasedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
+        Assert.Equal($"{userB}", await Sql<string>($"SELECT {EV.ActorId}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));
+    }
+
+    [PostgresFact]
+    public async Task The_quota_version_unique_index_holds_even_when_the_guard_trigger_is_disabled()
+    {
+        await Prepare();
+        await Limit(1);
+        await Sql($"ALTER TABLE {QL.Table} DISABLE TRIGGER USER");
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => Limit(1));
+        Assert.Equal("23505", ex.SqlState);
     }
 
     // ---------------------------------------------------------------------------------------------------------------- download gate of the service
@@ -178,18 +219,18 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         foreach (var (state, name) in new (short, string)[] { (1, "pending"), (3, "infected"), (4, "unavailable") })
         {
             var id = await Upload();
-            await Enrol(id, state, signature: state == 3 ? "Eicar-Test" : null);
+            await Enrol(id, state);
             var r = await Attachments.OpenAsync(Admin.Id, Company.Id, id, true);
             Assert.False(r.IsOk, name);
             Assert.Equal("attachment_quarantined", r.Code);
         }
 
-        var req = await Upload(); await Enrol(req, 3, signature: "Eicar-Test"); await RequestRelease(req, 1, userA);
+        var req = await Upload(); await Enrol(req, 3); await RequestRelease(req, 2, userA);
         Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, req, true)).Code);   // a requested release still blocks
-        await Release(req, 2, userB);
+        await Release(req, 3, userB);
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, req, false)).IsOk);                            // only after the second person releases
 
-        var clean = await Upload(); await Enrol(clean, 1); await ToCleanState(clean, 1);
+        var clean = await Upload(); await Enrol(clean, 2);
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);
     }
 }
