@@ -99,7 +99,8 @@ public class NotificationCenterStocktakeTests : StocktakeTestBase
         Assert.Empty(await NcAdapterTest.Offered(inbox, submitter.Id, Company.Id));
         Assert.Equal("self_approval_not_allowed", await TakeMgmt.DecisionRefusalAsync(submitter.Id, Company.Id, s.Id));
         Assert.Equal((await TakeMgmt.ApproveAsync(submitter.Id, Company.Id, s.Id, s.Revision)).Code, await TakeMgmt.DecisionRefusalAsync(submitter.Id, Company.Id, s.Id));
-        Assert.Equal((await TakeMgmt.ApproveAsync(Admin.Id, Company.Id, s.Id, s.Revision)).Code ?? "<ok>", await TakeMgmt.DecisionRefusalAsync(Admin.Id, Company.Id, s.Id) ?? "<ok>");
+        Assert.Null(await TakeMgmt.DecisionRefusalAsync(Admin.Id, Company.Id, s.Id));                                   // the administrator preset holds stocktake approval and did not submit: eligible
+        Assert.Contains(s.Id, await NcAdapterTest.Offered(inbox, Admin.Id, Company.Id));
 
         Ok(await TakeMgmt.RejectAsync(approver.Id, Company.Id, s.Id, s.Revision, "recount aisle 3"));
         Assert.Empty(await NcAdapterTest.Offered(inbox, approver.Id, Company.Id));
