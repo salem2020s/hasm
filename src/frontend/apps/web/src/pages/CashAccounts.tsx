@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { assistantDocuments } from "../learning/assistant/events";
+import { useScreenRefresh } from "../screenRefresh";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { branchName } from "./Branches";
 
@@ -59,6 +60,7 @@ export function CashAccountsPage() {
     }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
+  useScreenRefresh(load, !editor && !confirm && !busy);
 
   const branchOf = useMemo(() => new Map((data?.branches ?? []).map((b) => [b.id, b])), [data]);
   const branchLabel = (id: string) => { const b = branchOf.get(id); return b ? `${b.code} — ${branchName(b, locale)}` : "—"; };

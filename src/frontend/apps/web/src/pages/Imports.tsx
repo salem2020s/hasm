@@ -1,6 +1,6 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
-import { DataTable, Pagination, TableViewport, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -563,14 +563,17 @@ function PlanCard({ batch }: { batch: ImportBatch }) {
   const items: [string, number][] = [["total", s.total], ["valid", s.valid], ["exact", s.exact], ["invalid", s.invalid], ["conflict", s.conflict], ["resolved", s.resolved], ["operations", s.operations], ["blocking", s.blocking]];
   return (
     <Card title={t("imp.validate_title")}>
-      <dl className="facts" data-testid="imp-summary">
-        {items.map(([k, v]) => <div key={k} className="fact"><dt>{t(`imp.summary.${k}`)}</dt><dd data-testid={`imp-summary-${k}`}>{v}</dd></div>)}
+      <dl className="metric-row" data-testid="imp-summary">
+        {items.map(([k, v]) => <div key={k} className="metric-card metric-body">
+          <dt className="metric-label">{t(`imp.summary.${k}`)}</dt>
+          <dd className="metric-value" data-testid={`imp-summary-${k}`}>{v}</dd>
+        </div>)}
       </dl>
       {plan.reconciliation.length > 0 && (
         <>
           <h3>{t("imp.recon_title")}</h3>
-          <dl className="facts" data-testid="imp-recon">
-            {plan.reconciliation.map((r) => { const key = `imp.recon.${r.key}`; return <div key={r.key} className="fact"><dt>{t(key) === key ? r.key : t(key)}</dt><dd><bdi dir="ltr">{r.value}</bdi></dd></div>; })}
+          <dl className="info-list" data-testid="imp-recon">
+            {plan.reconciliation.map((r) => { const key = `imp.recon.${r.key}`; return <div key={r.key} className="info-row"><dt>{t(key) === key ? r.key : t(key)}</dt><dd><bdi dir="ltr">{r.value}</bdi></dd></div>; })}
           </dl>
         </>
       )}
@@ -580,43 +583,57 @@ function PlanCard({ batch }: { batch: ImportBatch }) {
 }
 
 const FILTERS: [string, number][] = [["all", 0], ["invalid", ImportRowStatus.invalid], ["conflict", ImportRowStatus.conflict], ["resolved", ImportRowStatus.resolved], ["exact", ImportRowStatus.exact], ["valid", ImportRowStatus.valid]];
+const REPORT_FILTERS: [string, number][] = [["invalid", ImportRowStatus.invalid], ["conflict", ImportRowStatus.conflict]];
 
 function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; canDecide: boolean }) {
   const { t } = useI18n();
   const auth = useAuth();
   const tRef = useRef(t);
   tRef.current = t;
-  const [status, setStatus] = useState(0);
-  const pager = usePagination([batch.id, status], PAGE);
+  const [tab, setTab] = useState("rows");
+  const [rowStatus, setRowStatus] = useState(0);
+  const [reportStatus, setReportStatus] = useState<number>(ImportRowStatus.invalid);
+  const report = tab === "report";
+  const status = report ? reportStatus : rowStatus;
+  const pager = usePagination([batch.id, tab, status], PAGE);
   const { offset, limit } = pager;
-  const [page, setPage] = useState<ImportRowsPage | null>(null);
   const [decisions, setDecisions] = useState<Record<number, string>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [attempt, retry] = useState(0);
+  const request = useMemo(() => ({ id: batch.id, revision: batch.revision, status, offset, limit, attempt }), [batch.id, batch.revision, status, offset, limit, attempt]);
+  const [result, setResult] = useState<{ request: typeof request; page: ImportRowsPage } | { request: typeof request; error: string } | null>(null);
+  const current = result?.request === request ? result : null;
+  const page = current && "page" in current ? current.page : null;
+  const error = current && "error" in current ? current.error : null;
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      try { const p = await auth.api.importRows(batch.id, { offset, limit, status: status || undefined }); if (alive) { setPage(p); setError(null); } }
-      catch (e) { if (!auth.handleError(e) && alive) setError(importError(tRef.current, e)); }
+      try {
+        const page = await auth.api.importRows(request.id, { offset: request.offset, limit: request.limit, status: request.status || undefined });
+        if (alive) setResult({ request, page });
+      } catch (e) {
+        if (alive && !auth.handleError(e)) setResult({ request, error: importError(tRef.current, e) });
+      }
     })();
     return () => { alive = false; };
-  }, [batch.id, batch.revision, status, offset, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auth.api, auth.handleError, request]);
 
   const pending = useMemo(() => Object.entries(decisions), [decisions]);
-  const total = page?.total ?? 0;
-  return (
-    <Card title={t("imp.rows_title")}>
-      {error && <Banner kind="error">{error}</Banner>}
+  const total = result && "page" in result && result.request.id === request.id && result.request.status === status ? result.page.total : 0;
+  const tableLabel = t(report ? "imp.error_report" : "imp.rows_title");
+  const content = (
+    <>
       <Field id="imp-rows-filter" size="M" label={t("imp.filter")}>
         {(a) => (
-          <select {...a} value={status} onChange={(e) => setStatus(Number(e.target.value))}>
-            {FILTERS.map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
+          <select {...a} value={status} onChange={(e) => (report ? setReportStatus : setRowStatus)(Number(e.target.value))}>
+            {(report ? REPORT_FILTERS : FILTERS).map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
           </select>
         )}
       </Field>
-      {!page ? <Loading /> : page.rows.length === 0 ? <p data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
-        <TableViewport label={t("imp.rows_title")}><table className="data-table" data-testid="imp-rows">
-          <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th><th>{t("imp.row_values")}</th><th>{t("imp.row_issues")}</th><th>{t("imp.row_resolution")}</th></tr></thead>
+      {error ? <><Banner kind="error">{error}</Banner><button type="button" onClick={() => retry((n) => n + 1)}>{t("retry")}</button></>
+        : !page ? <Loading /> : page.rows.length === 0 ? <p role="status" data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
+        <TableViewport label={tableLabel}><table className="data-table" data-testid="imp-rows">
+          <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th>{!report && <th>{t("imp.row_values")}</th>}<th>{t("imp.row_issues")}</th>{!report && <th>{t("imp.row_resolution")}</th>}</tr></thead>
           <tbody>
             {page.rows.map((r) => {
               const allowed = canDecide && (r.status === ImportRowStatus.conflict || r.status === ImportRowStatus.resolved) ? (r.allowedResolutions ?? []) : [];
@@ -625,19 +642,19 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
                 <tr key={r.rowNo} data-testid={`imp-r-${r.rowNo}`}>
                   <td><bdi dir="ltr">{r.rowNo}</bdi></td>
                   <td>{t(`imp.rowstatus.${r.status}`)}</td>
-                  <td><bdi dir="auto">{r.cells.slice(0, 6).map((c) => c ?? "").join(" | ")}</bdi></td>
+                  {!report && <td><bdi dir="auto">{r.cells.slice(0, 6).map((c) => c ?? "").join(" | ")}</bdi></td>}
                   <td>
                     {(r.issues ?? []).map((i, n) => { const key = `imp.issue.${i.code}`; return <div key={n}>{t(key) === key ? t("imp.issues_generic", { code: i.code }) : t(key, { detail: i.detail ?? "" })}</div>; })}
                     {r.explanation && <div className="hint"><bdi dir="auto">{r.explanation}</bdi></div>}
                   </td>
-                  <td>
+                  {!report && <td>
                     {allowed.length > 0 ? (
                       <select aria-label={`${t("imp.row_resolution")} ${r.rowNo}`} value={chosen} onChange={(e) => setDecisions({ ...decisions, [r.rowNo]: e.target.value })}>
                         <option value="">{t("imp.resolution.none")}</option>
                         {allowed.map((a) => <option key={a} value={a}>{t(`imp.resolution.${a}`)}</option>)}
                       </select>
                     ) : r.resolution ? t(`imp.resolution.${r.resolution}`) : ""}
-                  </td>
+                  </td>}
                 </tr>
               );
             })}
@@ -646,11 +663,19 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
       )}
       <Pagination pager={pager} total={total} loading={!page} testId="imp-page" />
       <div className="actions">
-        {canDecide && (
+        {!report && canDecide && (
           <button type="button" className="primary" data-testid="imp-decide" disabled={act.busy || pending.length === 0}
             onClick={() => void act.run(async () => { const r = await auth.api.setImportResolutions(batch.id, pending.map(([rowNo, action]) => ({ rowNo: Number(rowNo), action: action === "" ? null : action })), batch.revision); setDecisions({}); return r; }, t("imp.decisions_saved"))}>{t("imp.apply_decisions")}</button>
         )}
       </div>
+    </>
+  );
+  return (
+    <Card title={t("imp.rows_title")}>
+      <Tabs value={tab} onChange={setTab} label={t("imp.step.validate")} tabs={[
+        { id: "rows", label: t("imp.rows_title"), content: !report && content },
+        { id: "report", label: t("imp.error_report"), content: report && content },
+      ]} />
     </Card>
   );
 }

@@ -18,7 +18,7 @@ export function QuickAccessMenu({ registry, pins, readContext, ports, onResult, 
   const read = useRef(readContext);
   read.current = readContext;
   const context = readContext();
-  const presentedFor = { companyId: context.company.id, epoch: context.session.epoch };
+  const presentedFor = { companyId: context.company.id, epoch: context.session.epoch, route: context.screen.route };
   const available = new Map(listCommands(registry, context).filter((command) => command.available).map((command) => [command.id, command]));
   const pinnedItems = pins.flatMap((id): ActionMenuItem[] => {
     const command = available.get(id);

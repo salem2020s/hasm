@@ -24,7 +24,7 @@ const FIELDS = [
 ];
 const MAPPING = { fields: { code: { column: 0, default: null }, name: { column: 1, default: null } }, options: { decimalSeparator: ".", thousandsSeparator: ",", dateFormat: "yyyy-MM-dd" } };
 
-async function enter(page: Page, locale: Locale, t: (k: string) => string, events?: (route: Route) => Promise<void>) {
+async function enter(page: Page, locale: Locale, t: (k: string) => string, events?: (route: Route) => Promise<void>, withErrors = false) {
   const api = new MockApi("web");
   api.extraPermissions = ["company.imports.view", "company.imports.upload"];
   await makeDeterministic(page);
@@ -34,12 +34,25 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, event
   await page.route(`${API}/api/v1/company/imports/settings`, json({ settings: { retentionDays: 30, pendingExpiryDays: 30, revision: 1, configured: true }, can: { configure: false } }));
   await page.route(`${API}/api/v1/company/imports/?**`, json({ imports: [B] }));
   await page.route(`${API}/api/v1/company/imports/`, json({ imports: [B] }));
-  await page.route(`${API}/api/v1/company/imports/b1`, json(B));
+  await page.route(`${API}/api/v1/company/imports/b1`, json(withErrors ? {
+    ...B, status: "validated", mapping: MAPPING, plan: {
+      summary: { total: 3, valid: 1, exact: 0, invalid: 1, conflict: 1, resolved: 0, operations: 1, blocking: 2 },
+      reconciliation: [], canApply: false,
+    },
+  } : B));
   await page.route(`${API}/api/v1/company/imports/b1/events`, events ?? json({ events: [] }));
   await page.route(`${API}/api/v1/company/imports/b1/decisions`, json({ decisions: [] }));
   await page.route(`${API}/api/v1/company/imports/b1/fields`, json({ fields: FIELDS, resolutions: [], options: { decimalSeparators: [".", ","], thousandsSeparators: ["", ","], dateFormats: ["yyyy-MM-dd"] } }));
   await page.route(`${API}/api/v1/company/imports/b1/mapping/suggestion`, json({ mapping: MAPPING }));
-  await page.route(`${API}/api/v1/company/imports/b1/rows?**`, json({ headers: B.options.headers, total: 3, offset: 0, rows: [["1010", "Cash", "1,200.50"], ["1020", "Bank", ""], ["2010", "Suppliers payable control account", "0"]].map((cells, i) => ({ rowNo: i + 2, cells, status: 1, normalized: null, issues: [], resolution: null, operation: null, explanation: null, allowedResolutions: null })) }));
+  await page.route(`${API}/api/v1/company/imports/b1/rows?**`, async (route) => {
+    const status = Number(new URL(route.request().url()).searchParams.get("status"));
+    const rows = [["1010", "Cash", "1,200.50"], ["1020", "", ""], ["2010", "Suppliers payable control account", "0"]].map((cells, i) => ({
+      rowNo: i + 2, cells, status: withErrors ? i + 2 : 1, normalized: null,
+      issues: withErrors && i > 0 ? [{ code: i === 1 ? "required" : "conflict_without_resolution" }] : [],
+      resolution: null, operation: null, explanation: null, allowedResolutions: null,
+    })).filter((row) => !status || row.status === status);
+    await json({ headers: B.options.headers, total: rows.length, offset: 0, rows })(route);
+  });
   await page.route(`${API}/api/v1/company/imports/templates?**`, json({ templates: [] }));
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
@@ -80,6 +93,30 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal page scroll").toBe(true);
       await shot("import-mapping", "duplicate", { evidence: [table, page.getByTestId("imp-map-dup-summary")] });
     });
+  });
+}
+
+for (const locale of LOCALES) for (const viewport of VIEWPORTS) {
+  test(`RM-8e import error report ${locale} ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const t = (key: string) => catalog[locale][key]!;
+    const api = await enter(page, locale, t, undefined, true);
+    const shot = recorder(page, api, locale, viewport);
+    const rows = page.getByRole("tab", { name: t("imp.rows_title") });
+    await rows.press(locale === "ar" ? "ArrowLeft" : "ArrowRight");
+    const report = page.getByRole("tab", { name: t("imp.error_report") });
+    await expect(report).toBeFocused();
+    const panel = page.getByRole("tabpanel", { name: t("imp.error_report") });
+    const table = panel.getByTestId("imp-rows");
+    await expect(table).toContainText(t("imp.issue.required"));
+    await expect(table.locator("tbody tr")).toHaveCount(1);
+    await expect(table.getByText("Cash")).toHaveCount(0);
+    await expect(panel.getByTestId("imp-decide")).toHaveCount(0);
+    await shot("import-error-report", "invalid", { evidence: [panel] });
+    await panel.getByLabel(t("imp.filter"), { exact: true }).selectOption("4");
+    await expect(table).toContainText(t("imp.issue.conflict_without_resolution"));
+    await expect(table.locator("tbody tr")).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
   });
 }
 

@@ -1,5 +1,5 @@
-import type { ImportBatch, ImportStatus } from "@hasm/api-client";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { ImportRowStatus, type ImportBatch, type ImportStatus } from "@hasm/api-client";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
@@ -83,6 +83,34 @@ describe("imports screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
     expect(await screen.findByText(A("imp.events_empty"))).toHaveAttribute("role", "status");
     expect(screen.queryByTestId("imp-events-error")).toBeNull();
+  });
+
+  it("opens a read-only error report by keyboard and requests each server-filtered issue type", async () => {
+    const user = userEvent.setup();
+    const importRows = vi.fn(async (_id: string, query: { status?: number }) => ({
+      headers: [], total: 1, offset: 0,
+      rows: [{ rowNo: query.status === ImportRowStatus.conflict ? 3 : 2, status: query.status ?? ImportRowStatus.invalid,
+        cells: ["source cell"], issues: [{ code: "required" }], allowedResolutions: ["skip"] }],
+    }));
+    render(batch("validated", { plan }), { importRows });
+    await go("#/company/imports?batch=b1");
+    const rowsTab = await screen.findByRole("tab", { name: A("imp.rows_title") });
+    await screen.findByText("source cell");
+    rowsTab.focus();
+    await user.keyboard("{ArrowLeft}");
+
+    const reportTab = screen.getByRole("tab", { name: A("imp.error_report") });
+    expect(reportTab).toHaveFocus();
+    expect(reportTab).toHaveAttribute("aria-selected", "true");
+    const reportPanel = screen.getByRole("tabpanel", { name: A("imp.error_report") });
+    expect(await within(reportPanel).findByText(A("imp.issue.required"))).toBeInTheDocument();
+    expect(within(reportPanel).queryByText("source cell")).toBeNull();
+    expect(within(reportPanel).queryByTestId("imp-decide")).toBeNull();
+    expect(importRows).toHaveBeenLastCalledWith("b1", { offset: 0, limit: 50, status: ImportRowStatus.invalid });
+
+    await user.selectOptions(within(reportPanel).getByLabelText(A("imp.filter")), String(ImportRowStatus.conflict));
+    expect(await within(reportPanel).findByTestId("imp-r-3")).toBeInTheDocument();
+    expect(importRows).toHaveBeenLastCalledWith("b1", { offset: 0, limit: 50, status: ImportRowStatus.conflict });
   });
 
   it("uploads the raw file with one idempotency key and opens the new batch", async () => {
