@@ -49,3 +49,33 @@ Mandatory tests (ROADMAP): PostgreSQL concurrency tests (N parallel postings at 
 * **4.2-Q2 Licence authority and keys:** who generates/holds the licence signing private key, and is there a HASM-side issuing/activation service in Release 1 (commercial and legal); 4.2 builds only the verifier, the client side and an offline file format until answered. Recommend: offline-file issuing by a separate tool outside this repo.
 * **4.2-Q3 Exact-SQL authorization** of the system (S2) and company (S3) migrations when drafted (ODP-01).
 Everything else (numbers for heartbeat, lease, quota, kind list mechanics) is a D-048 default.
+
+## S0 design note, threat model and counter kind list (2026-12-11, D-560; D-048 defaults only; Q1-Q3 stay owner-reserved)
+**Status of this note:** design for S1-S3; S1 (pure verifier and evaluator, `src/backend/Hasm.Infrastructure/Licensing/`) is implemented INERT: nothing registers or calls it, no endpoint, no migration; the existing Trial/licence behaviour is unchanged.
+
+### Signing format (S1, implemented)
+* One line: `HLIC1.` + base64url(payload) + `.` + keyId + `:` + base64url(signature); exactly one signature; max 4096 characters. Payload = canonical UTF-8 JSON, fixed property order, all values strings, no whitespace, UTC second-precision times; the decoder re-encodes and requires byte equality (duplicates, escapes, reordering, leading zeros, odd times refused).
+* Signature = ECDSA P-256 over SHA-256 of `"HASM-LICENSE-v1" 0x00 payload` (domain separated from the DR token `HASM-DR-TOKEN-v1`), IEEE P1363 64 bytes, LOW-S only (the signer must normalise s to n-s when s > n/2, n/2 = 7FFFFFFF800000007FFFFFFFFFFFFFFFDE737D56D38BCF4279DCE5617E3192A8); verification key SPKI DER, curve OID 1.2.840.10045.3.1.7, no trailing bytes. Scheme follows the P9/D-557 decision as the 4.2 plan states, subject to the independent security review.
+* Signed fields: product, edition, kind (`subscription` | `perpetual`), seatMode (`named` | `concurrent`), seats (1..100000), installationId, serial (anti-downgrade), ownedMajor (perpetual: 1..99; subscription: 0), issuedAt, notBefore, subscriptionEnd (subscription only), maintenanceEnd (perpetual only). Every part of the runtime expectation (product, edition, installation, minimum serial, clock high-water mark, app major) is bound to a signed field or checked against one. No personal data (licensee name) is in the file.
+* Verification key custody: the key is distinct from every other purpose key (the verifier refuses a key whose fingerprint is in a caller-supplied reserved set, e.g. the DR custodian keys); the private key never exists in this repository (4.2-Q2 owns who holds it); rotation joins the 4.6 key-rotation runbook.
+* Refusal codes (stable): `license_malformed`, `license_signature_invalid`, `license_unknown_key`, `license_key_invalid`, `license_wrong_product`, `license_wrong_edition`, `license_wrong_installation`, `license_window_invalid`, `license_not_yet_valid`, `license_downgraded`, `license_clock_regression`, `license_verification_error`; evaluation codes `license_active`, `license_subscription_expired`, `license_maintenance_expired`, `license_version_not_entitled`. The plan's API codes `trial_limit_reached`, `license_read_only`, `module_not_licensed`, `seat_limit_reached` belong to S2-S5.
+* Evaluation (D-048 defaults, `LicenseEvaluator`): any refusal yields Trial limits (D-036: 1 company, 2 users, 1 branch, 1 warehouse, 100 posted transactions), never unlimited. Subscription: licensed until `subscriptionEnd`, then read-only (reads, exports, drafts kept, no posting). Perpetual: never read-only; the running major is entitled when `appMajor <= ownedMajor` or maintenance is active (D-233: expired maintenance never disables an owned version; a newer major without maintenance falls to Trial `license_version_not_entitled`). Support window: 36 months per major (`SupportWindow`, SRS 15); the end-of-support notice period is S5.
+* Clock rule: the caller supplies a persisted high-water mark; `now < highWater - 60 s` refuses (`license_clock_regression`) and falls to Trial; the new mark never moves backwards and only advances from server time or a verified issue date. `issuedAt` gets no skew, `notBefore` 60 s. Persisting the mark and the highest accepted serial is S2 (system DB; migration needs ODP-01 authorization, Q3).
+
+### Threat model (S1 scope)
+| Threat | Mitigation | Test |
+|---|---|---|
+| Edit a field (seats, end date, edition) | ECDSA over the exact canonical bytes; strict canonical decode | tamper each of the 12 fields |
+| Signature malleability (r, n-s) | low-S required | high-S twin refused although mathematically valid |
+| Wrong curve / garbage / RSA / trailing-byte key | curve OID and import-length checks, `license_key_invalid` | wrong-curve tests |
+| Cross-protocol reuse (DR token or raw signature) | domain prefix; distinct reserved keys | domain-separation, reserved-key tests |
+| Licence for another product, edition or installation | signed fields compared with the expectation | wrong-product/edition/installation tests |
+| Replay of an older licence after a newer one | `minSerial` | downgrade tests |
+| Clock rollback to extend a subscription | persisted high-water mark | clock-regression tests |
+| Oversize / hostile input (DoS) | 4096-char cap, single signature, no I/O | oversize/malformed tests |
+| Information leak | stable codes only; audit sink gets code, sanitised serial and key id; exceptions never surfaced | audit/hostile-input tests |
+| Accidental production wiring | whole-word scan of `src/backend` outside `Licensing/` (and Api/Admin hosts) | scan test |
+Out of scope here (later slices): seat forging and lease release (S2), counter races (S3), bypass through API or a second tab (S4), activation transfer (S6).
+
+### Counter kind list (S3 mechanism; ties O-4; NOT a business decision)
+The kind list is a small table-free allow-list in code (one place changes with a decision). Today exactly one kind has a call site: `commercial_direct_outbound` (3.13-S3c, direct-mode invoice approval). Further kinds are added only by their own call-site PRs (S7: 3.19, 3.20, 3.21, 3.22, 3.27) and only for events D-215 counts (a unique, user-originated posted business transaction, counted once at its first posting; never replay epochs, automatic compensation journals or system entries; a separate user-originated posted reversal or adjustment counts only if itself independent). The one-transaction-per-chain mapping for delivery plus invoice (O-4, D-273: no loophole via missing invoices) is decided in S3 from the chain model of `docs/PHASE-3.13-D272-INVARIANT-DESIGN.md`; opening-data imports stay NOT counted pending Q1. Unknown kinds fail closed (the hook already refuses a blank kind).
