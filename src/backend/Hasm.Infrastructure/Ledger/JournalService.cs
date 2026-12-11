@@ -638,15 +638,17 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
                     var why = l.RateOverrideReason?.Trim();
                     if (string.IsNullOrEmpty(why) || why.Length < 5) errors.Add(new(F("rateOverrideReason"), "required"));
                     else if (why.Length > 200) errors.Add(new(F("rateOverrideReason"), "too_long"));
-                    if (l.RateOverride <= 0 || l.RateOverride > CurrencyMath.MaxRate) errors.Add(new(F("rateOverride"), "out_of_range"));
-                    else if (l.RateOverride.Value != decimal.Round(l.RateOverride.Value, CurrencyMath.RateScale)) errors.Add(new(F("rateOverride"), "too_many_decimals"));
+                    var ovr = ExchangeRateValidator.Check(l.RateOverride);
+                    if (ovr == ExchangeRateCheck.NotPositive || ovr == ExchangeRateCheck.OutOfRange) errors.Add(new(F("rateOverride"), "out_of_range"));   // historical code kept for non-positive and too-large overrides
+                    else if (ovr != ExchangeRateCheck.Ok) errors.Add(new(F("rateOverride"), ExchangeRateValidator.FieldCode(ovr)));
                     if (errors.Count > before) continue;
-                    rate = decimal.Round(l.RateOverride!.Value, CurrencyMath.RateScale); reason = why;
+                    rate = ExchangeRateValidator.Normalize(l.RateOverride!.Value); reason = why;
                 }
                 else
                 {
                     var applied = await ExchangeRateService.ResolveAsync(work.Connection, work.Transaction, currency, date, ct);
                     if (applied is null) { errors.Add(new(F("currency"), "rate_missing")); continue; }
+                    if (!ExchangeRateValidator.IsValid(applied.Rate)) { errors.Add(new(F("currency"), ExchangeRateValidator.InvalidCode)); continue; }
                     rate = applied.Rate; rateId = applied.RateId;
                 }
             }

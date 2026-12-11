@@ -25,6 +25,13 @@ public sealed record TrialBalanceRow(
 public sealed record TrialBalanceView(
     DateOnly From, DateOnly To, string BaseCurrency, IReadOnlyList<TrialBalanceRow> Rows, decimal TotalOpening, decimal TotalDebit, decimal TotalCredit, decimal TotalClosing, bool Balanced);
 
+/// <summary>One row of a dimension summary (branch or cost centre): signed base figures, closing = opening + debit - credit.</summary>
+public sealed record DimensionSummaryRow(Guid Id, string Code, string? NameAr, string? NameEn, decimal OpeningBalance, decimal PeriodDebit, decimal PeriodCredit, decimal ClosingBalance);
+
+/// <summary>Totals by branch or by cost centre over the posted ledger for a range. Read model only; the totals equal the sum of the rows.</summary>
+public sealed record DimensionSummaryView(
+    string Dimension, DateOnly From, DateOnly To, string BaseCurrency, IReadOnlyList<DimensionSummaryRow> Rows, decimal TotalOpening, decimal TotalDebit, decimal TotalCredit, decimal TotalClosing);
+
 public sealed record GeneralLedgerLine(
     Guid EntryId, string Number, DateOnly EntryDate, string? EntryDescription, string? LineDescription, Guid AccountId, string Currency, decimal Debit, decimal Credit, decimal Rate,
     long? RateId, decimal BaseDebit, decimal BaseCredit, Guid BranchId, bool IsRounding, string EntryType, decimal RunningBalance);
@@ -84,7 +91,7 @@ alloc_v AS (
     SELECT ja.{JA.Line} AS line, SUM(ja.{JA.Base}) AS base_sum, SUM(ja.{JA.Amount}) AS amount_sum FROM {JA.Table} ja
     WHERE @vcc::uuid[] IS NOT NULL AND ja.{JA.CC} = ANY(@vcc) AND ja.{JA.CC} IN (SELECT id FROM cc_tree) GROUP BY ja.{JA.Line}),
 scoped AS (
-    SELECT l.{JL.Id} AS lid, l.{JL.Account} AS account, e.{JE.Date} AS d, e.{JE.Number} AS number, l.{JL.No} AS line_no,
+    SELECT l.{JL.Id} AS lid, l.{JL.Account} AS account, l.{JL.Branch} AS branch, e.{JE.Date} AS d, e.{JE.Number} AS number, l.{JL.No} AS line_no,
            CASE WHEN x.full THEN (CASE WHEN @cc::uuid IS NULL THEN l.{JL.BaseDebit} WHEN l.{JL.BaseDebit} > 0 THEN a.base_sum ELSE 0 END) WHEN l.{JL.BaseDebit} > 0 THEN v.base_sum ELSE 0 END AS bd,
            CASE WHEN x.full THEN (CASE WHEN @cc::uuid IS NULL THEN l.{JL.BaseCredit} WHEN l.{JL.BaseCredit} > 0 THEN a.base_sum ELSE 0 END) WHEN l.{JL.BaseCredit} > 0 THEN v.base_sum ELSE 0 END AS bc,
            CASE WHEN x.full THEN l.{JL.Debit} WHEN l.{JL.Debit} > 0 THEN v.amount_sum ELSE 0 END AS dr,
@@ -109,6 +116,74 @@ scoped AS (
         await tx.CommitAsync(ct);
         return view;
     }
+
+    /// <summary>
+    /// Branch summary: base debit, credit and balance per branch from the same scoped lines as the trial balance (so the grand total equals the trial balance totals for the scope). Branches with no activity are omitted.
+    /// </summary>
+    public async Task<DimensionSummaryView> BranchSummaryAsync(Guid companyId, ReportScope scope, CancellationToken ct = default)
+    {
+        var (conn, tx, baseCurrency) = await BeginAsync(companyId, ct);
+        await using var _c = conn; await using var _t = tx;
+        var rows = new List<DimensionSummaryRow>();
+        await using (var cmd = new NpgsqlCommand(
+            LinesCte + $@"
+SELECT b.{CompanySchema.Branch.Id}, b.{CompanySchema.Branch.Code}, b.{CompanySchema.Branch.NameAr}, b.{CompanySchema.Branch.NameEn},
+       COALESCE(SUM(s.bd - s.bc) FILTER (WHERE s.d < @from), 0), COALESCE(SUM(s.bd) FILTER (WHERE s.d >= @from), 0), COALESCE(SUM(s.bc) FILTER (WHERE s.d >= @from), 0)
+FROM scoped s JOIN {CompanySchema.Branch.Table} b ON b.{CompanySchema.Branch.Id} = s.branch
+GROUP BY b.{CompanySchema.Branch.Id}, b.{CompanySchema.Branch.Code}, b.{CompanySchema.Branch.NameAr}, b.{CompanySchema.Branch.NameEn}
+ORDER BY upper(b.{CompanySchema.Branch.Code})", conn, tx))
+        {
+            BindScope(cmd.Parameters, scope);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) rows.Add(Row(r));
+        }
+        await tx.CommitAsync(ct);
+        return Summary("branch", scope, baseCurrency, rows);
+    }
+
+    /// <summary>
+    /// Cost-centre summary: the ALLOCATED base share of each line per cost centre (lines without allocation are outside this dimension, as in the cost-centre filter of the other reports). A cost-centre-only viewer
+    /// sees only allocations inside the granted cost centres (@vcc); a branch-granted line counts in full for its branch viewers. Descendants are not rolled up: every row is the cost centre's own allocations.
+    /// </summary>
+    public async Task<DimensionSummaryView> CostCenterSummaryAsync(Guid companyId, ReportScope scope, CancellationToken ct = default)
+    {
+        var (conn, tx, baseCurrency) = await BeginAsync(companyId, ct);
+        await using var _c = conn; await using var _t = tx;
+        var rows = new List<DimensionSummaryRow>();
+        await using (var cmd = new NpgsqlCommand($@"
+SELECT c.{CO.Id}, c.{CO.Code}, c.{CO.NameAr}, c.{CO.NameEn},
+       COALESCE(SUM(CASE WHEN l.{JL.BaseDebit} > 0 THEN ja.{JA.Base} ELSE -ja.{JA.Base} END) FILTER (WHERE e.{JE.Date} < @from), 0),
+       COALESCE(SUM(ja.{JA.Base}) FILTER (WHERE e.{JE.Date} >= @from AND l.{JL.BaseDebit} > 0), 0),
+       COALESCE(SUM(ja.{JA.Base}) FILTER (WHERE e.{JE.Date} >= @from AND l.{JL.BaseCredit} > 0), 0)
+FROM {JA.Table} ja
+JOIN {JL.Table} l ON l.{JL.Id} = ja.{JA.Line}
+JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry}
+JOIN {CO.Table} c ON c.{CO.Id} = ja.{JA.CC}
+WHERE e.{JE.Status} IN {PostedStatuses} AND e.{JE.Date} <= @to
+  AND (NOT @exclclose OR e.{JE.Date} < @from OR COALESCE({CompanySchema.ClosingLogic.KindFunction}(e.{JE.Id}), 0) NOT IN (1, 3))
+  AND NOT EXISTS (SELECT 1 FROM {CompanySchema.FiscalYearCarryforward.Table} k WHERE k.{CompanySchema.FiscalYearCarryforward.EntryId} IN (e.{JE.Id}, e.{JE.Reverses}))
+  AND (@branch::uuid IS NULL OR l.{JL.Branch} = @branch)
+  AND (@branches::uuid[] IS NULL OR l.{JL.Branch} = ANY(@branches) OR (@vcc::uuid[] IS NOT NULL AND ja.{JA.CC} = ANY(@vcc)))
+  AND (@cc::uuid IS NULL OR ja.{JA.CC} = @cc)
+GROUP BY c.{CO.Id}, c.{CO.Code}, c.{CO.NameAr}, c.{CO.NameEn}
+ORDER BY upper(c.{CO.Code})", conn, tx))
+        {
+            BindScope(cmd.Parameters, scope);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) rows.Add(Row(r));
+        }
+        await tx.CommitAsync(ct);
+        return Summary("costcenter", scope, baseCurrency, rows);
+    }
+
+    private static DimensionSummaryRow Row(NpgsqlDataReader r)
+    {
+        var o = r.GetDecimal(4); var d = r.GetDecimal(5); var c = r.GetDecimal(6);
+        return new DimensionSummaryRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), o, d, c, o + d - c);
+    }
+
+    private static DimensionSummaryView Summary(string dimension, ReportScope scope, string baseCurrency, List<DimensionSummaryRow> rows) =>
+        new(dimension, scope.From, scope.To, baseCurrency, rows, rows.Sum(x => x.OpeningBalance), rows.Sum(x => x.PeriodDebit), rows.Sum(x => x.PeriodCredit), rows.Sum(x => x.ClosingBalance));
 
     /// <summary>The trial balance on an already open snapshot (so several figures of one report come from the same moment).</summary>
     private async Task<TrialBalanceView> TrialBalanceCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string baseCurrency, ReportScope scope, bool includeZero, CancellationToken ct)
@@ -345,6 +420,30 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
         if (!ok) return Denied<TrialBalanceView>();
         if (Validate<TrialBalanceView>(from, to, branchId, allowed, ccs) is { } bad) return bad;
         return ConfigResult<TrialBalanceView>.Ok(await reports.TrialBalanceAsync(companyId, new ReportScope(from, to, branchId, costCenterId, allowed, ccs, excludeClosing), includeZero, ct));
+    }
+
+    /// <summary>True when the caller may see the ledger reports of the company only for some branches or cost centres (a figure is then a partial scope, not the company total).</summary>
+    public async Task<bool> IsPartialScopeAsync(Guid userId, Guid companyId, CancellationToken ct = default)
+    {
+        var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, PermissionCatalog.Codes.LedgerReportsView, ct);
+        return ok && (allowed is not null || ccs is not null);
+    }
+
+    public async Task<ConfigResult<DimensionSummaryView>> BranchSummaryAsync(Guid userId, Guid companyId, DateOnly from, DateOnly to, Guid? branchId, bool export, CancellationToken ct = default, bool excludeClosing = false)
+    {
+        var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, export ? PermissionCatalog.Codes.LedgerReportsExport : PermissionCatalog.Codes.LedgerReportsView, ct);
+        if (!ok) return Denied<DimensionSummaryView>();
+        if (Validate<DimensionSummaryView>(from, to, branchId, allowed, ccs) is { } bad) return bad;
+        if (ccs is not null && allowed is { Count: 0 }) return Denied<DimensionSummaryView>();   // the branch summary names branches: a viewer limited to cost centres uses the cost-centre summary instead
+        return ConfigResult<DimensionSummaryView>.Ok(await reports.BranchSummaryAsync(companyId, new ReportScope(from, to, branchId, null, allowed, ccs, excludeClosing), ct));
+    }
+
+    public async Task<ConfigResult<DimensionSummaryView>> CostCenterSummaryAsync(Guid userId, Guid companyId, DateOnly from, DateOnly to, Guid? branchId, Guid? costCenterId, bool export, CancellationToken ct = default, bool excludeClosing = false)
+    {
+        var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, export ? PermissionCatalog.Codes.LedgerReportsExport : PermissionCatalog.Codes.LedgerReportsView, ct);
+        if (!ok) return Denied<DimensionSummaryView>();
+        if (Validate<DimensionSummaryView>(from, to, branchId, allowed, ccs) is { } bad) return bad;
+        return ConfigResult<DimensionSummaryView>.Ok(await reports.CostCenterSummaryAsync(companyId, new ReportScope(from, to, branchId, costCenterId, allowed, ccs, excludeClosing), ct));
     }
 
     public async Task<ConfigResult<GeneralLedgerView>> GeneralLedgerAsync(Guid userId, Guid companyId, Guid accountId, DateOnly from, DateOnly to, Guid? branchId, Guid? costCenterId, int limit, int offset, bool export, CancellationToken ct = default, bool excludeClosing = false)

@@ -123,6 +123,12 @@ public sealed class ApprovalPolicyService(CompanyDatabaseResolver resolver, Comp
                 ApprovalValidation.JournalOnlyConditions(np.JournalType, np.RateOverride, np.SoftClosed, np.ClosingKind, notApplicable);
                 if (notApplicable.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", fields: notApplicable);
             }
+            if (DocumentTypes.UsesSingleStepApprovalPolicies(cur.DocType))
+            {
+                var single = new List<FieldError>();
+                ApprovalValidation.SingleStepOnly(np, single);
+                if (single.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", fields: single);
+            }
             var curStages = cur.Stages ?? [];
             var sameStages = curStages.Count == np.Stages.Count && curStages.Zip(np.Stages).All(z => z.First.Required == z.Second.Required && z.First.RoleId == z.Second.RoleId);
             var sameRequired = np.Stages.Count > 0 || cur.IsStaged ? sameStages : cur.RequiredApprovals == required;

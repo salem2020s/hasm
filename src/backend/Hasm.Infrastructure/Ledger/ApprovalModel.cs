@@ -155,7 +155,7 @@ public static partial class ApprovalValidation
         var d = Clean(input.DocType)?.ToLowerInvariant();
         string docType = "";
         if (d is null) errors.Add(new("docType", "required"));
-        else if (!DocTypeShape().IsMatch(d) || !(DocumentTypes.UsesApprovalPolicies(d) || (isCommercialType?.Invoke(d) ?? false))) errors.Add(new("docType", "unknown_document_type"));
+        else if (!DocTypeShape().IsMatch(d) || !(DocumentTypes.UsesApprovalPolicies(d) || DocumentTypes.UsesSingleStepApprovalPolicies(d) || (isCommercialType?.Invoke(d) ?? false))) errors.Add(new("docType", "unknown_document_type"));
         else docType = d;
         Extras(input.JournalType, input.RateOverride, input.SoftClosed, input.Stages, out var jt, out var stages, errors);
         if (!TryParseClosingKind(input.ClosingKind, out var ck)) errors.Add(new("closingKind", "invalid_value"));
@@ -163,7 +163,15 @@ public static partial class ApprovalValidation
         Common(input.Source, input.MinAmount, input.Stages is { Count: > 0 } ? 1 : input.RequiredApprovals, input.NameAr, input.NameEn, out var src, out var min, out var req, out var ar, out var en, errors);
         if (errors.Count > 0) return false;
         policy = new(docType, src, min, req, ar, en, jt, input.RateOverride, input.SoftClosed, stages, ck);
+        if (DocumentTypes.UsesSingleStepApprovalPolicies(docType)) { SingleStepOnly(policy, errors); if (errors.Count > 0) return false; }
         return true;
+    }
+
+    /// <summary>PA-5 (D-545): a policy of a cash voucher or cash transfer decides who may do the SINGLE approval step: one approval, at most one stage (of one approval). More is refused when it is configured, and again (fail closed) when it is evaluated.</summary>
+    public static void SingleStepOnly(NormalizedPolicy policy, List<FieldError> errors)
+    {
+        if (policy.Stages.Count > 1 || policy.Total != 1) errors.Add(new(policy.Stages.Count > 0 ? "stages" : "requiredApprovals", "single_step_only"));
+        if (policy.Source == PolicySource.Automatic) errors.Add(new("source", "not_applicable"));   // review L2 of PR 736: cash vouchers and transfers are manual documents, an automatic-only policy would never apply
     }
 
     /// <summary>A policy of a COMMERCIAL document type carries none of the journal-only conditions (they never match such a document, so accepting one would silently disable the policy).</summary>

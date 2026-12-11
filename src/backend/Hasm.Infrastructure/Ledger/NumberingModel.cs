@@ -32,6 +32,9 @@ public static class DocumentTypes
     /// <summary>Only journal entries run through the ordered approval-policy engine; stock documents use the independent-approver rule of their own service.</summary>
     public static bool UsesApprovalPolicies(string? docType) => docType == JournalEntry;
 
+    /// <summary>PA-5 (D-545, D-212): cash vouchers and cash transfers consult the approval-policy engine for WHO may do their single approval step (never a multi-step flow); see <c>CashApprovalPolicy</c>.</summary>
+    public static bool UsesSingleStepApprovalPolicies(string? docType) => docType is CashVoucher or CashTransfer;
+
     public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", TrackingReassignment => "TR", CashVoucher => "CV", CashTransfer => "CT", _ => "" };
 
     public static bool IsKnown(string? docType) => docType is not null && All.Contains(docType, StringComparer.Ordinal);

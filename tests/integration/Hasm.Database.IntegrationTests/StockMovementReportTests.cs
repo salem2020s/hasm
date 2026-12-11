@@ -99,6 +99,34 @@ public class StockMovementReportTests : StockBalanceTestBase
     }
 
     [PostgresFact]
+    public async Task Warehouse_and_item_subtotals_cover_every_matching_row_not_only_the_page_and_hide_unauthorized_warehouses()
+    {
+        await PrepareBalances();
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 10), L(Avg, Pcs, 4))), Amounts(100m, 40m)));
+        Ok(await Post(await Approved(Receipt(W2, "2026-03-11", L(Fifo, Pcs, 5))), Amounts(75m)));
+        var all = new[] { W1.Id, W2.Id };
+        var full = Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31")));
+        Assert.NotNull(full.Warehouses); Assert.NotNull(full.Items);
+        Assert.Equal(full.Totals.ClosingValue, full.Warehouses!.Sum(w => w.Totals.ClosingValue));
+        Assert.Equal(full.Totals.InQuantity, full.Warehouses!.Sum(w => w.Totals.InQuantity));
+        Assert.All(full.Warehouses!, w => Identity(w.Totals));
+        Assert.Equal(140m, full.Warehouses!.Single(w => w.WarehouseId == W1.Id).Totals.ClosingValue);
+        var fifo = full.Items!.Single(i => i.ItemId == Fifo.Id);                                      // one item across both warehouses
+        Assert.Equal((15m, 175m), (fifo.Totals.ClosingQuantity, fifo.Totals.ClosingValue));
+        Assert.Equal(full.Rows.Where(r => r.ItemId == Fifo.Id).Sum(r => r.Amounts.ClosingValue), fifo.Totals.ClosingValue);
+        // paging: subtotals of warehouses are unchanged; item subtotals only for items on the page, each complete
+        var paged = Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31", offset: 0, limit: 1)));
+        Assert.Equal(full.Warehouses, paged.Warehouses);
+        Assert.Equal(paged.Rows.Select(r => r.ItemId).Distinct().OrderBy(x => x), paged.Items!.Select(i => i.ItemId).OrderBy(x => x));
+        Assert.All(paged.Items!, i => Assert.Equal(full.Items!.Single(x => x.ItemId == i.ItemId), i));
+        // an unauthorized warehouse contributes to no subtotal
+        var (onlyW1, _) = await Member([PermissionCatalog.Codes.StockBalanceView], ScopeKind.Warehouse, W1.Id);
+        var mine = Ok(await BalMgmt.MovementAsync(onlyW1.Id, Company.Id, M([], "2026-03-01", "2026-03-31")));
+        Assert.Equal(W1.Id, mine.Warehouses!.Single().WarehouseId);
+        Assert.Equal(10m, mine.Items!.Single(i => i.ItemId == Fifo.Id).Totals.ClosingQuantity);
+    }
+
+    [PostgresFact]
     public async Task Authorization_is_applied_inside_the_query_so_an_unauthorized_warehouse_contributes_to_no_row_subtotal_or_total_and_reading_changes_nothing()
     {
         await PrepareBalances();
@@ -141,6 +169,8 @@ public class StockMovementReportApiTests : StockBalanceTestBase
         Assert.Equal(System.Net.HttpStatusCode.OK, ok.Status);
         Assert.Equal((2, 140m, 14m), (ok.Json.GetProperty("rows").GetArrayLength(), ok.Json.GetProperty("totals").GetProperty("closingValue").GetDecimal(), ok.Json.GetProperty("totals").GetProperty("inQuantity").GetDecimal()));
         Assert.Equal(1, ok.Json.GetProperty("groups").GetArrayLength());
+        Assert.Equal(2, ok.Json.GetProperty("warehouses").GetArrayLength());
+        Assert.Equal(1, ok.Json.GetProperty("items").GetArrayLength());
         var (onlyW1, _) = await Member([PermissionCatalog.Codes.StockBalanceView], ScopeKind.Warehouse, W1.Id);
         var mine = await Send(HttpMethod.Get, Url + Range, cookie: await SignIn(onlyW1));
         Assert.Equal((1, 100m), (mine.Json.GetProperty("rows").GetArrayLength(), mine.Json.GetProperty("totals").GetProperty("closingValue").GetDecimal()));
