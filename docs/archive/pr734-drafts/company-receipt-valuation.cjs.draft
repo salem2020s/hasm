@@ -1,0 +1,281 @@
+#!/usr/bin/env node
+// DRAFT NOT AUTHORIZED, NOT A MIGRATION. Generator draft for the receipt valuation record of Phase 3.15 S5 (design docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md).
+// Same conventions as tools/schema/company-0066-purchase-accounting-mapping.cjs: SQL template with LOGICAL tokens {{Entity.Name}} (new objects; opaque physical names derived from SHA-256 of a seed) and [[Entity.Name]] (existing objects, resolved from the committed dictionaries).
+// Usage (scratch use only): node docs/drafts/company-receipt-valuation.cjs.draft <out.sql> [<out.cs>]
+// The real generator (tools/schema/company-NNNN-receipt-valuation.cjs, --write / --check) is created ONLY after the owner authorizes the exact diff; the number is allocated in merge order.
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const root = path.resolve(__dirname, "..", "..");
+const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
+const SEED = "hasm.company.receipt-valuation.v1:";
+
+function parseDictionary(file) {
+  const text = fs.readFileSync(path.join(infra, "CompanyDatabase", file), "utf8");
+  const map = new Map();
+  for (const m of text.matchAll(/public static class (\w+)\s*\{([\s\S]*?)\n    \}/g))
+    for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) map.set(`${m[1]}.${c[1]}`, c[2]);
+  return map;
+}
+const EXISTING = new Map();
+for (const f of fs.readdirSync(path.join(infra, "CompanyDatabase")).filter((n) => /^CompanySchema.*\.cs$/.test(n) && !/ReceiptValuation/.test(n)))
+  for (const [k, v] of parseDictionary(f)) EXISTING.set(k, v);
+const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
+
+const T = "{{ReceiptValuation}}";
+const c = (n) => `{{ReceiptValuation.${n}}}`;
+const TEMPLATE = `-- DRAFT (not numbered, not authorized): receipt valuation record, Phase 3.15 S5. Forward-only and ADDITIVE: ONE table, its guard and check functions and their triggers (five of them on EXISTING tables: new triggers only,
+-- no existing function, trigger, constraint, column or row is replaced or modified); nothing is seeded; runtime privileges are NOT granted here (CompanyRuntimePrivileges: SELECT, INSERT).
+-- WHAT IT IS: per line of an approved SEPARATE-mode goods receipt, the base-currency amount handed to stock posting, with its provenance (D-205, D-313 Q-P4 a1 b1 c1). PostgreSQL re-derives the amount from the SEALED sources
+-- (purchase order line net and quantity of company migration 0046, the receipt line, the Fulfils link rows, earlier valuation rows of the same order line) and refuses anything else; the amount must equal the stock posting line the physical event of the receipt points to.
+
+CREATE TABLE ${T} (
+    ${c("DocumentId")} uuid NOT NULL,
+    ${c("LineNo")} integer NOT NULL,
+    ${c("Amount")} numeric(28,6) NOT NULL,
+    ${c("Basis")} smallint NOT NULL,
+    ${c("PoDocumentId")} uuid NULL,
+    ${c("PoLineNo")} integer NULL,
+    ${c("PoLineNet")} numeric(28,6) NULL,
+    ${c("OrderedQuantity")} numeric(28,10) NULL,
+    ${c("QuantityReceived")} numeric(28,10) NULL,
+    ${c("PriorValued")} numeric(28,6) NULL,
+    ${c("IsResidual")} boolean NULL,
+    ${c("MinorUnits")} smallint NOT NULL,
+    ${c("EvidenceCount")} integer NOT NULL,
+    ${c("Evidence")} text NULL,
+    ${c("StockPostingId")} uuid NOT NULL,
+    ${c("PostingLineNo")} integer NOT NULL,
+    ${c("ValuationApprover")} uuid NOT NULL,
+    ${c("ApprovedAtUtc")} timestamptz NOT NULL,
+    ${c("TxId")} bigint NOT NULL,
+    ${c("ContentHash")} char(64) NOT NULL,
+    CONSTRAINT ${c("Pk")} PRIMARY KEY (${c("DocumentId")}, ${c("LineNo")}),
+    CONSTRAINT ${c("FkDocument")} FOREIGN KEY (${c("DocumentId")}) REFERENCES [[CommercialDocument.Table]] ([[CommercialDocument.Id]]),
+    CONSTRAINT ${c("FkPosting")} FOREIGN KEY (${c("StockPostingId")}, ${c("PostingLineNo")}) REFERENCES [[StockPostingLine.Table]] ([[StockPostingLine.PostingId]], [[StockPostingLine.LineNo]]),
+    CONSTRAINT ${c("UqPosting")} UNIQUE (${c("StockPostingId")}, ${c("PostingLineNo")}),
+    CONSTRAINT ${c("CkValues")} CHECK (
+        ${c("Basis")} IN (1, 2) AND ${c("LineNo")} >= 1 AND ${c("MinorUnits")} BETWEEN 0 AND 6 AND ${c("EvidenceCount")} >= 0
+        AND ${c("TxId")} > 0 AND ${c("ContentHash")} ~ '^[0-9a-f]{64}$'
+        AND ((${c("Basis")} = 1 AND ${c("Amount")} >= 0
+              AND ${c("PoDocumentId")} IS NOT NULL AND ${c("PoLineNo")} IS NOT NULL AND ${c("PoLineNet")} IS NOT NULL AND ${c("OrderedQuantity")} > 0 AND ${c("QuantityReceived")} > 0
+              AND ${c("PriorValued")} IS NOT NULL AND ${c("IsResidual")} IS NOT NULL AND ${c("EvidenceCount")} = 0 AND ${c("Evidence")} IS NULL)
+          OR (${c("Basis")} = 2 AND ${c("Amount")} > 0
+              AND ${c("PoDocumentId")} IS NULL AND ${c("PoLineNo")} IS NULL AND ${c("PoLineNet")} IS NULL AND ${c("OrderedQuantity")} IS NULL AND ${c("QuantityReceived")} IS NULL
+              AND ${c("PriorValued")} IS NULL AND ${c("IsResidual")} IS NULL AND ${c("EvidenceCount")} >= 1 AND ${c("Evidence")} IS NOT NULL))
+    )
+);
+CREATE INDEX ${c("IxPoLine")} ON ${T} (${c("PoDocumentId")}, ${c("PoLineNo")}) WHERE ${c("PoDocumentId")} IS NOT NULL;
+
+-- the content hash: ONE definition used by the insert guard and by the commit check (the row type is the argument, so NEW and a stored row hash identically)
+CREATE FUNCTION {{ReceiptValuation.FnHash}}(v ${T}) RETURNS char(64) LANGUAGE sql IMMUTABLE AS $$
+    SELECT encode(sha256(convert_to(
+        v.${c("DocumentId")}::text || '|' || v.${c("LineNo")}::text || '|' || v.${c("Amount")}::text || '|' || v.${c("Basis")}::text
+        || '|' || coalesce(v.${c("PoDocumentId")}::text, '-') || '|' || coalesce(v.${c("PoLineNo")}::text, '-') || '|' || coalesce(v.${c("PoLineNet")}::text, '-')
+        || '|' || coalesce(v.${c("OrderedQuantity")}::text, '-') || '|' || coalesce(v.${c("QuantityReceived")}::text, '-') || '|' || coalesce(v.${c("PriorValued")}::text, '-')
+        || '|' || coalesce(v.${c("IsResidual")}::text, '-') || '|' || v.${c("MinorUnits")}::text || '|' || v.${c("EvidenceCount")}::text || '|' || coalesce(v.${c("Evidence")}, '-')
+        || '|' || v.${c("StockPostingId")}::text || '|' || v.${c("PostingLineNo")}::text || '|' || v.${c("ValuationApprover")}::text
+        || '|' || (extract(epoch FROM v.${c("ApprovedAtUtc")}))::text, 'UTF8')), 'hex')::char(64)
+$$;
+
+-- INSERT guard. LOCK ORDER (the order of a document link, migration 0030, which the approval already ran in THIS transaction before the stock posting): the receipt document is share-locked, then the order line and the receipt
+-- line are locked FOR NO KEY UPDATE in id order, BEFORE any sum is read. Every receipt against one order line therefore serializes on that line before it reaches the stock position locks of the posting, so two receipts can
+-- never both compute a residual, and no cycle with the posting exists (the posting takes position locks after these line locks, in every path).
+CREATE FUNCTION {{ReceiptValuation.FnInsert}}() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    dtype text; dstatus smallint; dmode smallint; dcur char(3); dapprover uuid; dapproved timestamptz; dcreated uuid; dedited uuid; dsubmitted uuid;
+    base_cur char(3); minor smallint;
+    rl_id uuid; rl_qty numeric; rl_item uuid;
+    nlinks int; link_qty numeric; po_line_id uuid; po_doc uuid; po_type text; po_line_no int; po_net numeric; po_qty numeric; valued_qty numeric; prior numeric; residual boolean; expected numeric;
+    n_ev int; ev_id uuid; ev_stock uuid; ev_line int; ev_qty numeric; posting uuid; pl_amount numeric; pl_item uuid; pl_qty numeric;
+    att_count int; att_evidence text;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'receipt valuation rows are append-only'; END IF;
+    PERFORM 1 FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.${c("DocumentId")} FOR SHARE;
+    SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Mode]], d.[[CommercialDocument.Currency]], d.[[CommercialDocumentApproval.ApprovedBy]], d.[[CommercialDocumentApproval.ApprovedAtUtc]],
+           d.[[CommercialDocument.CreatedBy]], d.[[CommercialDocumentApproval.LastEditedBy]], d.[[CommercialDocument.SubmittedBy]]
+      INTO dtype, dstatus, dmode, dcur, dapprover, dapproved, dcreated, dedited, dsubmitted
+      FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.${c("DocumentId")};
+    IF NOT FOUND OR dtype <> 'goods_receipt' OR dstatus <> 3 THEN RAISE EXCEPTION 'a receipt valuation belongs to an approved goods receipt'; END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a receipt valuation is written at READ COMMITTED (the lock and sum reads below depend on it)'; END IF;
+    IF NEW.${c("TxId")} <> txid_current() THEN RAISE EXCEPTION 'a receipt valuation is written in the transaction that records it'; END IF;
+    -- a1: the valuation approver IS the receipt's own approver, recorded at the same instant, never its creator, last editor or submitter (D-206)
+    IF NEW.${c("ValuationApprover")} IS DISTINCT FROM dapprover OR NEW.${c("ApprovedAtUtc")} IS DISTINCT FROM dapproved THEN RAISE EXCEPTION 'the valuation approver and time are those of the receipt approval'; END IF;
+    IF dapprover IN (dcreated, dedited, dsubmitted) THEN RAISE EXCEPTION 'the valuation approver must be independent of the creator, last editor and submitter'; END IF;
+    -- the currency: the document is in the company base currency (a foreign-currency or different-rate receipt is ambiguous, refused); the minor unit is the base currency's own
+    SELECT btrim(cc.[[CompanyCurrency.Code]]::text) INTO base_cur FROM [[CompanyCurrency.Table]] cc WHERE cc.[[CompanyCurrency.IsBase]];
+    IF base_cur IS NULL OR btrim(dcur::text) <> base_cur THEN RAISE EXCEPTION 'a receipt valuation needs a receipt in the base currency'; END IF;
+    SELECT k.[[Currency.MinorUnits]] INTO minor FROM [[Currency.Table]] k WHERE k.[[Currency.Code]] = base_cur;
+    IF minor IS NULL OR NEW.${c("MinorUnits")} <> minor THEN RAISE EXCEPTION 'the minor unit is that of the base currency'; END IF;
+    SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]] INTO rl_id, rl_qty, rl_item
+      FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.DocumentId]] = NEW.${c("DocumentId")} AND l.[[CommercialDocumentLine.LineNo]] = NEW.${c("LineNo")};
+    IF rl_id IS NULL THEN RAISE EXCEPTION 'the valuation names a line of its receipt'; END IF;
+    SELECT count(*), min(k.[[DocumentLink.FromLineId]]::text)::uuid, min(k.[[DocumentLink.Quantity]]) INTO nlinks, po_line_id, link_qty
+      FROM [[DocumentLink.Table]] k WHERE k.[[DocumentLink.ToLineId]] = rl_id AND k.[[DocumentLink.Kind]] = 1;
+    IF NEW.${c("Basis")} = 1 THEN
+        IF nlinks <> 1 OR link_qty <> rl_qty THEN RAISE EXCEPTION 'a purchase-order valuation needs exactly one Fulfils link covering the whole receipt line'; END IF;
+        PERFORM 1 FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] IN (po_line_id, rl_id) ORDER BY l.[[CommercialDocumentLine.Id]] FOR NO KEY UPDATE;
+        SELECT l.[[CommercialDocumentLine.DocumentId]], l.[[CommercialDocumentLine.LineNo]] INTO po_doc, po_line_no FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = po_line_id;
+        SELECT d.[[CommercialDocument.DocType]] INTO po_type FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = po_doc;
+        IF po_type IS DISTINCT FROM 'purchase_order' THEN RAISE EXCEPTION 'the source of a valuation is a purchase order'; END IF;
+        -- the SEALED order line (company migration 0046): its net after line discount and its quantity; a line without a sealed row is ambiguous and refused
+        SELECT p.[[PurchaseDocumentLine.LineNet]], p.[[PurchaseDocumentLine.Quantity]] INTO po_net, po_qty
+          FROM [[PurchaseDocumentLine.Table]] p WHERE p.[[PurchaseDocumentLine.DocumentId]] = po_doc AND p.[[PurchaseDocumentLine.LineNo]] = po_line_no;
+        IF po_net IS NULL THEN RAISE EXCEPTION 'the order line has no sealed amount'; END IF;
+        -- the residual is decided from the quantity ALREADY VALUED (earlier valuation rows of this order line, whatever receipt or line they belong to), never from links: a link of a sibling line of the same receipt has no valuation row yet
+        SELECT coalesce(sum(v.${c("QuantityReceived")}), 0) INTO valued_qty FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
+        IF valued_qty + rl_qty > po_qty THEN RAISE EXCEPTION 'the valued quantity of an order line never exceeds its ordered quantity'; END IF;
+        -- the split of the last lines depends on the insertion order, so the order is fixed: the lines of one receipt that draw on the same order line are valued in ascending line number
+        IF EXISTS (SELECT 1 FROM ${T} v WHERE v.${c("DocumentId")} = NEW.${c("DocumentId")} AND v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no AND v.${c("LineNo")} > NEW.${c("LineNo")}) THEN
+            RAISE EXCEPTION 'the valuation rows of one receipt for one order line are written in ascending line order'; END IF;
+        SELECT coalesce(sum(v.${c("Amount")}), 0) INTO prior FROM ${T} v WHERE v.${c("PoDocumentId")} = po_doc AND v.${c("PoLineNo")} = po_line_no;
+        residual := (valued_qty + rl_qty = po_qty);                          -- this line completes the order line (a short-closed line is never completed: its valued quantity plus the closed quantity equal the line)
+        expected := CASE WHEN residual THEN round(po_net, minor) - prior ELSE round(po_net * rl_qty / po_qty, minor) END;   -- round(numeric, n): half away from zero (C# MidpointRounding.AwayFromZero)
+        IF expected < 0 THEN RAISE EXCEPTION 'the valuation of the completing receipt would be negative'; END IF;
+        IF NEW.${c("PoDocumentId")} IS DISTINCT FROM po_doc OR NEW.${c("PoLineNo")} IS DISTINCT FROM po_line_no OR NEW.${c("PoLineNet")} IS DISTINCT FROM po_net OR NEW.${c("OrderedQuantity")} IS DISTINCT FROM po_qty
+           OR NEW.${c("QuantityReceived")} IS DISTINCT FROM rl_qty OR NEW.${c("PriorValued")} IS DISTINCT FROM prior OR NEW.${c("IsResidual")} IS DISTINCT FROM residual
+           OR NEW.${c("Amount")} IS DISTINCT FROM expected THEN RAISE EXCEPTION 'the valuation does not equal the derivation from the sealed order line'; END IF;
+    ELSE
+        IF EXISTS (SELECT 1 FROM [[DocumentLink.Table]] k WHERE k.[[DocumentLink.ToLineId]] = rl_id) THEN RAISE EXCEPTION 'a verified-information valuation is for a receipt line without any order link'; END IF;
+        SELECT count(*), string_agg(a.[[Attachment.Id]]::text || ':' || a.[[Attachment.Sha256]], ';' ORDER BY a.[[Attachment.Id]]) INTO att_count, att_evidence
+          FROM [[Attachment.Table]] a WHERE a.[[Attachment.SubjectKind]] = 'commercial_document' AND a.[[Attachment.SubjectId]] = NEW.${c("DocumentId")} AND a.[[Attachment.State]] = 1;
+        IF att_count < 1 OR NEW.${c("EvidenceCount")} <> att_count OR NEW.${c("Evidence")} IS DISTINCT FROM att_evidence THEN RAISE EXCEPTION 'a verified-information valuation seals at least one active source attachment'; END IF;
+    END IF;
+    -- the stock posting line: derived from the physical event of the receipt line (event line ordinal = posting line number), never taken from the caller; EXACTLY ONE event line may cover the receipt line (any kind or mode)
+    SELECT count(*) INTO n_ev FROM [[DocumentPhysicalEventLine.Table]] el JOIN [[DocumentPhysicalEvent.Table]] e ON e.[[DocumentPhysicalEvent.Id]] = el.[[DocumentPhysicalEventLine.EventId]]
+     WHERE e.[[DocumentPhysicalEvent.DocumentId]] = NEW.${c("DocumentId")} AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = rl_id;
+    IF n_ev <> 1 THEN RAISE EXCEPTION 'exactly one physical event line must cover the receipt line'; END IF;
+    SELECT e.[[DocumentPhysicalEvent.Id]], e.[[DocumentPhysicalEvent.StockDocumentId]], el.[[DocumentPhysicalEventLine.LineNo]], el.[[DocumentPhysicalEventLine.Quantity]] INTO ev_id, ev_stock, ev_line, ev_qty
+      FROM [[DocumentPhysicalEvent.Table]] e JOIN [[DocumentPhysicalEventLine.Table]] el ON el.[[DocumentPhysicalEventLine.EventId]] = e.[[DocumentPhysicalEvent.Id]]
+     WHERE e.[[DocumentPhysicalEvent.DocumentId]] = NEW.${c("DocumentId")} AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = rl_id;
+    IF ev_stock IS NULL THEN RAISE EXCEPTION 'the receipt event has no stock document'; END IF;
+    SELECT p.[[StockPosting.Id]] INTO posting FROM [[StockPosting.Table]] p WHERE p.[[StockPosting.DocumentId]] = ev_stock;
+    SELECT pl.[[StockPostingLine.Amount]], pl.[[StockPostingLine.ItemId]], pl.[[StockPostingLine.BaseQuantity]] INTO pl_amount, pl_item, pl_qty
+      FROM [[StockPostingLine.Table]] pl WHERE pl.[[StockPostingLine.PostingId]] = posting AND pl.[[StockPostingLine.LineNo]] = ev_line;
+    IF posting IS NULL OR pl_amount IS NULL THEN RAISE EXCEPTION 'the stock posting of the receipt line does not exist yet'; END IF;
+    IF NEW.${c("StockPostingId")} <> posting OR NEW.${c("PostingLineNo")} <> ev_line OR pl_item <> rl_item OR pl_qty <> ev_qty OR NEW.${c("Amount")} <> pl_amount THEN
+        RAISE EXCEPTION 'the valuation must equal the stock posting line of the receipt (reference, item, quantity and amount)'; END IF;
+    IF NEW.${c("ContentHash")} <> {{ReceiptValuation.FnHash}}(NEW) THEN RAISE EXCEPTION 'the content hash does not match the row'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER ${c("TrInsert")} BEFORE INSERT ON ${T} FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuation.FnInsert}}();
+
+CREATE FUNCTION {{ReceiptValuation.FnAppendOnly}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'receipt valuation rows are append-only';
+END;
+$$;
+CREATE TRIGGER ${c("TrUpdateDelete")} BEFORE UPDATE OR DELETE ON ${T} FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuation.FnAppendOnly}}();
+CREATE TRIGGER ${c("TrTruncate")} BEFORE TRUNCATE ON ${T} FOR EACH STATEMENT EXECUTE FUNCTION {{ReceiptValuation.FnAppendOnly}}();
+
+-- THE COMMIT CHECK (fail closed when a counterpart does not exist): an APPROVED goods receipt WITH A STOCK EFFECT (a separate-mode receipt always, a direct-mode receipt once it has a physical event) has exactly one valuation row per line, whose stored hash matches, and each amount equals its stock posting line.
+-- Fired DEFERRED from FIVE sides (the valuation insert, the receipt document reaching approved in separate mode, a physical event insert, a physical event line insert, and a stock posting line insert whose stock document is a receipt's event), so no single missing or reordered write on these paths can bypass it.
+-- SET CONSTRAINTS ALL IMMEDIATE only makes the check run earlier, where a missing counterpart refuses (fail closed). Posting lines and valuation rows are append-only, so a checked pair cannot change afterwards.
+CREATE FUNCTION {{ReceiptValuation.FnCheck}}(doc uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    dtype text; dstatus smallint; dmode smallint; nlines int; nrows int; r record; pl_amount numeric; ev_stock uuid; posting uuid; has_event boolean; n_ev int;
+BEGIN
+    SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Mode]] INTO dtype, dstatus, dmode FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = doc;
+    IF NOT FOUND OR dtype <> 'goods_receipt' THEN RETURN; END IF;
+    SELECT count(*) INTO nrows FROM ${T} v WHERE v.${c("DocumentId")} = doc;
+    IF dstatus <> 3 THEN
+        IF nrows > 0 THEN RAISE EXCEPTION 'valuation rows exist for a goods receipt that is not approved'; END IF;
+        RETURN;
+    END IF;
+    SELECT EXISTS (SELECT 1 FROM [[DocumentPhysicalEvent.Table]] e WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc) INTO has_event;
+    -- a SEPARATE-mode receipt is always checked (it creates its stock effect at approval); a direct-mode receipt only once it has a physical event (a skeleton receipt without stock effect is outside)
+    IF dmode <> 2 AND NOT has_event AND nrows = 0 THEN RETURN; END IF;
+    SELECT count(*) INTO nlines FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.DocumentId]] = doc;
+    IF nlines = 0 OR nrows <> nlines THEN RAISE EXCEPTION 'every line of a goods receipt with a stock effect needs exactly one valuation row'; END IF;
+    FOR r IN SELECT v.*, l.[[CommercialDocumentLine.Id]] AS line_id FROM ${T} v JOIN [[CommercialDocumentLine.Table]] l ON l.[[CommercialDocumentLine.DocumentId]] = v.${c("DocumentId")} AND l.[[CommercialDocumentLine.LineNo]] = v.${c("LineNo")} WHERE v.${c("DocumentId")} = doc LOOP
+        IF r.${c("ContentHash")} <> (SELECT {{ReceiptValuation.FnHash}}(h) FROM ${T} h WHERE h.${c("DocumentId")} = r.${c("DocumentId")} AND h.${c("LineNo")} = r.${c("LineNo")}) THEN
+            RAISE EXCEPTION 'a valuation row does not match its content hash'; END IF;
+        SELECT count(*) INTO n_ev FROM [[DocumentPhysicalEventLine.Table]] el JOIN [[DocumentPhysicalEvent.Table]] e ON e.[[DocumentPhysicalEvent.Id]] = el.[[DocumentPhysicalEventLine.EventId]]
+         WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = r.line_id;
+        IF n_ev <> 1 THEN RAISE EXCEPTION 'exactly one physical event line must cover each receipt line'; END IF;
+        SELECT e.[[DocumentPhysicalEvent.StockDocumentId]] INTO ev_stock FROM [[DocumentPhysicalEvent.Table]] e JOIN [[DocumentPhysicalEventLine.Table]] el ON el.[[DocumentPhysicalEventLine.EventId]] = e.[[DocumentPhysicalEvent.Id]]
+         WHERE e.[[DocumentPhysicalEvent.DocumentId]] = doc AND el.[[DocumentPhysicalEventLine.DocumentLineId]] = r.line_id AND el.[[DocumentPhysicalEventLine.LineNo]] = r.${c("PostingLineNo")};
+        SELECT p.[[StockPosting.Id]] INTO posting FROM [[StockPosting.Table]] p WHERE p.[[StockPosting.DocumentId]] = ev_stock;
+        SELECT pl.[[StockPostingLine.Amount]] INTO pl_amount FROM [[StockPostingLine.Table]] pl WHERE pl.[[StockPostingLine.PostingId]] = posting AND pl.[[StockPostingLine.LineNo]] = r.${c("PostingLineNo")};
+        IF posting IS NULL OR posting <> r.${c("StockPostingId")} OR pl_amount IS NULL OR pl_amount <> r.${c("Amount")} THEN RAISE EXCEPTION 'a valuation amount differs from its stock posting line (or the posting is missing)'; END IF;
+    END LOOP;
+END;
+$$;
+
+CREATE FUNCTION {{ReceiptValuation.FnCheckValuation}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}(NEW.${c("DocumentId")});
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER ${c("TrCheckValuation")} AFTER INSERT ON ${T} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuation.FnCheckValuation}}();
+
+CREATE FUNCTION {{ReceiptValuationDocument.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}(NEW.[[CommercialDocument.Id]]);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationDocument.TrCheck}} AFTER INSERT OR UPDATE ON [[CommercialDocument.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (NEW.[[CommercialDocument.DocType]] = 'goods_receipt' AND NEW.[[CommercialDocument.Mode]] = 2) EXECUTE FUNCTION {{ReceiptValuationDocument.FnCheck}}();
+
+CREATE FUNCTION {{ReceiptValuationPosting.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    d uuid;
+BEGIN
+    FOR d IN SELECT DISTINCT e.[[DocumentPhysicalEvent.DocumentId]] FROM [[DocumentPhysicalEvent.Table]] e JOIN [[StockPosting.Table]] p ON p.[[StockPosting.DocumentId]] = e.[[DocumentPhysicalEvent.StockDocumentId]]
+                WHERE p.[[StockPosting.Id]] = NEW.[[StockPostingLine.PostingId]] LOOP
+        PERFORM {{ReceiptValuation.FnCheck}}(d);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationPosting.TrCheck}} AFTER INSERT ON [[StockPostingLine.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationPosting.FnCheck}}();
+
+-- the physical event side: a new event (or event line) for a goods receipt re-runs the check, so a second event pointing a valued line at another posting cannot commit
+CREATE FUNCTION {{ReceiptValuationEvent.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}(NEW.[[DocumentPhysicalEvent.DocumentId]]);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationEvent.TrCheck}} AFTER INSERT ON [[DocumentPhysicalEvent.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationEvent.FnCheck}}();
+
+CREATE FUNCTION {{ReceiptValuationEventLine.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM {{ReceiptValuation.FnCheck}}((SELECT e.[[DocumentPhysicalEvent.DocumentId]] FROM [[DocumentPhysicalEvent.Table]] e WHERE e.[[DocumentPhysicalEvent.Id]] = NEW.[[DocumentPhysicalEventLine.EventId]]));
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{ReceiptValuationEventLine.TrCheck}} AFTER INSERT ON [[DocumentPhysicalEventLine.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ReceiptValuationEventLine.FnCheck}}();
+`;
+
+function prefixOf(token) {
+  const last = token.split(".").pop();
+  if (!token.includes(".")) return "t_";
+  if (/^Fn[A-Z]/.test(last)) return "f_";
+  if (/^Tr[A-Z]/.test(last)) return "r_";
+  if (/^(Pk|Uq|Fk|Ck|Ix)([A-Z]|$)/.test(last)) return "k_";
+  return "c_";
+}
+const physical = (token) => prefixOf(token) + crypto.createHash("sha256").update(SEED + token).digest("hex").slice(0, 8);
+const body = TEMPLATE.replace(/\[\[([A-Za-z0-9.]+)\]\]/g, (_, k) => ext(k));
+const tokens = [...new Set([...body.matchAll(/\{\{([A-Za-z0-9.]+)\}\}/g)].map((m) => m[1]))];
+const by = new Map(), seen = new Map();
+for (const t of tokens) { const n = physical(t); if (seen.has(n)) throw new Error("collision " + t); seen.set(n, t); by.set(t, n); }
+const sql = body.replace(/\{\{([A-Za-z0-9.]+)\}\}/g, (_, t) => by.get(t));
+fs.writeFileSync(process.argv[2], sql);
+if (process.argv[3]) {
+  const entities = [...new Set(tokens.map((t) => t.split(".")[0]))];
+  let cs = "namespace Hasm.Infrastructure.CompanyDatabase;\n\npublic static partial class CompanySchema\n{\n";
+  for (const e of entities) {
+    cs += `    public static class ${e}\n    {\n`;
+    if (by.has(e)) cs += `        public const string Table = "${by.get(e)}";\n`;
+    for (const t of tokens.filter((x) => x.startsWith(e + "."))) cs += `        public const string ${t.slice(e.length + 1)} = "${by.get(t)}";\n`;
+    cs += "    }\n\n";
+  }
+  cs += "}\n";
+  fs.writeFileSync(process.argv[3], cs);
+}
+console.log("written", tokens.length, "names");

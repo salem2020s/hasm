@@ -1,0 +1,1 @@
+Archived superseded drafts of PR 734 (branch feature/3.15-s5-design @8b142023). The real generator (tools/schema/company-0067-*.cjs) and tests live on feature/3.15-s5-local; these drafts are kept only for rationale. Not compiled, not part of any build.
