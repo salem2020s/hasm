@@ -310,6 +310,33 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     }
 
     [PostgresFact]
+    public async Task An_infection_found_by_a_rescan_while_a_release_is_requested_is_recorded_and_the_release_can_never_be_approved_and_an_unavailable_scanner_does_not_block_a_served_legacy_file()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare(); Svc = Make(on);
+        var other = Guid.NewGuid();
+        var u = Ok(await Up(name: "u.pdf")).Id;
+        await Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{u}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
+        await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{u}'");
+        Assert.Equal(5, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, u)).State);                           // a successful re-scan and a release request
+        d.Reply = "stream: Eicar-Test-Signature FOUND";                                                       // the next scan finds an infection while the request is pending
+        Assert.Equal(3, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, u)).State);                           // recorded: 5 -> 3, final
+        Fails(await Svc.ApproveReleaseAsync(other, Company.Id, u, "approve anyway"), ConfigStatus.Conflict, "no_release_request");   // nothing left to approve
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, u, false)).Code);
+        Assert.Equal((short)3, await ScanState(u));
+        Assert.Equal("3", await Sql<string>($"SELECT {EVN.ToState}::text FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{u}' ORDER BY {EVN.Revision} DESC LIMIT 1"));
+        // an unreachable scanner does not enrol a served legacy file (no pending row, still served once scanning is off or the file is clean)
+        var legacy = Ok(await Up([.. Pdf, 61], name: "l.pdf")).Id;
+        Svc = Make(new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 });
+        var r = Ok(await Svc.RescanAsync(Admin.Id, Company.Id, legacy));
+        Assert.Equal((0, "unavailable"), (r.State, r.Result));
+        Assert.Null(await ScanState(legacy));
+        Svc = Make(new AttachmentScannerOptions());
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);
+    }
+
+    [PostgresFact]
     public async Task A_stored_quota_needs_a_request_and_an_independent_approval_overrides_the_default_and_the_dedicated_permission_is_required()
     {
         await Prepare();

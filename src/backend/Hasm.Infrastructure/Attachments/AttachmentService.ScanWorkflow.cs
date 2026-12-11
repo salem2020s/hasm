@@ -131,14 +131,20 @@ public sealed partial class AttachmentService
                 await using var r = await q.ExecuteReaderAsync(ct);
                 if (await r.ReadAsync(ct)) { state = r.GetInt16(0); scannedAt = r.IsDBNull(1) ? null : r.GetFieldValue<DateTime>(1); } else { state = null; scannedAt = null; }
             }
-            if (state is 3 or 5)
-            {   // nothing changes; the attempt is still audited (a business transaction always carries an audit event)
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment re-scan skipped state={state}"), ct);
+            var verdict = result.Verdict.ToString().ToLowerInvariant();
+            if (state is 3 || (state is 5 && result.Verdict != ScanVerdict.Infected))
+            {   // nothing changes (a final infected file, or a pending release request and a result that is not an infection); the verdict is still audited
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment re-scan not recorded state={state} result={verdict}"), ct);
                 return state is 3 ? new RescanOutcome(3, "already_infected") : new RescanOutcome(5, "release_request_pending");
             }
+            if (state is null && result.Verdict == ScanVerdict.Unavailable)
+            {   // an unavailable scanner never enrols a served legacy file as pending (nothing is claimed, nothing is blocked)
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment re-scan unavailable, no scan row created result={verdict}"), ct);
+                return new RescanOutcome(0, verdict);
+            }
             var now = Now; if (scannedAt is { } old && now <= old) now = old.AddTicks(10);   // a later result is strictly newer than the recorded one
-            var label = result.Verdict.ToString().ToLowerInvariant();
-            if (state is null)
+            var label = verdict;
+            if (state is null)   // an infected or clean verdict enrols the row first (pending), then the transition below records the result
                 await ExecAsync(work, $"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES (@id, 1, @u, @t, @u, @t)", p => { p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
             var from = state ?? 1;
             short to;

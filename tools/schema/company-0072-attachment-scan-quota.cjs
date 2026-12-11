@@ -46,8 +46,10 @@ const TEMPLATE = `-- Migration ${MIGRATION}: attachment scan state, quarantine r
 -- tools/schema/company-0072-attachment-scan-quota.cjs (logical dictionary: CompanySchema.AttachmentScanQuota.cs). Do not edit by hand: re-run the generator.
 -- MODEL (D-412 reconciled): an attachment row exists only for a file that PASSED the upload scan or was stored while scanning was off; a file quarantined at upload (infected, unavailable) is never an attachment row and stays in the
 -- file-system quarantine directory, outside this workflow. This table covers RE-SCAN of existing attachment rows: a scan row can be INSERTED only as pending or clean, and become infected or unavailable only by a transition.
--- INERT: nothing writes any of the three tables yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so all stay empty and every attachment keeps today's behaviour
--- (an attachment without a scan row is NOT claimed to be scanned; it is served exactly as before). Runtime privileges are NOT granted here (CompanyRuntimePrivileges: limits SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT).
+-- NOT INERT (revision 8): the services of this branch WRITE these tables. With scanning enabled, the download of an attachment that has no scan row (a legacy file) or a pending one scans it first, records the result and REFUSES the
+-- download (scan_unavailable) when the scanner cannot be reached; an explicit re-scan, the release request and its approval, and the stored quota requests, approvals and cuts are written by the attachment services (the runtime role
+-- holds scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT; quota limit SELECT, INSERT, UPDATE; never DELETE or TRUNCATE). With scanning OFF an attachment without a scan row is served as before (it is NOT claimed to be scanned).
+-- The permission that may request or approve a quota increase is a catalogue entry in code (no system-database row, no preset role holds it). No row is backfilled or seeded by this migration.
 -- WHAT THEY ARE:
 --   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, the requester's reason, who, when). INCREASES need an INDEPENDENT approval (owner decision Q1): a row is created PENDING
 --     by the requester, then approved (assigned the next version) or rejected by a DIFFERENT person with a written reason; the first version is always requested and approved. A row may be created directly as an approved version only
@@ -56,7 +58,7 @@ const TEMPLATE = `-- Migration ${MIGRATION}: attachment scan state, quarantine r
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
 --     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
---     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A release request that is pending (5) is ended by an infection report too (5 -> 3, any time). A file whose scan was
 --     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result, not in the future, with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
 --     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
 --     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
@@ -89,11 +91,13 @@ CREATE UNIQUE INDEX {{AttachmentQuotaLimit.UqVersion}} ON {{AttachmentQuotaLimit
 CREATE FUNCTION {{AttachmentQuotaLimit.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.{{AttachmentQuotaLimit.SetAtUtc}} > clock_timestamp() + interval '5 minutes' OR NEW.{{AttachmentQuotaLimit.DecidedAtUtc}} > clock_timestamp() + interval '5 minutes' THEN RAISE EXCEPTION 'a quota limit time cannot lie in the future'; END IF;
         IF NEW.{{AttachmentQuotaLimit.Status}} = 1 THEN RETURN NEW; END IF;   -- a request: the CHECK fixes its shape
         IF NEW.{{AttachmentQuotaLimit.Status}} <> 2 THEN RAISE EXCEPTION 'a quota limit row is created as a pending request, or directly as an approved version only to lower the quota'; END IF;
         IF NEW.{{AttachmentQuotaLimit.Version}} <> (SELECT coalesce(max(v.{{AttachmentQuotaLimit.Version}}), 0) + 1 FROM {{AttachmentQuotaLimit}} v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
-        IF NOT EXISTS (SELECT 1 FROM {{AttachmentQuotaLimit}} v WHERE v.{{AttachmentQuotaLimit.Version}} = NEW.{{AttachmentQuotaLimit.Version}} - 1 AND v.{{AttachmentQuotaLimit.QuotaBytes}} > NEW.{{AttachmentQuotaLimit.QuotaBytes}}) THEN
-            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota; an increase needs a request and an independent approval';
+        IF NOT EXISTS (SELECT 1 FROM {{AttachmentQuotaLimit}} v WHERE v.{{AttachmentQuotaLimit.Version}} = NEW.{{AttachmentQuotaLimit.Version}} - 1 AND v.{{AttachmentQuotaLimit.QuotaBytes}} > NEW.{{AttachmentQuotaLimit.QuotaBytes}}
+                       AND NEW.{{AttachmentQuotaLimit.WarnPercent}} <= v.{{AttachmentQuotaLimit.WarnPercent}} AND NEW.{{AttachmentQuotaLimit.CriticalPercent}} <= v.{{AttachmentQuotaLimit.CriticalPercent}}) THEN
+            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota (the alert thresholds may not rise); an increase needs a request and an independent approval';
         END IF;
         RETURN NEW;
     END IF;
@@ -105,6 +109,7 @@ BEGIN
            OR NEW.{{AttachmentQuotaLimit.SetAtUtc}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.SetAtUtc}} THEN
             RAISE EXCEPTION 'a quota limit request is decided exactly as requested';
         END IF;
+        IF NEW.{{AttachmentQuotaLimit.DecidedAtUtc}} > clock_timestamp() + interval '5 minutes' OR NEW.{{AttachmentQuotaLimit.DecidedAtUtc}} < OLD.{{AttachmentQuotaLimit.SetAtUtc}} THEN RAISE EXCEPTION 'a quota limit decision time is not before the request and not in the future'; END IF;
         IF NEW.{{AttachmentQuotaLimit.Status}} NOT IN (2, 3) THEN RAISE EXCEPTION 'a pending quota limit request is approved or rejected'; END IF;
         IF NEW.{{AttachmentQuotaLimit.Status}} = 2 THEN
             IF NEW.{{AttachmentQuotaLimit.DecidedBy}} = OLD.{{AttachmentQuotaLimit.SetBy}} THEN RAISE EXCEPTION 'a quota limit request cannot be approved by its requester'; END IF;
@@ -179,11 +184,11 @@ BEGIN
     END IF;
     IF NEW.{{AttachmentScan.Revision}} <> OLD.{{AttachmentScan.Revision}} + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
     IF OLD.{{AttachmentScan.State}} = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    -- allowed transitions (anything else fails closed): 5 -> 3 (an infection found while a release request is pending ends final infected, the request stays in the history); 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.{{AttachmentScan.State}} = 1 AND NEW.{{AttachmentScan.State}} IN (2, 3, 4))
          OR (OLD.{{AttachmentScan.State}} IN (2, 6) AND NEW.{{AttachmentScan.State}} IN (3, OLD.{{AttachmentScan.State}}))
          OR (OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.State}} IN (3, 4, 5))
-         OR (OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} IN (4, 6))) THEN
+         OR (OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} IN (3, 4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
     -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
@@ -218,7 +223,7 @@ BEGIN
        OR NEW.{{AttachmentScan.ScannerName}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannerName}}) THEN
         RAISE EXCEPTION 'a release approves exactly the recorded request and scan result';
     END IF;
-    IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} <> 6 AND (NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}
+    IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} = 4 AND (NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}
        OR NEW.{{AttachmentScan.ScannerName}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannerName}}) THEN
         RAISE EXCEPTION 'rejecting a release request keeps the recorded scan result';
     END IF;

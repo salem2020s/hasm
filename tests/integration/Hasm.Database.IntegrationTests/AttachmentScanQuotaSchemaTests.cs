@@ -114,9 +114,18 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Refused(Sql($"TRUNCATE {QL.Table}"), "append-only");
         await Limit(3, 500);                                                              // a cut below the latest approved version is a direct approved version
         await Refused(Limit(4, 600), "directly only to lower");                          // 600 is an increase over 500
+        await Refused(Limit(4, 400, 90, 96), "directly only to lower");                  // a cut may not RAISE the alert thresholds (L7-4)
+        await Limit(4, 400, 70, 90);                                                      // lower thresholds are fine
+        await Refused(Decide(await Pending(8000), 2, userB, 5, extra: $", {QL.WarnPercent} = 50"), "exactly as requested");   // the approver cannot change the requested thresholds (L7-3)
+        await Refused(Decide(await Pending(8000), 2, userB, 5, extra: $", {QL.CriticalPercent} = 99"), "exactly as requested");
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 100, 80, 95, 'x', '{userA}', now() + interval '1 day', 1)"));   // L7-6: no far-future request
+        var late = await Pending(8000);
+        await Refused(Sql($"UPDATE {QL.Table} SET {QL.Status} = 3, {QL.DecidedBy} = '{userB}', {QL.DecidedAtUtc} = now() + interval '1 day', {QL.DecisionReason} = 'x' WHERE {QL.Id} = '{late}'"), "decision time");
+        await Refused(Sql($"UPDATE {QL.Table} SET {QL.Status} = 3, {QL.DecidedBy} = '{userB}', {QL.DecidedAtUtc} = now() - interval '1 day', {QL.DecisionReason} = 'x' WHERE {QL.Id} = '{late}'"), "decision time");   // not before the request
+        await Decide(late, 3, userB, null, "not needed");
         var p3 = await Pending(7000);
         await Decide(p3, 3, userA, null, "not needed");                                   // a rejection keeps the row, never a version
-        await Refused(Decide(p3, 2, userB, 4), "never changes again");
+        await Refused(Decide(p3, 2, userB, 5), "never changes again");
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 3 AND {QL.Version} IS NULL"));
         // shape and validation (the CHECKs): a pending row has no version or decision, an approved one has both and a written reason, values are valid, times finite
         await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 9, 100, 80, 95, 'x', '{userA}', now(), 1)"));
@@ -126,7 +135,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await RefusedAny(Pending(100, 80, 101));
         await RefusedAny(Pending(reason: "   "));                                         // a reason is required
         var p4 = await Pending(8000);
-        await RefusedAny(Decide(p4, 2, userB, 4, reason: " "));                           // an approval needs its own written reason
+        await RefusedAny(Decide(p4, 2, userB, 5, reason: " "));                           // an approval needs its own written reason
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 1"));
     }
 
@@ -318,6 +327,26 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         Assert.False(await Blocked(b));
         Assert.Equal(5L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{b}' AND {EV.Revision} >= 1 AND {EV.Revision} <= 5"));
         await Refused(Move(b, $"{SC.State} = 6, {SC.ScannerName} = 'clamd3', {SC.ScannedAtUtc} = now(), {SC.ReleasedBy} = '{userA}'", 5), "only the scanner");
+    }
+
+    [PostgresFact]
+    public async Task An_infection_found_while_a_release_is_requested_ends_final_infected_and_the_release_can_never_be_approved()
+    {
+        await Prepare();
+        var w = await Upload(); await Enrol(w, 4);
+        await RequestRelease(w, 2, userA);                                               // revision 3: successful re-scan + request by A
+        Assert.Equal((short)5, await State(w));
+        await ToInfected(w, 3);                                                          // revision 4: a later scan finds a signature while the request is pending (5 -> 3, any time)
+        Assert.Equal((short)3, await State(w));
+        Assert.True(await Blocked(w));
+        await Refused(Release(w, 4, userB), "never changes again");                      // the second person can no longer approve anything
+        await Refused(RequestRelease(w, 4, userA), "never changes again");
+        // the history keeps the request AND the infection verdict
+        Assert.Equal($"5|3|{userA}", await Sql<string>($"SELECT {EV.FromState}::text || '|' || {EV.ToState}::text || '|' || {EV.ReleaseRequestedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{w}' AND {EV.Revision} = 4"));
+        Assert.Equal("Eicar-Test", await Sql<string>($"SELECT {EV.Signature} FROM {EV.Table} WHERE {EV.AttachmentId} = '{w}' AND {EV.Revision} = 4"));
+        // a rejection back to unavailable still cannot swap the scan result
+        var x = await Upload(); await Enrol(x, 4); await RequestRelease(x, 2, userA);
+        await Refused(Move(x, $"{SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL, {SC.ScannerName} = 'other'", 3), "rejecting");
     }
 
     [PostgresFact]

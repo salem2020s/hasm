@@ -3,8 +3,10 @@
 -- tools/schema/company-0072-attachment-scan-quota.cjs (logical dictionary: CompanySchema.AttachmentScanQuota.cs). Do not edit by hand: re-run the generator.
 -- MODEL (D-412 reconciled): an attachment row exists only for a file that PASSED the upload scan or was stored while scanning was off; a file quarantined at upload (infected, unavailable) is never an attachment row and stays in the
 -- file-system quarantine directory, outside this workflow. This table covers RE-SCAN of existing attachment rows: a scan row can be INSERTED only as pending or clean, and become infected or unavailable only by a transition.
--- INERT: nothing writes any of the three tables yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so all stay empty and every attachment keeps today's behaviour
--- (an attachment without a scan row is NOT claimed to be scanned; it is served exactly as before). Runtime privileges are NOT granted here (CompanyRuntimePrivileges: limits SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT).
+-- NOT INERT (revision 8): the services of this branch WRITE these tables. With scanning enabled, the download of an attachment that has no scan row (a legacy file) or a pending one scans it first, records the result and REFUSES the
+-- download (scan_unavailable) when the scanner cannot be reached; an explicit re-scan, the release request and its approval, and the stored quota requests, approvals and cuts are written by the attachment services (the runtime role
+-- holds scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT; quota limit SELECT, INSERT, UPDATE; never DELETE or TRUNCATE). With scanning OFF an attachment without a scan row is served as before (it is NOT claimed to be scanned).
+-- The permission that may request or approve a quota increase is a catalogue entry in code (no system-database row, no preset role holds it). No row is backfilled or seeded by this migration.
 -- WHAT THEY ARE:
 --   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, the requester's reason, who, when). INCREASES need an INDEPENDENT approval (owner decision Q1): a row is created PENDING
 --     by the requester, then approved (assigned the next version) or rejected by a DIFFERENT person with a written reason; the first version is always requested and approved. A row may be created directly as an approved version only
@@ -13,7 +15,7 @@
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
 --     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
---     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A release request that is pending (5) is ended by an infection report too (5 -> 3, any time). A file whose scan was
 --     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result, not in the future, with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
 --     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
 --     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
@@ -46,11 +48,13 @@ CREATE UNIQUE INDEX k_fd1ad30f ON t_0b02f485 (c_3a4959aa);   -- several NULL ver
 CREATE FUNCTION f_94195057() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.c_fd7283a3 > clock_timestamp() + interval '5 minutes' OR NEW.c_3c1a81c7 > clock_timestamp() + interval '5 minutes' THEN RAISE EXCEPTION 'a quota limit time cannot lie in the future'; END IF;
         IF NEW.c_cebb104d = 1 THEN RETURN NEW; END IF;   -- a request: the CHECK fixes its shape
         IF NEW.c_cebb104d <> 2 THEN RAISE EXCEPTION 'a quota limit row is created as a pending request, or directly as an approved version only to lower the quota'; END IF;
         IF NEW.c_3a4959aa <> (SELECT coalesce(max(v.c_3a4959aa), 0) + 1 FROM t_0b02f485 v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
-        IF NOT EXISTS (SELECT 1 FROM t_0b02f485 v WHERE v.c_3a4959aa = NEW.c_3a4959aa - 1 AND v.c_5319001d > NEW.c_5319001d) THEN
-            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota; an increase needs a request and an independent approval';
+        IF NOT EXISTS (SELECT 1 FROM t_0b02f485 v WHERE v.c_3a4959aa = NEW.c_3a4959aa - 1 AND v.c_5319001d > NEW.c_5319001d
+                       AND NEW.c_d8cd55c3 <= v.c_d8cd55c3 AND NEW.c_d874ea9b <= v.c_d874ea9b) THEN
+            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota (the alert thresholds may not rise); an increase needs a request and an independent approval';
         END IF;
         RETURN NEW;
     END IF;
@@ -62,6 +66,7 @@ BEGIN
            OR NEW.c_fd7283a3 IS DISTINCT FROM OLD.c_fd7283a3 THEN
             RAISE EXCEPTION 'a quota limit request is decided exactly as requested';
         END IF;
+        IF NEW.c_3c1a81c7 > clock_timestamp() + interval '5 minutes' OR NEW.c_3c1a81c7 < OLD.c_fd7283a3 THEN RAISE EXCEPTION 'a quota limit decision time is not before the request and not in the future'; END IF;
         IF NEW.c_cebb104d NOT IN (2, 3) THEN RAISE EXCEPTION 'a pending quota limit request is approved or rejected'; END IF;
         IF NEW.c_cebb104d = 2 THEN
             IF NEW.c_8c2b97d6 = OLD.c_0558d300 THEN RAISE EXCEPTION 'a quota limit request cannot be approved by its requester'; END IF;
@@ -136,11 +141,11 @@ BEGIN
     END IF;
     IF NEW.c_06d88c1c <> OLD.c_06d88c1c + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
     IF OLD.c_9e3980d7 = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    -- allowed transitions (anything else fails closed): 5 -> 3 (an infection found while a release request is pending ends final infected, the request stays in the history); 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.c_9e3980d7 = 1 AND NEW.c_9e3980d7 IN (2, 3, 4))
          OR (OLD.c_9e3980d7 IN (2, 6) AND NEW.c_9e3980d7 IN (3, OLD.c_9e3980d7))
          OR (OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 IN (3, 4, 5))
-         OR (OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 IN (4, 6))) THEN
+         OR (OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 IN (3, 4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
     -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
@@ -175,7 +180,7 @@ BEGIN
        OR NEW.c_4da4d1a6 IS DISTINCT FROM OLD.c_4da4d1a6) THEN
         RAISE EXCEPTION 'a release approves exactly the recorded request and scan result';
     END IF;
-    IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 <> 6 AND (NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c
+    IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 = 4 AND (NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c
        OR NEW.c_4da4d1a6 IS DISTINCT FROM OLD.c_4da4d1a6) THEN
         RAISE EXCEPTION 'rejecting a release request keeps the recorded scan result';
     END IF;
