@@ -75,7 +75,7 @@ public class LoginAbuseProtectionTests : IdentityTestBase
     [PostgresFact]
     public async Task A_global_block_is_kept_without_any_bypass_and_is_visible_as_a_metric_and_a_structured_event()
     {
-        // audit 5.2 SA-07 (owner option A, D-571): the distributed per-login limit stays; the operator sees it (meter Hasm.Auth, event 4701/4702; docs/operations/LOGIN-ABUSE-RESPONSE.md)
+        // audit 5.2 SA-07 (owner option A, D-574): the distributed per-login limit stays; the operator sees it (meter Hasm.Auth, event 4701/4702; docs/operations/LOGIN-ABUSE-RESPONSE.md)
         await Start();
         var measured = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, string? Scope)>();
         using var listener = new System.Diagnostics.Metrics.MeterListener();

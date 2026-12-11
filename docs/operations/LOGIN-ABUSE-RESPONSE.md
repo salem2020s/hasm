@@ -1,4 +1,4 @@
-# Operator response: sign-in abuse and the global per-login block (audit 5.2 SA-07, owner option A, D-571)
+# Operator response: sign-in abuse and the global per-login block (audit 5.2 SA-07, owner option A, D-574)
 
 The sign-in protection is described in `docs/DEVELOPMENT.md` ("Login abuse protection"): three independent counters within `Hasm:Auth:FailureWindowMinutes` (15): per login and client address (`MaxFailuresPerLoginSource`, 5), per client address (`MaxFailuresPerSource`, 20) and per login across all addresses (`MaxFailuresPerLoginGlobal`, 100). A block lasts `BlockMinutes` (15), answers HTTP 429 with `Retry-After`, never changes the account and never ends existing sessions.
 

@@ -81,7 +81,7 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         if (await store.GetBlockedUntilAsync(keys, ct) is { } blockedUntil)
         {
             logger?.LogWarning("auth.login outcome={Outcome}", "throttled");
-            // SA-07 (D-571): monitoring only; the block itself is never bypassed. Which scope is active is asked only on this (already refused) path.
+            // SA-07 (D-574): monitoring only; the block itself is never bypassed. Which scope is active is asked only on this (already refused) path.
             var global = await store.GetBlockedUntilAsync([(ThrottleScope.Login, globalKey)], ct) is not null;
             AuthMetrics.LoginThrottled.Add(1, new KeyValuePair<string, object?>("scope", global ? AuthMetrics.ScopeGlobal : "local"));
             if (global) logger?.LogWarning(new EventId(AuthMetrics.LoginThrottledEventId, AuthMetrics.LoginThrottledEventName), "auth.login_throttled scope={Scope}", AuthMetrics.ScopeGlobal);

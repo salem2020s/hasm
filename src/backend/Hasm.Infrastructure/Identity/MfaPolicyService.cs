@@ -40,7 +40,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
 
     public const int MaxRoles = 100;
 
-    /// <summary>Audit 5.2 SA-03 (owner option A, D-571): a DOWNGRADE of the policy (<see cref="AccessChangeApprovals.MfaPolicyChangeIsDowngrade"/>) consumes an Approved request of the independent-approval framework; raises stay direct. Null: every downgrade is refused (fail closed).</summary>
+    /// <summary>Audit 5.2 SA-03 (owner option A, D-574): a DOWNGRADE of the policy (<see cref="AccessChangeApprovals.MfaPolicyChangeIsDowngrade"/>) consumes an Approved request of the independent-approval framework; raises stay direct. Null: every downgrade is refused (fail closed).</summary>
     public ApprovalService? Approvals { get; init; }
 
     /// <summary>TEST SUPPORT ONLY (internal; never configuration): lets pre-existing policy tests downgrade without an approval. Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>).</summary>

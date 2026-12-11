@@ -23,7 +23,7 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
         : this(() => connectionString, clock, audit, keys, identityKeys, mfaFreshness) { }
 
     /// <summary>
-    /// The API's instance (audit 5.2 SA-01, D-571): the runtime (least-privilege) connection, built lazily, and the audit key ring of <paramref name="audit"/> itself (resolved on first use, so an unconfigured audit
+    /// The API's instance (audit 5.2 SA-01, D-574): the runtime (least-privilege) connection, built lazily, and the audit key ring of <paramref name="audit"/> itself (resolved on first use, so an unconfigured audit
     /// trail fails closed exactly where every audited mutation does). The API only CLAIMS requests (the four privilege-granting access routes and the MFA-policy downgrade); filing and approving stay with the
     /// administrative tool until an approval endpoint exists.
     /// </summary>
@@ -335,7 +335,7 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
         if (!CryptographicOperations.FixedTimeEquals(row.PayloadHash, HashOf(expected)) || row.TargetRef != expected.TargetRef) return ApprovalResult<AuditReceipt>.Fail("payload_mismatch");
         if (row.ApprovedBy is not { } approver || !await EligibleAsync(conn, tx, approver, ct)) return ApprovalResult<AuditReceipt>.Fail("approver_no_longer_eligible");
 
-        // audit 5.2 SA-01 (D-571): independence of the person who EXECUTES. When the consumer names the executing user, that user may be neither the approver (nobody approves their own change) nor the target of the change.
+        // audit 5.2 SA-01 (D-574): independence of the person who EXECUTES. When the consumer names the executing user, that user may be neither the approver (nobody approves their own change) nor the target of the change.
         if (claim.ExecutorUserId is { } executor)
         {
             if (executor == approver) return ApprovalResult<AuditReceipt>.Fail("executor_is_approver");

@@ -87,7 +87,7 @@ public class PrivilegeRoutingTests
     [Fact]
     public void The_pending_routes_are_exactly_the_recorded_ones_and_can_only_shrink()
     {
-        // audit 5.2 SA-01 (owner option A, D-571): the set shrank to EMPTY; the four access routes and the MFA-policy route are Routed
+        // audit 5.2 SA-01 (owner option A, D-574): the set shrank to EMPTY; the four access routes and the MFA-policy route are Routed
         Assert.Empty(ApprovalRouting.PendingRoutes);
         foreach (var route in new[] { "POST /api/v1/access/assignments", "POST /api/v1/access/members", "POST /api/v1/access/roles", "PUT /api/v1/access/roles/{id:guid}/permissions", "PUT /api/v1/access/mfa-policy" })
             Assert.Equal(RouteClass.Routed, ApprovalRouting.ApiRoutes[route].Class);

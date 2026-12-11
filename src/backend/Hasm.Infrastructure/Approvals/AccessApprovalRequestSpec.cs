@@ -4,7 +4,7 @@ using Hasm.Infrastructure.Identity;
 namespace Hasm.Infrastructure.Approvals;
 
 /// <summary>
-/// The arguments of <c>Hasm.Admin approval-request-access</c> (audit 5.2 SA-01/SA-03, D-571), parsed without any database access so the command line is tested on its own. Logins are resolved to user ids by the tool;
+/// The arguments of <c>Hasm.Admin approval-request-access</c> (audit 5.2 SA-01/SA-03, D-574), parsed without any database access so the command line is tested on its own. Logins are resolved to user ids by the tool;
 /// the payload is then built by <see cref="AccessChangeApprovals"/>, the same function the consuming service uses.
 /// <code>
 /// approval-request-access role-create          &lt;company-id&gt; --executor &lt;login&gt; --name &lt;text&gt; --permissions &lt;code,code,...&gt; --operator &lt;administrator-login&gt;

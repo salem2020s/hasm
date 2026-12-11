@@ -81,7 +81,7 @@ public class PrivilegeRouteInventoryTests(WebApplicationFactory<Program> factory
     [Fact]
     public void No_route_that_accepts_a_privilege_grant_is_left_unrouted_without_being_listed_as_pending()
     {
-        Assert.Empty(ApprovalRouting.PendingRoutes);   // audit 5.2 SA-01 (owner option A, D-571): every privilege-granting access route is Routed
+        Assert.Empty(ApprovalRouting.PendingRoutes);   // audit 5.2 SA-01 (owner option A, D-574): every privilege-granting access route is Routed
         Assert.All(GuardedHandlers.Values.Where(r => r.StartsWith("POST /api/v1/access", StringComparison.Ordinal) || r.StartsWith("PUT /api/v1/access", StringComparison.Ordinal)),
             route => Assert.Equal(RouteClass.Routed, ApprovalRouting.ApiRoutes[route].Class));
         Assert.All(GuardedHandlers.Values, route => Assert.NotEqual(RouteClass.NotPrivilegeGranting, ApprovalRouting.ApiRoutes[route].Class));

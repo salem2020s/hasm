@@ -76,7 +76,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     public PermissionCatalog Catalog => catalog;
 
     /// <summary>
-    /// Audit 5.2 SA-01 (owner option A, D-571): the independent-approval framework through which the API consumes the Approved request of a PRIVILEGED access change (role creation, permission widening, membership that
+    /// Audit 5.2 SA-01 (owner option A, D-574): the independent-approval framework through which the API consumes the Approved request of a PRIVILEGED access change (role creation, permission widening, membership that
     /// revives privileged assignments, privileged role assignment; <see cref="AccessChangeApprovals"/>). Null means no approval can be consumed, so every privileged change is REFUSED (<c>approval_unavailable</c>): fail closed.
     /// </summary>
     public ApprovalService? Approvals { get; init; }

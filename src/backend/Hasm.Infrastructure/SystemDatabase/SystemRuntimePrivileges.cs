@@ -61,7 +61,7 @@ public static class SystemRuntimePrivileges
         new("PersonalNote", SystemSchema.PersonalNote.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.PersonalNote.Title, SystemSchema.PersonalNote.Body, SystemSchema.PersonalNote.Revision, SystemSchema.PersonalNote.UpdatedAtUtc]),
         // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval tables. Filing and approving are used by the administrative tool only (owner account; there is no approval endpoint yet),
         // so the runtime account never INSERTs (review L-2, least privilege); a later approval endpoint adds exactly the INSERT and the decision-column UPDATE it needs, with the test of the real role.
-        // Audit 5.2 SA-01/SA-03 (D-571): the API now CONSUMES Approved requests (ApprovalService.ClaimAsync, the Approved to Executed transition, SELECT ... FOR UPDATE): UPDATE of exactly the execution columns
+        // Audit 5.2 SA-01/SA-03 (D-574): the API now CONSUMES Approved requests (ApprovalService.ClaimAsync, the Approved to Executed transition, SELECT ... FOR UPDATE): UPDATE of exactly the execution columns
         // (ApprovalService.ExecuteColumns). It can never write a decision column (approver, approval time, evidence, closure), never INSERT (filing stays with the administrative tool) and never DELETE; the
         // database state machine refuses every other transition and the MAC (audit key, never in the database) authenticates every row.
         new("Approval", SystemSchema.Approval.Table, Read, [SystemSchema.Approval.Status, SystemSchema.Approval.ExecutedAtUtc, SystemSchema.Approval.ExecutedBy, SystemSchema.Approval.Revision, SystemSchema.Approval.MacKeyId, SystemSchema.Approval.Mac]),

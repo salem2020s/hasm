@@ -16,7 +16,7 @@ using Codes = Hasm.Infrastructure.Access.PermissionCatalog.Codes;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Audit 5.2 SA-01 and SA-03 (owner option A, D-571) against a real disposable PostgreSQL system database: the four privilege-granting access operations and the MFA-policy downgrade consume an Approved request of the
+/// Audit 5.2 SA-01 and SA-03 (owner option A, D-574) against a real disposable PostgreSQL system database: the four privilege-granting access operations and the MFA-policy downgrade consume an Approved request of the
 /// independent-approval framework IN their own transaction. Security-negative cases (no approval, wrong payload, wrong executor, executor = approver, approver = beneficiary, expired, rejected), single use (replay and
 /// two concurrent executions), rollback of the consumption when the change fails, and the unchanged direct path of ordinary changes and of MFA-policy raises. The services under test run WITHOUT the test switches.
 /// </summary>

@@ -127,7 +127,7 @@ public class ApprovalFrameworkUnitTests
         {
             var grant = SystemRuntimePrivileges.Tables.Single(t => t.Logical == logical);
             Assert.Equal(["SELECT"], grant.Privileges);
-            if (logical == "Approval")   // audit 5.2 SA-01 (D-571): the API consumes Approved requests: UPDATE of exactly the execution columns, never a decision column
+            if (logical == "Approval")   // audit 5.2 SA-01 (D-574): the API consumes Approved requests: UPDATE of exactly the execution columns, never a decision column
                 Assert.Equal(ApprovalService.ExecuteColumns.Order(StringComparer.Ordinal), grant.UpdateColumns!.Order(StringComparer.Ordinal));
             else
                 Assert.Null(grant.UpdateColumns);

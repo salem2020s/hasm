@@ -63,7 +63,7 @@ public class MfaPolicyApiTests : AccessTestBase
             });
         });
         client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false, AllowAutoRedirect = false });
-        // audit 5.2 SA-01/SA-03 (D-571): the pre-existing tests of this class test RBAC and policy behaviour, not the approval requirement (AccessApprovalApiTests does, with the switches off)
+        // audit 5.2 SA-01/SA-03 (D-574): the pre-existing tests of this class test RBAC and policy behaviour, not the approval requirement (AccessApprovalApiTests does, with the switches off)
         factory.Services.GetRequiredService<AccessService>().UnapprovedPrivilegedChangesForTests = true;
         factory.Services.GetRequiredService<MfaPolicyService>().UnapprovedDowngradesForTests = true;
     }

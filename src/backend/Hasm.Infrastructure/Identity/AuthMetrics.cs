@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace Hasm.Infrastructure.Identity;
 
 /// <summary>
-/// Audit 5.2 SA-07 (owner option A, D-571): monitoring signals of the sign-in abuse protection. The distributed per-login limits are KEPT unchanged (no bypass for a device token or any other client marker); these
+/// Audit 5.2 SA-07 (owner option A, D-574): monitoring signals of the sign-in abuse protection. The distributed per-login limits are KEPT unchanged (no bypass for a device token or any other client marker); these
 /// instruments let an operator see and alert on them. Meter <c>Hasm.Auth</c> (read with dotnet-counters, OpenTelemetry or any MeterListener); the operator response is docs/operations/LOGIN-ABUSE-RESPONSE.md.
 /// Tags carry the throttle SCOPE and a coarse reason only: never a login, a user id, an address or a key.
 /// </summary>

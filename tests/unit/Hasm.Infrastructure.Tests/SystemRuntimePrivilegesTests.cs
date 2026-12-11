@@ -47,7 +47,7 @@ public class SystemRuntimePrivilegesTests
         Assert.All(SystemRuntimePrivileges.Tables.Where(t => t.UpdateColumns is not null), t => Assert.DoesNotContain("UPDATE", t.Privileges));   // a column grant never sits beside the table grant
         Assert.DoesNotContain("UPDATE", Of("AuditEvent").Privileges);
         Assert.DoesNotContain("DELETE", Of("AuditEvent").Privileges);
-        // audit 5.2 SA-01 (D-571): the runtime account may only EXECUTE an approval: exactly the columns the claim writes, never a decision column, never INSERT or DELETE
+        // audit 5.2 SA-01 (D-574): the runtime account may only EXECUTE an approval: exactly the columns the claim writes, never a decision column, never INSERT or DELETE
         Assert.Equal(Hasm.Infrastructure.Approvals.ApprovalService.ExecuteColumns.Order(StringComparer.Ordinal), Of("Approval").UpdateColumns!.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(SystemSchema.Approval.ApprovedBy, Of("Approval").UpdateColumns!);
         Assert.DoesNotContain(SystemSchema.Approval.ApprovedAtUtc, Of("Approval").UpdateColumns!);

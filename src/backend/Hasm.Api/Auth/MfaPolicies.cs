@@ -145,7 +145,7 @@ public static class MfaEnforcement
         ("POST", "/api/v1/access/assignments"),
         ("POST", "/api/v1/admin/users/{id:guid}/state"),
         ("PUT", "/api/v1/access/mfa-policy"),                                                        // S3b-1b: changing a company's MFA policy
-        // audit 5.2 SA-02 (owner option A, D-571): widening an assigned role grants its new permissions to every holder at once, exactly like a new assignment; creating a role and granting membership are the other
+        // audit 5.2 SA-02 (owner option A, D-574): widening an assigned role grants its new permissions to every holder at once, exactly like a new assignment; creating a role and granting membership are the other
         // privilege-granting routes of the access administration (SA-01). All three now need the same fresh proof as an assignment.
         ("POST", "/api/v1/access/roles"),
         ("PUT", "/api/v1/access/roles/{id:guid}/permissions"),

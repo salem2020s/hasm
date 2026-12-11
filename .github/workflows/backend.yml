@@ -589,7 +589,7 @@ jobs:
                 "PurchaseAccountingServiceTests": 10, "PurchaseAccountingSchemaTests": 8, "PurchaseAccountingRuntimeRoleTests": 1, "PurchaseJournalBuilderTests": 10,
                 # Batch 1 (no migration; counts verified against discovery and execution on the isolated 5433 cluster): 3.23 dimension summary and tax report, 4.4 live-facts reader, 3.13 S4d-8 R2 recovery recheck and sealed quote reader (D-555).
                 "DimensionSummaryTests": 3, "TaxReportTests": 3, "UpdateLiveFactsReaderTests": 3, "RecoveryRecheckTests": 13, "RecoveryRecheckSeparateEffectsTests": 3, "ExportGateEndpointTests": 3,
-                # Security hardening 2 (audit 5.2 SA-01/SA-03/SA-07, owner option A, D-571; no migration; DP-02 registry bookkeeping, counts verified against discovery and execution on the isolated 5433 cluster): approved access changes.
+                # Security hardening 2 (audit 5.2 SA-01/SA-03/SA-07, owner option A, D-574; no migration; DP-02 registry bookkeeping, counts verified against discovery and execution on the isolated 5433 cluster): approved access changes.
                 "AccessChangeApprovalTests": 12,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

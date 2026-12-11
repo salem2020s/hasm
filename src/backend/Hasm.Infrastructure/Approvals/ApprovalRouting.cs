@@ -49,7 +49,7 @@ public static class ApprovalRouting
         ["bootstrap-second-admin"] = new(RouteClass.Bootstrap, "OQ-9 option A: promotes the SECOND identity administrator exactly once per installation (permanent MAC marker), only while exactly one active, MFA-enrolled administrator exists and its TOTP is proven; the target becomes EnrolmentRequired; offline tool only"),
         ["approval-request"] = Ok("files a request as a named, MFA-proven identity administrator; grants nothing (the grant command consumes the Approved request)"),
         ["approval-approve"] = Ok("approves a request as a DIFFERENT named, MFA-proven identity administrator; grants nothing by itself"),
-        ["approval-request-access"] = Ok("audit 5.2 SA-01/SA-03 (D-571): files a request for a privileged API access change (role creation, permission widening, membership, assignment, MFA-policy downgrade) as a named, MFA-proven identity administrator; grants nothing (the API route consumes the Approved request)"),
+        ["approval-request-access"] = Ok("audit 5.2 SA-01/SA-03 (D-574): files a request for a privileged API access change (role creation, permission widening, membership, assignment, MFA-policy downgrade) as a named, MFA-proven identity administrator; grants nothing (the API route consumes the Approved request)"),
         ["grant-first-approver"] = new(RouteClass.FirstGrantFailClosed, "DR quorum first grant (D-105): refuses until the S7 verifier exists; no switch"),
         ["grant-company-admin"] = Routed("Company Administrator preset: privileged (PrivilegedAccess.IsPrivilegedRole); with --approval the approved path, WITHOUT it only the D-536 genuine initial provisioning bootstrap (once per company, permanent marker, refuses after any administrator history)"),
         ["grant-fiscal-approver"] = Routed("Fiscal Approver preset: approve action is privileged"),
@@ -74,7 +74,7 @@ public static class ApprovalRouting
         ["backup-hold-place"] = Ok("backup retention"), ["backup-hold-list"] = Ok("read-only"), ["encryption-key-retirement-report"] = Ok("read-only report"), ["backup-status"] = Ok("read-only"), ["backup-retention-preview"] = Ok("read-only"),
     };
 
-    private const string ApiRouted = "ROUTED (audit 5.2 SA-01, owner option A, D-571): when the change is privileged by AccessChangeApprovals (PrivilegedAccess, D-096, fail closed) the service consumes an Approved request bound to company, executor and the exact change, in the change's own transaction (single use; the executor is neither the approver nor the target); plus actor-holds-every-permission and a fresh second factor (SA-02)";
+    private const string ApiRouted = "ROUTED (audit 5.2 SA-01, owner option A, D-574): when the change is privileged by AccessChangeApprovals (PrivilegedAccess, D-096, fail closed) the service consumes an Approved request bound to company, executor and the exact change, in the change's own transaction (single use; the executor is neither the approver nor the target); plus actor-holds-every-permission and a fresh second factor (SA-02)";
 
     public static IReadOnlyDictionary<string, RouteRule> ApiRoutes { get; } = new Dictionary<string, RouteRule>(StringComparer.OrdinalIgnoreCase)
     {
@@ -94,7 +94,7 @@ public static class ApprovalRouting
         ["POST /api/v1/auth/mfa/verify"] = Ok("second factor of a login"), ["POST /api/v1/auth/mfa/step-up"] = Ok("second factor of the current session"),
         ["POST /api/v1/auth/mfa/enrol/begin"] = Ok("the caller's own enrolment"), ["POST /api/v1/auth/mfa/enrol/confirm"] = Ok("the caller's own enrolment"),
         ["POST /api/v1/session/company"] = Ok("selects a company the caller is already a member of"), ["DELETE /api/v1/session/company"] = Ok("clears the selection"),
-        ["PUT /api/v1/access/mfa-policy"] = Routed("company MFA policy (audit 5.2 SA-03, owner option A, D-571): the route accepts raises AND downgrades. A raise is direct (access.mfapolicy.update, fresh MFA, caller enrolled); a DOWNGRADE (all to roles/off, roles to off, or removing a covered role) consumes an Approved request bound to company, executor, starting revision and new policy, in the change's transaction"),
+        ["PUT /api/v1/access/mfa-policy"] = Routed("company MFA policy (audit 5.2 SA-03, owner option A, D-574): the route accepts raises AND downgrades. A raise is direct (access.mfapolicy.update, fresh MFA, caller enrolled); a DOWNGRADE (all to roles/off, roles to off, or removing a covered role) consumes an Approved request bound to company, executor, starting revision and new policy, in the change's transaction"),
     };
 
     /// <summary>The route keys that are PendingRoute: pinned by a test (the set can only shrink, never grow, without an explicit decision).</summary>

@@ -360,7 +360,7 @@ try {
     };
     await grantImportApprover(S.approverLogin);
     await grantImportApprover(S.dualLogin);
-    // Audit 5.2 SA-01 (D-571): a PRIVILEGED access change through the API (a role with a privileged permission, a privileged role assignment, ...) consumes an Approved request. A spec cannot run the
+    // Audit 5.2 SA-01 (D-574): a PRIVILEGED access change through the API (a role with a privileged permission, a privileged role assignment, ...) consumes an Approved request. A spec cannot run the
     // administrative tool (its environment carries no administrative credential, see the playwright stage self-check), so the harness offers a loopback-only APPROVAL BROKER: the spec names the change
     // (approval-request-access arguments, company A only), the broker files it as the first identity administrator and approves it as the SECOND (both prove their own TOTP), and returns the request id.
     // Nothing is approved that the spec did not name; the spec then performs exactly that change through the API with approvalRequestId. The token is per run and redacted.

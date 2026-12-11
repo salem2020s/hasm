@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Http.Metadata;
 namespace Hasm.Api.Access;
 
 public sealed record SelectCompanyRequest(Guid? CompanyId);
-// ApprovalRequestId (audit 5.2 SA-01/SA-03, D-571): the Approved request of the independent-approval framework that a PRIVILEGED change consumes (filed and approved by two different identity administrators with
+// ApprovalRequestId (audit 5.2 SA-01/SA-03, D-574): the Approved request of the independent-approval framework that a PRIVILEGED change consumes (filed and approved by two different identity administrators with
 // `Hasm.Admin approval-request-access` / `approval-approve`); ignored for a change that is not privileged.
 public sealed record SetMfaPolicyRequest(string? Policy, Guid[]? RoleIds, Guid? ApprovalRequestId = null);
 public sealed record CreateRoleRequest(string? Name, string[]? Permissions, Guid? ApprovalRequestId = null);
@@ -24,7 +24,7 @@ public static class AccessSetup
     public static IServiceCollection AddHasmAccess(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(PermissionCatalog.Default);
-        // Audit 5.2 SA-01/SA-03 (D-571): the API CONSUMES Approved requests of the independent-approval framework (runtime account: SELECT, and UPDATE of the execution columns only); filing and approving stay offline
+        // Audit 5.2 SA-01/SA-03 (D-574): the API CONSUMES Approved requests of the independent-approval framework (runtime account: SELECT, and UPDATE of the execution columns only); filing and approving stay offline
         services.AddSingleton(sp => ApprovalService.ForRuntime(
             () =>
             {
@@ -83,7 +83,7 @@ public static class AccessEndpoints
         access.MapGet("/me", Me);
         access.MapGet("/permissions", PermissionCatalogView);
         access.MapGet("/roles", ListRoles);
-        // audit 5.2 SA-02 (owner option A, D-571): creating a role, replacing a role's permissions and granting membership need a FRESH second factor (15 minutes by default, Hasm:Auth:MfaFreshnessMinutes), like an assignment
+        // audit 5.2 SA-02 (owner option A, D-574): creating a role, replacing a role's permissions and granting membership need a FRESH second factor (15 minutes by default, Hasm:Auth:MfaFreshnessMinutes), like an assignment
         access.MapPost("/roles", CreateRole).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapPut("/roles/{id:guid}/permissions", SetRolePermissions).RequireAuthorization(AuthDefaults.MfaFreshPolicy).WithMetadata(new BodyLimit());
         access.MapPost("/roles/{id:guid}/deactivate", DeactivateRole).WithMetadata(new BodyLimit());

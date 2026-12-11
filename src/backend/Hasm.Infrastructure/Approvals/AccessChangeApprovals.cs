@@ -7,7 +7,7 @@ using Hasm.Infrastructure.Identity;
 namespace Hasm.Infrastructure.Approvals;
 
 /// <summary>
-/// Audit 5.2 SA-01 and SA-03 (owner option A, D-571): the canonical payloads of the privileged access-control changes that the API performs only by consuming an Approved request of the independent-approval framework,
+/// Audit 5.2 SA-01 and SA-03 (owner option A, D-574): the canonical payloads of the privileged access-control changes that the API performs only by consuming an Approved request of the independent-approval framework,
 /// and the ONE reviewed rule that decides when a change is privileged. The administrative tool (<c>approval-request-access</c>) and the consuming service build the payload from the SAME function, so the hash the
 /// approver approved is exactly the hash the service rebuilds from its own arguments (a change of any bound value is <c>payload_mismatch</c>).
 ///

@@ -1,6 +1,6 @@
 # Audit 5.2 SA-01, SA-02, SA-03, SA-07: implementation notes and the SQL that is NOT done (2026-12-11)
 
-Owner decision: option A for SA-01, SA-02, SA-03 and SA-07 (`docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md`, row "SA-01..SA-03, SA-07"). Engineering record: D-571 in `docs/DECISIONS.md`. Branch `feature/security-hardening-2` (local, no PR). No SQL migration, no protected file.
+Owner decision: option A for SA-01, SA-02, SA-03 and SA-07 (`docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md`, row "SA-01..SA-03, SA-07"). Engineering record: D-574 in `docs/DECISIONS.md`. Branch `feature/security-hardening-2` (local, no PR). No SQL migration, no protected file.
 
 ## What is implemented
 

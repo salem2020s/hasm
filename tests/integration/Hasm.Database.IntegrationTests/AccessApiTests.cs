@@ -69,7 +69,7 @@ public class AccessApiTests : AccessTestBase
             });
         });
         client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false, AllowAutoRedirect = false });
-        // audit 5.2 SA-01/SA-03 (D-571): the pre-existing tests of this class test RBAC and policy behaviour, not the approval requirement (AccessApprovalApiTests does, with the switches off)
+        // audit 5.2 SA-01/SA-03 (D-574): the pre-existing tests of this class test RBAC and policy behaviour, not the approval requirement (AccessApprovalApiTests does, with the switches off)
         factory.Services.GetRequiredService<AccessService>().UnapprovedPrivilegedChangesForTests = true;
         factory.Services.GetRequiredService<MfaPolicyService>().UnapprovedDowngradesForTests = true;
     }
@@ -119,7 +119,7 @@ public class AccessApiTests : AccessTestBase
 
     private Task<ApiResponse> Get(string path, string cookie) => Send(HttpMethod.Get, path, cookie: cookie);
 
-    // ---------------------------------------------------------------- audit 5.2 SA-01 (D-571): the approval requirement over HTTP (the class switch is turned OFF in this test)
+    // ---------------------------------------------------------------- audit 5.2 SA-01 (D-574): the approval requirement over HTTP (the class switch is turned OFF in this test)
 
     [PostgresFact]
     public async Task A_privileged_assignment_over_HTTP_needs_and_consumes_an_approved_request_exactly_once()

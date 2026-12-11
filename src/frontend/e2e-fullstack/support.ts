@@ -119,7 +119,7 @@ export async function createNextFiscalYear(admin: APIRequestContext, name: strin
 }
 
 /**
- * Audit 5.2 SA-01 (D-571): an Approved request for ONE privileged access change through the API, filed by the first and approved by the second identity administrator through the harness broker (the spec never
+ * Audit 5.2 SA-01 (D-574): an Approved request for ONE privileged access change through the API, filed by the first and approved by the second identity administrator through the harness broker (the spec never
  * holds an administrative credential). `args` are the `approval-request-access` arguments after the command (kind, company A id, --executor, ...); the API call that follows must perform exactly that change with
  * `approvalRequestId`. Each approval needs two fresh TOTP steps, so a spec that uses it allows for up to a minute per call.
  */

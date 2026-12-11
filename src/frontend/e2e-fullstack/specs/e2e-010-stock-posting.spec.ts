@@ -59,7 +59,7 @@ test("E2E-010 a receipt is posted and read back; an issue above the stock is ref
   await ok(await admin.put(apiUrl("/api/v1/company/inventory/accounting"), { headers: ifMatch(0), data: { defaultInventoryAccountId: inventory!.id, receiptCounterAccountId: receiptCounter!.id, issueCounterAccountId: issueCounter!.id, groups: [], note: "E2E-010" } }), "inventory accounting");
 
   // ---- fixture 3: the operator (create, update, submit, post, reverse, balance view) and a separate approver, both scoped to this warehouse only
-  // the approver role holds an approve permission, which is PRIVILEGED (D-096): creating it and assigning it consume an Approved request of the independent-approval framework (audit 5.2 SA-01, D-571),
+  // the approver role holds an approve permission, which is PRIVILEGED (D-096): creating it and assigning it consume an Approved request of the independent-approval framework (audit 5.2 SA-01, D-574),
   // obtained through the harness broker (first identity administrator files, the second approves) and bound to exactly the change made below
   const mkRole = async (name: string, permissions: string[], approvalRequestId?: string) =>
     (await (await ok(await post("/api/v1/access/roles", { name, permissions, approvalRequestId }), `role ${name}`, 201)).json()).id as string;

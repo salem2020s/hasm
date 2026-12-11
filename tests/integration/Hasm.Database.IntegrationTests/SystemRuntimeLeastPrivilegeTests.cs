@@ -652,7 +652,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
     [PostgresRoleFact]
     public async Task The_runtime_role_consumes_an_approved_access_change_and_can_write_no_decision_column()
     {
-        // audit 5.2 SA-01 (D-571): the API's claim of an Approved request (SELECT ... FOR UPDATE and the Approved to Executed transition) runs on the RESTRICTED runtime role; filing and approving use the owner account (the tool)
+        // audit 5.2 SA-01 (D-574): the API's claim of an Approved request (SELECT ... FOR UPDATE and the Approved to Executed transition) runs on the RESTRICTED runtime role; filing and approving use the owner account (the tool)
         await StartRestricted();
         var company = Guid.NewGuid();
         await Exec($"INSERT INTO {SystemSchema.Company.Table} ({SystemSchema.Company.Id},{SystemSchema.Company.PhysicalDatabaseName},{SystemSchema.Company.ProvisioningState},{SystemSchema.Company.CreatedAtUtc},{SystemSchema.Company.StateChangedAtUtc}) VALUES (@i,@n,@s,now(),now())",

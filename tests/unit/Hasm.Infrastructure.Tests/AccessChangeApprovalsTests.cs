@@ -6,7 +6,7 @@ using Codes = Hasm.Infrastructure.Access.PermissionCatalog.Codes;
 
 namespace Hasm.Infrastructure.Tests;
 
-/// <summary>Audit 5.2 SA-01/SA-03 (owner option A, D-571): the reviewed classification of privileged access changes, the canonical payloads and the command line of <c>approval-request-access</c>, without a database.</summary>
+/// <summary>Audit 5.2 SA-01/SA-03 (owner option A, D-574): the reviewed classification of privileged access changes, the canonical payloads and the command line of <c>approval-request-access</c>, without a database.</summary>
 public class AccessChangeApprovalsTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111"), Executor = Guid.Parse("22222222-2222-4222-8222-222222222222"),
