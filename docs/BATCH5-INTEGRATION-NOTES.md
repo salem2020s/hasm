@@ -32,10 +32,12 @@ No new file in `SystemDatabase/Migrations` or `CompanyDatabase/Migrations` (veri
 | `node tools/verify/check-qa.js` | OK |
 | errorcodes-parity (`errorCodes.test.ts`) | 21/21 PASS after the fix (FAILED before) |
 | `NotificationCenterUnitTests` | 23/23 PASS |
-| Hasm.Infrastructure.Tests full | see below |
-| Hasm.Api.Tests full | see below |
-| PostgreSQL classes of the three branches | see below |
-| FULL PostgreSQL suite (run-isolated.sh) | see below |
+| Hasm.Infrastructure.Tests full | 4017 passed, 0 failed, 0 skipped |
+| Hasm.Api.Tests full (tests/integration/Hasm.Api.Tests) | 396 passed, 0 failed, 0 skipped |
+| Hasm.Licensing.Service.Tests | 25 passed, 51 skipped (PostgreSQL gate closed, NOT run), 0 failed |
+| PostgreSQL classes of the branches (`NotificationCenter*`, `EndpointReadPermissionMatrixTests`, `UserPreference*`; run-isolated.sh filter) | 43/43 passed (subset, no registry check) |
+| FULL PostgreSQL suite (run-isolated.sh, started 18:5x UTC) | RUNNING at the time of this note; result NOT VERIFIED until recorded below |
+| Licensing service PostgreSQL tests (51 skipped above) | NOT RUN locally (separate gate; hosted/owner-run only) |
 
 (Results below are filled in as runs complete.)
 
