@@ -57,3 +57,13 @@ Source: the owner's direct session message of 2026-12-11 "CONSOLIDATED OWNER DEC
 | SA-01..SA-03, SA-07 | Option A each: independent approval via all four access endpoints with sensitive-permission classification and atomic approval consumption; fresh MFA (15 min) for privilege-widening; independent approval for MFA downgrades; distributed login limits + monitoring, no unreviewed device-token bypass | implement locally, reviews |
 | SA-04/SA-05 | Direction approved: pin third-party Actions to full commit SHAs, weekly dependency updates, pinned Rust advisory scan; prepare exact protected workflow diffs and staged required-check registration; separate authorization needed | protected request |
 | Security | Fix every Critical/High and security-relevant Medium before affected activation | |
+
+## Later answers of 2026-12-11 (owner direct session messages)
+| Id | Decision | Next action |
+|---|---|---|
+| Q7 (0072) | A never-scanned pending upload is accepted automatically after its FIRST successful clean scan, no extra human approval, subject to permissions, quota and audit. Previously quarantined content still needs the independent release process; confirmed infected never released | 0072 rev6 matches; close question |
+| Q8 (0072) | The independent approver must give their OWN mandatory reason, recorded separately from the requester's | 0072 rev5/6 (ApprovalReason) matches |
+| Licensing edition | `standard` is the only Release 1 edition identifier, product edition "HASM Standard". Edition, licence model and deployment model are kept SEPARATE; catalogue stays extensible | licensing catalogue (feature/4.2-integrated) to verify the separation |
+| Protected patches | A (0046 ApprovedTriggerSwitches) and B (0048 MigrationGuardTests pin) AUTHORIZED at docs/protected-diffs-batch3 @961b8a21. C: scope approved, final authorization after exact patch + owner-applied label. 0048 integration only after emergency-flag MAC resolution (D-572) | |
+| 0074/3.20(c) | CSV/XLSX first; MT940/CAMT.053 versioned adapters later; per-format capability matrices; zero tolerance; no write-off; independent reviewer before closure; D-048 reconciliation decisions approved | 0074 rev4 |
+| Authorized SQL | 0046,0047,0048,0067,0068,0069,0070,0071,0073,0075 individually authorized (exact hashes/commits in the owner message and MIGRATION-AUTHORIZATION-INDEX); 0072/0074 revised, new hashes only after independent review | |
