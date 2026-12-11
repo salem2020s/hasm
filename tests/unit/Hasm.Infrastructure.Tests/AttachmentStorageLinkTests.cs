@@ -49,4 +49,33 @@ public class AttachmentStorageLinkTests : IDisposable
         Assert.Throws<EncryptionUnavailableException>(() => s.ReadWithoutCreating(id, AttachmentFileStore.NewName()));
         Assert.Empty(Directory.GetFileSystemEntries(target));
     }
+
+    [Fact]
+    public void Quarantine_refuses_a_symlinked_root_quarantine_or_company_folder_and_writes_nothing_through_it()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(_work, "elsewhere")).FullName;
+        var id = Guid.NewGuid();
+
+        var root1 = Path.Combine(_work, "s1");
+        Directory.CreateSymbolicLink(root1, target);
+        Assert.Equal("attachment_storage_link_refused", Assert.Throws<EncryptionUnavailableException>(() => Store(root1).Quarantine(id, Guid.NewGuid(), DateTime.UtcNow, [1])).Code);
+
+        var root2 = Directory.CreateDirectory(Path.Combine(_work, "s2")).FullName;
+        Directory.CreateSymbolicLink(Path.Combine(root2, "_quarantine"), target);
+        Assert.Throws<EncryptionUnavailableException>(() => Store(root2).Quarantine(id, Guid.NewGuid(), DateTime.UtcNow, [1]));
+
+        var root3 = Directory.CreateDirectory(Path.Combine(_work, "s3", "_quarantine")).Parent!.FullName;
+        Directory.CreateSymbolicLink(Path.Combine(root3, "_quarantine", id.ToString("N")), target);
+        Assert.Throws<EncryptionUnavailableException>(() => Store(root3).Quarantine(id, Guid.NewGuid(), DateTime.UtcNow, [1]));
+
+        Assert.Empty(Directory.GetFileSystemEntries(target, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void Quarantine_still_works_in_a_real_folder()
+    {
+        var root = Path.Combine(_work, "real");
+        var name = Store(root).Quarantine(Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow, [9]);
+        Assert.EndsWith(".quarantine", name);
+    }
 }

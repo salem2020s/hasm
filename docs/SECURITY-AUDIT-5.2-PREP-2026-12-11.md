@@ -52,13 +52,13 @@ No Critical or High finding was identified.
 
 | ID | Status | What changed / decision |
 |---|---|---|
-| SA-06 | FIXED (partial by design) | `ExportGate` (concurrency 8 total / 3 per user, 30 starts per user per minute, 429 `export_busy` / `export_rate_limited` + Retry-After) in front of every export; configurable `Hasm:Reports:MaxConcurrentExports`, `MaxConcurrentExportsPerUser`, `MaxExportsPerUserPerMinute`. Row/range limits unchanged. A global ASP.NET rate limiter for all authenticated routes and a lower `MaxRangeYears` default are NOT done (behaviour-wide; follow-up, see D-561). |
+| SA-06 | FIXED (partial by design) | `ExportGate` (concurrency 8 total / 3 per user, 30 starts per user per minute, 429 `export_busy` / `export_rate_limited` + Retry-After) in front of every export; configurable `Hasm:Reports:MaxConcurrentExports`, `MaxConcurrentExportsPerUser`, `MaxExportsPerUserPerMinute`. Row/range limits unchanged. A global ASP.NET rate limiter for all authenticated routes and a lower `MaxRangeYears` default are NOT done (behaviour-wide; follow-up, see D-567). |
 | SA-07 | NOT IMPLEMENTED (design question) | Per-login+source throttling already exists and is separate from the global block. A bypass of the global block for a known device / completed second factor weakens the distributed-guessing ceiling: see owner proposals. |
 | SA-08 | ROUTED | API serves no static files; requirement added to the UI modernization batch (Web hosting headers / CSP with `frame-ancestors 'none'`). |
 | SA-09 | FIXED | Strict production start-up refuses a missing or bare-wildcard `AllowedHosts` (`ProductionConfigGuard`). Strict = Windows Service mode, or `Hasm:Hosting:StrictProduction=true`. Installed services that still carry the wildcard fail at start with the setting named: set `AllowedHosts` to the server names. |
-| SA-10 | FIXED | Strict start-up refuses `AllowOverprivilegedSystemRuntime`, `AllowOverprivilegedCompanyRuntime` and `AllowInsecureFilePermissions` (Encryption, Backup, Audit). `layout-check` flagging is not done. |
+| SA-10 | FIXED | Strict start-up refuses `AllowOverprivilegedSystemRuntime`, `AllowOverprivilegedCompanyRuntime`, `AllowInsecureFilePermissions` (Encryption, Backup, Audit), `Backup:UnencryptedDevTestOnly`, `Scanner:AllowRemoteHost` and `AllowInsecureTransport` for a non-loopback database. `layout-check` flagging is not done. |
 | SA-11 | NO CHANGE (finding inaccurate) | `grant-first-approver <login> <company> --token <file>`: the argument is a file path read with a size bound, never the secret. |
-| SA-12 | FIXED | Symbolic-link/junction storage root or company folder refused (`attachment_storage_link_refused`), write and read-only scan paths. |
+| SA-12 | FIXED | Symbolic-link/junction storage root, company folder and quarantine folders refused (`attachment_storage_link_refused`), write, quarantine and read-only scan paths. |
 
 ### Owner proposals (SA-01, SA-02, SA-03, SA-07) and protected-change request (SA-04, SA-05)
 Recorded as one block in `docs/OWNER-DECISIONS-FINAL-2026-12-10.md` (branch `docs/owner-package-delegation`): section "Security audit 5.2: owner proposals and protected-change request".

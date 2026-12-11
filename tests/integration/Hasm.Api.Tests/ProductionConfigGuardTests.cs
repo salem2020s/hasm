@@ -38,12 +38,66 @@ public class ProductionConfigGuardTests
     [InlineData("*", false)]
     [InlineData("a.example.com;*", false)]
     [InlineData("*:443", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("0.0.0.0:7241", false)]
+    [InlineData("[::]", false)]
+    [InlineData("[::]:443", false)]
+    [InlineData("hasm.example.com;0.0.0.0", false)]
+    [InlineData("*.", false)]
     [InlineData("hasm.example.com", true)]
+    [InlineData("127.0.0.1:7241;[::1]:7241", true)]
     [InlineData("hasm.example.com;*.corp.example.com;localhost:7241;[::1]", true)]
     public void Allowed_hosts_wildcard_is_refused_in_strict_mode(string? hosts, bool valid)
     {
         var errors = ProductionConfigGuard.Validate(Cfg(("AllowedHosts", hosts)), serviceMode: true);
         Assert.Equal(valid, errors.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("Hasm:Backup:UnencryptedDevTestOnly", "I-ACCEPT")]
+    [InlineData("Hasm:Attachments:Scanner:AllowRemoteHost", "true")]
+    [InlineData("Hasm:Attachments:Scanner:AllowRemoteHost", "yes")]
+    public void Strict_mode_refuses_the_further_weakening_settings(string key, string value) =>
+        Assert.Contains(key, Assert.Single(ProductionConfigGuard.Validate(Cfg(("AllowedHosts", "h.example.com"), (key, value)), serviceMode: true)));
+
+    [Theory]
+    [InlineData("localhost", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("::1", true)]
+    [InlineData("db.example.com", false)]
+    [InlineData("10.0.0.5", false)]
+    [InlineData(null, false)]
+    public void Insecure_database_transport_is_tolerated_only_for_a_loopback_database(string? host, bool allowed)
+    {
+        var errors = ProductionConfigGuard.Validate(Cfg(("AllowedHosts", "h.example.com"), ("Hasm:Database:AllowInsecureTransport", "true"), ("Hasm:Database:Host", host)), serviceMode: true);
+        Assert.Equal(allowed, errors.Count == 0);
+        Assert.Empty(ProductionConfigGuard.Validate(Cfg(("AllowedHosts", "h.example.com"), ("Hasm:Database:Host", "db.example.com")), serviceMode: true));   // not set: nothing to refuse
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("yes")]
+    [InlineData("tru")]
+    public void An_unparsable_strict_flag_is_refused_and_still_strict(string value)
+    {
+        var cfg = Cfg((ProductionConfigGuard.StrictKey, value), ("AllowedHosts", "h.example.com"));
+        Assert.True(ProductionConfigGuard.IsStrict(cfg, serviceMode: false));
+        Assert.Contains(ProductionConfigGuard.StrictKey, Assert.Single(ProductionConfigGuard.Validate(cfg, serviceMode: false)));
+    }
+
+    [Fact]
+    public async Task Strict_host_answers_a_foreign_Host_header_with_400_for_exact_hosts_and_refuses_to_start_for_every_wildcard_form()
+    {
+        using var good = new WebApplicationFactory<Program>().WithWebHostBuilder(b => { b.UseSetting(ProductionConfigGuard.StrictKey, "true"); b.UseSetting("AllowedHosts", "localhost"); });
+        using var client = good.CreateClient();
+        var evil = new HttpRequestMessage(HttpMethod.Get, "/api/v1/health"); evil.Headers.Host = "evil.example";
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.SendAsync(evil)).StatusCode);
+
+        foreach (var wildcard in new[] { "0.0.0.0", "[::]", "*" })
+        {
+            using var bad = new WebApplicationFactory<Program>().WithWebHostBuilder(b => { b.UseSetting(ProductionConfigGuard.StrictKey, "true"); b.UseSetting("AllowedHosts", wildcard); });
+            Assert.Contains("AllowedHosts", Assert.ThrowsAny<Exception>(() => bad.CreateClient()).ToString());
+        }
     }
 
     [Fact]
