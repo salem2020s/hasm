@@ -214,21 +214,23 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     {
         var d = Daemon(); d.Reply = "stream: Eicar-Test-Signature FOUND";
         var sc = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
-        await Prepare(); var opts = Opts(quota: Pdf.Length * 3L, scanner: sc);
+        await Prepare(); var opts = Opts(quota: 100, scanner: sc);
         Store = new AttachmentFileStore(opts, new EncryptionOptions { AllowInsecureFilePermissions = true });
         Svc = new AttachmentService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), opts, Clock, new ClamdScanner(sc));
         Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
         Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
         var usage = await Svc.UsageAsync(Company.Id);
         Assert.Equal((Pdf.Length * 2L, Pdf.Length * 2L, 0L, 0L, 0L), (usage.UsedBytes, usage.QuarantinedBytes, usage.ActiveBytes, usage.RemovedBytes, usage.FileCount));   // held bytes occupy storage, with no attachment row
-        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");                                        // exactly reaching the quota is allowed
-        Assert.Equal(3, Quarantined().Length);
-        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");                                        // still refused as infected, but the bytes are NOT retained: they would exceed the quota
-        Assert.Equal(3, Quarantined().Length);
+        // a sensitive 45-byte file passes the plaintext pre-check (50 + 45 <= 100) but its encrypted hold (envelope overhead) would exceed the quota: refused as infected, NOT retained
+        var big = Encoding.ASCII.GetBytes("%PDF-1.4 " + new string('x', 36));
+        Fails(await Up(big, sensitive: true, name: "big.pdf"), ConfigStatus.Conflict, "malware_detected");
+        Assert.Equal(2, Quarantined().Length);
         Assert.Contains("held=no_quota", await LastDetail(AttachmentAuditEvents.Quarantined));
-        Assert.Equal(QuotaLevel.Critical, (await Svc.UsageAsync(Company.Id)).Level);
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");                                        // a hold that still fits (75 <= 100) is retained
+        Assert.Equal(3, Quarantined().Length);
+        Assert.Contains("held=yes", await LastDetail(AttachmentAuditEvents.Quarantined));
         d.Reply = "stream: OK";
-        Fails(await Up(), ConfigStatus.Conflict, "quota_exceeded");                                          // a clean upload is refused: quarantined bytes use the quota
+        Fails(await Up(Encoding.ASCII.GetBytes("%PDF-1.4 " + new string('y', 21))), ConfigStatus.Conflict, "quota_exceeded");   // a clean 30-byte upload is refused: 75 quarantined + 30 > 100
         Assert.Equal((0L, 0), (await Count(Company, AT.Table), StoredFiles()));
     }
 
