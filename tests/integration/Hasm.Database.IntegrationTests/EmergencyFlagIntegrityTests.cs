@@ -13,7 +13,7 @@ using UT = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTag;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// D-572: the emergency flag of system migration 0048 is covered by the user-row tag. The database trigger of 0048 stops only the runtime role; these tests show that an OWNER-level write (the administrative
+/// D-575: the emergency flag of system migration 0048 is covered by the user-row tag. The database trigger of 0048 stops only the runtime role; these tests show that an OWNER-level write (the administrative
 /// account, a restored dump, anything without the key) that sets or clears the flag makes the row fail verification on every path that trusts a user row, that the one legitimate way to set it is a keyed
 /// writer that re-tags under the row lock, that the bulk tagging never blesses a flag, that the identity report never marks such a row eligible, and that the approval framework excludes a verified emergency
 /// account server-side. Role-capable disposable cluster only.

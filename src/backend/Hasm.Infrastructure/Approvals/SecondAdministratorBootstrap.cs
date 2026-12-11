@@ -71,7 +71,7 @@ public sealed class SecondAdministratorBootstrapService(string connectionString,
             else if (admins[0].TrustedEmergency(identityKeys) != false || admins[0].State != 0 || admins[0].MfaState != (short)MfaState.Enrolled) cause = "operator_not_enrolled_administrator";
         }
         UserRow? t = cause is null ? await FindByLoginAsync(c, tx, target, ct) : null;
-        if (cause is null && t?.TrustedEmergency(identityKeys) is not false) cause = "target_not_found";                             // missing, not verifying, or the emergency account (never made an administrator: M5, D-572), all neutral
+        if (cause is null && t?.TrustedEmergency(identityKeys) is not false) cause = "target_not_found";                             // missing, not verifying, or the emergency account (never made an administrator: M5, D-575), all neutral
         else if (cause is null && t!.State != 0) cause = "target_not_active";
         else if (cause is null && t!.IsAdministrator) cause = "target_already_administrator";
         else if (cause is null && t!.MfaState != (short)MfaState.None) cause = "target_mfa_state_not_none";                                 // an enrolled user keeps their factor; the bootstrap never touches an existing second factor

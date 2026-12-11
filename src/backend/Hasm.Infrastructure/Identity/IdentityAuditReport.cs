@@ -33,7 +33,7 @@ public static class IdentityAuditReport
 {
     public const string Matched = "MATCHED", MatchedAfterRestore = "MATCHED_AFTER_RESTORE", OrphanNoCreationEvent = "ORPHAN_NO_CREATION_EVENT", MismatchAdministrator = "MISMATCH_ADMINISTRATOR",
         MismatchState = "MISMATCH_STATE", MismatchMfa = "MISMATCH_MFA", MismatchCode = "MISMATCH_ENROLMENT_CODE",
-        MismatchEmergency = "MISMATCH_EMERGENCY";   // D-572: no audit event supports an emergency flag yet (the S6 creation event does not exist), so a row that carries it is never eligible for tagging
+        MismatchEmergency = "MISMATCH_EMERGENCY";   // D-575: no audit event supports an emergency flag yet (the S6 creation event does not exist), so a row that carries it is never eligible for tagging
 
     private sealed class Net { public bool Created; public bool Administrator; public short State; public short Mfa; public bool Unparsed; public int Issues; public long LastIssueSeq; public long LastActivationSeq; }
 

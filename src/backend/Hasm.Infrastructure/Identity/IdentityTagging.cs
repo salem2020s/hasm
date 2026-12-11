@@ -14,7 +14,7 @@ namespace Hasm.Infrastructure.Identity;
 /// </summary>
 internal static class IdentityTagging
 {
-    /// <param name="RefusedEmergency">untagged rows that carry the emergency flag: NEVER tagged here (D-572). The one emergency account is created tagged by its own audited, approved command (Phase 4.1 S6);
+    /// <param name="RefusedEmergency">untagged rows that carry the emergency flag: NEVER tagged here (D-575). The one emergency account is created tagged by its own audited, approved command (Phase 4.1 S6);
     /// an untagged row with the flag can only come from a write without the key, and bulk tagging would bless it.</param>
     internal sealed record Result(int Tagged, int AlreadyTagged, int RefusedEmergency = 0);
 
@@ -33,7 +33,7 @@ internal static class IdentityTagging
         {
             var row = await UserRow.LoadAsync(conn, tx, id, forUpdate: true, ct);
             if (row is null || row.Tag is not null) continue;
-            if (row.IsEmergency) { refusedEmergency++; continue; }                                                   // never bless an emergency flag (D-572)
+            if (row.IsEmergency) { refusedEmergency++; continue; }                                                   // never bless an emergency flag (D-575)
             var next = row with { KeyId = key.Id, Tag = null };
             await using var set = new NpgsqlCommand($"UPDATE {U.Table} SET {UT.KeyId} = @k, {UT.Tag} = @t WHERE {U.Id} = @id AND {UT.Tag} IS NULL", conn, tx);
             set.Parameters.AddWithValue("k", key.Id);

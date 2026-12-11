@@ -6,7 +6,7 @@ using Hasm.Infrastructure.Security;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// D-572: the emergency flag of system migration 0048 is covered by the user-row tag WITHOUT changing the tag of any existing row. The golden values were produced by the implementation BEFORE this change
+/// D-575: the emergency flag of system migration 0048 is covered by the user-row tag WITHOUT changing the tag of any existing row. The golden values were produced by the implementation BEFORE this change
 /// (batch/3-migrations at b11f9a9b, where the flag was not covered), so a non-emergency row must still produce exactly them: no existing installation needs a re-tag. The decoding test proves the
 /// appended trailing boolean cannot make two different rows share a canonical input.
 /// </summary>

@@ -11,10 +11,10 @@ namespace Hasm.Infrastructure.Identity;
 /// <summary>
 /// A user row as the integrity tag sees it (identity integrity slice S-2a, docs/IDENTITY-INTEGRITY-PLAN.md section 5, owner decisions OD-1 and OD-2). The tag covers exactly what decides who a person is and what the second
 /// factor requires: id, login, password hash, lifecycle state, the identity administrator flag, the MFA state, the security revision and the three one-time enrolment-code columns (review H1 of the plan: a row whose code columns
-/// a runtime-credential holder could rewrite would let him enrol his own authenticator), plus the key id, plus the emergency account flag of system migration 0048 (D-572, see <see cref="AppendEmergency"/>).
+/// a runtime-credential holder could rewrite would let him enrol his own authenticator), plus the key id, plus the emergency account flag of system migration 0048 (D-575, see <see cref="AppendEmergency"/>).
 /// The display name and the time columns (created, last login, password changed, state changed) are not covered.
 /// <para>
-/// THE EMERGENCY FLAG (D-572, Phase 4.1 S6 prerequisite): <see cref="IsEmergency"/> is covered by the tag WITHOUT a new domain and WITHOUT re-tagging any existing row: the field is appended to the
+/// THE EMERGENCY FLAG (D-575, Phase 4.1 S6 prerequisite): <see cref="IsEmergency"/> is covered by the tag WITHOUT a new domain and WITHOUT re-tagging any existing row: the field is appended to the
 /// canonical input ONLY when it is true. A row whose flag is false therefore encodes byte for byte as before (the golden vector of the unit tests pins it), and every row written before 0048 (all false)
 /// keeps its tag. This is unambiguous because <see cref="MacInput"/> is a self-delimiting type-length-value encoding of a FIXED field list: a non-emergency input is exactly 12 items, an emergency input
 /// exactly 13 with a boolean last, so no two different rows can share an input (proved by the decoding test). Consequences: an owner-level SQL write that sets OR clears the flag without the key makes
@@ -45,7 +45,7 @@ internal sealed record UserRow(
         .Add(CodeHash).Add(CodeExpiresAt).Add(CodeConsumedAt).Add(key.Id)));
 
     /// <summary>
-    /// The emergency flag in the canonical input (D-572): appended as ONE trailing boolean item ONLY when true, so a false flag leaves the input of every existing row unchanged. Used identically by the tag and
+    /// The emergency flag in the canonical input (D-575): appended as ONE trailing boolean item ONLY when true, so a false flag leaves the input of every existing row unchanged. Used identically by the tag and
     /// by <see cref="ReportDigest"/>; never move it before another field or encode false explicitly (that would change the tag of every existing row).
     /// </summary>
     private MacInput AppendEmergency(MacInput input) => IsEmergency ? input.Add(true) : input;
@@ -62,13 +62,13 @@ internal sealed record UserRow(
     }
 
     /// <summary>
-    /// THE ONLY way code may read the emergency flag of a user row (D-572): the flag of a row whose tag verifies, and null for a row that does not verify (an untagged row, a retired key, or a flag set or cleared
+    /// THE ONLY way code may read the emergency flag of a user row (D-575): the flag of a row whose tag verifies, and null for a row that does not verify (an untagged row, a retired key, or a flag set or cleared
     /// without the key). A caller treats null as "not an authentic user" and refuses, exactly as for every other covered field; it never falls back to the raw column.
     /// </summary>
     public bool? TrustedEmergency(IdentityKeys keys) => IsValid(keys) ? IsEmergency : null;
 
     /// <summary>The row of a NEW user (revision 0), tagged under the active key, ready to insert. Never an emergency account (its flag is false, the column default): the S6 creation command, when it exists, must
-    /// tag its row with the flag true under the key in the same statement that inserts it (contract pinned by the tests of D-572); an untagged or false-tagged row with the flag true never verifies.</summary>
+    /// tag its row with the flag true under the key in the same statement that inserts it (contract pinned by the tests of D-575); an untagged or false-tagged row with the flag true never verifies.</summary>
     public static UserRow ForNewUser(IdentityKeys keys, Guid id, string login, string passwordHash, bool administrator)
     {
         var key = keys.Active();
