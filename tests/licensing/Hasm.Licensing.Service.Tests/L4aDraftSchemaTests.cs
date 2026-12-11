@@ -179,6 +179,10 @@ public class L4aDraftSchemaTests
         (row, ev) = await ReadAsync(db);
         Assert.True(TrialChain.Verify(row, ev));
         Assert.Equal(101, row.N);
+        // an event row slipped in beyond the counter (chain trigger bypassed by the table owner) is refused at commit by the PK-only consistency check (revision 2)
+        await db.ExecAsync("ALTER TABLE trial_counted_event DISABLE TRIGGER trial_counted_event_chain");
+        await Refused(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES ($1, 'journal_manual', $2, now(), $3, $3)", row.Events + 5, Src("slipped"), new byte[32]));
+        await db.ExecAsync("ALTER TABLE trial_counted_event ENABLE TRIGGER trial_counted_event_chain");
     }
 
     [PgFact]
