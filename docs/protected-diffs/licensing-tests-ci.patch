@@ -49,8 +49,8 @@ index 00000000..5df55870
 +    env:
 +      HASM_REQUIRE_PG_TESTS: "1"                                      # a closed gate FAILS, never skips
 +      HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable
-+      # Exact number of tests of the suite (theory cases counted individually). Raise it when tests are added; it is never lowered (ci-guard).
-+      EXPECTED_LICENSING_TESTS: "72"
++      # Exact number of tests of the suite (theory cases counted individually). Raise it when tests are added; lowering it is not allowed (repository policy: expected test counts are never reduced, enforced by independent review, not by ci-guard).
++      EXPECTED_LICENSING_TESTS: "73"
 +    steps:
 +      - uses: actions/checkout@v4
 +      - uses: actions/setup-dotnet@v4

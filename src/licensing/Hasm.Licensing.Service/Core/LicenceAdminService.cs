@@ -20,7 +20,7 @@ public sealed class LicenceAdminService(NpgsqlDataSource db, IPepperProvider pep
     internal static string? TermsError(LicenceTerms t, EditionCatalogue catalogue)
     {
         // the edition must be catalogued for the model (never a free string) and every date within a sane range (a date near year 9999 would overflow date arithmetic in clients)
-        if (!catalogue.Allows(t.Edition, t.Model)) return "edition";
+        if (!catalogue.IsKnown(t.Edition)) return "edition";
         foreach (var d in new[] { t.UpdatesUntil, t.SupportUntil, t.PaidThrough }) if (d is { } v && (v < MinDate || v >= MaxDate)) return "date_range";
         string N(int? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         string D(DateTime? d) => d is null ? "" : Canon.Utc(d.Value);

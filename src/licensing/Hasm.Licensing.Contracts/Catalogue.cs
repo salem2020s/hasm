@@ -15,8 +15,25 @@ public static class InstallationIds
     }
 }
 
-/// <summary>One catalogue entry: an edition code and the models it may be sold under. Commercial data (prices, durations, upgrade paths) is NOT here (opaque plan references in the central catalogue, owner-reserved Q-1/Q-2).</summary>
-public sealed record EditionDefinition(string Code, bool Perpetual, bool Subscription);
+/// <summary>The licence MODEL (how the right is held): a concept SEPARATE from the edition and from the deployment model. Signed field <c>model</c>.</summary>
+public static class LicenceModels
+{
+    public const string Perpetual = "perpetual", Subscription = "subscription";
+    public static bool IsKnown(string? m) => m is Perpetual or Subscription;
+}
+
+/// <summary>The DEPLOYMENT model (where it runs): SEPARATE from the edition and from the licence model. Signed field <c>deployment</c>.</summary>
+public static class DeploymentModels
+{
+    public const string Standalone = "standalone", Server = "server";
+    public static bool IsKnown(string? d) => d is Standalone or Server;
+}
+
+/// <summary>
+/// One catalogue entry: the EDITION (product edition, for example "HASM Standard" = code <c>standard</c>) and nothing else. An edition does NOT imply a licence model or a deployment model: every edition may be held under any
+/// <see cref="LicenceModels"/> and run in any <see cref="DeploymentModels"/> unless a later, explicit rule of the central plan catalogue says otherwise. Commercial data (prices, durations, upgrade paths) is NOT here (owner-reserved Q-1/Q-2).
+/// </summary>
+public sealed record EditionDefinition(string Code);
 
 /// <summary>
 /// The central, explicit ENTITLEMENT catalogue (architecture 4.2, owner decision Q-7: an edition is never a free string and never a client assertion). The service refuses licence terms whose edition is not listed; a client derives the edition it
@@ -25,7 +42,7 @@ public sealed record EditionDefinition(string Code, bool Perpetual, bool Subscri
 /// </summary>
 public sealed class EditionCatalogue
 {
-    public static readonly EditionCatalogue Release1 = new([new EditionDefinition("standard", Perpetual: true, Subscription: true)]);
+    public static readonly EditionCatalogue Release1 = new([new EditionDefinition("standard")]);   // owner decision: "standard" is the only Release 1 edition identifier (product edition "HASM Standard")
 
     private readonly Dictionary<string, EditionDefinition> map;
     public EditionCatalogue(IEnumerable<EditionDefinition> editions)
@@ -40,9 +57,6 @@ public sealed class EditionCatalogue
     public static bool IsCode(string s) => s.Length is >= 1 and <= 32 && s.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
     public IReadOnlyCollection<string> Codes => map.Keys;
     public bool IsKnown(string? code) => code is not null && map.ContainsKey(code);
-
-    /// <summary>True when the edition exists and may be sold under the model (perpetual | subscription).</summary>
-    public bool Allows(string? code, string model) => code is not null && map.TryGetValue(code, out var e) && (model == "perpetual" ? e.Perpetual : model == "subscription" && e.Subscription);
 
     /// <summary>The edition a client expects: the TRUSTED BUILD CONFIGURATION's edition when it is a catalogued code, else null (the caller then refuses everything: fail closed). Never takes a value from a file or a request.</summary>
     public string? ExpectedEdition(TrustedBuildConfig config) => IsKnown(config.Edition) ? config.Edition : null;
