@@ -1,0 +1,83 @@
+-- DRAFT system migration (Phase 4.2 slice L4a design for L4b; docs/PHASE-4.2-L4A-MIGRATION-AUTHORIZATION-PACKAGE.md). NOT AUTHORIZED, branch-only, never loaded by any migration loader
+-- (it lives under docs/drafts with a .draft suffix). Number 0049 is PROVISIONAL (system numbering follows the owner's authorization order; 0046..0048 are authorized and not yet merged).
+-- LOGICAL names: before authorization the final file is generated with opaque D-029 names by the schema generator, which changes the bytes and therefore the hash.
+--
+-- WHAT THIS IS: the persisted licence state of ONE installation (design 4.3, 3 t_eff, 7.6): the verified entitlement file, its activation id, the highest accepted serial (anti-downgrade), the t_eff
+-- high-water (clock rollback gains nothing), the latest VERIFIED status token (written only by the future HSTS2 verifier), and the Trial high-water per company lineage (restore/reset resistance).
+-- Every value moves only forward; the database enforces that, the service additionally re-verifies the signed file on every read (the row itself grants nothing).
+-- Forward-only and additive: two new tables, their guard function and triggers; nothing existing is touched; nothing is seeded. NO SHADOWING: relations are written public.<table>.
+
+CREATE TABLE licence_state (
+    singleton boolean NOT NULL DEFAULT true,
+    entitlement_file text NULL,
+    activation_id varchar(64) NULL,
+    highest_serial bigint NOT NULL DEFAULT 0,
+    high_water timestamptz NULL,
+    status_token text NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT licence_state_pk PRIMARY KEY (singleton),
+    CONSTRAINT licence_state_singleton CHECK (singleton),
+    CONSTRAINT licence_state_shape CHECK (
+        (entitlement_file IS NULL) = (activation_id IS NULL)
+        AND (entitlement_file IS NULL OR (char_length(entitlement_file) <= 8192 AND entitlement_file ~ '^HLIC2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]+$' AND highest_serial >= 1))
+        AND (activation_id IS NULL OR activation_id ~ '^[A-Za-z0-9_-]{8,64}$')
+        AND highest_serial >= 0
+        AND (status_token IS NULL OR (entitlement_file IS NOT NULL AND char_length(status_token) <= 8192 AND status_token ~ '^HSTS2\.[A-Za-z0-9_.:-]+$')))
+);
+
+CREATE TABLE trial_high_water (
+    lineage_id uuid NOT NULL,
+    n bigint NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT trial_high_water_pk PRIMARY KEY (lineage_id),
+    CONSTRAINT trial_high_water_n CHECK (n >= 0)
+);
+
+CREATE FUNCTION licence_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'licence_state is never deleted' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.highest_serial < OLD.highest_serial THEN
+        RAISE EXCEPTION 'licence_state.highest_serial never decreases' USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.high_water IS NOT NULL AND (NEW.high_water IS NULL OR NEW.high_water < OLD.high_water) THEN
+        RAISE EXCEPTION 'licence_state.high_water never decreases' USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.activation_id IS NOT NULL AND NEW.activation_id IS DISTINCT FROM OLD.activation_id THEN
+        RAISE EXCEPTION 'licence_state.activation_id never changes (release/transfer is a separate authorized flow)' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.highest_serial = OLD.highest_serial AND OLD.entitlement_file IS NOT NULL AND NEW.entitlement_file IS DISTINCT FROM OLD.entitlement_file THEN
+        RAISE EXCEPTION 'licence_state: the same serial never carries a different file' USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.updated_at := now();
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER licence_state_guard_update BEFORE UPDATE ON public.licence_state FOR EACH ROW EXECUTE FUNCTION licence_state_guard();
+CREATE TRIGGER licence_state_guard_delete BEFORE DELETE ON public.licence_state FOR EACH ROW EXECUTE FUNCTION licence_state_guard();
+CREATE TRIGGER licence_state_guard_truncate BEFORE TRUNCATE ON public.licence_state FOR EACH STATEMENT EXECUTE FUNCTION licence_state_guard();
+
+CREATE FUNCTION trial_high_water_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'trial_high_water is never deleted' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.lineage_id <> OLD.lineage_id THEN
+        RAISE EXCEPTION 'trial_high_water.lineage_id never changes' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.n < OLD.n THEN
+        RAISE EXCEPTION 'trial_high_water.n never decreases' USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.updated_at := now();
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trial_high_water_guard_update BEFORE UPDATE ON public.trial_high_water FOR EACH ROW EXECUTE FUNCTION trial_high_water_guard();
+CREATE TRIGGER trial_high_water_guard_delete BEFORE DELETE ON public.trial_high_water FOR EACH ROW EXECUTE FUNCTION trial_high_water_guard();
+CREATE TRIGGER trial_high_water_guard_truncate BEFORE TRUNCATE ON public.trial_high_water FOR EACH STATEMENT EXECUTE FUNCTION trial_high_water_guard();
+
+-- Writers (service code of the wiring slice, not part of this file):
+--   raise high-water : INSERT INTO public.licence_state (singleton, high_water) VALUES (true, $1) ON CONFLICT (singleton) DO UPDATE SET high_water = GREATEST(public.licence_state.high_water, EXCLUDED.high_water);
+--   accepted import  : UPDATE public.licence_state SET entitlement_file = $1, activation_id = $2, highest_serial = $3, high_water = GREATEST(high_water, $4) WHERE singleton AND <compare-and-set on the read values>;
+--   Trial high-water : INSERT INTO public.trial_high_water (lineage_id, n) VALUES ($1, $2) ON CONFLICT (lineage_id) DO UPDATE SET n = GREATEST(public.trial_high_water.n, EXCLUDED.n);
