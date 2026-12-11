@@ -28,6 +28,20 @@ public sealed class KeyStore(NpgsqlDataSource db, SignerRegistry signers, TimePr
         await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// The allow-list of a compromised key (architecture 4.5, amended in docs/PHASE-4.2-L3A-NOTES.md): the SHA-256 (lower-case hex) of the exact canonical payload of EVERY entitlement legitimately issued under that key.
+    /// Clients accept a compromised-key file only if its payload hash is in this set (and never on first import).
+    /// </summary>
+    public async Task<IReadOnlySet<string>> AllowListAsync(string keyId)
+    {
+        await using var c = await db.OpenConnectionAsync();
+        await using var cmd = c.Cmd(null, "SELECT payload_sha256 FROM entitlement_issue WHERE key_id = $1", keyId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        while (await r.ReadAsync()) set.Add(Convert.ToHexString((byte[])r[0]).ToLowerInvariant());
+        return set;
+    }
+
     public async Task<IReadOnlyList<TrustedKey>> ListAsync()
     {
         await using var c = await db.OpenConnectionAsync();

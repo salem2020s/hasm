@@ -53,12 +53,22 @@ namespace Hasm.Licensing.Service.Tests
         public string InstallationId { get; } = "inst-" + Guid.NewGuid().ToString("N")[..16];
         public byte[] Spki => Key.ExportSubjectPublicKeyInfo();
         public string SpkiB64 => Canon.B64(Spki);
-        public string Thumbprint => Canon.B64(P256.Thumbprint(Spki));
+        public string Thumbprint => P256.ThumbprintHex(Spki);
         public string Deployment { get; init; } = "standalone";
         public static BuildInfo Build(int major = 1, string ga = "2026-06-01") => new("1.0.0", major, ga);
 
         public string Sign(byte[] canonical) => Canon.B64(Key.SignData(Canon.Message(SigningDomains.ActivationProof, canonical), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
         public void Dispose() => Key.Dispose();
+    }
+
+    /// <summary>Test signer that can simulate a slow managed signer (Key Vault round trip).</summary>
+    public sealed class DelayableSigner(LocalTestSigner inner) : IEntitlementSigner, IDisposable
+    {
+        public TimeSpan Delay { get; set; }
+        public string KeyId => inner.KeyId;
+        public byte[] PublicKeySpki => inner.PublicKeySpki;
+        public async Task<byte[]> SignAsync(byte[] message, CancellationToken ct) { if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct); return await inner.SignAsync(message, ct); }
+        public void Dispose() => inner.Dispose();
     }
 
     /// <summary>A throwaway database on the disposable cluster with the service schema applied, plus fully wired services (test signer, test pepper).</summary>
@@ -67,16 +77,19 @@ namespace Hasm.Licensing.Service.Tests
         public NpgsqlDataSource Db = null!;
         private string name = "";
         private string adminCs = "";
+        public string AdminConnection => adminCs;
+        public string DatabaseName => name;
         public TestClock Clock { get; } = new();
         public LicensingOptions Options { get; } = new() { AttemptsPerSource = 100000, AttemptsGlobal = 100000 };
-        public LocalTestSigner Signer { get; private set; } = null!;
+        public DelayableSigner Signer { get; private set; } = null!;
+        public TimeSpan SignDelay { get => Signer.Delay; set => Signer.Delay = value; }
         public SignerRegistry Signers { get; private set; } = null!;
         public KeyStore Keys { get; private set; } = null!;
         public ActivationService Activation { get; private set; } = null!;
         public LicenceAdminService Admin { get; private set; } = null!;
         public byte[] Pepper { get; } = RandomNumberGenerator.GetBytes(32);
         public IRateLimiter Limiter { get; set; } = new NoRateLimiter();
-        private readonly List<LocalTestSigner> extraSigners = [];
+        private readonly List<IEntitlementSigner> extraSigners = [];
 
         public static async Task<Harness> CreateAsync()
         {
@@ -94,7 +107,7 @@ namespace Hasm.Licensing.Service.Tests
             var b = new NpgsqlConnectionStringBuilder(h.adminCs) { Database = h.name, MaxPoolSize = 80 };
             h.Db = NpgsqlDataSource.Create(b.ConnectionString);
             await ServiceSchema.ApplyAsync(h.Db);
-            h.Signer = new LocalTestSigner("test-key-1");
+            h.Signer = new DelayableSigner(new LocalTestSigner("test-key-1"));
             h.Wire();
             await h.Keys.RegisterActiveAsync(h.Signer, "test");
             return h;
@@ -112,18 +125,18 @@ namespace Hasm.Licensing.Service.Tests
 
         public async Task RotateAsync(string newKeyId)
         {
-            var s = new LocalTestSigner(newKeyId);
+            var s = new DelayableSigner(new LocalTestSigner(newKeyId));
             extraSigners.Add(s);
             Wire();
             await Keys.RegisterActiveAsync(s, "test");
         }
 
-        public static LicenceTerms Perpetual(int max = 2, int major = 1, string product = "hasm") => new(
+        public static LicenceTerms Perpetual(int max = 2, int major = 1, string product = "HASM") => new(
             Guid.NewGuid(), product, "perpetual", "standalone", max, "standard", "multi_currency,reports", 3, "named", 5, "none", major,
             new DateTime(2028, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2029, 1, 1, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null);
 
         public static LicenceTerms Subscription(int max = 1) => new(
-            Guid.NewGuid(), "hasm", "subscription", "standalone", max, "standard", "reports", 2, "concurrent", 3, "none", 0,
+            Guid.NewGuid(), "HASM", "subscription", "standalone", max, "standard", "reports", 2, "concurrent", 3, "none", 0,
             null, null, new DateTime(2028, 3, 1, 0, 0, 0, DateTimeKind.Utc), 30, 30, 60, 30);
 
         public async Task<(Guid Licence, Guid CodeId, string Code)> NewLicenceWithCodeAsync(LicenceTerms? terms = null, int useLimit = 1)
@@ -140,7 +153,7 @@ namespace Hasm.Licensing.Service.Tests
         {
             var ch = await Activation.CreateChallengeAsync(new ChallengeRequest(i.InstallationId), RequestSource.Local);
             var unsigned = new ActivationRequest(requestId ?? "req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId,
-                new InstallationInfo(i.SpkiB64, i.InstallationId, "file", i.Deployment), product ?? "hasm", build ?? TestInstallation.Build(), "");
+                new InstallationInfo(i.SpkiB64, i.InstallationId, "file", i.Deployment), product ?? "HASM", build ?? TestInstallation.Build(), "");
             return unsigned with { Proof = i.Sign(ProofMessages.Activate(unsigned, ch.Nonce)) };
         }
 
@@ -188,7 +201,7 @@ namespace Hasm.Licensing.Service.Tests
                 await cmd.ExecuteNonQueryAsync();
             }
             Signer?.Dispose();
-            foreach (var s in extraSigners) s.Dispose();
+            foreach (var s in extraSigners.OfType<IDisposable>()) s.Dispose();
         }
     }
 }

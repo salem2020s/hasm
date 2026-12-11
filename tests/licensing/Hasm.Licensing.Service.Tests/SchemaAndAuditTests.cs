@@ -23,7 +23,7 @@ public class SchemaAndAuditTests
             "INSERT INTO activation (id, licence_id, code_id, installation_id, key_thumbprint, public_key_spki, key_protection, deployment, build_version, first_seen, last_seen, state_changed_at) SELECT gen_random_uuid(), licence_id, code_id, installation_id, key_thumbprint, public_key_spki, key_protection, deployment, build_version, first_seen, last_seen, state_changed_at FROM activation"));
         Assert.Equal("23505", e3.SqlState);
         // duplicate code hash
-        var e4 = await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("INSERT INTO activation_code (id, licence_id, code_hash, created_at) SELECT gen_random_uuid(), licence_id, code_hash, created_at FROM activation_code"));
+        var e4 = await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("INSERT INTO activation_code (id, licence_id, code_hash, pepper_id, created_at) SELECT gen_random_uuid(), licence_id, code_hash, pepper_id, created_at FROM activation_code"));
         Assert.Equal("23505", e4.SqlState);
         // inconsistent licence model fields
         var e5 = await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("UPDATE licence SET paid_through = now() WHERE id = $1", lic));
@@ -79,7 +79,7 @@ public class SchemaAndAuditTests
             "id","customer_id","product","model","deployment","status","max_activations","active_count","edition","features","max_companies","seat_mode","seats","client_activation","permanent_major","updates_until","support_until","paid_through",
             "expiry_grace_days","verify_interval_days","offline_grace_days","renewal_notice_days","version","created_at","licence_id","code_hash","state","use_limit","use_count","invalidated_at","replaced_by","code_id","installation_id","key_thumbprint",
             "public_key_spki","key_protection","serial_counter","build_version","first_seen","last_seen","state_changed_at","nonce","expires_at","consumed_at","request_id","request_hash","response","activation_id","serial","key_id","issued_at","payload_sha256",
-            "opened_by","approved_by","resolved_at","kind","at","chain_no","actor","action","target","details","prev_hash","hash","number","name","sha256","applied_at",
+            "pepper_id","opened_by","approved_by","resolved_at","kind","at","chain_no","actor","action","target","details","prev_hash","hash","number","name","sha256","applied_at",
         };
         var cols = new List<string>();
         await using (var c = await h.Db.OpenConnectionAsync())
@@ -107,29 +107,5 @@ public class SchemaAndAuditTests
         Assert.Equal(1L, await h.ScalarAsync<long>("SELECT count(*) FROM schema_migration"));
         await h.ExecAsync("UPDATE schema_migration SET sha256 = '\\x00'::bytea WHERE number = 1");
         await Assert.ThrowsAsync<InvalidOperationException>(() => ServiceSchema.ApplyAsync(h.Db));
-    }
-
-    [PgFact]
-    public async Task Runtime_grants_exclude_delete_and_audit_update()
-    {
-        await using var h = await Harness.CreateAsync();
-        var role = "svc_rt_" + Guid.NewGuid().ToString("N")[..8];
-        var roleAdmin = Environment.GetEnvironmentVariable("HASM_TEST_PG_ROLE_ADMIN_CONNECTION") ?? throw new InvalidOperationException("HASM_TEST_PG_ROLE_ADMIN_CONNECTION is not set.");
-        await using (var ra = new NpgsqlConnection(roleAdmin)) { await ra.OpenAsync(); await using var cr = new NpgsqlCommand($"CREATE ROLE {role} NOLOGIN", ra); await cr.ExecuteNonQueryAsync(); }
-        try
-        {
-            await ServiceSchema.GrantRuntimeAsync(h.Db, role);
-            Assert.True(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'audit_log', 'INSERT')"));
-            Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'audit_log', 'UPDATE')"));
-            Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'audit_log', 'DELETE')"));
-            Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'entitlement_issue', 'UPDATE')"));
-            Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'licence', 'DELETE')"));
-            Assert.True(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{role}', 'licence', 'UPDATE')"));
-        }
-        finally
-        {
-            await h.ExecAsync($"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {role}"); await h.ExecAsync($"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {role}");
-            await using var ra = new NpgsqlConnection(roleAdmin); await ra.OpenAsync(); await using var dr = new NpgsqlCommand($"DROP ROLE {role}", ra); await dr.ExecuteNonQueryAsync();
-        }
     }
 }

@@ -53,13 +53,14 @@ public static class Canon
 
     public static string B64(ReadOnlySpan<byte> data) => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>Strict unpadded base64url: alphabet only, no padding, no impossible length, and re-encoding must reproduce the input (non-canonical trailing bits are refused).</summary>
     public static byte[]? TryFromB64(string s)
     {
-        if (string.IsNullOrEmpty(s) || s.Length > 16384) return null;
-        foreach (var c in s) if (!(char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_')) return null;
+        if (string.IsNullOrEmpty(s) || s.Length > 16384 || s.Length % 4 == 1) return null;
+        foreach (var c in s) if (!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_')) return null;
         var t = s.Replace('-', '+').Replace('_', '/');
         t = t.PadRight(t.Length + (4 - t.Length % 4) % 4, '=');
-        try { return Convert.FromBase64String(t); } catch (FormatException) { return null; }
+        try { var b = Convert.FromBase64String(t); return B64(b) == s ? b : null; } catch (FormatException) { return null; }
     }
 
     public static byte[] Message(string domain, byte[] payload)
@@ -124,4 +125,7 @@ public static class P256
     }
 
     public static byte[] Thumbprint(byte[] spki) => SHA256.HashData(spki);
+
+    /// <summary>The wire form of the installation key binding: lower-case hex SHA-256 of the SPKI (same as the application-side verifier).</summary>
+    public static string ThumbprintHex(byte[] spki) => Convert.ToHexString(SHA256.HashData(spki)).ToLowerInvariant();
 }

@@ -4,26 +4,26 @@
 CREATE TABLE licence (
   id uuid PRIMARY KEY,
   customer_id uuid NOT NULL,
-  product text NOT NULL CHECK (product ~ '^[a-z][a-z0-9_-]{0,31}$'),
+  product text NOT NULL CHECK (product = 'HASM'),
   model text NOT NULL CHECK (model IN ('perpetual','subscription')),
   deployment text NOT NULL CHECK (deployment IN ('standalone','server')),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','cancelled')),
   max_activations integer NOT NULL CHECK (max_activations BETWEEN 1 AND 10000),
   active_count integer NOT NULL DEFAULT 0,
   edition text NOT NULL CHECK (edition ~ '^[a-z0-9_-]{1,32}$'),
-  features text NOT NULL CHECK (features ~ '^[a-z0-9_,-]{0,255}$'),
-  max_companies integer NOT NULL CHECK (max_companies >= 1),
+  features text NOT NULL CHECK (char_length(features) <= 1024 AND features ~ '^([a-z0-9_]{1,32}(,[a-z0-9_]{1,32}){0,63})?$'),
+  max_companies integer NOT NULL CHECK (max_companies BETWEEN 1 AND 10000),
   seat_mode text NOT NULL CHECK (seat_mode IN ('named','concurrent')),
-  seats integer NOT NULL CHECK (seats >= 1),
+  seats integer NOT NULL CHECK (seats BETWEEN 1 AND 100000),
   client_activation text NOT NULL DEFAULT 'none' CHECK (client_activation IN ('none','required')),
-  permanent_major integer NOT NULL CHECK (permanent_major >= 0),
+  permanent_major integer NOT NULL CHECK (permanent_major BETWEEN 0 AND 99),
   updates_until timestamptz NULL,
   support_until timestamptz NULL,
   paid_through timestamptz NULL,
-  expiry_grace_days integer NULL CHECK (expiry_grace_days >= 0),
-  verify_interval_days integer NULL CHECK (verify_interval_days >= 0),
-  offline_grace_days integer NULL CHECK (offline_grace_days >= 0),
-  renewal_notice_days integer NULL CHECK (renewal_notice_days >= 0),
+  expiry_grace_days integer NULL CHECK (expiry_grace_days BETWEEN 0 AND 3650),
+  verify_interval_days integer NULL CHECK (verify_interval_days BETWEEN 1 AND 3650),
+  offline_grace_days integer NULL CHECK (offline_grace_days BETWEEN 0 AND 3650),
+  renewal_notice_days integer NULL CHECK (renewal_notice_days BETWEEN 0 AND 3650),
   version integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL,
   CONSTRAINT licence_slots CHECK (active_count >= 0 AND active_count <= max_activations),
@@ -31,7 +31,7 @@ CREATE TABLE licence (
     (model = 'perpetual' AND permanent_major >= 1 AND updates_until IS NOT NULL AND support_until IS NOT NULL
        AND paid_through IS NULL AND expiry_grace_days IS NULL AND verify_interval_days IS NULL AND offline_grace_days IS NULL AND renewal_notice_days IS NULL)
     OR
-    (model = 'subscription' AND permanent_major = 0 AND paid_through IS NOT NULL
+    (model = 'subscription' AND permanent_major = 0 AND paid_through IS NOT NULL AND updates_until IS NULL AND support_until IS NULL
        AND expiry_grace_days IS NOT NULL AND verify_interval_days IS NOT NULL AND offline_grace_days IS NOT NULL AND renewal_notice_days IS NOT NULL)
   )
 );
@@ -40,6 +40,7 @@ CREATE TABLE activation_code (
   id uuid PRIMARY KEY,
   licence_id uuid NOT NULL REFERENCES licence(id),
   code_hash bytea NOT NULL UNIQUE CHECK (octet_length(code_hash) = 32),
+  pepper_id text NOT NULL CHECK (pepper_id ~ '^[A-Za-z0-9_-]{1,32}$'),
   state text NOT NULL DEFAULT 'active' CHECK (state IN ('active','invalidated')),
   use_limit integer NOT NULL DEFAULT 1 CHECK (use_limit >= 1),
   use_count integer NOT NULL DEFAULT 0,
@@ -89,23 +90,23 @@ CREATE TABLE request_log (
   created_at timestamptz NOT NULL
 );
 
-CREATE TABLE entitlement_issue (
-  activation_id uuid NOT NULL REFERENCES activation(id),
-  serial integer NOT NULL CHECK (serial >= 1),
-  key_id text NOT NULL,
-  issued_at timestamptz NOT NULL,
-  payload_sha256 bytea NOT NULL CHECK (octet_length(payload_sha256) = 32),
-  PRIMARY KEY (activation_id, serial)
-);
-
 CREATE TABLE signing_key (
-  key_id text PRIMARY KEY CHECK (key_id ~ '^[A-Za-z0-9_-]{1,32}$'),
-  public_key_spki bytea NOT NULL,
+  key_id text PRIMARY KEY CHECK (key_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  public_key_spki bytea NOT NULL UNIQUE,
   state text NOT NULL CHECK (state IN ('active','retired','compromised')),
   created_at timestamptz NOT NULL,
   state_changed_at timestamptz NOT NULL
 );
 CREATE UNIQUE INDEX signing_key_one_active ON signing_key ((true)) WHERE state = 'active';
+
+CREATE TABLE entitlement_issue (
+  activation_id uuid NOT NULL REFERENCES activation(id),
+  serial integer NOT NULL CHECK (serial >= 1),
+  key_id text NOT NULL REFERENCES signing_key(key_id),
+  issued_at timestamptz NOT NULL,
+  payload_sha256 bytea NOT NULL CHECK (octet_length(payload_sha256) = 32),
+  PRIMARY KEY (activation_id, serial)
+);
 
 CREATE TABLE transfer_case (
   id uuid PRIMARY KEY,
@@ -141,7 +142,8 @@ CREATE TABLE audit_log (
 
 CREATE FUNCTION audit_chain_hash(p_chain_no bigint, p_prev bytea, p_at timestamptz, p_actor text, p_action text, p_target text, p_details jsonb) RETURNS bytea
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT sha256(convert_to(p_chain_no::text || '|' || encode(p_prev, 'hex') || '|' || to_char(p_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '|' || p_actor || '|' || p_action || '|' || p_target || '|' || p_details::text, 'UTF8'))
+  -- unambiguous encoding: a JSON array of typed values (a field boundary cannot be shifted) covering the details
+  SELECT sha256(convert_to(jsonb_build_array(p_chain_no, encode(p_prev, 'hex'), to_char(p_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), p_actor, p_action, p_target, p_details)::text, 'UTF8'))
 $$;
 
 CREATE FUNCTION audit_log_before_insert() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -177,3 +179,13 @@ END $$;
 CREATE FUNCTION entitlement_issue_refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'entitlement_issue is append-only' USING ERRCODE = 'P0001'; END $$;
 CREATE TRIGGER entitlement_issue_append_only BEFORE UPDATE OR DELETE ON entitlement_issue FOR EACH ROW EXECUTE FUNCTION entitlement_issue_refuse_change();
+
+-- A transfer case moves only forward (open -> approved|rejected, approved -> completed|rejected) and its identity fields never change; approval is therefore only ever written together with an approver.
+CREATE FUNCTION transfer_case_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.licence_id <> OLD.licence_id OR NEW.opened_by <> OLD.opened_by OR NEW.created_at <> OLD.created_at THEN RAISE EXCEPTION 'transfer_case identity is immutable'; END IF;
+  IF OLD.approved_by IS NOT NULL AND NEW.approved_by IS DISTINCT FROM OLD.approved_by THEN RAISE EXCEPTION 'transfer_case approver is immutable'; END IF;
+  IF NOT ((OLD.state = 'open' AND NEW.state IN ('open','approved','rejected')) OR (OLD.state = 'approved' AND NEW.state IN ('approved','completed','rejected')) OR OLD.state = NEW.state) THEN RAISE EXCEPTION 'transfer_case state transition refused'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER transfer_case_guard_update BEFORE UPDATE ON transfer_case FOR EACH ROW EXECUTE FUNCTION transfer_case_guard();

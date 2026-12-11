@@ -84,7 +84,7 @@ theirs="$(git -C "${WT}" rev-parse --path-format=absolute --git-common-dir 2>/de
 [[ "$(readlink -m "${mine}")" == "$(readlink -m "${theirs}")" ]] || die "${WT} is not a worktree of this repository; refusing."
 build=no
 if [[ "${1:-}" == "--build" ]]; then build=yes; shift; fi
-full=yes; [[ $# -eq 0 ]] || full=no
+full=yes; [[ $# -eq 0 && -z "${HASM_TEST_PROJECT:-}" ]] || full=no   # an alternative test project (HASM_TEST_PROJECT) is never checked against the HASM per-class registry
 fi
 
 WORKERS="${HASM_ISO_WORKERS:-2}"

@@ -41,6 +41,7 @@ public static class ErrorCodes
     public const string LimitBelowActive = "limit_below_active";
     public const string TwoPersonRule = "two_person_rule";
     public const string InvalidState = "invalid_state";
+    public const string DowngradeRefused = "downgrade_refused";
 }
 
 /// <summary>Canonical proof messages (architecture 6.1). The client signs <c>Canon.Message(SigningDomains.ActivationProof, canonical)</c> with the installation key.</summary>

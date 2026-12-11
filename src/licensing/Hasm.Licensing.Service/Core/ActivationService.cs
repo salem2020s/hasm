@@ -15,7 +15,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
 {
     private static readonly Regex RequestIdRx = new("^[A-Za-z0-9-]{8,64}$", RegexOptions.Compiled);
     private static readonly Regex InstallationIdRx = new("^[A-Za-z0-9-]{8,64}$", RegexOptions.Compiled);
-    private static readonly Regex ProductRx = new("^[a-z][a-z0-9_-]{0,31}$", RegexOptions.Compiled);
+    private static readonly Regex ProductRx = new("^[A-Za-z][A-Za-z0-9_-]{0,31}$", RegexOptions.Compiled);
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     // ---------------------------------------------------------------- challenge
@@ -43,10 +43,10 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
 
         try
         {
-            return await IdempotentAsync(r.RequestId, hash, async (c, tx) =>
+            return await IdempotentAsync(r.RequestId, hash, async (c, tx, audit) =>
             {
                 await ConsumeChallengeAsync(c, tx, challengeId);
-                return await ActivateCoreAsync(c, tx, r, spki, ct);
+                return await ActivateCoreAsync(c, tx, audit, r, spki, ct);
             }, ct);
         }
         catch (LicensingException e) when (e.Code != ErrorCodes.RequestConflict)
@@ -56,28 +56,28 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
         }
     }
 
-    private async Task<ActivationResponse> ActivateCoreAsync(NpgsqlConnection c, NpgsqlTransaction tx, ActivationRequest r, byte[] spki, CancellationToken ct)
+    private async Task<ActivationResponse> ActivateCoreAsync(NpgsqlConnection c, NpgsqlTransaction tx, Audit.Pending audit, ActivationRequest r, byte[] spki, CancellationToken ct)
     {
         var now = Now;
         var normalized = Codes.Normalize(r.ActivationCode);
-        // Always compute the HMAC (uniform cost), whatever the format result.
-        var codeHash = Codes.Hash(pepper.GetPepper(), normalized ?? "invalid");
+        // Always compute the HMACs (uniform cost, one per configured pepper id), whatever the format result.
+        var hashes = pepper.Ids.Select(id => Codes.Hash(pepper.Get(id), normalized ?? "invalid")).ToArray();
         if (normalized is null) throw new LicensingException(ErrorCodes.ActivationCodeInvalid);
 
-        Guid licenceId;
-        await using (var cmd = c.Cmd(tx, "SELECT licence_id FROM activation_code WHERE code_hash = $1", codeHash))
+        Guid licenceId, codeId;
+        await using (var cmd = c.Cmd(tx, "SELECT licence_id, id FROM activation_code WHERE code_hash = ANY($1)", (object)hashes))
+        await using (var rd0 = await cmd.ExecuteReaderAsync(ct))
         {
-            var o = await cmd.ExecuteScalarAsync(ct);
-            if (o is not Guid g) throw new LicensingException(ErrorCodes.ActivationCodeInvalid);
-            licenceId = g;
+            if (!await rd0.ReadAsync(ct)) throw new LicensingException(ErrorCodes.ActivationCodeInvalid);
+            licenceId = rd0.GetGuid(0); codeId = rd0.GetGuid(1);
         }
         var lic = await LicenceRow.LoadAsync(c, tx, licenceId, forUpdate: true) ?? throw new LicensingException(ErrorCodes.ActivationCodeInvalid);   // the licence row lock serialises everything below
-        Guid codeId; string codeState; int useLimit, useCount;
-        await using (var cmd = c.Cmd(tx, "SELECT id, state, use_limit, use_count FROM activation_code WHERE code_hash = $1", codeHash))
+        string codeState; int useLimit, useCount;
+        await using (var cmd = c.Cmd(tx, "SELECT state, use_limit, use_count FROM activation_code WHERE id = $1", codeId))
         await using (var rd = await cmd.ExecuteReaderAsync(ct))
         {
             await rd.ReadAsync(ct);
-            codeId = rd.GetGuid(0); codeState = rd.GetString(1); useLimit = rd.GetInt32(2); useCount = rd.GetInt32(3);
+            codeState = rd.GetString(0); useLimit = rd.GetInt32(1); useCount = rd.GetInt32(2);
         }
 
         if (!string.Equals(r.Product, lic.Product, StringComparison.Ordinal)) throw new LicensingException(ErrorCodes.ProductMismatch);
@@ -98,15 +98,16 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
             if (!string.Equals(existing.InstallationId, r.Installation.InstallationId, StringComparison.Ordinal)) throw new LicensingException(ErrorCodes.InstallationMismatch);
             await c.Exec(tx, "UPDATE activation SET last_seen = $2, build_version = $3 WHERE id = $1", existing.Id, now, r.Build.Version);
             if (codeState != "active") throw new LicensingException(ErrorCodes.ActivationCodeRevoked);
-            await Audit.Append(c, tx, now, "installation:" + existing.Id.ToString("N")[..8], "activation.reuse", existing.Id.ToString());
+            audit.Add("installation:" + existing.Id.ToString("N")[..8], "activation.reuse", existing.Id.ToString());
             return await IssueResponseAsync(c, tx, lic, existing, ct);
         }
 
-        // A key of a LOST activation must not silently return; the vendor is told.
-        if (await c.Scalar(tx, "SELECT 1 FROM activation WHERE licence_id = $1 AND key_thumbprint = $2 AND state = 'lost' LIMIT 1", licenceId, thumb) is not null)
+        // A key whose activation was LOST, REVOKED or RELEASED never comes straight back (clone / "revoke is ineffective" abuse): the vendor is told and an admin must re-authorize it explicitly (ReauthorizeInstallationAsync).
+        var prior = await c.Scalar(tx, "SELECT state FROM activation WHERE licence_id = $1 AND key_thumbprint = $2 AND state IN ('lost','revoked','released') ORDER BY state_changed_at DESC LIMIT 1", licenceId, thumb) as string;
+        if (prior is not null)
         {
             await SignalAsync("lost_activation_contact", licenceId, null);
-            throw new LicensingException(ErrorCodes.ActivationLost);
+            throw new LicensingException(prior == "lost" ? ErrorCodes.ActivationLost : ErrorCodes.ActivationRevoked);
         }
 
         if (codeState != "active") throw new LicensingException(ErrorCodes.ActivationCodeRevoked);
@@ -122,7 +123,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
             "INSERT INTO activation (id, licence_id, code_id, installation_id, key_thumbprint, public_key_spki, key_protection, deployment, state, serial_counter, build_version, first_seen, last_seen, state_changed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',0,$9,$10,$10,$10)",
             id, licenceId, codeId, r.Installation.InstallationId, thumb, spki, r.Installation.KeyProtection, r.Installation.Deployment, r.Build.Version, now);
         var created = new ActivationRow(id, licenceId, codeId, r.Installation.InstallationId, thumb, spki, r.Installation.KeyProtection, r.Installation.Deployment, "active", 0);
-        await Audit.Append(c, tx, now, "installation:" + id.ToString("N")[..8], "activation.create", id.ToString(), $"{{\"licence\":\"{licenceId}\"}}");
+        audit.Add("installation:" + id.ToString("N")[..8], "activation.create", id.ToString(), $"{{\"licence\":\"{licenceId}\"}}");
         return await IssueResponseAsync(c, tx, lic, created, ct);
     }
 
@@ -152,7 +153,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
         await VerifyProofAsync(challengeId, act.InstallationId, act.Spki, r.Proof!, nonce => ProofMessages.Refresh(op, activationId.ToString(), r, nonce), ct);
         try
         {
-            return await IdempotentAsync(r.RequestId, hash, async (c, tx) =>
+            return await IdempotentAsync(r.RequestId, hash, async (c, tx, audit) =>
             {
                 await ConsumeChallengeAsync(c, tx, challengeId);
                 var lic = (await LicenceRow.LoadAsync(c, tx, act.LicenceId, forUpdate: true))!;
@@ -163,7 +164,8 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
                     case "active": break;
                     default: throw new LicensingException(ErrorCodes.ActivationRevoked);
                 }
-                if (lic.Status != "active") throw new LicensingException(ErrorCodes.LicenceSuspended);
+                // A suspended/cancelled SUBSCRIPTION gets a SIGNED status token with that status (design 3.3/5.3: the client turns read-only from it); every other refusal stays an error.
+                if (lic.Status != "active" && !(op == "status" && lic.Model == "subscription")) throw new LicensingException(ErrorCodes.LicenceSuspended);
                 await c.Exec(tx, "UPDATE activation SET last_seen = $2, build_version = $3 WHERE id = $1", cur.Id, Now, r.Build.Version);
                 return await work(c, tx, lic, cur);
             }, ct);
@@ -188,7 +190,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
         await VerifyProofAsync(challengeId, act.InstallationId, act.Spki, r.Proof, nonce => ProofMessages.Release(activationId.ToString(), r, nonce), ct);
         try
         {
-            return await IdempotentAsync(r.RequestId, hash, async (c, tx) =>
+            return await IdempotentAsync(r.RequestId, hash, async (c, tx, audit) =>
             {
                 await ConsumeChallengeAsync(c, tx, challengeId);
                 var lic = (await LicenceRow.LoadAsync(c, tx, act.LicenceId, forUpdate: true))!;
@@ -198,9 +200,10 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
                 if (await c.Exec(tx, "UPDATE transfer_case SET state = 'completed', resolved_at = $3 WHERE id = $1 AND licence_id = $2 AND state = 'approved'", caseId, cur.LicenceId, Now) != 1)
                     throw new LicensingException(ErrorCodes.TransferCaseRequired);
                 await FreeSlotAsync(c, tx, cur, "released");
-                await Audit.Append(c, tx, Now, "installation:" + cur.Id.ToString("N")[..8], "activation.release", cur.Id.ToString(), $"{{\"case\":\"{caseId}\"}}");
-                var payload = new ReleaseReceiptPayload("1", lic.Id.ToString(), cur.Id.ToString(), Canon.B64(cur.Thumbprint), caseId.ToString(), Canon.Utc(Now)).ToCanonicalBytes();
-                return new ReleaseResponse(await keys.SignEnvelopeAsync(c, tx, Envelopes.ReleasePrefix, SigningDomains.ReleaseReceipt, payload, ct));
+                var payload = new ReleaseReceiptPayload("1", lic.Id.ToString(), cur.Id.ToString(), P256.ThumbprintHex(cur.Spki), caseId.ToString(), Canon.Utc(Now)).ToCanonicalBytes();
+                var receipt = await keys.SignEnvelopeAsync(c, tx, Envelopes.ReleasePrefix, SigningDomains.ReleaseReceipt, payload, ct);
+                audit.Add("installation:" + cur.Id.ToString("N")[..8], "activation.release", cur.Id.ToString(), $"{{\"case\":\"{caseId}\"}}");
+                return new ReleaseResponse(receipt);
             }, ct);
         }
         catch (LicensingException e) when (e.Code != ErrorCodes.RequestConflict)
@@ -221,9 +224,11 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
     private async Task<ActivationResponse> IssueResponseAsync(NpgsqlConnection c, NpgsqlTransaction tx, LicenceRow lic, ActivationRow act, CancellationToken ct)
     {
         var now = Now;
+        // A subscription past its paid-through date needs a renewal first (an entitlement with notBefore >= paidThrough would be refused by every verifier).
+        if (lic.Model == "subscription" && lic.PaidThrough!.Value <= now) throw new LicensingException(ErrorCodes.LicenceSuspended);
         var serial = (int)(await c.Scalar(tx, "UPDATE activation SET serial_counter = serial_counter + 1 WHERE id = $1 RETURNING serial_counter", act.Id))!;
         var payload = new EntitlementPayload(
-            "2", lic.Product, lic.Id.ToString(), act.Id.ToString(), serial.ToString(CultureInfo.InvariantCulture), lic.Model, lic.Deployment, act.InstallationId, Canon.B64(act.Thumbprint),
+            "2", lic.Product, lic.Id.ToString(), act.Id.ToString(), serial.ToString(CultureInfo.InvariantCulture), lic.Model, lic.Deployment, act.InstallationId, P256.ThumbprintHex(act.Spki),
             lic.Edition, lic.Features, lic.MaxCompanies.ToString(CultureInfo.InvariantCulture), lic.SeatMode, lic.Seats.ToString(CultureInfo.InvariantCulture), lic.ClientActivation,
             lic.PermanentMajor.ToString(CultureInfo.InvariantCulture), Date(lic.UpdatesUntil), Date(lic.SupportUntil), Date(lic.PaidThrough),
             Num(lic.ExpiryGraceDays), Num(lic.VerifyIntervalDays), Num(lic.OfflineGraceDays), Num(lic.RenewalNoticeDays), Canon.Utc(now), Canon.Utc(now));
@@ -240,7 +245,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
     {
         var now = Now;
         var check = now.AddDays(lic.VerifyIntervalDays!.Value);
-        var p = new StatusPayload("2", lic.Id.ToString(), act.Id.ToString(), Canon.B64(act.Thumbprint), lic.Status == "active" ? "good" : lic.Status,
+        var p = new StatusPayload("2", lic.Id.ToString(), act.Id.ToString(), P256.ThumbprintHex(act.Spki), lic.Status == "active" ? "good" : lic.Status,
             Canon.Utc(now), Canon.Utc(lic.PaidThrough!.Value), Canon.Utc(check), Canon.Utc(check.AddDays(lic.OfflineGraceDays!.Value)));
         return await keys.SignEnvelopeAsync(c, tx, Envelopes.StatusPrefix, SigningDomains.Status, p.ToCanonicalBytes(), ct);
     }
@@ -306,7 +311,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
 
     private static readonly JsonSerializerOptions Json_ = new(JsonSerializerDefaults.Web);
 
-    private async Task<T> IdempotentAsync<T>(string requestId, byte[] hash, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> work, CancellationToken ct) where T : class
+    private async Task<T> IdempotentAsync<T>(string requestId, byte[] hash, Func<NpgsqlConnection, NpgsqlTransaction, Audit.Pending, Task<T>> work, CancellationToken ct) where T : class
     {
         await using var c = await db.OpenConnectionAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
@@ -321,8 +326,10 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
             if (rd.IsDBNull(1)) throw new LicensingException(ErrorCodes.InvalidState, 409);
             return JsonSerializer.Deserialize<T>(rd.GetString(1), Json_)!;
         }
-        var result = await work(c, tx);
+        var audit = new Audit.Pending();
+        var result = await work(c, tx, audit);
         await c.Exec(tx, "UPDATE request_log SET response = $2 WHERE request_id = $1", requestId, new Json(JsonSerializer.Serialize(result, Json_)));
+        await audit.FlushAsync(c, tx, Now);   // LAST: the audit chain lock is held only from here to commit, never across the signer
         await tx.CommitAsync(ct);
         return result;
     }

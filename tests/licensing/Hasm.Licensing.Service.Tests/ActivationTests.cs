@@ -132,7 +132,7 @@ public class ActivationTests
         Assert.Equal(1, await h.ScalarAsync<int>("SELECT active_count FROM licence"));
         Assert.Equal(1L, await h.ScalarAsync<long>("SELECT count(*) FROM activation"));
         // the same request id with a different body is a conflict, not a second activation
-        var other = req with { Product = "hasm", Build = TestInstallation.Build(1, "2026-05-01") };
+        var other = req with { Product = "HASM", Build = TestInstallation.Build(1, "2026-05-01") };
         Assert.Equal(ErrorCodes.RequestConflict, await Code(() => h.Activation.ActivateAsync(other, RequestSource.Local)));
         await AssertInvariants(h);
     }
@@ -196,7 +196,7 @@ public class ActivationTests
         await h.Activation.ActivateAsync(await h.SignedActivationAsync(inst, code), RequestSource.Local);
         var otherId = "inst-" + Guid.NewGuid().ToString("N")[..16];
         var ch = await h.Activation.CreateChallengeAsync(new ChallengeRequest(otherId), RequestSource.Local);
-        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(inst.SpkiB64, otherId, "file", "standalone"), "hasm", TestInstallation.Build(), "");
+        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(inst.SpkiB64, otherId, "file", "standalone"), "HASM", TestInstallation.Build(), "");
         u = u with { Proof = inst.Sign(ProofMessages.Activate(u, ch.Nonce)) };
         Assert.Equal(ErrorCodes.InstallationMismatch, await Code(() => h.Activation.ActivateAsync(u, RequestSource.Local)));
         Assert.Equal(1, await h.ScalarAsync<int>("SELECT active_count FROM licence"));
@@ -210,7 +210,7 @@ public class ActivationTests
         var (_, _, code) = await h.NewLicenceWithCodeAsync();
         // signature by another key than the SPKI that is presented
         var ch = await h.Activation.CreateChallengeAsync(new ChallengeRequest(inst.InstallationId), RequestSource.Local);
-        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(inst.SpkiB64, inst.InstallationId, "file", "standalone"), "hasm", TestInstallation.Build(), "");
+        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(inst.SpkiB64, inst.InstallationId, "file", "standalone"), "HASM", TestInstallation.Build(), "");
         Assert.Equal(ErrorCodes.ProofInvalid, await Code(() => h.Activation.ActivateAsync(u with { Proof = thief.Sign(ProofMessages.Activate(u, ch.Nonce)) }, RequestSource.Local)));
         // signature over a wrong nonce
         Assert.Equal(ErrorCodes.ProofInvalid, await Code(() => h.Activation.ActivateAsync(u with { Proof = inst.Sign(ProofMessages.Activate(u, Canon.B64(new byte[32]))) }, RequestSource.Local)));
@@ -270,7 +270,7 @@ public class ActivationTests
         Assert.Equal(ErrorCodes.ChallengeInvalid, await Code(() => h.Activation.ActivateAsync(exp, RequestSource.Local)));
         // challenge issued for another installation id
         var ch = await h.Activation.CreateChallengeAsync(new ChallengeRequest("inst-bbbbbbbbbbbbbbbb"), RequestSource.Local);
-        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(other.SpkiB64, other.InstallationId, "file", "standalone"), "hasm", TestInstallation.Build(), "");
+        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(other.SpkiB64, other.InstallationId, "file", "standalone"), "HASM", TestInstallation.Build(), "");
         Assert.Equal(ErrorCodes.ChallengeInvalid, await Code(() => h.Activation.ActivateAsync(u with { Proof = other.Sign(ProofMessages.Activate(u, ch.Nonce)) }, RequestSource.Local)));
         // unknown challenge
         var unknown = u with { ChallengeId = Guid.NewGuid().ToString() };
@@ -498,9 +498,21 @@ public class ActivationTests
         var states = (await h.TrustedAsync()).ToDictionary(k => k.KeyId, k => k.State);
         Assert.Equal(KeyState.Retired, states["test-key-1"]); Assert.Equal(KeyState.Active, states["test-key-2"]);
         await h.Keys.MarkCompromisedAsync("test-key-1", "owner");
-        Assert.Equal("license_key_compromised", (await Verify(h, old.Entitlement)).Error);
-        var allowed = EntitlementVerifier.Verify(old.Entitlement, new StaticKeySet(await h.TrustedAsync()), (act, serial) => act == old.ActivationId && serial == 1);
-        Assert.True(allowed.Ok);
+        Assert.Equal("license_key_revoked", (await Verify(h, old.Entitlement)).Error);
+        // the allow-list is the set of payload hashes the service really issued under that key
+        var allow = await h.Keys.AllowListAsync("test-key-1");
+        Assert.Single(allow);
+        var exp = new EntitlementExpectation("HASM", "standard", "standalone", a.InstallationId, a.Thumbprint, old.ActivationId, 1, null);
+        var trusted = await h.TrustedAsync();
+        Assert.True(EntitlementVerifier.Verify(old.Entitlement, exp, trusted, h.Clock.GetUtcNow().UtcDateTime, allow).Ok);
+        Assert.Equal("license_key_revoked", EntitlementVerifier.Verify(old.Entitlement, exp with { ActivationId = null }, trusted, h.Clock.GetUtcNow().UtcDateTime, allow).Code);   // never on first import
+        // forged-file probe: same key, same activation id and serial, attacker installation, maximal rights
+        var real = EntitlementVerifier.Verify(old.Entitlement, new StaticKeySet(trusted), x => allow.Contains(x)).Payload!;
+        var forged = real with { InstallationId = "inst-attacker-0001", InstallationKey = new string('c', 64), Seats = "100000", MaxCompanies = "10000", PermanentMajor = "99" };
+        var fbytes = forged.ToCanonicalBytes();
+        var fsig = P256.NormalizeLowS(await h.Signer.SignAsync(Canon.Message(SigningDomains.Entitlement, fbytes), default));
+        var forgedLine = Envelopes.Encode(Envelopes.EntitlementPrefix, fbytes, "test-key-1", fsig);
+        Assert.Equal("license_key_revoked", EntitlementVerifier.Verify(forgedLine, exp with { InstallationId = "inst-attacker-0001", InstallationKeyThumbprint = new string('c', 64) }, trusted, h.Clock.GetUtcNow().UtcDateTime, allow).Code);
         // only one active signing key can exist
         await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("UPDATE signing_key SET state = 'active' WHERE key_id = 'test-key-1'"));
     }

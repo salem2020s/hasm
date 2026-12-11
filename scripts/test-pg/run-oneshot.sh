@@ -37,7 +37,7 @@ if [[ "${MODE}" == run ]]; then
   if [[ "${1:-}" == "--build" ]]; then build=yes; shift; fi
   [[ "${1:-}" != "--force-shared" && "${1:-}" != "--recover" ]] || die "Usage: $0 [--force-shared] [--build] [extra dotnet test arguments] | $0 --recover"
 fi
-full=yes; [[ $# -eq 0 ]] || full=no
+full=yes; [[ $# -eq 0 && -z "${HASM_TEST_PROJECT:-}" ]] || full=no   # an alternative test project (HASM_TEST_PROJECT) is never checked against the HASM per-class registry
 
 [[ -z "${HASM_TEST_ROOT:-}" ]] || die "HASM_TEST_ROOT is set (${HASM_TEST_ROOT}). A one-shot run creates and destroys its OWN root and never uses an existing one; unset it (for a standing cluster use run-pg-tests.sh)."
 for c in flock mktemp awk readlink; do command -v "$c" >/dev/null 2>&1 || die "$c is required."; done

@@ -39,19 +39,23 @@ public static class Endpoints
         });
     }
 
-    /// <summary>Truncated source key (/24 for IPv4, /48 for IPv6, hashed): the full address is never stored.</summary>
-    private static RequestSource Src(HttpContext h)
-    {
-        var ip = h.Connection.RemoteIpAddress;
-        if (ip is null) return RequestSource.Local;
-        var b = ip.GetAddressBytes(); var keep = b.Length == 4 ? 3 : 6;
-        return new RequestSource(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b[..keep]))[..16]);
-    }
+    private static RequestSource Src(HttpContext h) => h.Connection.RemoteIpAddress is { } ip ? SourceKeys.From(ip) : RequestSource.Local;
 
     private static async Task<IResult> Run<T>(Func<Task<T>> f, int ok)
     {
         try { return Results.Json(await f(), new JsonSerializerOptions(JsonSerializerDefaults.Web), statusCode: ok); }
         catch (LicensingException e) { return Results.Json(new ErrorResponse(e.Code), new JsonSerializerOptions(JsonSerializerDefaults.Web), statusCode: e.Status); }
         catch (PostgresException) { return Results.Json(new ErrorResponse("service_error"), new JsonSerializerOptions(JsonSerializerDefaults.Web), statusCode: 500); }
+    }
+}
+
+/// <summary>Truncated, hashed source key for rate limiting (never a full address stored). An IPv4-mapped IPv6 address (dual-stack listener) is first unmapped, so IPv4 clients are bucketed by their /24 and not all into one IPv6 bucket.</summary>
+public static class SourceKeys
+{
+    public static Hasm.Licensing.Service.Core.RequestSource From(System.Net.IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        var b = ip.GetAddressBytes(); var keep = b.Length == 4 ? 3 : 6;
+        return new Hasm.Licensing.Service.Core.RequestSource(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b[..keep]))[..16]);
     }
 }

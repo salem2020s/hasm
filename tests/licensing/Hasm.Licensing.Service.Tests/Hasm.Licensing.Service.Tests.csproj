@@ -13,6 +13,7 @@
     <PackageReference Include="Npgsql" Version="10.0.3" />
   </ItemGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
+  <ItemGroup><Content Include="..\vectors\*.json" Link="vectors\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\licensing\Hasm.Licensing.Contracts\Hasm.Licensing.Contracts.csproj" />
     <ProjectReference Include="..\..\..\src\licensing\Hasm.Licensing.Service\Hasm.Licensing.Service.csproj" />

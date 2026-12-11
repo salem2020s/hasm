@@ -49,12 +49,12 @@ public class CryptoAndCodeTests
         Assert.Equal(Codes.Hash(Pepper, n), Codes.Hash(Pepper, n));
         Assert.NotEqual(Codes.Hash(Pepper, n), Codes.Hash(RandomNumberGenerator.GetBytes(32), n));
         Assert.Equal(32, Codes.Hash(Pepper, n).Length);
-        Assert.Throws<InvalidOperationException>(() => new StaticPepperProvider(new byte[8]).GetPepper());
+        Assert.Throws<InvalidOperationException>(() => new StaticPepperProvider(new byte[8]));
     }
 
     private static EntitlementPayload Payload(string model = "perpetual") => model == "perpetual"
-        ? new("2", "hasm", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "1", "perpetual", "standalone", "inst-12345678", "tp", "standard", "a,b", "3", "named", "5", "none", "1", "2028-01-01T00:00:00Z", "2029-01-01T00:00:00Z", "", "", "", "", "", "2027-03-01T10:00:00Z", "2027-03-01T10:00:00Z")
-        : new("2", "hasm", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "1", "subscription", "standalone", "inst-12345678", "tp", "standard", "a", "1", "concurrent", "2", "none", "0", "", "", "2028-03-01T00:00:00Z", "30", "30", "60", "30", "2027-03-01T10:00:00Z", "2027-03-01T10:00:00Z");
+        ? new("2", "HASM", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "1", "perpetual", "standalone", "inst-12345678", new string('a', 64), "standard", "a,b", "3", "named", "5", "none", "1", "2028-01-01T00:00:00Z", "2029-01-01T00:00:00Z", "", "", "", "", "", "2027-03-01T10:00:00Z", "2027-03-01T10:00:00Z")
+        : new("2", "HASM", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "1", "subscription", "standalone", "inst-12345678", new string('a', 64), "standard", "a", "1", "concurrent", "2", "none", "0", "", "", "2028-03-01T00:00:00Z", "30", "30", "60", "30", "2027-03-01T10:00:00Z", "2027-03-01T10:00:00Z");
 
     private static (string Line, StaticKeySet Keys, ECDsa Key) Issue(EntitlementPayload p, string keyId = "k1", KeyState st = KeyState.Active, string domain = SigningDomains.Entitlement, bool highS = false)
     {
@@ -63,6 +63,13 @@ public class CryptoAndCodeTests
         var sig = P256.NormalizeLowS(key.SignData(Canon.Message(domain, bytes), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
         if (highS) sig = ToHighS(sig);
         return (Envelopes.Encode(Envelopes.EntitlementPrefix, bytes, keyId, sig), new StaticKeySet([new TrustedKey(keyId, key.ExportSubjectPublicKeyInfo(), st)]), key);
+    }
+
+    private static (string Line, int Dummy, int Dummy2) IssueWith(ECDsa key, EntitlementPayload p)
+    {
+        var bytes = p.ToCanonicalBytes();
+        var sig = P256.NormalizeLowS(key.SignData(Canon.Message(SigningDomains.Entitlement, bytes), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        return (Envelopes.Encode(Envelopes.EntitlementPrefix, bytes, "k1", sig), 0, 0);
     }
 
     private static byte[] ToHighS(byte[] sig)
@@ -95,7 +102,10 @@ public class CryptoAndCodeTests
             var changed = (string[])vals.Clone(); changed[i] = changed[i] + "x";
             var forged = Canon.Build(EntitlementPayload.FieldNames.Select((n, k) => (n, changed[k])).ToArray());
             var l = Envelopes.Encode(Envelopes.EntitlementPrefix, forged, keyId, sig);
-            Assert.Equal("license_signature_invalid", EntitlementVerifier.Verify(l, keys).Error);
+            // a text field changes the signed bytes (signature); a typed field that no longer parses strictly is refused earlier as malformed
+            Assert.Contains(EntitlementVerifier.Verify(l, keys).Error, new[] { "license_signature_invalid", "license_malformed" });
+            if (EntitlementPayload.FieldNames[i] is "licenceId" or "activationId" or "installationId" or "installationKey" or "edition" or "features" or "model" or "deployment" or "product")
+                Assert.Equal("license_signature_invalid", EntitlementVerifier.Verify(l, keys).Error);
         }
     }
 
@@ -121,22 +131,30 @@ public class CryptoAndCodeTests
     public void Inconsistent_payloads_are_refused_even_when_correctly_signed()
     {
         // perpetual carrying subscription fields, subscription with bad permanentMajor, unknown enum values, serial 0
-        foreach (var bad in new[]
+        // payloads that are correctly SIGNED but break a rule: the verifier (same order and codes as the application-side verifier) still refuses them
+        foreach (var (bad, code) in new (EntitlementPayload, string)[]
         {
-            Payload() with { PaidThrough = "2028-03-01T00:00:00Z" },
-            Payload() with { PermanentMajor = "0" },
-            Payload() with { Model = "lifetime" },
-            Payload() with { SeatMode = "floating" },
-            Payload() with { Deployment = "cloud" },
-            Payload() with { Serial = "0" },
-            Payload() with { InstallationKey = "" },
-            Payload("subscription") with { PermanentMajor = "2" },
-            Payload("subscription") with { OfflineGraceDays = "" },
-            Payload() with { Format = "1" },
+            (Payload() with { PaidThrough = "2028-03-01T00:00:00Z" }, "license_malformed"),
+            (Payload() with { PermanentMajor = "0" }, "license_malformed"),
+            (Payload() with { PermanentMajor = "100" }, "license_malformed"),
+            (Payload() with { Model = "lifetime" }, "license_malformed"),
+            (Payload() with { SeatMode = "floating" }, "license_malformed"),
+            (Payload() with { Deployment = "cloud" }, "license_wrong_deployment"),
+            (Payload() with { Serial = "0" }, "license_malformed"),
+            (Payload() with { Serial = "01" }, "license_malformed"),
+            (Payload() with { Seats = "100001" }, "license_malformed"),
+            (Payload() with { Features = "b,a" }, "license_malformed"),
+            (Payload() with { Format = "1" }, "license_malformed"),
+            (Payload() with { Product = "hasm" }, "license_wrong_product"),
+            (Payload("subscription") with { PermanentMajor = "2" }, "license_malformed"),
+            (Payload("subscription") with { OfflineGraceDays = "" }, "license_malformed"),
+            (Payload("subscription") with { VerifyIntervalDays = "0" }, "license_malformed"),
+            (Payload("subscription") with { UpdatesUntil = "2028-01-01T00:00:00Z" }, "license_malformed"),
+            (Payload("subscription") with { PaidThrough = "2027-03-01T10:00:00Z" }, "license_window_invalid"),
         })
         {
             var (line, keys, _) = Issue(bad);
-            Assert.StartsWith("license_inconsistent", EntitlementVerifier.Verify(line, keys).Error);
+            Assert.Equal(code, EntitlementVerifier.Verify(line, keys).Error);
         }
     }
 
@@ -156,9 +174,14 @@ public class CryptoAndCodeTests
     {
         var p = Payload();
         var (line, keys, key) = Issue(p, st: KeyState.Compromised);
-        Assert.Equal("license_key_compromised", EntitlementVerifier.Verify(line, keys).Error);
-        Assert.True(EntitlementVerifier.Verify(line, keys, (a, s) => a == p.ActivationId && s == 1).Ok);
-        Assert.Equal("license_key_compromised", EntitlementVerifier.Verify(line, keys, (a, s) => false).Error);
+        Assert.Equal("license_key_revoked", EntitlementVerifier.Verify(line, keys).Error);
+        var hash = EntitlementVerifier.PayloadHash(p.ToCanonicalBytes());
+        Assert.True(EntitlementVerifier.Verify(line, keys, h => h == hash).Ok);
+        Assert.Equal("license_key_revoked", EntitlementVerifier.Verify(line, keys, h => false).Error);
+        // FORGED-FILE PROBE: the attacker holds the compromised key and signs a file for an allow-listed (activation, serial) pair with their own installation key and maximal rights
+        var forged = p with { InstallationKey = new string('b', 64), InstallationId = "inst-attacker-1", Seats = "100000", PermanentMajor = "99" };
+        var (forgedLine, _, _) = IssueWith(key, forged);
+        Assert.Equal("license_key_revoked", EntitlementVerifier.Verify(forgedLine, keys, h => h == hash).Error);
         var retired = new StaticKeySet([new TrustedKey("k1", key.ExportSubjectPublicKeyInfo(), KeyState.Retired)]);
         Assert.True(EntitlementVerifier.Verify(line, retired).Ok);
     }
