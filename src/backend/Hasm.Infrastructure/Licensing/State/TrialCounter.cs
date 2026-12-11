@@ -34,12 +34,63 @@ public enum PostingChannel { UserInterface, Api, Import, RecurringRun, System }
 /// <summary>The mechanical facts of "genuine opening-data migration" (design 7.6 [E]); ALL must hold for the exclusion.</summary>
 public sealed record OpeningDataFacts(bool ThroughOpeningDataAdapter, bool DocumentTypeIsOpeningBalance, DateOnly DocumentDate, DateOnly CompanyOpeningDate, bool CompanyHasCountedTransaction, bool FirstBatchOfEntityType);
 
-/// <summary>The identity of a countable event: kind + source id (for a commercial chain the chain ROOT id, so delivery + invoice count once, 7.6/D-273).</summary>
+/// <summary>
+/// The stored identity of an event: kind + source id. A key that the counter accepts must be SERVER-DERIVED through <see cref="TrialEventKeys.ForPostedDocument"/> (closed kind catalogue, persisted document id,
+/// posting occurrence); it is never taken from a request, an import file or a client. One key per BUSINESS EVENT (the posting of one document): the stock, invoice and ledger effects of that one posting share it
+/// (D-215: never double count one transaction through its effects). The commercial-chain reading (does a delivery and its later invoice count once? D-273 / O-4) is OPEN for the owner; until answered every
+/// document posting is its own event (no shared chain root).
+/// </summary>
 public sealed record TrialEventKey(string Kind, string SourceId)
 {
     /// <summary>kind <c>[a-z_]{1,40}</c>, source id 1..100 printable ASCII without '|' or control characters (the separator of the chain encoding stays unambiguous; the draft SQL has the same CHECK).</summary>
     public bool IsWellFormed => Kind is { Length: >= 1 and <= 40 } && Kind.All(c => c is >= 'a' and <= 'z' or '_')
         && SourceId is { Length: >= 1 and <= 100 } && SourceId.All(c => c is > ' ' and <= '~' and not '|');
+}
+
+/// <summary>The closed catalogue of event kinds (design 7.6 table). Adding a kind is a code review here AND in the call-site slice that posts it.</summary>
+public enum TrialEventKind
+{
+    JournalManual, StockDocument, StockAdjustment, CashVoucher, CashTransfer, CommercialDocument, OpeningBalance,
+    JournalReversal, StockReversal, StockAdjustmentReversal, CashVoucherReversal, CashTransferReversal, CommercialReversal,
+    SystemEntry, MasterDataImport,
+}
+
+/// <summary>Server-side derivation of event keys (review M2). Source id = the persisted document id (GUID, lower-case "D") + ":" + the posting occurrence of that document (1 for its first posting; a re-post after cancellation is the next occurrence, so it is a NEW event; a retry of the same posting reuses the persisted occurrence and is idempotent).</summary>
+public static class TrialEventKeys
+{
+    public const int MaxOccurrence = 999_999_999;
+
+    public static string Code(TrialEventKind kind) => kind switch
+    {
+        TrialEventKind.JournalManual => "journal_manual", TrialEventKind.StockDocument => "stock_document", TrialEventKind.StockAdjustment => "stock_adjustment",
+        TrialEventKind.CashVoucher => "cash_voucher", TrialEventKind.CashTransfer => "cash_transfer", TrialEventKind.CommercialDocument => "commercial_document",
+        TrialEventKind.OpeningBalance => "opening_balance", TrialEventKind.JournalReversal => "journal_reversal", TrialEventKind.StockReversal => "stock_reversal",
+        TrialEventKind.StockAdjustmentReversal => "stock_adjustment_reversal", TrialEventKind.CashVoucherReversal => "cash_voucher_reversal", TrialEventKind.CashTransferReversal => "cash_transfer_reversal",
+        TrialEventKind.CommercialReversal => "commercial_reversal", TrialEventKind.SystemEntry => "system_entry", TrialEventKind.MasterDataImport => "master_data_import",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    private static readonly HashSet<string> Codes = new(Enum.GetValues<TrialEventKind>().Select(Code), StringComparer.Ordinal);
+
+    public static TrialEventKey ForPostedDocument(TrialEventKind kind, Guid persistedDocumentId, int postingOccurrence)
+    {
+        if (persistedDocumentId == Guid.Empty) throw new ArgumentException("A persisted document id is required.", nameof(persistedDocumentId));
+        if (postingOccurrence is < 1 or > MaxOccurrence) throw new ArgumentOutOfRangeException(nameof(postingOccurrence));
+        return new(Code(kind), persistedDocumentId.ToString("D") + ":" + postingOccurrence.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>True only for the exact shape <see cref="ForPostedDocument"/> produces: a catalogued kind and "lower-case GUID:occurrence" without leading zeros. The draft SQL has the same CHECK.</summary>
+    public static bool IsServerDerived(TrialEventKey? k)
+    {
+        if (k is null || k.Kind is null || k.SourceId is null || !Codes.Contains(k.Kind)) return false;
+        var s = k.SourceId;
+        var colon = s.IndexOf(':');
+        if (colon != 36) return false;
+        var g = s[..36];
+        if (!Guid.TryParseExact(g, "D", out var id) || id == Guid.Empty || id.ToString("D") != g) return false;
+        var occ = s[37..];
+        return occ.Length is >= 1 and <= 9 && occ[0] != '0' && occ.All(c => c is >= '0' and <= '9');
+    }
 }
 
 public sealed record PostingFact(TrialEventKey Key, PostingNature Nature, PostingChannel Channel, TrialEventKey? Corrects = null, OpeningDataFacts? Opening = null);
@@ -170,6 +221,7 @@ public sealed class TrialCounterModel
     public TrialCountResult Apply(PostingFact fact, DateTimeOffset at, long? limit, long floor = 0)
     {
         if (fact is null || fact.Key is null || !fact.Key.IsWellFormed || (fact.Corrects is not null && !fact.Corrects.IsWellFormed) || limit is < 0) return new(TrialCountOutcome.Invalid, Row.N, "trial_event_invalid");
+        if (!TrialEventKeys.IsServerDerived(fact.Key) || (fact.Corrects is not null && !TrialEventKeys.IsServerDerived(fact.Corrects))) return new(TrialCountOutcome.Invalid, Row.N, "trial_event_key_not_server_derived");
         var c = TrialCountingRules.Classify(fact);
         lock (gate)
         {
@@ -179,7 +231,7 @@ public sealed class TrialCounterModel
                 c = keys.Contains(fact.Corrects!) ? new(false, "correction_of_counted_event") : new(true, "correction_target_not_counted_counts");
             if (!c.Counts) return new(TrialCountOutcome.NotCounted, n, c.Reason);
             var raised = Math.Max(n, Math.Max(0, floor));          // (1) floor reconciliation, inside the same transaction
-            if (keys.Contains(fact.Key)) { n = raised; return new(TrialCountOutcome.AlreadyCounted, n, "already_counted"); }   // (2) idempotent: retries, replays, the same chain root
+            if (keys.Contains(fact.Key)) { n = raised; return new(TrialCountOutcome.AlreadyCounted, n, "already_counted"); }   // (2) idempotent: retries and replays of the SAME posting occurrence
             if (limit is { } l && raised >= l) return new(TrialCountOutcome.LimitReached, n, "trial_limit_reached");          // (3) no row -> exception -> the whole transaction (including (1) and (2)) rolls back
             var seq = events.Count + 1;
             var countedAt = new DateTimeOffset(at.UtcDateTime.Ticks - at.UtcDateTime.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);

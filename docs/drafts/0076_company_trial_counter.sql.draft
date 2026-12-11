@@ -2,8 +2,12 @@
 -- (it lives under docs/drafts with a .draft suffix). Number 0076 is PROVISIONAL (company numbering follows the owner's authorization order; 0072 and 0074 are not yet authorized and the loader refuses gaps).
 -- LOGICAL names: before authorization the final file is generated with opaque D-029 names by the schema generator, which changes the bytes and therefore the hash.
 --
--- WHAT THIS IS: the Trial transaction counter of ONE company (design 7.6; owner decisions D-036, D-215; directive 2026-12-11 R-2..R-4). trial_counted_event holds one row per counted event
--- (kind, source id; a commercial chain uses its ROOT id so delivery + invoice count once); UNIQUE(kind, source_id) makes retries, replays and repeated chain effects idempotent. trial_counter is the single
+-- WHAT THIS IS: the Trial transaction counter of ONE company (design 7.6; owner decisions D-036, D-215, D-577; directive 2026-12-11 R-2..R-4). trial_counted_event holds one row per counted BUSINESS EVENT
+-- (kind from a closed catalogue, source id = server-derived persisted document id ':' posting occurrence; a re-post after cancellation is a new occurrence = a new event; the effects of one posting share
+-- its key; the commercial-chain reading D-273/O-4 is OPEN for the owner); UNIQUE(kind, source_id) makes retries and replays of the same posting occurrence idempotent.
+-- Revision 2 (review M5, L1): the commit-time consistency check uses primary-key lookups only (no count(*) over the history), the counter row lock is taken as the LAST step of the posting
+-- transaction, and per-event rows are kept for licensed installations too (idempotency of retries needs the key ledger; O(log n) per insert). The full chain is verified periodically OUTSIDE the
+-- posting path (TrialChain.Verify over the rows), never per commit. trial_counter is the single
 -- row with the monotone count n (never decreases; cancellation never refunds), the company lineage id (created with the company, survives backup/restore; the system database keeps a high-water per lineage),
 -- and the head of an append-only SHA-256 chain over the events (tamper EVIDENCE; mirrored by Hasm.Infrastructure.Licensing.State.TrialChain, encoding pinned by a unit test).
 -- Forward-only and additive; nothing existing is touched; the single counter row is created by the company provisioning code of the wiring slice, not seeded here. NO SHADOWING: relations are public.<table>.
@@ -28,7 +32,7 @@ CREATE TABLE trial_counted_event (
     hash bytea NOT NULL,
     CONSTRAINT trial_counted_event_pk PRIMARY KEY (seq),
     CONSTRAINT trial_counted_event_key UNIQUE (kind, source_id),
-    CONSTRAINT trial_counted_event_shape CHECK (seq >= 1 AND kind ~ '^[a-z_]{1,40}$' AND source_id ~ '^[!-{}~]{1,100}$'
+    CONSTRAINT trial_counted_event_shape CHECK (seq >= 1 AND kind ~ '^[a-z_]{1,40}$' AND source_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,8}$'
         AND octet_length(prev_hash) = 32 AND octet_length(hash) = 32)
 );
 
@@ -86,21 +90,28 @@ CREATE TRIGGER trial_counter_guard_update BEFORE UPDATE ON public.trial_counter 
 CREATE TRIGGER trial_counter_guard_delete BEFORE DELETE ON public.trial_counter FOR EACH ROW EXECUTE FUNCTION trial_counter_guard();
 CREATE TRIGGER trial_counter_guard_truncate BEFORE TRUNCATE ON public.trial_counter FOR EACH STATEMENT EXECUTE FUNCTION trial_counter_guard();
 
--- At commit: n >= events and the head is the hash of the last event (so a counted event can never be inserted without the counter, and the counter cannot claim events that do not exist).
+-- At commit: n >= events and the head is the hash of the last event, with PRIMARY-KEY LOOKUPS ONLY (review M5): the row seq = events must exist and carry head_hash, and no row with seq > events may
+-- exist. Rows are never deleted or updated and seq is assigned events + 1 under the counter row lock, so these two lookups prove "events = number of rows" without scanning the history.
 CREATE FUNCTION trial_counter_consistency() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     c public.trial_counter%ROWTYPE;
     last_hash bytea;
-    k bigint;
 BEGIN
     SELECT * INTO c FROM public.trial_counter WHERE singleton;
     IF NOT FOUND THEN
         RETURN NULL;
     END IF;
-    SELECT count(*) INTO k FROM public.trial_counted_event;
-    SELECT e.hash INTO last_hash FROM public.trial_counted_event e ORDER BY e.seq DESC LIMIT 1;
-    IF c.n < c.events OR c.events <> k OR (k > 0 AND c.head_hash <> last_hash) THEN
-        RAISE EXCEPTION 'trial counter inconsistent (n %, events %, rows %)', c.n, c.events, k USING ERRCODE = 'check_violation';
+    IF c.n < c.events THEN
+        RAISE EXCEPTION 'trial counter inconsistent (n % below events %)', c.n, c.events USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.trial_counted_event e WHERE e.seq > c.events) THEN
+        RAISE EXCEPTION 'trial counter inconsistent (an event beyond events %)', c.events USING ERRCODE = 'check_violation';
+    END IF;
+    IF c.events > 0 THEN
+        SELECT e.hash INTO last_hash FROM public.trial_counted_event e WHERE e.seq = c.events;
+        IF last_hash IS NULL OR last_hash <> c.head_hash THEN
+            RAISE EXCEPTION 'trial counter inconsistent (head of events %)', c.events USING ERRCODE = 'check_violation';
+        END IF;
     END IF;
     RETURN NULL;
 END $$;
@@ -108,7 +119,9 @@ END $$;
 CREATE CONSTRAINT TRIGGER trial_counter_consistency_counter AFTER INSERT OR UPDATE ON public.trial_counter DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trial_counter_consistency();
 CREATE CONSTRAINT TRIGGER trial_counter_consistency_event AFTER INSERT ON public.trial_counted_event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trial_counter_consistency();
 
--- The posting transaction (service code of the wiring slice, at the domain posting chokepoint of each counted document type, inside the posting transaction; mirrored by TrialCounterModel.Apply):
+-- The posting transaction (service code of the wiring slice, at the domain posting chokepoint of each counted document type, inside the posting transaction; mirrored by TrialCounterModel.Apply).
+-- LOCK ORDER (review M5): the business posting writes first; the counting statements below are the LAST statements before COMMIT, so the counter row lock is held only for these few
+-- primary-key statements and the commit, and every posting takes the business locks before the counter lock (one consistent order, no deadlock between postings).
 --   (1) UPDATE public.trial_counter SET n = GREATEST(n, $floor) WHERE singleton;                       -- floor = max(system trial_high_water for this lineage, protected local state file)
 --       (1) also takes the counter row lock, so every counting transaction of the company is serialised from here to commit.
 --   (2a) linked correction or reversal only (owner decision D-577 / Q-7): SELECT 1 FROM public.trial_counted_event WHERE kind = $target_kind AND source_id = $target_source;

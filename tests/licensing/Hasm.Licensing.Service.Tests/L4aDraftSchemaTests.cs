@@ -91,6 +91,13 @@ public class L4aDraftSchemaTests
         await Refused(() => db.ExecAsync("UPDATE licence_state SET entitlement_file = 'HLIC2.other.k1:sig'"));                                               // same serial, other bytes
         await Refused(() => db.ExecAsync("UPDATE licence_state SET activation_id = 'act-22222222', highest_serial = 6, entitlement_file = 'HLIC2.x.k1:sig'"));
         await db.ExecAsync("UPDATE licence_state SET highest_serial = 6, entitlement_file = 'HLIC2.new.k1:sig'");
+        // review L3: status token anti-rollback
+        await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("UPDATE licence_state SET status_token = 'HSTS2.a.k1:s'"));                                  // token without its issue time
+        await db.ExecAsync("UPDATE licence_state SET status_token = 'HSTS2.b.k1:s', status_token_issued_at = $1", t0);
+        await Refused(() => db.ExecAsync("UPDATE licence_state SET status_token = 'HSTS2.a.k1:s', status_token_issued_at = $1", t0.AddDays(-1)));  // older token (pre-suspension replay)
+        await Refused(() => db.ExecAsync("UPDATE licence_state SET status_token = 'HSTS2.c.k1:s'"));                                             // same issue time, other bytes
+        await Refused(() => db.ExecAsync("UPDATE licence_state SET status_token = NULL, status_token_issued_at = NULL"));                          // removal
+        await db.ExecAsync("UPDATE licence_state SET status_token = 'HSTS2.d.k1:s', status_token_issued_at = $1", t0.AddDays(1));
         await Refused(() => db.ExecAsync("DELETE FROM licence_state"));
         await Refused(() => db.ExecAsync("TRUNCATE licence_state"));
         await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("INSERT INTO licence_state (singleton) VALUES (false)"));
@@ -106,14 +113,18 @@ public class L4aDraftSchemaTests
     }
 
     /// <summary>The posting-transaction statement sequence of the draft (comment at its end); returns the outcome like TrialCounterModel.Apply.</summary>
-    private static async Task<TrialCountOutcome> CountAsync(Db db, string kind, string source, long limit, long floor = 0, (string Kind, string Source)? corrects = null)
+    /// <summary>Server-derived source id (the 0076 CHECK requires "lower-case GUID:occurrence"): a deterministic persisted id per test name, occurrence 1.</summary>
+    private static string Src(string name) => TrialEventKeys.ForPostedDocument(TrialEventKind.JournalManual, new Guid(MD5.HashData(System.Text.Encoding.UTF8.GetBytes(name))), 1).SourceId;
+
+    private static async Task<TrialCountOutcome> CountAsync(Db db, string kind, string name, long limit, long floor = 0, (string Kind, string Name)? corrects = null)
     {
+        var source = Src(name);
         await using var conn = await db.Source.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         async Task<object?> S(string sql, params object[] a) { await using var c = new NpgsqlCommand(sql, conn, tx); foreach (var x in a) c.Parameters.Add(new NpgsqlParameter { Value = x }); return await c.ExecuteScalarAsync(); }
         await S("UPDATE trial_counter SET n = GREATEST(n, $1) WHERE singleton", floor);
         // (2a) D-577 Q-7: a linked correction is excluded only when its target is an already counted event; otherwise it counts like a new posting
-        if (corrects is { } t && await S("SELECT 1 FROM trial_counted_event WHERE kind = $1 AND source_id = $2", t.Kind, t.Source) is not null) { await tx.CommitAsync(); return TrialCountOutcome.NotCounted; }
+        if (corrects is { } t && await S("SELECT 1 FROM trial_counted_event WHERE kind = $1 AND source_id = $2", t.Kind, Src(t.Name)) is not null) { await tx.CommitAsync(); return TrialCountOutcome.NotCounted; }
         if (await S("SELECT 1 FROM trial_counted_event WHERE kind = $1 AND source_id = $2", kind, source) is not null) { await tx.CommitAsync(); return TrialCountOutcome.AlreadyCounted; }
         await S("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, $1, $2, now(), ''::bytea, ''::bytea)", kind, source);
         if (await S("UPDATE trial_counter SET n = n + 1 WHERE singleton AND n < $1 RETURNING n", limit) is null) { await tx.RollbackAsync(); return TrialCountOutcome.LimitReached; }
@@ -142,8 +153,8 @@ public class L4aDraftSchemaTests
         await db.ExecAsync("INSERT INTO trial_counter (lineage_id) VALUES ($1)", lin);
         for (var i = 1; i <= 99; i++) Assert.Equal(TrialCountOutcome.Counted, await CountAsync(db, "journal_manual", "s-" + i, 100));
         Assert.Equal(TrialCountOutcome.AlreadyCounted, await CountAsync(db, "journal_manual", "s-5", 100));
-        Assert.Equal(TrialCountOutcome.Counted, await CountAsync(db, "commercial_chain", "root-1", 100));
-        Assert.Equal(TrialCountOutcome.AlreadyCounted, await CountAsync(db, "commercial_chain", "root-1", 100));
+        Assert.Equal(TrialCountOutcome.Counted, await CountAsync(db, "commercial_document", "doc-1", 100));
+        Assert.Equal(TrialCountOutcome.AlreadyCounted, await CountAsync(db, "commercial_document", "doc-1", 100));
         Assert.Equal(TrialCountOutcome.LimitReached, await CountAsync(db, "journal_manual", "s-101", 100));
         Assert.Equal(TrialCountOutcome.NotCounted, await CountAsync(db, "journal_reversal", "r-5", 100, corrects: ("journal_manual", "s-5")));        // AT-L4A-Q7-01 on PostgreSQL
         Assert.Equal(TrialCountOutcome.LimitReached, await CountAsync(db, "journal_reversal", "r-x", 100, corrects: ("journal_manual", "never")));   // AT-L4A-Q7-03 on PostgreSQL
@@ -164,7 +175,7 @@ public class L4aDraftSchemaTests
         await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'Bad', 'x', now(), ''::bytea, ''::bytea)"));
         await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'ok', 'a|b', now(), ''::bytea, ''::bytea)"));
         // "ON CONFLICT DO NOTHING" is NOT safe with the BEFORE INSERT chain trigger: it advances the counter for a skipped row and the commit fails (documented in the draft)
-        await Refused(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'journal_manual', 's-1', now(), ''::bytea, ''::bytea) ON CONFLICT (kind, source_id) DO NOTHING"));
+        await Refused(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'journal_manual', $1, now(), ''::bytea, ''::bytea) ON CONFLICT (kind, source_id) DO NOTHING", Src("s-1")));
         (row, ev) = await ReadAsync(db);
         Assert.True(TrialChain.Verify(row, ev));
         Assert.Equal(101, row.N);
@@ -183,5 +194,10 @@ public class L4aDraftSchemaTests
         var (row, ev) = await ReadAsync(db);
         Assert.Equal((100L, 50L), (row.N, row.Events));
         Assert.True(TrialChain.Verify(row, ev));
+        // review L1: with n above events (after a floor) only the "n never decreases" guard can refuse a lowering; the deferred n >= events check would accept it
+        await Refused(() => db.ExecAsync("UPDATE trial_counter SET n = 60"));
+        await Refused(() => db.ExecAsync("UPDATE trial_counter SET n = 50"));
+        // a client-chosen source id (not a server-derived "GUID:occurrence") is refused by the CHECK
+        await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'journal_manual', 'import-row-7', now(), ''::bytea, ''::bytea)"));
     }
 }

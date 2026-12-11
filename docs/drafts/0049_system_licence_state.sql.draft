@@ -4,7 +4,7 @@
 --
 -- WHAT THIS IS: the persisted licence state of ONE installation (design 4.3, 3 t_eff, 7.6): the verified entitlement file, its activation id, the highest accepted serial (anti-downgrade), the t_eff
 -- high-water (clock rollback gains nothing), the latest VERIFIED status token (written only by the future HSTS2 verifier), and the Trial high-water per company lineage (restore/reset resistance).
--- Every value moves only forward; the database enforces that, the service additionally re-verifies the signed file on every read (the row itself grants nothing).
+-- Revision 2 (review L3): the status token carries its signed issue time and never goes back. Every value moves only forward; the database enforces that, the service additionally re-verifies the signed file on every read (the row itself grants nothing).
 -- Forward-only and additive: two new tables, their guard function and triggers; nothing existing is touched; nothing is seeded. NO SHADOWING: relations are written public.<table>.
 
 CREATE TABLE licence_state (
@@ -14,6 +14,7 @@ CREATE TABLE licence_state (
     highest_serial bigint NOT NULL DEFAULT 0,
     high_water timestamptz NULL,
     status_token text NULL,
+    status_token_issued_at timestamptz NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT licence_state_pk PRIMARY KEY (singleton),
     CONSTRAINT licence_state_singleton CHECK (singleton),
@@ -22,7 +23,8 @@ CREATE TABLE licence_state (
         AND (entitlement_file IS NULL OR (char_length(entitlement_file) <= 8192 AND entitlement_file ~ '^HLIC2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]+$' AND highest_serial >= 1))
         AND (activation_id IS NULL OR activation_id ~ '^[A-Za-z0-9_-]{8,64}$')
         AND highest_serial >= 0
-        AND (status_token IS NULL OR (entitlement_file IS NOT NULL AND char_length(status_token) <= 8192 AND status_token ~ '^HSTS2\.[A-Za-z0-9_.:-]+$')))
+        AND (status_token IS NULL OR (entitlement_file IS NOT NULL AND char_length(status_token) <= 8192 AND status_token ~ '^HSTS2\.[A-Za-z0-9_.:-]+$'))
+        AND ((status_token IS NULL) = (status_token_issued_at IS NULL)))
 );
 
 CREATE TABLE trial_high_water (
@@ -49,6 +51,12 @@ BEGIN
     END IF;
     IF NEW.highest_serial = OLD.highest_serial AND OLD.entitlement_file IS NOT NULL AND NEW.entitlement_file IS DISTINCT FROM OLD.entitlement_file THEN
         RAISE EXCEPTION 'licence_state: the same serial never carries a different file' USING ERRCODE = 'check_violation';
+    END IF;
+    -- status token anti-rollback (review L3): once stored, a token is never removed and never replaced by an older one; the same issue time never carries other bytes.
+    -- status_token_issued_at is the SIGNED issue time of the verified token (written only by the HSTS2 verifier of a later slice).
+    IF OLD.status_token IS NOT NULL AND (NEW.status_token IS NULL OR NEW.status_token_issued_at < OLD.status_token_issued_at
+        OR (NEW.status_token_issued_at = OLD.status_token_issued_at AND NEW.status_token <> OLD.status_token)) THEN
+        RAISE EXCEPTION 'licence_state.status_token never goes back' USING ERRCODE = 'check_violation';
     END IF;
     NEW.updated_at := now();
     RETURN NEW;

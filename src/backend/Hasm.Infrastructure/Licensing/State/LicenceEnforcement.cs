@@ -12,7 +12,7 @@ public enum LicensedOperation
     Report,
     Export,
     Backup,
-    /// <summary>Verified restore of the installation's OWN backup (3.3). A restore never lowers the Trial or t_eff floors (7.6).</summary>
+    /// <summary>Restore of the installation's OWN backup (3.3): state-independent, but allowed ONLY with a positive <see cref="OwnBackupVerdict"/> from <see cref="OwnBackupRule"/> (review L7); never a generic restore. A restore never lowers the Trial or t_eff floors (<see cref="OwnBackupRule.FloorsAfterRestore"/>).</summary>
     RestoreOwnBackup,
     /// <summary>
     /// Keeping an EXISTING in-progress draft when the licence state changes (SRS 19 rule 6: drafts are never lost; D-577 Q-4): the draft stays stored and readable. This class never creates or modifies a draft;
@@ -22,20 +22,26 @@ public enum LicensedOperation
     /// <summary>Licence screens and licence recovery: activate, import file/token, refresh, renew.</summary>
     LicenceManagement,
 
-    // --- writes: refused in every licence read-only state (D-577 Q-4 mode 2) ---
-    /// <summary>Creating a new draft or editing an existing one. Allowed under Trial rules (also at the Trial limit) and Full; refused when read-only (drafts are preserved, not created or edited further).</summary>
+    // --- writes: refused in every licence read-only state (D-577 Q-4 mode 2). Marked [L] = still allowed at the Trial LIMIT (mode 1, strict reading, review M1); unmarked = refused at the Trial limit too ---
+    /// <summary>[L] Creating a new draft or editing an existing one (refused when read-only: drafts are preserved, not created or edited further).</summary>
     DraftCreateOrEdit,
-    /// <summary>A posting that is a counted Trial event (D-215, 7.6 classification).</summary>
+    /// <summary>A posting that is a counted Trial event (D-215, 7.6 classification). Refused at the Trial limit (the counter is the atomic authority).</summary>
     CountedPosting,
-    /// <summary>A genuine correction or reversal linked to an already posted event (never counted when its target is a counted event, allowed at the Trial limit, refused when read-only). The counter decides whether it counts.</summary>
+    /// <summary>[L] A genuine correction or reversal linked to an already posted event. The counter decides whether it counts (only a link to an already counted event is free).</summary>
     CorrectionPosting,
     /// <summary>Approval or execution of a document that is not itself a posting.</summary>
     DocumentApproval,
+    /// <summary>[L] Master-data management (chart of accounts, items, parties, units, groups) within the Trial limits.</summary>
     MasterDataWrite,
+    /// <summary>Any other business-data write that is neither master data, a draft nor a posting.</summary>
     BusinessDataWrite,
+    /// <summary>A business-affecting company or system setting (personal display preferences are not a licensed operation).</summary>
     SettingsWrite,
-    /// <summary>Any import (master data, opening data, transactions). Refused when read-only; otherwise allowed (imported postings are counted at the posting chokepoint like any other).</summary>
-    Import,
+    /// <summary>[L] Import of master data or genuine opening data (excluded from the Trial count per owner R-3; an opening import outside the criteria is counted, and refused by the counter at the limit).</summary>
+    MasterDataImport,
+    /// <summary>Import of ordinary transactions (counted when posted, R-3).</summary>
+    TransactionImport,
+    /// <summary>[L, within the creation limit]</summary>
     CreateCompany,
     /// <summary>Creating or enabling a user (enabled users count, 7.1).</summary>
     CreateOrEnableUser,
@@ -45,7 +51,8 @@ public enum LicensedOperation
     UseFeature,
 }
 
-public sealed record EnforcementRequest(LicensedOperation Operation, string? FeatureCode = null);
+/// <param name="OwnBackup">Required for <see cref="LicensedOperation.RestoreOwnBackup"/> only: the verdict of <see cref="OwnBackupRule.Evaluate"/> on the backup to restore.</param>
+public sealed record EnforcementRequest(LicensedOperation Operation, string? FeatureCode = null, OwnBackupVerdict? OwnBackup = null);
 
 /// <summary>Allowed, or refused with a stable code (design 7.7 global refusal codes; HTTP 403 <c>{code}</c> in the wiring slice).</summary>
 public sealed record EnforcementDecision(bool Allowed, string Code)
@@ -56,7 +63,8 @@ public sealed record EnforcementDecision(bool Allowed, string Code)
 
 /// <summary>
 /// The read-only and limit enforcement contract as a PURE policy: (state, usage, request) -> decision. Total; unknown operations, null inputs and inconsistent states are refused. Two modes (owner decision D-577):
-/// (1) TRIAL LIMIT REACHED (Capability TrialRules): new counted postings are refused; linked corrections, drafts, master-data management within the Trial limits and every always-allowed class stay allowed.
+/// (1) TRIAL LIMIT REACHED (Capability TrialRules; strict reading, review M1): allowed ONLY the always-allowed classes, linked corrections, draft create/edit, master-data management and master/opening-data imports
+/// within the Trial limits; refused with <c>trial_limit_reached</c>: counted postings, document approvals, other business-data writes, business-affecting settings and transaction imports.
 /// (2) LICENCE READ-ONLY (Capability ReadOnly: expired, unverified, suspended, unentitled version, unlicensed over limit): only sign-in, read, report, export, backup, verified restore of own backup, retaining existing
 /// drafts and licence recovery are allowed; new or edited drafts, postings, reversals/corrections, approvals, imports, master-data, business-data and settings writes and new companies/users/branches/warehouses are refused.
 /// </summary>
@@ -65,6 +73,8 @@ public static class LicenceEnforcementPolicy
     public static EnforcementDecision Decide(LicenceSnapshot? state, UsageSnapshot? usage, EnforcementRequest? request)
     {
         if (request is null || !Enum.IsDefined(request.Operation)) return EnforcementDecision.Refuse("license_operation_unknown");
+        if (request.Operation == LicensedOperation.RestoreOwnBackup)
+            return request.OwnBackup is { IsOwn: true } ? EnforcementDecision.Allow : EnforcementDecision.Refuse(request.OwnBackup?.Code ?? "backup_not_verified");
         if (IsAlwaysAllowed(request.Operation)) return EnforcementDecision.Allow;
         if (state is null || usage is null) return EnforcementDecision.Refuse("license_read_only");
         if (state.Capability == Capability.ReadOnly || !Consistent(state)) return EnforcementDecision.Refuse("license_read_only");
@@ -73,17 +83,16 @@ public static class LicenceEnforcementPolicy
         switch (request.Operation)
         {
             case LicensedOperation.CountedPosting:
-                // Trial: the counter itself is the atomic authority (TrialCounterModel / draft SQL); this pre-check refuses early at or above the limit and on inconsistent evidence.
-                if (state.Capability == Capability.TrialRules && (state.Kind != LicenceStateKind.TrialActive || usage.TrialCounted >= (l.TrialTransactions ?? 0) || !usage.TrialEvidenceConsistent))
-                    return EnforcementDecision.Refuse("trial_limit_reached");
-                return EnforcementDecision.Allow;
-            case LicensedOperation.CorrectionPosting:
-            case LicensedOperation.DraftCreateOrEdit:
-            case LicensedOperation.Import:
             case LicensedOperation.DocumentApproval:
-            case LicensedOperation.MasterDataWrite:
             case LicensedOperation.BusinessDataWrite:
             case LicensedOperation.SettingsWrite:
+            case LicensedOperation.TransactionImport:
+                // Trial: the counter itself is the atomic authority for postings (TrialCounterModel / draft SQL); this check refuses at or above the limit and on inconsistent evidence.
+                return AtTrialLimit(state, usage) ? EnforcementDecision.Refuse("trial_limit_reached") : EnforcementDecision.Allow;
+            case LicensedOperation.CorrectionPosting:
+            case LicensedOperation.DraftCreateOrEdit:
+            case LicensedOperation.MasterDataWrite:
+            case LicensedOperation.MasterDataImport:
                 return EnforcementDecision.Allow;
             case LicensedOperation.CreateCompany:
                 return usage.Companies < l.Companies ? EnforcementDecision.Allow : EnforcementDecision.Refuse("company_limit_reached");
@@ -103,11 +112,14 @@ public static class LicenceEnforcementPolicy
     public static bool IsAlwaysAllowed(LicensedOperation op) => op is LicensedOperation.SignIn or LicensedOperation.Read or LicensedOperation.Report or LicensedOperation.Export or LicensedOperation.Backup
         or LicensedOperation.RestoreOwnBackup or LicensedOperation.DraftRetain or LicensedOperation.LicenceManagement;
 
-    /// <summary>A base module (not gated) is always allowed; a gated module only with a licensed state whose SIGNED features list it. Trial never has a gated module (SRS 15). A malformed code is refused.</summary>
+    private static bool AtTrialLimit(LicenceSnapshot state, UsageSnapshot usage) =>
+        state.Capability == Capability.TrialRules && (state.Kind != LicenceStateKind.TrialActive || usage.TrialCounted >= (state.Limits.TrialTransactions ?? 0) || !usage.TrialEvidenceConsistent);
+
+    /// <summary>CLOSED catalogue (review M3): a catalogued base module is allowed; a gated module only with a licensed Full state whose SIGNED features list it (Trial never: SRS 15); any other code, including a typo such as <c>multicurrency</c>, is refused.</summary>
     public static bool IsFeatureAllowed(LicenceSnapshot state, string? code)
     {
-        if (code is null || code.Length is 0 or > 32 || !code.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_')) return false;
-        if (!GatedFeatures.All.Contains(code)) return true;
+        if (code is null || !FeatureCatalogue.IsKnown(code)) return false;
+        if (FeatureCatalogue.BaseModules.Contains(code)) return true;
         if (state.Capability != Capability.Full || state.Basis == EntitlementBasis.Trial || state.Entitlement is null) return false;
         return state.Limits.Features.Contains(code);
     }
@@ -134,7 +146,8 @@ public sealed class LicenceEnforcementGate(LicenceStateService state, Func<Usage
 {
     public EnforcementDecision Check(EnforcementRequest request)
     {
-        if (request is not null && Enum.IsDefined(request.Operation) && LicenceEnforcementPolicy.IsAlwaysAllowed(request.Operation)) return EnforcementDecision.Allow;
+        // state-independent classes never depend on usage or state (and RestoreOwnBackup still needs its own-backup verdict)
+        if (request is not null && Enum.IsDefined(request.Operation) && LicenceEnforcementPolicy.IsAlwaysAllowed(request.Operation)) return LicenceEnforcementPolicy.Decide(null, null, request);
         try
         {
             var u = usage();
@@ -142,4 +155,45 @@ public sealed class LicenceEnforcementGate(LicenceStateService state, Func<Usage
         }
         catch (Exception) { return EnforcementDecision.Refuse("license_read_only"); }
     }
+}
+
+/// <summary>Provenance facts of a backup, read by the backup slice (4.6) from the backup's SIGNED manifest. Nothing here reads a file.</summary>
+public sealed record BackupProvenance(bool ManifestSignatureValid, string? InstallationId, Guid? TrialLineageId, long TrialCountAtBackup, DateTimeOffset? HighWaterAtBackup);
+
+/// <summary>The verdict that <see cref="LicensedOperation.RestoreOwnBackup"/> requires. Only <see cref="OwnBackupRule.Evaluate"/> creates one.</summary>
+public sealed class OwnBackupVerdict
+{
+    internal OwnBackupVerdict(bool isOwn, string code) { IsOwn = isOwn; Code = code; }
+    public bool IsOwn { get; }
+    public string Code { get; }
+}
+
+/// <summary>Contract the restore path must satisfy before <see cref="LicensedOperation.RestoreOwnBackup"/> (review L7).</summary>
+public interface IOwnBackupVerifier
+{
+    OwnBackupVerdict Verify(BackupProvenance? provenance);
+}
+
+/// <summary>Pure own-backup rule: own = a valid signed manifest naming THIS installation. A restore keeps the higher of the current and the backed-up floors (never lowers them).</summary>
+public static class OwnBackupRule
+{
+    public static OwnBackupVerdict Evaluate(BackupProvenance? p, string? currentInstallationId)
+    {
+        if (p is null || !p.ManifestSignatureValid || p.TrialCountAtBackup < 0) return new(false, "backup_provenance_invalid");
+        if (string.IsNullOrEmpty(currentInstallationId) || !string.Equals(p.InstallationId, currentInstallationId, StringComparison.Ordinal)) return new(false, "backup_not_own");
+        return new(true, "backup_own");
+    }
+
+    public static (long TrialFloor, DateTimeOffset? HighWater) FloorsAfterRestore(long currentTrialFloor, DateTimeOffset? currentHighWater, BackupProvenance p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var hw = currentHighWater is { } c && (p.HighWaterAtBackup is not { } b || c >= b) ? currentHighWater : p.HighWaterAtBackup;
+        return (Math.Max(Math.Max(0, currentTrialFloor), p.TrialCountAtBackup), hw);
+    }
+}
+
+/// <summary>Verifier bound to the current installation id (an implementation of the contract over the pure rule).</summary>
+public sealed class OwnBackupVerifier(string installationId) : IOwnBackupVerifier
+{
+    public OwnBackupVerdict Verify(BackupProvenance? provenance) => OwnBackupRule.Evaluate(provenance, installationId);
 }

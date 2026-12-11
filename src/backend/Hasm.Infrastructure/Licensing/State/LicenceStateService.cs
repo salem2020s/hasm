@@ -24,7 +24,7 @@ public static class LicenceStateDerivation
             // re-derive from the state (S-4: capability depends only on the state) and require agreement with the evaluator; disagreement fails closed to read-only
             var full = SubscriptionStateMachine.CapabilityOf(s) == Capability.Full && eval.Capability == Capability.Full;
             return new(full ? LicenceStateKind.SubscriptionFull : LicenceStateKind.SubscriptionReadOnly, full ? Capability.Full : Capability.ReadOnly,
-                full ? "license_valid" : "license_subscription_read_only", EntitlementBasis.Subscription, s, limits, e, null, eval.NewHighWater);
+                full ? "license_valid" : eval.Code == "license_high_water_unpersisted" ? eval.Code : "license_subscription_read_only", EntitlementBasis.Subscription, s, limits, e, null, eval.NewHighWater);
         }
         return Trial("license_verification_error", usage, eval.NewHighWater);
     }
@@ -56,7 +56,7 @@ public sealed record LicenceImportResult(bool Accepted, string Code);
 /// <summary>
 /// The app-side licence state service (design 7 "one ILicenceState service"; slice L4a). Holds the VERIFIED entitlement state: every read re-verifies the stored file with the L1 verifier against the
 /// trusted build (product, catalogued edition, deployment), the installation binding (id, key thumbprint, proof of possession) and the stored anti-downgrade serial and t_eff high-water.
-/// INERT: no host registers or constructs it; activation is blocked under D-569. Not thread-affine; the cache is a single reference swap.
+/// INERT: no host registers or constructs it; activation is blocked under D-569. Thread-safe cache: one immutable <see cref="CacheEntry"/> published and read with Volatile (review L2: no torn reads).
 /// </summary>
 public sealed class LicenceStateService
 {
@@ -72,7 +72,8 @@ public sealed class LicenceStateService
     private readonly IReadOnlySet<string>? allowList;
     private readonly IReadOnlyCollection<string>? reserved;
     private readonly TimeSpan cacheFor;
-    private (EntitlementEvaluation Eval, DateTimeOffset At)? cache;
+    private sealed record CacheEntry(EntitlementEvaluation Eval, DateTimeOffset At);
+    private CacheEntry? cache;
 
     public LicenceStateService(TrustedBuild build, AppEditionCatalogue catalogue, IReadOnlyList<EntitlementPublicKey> keys, IInstallationBinding binding, ILicenceStateStore store, TimeProvider clock,
         IReadOnlySet<string>? allowList = null, IReadOnlyCollection<string>? reservedKeyFingerprints = null, TimeSpan? cacheFor = null)
@@ -88,15 +89,16 @@ public sealed class LicenceStateService
         this.cacheFor = c < TimeSpan.Zero ? TimeSpan.Zero : c > MaxCacheDuration ? MaxCacheDuration : c;
     }
 
-    public void Invalidate() => cache = null;
+    public void Invalidate() => Volatile.Write(ref cache, null);
 
     /// <summary>The current state for the given usage. Never throws; any failure of the store or the binding is Trial rules (and read-only when the data exceeds Trial limits).</summary>
     public LicenceSnapshot Current(UsageSnapshot usage)
     {
         var now = clock.GetUtcNow();
-        if (cache is { } c && now >= c.At && now - c.At < cacheFor) return LicenceStateDerivation.Derive(c.Eval, usage, c.Eval.NewHighWater);
+        var c = Volatile.Read(ref cache);
+        if (c is not null && now >= c.At && now - c.At < cacheFor) return LicenceStateDerivation.Derive(c.Eval, usage, c.Eval.NewHighWater);
         var (eval, cacheable) = EvaluateStored(now);
-        if (cacheable) cache = (eval, now); else cache = null;
+        Volatile.Write(ref cache, cacheable ? new CacheEntry(eval, now) : null);
         return LicenceStateDerivation.Derive(eval, usage, eval.NewHighWater);
     }
 
@@ -118,14 +120,21 @@ public sealed class LicenceStateService
             }
             catch (Exception) { return (TrialEval("license_verification_error", EffectiveTime.Compute(now, stored.HighWater)), false); }
         }
-        // S-1: the high-water only rises; a failed save keeps the evaluation (it is computed from the higher of clock and stored high-water anyway)
+        // S-1: the high-water only rises and MUST be persisted (review L5). If it cannot be persisted (the save throws, or a compare-and-set conflict leaves a lower stored value), a time-dependent
+        // FULL subscription is downgraded to read-only with a visible code (a clock rollback across restarts could otherwise extend it); a perpetual state is clock-independent (P-3) and Trial gains nothing
+        // from time, so both are kept. The result is not cached, so the next request retries.
+        var persisted = true;
         try
         {
             var raised = PersistedLicenceState.RaiseHighWater(stored, eval.NewHighWater);
-            if (!ReferenceEquals(raised, stored)) store.TrySave(stored, raised);
+            if (!ReferenceEquals(raised, stored) && !store.TrySave(stored, raised))
+                persisted = (store.Load()?.HighWater is { } h) && h >= eval.NewHighWater;
         }
-        catch (Exception) { return (eval, false); }
-        return (eval, true);
+        catch (Exception) { persisted = false; }
+        if (persisted) return (eval, true);
+        if (eval.Basis == EntitlementBasis.Subscription && eval.Capability == Capability.Full)
+            eval = eval with { Code = "license_high_water_unpersisted", Capability = Capability.ReadOnly };
+        return (eval, false);
     }
 
     /// <summary>

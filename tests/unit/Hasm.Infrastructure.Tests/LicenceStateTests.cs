@@ -417,6 +417,10 @@ public class LicenceStateTests
     private static readonly LicensedOperation[] AlwaysAllowed = [LicensedOperation.SignIn, LicensedOperation.Read, LicensedOperation.Report, LicensedOperation.Export, LicensedOperation.Backup,
         LicensedOperation.RestoreOwnBackup, LicensedOperation.DraftRetain, LicensedOperation.LicenceManagement];
 
+    private static readonly OwnBackupVerdict Own = OwnBackupRule.Evaluate(new(true, Install, null, 0, null), Install);
+    /// <summary>A request as a wired call site would build it: a restore carries the own-backup verdict.</summary>
+    private static EnforcementRequest Req(LicensedOperation op, string? feature = null) => new(op, feature, op == LicensedOperation.RestoreOwnBackup ? Own : null);
+
     [Fact]
     public void The_always_allowed_set_is_exactly_the_read_only_set()
     {
@@ -437,7 +441,7 @@ public class LicenceStateTests
             Assert.Equal(Capability.ReadOnly, s.Capability);
             foreach (var op in Enum.GetValues<LicensedOperation>())
             {
-                var d = LicenceEnforcementPolicy.Decide(s, U(companies: 0, users: 0, branches: 0, warehouses: 0), new(op, "reports"));
+                var d = LicenceEnforcementPolicy.Decide(s, U(companies: 0, users: 0, branches: 0, warehouses: 0), Req(op, "reports"));
                 if (AlwaysAllowed.Contains(op)) Assert.True(d.Allowed, op.ToString());
                 else Assert.Equal((false, "license_read_only"), (d.Allowed, d.Code));
             }
@@ -472,9 +476,14 @@ public class LicenceStateTests
         Assert.True(D(U(trial: 99), LicensedOperation.CountedPosting).Allowed);
         Assert.Equal("trial_limit_reached", D(U(trial: 100), LicensedOperation.CountedPosting).Code);
         Assert.Equal("trial_limit_reached", D(U(trial: 3, consistent: false), LicensedOperation.CountedPosting).Code);
-        // at the limit: corrections, master data, business-data writes, approvals and drafts stay allowed (3.1, 7.6)
-        foreach (var op in new[] { LicensedOperation.CorrectionPosting, LicensedOperation.MasterDataWrite, LicensedOperation.BusinessDataWrite, LicensedOperation.DocumentApproval, LicensedOperation.SettingsWrite, LicensedOperation.DraftCreateOrEdit, LicensedOperation.Import })
+        // at the limit (strict reading, review M1): corrections, master data, master/opening imports and drafts stay allowed; approvals, other business data, settings and transaction imports are refused
+        foreach (var op in new[] { LicensedOperation.CorrectionPosting, LicensedOperation.MasterDataWrite, LicensedOperation.MasterDataImport, LicensedOperation.DraftCreateOrEdit })
             Assert.True(D(U(trial: 100), op).Allowed, op.ToString());
+        foreach (var op in new[] { LicensedOperation.DocumentApproval, LicensedOperation.BusinessDataWrite, LicensedOperation.SettingsWrite, LicensedOperation.TransactionImport })
+        {
+            Assert.True(D(U(trial: 99), op).Allowed, op.ToString());
+            Assert.Equal("trial_limit_reached", D(U(trial: 100), op).Code);
+        }
         // a snapshot that says TrialActive while usage says 100 still refuses (the usage pre-check, the counter is the atomic authority)
         Assert.Equal("trial_limit_reached", LicenceEnforcementPolicy.Decide(TrialState(U(trial: 10)), U(trial: 100), new(LicensedOperation.CountedPosting)).Code);
     }
@@ -524,7 +533,11 @@ public class LicenceStateTests
     }
 
     // ------------------------------------------------------------------ Trial counting rules
-    private static readonly TrialEventKey K1 = new("journal_manual", "j-1");
+    private static readonly TrialEventKey K1 = E("journal_manual", "j-1");
+    /// <summary>Server-derived key as the call sites will build it: catalogued kind, deterministic persisted document id from a test name, posting occurrence.</summary>
+    private static TrialEventKey E(string kind, string name, int occ = 1) =>
+        TrialEventKeys.ForPostedDocument(Enum.GetValues<TrialEventKind>().Single(k => TrialEventKeys.Code(k) == kind), G(name), occ);
+    private static Guid G(string name) => new(MD5.HashData(System.Text.Encoding.UTF8.GetBytes(name)));
     private static OpeningDataFacts Opening(bool adapter = true, bool type = true, int dateShift = 0, bool counted = false, bool first = true) =>
         new(adapter, type, new DateOnly(2026, 1, 1).AddDays(dateShift), new DateOnly(2026, 1, 1), counted, first);
 
@@ -538,8 +551,8 @@ public class LicenceStateTests
             Assert.False(TrialCountingRules.Classify(new(K1, PostingNature.SystemGenerated, ch)).Counts);
             Assert.False(TrialCountingRules.Classify(new(K1, PostingNature.Cancellation, ch)).Counts);
         }
-        Assert.False(TrialCountingRules.Classify(new(new("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface, K1)).Counts);
-        Assert.True(TrialCountingRules.Classify(new(new("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface)).Counts);       // no target: independent, counts
+        Assert.False(TrialCountingRules.Classify(new(E("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface, K1)).Counts);
+        Assert.True(TrialCountingRules.Classify(new(E("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface)).Counts);       // no target: independent, counts
         Assert.True(TrialCountingRules.Classify(new(K1, PostingNature.Correction, PostingChannel.UserInterface, K1)).Counts);                                // targets itself: counts
         Assert.True(TrialCountingRules.Classify(new(new("x", "r"), PostingNature.Correction, PostingChannel.UserInterface, new("BAD", "r"))).Counts);       // malformed target: counts
         Assert.True(TrialCountingRules.Classify(new(K1, (PostingNature)99, PostingChannel.Api)).Counts);                                                   // unknown nature: counts
@@ -564,7 +577,7 @@ public class LicenceStateTests
     }
 
     // ------------------------------------------------------------------ Trial counter model
-    private static PostingFact Biz(int i, string kind = "journal_manual") => new(new(kind, "s-" + i), PostingNature.BusinessTransaction, PostingChannel.UserInterface);
+    private static PostingFact Biz(int i, string kind = "journal_manual") => new(E(kind, "s-" + i), PostingNature.BusinessTransaction, PostingChannel.UserInterface);
 
     [Fact]
     public void Exactly_one_hundred_counted_then_refused_and_n_never_moves_on_refusal()
@@ -585,25 +598,25 @@ public class LicenceStateTests
         Assert.Equal(TrialCountOutcome.AlreadyCounted, m.Apply(Biz(5), Now, 100).Outcome);                 // retry / double click at 99
         Assert.Equal(99, m.Row.N);
         Assert.Equal(TrialCountOutcome.Counted, m.Apply(Biz(100), Now, 100).Outcome);
-        var rev = m.Apply(new(new("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface, new("journal_manual", "s-1")), Now, 100);
+        var rev = m.Apply(new(E("journal_reversal", "r-1"), PostingNature.Correction, PostingChannel.UserInterface, E("journal_manual", "s-1")), Now, 100);
         Assert.Equal((TrialCountOutcome.NotCounted, true), (rev.Outcome, rev.PostingAllowed));            // correction at the limit: allowed, not counted
-        Assert.True(m.Apply(new(new("journal_manual", "s-1"), PostingNature.Cancellation, PostingChannel.UserInterface), Now, 100).PostingAllowed);
-        Assert.True(m.Apply(new(new("cogs_reclass", "c-1"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100).PostingAllowed);
+        Assert.True(m.Apply(new(E("journal_manual", "s-1"), PostingNature.Cancellation, PostingChannel.UserInterface), Now, 100).PostingAllowed);
+        Assert.True(m.Apply(new(E("system_entry", "c-1"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100).PostingAllowed);
         Assert.Equal(TrialCountOutcome.AlreadyCounted, m.Apply(Biz(1), Now, 100).Outcome);                // the cancelled original re-applied: still counted once
         Assert.Equal(100, m.Row.N);                                                                        // no refund, no extra count
         Assert.Equal(TrialCountOutcome.LimitReached, m.Apply(Biz(1000), Now, 100).Outcome);                // reverse-and-repost: the repost is a NEW event
-        Assert.Equal(TrialCountOutcome.LimitReached, m.Apply(new(new("journal_reversal", "r-2"), PostingNature.Correction, PostingChannel.Import), Now, 100).Outcome);   // untargeted "correction" counts
+        Assert.Equal(TrialCountOutcome.LimitReached, m.Apply(new(E("journal_reversal", "r-2"), PostingNature.Correction, PostingChannel.Import), Now, 100).Outcome);   // untargeted "correction" counts
     }
 
     [Fact]
     public void A_commercial_chain_counts_once_and_imports_count()
     {
         var m = new TrialCounterModel(Guid.NewGuid());
-        var root = new TrialEventKey("commercial_chain", "root-42");
+        var root = E("commercial_document", "root-42");
         Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(root, PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100).Outcome);   // delivery
         Assert.Equal(TrialCountOutcome.AlreadyCounted, m.Apply(new(root, PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100).Outcome);   // later invoice
-        Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(new("journal_manual", "imp-1"), PostingNature.BusinessTransaction, PostingChannel.Import), Now, 100).Outcome);
-        Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(new("item", "batch-1"), PostingNature.MasterDataImport, PostingChannel.Import), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(E("journal_manual", "imp-1"), PostingNature.BusinessTransaction, PostingChannel.Import), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(E("master_data_import", "batch-1"), PostingNature.MasterDataImport, PostingChannel.Import), Now, 100).Outcome);
         Assert.Equal(2, m.Row.N);
     }
 
@@ -675,7 +688,7 @@ public class LicenceStateTests
         Assert.False(TrialChain.Verify(row, ev.Where(e => e.Seq != 3).ToList()));                                              // deleted middle row
         Assert.False(TrialChain.Verify(row, ev.Take(4).ToList()));                                                              // truncated tail, row unchanged
         Assert.False(TrialChain.Verify(row with { Events = 4 }, ev.Take(4).ToList()));                                          // truncated tail + count edited: head hash mismatch
-        Assert.False(TrialChain.Verify(row, ev.Select(e => e.Seq == 2 ? e with { Key = new("journal_manual", "zz") } : e).ToList()));
+        Assert.False(TrialChain.Verify(row, ev.Select(e => e.Seq == 2 ? e with { Key = E("journal_manual", "zz") } : e).ToList()));
         Assert.False(TrialChain.Verify(row, ev.Select(e => e.Seq == 2 ? e with { CountedAt = e.CountedAt.AddSeconds(1) } : e).ToList()));
         Assert.False(TrialChain.Verify(row, [ev[1], ev[0], .. ev.Skip(2)]));
         Assert.False(TrialChain.Verify(row with { N = 4 }, ev));                                                                 // counter lowered below its events
@@ -690,7 +703,7 @@ public class LicenceStateTests
         Assert.True(TrialChain.Verify(new(Guid.NewGuid(), 0, 0, TrialChain.Genesis), []));
         Assert.True(TrialChain.Verify(row with { N = 80 }, ev));                                                                 // raised by a floor: consistent
         // duplicate key, even with a recomputed chain, is refused
-        var lin = Guid.NewGuid(); var k = new TrialEventKey("journal_manual", "d");
+        var lin = Guid.NewGuid(); var k = E("journal_manual", "d");
         var h1 = TrialChain.Hash(TrialChain.Genesis, lin, 1, k, Now); var h2 = TrialChain.Hash(h1, lin, 2, k, Now);
         Assert.False(TrialChain.Verify(new(lin, 2, 2, h2), [new(1, k, Now, TrialChain.Genesis, h1), new(2, k, Now, h1, h2)]));
     }
@@ -716,14 +729,18 @@ public class LicenceStateTests
     ];
 
     [Fact, Trait("Acceptance", "AT-L4A-Q4-01")]
-    public void Q4_mode1_trial_limit_reached_blocks_only_new_counted_postings()
+    public void Q4_mode1_trial_limit_reached_allows_exactly_corrections_drafts_and_master_data_within_limits()
     {
-        var u = U(trial: 100);
+        var u = U(companies: 0, users: 0, branches: 0, warehouses: 0, trial: 100);
         var s = TrialState(u);
         Assert.Equal(LicenceStateKind.TrialLimitReached, s.Kind);
-        Assert.Equal("trial_limit_reached", LicenceEnforcementPolicy.Decide(s, u, new(LicensedOperation.CountedPosting)).Code);
-        foreach (var op in AlwaysAllowed.Concat([LicensedOperation.CorrectionPosting, LicensedOperation.DraftCreateOrEdit, LicensedOperation.MasterDataWrite, LicensedOperation.Import]))
-            Assert.True(LicenceEnforcementPolicy.Decide(s, u, new(op)).Allowed, op.ToString());
+        // the complete catalogue at the limit, with room in every creation limit (strict reading, review M1)
+        var expected = AlwaysAllowed.Concat([LicensedOperation.CorrectionPosting, LicensedOperation.DraftCreateOrEdit, LicensedOperation.MasterDataWrite, LicensedOperation.MasterDataImport,
+            LicensedOperation.CreateCompany, LicensedOperation.CreateOrEnableUser, LicensedOperation.CreateBranch, LicensedOperation.CreateWarehouse, LicensedOperation.UseFeature]).OrderBy(x => x);
+        Assert.Equal(expected, Enum.GetValues<LicensedOperation>().Where(op => LicenceEnforcementPolicy.Decide(s, u, Req(op, "reports")).Allowed).OrderBy(x => x));
+        foreach (var op in new[] { LicensedOperation.CountedPosting, LicensedOperation.DocumentApproval, LicensedOperation.BusinessDataWrite, LicensedOperation.SettingsWrite, LicensedOperation.TransactionImport })
+            Assert.Equal("trial_limit_reached", LicenceEnforcementPolicy.Decide(s, u, new(op)).Code);
+        u = U(trial: 100); s = TrialState(u);
         // master-data management stays WITHIN the Trial limits
         Assert.Equal("warehouse_limit_reached", LicenceEnforcementPolicy.Decide(s, u, new(LicensedOperation.CreateWarehouse)).Code);
         Assert.Equal("branch_limit_reached", LicenceEnforcementPolicy.Decide(s, u, new(LicensedOperation.CreateBranch)).Code);
@@ -737,9 +754,9 @@ public class LicenceStateTests
         foreach (var s in ReadOnlyStates())
         {
             Assert.Equal(Capability.ReadOnly, s.Capability);
-            var actual = Enum.GetValues<LicensedOperation>().Where(op => LicenceEnforcementPolicy.Decide(s, U(companies: 0, users: 0, branches: 0, warehouses: 0), new(op, "reports")).Allowed).OrderBy(x => x);
+            var actual = Enum.GetValues<LicensedOperation>().Where(op => LicenceEnforcementPolicy.Decide(s, U(companies: 0, users: 0, branches: 0, warehouses: 0), Req(op, "reports")).Allowed).OrderBy(x => x);
             Assert.Equal(allowed.OrderBy(x => x), actual);
-            foreach (var op in new[] { LicensedOperation.DraftCreateOrEdit, LicensedOperation.CountedPosting, LicensedOperation.CorrectionPosting, LicensedOperation.DocumentApproval, LicensedOperation.Import, LicensedOperation.MasterDataWrite, LicensedOperation.BusinessDataWrite })
+            foreach (var op in new[] { LicensedOperation.DraftCreateOrEdit, LicensedOperation.CountedPosting, LicensedOperation.CorrectionPosting, LicensedOperation.DocumentApproval, LicensedOperation.MasterDataImport, LicensedOperation.TransactionImport, LicensedOperation.MasterDataWrite, LicensedOperation.BusinessDataWrite })
                 Assert.Equal("license_read_only", LicenceEnforcementPolicy.Decide(s, U(), new(op)).Code);
         }
     }
@@ -765,7 +782,7 @@ public class LicenceStateTests
         Assert.True(LicenceEnforcementPolicy.Decide(null, null, new(LicensedOperation.DraftRetain)).Allowed);
     }
 
-    private static PostingFact Corr(string id, TrialEventKey target, PostingChannel ch = PostingChannel.UserInterface) => new(new("journal_reversal", id), PostingNature.Correction, ch, target);
+    private static PostingFact Corr(string id, TrialEventKey target, PostingChannel ch = PostingChannel.UserInterface) => new(E("journal_reversal", id), PostingNature.Correction, ch, target);
 
     [Fact, Trait("Acceptance", "AT-L4A-Q7-01")]
     public void Q7_a_correction_linked_to_a_counted_transaction_never_consumes_through_any_channel_even_at_the_limit()
@@ -774,7 +791,7 @@ public class LicenceStateTests
         var i = 0;
         foreach (var ch in Enum.GetValues<PostingChannel>())
         {
-            var r = m.Apply(Corr("r-" + i, new("journal_manual", "s-" + (++i)), ch), Now, 100);
+            var r = m.Apply(Corr("r-" + i, E("journal_manual", "s-" + (++i)), ch), Now, 100);
             Assert.Equal((TrialCountOutcome.NotCounted, "correction_of_counted_event", true), (r.Outcome, r.Code, r.PostingAllowed));
         }
         Assert.Equal((100L, 100L), (m.Row.N, m.Row.Events));
@@ -787,29 +804,29 @@ public class LicenceStateTests
         var j = 0;
         foreach (var ch in Enum.GetValues<PostingChannel>())
         {
-            Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(Corr("rv-" + j, new("journal_manual", "s-" + (j + 1)), ch), Now, 100).Outcome);          // reverse the original
-            Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(new("journal_manual", "repost-" + j), PostingNature.BusinessTransaction, ch), Now, 100).Outcome);   // repost = new
+            Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(Corr("rv-" + j, E("journal_manual", "s-" + (j + 1)), ch), Now, 100).Outcome);          // reverse the original
+            Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(E("journal_manual", "repost-" + j), PostingNature.BusinessTransaction, ch), Now, 100).Outcome);   // repost = new
             j++;
         }
         Assert.Equal(90 + Enum.GetValues<PostingChannel>().Length, m.Row.N);
         while (m.Row.N < 100) m.Apply(Biz(5000 + (int)m.Row.N), Now, 100);
-        Assert.Equal(TrialCountOutcome.LimitReached, m.Apply(new(new("journal_manual", "repost-x"), PostingNature.BusinessTransaction, PostingChannel.Import), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.LimitReached, m.Apply(new(E("journal_manual", "repost-x"), PostingNature.BusinessTransaction, PostingChannel.Import), Now, 100).Outcome);
     }
 
     [Fact, Trait("Acceptance", "AT-L4A-Q7-03")]
     public void Q7_a_correction_linked_to_an_uncounted_or_unknown_event_counts_so_a_fabricated_link_is_no_bypass()
     {
         var m = Seeded(10);
-        m.Apply(new(new("opening_balance", "ob-1"), PostingNature.OpeningData, PostingChannel.Import, null, Opening()), Now, 100);   // excluded, not in the ledger
-        m.Apply(new(new("cogs_reclass", "c-1"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100);
-        foreach (var (target, ch) in new (TrialEventKey, PostingChannel)[] { (new("journal_manual", "never-posted"), PostingChannel.Api), (new("opening_balance", "ob-1"), PostingChannel.Import), (new("cogs_reclass", "c-1"), PostingChannel.RecurringRun) })
+        m.Apply(new(E("opening_balance", "ob-1"), PostingNature.OpeningData, PostingChannel.Import, null, Opening()), Now, 100);   // excluded, not in the ledger
+        m.Apply(new(E("system_entry", "c-1"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100);
+        foreach (var (target, ch) in new (TrialEventKey, PostingChannel)[] { (E("journal_manual", "never-posted"), PostingChannel.Api), (E("opening_balance", "ob-1"), PostingChannel.Import), (E("system_entry", "c-1"), PostingChannel.RecurringRun) })
         {
             var r = m.Apply(Corr("fake-" + target.SourceId, target, ch), Now, 100);
             Assert.Equal((TrialCountOutcome.Counted, "correction_target_not_counted_counts"), (r.Outcome, r.Code));
         }
         Assert.Equal(13, m.Row.N);
         var full = Seeded(100);
-        Assert.Equal(TrialCountOutcome.LimitReached, full.Apply(Corr("fake", new("journal_manual", "never-posted"), PostingChannel.Api), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.LimitReached, full.Apply(Corr("fake", E("journal_manual", "never-posted"), PostingChannel.Api), Now, 100).Outcome);
     }
 
     [Fact, Trait("Acceptance", "AT-L4A-Q7-04")]
@@ -818,8 +835,8 @@ public class LicenceStateTests
         var m = Seeded(50);
         var results = new System.Collections.Concurrent.ConcurrentBag<TrialCountResult>();
         Parallel.For(0, 200, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => results.Add(i % 2 == 0
-            ? m.Apply(new(new("journal_manual", "retry-1"), PostingNature.BusinessTransaction, (PostingChannel)(i % 5)), Now, 100)
-            : m.Apply(Corr("rev-1", new("journal_manual", "s-7"), (PostingChannel)(i % 5)), Now, 100)));
+            ? m.Apply(new(E("journal_manual", "retry-1"), PostingNature.BusinessTransaction, (PostingChannel)(i % 5)), Now, 100)
+            : m.Apply(Corr("rev-1", E("journal_manual", "s-7"), (PostingChannel)(i % 5)), Now, 100)));
         Assert.Equal(1, results.Count(x => x.Outcome == TrialCountOutcome.Counted));
         Assert.Equal(51, m.Row.N);
         Assert.True(TrialChain.Verify(m.Row, m.Events));
@@ -830,9 +847,9 @@ public class LicenceStateTests
     {
         // installation counted 1..60; a backup taken at 40 is restored; the system/local high-water is 60
         var restored = Seeded(40);
-        var r1 = restored.Apply(Corr("rev-55", new("journal_manual", "s-55"), PostingChannel.UserInterface), Now, 100, floor: 60);   // s-55 was lost by the restore
+        var r1 = restored.Apply(Corr("rev-55", E("journal_manual", "s-55"), PostingChannel.UserInterface), Now, 100, floor: 60);   // s-55 was lost by the restore
         Assert.Equal((TrialCountOutcome.Counted, 61L), (r1.Outcome, r1.N));
-        var r2 = restored.Apply(Corr("rev-10", new("journal_manual", "s-10"), PostingChannel.Import), Now, 100, floor: 60);           // s-10 survived: genuine correction
+        var r2 = restored.Apply(Corr("rev-10", E("journal_manual", "s-10"), PostingChannel.Import), Now, 100, floor: 60);           // s-10 survived: genuine correction
         Assert.Equal((TrialCountOutcome.NotCounted, 61L), (r2.Outcome, restored.Row.N));
         Assert.Equal(61, restored.Reconcile(0));
     }
@@ -841,12 +858,132 @@ public class LicenceStateTests
     public void Q7_cancellation_and_correction_never_refund_and_a_chain_correction_is_linked_to_its_root()
     {
         var m = Seeded(3);
-        var root = new TrialEventKey("commercial_chain", "root-9");
+        var root = E("commercial_document", "root-9");
         m.Apply(new(root, PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100);                   // delivery
         m.Apply(new(root, PostingNature.BusinessTransaction, PostingChannel.Api), Now, 100);                             // invoice of the same chain
-        Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(new("commercial_reversal", "rev-9"), PostingNature.Correction, PostingChannel.UserInterface, root), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(E("commercial_reversal", "rev-9"), PostingNature.Correction, PostingChannel.UserInterface, root), Now, 100).Outcome);
         Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(root, PostingNature.Cancellation, PostingChannel.UserInterface), Now, 100).Outcome);
         Assert.Equal(4, m.Row.N);                                                                                         // 3 + one chain; nothing refunded
+    }
+
+    // ------------------------------------------------------------------ review round 1 (M2, M3, M4, L2, L5, L7)
+    [Fact, Trait("Acceptance", "AT-L4A-R-M2")]
+    public void M2_event_keys_are_server_derived_per_posting_and_a_repost_after_cancellation_is_a_new_event()
+    {
+        var doc = Guid.NewGuid();
+        var k1 = TrialEventKeys.ForPostedDocument(TrialEventKind.CommercialDocument, doc, 1);
+        Assert.Equal(("commercial_document", doc.ToString("D") + ":1"), (k1.Kind, k1.SourceId));
+        Assert.True(TrialEventKeys.IsServerDerived(k1));
+        var m = Seeded(10);
+        Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(k1, PostingNature.BusinessTransaction, PostingChannel.Api), Now, 100).Outcome);
+        Assert.Equal(TrialCountOutcome.AlreadyCounted, m.Apply(new(k1, PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100).Outcome);   // retry of the same posting
+        Assert.Equal(TrialCountOutcome.NotCounted, m.Apply(new(k1, PostingNature.Cancellation, PostingChannel.UserInterface), Now, 100).Outcome);
+        var k2 = TrialEventKeys.ForPostedDocument(TrialEventKind.CommercialDocument, doc, 2);                                                                       // the same document re-posted
+        Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(k2, PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100).Outcome);
+        // a delivery and its invoice are two documents: two events until the owner answers the chain reading (D-273 / O-4 OPEN)
+        Assert.Equal(TrialCountOutcome.Counted, m.Apply(new(TrialEventKeys.ForPostedDocument(TrialEventKind.CommercialDocument, Guid.NewGuid(), 1), PostingNature.BusinessTransaction, PostingChannel.UserInterface), Now, 100).Outcome);
+        Assert.Equal(13, m.Row.N);
+        // anything not produced by the factory is refused: client/import ids, chain roots, upper case, leading zeros, uncatalogued kinds
+        foreach (var bad in new TrialEventKey[] { new("journal_manual", "s-1"), new("commercial_chain", doc.ToString("D") + ":1"), new("journal_manual", doc.ToString("D").ToUpperInvariant() + ":1"),
+            new("journal_manual", doc.ToString("D") + ":01"), new("journal_manual", doc.ToString("D") + ":0"), new("journal_manual", doc.ToString("D")), new("journal_manual", Guid.Empty.ToString("D") + ":1"),
+            new("journal_manual", doc.ToString("N") + "xxxx:1"), new("journal_manual", doc.ToString("D") + ":1234567890") })
+        {
+            Assert.False(TrialEventKeys.IsServerDerived(bad), bad.SourceId);
+            Assert.Equal("trial_event_key_not_server_derived", m.Apply(new(bad, PostingNature.BusinessTransaction, PostingChannel.Import), Now, 100).Code);
+            Assert.Equal("trial_event_key_not_server_derived", m.Apply(Corr("c-" + bad.SourceId, bad), Now, 100).Code);
+        }
+        Assert.False(TrialEventKeys.IsServerDerived(null));
+        Assert.Throws<ArgumentException>(() => TrialEventKeys.ForPostedDocument(TrialEventKind.JournalManual, Guid.Empty, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrialEventKeys.ForPostedDocument(TrialEventKind.JournalManual, doc, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrialEventKeys.ForPostedDocument((TrialEventKind)99, doc, 1));
+        Assert.Equal(Enum.GetValues<TrialEventKind>().Length, Enum.GetValues<TrialEventKind>().Select(TrialEventKeys.Code).Distinct().Count());
+        Assert.All(Enum.GetValues<TrialEventKind>(), k => Assert.True(TrialEventKeys.ForPostedDocument(k, doc, TrialEventKeys.MaxOccurrence).IsWellFormed));
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-M3")]
+    public void M3_feature_catalogue_is_closed_unknown_codes_are_refused()
+    {
+        var trial = TrialState(U());
+        var lic = PerpState(Perp(features: "multi_currency"));
+        foreach (var b in FeatureCatalogue.BaseModules) { Assert.True(LicenceEnforcementPolicy.IsFeatureAllowed(trial, b)); Assert.True(LicenceEnforcementPolicy.IsFeatureAllowed(lic, b)); }
+        foreach (var unknown in new[] { "multicurrency", "multi_currencies", "payroll", "designer", "cheque" })
+        {
+            Assert.False(LicenceEnforcementPolicy.IsFeatureAllowed(trial, unknown), unknown);
+            Assert.False(LicenceEnforcementPolicy.IsFeatureAllowed(lic, unknown), unknown);
+        }
+        Assert.False(LicenceEnforcementPolicy.IsFeatureAllowed(trial, "multi_currency"));
+        Assert.True(LicenceEnforcementPolicy.IsFeatureAllowed(lic, "multi_currency"));
+        Assert.Empty(FeatureCatalogue.BaseModules.Intersect(GatedFeatures.All));
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-M4")]
+    public void M4_licensed_usage_above_signed_limits_keeps_existing_data_usable_and_refuses_only_new_entities_pending_the_owner()
+    {
+        // current, deliberately conservative behaviour while the owner question is open: no new entity beyond the signed limits, nothing existing held hostage, perpetual rights never disabled
+        var s = PerpState(Perp(companies: 2, seatMode: "named", seats: 3));
+        var over = U(companies: 5, users: 9);
+        Assert.Equal(Capability.Full, s.Capability);
+        Assert.Equal("company_limit_reached", LicenceEnforcementPolicy.Decide(s, over, new(LicensedOperation.CreateCompany)).Code);
+        Assert.Equal("user_limit_reached", LicenceEnforcementPolicy.Decide(s, over, new(LicensedOperation.CreateOrEnableUser)).Code);
+        foreach (var op in new[] { LicensedOperation.CountedPosting, LicensedOperation.BusinessDataWrite, LicensedOperation.MasterDataWrite, LicensedOperation.Export })
+            Assert.True(LicenceEnforcementPolicy.Decide(s, over, Req(op)).Allowed, op.ToString());
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-L5")]
+    public void L5_an_unpersisted_high_water_downgrades_a_full_subscription_but_never_a_perpetual()
+    {
+        var r = new Rig();
+        var svc = r.Svc(TimeSpan.Zero);
+        Assert.True(svc.Import(r.S.File(Sub())).Accepted);
+        r.St.ThrowOnSave = true; r.C.T = Now.AddSeconds(5);
+        var s = svc.Current(U());
+        Assert.Equal((Capability.ReadOnly, "license_high_water_unpersisted", LicenceStateKind.SubscriptionReadOnly), (s.Capability, s.Code, s.Kind));
+        r.St.ThrowOnSave = false; r.St.RefuseSave = true; r.C.T = Now.AddSeconds(6);                 // a compare-and-set conflict that leaves a lower stored value
+        Assert.Equal("license_high_water_unpersisted", svc.Current(U()).Code);
+        r.St.RefuseSave = false; r.C.T = Now.AddSeconds(7);
+        Assert.Equal(Capability.Full, svc.Current(U()).Capability);                                  // recovers at once (never cached)
+        var p = new Rig(); var ps = p.Svc(TimeSpan.Zero);
+        Assert.True(ps.Import(p.S.File(Perp())).Accepted);
+        p.St.ThrowOnSave = true; p.C.T = Now.AddSeconds(5);
+        Assert.Equal(Capability.Full, ps.Current(U()).Capability);                                   // P-3: perpetual is clock-independent
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-L2")]
+    public void L2_concurrent_reads_and_invalidations_never_tear_the_cache()
+    {
+        var r = new Rig();
+        var svc = r.Svc();
+        Assert.True(svc.Import(r.S.File(Perp())).Accepted);
+        var caps = new System.Collections.Concurrent.ConcurrentBag<Capability>();
+        Parallel.For(0, 2000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => { if (i % 7 == 0) svc.Invalidate(); caps.Add(svc.Current(U()).Capability); });
+        Assert.All(caps, c => Assert.Equal(Capability.Full, c));
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-L7")]
+    public void L7_restore_requires_a_verified_own_backup_and_never_lowers_floors()
+    {
+        var ownP = new BackupProvenance(true, Install, Guid.NewGuid(), 40, Now.AddDays(-3));
+        var verifier = new OwnBackupVerifier(Install);
+        Assert.Equal((true, "backup_own"), (verifier.Verify(ownP).IsOwn, verifier.Verify(ownP).Code));
+        Assert.Equal("backup_not_own", verifier.Verify(ownP with { InstallationId = "HI-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF" }).Code);
+        Assert.Equal("backup_not_own", verifier.Verify(ownP with { InstallationId = null }).Code);
+        Assert.Equal("backup_provenance_invalid", verifier.Verify(ownP with { ManifestSignatureValid = false }).Code);
+        Assert.Equal("backup_provenance_invalid", verifier.Verify(ownP with { TrialCountAtBackup = -1 }).Code);
+        Assert.Equal("backup_provenance_invalid", verifier.Verify(null).Code);
+        Assert.Equal("backup_not_own", OwnBackupRule.Evaluate(ownP, "").Code);
+        foreach (var st in ReadOnlyStates().Append(TrialState(U(trial: 100))).Append(PerpState()).Append(null))
+        {
+            Assert.True(LicenceEnforcementPolicy.Decide(st, U(), new(LicensedOperation.RestoreOwnBackup, null, verifier.Verify(ownP))).Allowed);
+            Assert.Equal("backup_not_verified", LicenceEnforcementPolicy.Decide(st, U(), new(LicensedOperation.RestoreOwnBackup)).Code);
+            Assert.Equal("backup_not_own", LicenceEnforcementPolicy.Decide(st, U(), new(LicensedOperation.RestoreOwnBackup, null, verifier.Verify(ownP with { InstallationId = "other" }))).Code);
+        }
+        var gate = new LicenceEnforcementGate(new Rig().Svc(), () => throw new InvalidOperationException());
+        Assert.Equal("backup_not_verified", gate.Check(new(LicensedOperation.RestoreOwnBackup)).Code);
+        Assert.True(gate.Check(new(LicensedOperation.RestoreOwnBackup, null, verifier.Verify(ownP))).Allowed);
+        Assert.Equal((90L, (DateTimeOffset?)Now), OwnBackupRule.FloorsAfterRestore(90, Now, ownP));                 // newer current floors win
+        Assert.Equal((40L, (DateTimeOffset?)Now.AddDays(-3)), OwnBackupRule.FloorsAfterRestore(0, null, ownP));     // a fresh installation adopts the backup's floors
+        Assert.Equal((40L, (DateTimeOffset?)Now.AddDays(-3)), OwnBackupRule.FloorsAfterRestore(-5, Now.AddDays(-9), ownP));
+        Assert.Equal((90L, (DateTimeOffset?)Now), OwnBackupRule.FloorsAfterRestore(90, Now, ownP with { HighWaterAtBackup = null }));
     }
 
     // ------------------------------------------------------------------ inert: wiring scans

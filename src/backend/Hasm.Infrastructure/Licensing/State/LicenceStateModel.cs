@@ -62,6 +62,13 @@ public static class GatedFeatures
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { CompanyAggregation, Cheques, Designers, MultiCurrency };
 }
 
+/// <summary>CLOSED feature catalogue (review M3): base modules (always allowed) and gated modules (signed features only). A code in neither set is refused. Adding a module is a code review here.</summary>
+public static class FeatureCatalogue
+{
+    public static readonly IReadOnlySet<string> BaseModules = new HashSet<string>(StringComparer.Ordinal) { "accounting", "cash", "inventory", "purchasing", "reports", "sales" };
+    public static bool IsKnown(string code) => BaseModules.Contains(code) || GatedFeatures.All.Contains(code);
+}
+
 /// <summary>Limits in force. A null limit is NOT limited by the licence (other rules may still apply). Trial values are the D-036 numbers of <see cref="TrialLimits"/>.</summary>
 public sealed record LicenceLimits(int Companies, int? Users, int? Branches, int? Warehouses, long? TrialTransactions, string? SeatMode, int? Seats, IReadOnlySet<string> Features)
 {
