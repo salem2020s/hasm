@@ -31,6 +31,8 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
 
     private const string Cap = "capabilities: answers the caller's own flags (all false without a grant); carries no company data";
 
+    private const string Nc = "Notification Center (D-576): an aggregate of the sources the caller may view and decide, each read through the source's own permission-scoped list; empty (zero counts) without a grant, no company data";
+
     /// <summary>GET company routes that deliberately answer a member without any permission (each with its reason).</summary>
     public static readonly IReadOnlyDictionary<string, string> OpenToAnyMember = new Dictionary<string, string>
     {
@@ -41,6 +43,10 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
         ["GET /api/v1/company/stock-documents/capabilities"] = Cap,
         ["GET /api/v1/company/stocktakes/capabilities"] = Cap,
         ["GET /api/v1/company/reports/definitions"] = "the catalogue of reports the caller may open: empty without a grant (filtered per permission), no company data",
+        ["GET /api/v1/company/inbox"] = Nc,
+        ["GET /api/v1/company/inbox/alerts"] = Nc,
+        ["GET /api/v1/company/inbox/my-requests"] = Nc,
+        ["GET /api/v1/company/inbox/summary"] = Nc,
     };
 
     /// <summary>

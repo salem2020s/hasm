@@ -41,13 +41,29 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
 
     public IReadOnlyList<string> ApprovalSourceKeys => [.. approvals.Select(s => s.Key)];
 
-    private async Task<InboxList<T>> FanOutAsync<TSource, T>(IReadOnlyList<TSource> sources, Func<TSource, string> key, Func<TSource, CancellationToken, Task<InboxSourceResult<T>>> run, CancellationToken ct)
+    private Task<InboxList<T>> FanOutAsync<TSource, T>(IReadOnlyList<TSource> sources, Func<TSource, string> key, Func<TSource, CancellationToken, Task<InboxSourceResult<T>>> run, CancellationToken ct) =>
+        FanOutAsync(sources, key, run, InboxLimits.SourceTimeout, logger, ct);
+
+    /// <summary>Runs every source in parallel, each bounded by <paramref name="timeout"/>; a source that throws or times out is excluded and named in <see cref="InboxList{T}.Unavailable"/> (the caller's own cancellation propagates).</summary>
+    internal static async Task<InboxList<T>> FanOutAsync<TSource, T>(IReadOnlyList<TSource> sources, Func<TSource, string> key, Func<TSource, CancellationToken, Task<InboxSourceResult<T>>> run, TimeSpan timeout, ILogger? logger, CancellationToken ct)
     {
         var tasks = sources.Select(async s =>
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(InboxLimits.SourceTimeout);
-            try { return (Key: key(s), Result: (InboxSourceResult<T>?)await run(s, cts.Token)); }
+            cts.CancelAfter(timeout);
+            try
+            {
+                // bounded even if a source ignores its token: the slower source is abandoned (its token is cancelled) and reported unavailable
+                var work = Task.Run(() => run(s, cts.Token), CancellationToken.None);
+                if (await Task.WhenAny(work, Task.Delay(timeout, ct)) != work)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await cts.CancelAsync();
+                    _ = work.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);   // observed, never unobserved
+                    throw new TimeoutException($"inbox source {key(s)} exceeded {timeout}");
+                }
+                return (Key: key(s), Result: (InboxSourceResult<T>?)await work);
+            }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // fail closed for this source only: excluded and named, never guessed (SR-NC-8); the reason stays in the server log
