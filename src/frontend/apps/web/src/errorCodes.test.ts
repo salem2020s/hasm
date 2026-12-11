@@ -132,6 +132,7 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  retention_policy: "Notification Center (D-576) source key and item kind of the attachment-retention policy drafts (an identifier of the inbox contract, not a refusal); the NC panel (Codex S5) labels source keys, then this entry goes",
   ...Object.fromEntries([
     "already_executed", "approval_integrity_failed", "approver_is_target", "approver_no_longer_eligible", "cooling_off", "cooling_off_exceeds_expiry", "epoch_mismatch", "evidence_required", "first_grant_not_available",
     "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",

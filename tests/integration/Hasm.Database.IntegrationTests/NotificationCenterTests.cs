@@ -3,6 +3,7 @@ using System.Text.Json;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Inbox;
 using Hasm.Infrastructure.Ledger;
 using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
 using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
@@ -320,5 +321,49 @@ public class NotificationCenterTests : JournalTestBase
         Assert.Equal((denied.Status, EndpointPermissionMatrixTests.ErrorOf(denied)), (unknown.Status, EndpointPermissionMatrixTests.ErrorOf(unknown)));
         Assert.DoesNotContain(e.Header.Id.ToString(), denied.Body);
         Assert.Equal(HttpStatusCode.NotFound, (await Get($"/api/v1/company/documents/nope/{e.Header.Id}/activity", b2c)).Status);
+    }
+}
+
+/// <summary>
+/// NC-T-01/02 for a WAREHOUSE-scoped source (stock documents, service level): the adapter offers a submitted document only to an approver holding view and approve on every warehouse it involves, never to the submitter,
+/// and the inbox's eligibility equals the decide path's answer; my requests carry the outcome and the source's rejection note.
+/// </summary>
+public class NotificationCenterStockTests : StockTestBase
+{
+    private InboxService Inbox(params IApprovalInboxSource[] sources) => new(Rbac, sources, [], null, Clock);
+
+    [PostgresFact]
+    public async Task NC_T_01_02_stock_documents_are_offered_per_warehouse_never_to_the_submitter_and_agree_with_the_decide_path()
+    {
+        await Prepare();
+        var source = new StockDocumentInboxSource(DocMgmt);
+        var inbox = Inbox(source);
+        var submitter = (await Member([PermissionCatalog.Codes.StockDocsView, PermissionCatalog.Codes.StockDocsCreate, PermissionCatalog.Codes.StockDocsSubmit, PermissionCatalog.Codes.StockDocsApprove], ScopeKind.Company, null)).User;
+        var w1Approver = (await Member([PermissionCatalog.Codes.StockDocsView, PermissionCatalog.Codes.StockDocsApprove], ScopeKind.Warehouse, W1.Id)).User;
+        var anyApprover = await Approver();
+        var (_, inW1) = await Submitted(submitter, Receipt(W1));
+        var (_, inW2) = await Submitted(submitter, Receipt(W2));
+        var (_, transfer) = await Submitted(submitter, Transfer(W1, W2));                                                // involves both warehouses
+
+        Assert.Equal([inW1.Id], (await inbox.WaitingForAsync(w1Approver.Id, Company.Id)).Items.Select(i => i.Id));       // W2 and the W1->W2 transfer need W2 as well
+        Assert.Equal(new[] { inW1.Id, inW2.Id, transfer.Id }.Order(), (await inbox.WaitingForAsync(anyApprover.Id, Company.Id)).Items.Select(i => i.Id).Order());
+        Assert.Empty((await inbox.WaitingForAsync(submitter.Id, Company.Id)).Items);                                     // holds approve everywhere, but submitted them
+        Assert.Equal("self_approval_not_allowed", await DocMgmt.DecisionRefusalAsync(submitter.Id, Company.Id, inW1.Id));
+        Fails(await DocMgmt.ApproveAsync(submitter.Id, Company.Id, inW1.Id, inW1.Revision), ConfigStatus.Conflict, "self_approval_not_allowed");   // the decide path says the same
+        Assert.Equal("forbidden", await DocMgmt.DecisionRefusalAsync(w1Approver.Id, Company.Id, transfer.Id));
+        Fails(await DocMgmt.ApproveAsync(w1Approver.Id, Company.Id, transfer.Id, transfer.Revision), ConfigStatus.Forbidden, "forbidden");
+
+        var item = (await inbox.WaitingForAsync(w1Approver.Id, Company.Id)).Items.Single();
+        Assert.Equal((InboxSources.StockDocument, "receipt", "pending", submitter.Id, (string?)null), (item.Source, item.Kind, item.State, item.RequestedBy, item.Amount));
+        Ok(await DocMgmt.ApproveAsync(w1Approver.Id, Company.Id, inW1.Id, item.Revision));
+        Assert.Empty((await inbox.WaitingForAsync(w1Approver.Id, Company.Id)).Items);
+        Assert.Equal("invalid_status", await DocMgmt.DecisionRefusalAsync(anyApprover.Id, Company.Id, inW1.Id));
+        Ok(await DocMgmt.RejectAsync(anyApprover.Id, Company.Id, inW2.Id, inW2.Revision, "wrong quantity"));
+
+        var mine = (await inbox.MyRequestsAsync(submitter.Id, Company.Id)).Items.ToDictionary(i => i.Id);
+        Assert.Equal("approved", mine[inW1.Id].State);
+        Assert.Equal(("rejected", "wrong quantity"), (mine[inW2.Id].State, mine[inW2.Id].Note));
+        Assert.Equal("pending", mine[transfer.Id].State);
+        Assert.Empty((await inbox.MyRequestsAsync(anyApprover.Id, Company.Id)).Items);
     }
 }
