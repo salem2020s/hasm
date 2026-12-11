@@ -24,7 +24,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | A11 | UI-SCROLL-551: accessible bidirectional scrolling everywhere (shared `HorizontalScroll` primitive exists; adopt in remaining tables/forms/reports; scroll regions keyboard reachable with accessible name) | issue 551 | PART | no |
 | A12 | UI-FIX-1 pinned-commands dialog height limit, Save reachable at 1366x768 and 960x600 | issue 563 | verify main (may be fixed) | no |
 | A13 | Geometry/visual gate pins closed by A2/A3/A4 (`e2e-geometry/known-gaps.json`, `tools/verify/tests/known-gaps.test.js`): separate FINAL commit, flagged; owner applies `ci-change-approved` | COORD (f) | process | no |
-| A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a `<meta>` CSP in `src/frontend/apps/web/index.html` where headers cannot be set): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-561 | NS | no |
+| A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a `<meta>` CSP in `src/frontend/apps/web/index.html` where headers cannot be set): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-567 | NS | no |
 
 ### B. Learning copy and localization QA
 | ID | Item | Src | Status | New API |
@@ -55,7 +55,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | D10 | Update UI 4.4 and installer UI 4.5 | BLK-B | ROADMAP 4.4 not started; 4.5 only E-slices (internal preview); E4 owner questions pending (INTEGRATION-STATUS OWNER-2026-12-10-E4-S1-OPEN-QUESTIONS): BLK-O |
 | D11 | RM-9 evidence pack, RM-10 native Windows/Tauri evidence | NS | native evidence NOT VERIFIABLE by agents: record NOT VERIFIED |
 
-Count: 13 (A) + 2 (B) + 4 (C) + 11 (D) = 30 batch items. Wave-1 dependency-ready (no new API): A1-A9, A11-A13, B1, B2, C1-C4 (18). D1 partly; D2-D10 deferred or blocked per the rows.
+Count: 14 (A) + 2 (B) + 4 (C) + 11 (D) = 31 batch items. Wave-1 dependency-ready (no new API): A1-A9, A11-A14, B1, B2, C1-C4 (19). D1 partly; D2-D10 deferred or blocked per the rows.
 
 ## 2. API CONTRACTS (agreed BEFORE work; Claude owns backend/API, Codex owns frontend)
 Rule: the frontend mirrors DTO shapes and refusal codes only and never re-implements a rule; a new or changed contract is recorded in `docs/COORDINATION.md` (sections (i), (j) pattern) plus an `api-contract` issue BEFORE Codex builds against it. Paths read from `src/backend/Hasm.Api/**` on the base commit; DTO field detail is in the cited COORDINATION section or the endpoint file, not re-copied here.
