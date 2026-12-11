@@ -54,7 +54,7 @@ States: `Draft` -> `Prepared` -> `Approved` -> `Applied` -> `Accepted`; `Rejecte
 
 | Transition | Actor | Preconditions | Refusals |
 |---|---|---|---|
-| prepare (Draft -> Prepared) | preparer | every file parsed and validated, reconciliation passed, plan hash frozen | `reconciliation_failed`, `stale_revision` |
+| prepare (Draft -> Prepared) | preparer | every file parsed and validated, reconciliation passed, plan hash frozen | `reconciliation_failed`, `plan_hash_missing`, `stale_revision` |
 | approve (Prepared -> Approved) | approver | approver != preparer; plan hash presented equals the frozen hash | `self_approval_forbidden`, `plan_changed_since_approval` |
 | reject (Prepared -> Rejected) | approver | approver != preparer | `self_approval_forbidden` |
 | apply (Approved -> Applied) | applier | apply capability authorized (OFF in this phase); applier differs from preparer and approver; plan hash unchanged; verified recoverable backup; rehearsed recovery; cutover period still open | `apply_not_authorized`, `duty_separation_violation`, `plan_changed_since_approval`, `backup_not_verified`, `recovery_not_rehearsed`, `cutover_period_not_open` |
@@ -127,11 +127,11 @@ No migration number is allocated here; numbers are allocated in `docs/INTEGRATIO
 
 ## 10. Refusal codes (stable, machine-readable)
 
-File and template: `file.<reader code>` (from `ImportFileReader`: `file.empty_file`, `file.unsupported_format`, `file.invalid_encoding`, `file.formula_not_allowed`, `file.macro_not_allowed`, ...), `template_unknown`, `template_version_unsupported`, `xlsx_multiple_worksheets`, `xlsx_hidden_worksheet`, `empty_file`, `unknown_column`, `duplicate_column`, `missing_column`, `extra_cell`, `value_required`, `whitespace_ambiguous`, `text_too_long`, `amount_invalid`, `amount_not_positive`, `amount_scale_exceeded`, `quantity_invalid`, `quantity_not_positive`, `quantity_scale_exceeded`, `xlsx_numeric_precision`, `date_invalid`, `currency_invalid`, `side_invalid`, `duplicate_source_ref`.
+File and template: `file.<reader code>` (from `ImportFileReader`: `file.empty_file`, `file.unsupported_format`, `file.invalid_encoding`, `file.formula_not_allowed`, `file.macro_not_allowed`, ...), `template_unknown`, `template_version_unsupported`, `xlsx_multiple_worksheets`, `xlsx_hidden_worksheet`, `empty_file`, `unknown_column`, `duplicate_column`, `missing_column`, `extra_cell`, `value_required`, `whitespace_ambiguous`, `text_invalid_character`, `text_too_long`, `amount_invalid`, `amount_not_positive`, `amount_scale_exceeded`, `quantity_invalid`, `quantity_not_positive`, `quantity_scale_exceeded`, `xlsx_numeric_precision`, `date_invalid`, `currency_invalid`, `side_invalid`, `duplicate_source_ref`.
 Validation: `currency_not_enabled`, `amount_precision_exceeds_currency`, `base_currency_amount_mismatch`, `multi_currency_not_entitled`, `document_on_or_after_cutover`, `due_before_document`, `layer_on_or_after_cutover`, `duplicate_balance_key`.
 Reconciliation: `trial_balance_not_balanced`, `control_balance_mismatch`, `subledger_account_not_control`, `control_kind_mismatch`, `inventory_control_foreign_currency`, `fc_residual_unexplained`.
 Cutover: `cutover_not_period_start`, `cutover_period_not_open`, `cutover_period_unknown`, `timezone_unknown`.
-Stage: `invalid_transition`, `stale_revision`, `self_approval_forbidden`, `duty_separation_violation`, `duty_separation_fallback_not_approved`, `plan_changed_since_approval`, `reconciliation_failed`, `apply_not_authorized`, `backup_not_verified`, `recovery_not_rehearsed`, `post_apply_reconciliation_failed`, `opening_data_immutable`, `stage_not_editable`, `opening_already_applied`.
+Stage: `invalid_transition`, `stale_revision`, `self_approval_forbidden`, `duty_separation_violation`, `duty_separation_fallback_not_approved`, `plan_changed_since_approval`, `plan_hash_missing`, `reconciliation_failed`, `apply_not_authorized`, `backup_not_verified`, `recovery_not_rehearsed`, `post_apply_reconciliation_failed`, `opening_data_immutable`, `stage_not_editable`, `opening_already_applied`.
 
 ## 11. Tests
 
