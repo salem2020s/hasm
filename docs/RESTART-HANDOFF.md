@@ -1,4 +1,28 @@
-# Restart handoff (lead), end of session 2026-11-29 (main 2939371); first written 2026-11-28 as the FINAL handoff of the old lead session
+# Restart handoff (lead): HANDOVER 2026-12-11 (batch 2); older sections below are HISTORY
+
+State only; trust GitHub over this text. Owner decisions: `docs/INTEGRATION-STATUS.md` register and `docs/OWNER-DECISIONS-FINAL-2026-12-10.md`.
+
+## Handover 2026-12-11 (lead session 6c46f296-130f-5b7e-a928-4b3438fff4f3)
+
+- **main** = `5cb22548d9c62cee29be79ee72126758eb7882fb` (merge of PR 740). Merged this session: 739, 737, 735, 736, 732, 740 (SHAs in docs/AUTONOMOUS-PROGRESS.md). Post-merge Main CI: NOT VERIFIED here; check `gh api repos/salem2020s/hasm/actions/runs?branch=main&event=push` first.
+- **Batch 2** = branch `batch/docs-tooling-2` (docs + local tooling; no PR opened; no backend code, no migration; merges local-ci e2e wiring, agent limit 8, owner package, ESC design, plan 3.16-3.27, review records).
+- **Local-first branches (DRAFT, migrations provisional, none authorized; each needs its own exact-SQL owner authorization). Heads from `git ls-remote`; sha256 prefix = migration file at that head; review = record in docs/review-records/:**
+  - feature/3.15-s5-local f310483e0b: company 0067 (19274410c97a3f90): approve after round 2.
+  - feature/3.16-sales-local c30280e921: 0068 (a45738af9b4c624a): no review record, NOT VERIFIED.
+  - feature/3.17-pfx 359134b724: 0069 (44105895739f072a): package fit.
+  - feature/3.17-r3-local 79f4d785b2: 0070 (4e893e5ccd1a17b8): review found H-1, H-2 (High), M-1; package not fit until closed (fix status at this head NOT VERIFIED).
+  - feature/3.19-register-local 218b1a5543: 0071 (8a70d4ea6e5ae998; the review saw 97ee4fd8 at 123e6b34): request changes M-1; delta confirmation NOT VERIFIED.
+  - feature/3.12-remainder-local 4da6e4184a: 0072 attachment scan quota (6b566df4435bce95; review at 5f490206 saw 583eb230): L2/L3 noted; later head not re-reviewed.
+  - feature/b6-drafts-local c9fd8aa36f: 0073 (9732882e17d7e2bb), 0074 (1c76f40ebc21b763), 0075 (2b39056267cc32b2): request changes.
+  - feature/4.1-s5-s6-local 0b1f4394c8: system 0046 (a92baf0b0f7c271a), 0047 (4641a08a07aeedc1), 0048 (8f62eb0fb326bb2b): approve.
+  - feature/4.1-s7-local 7c2f423d6f: no migration (ECDSA P-256 DR token verifier): approve. feature/3.18-fx-arith and b6-cash-recurring-ib are already in main (via 740).
+- **Owner-gated queue:** exact-SQL authorizations (S1 0067, S4 0070, S9 system 0046-0048 and S7 tables, 0064/0065 packages, S6 option B SQL); ESC-1/ESC-2 design decision (`docs/ESC-1-ESC-2-ACCOUNTING-DESIGN.md`); R-01 and the rest of `docs/OWNER-DECISIONS-FINAL-2026-12-10.md`; PR 672 (below 10% gain), PR 662 (0064).
+- **Agents, locks, disk:** agent limit is EIGHT (CLAUDE.md, docs/SESSION-ROTATION.md; owner 2026-12-11). Verify ownership with `scripts/session/session-lock.sh verify-owner --session <id> --for finish|assign` before every push or assignment. Disk: `scripts/session/disk-guard.sh ensure 15`. Local DB tests only through `scripts/test-pg/run-isolated.sh <worktree> --build` (private namespace, own 5433 cluster); e2e-fullstack and the isolated harness share 2 capacity tokens (`HASM_ISO_WORKERS=2`); one heavy run at a time. For desktop-build the e2e wiring installed with apt: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev build-essential (see docs/LOCAL-CI-PARITY.md). Still hosted only: merge-gate, picomatch artifact inspection.
+- **Next executable assignments:** (1) lead opens the batch 2 PR after review; (2) fix open review findings on 3.17-r3 (H-1, H-2, M-1), 3.19 (M-1 delta), B6 drafts, 3.12 re-review, 3.16 first independent review; (3) frontend/backend work that needs no owner decision per `node scripts/ops/hasm-query.js ready`; (4) PR 682 D8 follow-up; (5) re-run full local-ci before any batch PR.
+
+---
+
+# (History) Restart handoff (lead), end of session 2026-11-29 (main 2939371); first written 2026-11-28 as the FINAL handoff of the old lead session
 
 Status document for resuming autonomous work in a NEW session. It records state only; it changes no approved decision. Owner decisions are recorded once, verbatim, in docs/DECISIONS.md and in the owner-decision register of docs/INTEGRATION-STATUS.md; this document only points to them.
 
