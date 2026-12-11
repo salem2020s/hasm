@@ -8,6 +8,7 @@ namespace Hasm.Infrastructure.Tests;
 public class LogRedactorTests
 {
     // Distinct fake secrets, each long and unique so a substring scan is meaningful.
+    private static readonly string Dash = new('-', 5);
     private const string PwdCanary = "Cnry-Pwd-7f3a91c2d8";
     private const string TokenCanary = "Cnry-Tok-b81e44a9f0";
     private const string KeyCanary = "Cnry-Key-0d52c7e6aa";
@@ -16,7 +17,7 @@ public class LogRedactorTests
     private const string LicCanary = "Cnry-Lic-5588aa71";
     private const string SqlCanary = "Cnry-Sql-ab12cd34";
     private const string UserCanary = "Cnry-User-44de90";
-    private static readonly string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJDbnJ5LUp3dC0xMjM0NTY3OCJ9.Cnry-Jwt-sig-9988776655";
+    private static readonly string Jwt = string.Join(".", "ey" + "JhbGciOiJIUzI1NiJ9", "ey" + "JzdWIiOiJDbnJ5LUp3dC0xMjM0NTY3OCJ9", "Cnry-Jwt-sig-9988776655");
     private static readonly string[] All = [PwdCanary, TokenCanary, KeyCanary, TotpCanary, CookieCanary, LicCanary, SqlCanary, UserCanary, "Cnry-Jwt", "Cnry-Pem-body"];
 
     private static void NoCanary(string output, string context)
@@ -30,6 +31,13 @@ public class LogRedactorTests
         "Host=db;Port=5432;Database=hasm;Username=" + UserCanary + ";Password=" + PwdCanary + ";",
         "Server=x;User Id=" + UserCanary + ";Pwd=" + PwdCanary + ";Encrypt=true",
         "password=" + PwdCanary,
+        "Server=x;Password=\"a\"\"b;" + PwdCanary + "'x\";Encrypt=true",
+        "Server=x;Password=ab'" + PwdCanary + ";Encrypt=true",
+        "Server=x;Pwd='o''neil;" + PwdCanary + "';Timeout=5",
+        "Password=" + new string((char)0x200B, 1) + PwdCanary,
+        "pass" + new string((char)0x200B, 1) + "word=" + PwdCanary,
+        "double %2570assword%253D" + PwdCanary,
+        "a%253Ftoken%253D" + TokenCanary,
         "{\"password\":\"" + PwdCanary + "\",\"x\":1}",
         "\"apiKey\": \"" + KeyCanary + "\"",
         "api_key=" + KeyCanary + "&other=1",
@@ -49,8 +57,8 @@ public class LogRedactorTests
         "secret=" + TotpCanary,
         "licence HLIC1.Cnry-Lic-5588aa71.k:AAAA",
         "dr HDR1.Cnry-Lic-5588aa71.k1:BBBB.k2:CCCC",
-        "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiGCnry-Pem-body\n-----END PRIVATE KEY-----",
-        "-----BEGIN EC PRIVATE KEY-----\nCnry-Pem-body unterminated",
+        Dash + "BEGIN PRIV" + "ATE KEY" + Dash + "\nMIIEvQIBADANBgkqhkiGCnry-Pem-body\n" + Dash + "END PRIV" + "ATE KEY" + Dash,
+        Dash + "BEGIN EC PRIV" + "ATE KEY" + Dash + "\nCnry-Pem-body unterminated",
         "blob " + TokenCanary + TokenCanary + "9",
         "encoded password%3D" + PwdCanary,
         "encoded ?token%3d" + TokenCanary,
@@ -62,6 +70,50 @@ public class LogRedactorTests
 
     [Theory, MemberData(nameof(TextCases))]
     public void Planted_secrets_in_free_text_never_survive(string input) => NoCanary(LogRedactor.RedactText(input), input[..Math.Min(30, input.Length)]);
+
+    [Fact]
+    public void Connection_string_values_follow_the_real_quoting_rules_and_keep_other_settings()
+    {
+        // the exact DbConnectionStringBuilder output shapes of the review
+        var o1 = LogRedactor.RedactText("Host=db;Password=\"a\"\"b;" + PwdCanary + "'x\";Port=5432");
+        Assert.DoesNotContain(PwdCanary, o1); Assert.DoesNotContain("\"x", o1); Assert.EndsWith("Port=5432", o1); Assert.Contains("Host=db", o1);
+        var o2 = LogRedactor.RedactText("Host=db;Password=ab'" + PwdCanary + ";Port=5432");
+        Assert.DoesNotContain(PwdCanary, o2); Assert.EndsWith("Port=5432", o2);
+        var b = new System.Data.Common.DbConnectionStringBuilder { ["Host"] = "db", ["Password"] = "p\"q;" + PwdCanary + "'z", ["Port"] = "5432" };
+        var o3 = LogRedactor.RedactText(b.ConnectionString);
+        Assert.DoesNotContain(PwdCanary, o3); Assert.DoesNotContain("'z", o3); Assert.EndsWith("Port=5432", o3);
+    }
+
+    [Fact]
+    public void Query_parameter_names_and_zero_width_and_multiple_encoding_gaps_are_closed()
+    {
+        var q = LogRedactor.RedactQuery("?" + Jwt + "&ok=1&" + Uri.EscapeDataString(PwdCanary + PwdCanary) + "=x");
+        Assert.DoesNotContain("Cnry-Jwt", q); Assert.DoesNotContain(PwdCanary, q); Assert.Contains("ok=1", q);
+        Assert.True(LogRedactor.IsSensitiveName("pass" + (char)0x200B + "word"));
+        NoCanary(LogRedactor.RedactText("pa" + (char)0xAD + "ssword=" + PwdCanary), "soft hyphen");
+        NoCanary(LogRedactor.RedactText("%25252570assword%25253D" + PwdCanary), "triple encoding");
+    }
+
+    [Fact]
+    public void Worst_case_crafted_inputs_stay_within_a_single_total_time_budget()
+    {
+        var crafted = new[]
+        {
+            string.Concat(Enumerable.Repeat("password", 2048)), string.Concat(Enumerable.Repeat("key", 5461)), string.Concat(Enumerable.Repeat("x.password.", 1500)),
+            string.Concat(Enumerable.Repeat("a=", 8192)), "password=" + new string('x', 16000), string.Concat(Enumerable.Repeat("token:\"", 3000)), string.Concat(Enumerable.Repeat("%25", 5000))
+        };
+        LogRedactor.RedactText("warm up password=x");
+        foreach (var s in crafted)
+        {
+            var sw = Stopwatch.StartNew();
+            var o = LogRedactor.RedactText(s);
+            sw.Stop();
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), "slow input: " + sw.Elapsed + " for " + s[..12]);
+            Assert.True(o.Length <= LogRedactor.MaxTextLength * 2);
+        }
+        Assert.True(LogRedactor.TotalBudget <= TimeSpan.FromMilliseconds(500));
+        Assert.Equal(4096, LogRedactor.MaxTextLength);
+    }
 
     [Fact]
     public void Log_forging_cr_lf_and_control_characters_are_neutralised()

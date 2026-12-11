@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Diagnostics;
 
 /// <summary>
-/// Phase 4.6 slice S1 (docs/PHASE-4.6.md, D-561): the ONE central redaction component for logs, health output and the support bundle. PURE (no I/O, no state, no logger dependency), so it can be used by every sink.
+/// Phase 4.6 slice S1 (docs/PHASE-4.6.md, D-567): the ONE central redaction component for logs, health output and the support bundle. PURE (no I/O, no state, no logger dependency), so it can be used by every sink.
 /// Two layers, both fail closed: (1) structured fields go through an ALLOW-LIST (unknown fields are dropped, never logged raw); (2) every free text value goes through a DENY-PATTERN scanner (credentials in key=value or JSON form,
 /// connection strings, bearer/basic tokens, JWTs, cookies and auth headers, URL user-info and sensitive query parameters, PEM blocks, TOTP URIs, HASM licence and DR tokens, long token-like blobs) plus log-forging neutralisation (CR/LF and control characters).
 /// A regex timeout or any internal error yields <see cref="Unsafe"/>, never the raw text. LIMIT (documented): a secret typed as free prose with no key name, pattern or structured field cannot be recognised by any scanner; the allow-list for structured fields is the protection for those.
@@ -16,11 +16,13 @@ public static class LogRedactor
 {
     public const string Redacted = "[REDACTED]";
     public const string Unsafe = "[REDACTED-UNSAFE]";
-    public const int MaxTextLength = 16 * 1024;
+    public const int MaxTextLength = 4 * 1024;
     public const int MaxFieldValueLength = 2000;
     public const int MaxJsonDepth = 16;
     public const int MaxJsonLength = 64 * 1024;
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
+    /// <summary>One total time budget per RedactText call across all pattern stages (review M4); exceeding it yields Unsafe, never raw text.</summary>
+    public static readonly TimeSpan TotalBudget = TimeSpan.FromMilliseconds(400);
     private const RegexOptions O = RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
     // Words that mark a NAME (key, header, field, query parameter) as sensitive. Deliberately broad: over-redaction is the safe failure.
@@ -35,7 +37,7 @@ public static class LogRedactor
     private static readonly Regex AuthScheme = new(@"\b(?:Bearer|Basic|Negotiate|Digest)\s+[A-Za-z0-9._~+/=\-]+", O | RegexOptions.IgnoreCase, Timeout);
     private static readonly Regex HeaderLine = new(@"\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token|X-Csrf-Token|X-Xsrf-Token)\s*:[^\r\n]*", O | RegexOptions.IgnoreCase, Timeout);
     // name (optionally quoted) then = or : then a quoted value, or an unquoted value running to ; & or end of line (connection strings, query strings, config dumps).
-    private static readonly Regex KeyValue = new(@"(?<q>[""']?)(?<name>[\w.\-]{0,40}(?:" + SensitiveWords + @")[\w.\-]{0,40})\k<q>\s*(?::|=|=>)\s*(?:""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[^;&\r\n""']*)", O | RegexOptions.IgnoreCase, Timeout);
+    private static readonly Regex KeyValue = new(@"(?<q>[""']?)(?<name>[\w.\-]{0,40}(?:" + SensitiveWords + @")[\w.\-]{0,40})\k<q>\s*(?::|=|=>)\s*(?:""(?:[^""\\]|\\.|"""")*""|'(?:[^'\\]|\\.|'')*'|[^;&\r\n]*)", O | RegexOptions.IgnoreCase, Timeout);
     private static readonly Regex TokenBlob = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{32,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
     private static readonly Regex HexBlob = new(@"(?<![A-Za-z0-9])(?:[0-9a-fA-F]{2}){20,}(?![A-Za-z0-9])", O, Timeout);
     // "Login failed for user 'x'" style messages: the quoted principal after user/login/username.
@@ -50,18 +52,28 @@ public static class LogRedactor
         if (string.IsNullOrEmpty(text)) return "";
         try
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            void Budget() { if (sw.Elapsed > TotalBudget) throw new RegexMatchTimeoutException(); }
             var s = text.Length > MaxTextLength ? text[..MaxTextLength] + "...[TRUNCATED]" : text;
+            s = StripFormatChars(s);
             s = Decode(s);
+            Budget();
             s = Pem.Replace(s, Redacted);
             s = OtpAuth.Replace(s, Redacted);
+            Budget();
             s = UrlUserInfo.Replace(s, Redacted + "@");
             s = HasmTokens.Replace(s, Redacted);
+            Budget();
             s = Jwt.Replace(s, Redacted);
             s = HeaderLine.Replace(s, m => m.Value[..m.Value.IndexOf(':')] + ": " + Redacted);
+            Budget();
             s = AuthScheme.Replace(s, m => m.Value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0] + " " + Redacted);
             s = QuotedPrincipal.Replace(s, m => m.Value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0] + " " + Redacted);
+            Budget();
             s = KeyValue.Replace(s, m => m.Groups["q"].Value + m.Groups["name"].Value + m.Groups["q"].Value + "=" + Redacted);
+            Budget();
             s = TokenBlob.Replace(s, m => LooksLikeSecret(m.Value) && !Guid.TryParseExact(m.Value, "D", out _) ? Redacted : m.Value);
+            Budget();
             s = HexBlob.Replace(s, Redacted);
             return Neutralise(s);
         }
@@ -72,8 +84,20 @@ public static class LogRedactor
     /// <summary>Percent-encoded text is decoded once (so an encoded secret is matched by the same patterns) and the decoded form is what is scanned and kept; invalid sequences keep the original.</summary>
     private static string Decode(string s)
     {
-        if (!PercentEscape.IsMatch(s)) return s;
-        try { return Uri.UnescapeDataString(s); } catch (Exception) { return s; }
+        // Up to five rounds, so multiple percent-encoding is matched by the same patterns.
+        for (var i = 0; i < 5 && PercentEscape.IsMatch(s); i++)
+        {
+            try { var d = Uri.UnescapeDataString(s); if (d == s) break; s = d; } catch (Exception) { break; }
+        }
+        return s;
+    }
+
+    /// <summary>Removes Unicode format characters (zero-width space/joiner, BOM, soft hyphen, bidi marks) so they cannot split a key name and defeat a pattern.</summary>
+    internal static string StripFormatChars(string s)
+    {
+        var any = false;
+        foreach (var c in s) if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format) { any = true; break; }
+        return any ? new string(s.Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()) : s;
     }
 
     private static bool LooksLikeSecret(string v)
@@ -127,7 +151,7 @@ public static class LogRedactor
     public static bool IsSensitiveName(string? name)
     {
         if (string.IsNullOrEmpty(name)) return true; // an unnamed value is treated as sensitive
-        try { return SensitiveName.IsMatch(name); } catch (Exception) { return true; }
+        try { return SensitiveName.IsMatch(StripFormatChars(name)); } catch (Exception) { return true; }
     }
 
     /// <summary>Headers: a sensitive header name hides the whole value; other values are scanned. Result keys are neutralised names.</summary>
@@ -157,7 +181,10 @@ public static class LogRedactor
                 var value = i < 0 ? "" : pair[(i + 1)..];
                 string decoded;
                 try { decoded = Uri.UnescapeDataString(value.Replace('+', ' ')); } catch (Exception) { decoded = value; }
-                outp.Add(Neutralise(Uri.EscapeDataString(name)) + "=" + (IsSensitiveName(name) ? Redacted : Uri.EscapeDataString(RedactText(decoded)).Replace("%5BREDACTED%5D", Redacted)));
+                var nameSafe = RedactText(name); // a secret-looking NAME (for example a bare token) is scanned too
+                if (nameSafe != name) { outp.Add(Redacted + "=" + Redacted); continue; }
+                if (IsSensitiveName(name)) { outp.Add(Neutralise(Uri.EscapeDataString(name)) + "=" + Redacted); continue; }
+                outp.Add(Neutralise(Uri.EscapeDataString(name)) + "=" + (Uri.EscapeDataString(RedactText(decoded)).Replace("%5BREDACTED%5D", Redacted)));
             }
             return lead + string.Join("&", outp);
         }
