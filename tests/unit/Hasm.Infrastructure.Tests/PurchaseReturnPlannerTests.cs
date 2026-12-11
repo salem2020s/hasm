@@ -7,6 +7,7 @@ namespace Hasm.Infrastructure.Tests;
 public class PurchaseReturnPlannerTests
 {
     private static readonly Guid Sup = Guid.NewGuid(), Grni = Guid.NewGuid(), Ctl = Guid.NewGuid(), Inv = Guid.NewGuid(), TaxId = Guid.NewGuid(), TaxAcc = Guid.NewGuid(), NrId = Guid.NewGuid();
+    private static readonly ValidatedSupplierLiabilityAccount CtlV = new(Ctl);
     private static readonly Dictionary<Guid, TaxDeclaration> Taxes = new() { [TaxId] = new(TaxRecoverability.FullyRecoverable, TaxAcc), [NrId] = new(TaxRecoverability.NonRecoverable, null) };
 
     /// <summary>Uninvoiced original by default; <c>inv</c> sets the invoiced quantity (amount and tax then follow the S6 series, passed explicitly).</summary>
@@ -15,7 +16,7 @@ public class PurchaseReturnPlannerTests
         new(Guid.NewGuid(), 1, Sup, "USD", null, qty, val, tax, taxId, true, false, inv, invAmt, invTax, ruq, rua, rut, riq, ria, rit, Inv);
     private static PurchaseReturnInput R(decimal qty, decimal engine, decimal? credit = null, bool open = true, bool policy = true, int minor = 2) =>
         new(Sup, "USD", null, "USD", minor, open, qty, engine, policy, credit);
-    private static PurchaseReturnPlanResult P(PurchaseReturnOriginal? o, PurchaseReturnInput r) => PurchaseReturnPlanner.Plan(o, r, Taxes, Grni, Ctl);
+    private static PurchaseReturnPlanResult P(PurchaseReturnOriginal? o, PurchaseReturnInput r) => PurchaseReturnPlanner.Plan(o, r, Taxes, Grni, CtlV);
 
     [Fact]
     public void Three_uninvoiced_returns_add_up_to_the_original_cost_with_the_residual_on_the_last()
@@ -66,11 +67,11 @@ public class PurchaseReturnPlannerTests
         Assert.Equal(3m, step1.Plan!.UninvoicedTaxShare);
         // invoice 8 through the matcher on the same combined series: net 80.000, tax 12.000
         var facts = new ReceiptLineFacts(Guid.NewGuid(), 1, Sup, "JOD", null, 10m, 100m, 15m, TaxId, 0m, 0m, 0m, 2m, 20m, 3m);
-        var inv = SupplierInvoiceMatcher.Match(new(Sup, "JOD", null, 3, [new(facts.ReceiptDocumentId, 1, 8m, 80m, 12m)]), [facts], Taxes, Grni, Ctl, "JOD");
+        var inv = SupplierInvoiceMatcher.Match(new(Sup, "JOD", null, 3, [new(facts.ReceiptDocumentId, 1, 8m, 80m, 12m)]), [facts], Taxes, Grni, CtlV, "JOD");
         Assert.True(inv.Accepted);
         // return all 8 invoiced units: tax series over invoiced units only
         var o = O(qty: 10m, val: 100m, tax: 15m, taxId: TaxId, inv: 8m, invAmt: 80m, invTax: 12m, ruq: 2m, rua: 20m, rut: 3m);
-        var ok = PurchaseReturnPlanner.Plan(o, R(8m, 80m, credit: 92m, minor: 3) with { CurrencyCode = "USD" }, Taxes, Grni, Ctl);
+        var ok = PurchaseReturnPlanner.Plan(o, R(8m, 80m, credit: 92m, minor: 3) with { CurrencyCode = "USD" }, Taxes, Grni, CtlV);
         Assert.True(ok.Accepted);
         Assert.Equal(12m, ok.Plan!.Tax);
         Assert.Equal(12m, ok.Plan.Journal.Single(x => x.AccountId == TaxAcc).Credit);
@@ -115,7 +116,7 @@ public class PurchaseReturnPlannerTests
         Assert.Equal(PurchaseReturnRefusal.OriginalInconsistent, P(O(inv: 4m, invAmt: 1m), R(1m, 1m)).RefusalCode);
         Assert.Equal(PurchaseReturnRefusal.TaxRecoverabilityNotSupported, P(O(qty: 1m, val: 10m, tax: 1m, taxId: NrId, inv: 1m, invAmt: 10m, invTax: 1m), R(1m, 10m, credit: 11m)).RefusalCode);
         Assert.Equal(PurchaseReturnRefusal.TaxRecoverabilityUndeclared, P(O(qty: 1m, val: 10m, tax: 1m, inv: 1m, invAmt: 10m, invTax: 1m), R(1m, 10m, credit: 11m)).RefusalCode);
-        Assert.Equal(PurchaseReturnRefusal.MappingMissing, PurchaseReturnPlanner.Plan(O(), R(1m, 33333.33m), Taxes, null, Ctl).RefusalCode);
+        Assert.Equal(PurchaseReturnRefusal.MappingMissing, PurchaseReturnPlanner.Plan(O(), R(1m, 33333.33m), Taxes, null, CtlV).RefusalCode);
         Assert.Equal(PurchaseReturnRefusal.SupplierControlAccountMissing, PurchaseReturnPlanner.Plan(O(qty: 1m, val: 10m, inv: 1m, invAmt: 10m), R(1m, 10m, credit: 10m), Taxes, Grni, null).RefusalCode);
         Assert.True(PurchaseReturnPlanner.Plan(O(), R(1m, 33333.33m), Taxes, Grni, null).Accepted); // an uninvoiced return needs no supplier account
     }

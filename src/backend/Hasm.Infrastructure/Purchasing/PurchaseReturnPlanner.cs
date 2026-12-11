@@ -60,7 +60,7 @@ public sealed record PurchaseReturnPlanResult(PurchaseReturnPlan? Plan, string? 
 /// </summary>
 public static class PurchaseReturnPlanner
 {
-    public static PurchaseReturnPlanResult Plan(PurchaseReturnOriginal? o, PurchaseReturnInput r, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? grniAccountId, Guid? supplierControlAccountId)
+    public static PurchaseReturnPlanResult Plan(PurchaseReturnOriginal? o, PurchaseReturnInput r, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount)
     {
         if (o is null) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.OriginalRequired);
         if (r.Quantity <= 0m) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.NonPositiveQuantity);
@@ -82,7 +82,7 @@ public static class PurchaseReturnPlanner
         if (uninvoicedAvailable >= r.Quantity) invoiced = false;
         else if (uninvoicedAvailable <= 0m) invoiced = true;
         else return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SpansInvoicedAndUninvoiced);
-        if (supplierControlAccountId is null && invoiced) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SupplierControlAccountMissing);
+        if (supplierControlAccount is null && invoiced) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SupplierControlAccountMissing);
         if (!invoiced && grniAccountId is null) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.MappingMissing);
 
         ReceiptValuationDerivation.Result cost;
@@ -122,7 +122,7 @@ public static class PurchaseReturnPlanner
         var journal = new List<JournalEntryLine>();
         if (invoiced)
         {
-            journal.Add(new(supplierControlAccountId!.Value, cost.Amount + tax, 0m));
+            journal.Add(new(supplierControlAccount!.AccountId, cost.Amount + tax, 0m));
             journal.Add(new(o.InventoryAccountId, 0m, cost.Amount));
             if (tax > 0m) journal.Add(new(taxAccount!.Value, 0m, tax));
         }

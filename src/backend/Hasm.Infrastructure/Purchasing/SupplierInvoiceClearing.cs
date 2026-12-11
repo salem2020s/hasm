@@ -71,10 +71,10 @@ public static class InvoiceRoundingTolerance
 public static class SupplierInvoiceMatcher
 {
     public static SupplierInvoiceMatchResult Match(SupplierInvoiceInput invoice, IReadOnlyList<ReceiptLineFacts> receipts, IReadOnlyDictionary<Guid, TaxDeclaration> taxes,
-        Guid? grniAccountId, Guid? supplierControlAccountId, string baseCurrency)
+        Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount, string baseCurrency)
     {
         if (grniAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.MappingMissing);
-        if (supplierControlAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountMissing);
+        if (supplierControlAccount is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountMissing);
         if (invoice.Lines.Count == 0) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NoLines);
         var seen = new HashSet<(Guid, int)>();
         var cleared = new List<ClearedLine>();
@@ -138,7 +138,7 @@ public static class SupplierInvoiceMatcher
         }
         var journal = new List<JournalEntryLine> { new(grniAccountId.Value, grni, 0m) };
         journal.AddRange(inputTax.OrderBy(k => k.Key).Select(k => new JournalEntryLine(k.Key, k.Value, 0m)));
-        journal.Add(new(supplierControlAccountId.Value, 0m, grni + tax));
+        journal.Add(new(supplierControlAccount.AccountId, 0m, grni + tax));
         return new(new SupplierInvoiceClearing(cleared, journal), null, null);
     }
 }

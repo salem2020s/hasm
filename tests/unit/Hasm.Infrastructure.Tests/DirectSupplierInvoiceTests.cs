@@ -11,9 +11,9 @@ public class DirectSupplierInvoiceTests
     {
         [TaxId] = new(TaxRecoverability.FullyRecoverable, TaxA), [ExId] = new(TaxRecoverability.ZeroRatedOrExempt, null), [NrId] = new(TaxRecoverability.NonRecoverable, null),
     };
-    private static DirectInvoiceLine L(decimal net = 100m, decimal tax = 0m, Guid? taxId = null, Guid? acc = null, decimal qty = 2m) => new(Guid.NewGuid(), qty, net, tax, taxId, acc ?? Inv1);
+    private static DirectInvoiceLine L(decimal net = 100m, decimal tax = 0m, Guid? taxId = null, Guid? acc = null, decimal qty = 2m) => new(Guid.NewGuid(), qty, net, tax, taxId, acc == Guid.Empty ? null : new ResolvedPurchaseInventoryAccount(acc ?? Inv1));
     private static DirectInvoiceInput I(params DirectInvoiceLine[] lines) => new(Sup, "USD", null, false, 2, 0m, 0m, lines);
-    private static DirectInvoicePlanResult P(DirectInvoiceInput i, Guid? ctl = null) => DirectSupplierInvoicePlanner.Plan(i, Taxes, ctl ?? Ctl);
+    private static DirectInvoicePlanResult P(DirectInvoiceInput i, ValidatedSupplierLiabilityAccount? ctl = null) => DirectSupplierInvoicePlanner.Plan(i, Taxes, ctl ?? new ValidatedSupplierLiabilityAccount(Ctl));
 
     [Fact]
     public void Journal_balances_and_valuation_is_the_invoice_net()
@@ -74,5 +74,5 @@ public class DirectSupplierInvoiceTests
     [Fact]
     public void A_fully_recoverable_tax_without_an_account_is_refused() =>
         Assert.Equal(DirectInvoiceRefusal.TaxAccountMissing,
-            DirectSupplierInvoicePlanner.Plan(I(L(10m, 1m, TaxId)), new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(TaxRecoverability.FullyRecoverable, null) }, Ctl).RefusalCode);
+            DirectSupplierInvoicePlanner.Plan(I(L(10m, 1m, TaxId)), new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(TaxRecoverability.FullyRecoverable, null) }, new ValidatedSupplierLiabilityAccount(Ctl)).RefusalCode);
 }

@@ -24,7 +24,7 @@ public static class DirectInvoiceRefusal
 }
 
 /// <summary>A direct-mode invoice line in BASE currency (conversion at the dated rate belongs to the commercial snapshot). <c>BaseNet</c> is the line net after line discount; it is the receipt valuation of the line.</summary>
-public sealed record DirectInvoiceLine(Guid ItemId, decimal Quantity, decimal BaseNet, decimal BaseTax, Guid? TaxId, Guid InventoryAccountId);
+public sealed record DirectInvoiceLine(Guid ItemId, decimal Quantity, decimal BaseNet, decimal BaseTax, Guid? TaxId, ResolvedPurchaseInventoryAccount? InventoryAccount);
 
 /// <summary>Invoice-level facts. <c>InvoiceLevelDiscount</c> and <c>RoundingDifference</c> are the amounts NOT already inside the line amounts (any non-zero value is refused, see the codes).</summary>
 public sealed record DirectInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, bool DocumentIsForeignCurrency, int MinorUnits, decimal InvoiceLevelDiscount, decimal RoundingDifference, IReadOnlyList<DirectInvoiceLine> Lines);
@@ -48,9 +48,9 @@ public sealed record DirectInvoicePlanResult(DirectInvoicePlan? Plan, string? Re
 /// </summary>
 public static class DirectSupplierInvoicePlanner
 {
-    public static DirectInvoicePlanResult Plan(DirectInvoiceInput inv, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? supplierControlAccountId)
+    public static DirectInvoicePlanResult Plan(DirectInvoiceInput inv, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, ValidatedSupplierLiabilityAccount? supplierControlAccount)
     {
-        if (supplierControlAccountId is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.SupplierControlAccountMissing);
+        if (supplierControlAccount is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.SupplierControlAccountMissing);
         if (inv.Lines.Count == 0) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NoLines);
         if (inv.RoundingDifference != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceRoundingDifferenceNotSupported);
         if (inv.InvoiceLevelDiscount != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceLevelDiscountNeedsLandedCostContract);
@@ -67,7 +67,7 @@ public static class DirectSupplierInvoicePlanner
             if (l.BaseTax < 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NegativeAmount, no);
             if (Math.Round(l.BaseNet, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseNet || Math.Round(l.BaseTax, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseTax)
                 return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.AmountNotInMinorUnits, no);
-            if (l.InventoryAccountId == Guid.Empty) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InventoryAccountMissing, no);
+            if (l.InventoryAccount is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InventoryAccountMissing, no);
             if (l.BaseTax > 0m || l.TaxId is not null)
             {
                 if (l.TaxId is null || !taxes.TryGetValue(l.TaxId.Value, out var d)) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, no);
@@ -82,14 +82,14 @@ public static class DirectSupplierInvoicePlanner
                 else if (d.Recoverability != TaxRecoverability.ZeroRatedOrExempt || l.BaseTax != 0m)
                     return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.TaxRecoverabilityNotSupported, no);
             }
-            inventory[l.InventoryAccountId] = inventory.GetValueOrDefault(l.InventoryAccountId) + l.BaseNet;
+            inventory[l.InventoryAccount.AccountId] = inventory.GetValueOrDefault(l.InventoryAccount.AccountId) + l.BaseNet;
             vals.Add(new(l.ItemId, l.Quantity, l.BaseNet));
             net += l.BaseNet; tax += l.BaseTax;
         }
         var journal = new List<JournalEntryLine>();
         journal.AddRange(inventory.OrderBy(k => k.Key).Select(k => new JournalEntryLine(k.Key, k.Value, 0m)));
         journal.AddRange(inputTax.OrderBy(k => k.Key).Select(k => new JournalEntryLine(k.Key, k.Value, 0m)));
-        journal.Add(new(supplierControlAccountId.Value, 0m, net + tax));
+        journal.Add(new(supplierControlAccount.AccountId, 0m, net + tax));
         return new(new DirectInvoicePlan(vals, journal), null, null);
     }
 }
