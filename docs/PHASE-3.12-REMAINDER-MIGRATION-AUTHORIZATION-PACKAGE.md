@@ -6,10 +6,10 @@ Revision 3 (delta review of `4da6e418`: M4, L7 to L9 addressed; ALL hashes below
 | Item | Value |
 |---|---|
 | Number | **0072, PROVISIONAL** (lead's assignment). `origin/main` ends at `0066`; 0067 (receipt valuation), 0068, 0069 (due date seal) to 0071 are other branches, so the loader (which refuses gaps) cannot load this branch standalone. The final number follows merge order (`docs/INTEGRATION-STATUS.md`). The generator accepts `HASM_MIGRATION_NUMBER` for a scratch run; the name seed does not contain the number, so renumbering changes only the file name and the header line |
-| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (181 lines, 12972 bytes) |
-| sha256 of the SQL file | `05e7faa0555626b1b72c0c3b2cfd4bf3819c6a7cec8e377e3b718d724bd0bd25` |
-| sha256 of the BODY (from line 2 on; independent of the number in the header line, so it survives renumbering) | `046002c830b61dbcce5a7e89527a6996839dc83c8112922da9b37b9462fcc7a8` |
-| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `8b0ecf7a9014265a87c2927f1895a8a2eca1793b1a96120958b4c7776c0ad464` |
+| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (181 lines, 12982 bytes) |
+| sha256 of the SQL file | `a4049dd0d1eeb4749fa000975c6f12d4c8cb143b3ffc53fc2e8bd30633f0058d` |
+| sha256 of the BODY (from line 2 on; independent of the number in the header line, so it survives renumbering) | `f9aa6d1b1cc796b259ef7f34df76fe65b91003d6f1d9575184f6cb56443c9c6d` |
+| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `71ec3c38116b20d5b829c6ec11c798514aa453c0760245167bbab59753510842` |
 | Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AttachmentScanQuota.cs`, sha256 `2d0d35990414464f15ec914ce7d8097e29cf124e7b43c855db8c3fe7c73457d5` |
 | The diff is | purely ADDITIVE: the whole SQL file is new (reproduced in section 6); no existing table, column, trigger, function, constraint or row is created, altered or read except a FOREIGN KEY from the new scan table to the existing attachment table (no change to it) |
 
@@ -40,6 +40,7 @@ Other changes on the branch (not migration): `CompanyRuntimePrivileges.cs` (thre
 * **M4 (event forgery, delta review):** the event guard no longer accepts any INSERT: an event is accepted only when it equals the CURRENT scan row (same attachment, revision, state, scan result, release data, actor and time). A forged event (for example a fake clean) or one pre-inserted at the next revision is therefore refused and can no longer wedge the real transition with a duplicate key. The runtime role keeps INSERT on the event table (the trigger runs as the caller; a SECURITY DEFINER writer was not chosen because it needs a pinned search_path and schema-qualified names, unlike every other guard of this repository); this is safe because the only insertable event is the copy of a row that the guarded scan table already holds. Test `A_forged_or_pre_inserted_scan_event_is_refused_...`.
 * **L8:** the scan TRUNCATE trigger is again asserted (catalog check of a TRUNCATE-type trigger on the scan, event and limit tables), independent of the foreign key.
 * **L9:** `UpdatedBy` (and the event actor copied from it) is caller-supplied like `CreatedBy`; the writer slice MUST set it from the authenticated session.
+* **Comment-only edit after the last test run:** the SQL header comment wording ("any of the three tables") was corrected after the PostgreSQL runs above; only comment text changed (generator `--check` passes, every other generator passes).
 
 ## 3. Open owner questions (recorded in `docs/PHASE-3.12-QUOTA-SCAN.md`, nothing invented)
 Who may raise a limit and whether a raise needs a second approver; whether an INFECTED file may be released at all (schema permits a two-person release; narrowing to unavailable-only is a one-line guard change before authorization); pending-blocks policy and re-scan of legacy attachments; purge/retention basis (D-109); retention of scan rows; **Q-6**: should an attachment row whose re-scan is infected or unavailable stop counting in quota usage and be hidden from `ListAsync`, and may its stored bytes still be re-wrapped, verified and backed up (today: yes, unchanged).
@@ -65,7 +66,7 @@ New PostgreSQL class for the `EXPECTED` registry of `.github/workflows/backend.y
 -- tools/schema/company-0072-attachment-scan-quota.cjs (logical dictionary: CompanySchema.AttachmentScanQuota.cs). Do not edit by hand: re-run the generator.
 -- MODEL (D-412 reconciled): an attachment row exists only for a file that PASSED the upload scan or was stored while scanning was off; a file quarantined at upload (infected, unavailable) is never an attachment row and stays in the
 -- file-system quarantine directory, outside this workflow. This table covers RE-SCAN of existing attachment rows: a scan row can be INSERTED only as pending or clean, and become infected or unavailable only by a transition.
--- INERT: nothing writes either table yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so both stay empty and every attachment keeps today's behaviour
+-- INERT: nothing writes any of the three tables yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so all stay empty and every attachment keeps today's behaviour
 -- (an attachment without a scan row is NOT claimed to be scanned; it is served exactly as before). Runtime privileges are NOT granted here (CompanyRuntimePrivileges: limits SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT).
 -- WHAT THEY ARE:
 --   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, a reason, who, when); the latest version is the stored limit that, once a later slice wires it, overrides the
