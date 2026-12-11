@@ -62,6 +62,8 @@ public static class CanonicalCsvParser
             var raw = rows[i].Raw;
             lines.Add(new StatementLineInput(date, amount, cur, Opt("reference"), Opt("bank_txn_id"), seq, bal, raw));
         }
+        if (Ix("statement_no") >= 0 && statementNo is not null && rows.Skip(1).Any(r => r.Fields.Count == header.Length && string.IsNullOrWhiteSpace(r.Fields[Ix("statement_no")])))
+            errors.Add(new CsvParseError(0, "statement_no_inconsistent"));          // the statement number is ONE value for the whole file: a mix of filled and blank rows is ambiguous
         return errors.Count > 0 ? new CsvParseResult(false, [], errors) : lines.Count == 0 ? new CsvParseResult(false, [], [new CsvParseError(0, "empty_file")]) : new CsvParseResult(true, lines, [], statementNo);
     }
 

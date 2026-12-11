@@ -22,7 +22,7 @@ run({
 -- or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence of the line within it, and the running balance after the line (descriptions are compared trimmed, case-folded and whitespace-normalised,
 -- a different balance proves another transaction only when the statement position also differs, contradicting evidence from ANY earlier line holds the line), a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer
 -- records a durable, append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note, by a user other than the importer. (2) ONE open reconciliation session per bank account (Release 1, a unique partial index). (3) A reconciliation is finished in TWO recorded steps: a REVIEW by a user id that is
--- not the opener and not a matcher of the session, only when the session is close-ready (it then accepts no further match or void), and a CLOSE by a user id other than the reviewer who has not acknowledged a reversal flag of it, a closed session and its matches NEVER change. PostgreSQL proves that these are different ids
+-- not the opener and not a matcher or voider of the session, only when the session is close-ready (it then accepts no further match or void), and a CLOSE by a user id other than the reviewer who has not acknowledged a reversal flag of it, a closed session and its matches NEVER change. PostgreSQL proves that these are different ids
 -- written in separate recorded steps in this order, it can NOT authenticate who a user id really is nor prove that the user holds a permission: the activation slice must bind each id to the authenticated principal and its permission (binding activation condition). (4) When a matched ledger line is later reversed (journal entry status 5), a durable flag records it
 -- for acknowledgement (never an automatic void, never a silent edit, acknowledgement by a user other than the closer of the session), a session cannot be reviewed or closed while an active match rests on a reversed ledger line that has no flag, and no session of a bank account can be closed while the account holds an
 -- unacknowledged reversal flag of an active match (opening a session is never blocked).
@@ -253,8 +253,8 @@ BEGIN
         RAISE EXCEPTION 'a reconciliation session is reviewed once and then closed once (revision +1 each); a closed session never changes'; END IF;
     IF NEW.${s("Status")} = 1 THEN
         IF OLD.${s("ReviewedBy")} IS NOT NULL OR NEW.${s("ReviewedBy")} IS NULL THEN RAISE EXCEPTION 'a reconciliation session is reviewed once while it is open'; END IF;
-        IF NEW.${s("ReviewedBy")} = OLD.${s("OpenedBy")} OR EXISTS (SELECT 1 FROM ${M} m WHERE m.${m("SessionId")} = OLD.${s("Id")} AND m.${m("MatchedBy")} = NEW.${s("ReviewedBy")}) THEN
-            RAISE EXCEPTION 'the independent reviewer of a session cannot be the user who opened it or matched in it'; END IF;
+        IF NEW.${s("ReviewedBy")} = OLD.${s("OpenedBy")} OR EXISTS (SELECT 1 FROM ${M} m WHERE m.${m("SessionId")} = OLD.${s("Id")} AND (m.${m("MatchedBy")} = NEW.${s("ReviewedBy")} OR m.${m("VoidedBy")} = NEW.${s("ReviewedBy")})) THEN
+            RAISE EXCEPTION 'the independent reviewer of a session cannot be the user who opened it or matched or voided in it'; END IF;
     ELSE
         IF OLD.${s("ReviewedBy")} IS NULL THEN RAISE EXCEPTION 'a reconciliation session is closed only after its independent review'; END IF;
         IF NEW.${s("ReviewedBy")} IS DISTINCT FROM OLD.${s("ReviewedBy")} OR NEW.${s("ReviewedAtUtc")} IS DISTINCT FROM OLD.${s("ReviewedAtUtc")} THEN RAISE EXCEPTION 'the review of a session never changes'; END IF;

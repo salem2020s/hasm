@@ -637,6 +637,47 @@ public class BankReconciliationTests : B6TestBase
     }
 
     [PostgresFact]
+    public async Task A_user_who_matched_in_the_session_without_opening_it_cannot_review_it()
+    {
+        await Prep();
+        await Import("rv6", Line(40m));
+        var s = await Open();                                                                      // opened by Actor
+        var line = await StatementLine(1); var j = await PostedBankLine(40m);
+        var matcher = Guid.NewGuid();
+        Ok(await Bank.MatchAsync(matcher, Company.Id, s.Id, line, j, 40m));                        // matched by ANOTHER user (so the opener check alone cannot catch the reviewer)
+        Fails(await Bank.ReviewSessionAsync(matcher, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "reviewer_not_independent");
+        Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+    }
+
+    [PostgresFact]
+    public async Task A_user_who_voided_a_match_in_the_session_cannot_review_it()
+    {
+        await Prep();
+        await Import("rv7", Line(40m));
+        var s = await Open();
+        var line = await StatementLine(1); var j = await PostedBankLine(40m);
+        var m = Ok(await Bank.MatchAsync(Actor, Company.Id, s.Id, line, j, 40m));
+        Ok(await Bank.VoidMatchAsync(Reviewer, Company.Id, m.Id));                                 // voided by the would-be reviewer
+        Fails(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "reviewer_not_independent");
+        Ok(await Bank.ReviewSessionAsync(Guid.NewGuid(), Company.Id, s.Id, s.Revision));
+    }
+
+    [PostgresFact]
+    public async Task A_close_cannot_replace_or_alter_the_recorded_reviewer_or_the_review_time()
+    {
+        await Prep();
+        var (s, _) = await SessionWithOneMatch("rv8");
+        var reviewed = Ok(await Bank.ReviewSessionAsync(Reviewer, Company.Id, s.Id, s.Revision));
+        var other = Guid.NewGuid();
+        var replace = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.ReviewedBy} = '{other}', {Bs.Revision} = {reviewed.Revision + 1} WHERE {Bs.Id} = '{s.Id}'";
+        Assert.Contains("review of a session never changes", await FailMessage(System.Data.IsolationLevel.ReadCommitted, replace));            // another reviewer id named in the close (probe Q4)
+        var retime = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.ReviewedAtUtc} = now() + interval '1 day', {Bs.Revision} = {reviewed.Revision + 1} WHERE {Bs.Id} = '{s.Id}'";
+        Assert.Contains("review of a session never changes", await FailMessage(System.Data.IsolationLevel.ReadCommitted, retime));
+        Assert.True((await Bank.GetSessionAsync(Company.Id, s.Id))!.IsOpen);
+        Assert.Equal(Reviewer, (await Bank.GetSessionAsync(Company.Id, s.Id))!.ReviewedBy);
+    }
+
+    [PostgresFact]
     public async Task A_reviewed_session_accepts_no_further_match()
     {
         await Prep();
@@ -926,6 +967,8 @@ public class CanonicalCsvParserTests
     [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD,ab\"cd\n", "malformed_quote")]
     [InlineData("date,amount,currency,reference\n2026-03-10,5,JOD, \"ab\"\n", "malformed_quote")]
     [InlineData("date,amount,currency,statement_no\n2026-03-10,5,JOD,S1\n2026-03-11,6,JOD,S2\n", "statement_no_inconsistent")]
+    [InlineData("date,amount,currency,statement_no\n2026-03-10,5,JOD,S1\n2026-03-11,6,JOD,\n", "statement_no_inconsistent")]
+    [InlineData("date,amount,currency,statement_no\n2026-03-10,5,JOD,\n2026-03-11,6,JOD,S1\n", "statement_no_inconsistent")]
     public void Unsupported_or_ambiguous_input_is_refused_as_a_whole(string text, string code)
     {
         var r = CanonicalCsvParser.Parse(text);

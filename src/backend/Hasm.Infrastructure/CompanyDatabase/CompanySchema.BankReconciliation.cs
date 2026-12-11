@@ -118,6 +118,7 @@ public static partial class CompanySchema
         public const string Table = "t_834037ce";
         public const string SessionId = "c_c6b278d4";
         public const string MatchedBy = "c_e8e037df";
+        public const string VoidedBy = "c_106f9f1f";
         public const string Id = "c_5dca1736";
         public const string JournalLineId = "c_cce95318";
         public const string VoidedAtUtc = "c_0a7ccc44";
@@ -125,7 +126,6 @@ public static partial class CompanySchema
         public const string StatementLineId = "c_fd5a5055";
         public const string MatchedAmount = "c_d03bea70";
         public const string MatchedAtUtc = "c_206168e2";
-        public const string VoidedBy = "c_106f9f1f";
         public const string Pk = "k_013f2120";
         public const string UqAccountId = "k_86d4f94d";
         public const string FkSession = "k_6a64c51a";
@@ -257,6 +257,7 @@ public static partial class CompanySchema
         ["BankMatch"] = BankMatch.Table,
         ["BankMatch.SessionId"] = BankMatch.SessionId,
         ["BankMatch.MatchedBy"] = BankMatch.MatchedBy,
+        ["BankMatch.VoidedBy"] = BankMatch.VoidedBy,
         ["BankMatchFlag"] = BankMatchFlag.Table,
         ["BankMatch.Id"] = BankMatch.Id,
         ["BankMatchFlag.MatchId"] = BankMatchFlag.MatchId,
@@ -275,7 +276,6 @@ public static partial class CompanySchema
         ["BankMatch.StatementLineId"] = BankMatch.StatementLineId,
         ["BankMatch.MatchedAmount"] = BankMatch.MatchedAmount,
         ["BankMatch.MatchedAtUtc"] = BankMatch.MatchedAtUtc,
-        ["BankMatch.VoidedBy"] = BankMatch.VoidedBy,
         ["BankMatch.Pk"] = BankMatch.Pk,
         ["BankMatch.UqAccountId"] = BankMatch.UqAccountId,
         ["BankMatch.FkSession"] = BankMatch.FkSession,
