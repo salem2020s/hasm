@@ -1,5 +1,5 @@
 import { ApiError, type CurrenciesResponse, type CurrencyReference, type EntitlementsResponse } from "@hasm/api-client";
-import { Combobox, useI18n } from "@hasm/ui";
+import { TableViewport, Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, useFailureText, ErrorState, useLoadRetry } from "../components";
@@ -138,7 +138,7 @@ export function CurrenciesPage() {
       </Card>
 
       <Card title={t("currencies.enabled")}>
-      <div className="table-wrap">
+      <TableViewport label={t("currencies.enabled")}>
       <table className="data-table">
         <caption className="visually-hidden">{t("currencies.enabled")}</caption>
         <thead><tr><th scope="col">{t("currencies.currency")}</th><th scope="col">{t("currencies.status")}</th><th scope="col">{t("currencies.actions")}</th></tr></thead>
@@ -160,7 +160,7 @@ export function CurrenciesPage() {
           ))}
         </tbody>
       </table>
-      </div>
+      </TableViewport>
 
       {canEdit && data.baseCurrencySelected && (
         <div className="inline-form">

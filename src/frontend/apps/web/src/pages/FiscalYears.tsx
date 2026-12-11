@@ -1,6 +1,6 @@
 import { ApiError, type FiscalPeriod, type FiscalReopenRequest, type FiscalYear, type FiscalYearsResponse } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
-import { useI18n, formatLocaleOf } from "@hasm/ui";
+import { TableViewport, useI18n, formatLocaleOf } from "@hasm/ui";
 import { formatDateOnly, formatDateTime } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -189,7 +189,7 @@ export function FiscalYearsPage() {
               {can.closeYear && !y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "year", year: y }); }}>{t("fiscal.close_year")}</button>}
               {can.requestReopen && y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "request-year", year: y }); }}>{t("fiscal.request_reopen")}</button>}
             </div>
-            <div className="table-wrap">
+            <TableViewport label={t("fiscal.periods_of", { name: y.name })}>
               <table className="data-table fiscal-periods">
                 <caption className="visually-hidden">{t("fiscal.periods_of", { name: y.name })}</caption>
                 <thead>
@@ -215,7 +215,7 @@ export function FiscalYearsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           </div>
         </section>
         );
@@ -375,7 +375,7 @@ function RequestsCard({ requests, busy, onAction }: { requests: FiscalReopenRequ
   return (
     <Card title={t("fiscal.requests_title")} hint={t("fiscal.requests_hint")}>
       <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-      <div className="table-wrap" data-testid="reopen-requests">
+      <TableViewport label={t("fiscal.requests_title")} data-testid="reopen-requests">
         <table className="data-table">
           <caption className="visually-hidden">{t("fiscal.requests_title")}</caption>
           <thead>
@@ -401,7 +401,7 @@ function RequestsCard({ requests, busy, onAction }: { requests: FiscalReopenRequ
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
     </Card>
   );
 }

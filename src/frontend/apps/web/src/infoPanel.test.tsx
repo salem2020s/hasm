@@ -114,7 +114,7 @@ describe("Information panel (W2-S2)", () => {
     await choose("info");
     const tabs = await screen.findAllByRole("tab");
     expect(tabs.map((x) => x.textContent)).toEqual(["وضع التعلّم", "لوحة المعلومات"]);
-    expect(screen.getByTestId("workspace-secondary")).toHaveAttribute("aria-label", "اللوحة الجانبية");
+    expect(screen.getByTestId("workspace-secondary")).toHaveAttribute("aria-label", "أدوات مساحة العمل");
     const search = screen.getByLabelText("بحث بالرمز أو الاسم");
     await userEvent.type(search, "1100");
     tabs[1]!.focus();

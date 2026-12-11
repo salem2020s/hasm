@@ -13,7 +13,7 @@ const CEILING_960 = 100;
 
 async function enterJournal(page: Page, locale: Locale, t: (k: string) => string) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.items.view", "company.ledgerreports.view"];   // all five Go destinations are offered
+  api.extraPermissions = ["company.items.view", "company.ledgerreports.view", "company.imports.view", "company.imports.upload"];   // all five Go destinations are offered
   api.prefs.set("learningMode|", { value: true, revision: 1 });
   await makeDeterministic(page);
   await api.install(page);
@@ -45,6 +45,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar View + Go + Help, language, user group) stay on ONE row at every size, closed and combined.
       const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.app-menu-bar), .app-menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
       expect(await rows(), "header tools on one row (closed)").toBe(1);
+      expect((await bar.locator(".fav-star").boundingBox())!.width).toBeGreaterThanOrEqual(24);
       await shot("shell-height", "closed");
       // R5-1b: the menu bar (View, Go, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
       await page.getByTestId("go-menu-button").click();
@@ -66,6 +67,12 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.getByTestId("user-menu")).toHaveCount(0);
       await expect(userBtn).toBeFocused();
       await expect(page.locator(".header-tools").getByRole("button", { name: locale === "ar" ? "English" : "العربية" })).toBeVisible();
+      const quick = page.getByTestId("quick-access-button");
+      await quick.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByTestId("quick-access").getByRole("menuitem", { name: t("cmd.palette.open") })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(quick).toBeFocused();
       const toggle = async (id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
       await toggle("learning"); await toggle("info"); await toggle("calculator");
       await expect(page.getByTestId("calculator")).toBeVisible();   // docked in the side tool bay (the desktop bottom dock was removed, D-497)

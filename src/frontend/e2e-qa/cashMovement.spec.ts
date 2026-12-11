@@ -70,6 +70,17 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(amounts.n, "debit, credit and running balance cells").toBe(3);
       if (vp.width >= 960) expect(amounts.inside, "the three amount cells are visible without scrolling").toBe(true);   // a 390 px phone scrolls by design
       if (amounts.scrolls) expect(amounts.tabindex).toBe("0");
+      if (amounts.scrolls) {
+        await page.locator(".report-table-wrap").evaluate((el) => el.scrollIntoView({ block: "start" }));
+        const rail = page.getByRole("region", { name: t("workspace.table_scroll").replace("{table}", t("cashmov.title")), exact: true });
+        await expect(rail).toBeInViewport();
+        await rail.focus();
+        await page.keyboard.press("End");
+        const distanceFromEnd = () => page.locator(".report-table-wrap").evaluate((el) => Math.abs(Math.abs(el.scrollLeft) - (el.scrollWidth - el.clientWidth)));
+        await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+        await page.keyboard.press("Home");
+        await expect.poll(() => page.locator(".report-table-wrap").evaluate((el) => el.scrollLeft)).toBe(0);
+      }
       // layout (PR 495 review M2 and L1): the description keeps a readable width (the table scrolls instead of breaking words), the running balance is reachable by scrolling the wrapper, and a scrolling wrapper is keyboard-focusable
       const layout = await page.evaluate(() => {
         const wrap = document.querySelector(".report-table-wrap") as HTMLElement;
@@ -88,6 +99,8 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`), "serious/critical axe violations").toEqual([]);
       await shot("cash-movement", "cashbox-result", { evidence: [report], fullPage: true });
+      await page.locator(".report-table-wrap").evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
+      await shot("cash-movement", "cashbox-viewport", { evidence: [page.getByTestId("cashmov-row-0").locator("td").first()] });
 
       await choose("BK1");
       await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show"), exact: true }).click();

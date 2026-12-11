@@ -1,5 +1,5 @@
 import { ApiError, type PartyProposal, type PartyProposalSummary, type SharedIdentity } from "@hasm/api-client";
-import { useI18n, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -133,7 +133,7 @@ export function PartyApprovalsPage() {
         <div className="toolbar">
           <Field id="ppa-status" size="M" label={t("ppa.status")}>{(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value as typeof status); }}><option value="">{t("inv.filter_all")}</option>{(["1", "2", "3"] as const).map((s) => <option key={s} value={s}>{t(`ppa.status.${s}`)}</option>)}</select>}</Field>
         </div>
-        <div className="table-wrap">
+        <TableViewport label={t("ppa.title")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("ppa.title")}</caption>
             <thead><tr><th scope="col">{t("ppa.company")}</th><th scope="col">{t("ppa.kind")}</th><th scope="col">{t("pty.legal_name")}</th><th scope="col">{t("pty.tax_number")}</th><th scope="col">{t("ppa.proposed_at")}</th><th scope="col">{t("ppa.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -148,7 +148,7 @@ export function PartyApprovalsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <div className="pager" data-testid="ppa-pager">
           <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
           <span aria-live="polite">{t("inv.items.paging", { from: String(total === 0 ? 0 : offset + 1), to: String(offset + rows.length), total: String(total) })}</span>

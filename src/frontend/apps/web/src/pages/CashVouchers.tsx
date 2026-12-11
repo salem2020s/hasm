@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
-import { Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
+import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -139,7 +139,7 @@ export function CashVouchersPage() {
         <Card title={t("cashv.list")}>
           <ListToolbar pager={pager} testId="cv-toolbar" dirty={status !== "all" || kind !== "all" || account !== "all"} onClear={() => { setStatus("all"); setKind("all"); setAccount("all"); }}
             filters={{ summary: [status !== "all" ? t(`cashd.status.${status}`) : "", kind !== "all" ? t(`cashv.kind.${kind}`) : "", account !== "all" ? labels.account(account) : ""].filter(Boolean).join(" · ") || t("cashd.filter_all"), children: <>
-            <Field id="cv-f-status" label={t("cashd.filter_status")}>
+            <Field id="cv-f-status" size="M" label={t("cashd.filter_status")}>
               {(aria) => (
                 <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                   <option value="all">{t("cashd.filter_all")}</option>
@@ -147,7 +147,7 @@ export function CashVouchersPage() {
                 </select>
               )}
             </Field>
-            <Field id="cv-f-kind" label={t("cashv.filter_kind")}>
+            <Field id="cv-f-kind" size="M" label={t("cashv.filter_kind")}>
               {(aria) => (
                 <select {...aria} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
                   <option value="all">{t("cashv.filter_kind_all")}</option>
@@ -156,14 +156,14 @@ export function CashVouchersPage() {
                 </select>
               )}
             </Field>
-            <Field id="cv-f-account" label={t("cashd.filter_account")}>
+            <Field id="cv-f-account" size="L" label={t("cashd.filter_account")}>
               {(aria) => (
                 <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
                   options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
               )}
             </Field>
             </> }} />
-          <div className="table-wrap">
+          <TableViewport label={t("cashv.list")}>
             <table className="data-table">
               <caption className="visually-hidden">{t("cashv.list")}</caption>
               <thead>
@@ -187,7 +187,7 @@ export function CashVouchersPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
           <Pagination pager={pager} total={total} />
         </Card>
 
@@ -326,7 +326,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     <div data-testid="cv-lines">
       {counter?.denied && canEdit && <Banner kind="warning" testId="counter-denied">{t("cashv.counter_denied")}</Banner>}
       {errors.lines && <p className="field-error" role="alert">{errors.lines}</p>}
-      <div className="table-wrap">
+      <TableViewport label={t("cashv.lines")}>
         <table className="data-table">
           <caption className="visually-hidden">{t("cashv.lines")}</caption>
           <thead><tr><th scope="col">#</th><th scope="col">{t("cashv.line_account")}</th><th scope="col">{t("cashv.line_amount")}</th><th scope="col">{t("cashv.line_description")}</th>{canEdit && <th scope="col">{t("cashd.actions")}</th>}</tr></thead>
@@ -335,17 +335,17 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
               <tr key={l.key} data-testid={`cv-line-${n}`}>
                 <td>{n + 1}</td>
                 <td>
-                  <Field id={`cv-l${n}-account`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} labelHidden error={errors[`lines[${n}].accountId`]}>
+                  <Field id={`cv-l${n}-account`} size="L" label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} labelHidden error={errors[`lines[${n}].accountId`]}>
                     {(aria) => <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={l.accountId} disabled={!canEdit} clearable placeholder={t("cashv.select_account")} options={counterOptions} selectedLabel={l.accountId ? shortId(l.accountId) : undefined} onChange={(v) => setLine(l.key, { accountId: v })} />}
                   </Field>
                 </td>
                 <td>
-                  <Field id={`cv-l${n}-amount`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_amount")}`} labelHidden error={errors[`lines[${n}].amount`]}>
+                  <Field id={`cv-l${n}-amount`} size="S" label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_amount")}`} labelHidden error={errors[`lines[${n}].amount`]}>
                     {(aria) => <input {...aria} type="text" inputMode="decimal" dir="ltr" value={l.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => setLine(l.key, { amount: e.target.value })} />}
                   </Field>
                 </td>
                 <td>
-                  <Field id={`cv-l${n}-description`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_description")}`} labelHidden error={errors[`lines[${n}].description`]}>
+                  <Field id={`cv-l${n}-description`} size="L" label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_description")}`} labelHidden error={errors[`lines[${n}].description`]}>
                     {(aria) => <input {...aria} type="text" value={l.description} readOnly={!canEdit} maxLength={500} autoComplete="off" onChange={(e) => setLine(l.key, { description: e.target.value })} />}
                   </Field>
                 </td>
@@ -354,7 +354,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       <p className="hint">{t("cashv.lines_hint")}</p>
       {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
     </div>

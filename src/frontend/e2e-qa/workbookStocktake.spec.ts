@@ -115,7 +115,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const api = await enter(page, locale, t, writes);
       await openSaved(page);
       const sample = async (state: string) => {
-        if (vp.height !== 600) return;
+        if (vp.height !== 600) { await shot(page, api, `rm8a-${state}`); return; }
         await measureRestoredEditor(page, "stocktake", locale, state, "stk-header", "stk-line-0", "stk-actions");
         expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
         await expect(page.getByTestId("stk-header")).toBeInViewport({ ratio: 1 });

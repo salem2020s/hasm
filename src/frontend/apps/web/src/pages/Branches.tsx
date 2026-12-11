@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type BranchesResponse, type BranchInput } from "@hasm/api-client";
-import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -142,7 +142,7 @@ export function BranchesPage() {
             )}
           </Field>
         </div>
-        <div className="table-wrap">
+        <TableViewport label={t("branches.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("branches.list")}</caption>
             <thead>
@@ -176,7 +176,7 @@ export function BranchesPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         {data.branches.some((b) => b.seeded) && <p className="hint">{t("branches.seeded_note")}</p>}
       </Card>
 

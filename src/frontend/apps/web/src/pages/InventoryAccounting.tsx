@@ -1,5 +1,5 @@
 import { ApiError, type InventoryAccountingAccountRef, type InventoryAccountingResponse, type InventoryAccountingVersion } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
@@ -118,7 +118,7 @@ export function InventoryAccountingPage() {
       content: (
         <div>
           <p className="hint">{t("invacc.groups_hint")}</p>
-          <div className="table-wrap">
+          <TableViewport label={t("invacc.tab.groups")}>
             <table className="data-table">
               <caption className="visually-hidden">{t("invacc.tab.groups")}</caption>
               <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th><th scope="col">{t("invacc.account")}</th></tr></thead>
@@ -141,14 +141,14 @@ export function InventoryAccountingPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         </div>
       ),
     },
     {
       id: "versions", label: t("invacc.tab.versions"),
       content: (
-        <div className="table-wrap">
+        <TableViewport label={t("invacc.tab.versions")}>
           <table className="data-table" data-testid="versions">
             <caption className="visually-hidden">{t("invacc.tab.versions")}</caption>
             <thead><tr><th scope="col">{t("invacc.version")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("invacc.groups_count")}</th><th scope="col">{t("invacc.note")}</th></tr></thead>
@@ -157,7 +157,7 @@ export function InventoryAccountingPage() {
               {versions.map((v) => <tr key={v.id}><td>{v.versionNo}{v.versionNo === data.configuration.versionNo ? ` (${t("invacc.current")})` : ""}</td><td><bdi dir="ltr">{v.createdAtUtc.slice(0, 19).replace("T", " ")}</bdi></td><td>{v.groupCount}</td><td><bdi>{v.note ?? ""}</bdi></td></tr>)}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       ),
     },
   ];

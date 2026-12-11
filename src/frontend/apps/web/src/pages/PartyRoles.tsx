@@ -1,5 +1,5 @@
 import { ApiError, type Account, type LocalPartySummary, type PartyRole, type PartyRolesResponse, type SalesRepresentative, type SalesRepresentativesResponse } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -137,7 +137,7 @@ function RoleTab({ kind, resp, canSearchParties, accounts, reps, reload, onDirty
     <div data-testid={`pr-tab-${id}`}>
       <Notices runner={runner} id={`pr-${id}`} />
       {resp.items.length === 0 ? <p data-testid={`pr-${id}-empty`}>{t(kind === 1 ? "pr.empty_customers" : "pr.empty_suppliers")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid={`pr-${id}-table`}>
+        <TableViewport label={t(kind === 1 ? "pr.tab.customers" : "pr.tab.suppliers")}><table className="data-table" data-testid={`pr-${id}-table`}>
           <thead><tr><th>{t("pr.party")}</th><th>{t("pr.mode")}</th><th>{t("pr.term_days")}</th><th>{t("pr.credit_limit")}</th><th>{t("pr.control_account")}</th>{kind === 1 && <th>{t("pr.representative")}</th>}<th>{t("pr.status")}</th><th>{t("pr.actions")}</th></tr></thead>
           <tbody>
             {resp.items.map((r) => (
@@ -153,7 +153,7 @@ function RoleTab({ kind, resp, canSearchParties, accounts, reps, reload, onDirty
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid={`pr-${id}-form`}>
@@ -201,13 +201,13 @@ function RepsTab({ resp, reload, onDirty }: { resp: SalesRepresentativesResponse
       <Notices runner={runner} id="pr-reps" />
       <p className="hint">{t("pr.reps_hint")}</p>
       {resp.items.length === 0 ? <p data-testid="pr-reps-empty">{t("pr.reps_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="pr-reps-table">
+        <TableViewport label={t("pr.tab.reps")}><table className="data-table" data-testid="pr-reps-table">
           <thead><tr><th>{t("pr.code")}</th><th>{t("pr.name_ar")}</th><th>{t("pr.status")}</th><th>{t("pr.actions")}</th></tr></thead>
           <tbody>{resp.items.map((r) => (
             <tr key={r.id} data-testid={`pr-rep-${r.code}`}><td className="nowrap"><bdi dir="ltr">{r.code}</bdi></td><td>{localName(r, locale)}</td><td>{r.isActive ? t("pr.active") : t("pr.inactive")}</td>
               <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(r)}>{r.isActive ? t("pr.deactivate") : t("pr.activate")}</button>}</td></tr>
           ))}</tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pr-rep-form">
