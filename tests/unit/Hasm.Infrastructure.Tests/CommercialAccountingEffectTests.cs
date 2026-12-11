@@ -169,7 +169,7 @@ public class CommercialAccountingEffectTests
         {
             var text = File.ReadAllText(f);
             Assert.DoesNotContain("accounting?.EffectOf(", text); Assert.DoesNotContain("accountingEffect.ApplyAsync(", text);
-            if (Path.GetFileName(f) is not ("CommercialAccountingEffect.cs" or "CommercialRevenueAccountingEffect.cs" or "CommercialCogsReclassEffect.cs" or "CommercialEffectJudge.cs" or "CommercialDocumentService.cs" or "RecoveryRecheck.cs" or "CommercialComposition.cs" or "CommercialEndpoints.cs"))
+            if (Path.GetFileName(f) is not ("CommercialAccountingEffect.cs" or "CommercialRevenueAccountingEffect.cs" or "CommercialCogsReclassEffect.cs" or "CommercialEffectJudge.cs" or "CommercialDocumentService.cs" or "CommercialComposition.cs" or "CommercialEndpoints.cs"))
                 Assert.DoesNotContain("ICommercialAccountingEffect", text);
         }
         var svc = File.ReadAllText(Backend("Hasm.Infrastructure", "Commercial", "CommercialDocumentService.cs"));

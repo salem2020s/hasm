@@ -226,7 +226,7 @@ public class RecoveryClassifierTests
     }
 
     [Fact]
-    public void ClassifierIsPureAndOnlyTheReadOnlyRecheckCallsIt()
+    public void ClassifierIsPureAndNothingCallsItYet()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
@@ -237,8 +237,7 @@ public class RecoveryClassifierTests
         var mine = File.ReadAllText(own);
         foreach (var banned in new[] { "Npgsql", "DateTime", "Guid.NewGuid", "Random", "HttpClient", "File.", "Environment.", "await ", "SELECT ", "INSERT " })
             Assert.DoesNotContain(banned, mine, StringComparison.Ordinal);
-        // R2: the ONLY production caller is the read-only recheck
-        foreach (var f in files.Where(f => f != own && !f.EndsWith("RecoveryRecheck.cs", StringComparison.Ordinal)))
+        foreach (var f in files.Where(f => f != own))
             Assert.DoesNotContain("RecoveryClassifier", File.ReadAllText(f), StringComparison.Ordinal);
     }
 }

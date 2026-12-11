@@ -150,7 +150,6 @@ PostgreSQL integration tests on the isolated 5433 cluster ONLY (never 5432; dest
 5. Fail closed: empty registry, wrong type, wrong status, class D, cross-company id (company isolation), missing permission, wrong revision (optimistic concurrency).
 6. Rollback at every step of the operation (the fault-injection seams of the S4d3-5h M-1 deferred tests are shared: that list is an activation prerequisite and these tests reuse it).
 7. Concurrency tests of section 8 (the 5j issue-journal FOR SHARE test is a prerequisite and is delivered with slice R2, closing INTEGRATION-STATUS 5j item (b)).
-   R2 finding (2026-12-10): the 5j issue-journal FOR SHARE concurrency test already exists (D-469, class `CogsReclassPostGuardConcurrencyTests`, 7 tests, registered in backend.yml, 5K prerequisite check row j 'holds'); R2 therefore adds no duplicate and only records that INTEGRATION-STATUS 5j item (b) is delivered by D-469 (its text predates D-469). NOT VERIFIED in R2: that those 7 tests pass on this head (R2 ran only its own class).
 8. S4b agreement: the S4-R1 report section and the period-close probe agree before and after recovery (no change to the SQL; a single definition is kept).
 9. Authorization adversarial tests: the approver cannot perform a class B resolution on their own document (if Q4 adopts the rule); a user with only `.view` cannot recover; no permission is added to any preset (a catalog test pins "granted to no preset").
 Reporting rule: only tests actually executed are reported; source, mock and real-backend evidence stay separate. Counts in the PostgreSQL registry and pinned migration counts are re-reconciled per slice.
@@ -162,22 +161,11 @@ Reporting rule: only tests actually executed are reported; source, mock and real
 | R0 | This design reviewed independently (docs). | none | none |
 | R1 | Pure part: recovery classifier (maps the dry-run effect outcome of 5.1, not the S4b derived reason, to class A/B/B0/C/D/E) and the refusal-code set with AR/EN texts; unit tests incl. exhaustive reason-to-class table (every code in `CommercialAccountingPendingReasons.All` and the effect codes must map; an unmapped code fails closed as `recovery_unclassified`, not as class D). | none | R0 |
 | R2 | Recheck (5.1, read only, dry run classification) plus the 5j concurrency test (activation prerequisite (b), a test only). | none | R1 |
-<!-- R3 BLOCKED (inert implementation not allowed), see the blocker table after section 12. R2 delivered: RecoveryRecheck (READ ONLY transaction, never committed; a write attempt, SQLSTATE 25006 raised by the effect, means 'would post') and the class RecoveryRecheckTests (6 PostgreSQL tests, see the PR). -->
 | R3 | Re-run operation (5.2) for the revenue event with the N-1 handling (6.1) and the mapping-version rule (5.2 step 5), audit event, idempotency, locks (section 8), permission `recover`. Test-composition registry only; production registry stays empty until S4d-8. No stored request outcome (section 7). | none expected (catalog-only code with a new enum member; audit event id is a code constant; NOT VERIFIED that the event registration needs no schema change, to be confirmed in R3 review; a stored outcome or any table would be a migration needing its own owner approval) | R2, Q4, Q9, Q10 |
 | R4 | Re-run for the COGS key / re-creation of a cancelled reclass journal, and the L-4 stable code (changes the COGS write path/guard, moved here from R2). | none expected; whether a cancelled reclass needs a new attempt record uses the existing attempt column (NOT VERIFIED) | R3, **[DEPENDS P1-2]**, S4d3-5k for the end-to-end path (blocked on OQ-A, P1-4) |
 | R5 | Class B resolution (cancel with reversal, and/or force-clear). | A stored resolution record and its guards would be a NEW migration. It is not in the list D-354 authorizes, and D-351 already states that any migration the recovery path needs needs its own explicit migration approval; so it is requested separately if (and only if) Q1 or Q2 chooses a stored-state option. If implemented, it goes in the ledger of `docs/OWNER-DECISIONS-2026-12-02.md` Addendum 2 B1 individually, one migration PR at a time, with the database-safety review, migration tests, concurrency tests and rollback planning D-354 requires; historical data never deleted or rewritten. | R3, P1-3 (section 13: the delivery override is exactly 5.4), Q1, Q2 |
 | R6 | Shared frontend (Pending list actions, reason texts in AR and EN, dialogs, screenshots in both locales at the three sizes, Web and Tauri), built once. Assigned per `docs/COORDINATION.md` (NOT VERIFIED which track). | none | R3 contract |
 | R7 | Activation prerequisites check (S4d-8): wiring tests of the production registration that include the recovery (the inert/empty registry assertion is replaced consciously, not weakened). | none | all above, P1-1, P1-3 |
-
-### R3 blocker table (written by the R2 follow-up, 2026-12-10; R3 not started)
-
-| Gate | State | Why R3 cannot be implemented even inert |
-|---|---|---|
-| Q4 permission names (`recover`, `resolve`) | OPEN, "the owner confirms the names" | R3 needs the permission code in `PermissionCatalog` and its endpoint guard; the name would be pinned by tests and by stored role grants |
-| Q9 creator of the recovered journal, Q10 mapping version rule | adopted fail-closed defaults, owner not confirmed ("the owner decides") | accounting-relevant (who may later approve the draft; whether recovery works after a later mapping with a COGS leg) |
-| 5.2 step 6 (D-348 3(h)) inventory accounting version used by the stock posting | NOT VERIFIED which column records it | the re-run could only refuse always; no verified source to judge against |
-| Audit event registration, stock/N-1 handling (6.1) | NOT VERIFIED (section 15) | needs R3 review of schema impact; a stored outcome would be a migration |
-| Deliverable ready for R3 | R1 classifier, R2 recheck, Q11 quote reader | none of the above is a code gap; the blockers are owner confirmations and one unverified fact |
 
 ## 13. Dependencies on open owner decisions
 
@@ -202,7 +190,6 @@ Reporting rule: only tests actually executed are reported; source, mock and real
 * **Q8. Display of the pending reason (D-348 3(f), plan note L7).** The effect's reason is not stored and S4b cannot derive it; recovery needs it in the UI. Recommendation: compute on demand by the dry run of 5.1 (no storage).
 
 * **Q9. Creator of the recovered revenue journal.** D-348 (2): creator = approver (adopted in 5.2). Alternative: creator = the recovering actor (a departure from D-348 (2); changes who may approve the journal). Recommendation: keep D-348 (2), record the recovering actor in the audit.
-* **Q11 (RESOLVED by R2 as a routine technical decision, D-555).** The typed sealed quote is rebuilt from the stored sealed snapshots with hash and recalculation verification, fail closed (`SealedQuoteReader`); re-pricing was rejected. See D-555.
 * **Q10. Which mapping version governs a recovered revenue when the COGS leg was drafted under an older version.** A. Refuse on mismatch (adopted fail closed in 5.2 step 5). B. The recorded version of the COGS leg governs. C. The current effective version governs and the mismatch is recorded. Recommendation: A for Release 1 (no accounting rule invented); the owner decides if recovery after a later mapping approval must work for documents with a COGS leg.
 
 ## 15. NOT VERIFIED list (revised after the independent review)
