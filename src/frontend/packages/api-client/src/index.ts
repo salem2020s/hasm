@@ -834,8 +834,8 @@ export interface StockMovementRow {
   itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; groupId: string; groupCode: string; warehouseId: string; warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null;
   baseUnitCode: string; amounts: StockMovementAmounts;
 }
-export interface StockMovementGroup { groupId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; /** The single base unit of every contributing item, or null when they differ (a quantity is then not a meaningful sum; D-328). */ unitCode: string | null }
-export interface StockMovementPage { from: string; to: string; total: number; totals: StockMovementAmounts; totalsUnitCode: string | null; rows: StockMovementRow[]; groups: StockMovementGroup[] }
+export interface StockMovementGroup { groupId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; /** The single base unit of every contributing item, or null when they differ (a quantity is then not a meaningful sum; D-328). */ unitCode?: string | null }
+export interface StockMovementPage { from: string; to: string; total: number; totals: StockMovementAmounts; totalsUnitCode?: string | null; rows: StockMovementRow[]; groups: StockMovementGroup[] }
 export interface StockMovementQuery { from: string; to: string; itemId?: string; groupId?: string; warehouseId?: string; search?: string; includeZero?: boolean; offset?: number; limit?: number }
 export interface StockBalanceItem { id: string; code: string; nameAr: string | null; nameEn: string | null }
 export interface StockReconciliationAccount { accountId: string; code: string; nameAr: string | null; nameEn: string | null; ledgerBalance: number }

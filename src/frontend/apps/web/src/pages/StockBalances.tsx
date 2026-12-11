@@ -242,7 +242,7 @@ export function StockBalancesPage() {
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode === null && mv.total > 0} /><td /></tr></tfoot>
+                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode == null && mv.total > 0} /><td /></tr></tfoot>
                 </table>
               </TableViewport>
               <div className="toolbar" data-testid="mv-paging">
@@ -250,6 +250,7 @@ export function StockBalancesPage() {
                 <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
                 <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
               </div>
+              {(mv.groups.some((g) => g.unitCode === undefined) || (mv.total > 0 && mv.totalsUnitCode === undefined)) && <p className="hint" data-testid="mv-unit-unavailable">{t("stockbal.mv.unit_unavailable")}</p>}
               {(mv.groups.some((g) => g.unitCode === null) || (mv.total > 0 && mv.totalsUnitCode === null)) && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
               {mv.groups.length > 0 && (
                 <TableViewport label={t("stockbal.mv.group_subtotals")}>
@@ -260,10 +261,10 @@ export function StockBalancesPage() {
                       {mv.groups.map((g) => (
                         <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
                           <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
                         </tr>
                       ))}
                     </tbody>
