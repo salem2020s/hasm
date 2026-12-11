@@ -277,7 +277,7 @@ public class CashPresetRolesMigrationTests : PostgresTestBase
         // preset migration 0041, the Commercial Document Closer of X4: 1 role, 2 permission rows; CommercialDocumentCloserMigrationTests owns that one)
         var rolesAfter = await Rows(Ro.Table);
         var permissionsAfter = await Rows(Rp.Table);
-        Assert.Equal(12, rolesAfter.Count);   // 12 with the DRAFT Cash Approver (PA-7, migration 0046: 1 role, 6 permission rows)
+        Assert.Equal(12, rolesAfter.Count);   // 12 with the Cash Approver (PA-7, migration 0046: 1 role, 6 permission rows)
         Assert.Equal(4, rolesAfter.Except(rolesBefore).Count());
         Assert.Equal(2, rolesAfter.Except(rolesBefore).Count(r => r.Contains("cash-account-", StringComparison.Ordinal)));
         Assert.Empty(rolesBefore.Except(rolesAfter));

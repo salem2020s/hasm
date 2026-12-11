@@ -9,12 +9,12 @@ using Hasm.Infrastructure.SystemDatabase;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// Phase 3.16 slice S1 (sales foundation, DRAFT company migration 0068, NOT AUTHORIZED): the opaque names are DERIVED (prefix + the first 8 hex digits of SHA-256("hasm.company.sales-foundation.v1:" + token), as
+/// Phase 3.16 slice S1 (sales foundation, company migration 0068, owner-authorized 2026-12-11): the opaque names are DERIVED (prefix + the first 8 hex digits of SHA-256("hasm.company.sales-foundation.v1:" + token), as
 /// <c>tools/schema/company-0068-sales-foundation.cjs</c> generates them), the migration is additive, the permissions are fail-closed and the slice is inert.
 /// </summary>
 public class SalesFoundationUnitTests
 {
-    private const int Version = 68;   // DRAFT number, allocated by the lead in merge order
+    private const int Version = 68;   // number, allocated by the lead in merge order
     private static readonly string[] Entities = ["SalesDocumentHeader"];
 
     private static string Derive(string token)

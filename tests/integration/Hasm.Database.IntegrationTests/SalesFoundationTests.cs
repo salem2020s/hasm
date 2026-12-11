@@ -15,7 +15,7 @@ using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Fixtures of the Phase 3.16 S1 classes (company migration 0068, sales foundation; DRAFT, NOT AUTHORIZED, branch only). The sales types are registered ONLY in this test composition (this slice registers none in production).
+/// Fixtures of the Phase 3.16 S1 classes (company migration 0068, sales foundation; owner-authorized 2026-12-11). The sales types are registered ONLY in this test composition (this slice registers none in production).
 /// A customer is a local party holding an active Customer role. Disposable cluster only.
 /// </summary>
 public abstract class SalesTestBase : CommercialTestBase

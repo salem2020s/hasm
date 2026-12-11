@@ -7,7 +7,7 @@ using Hasm.Infrastructure.Receivables;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// The sealed due date of a commercial document (Phase 3.17 P-TERMS, company migration of tools/schema/company-0069-due-date-seal.cjs; NOT AUTHORIZED, branch only). Nothing in production writes the columns, so the approval
+/// The sealed due date of a commercial document (Phase 3.17 P-TERMS, company migration of tools/schema/company-0069-due-date-seal.cjs; owner-authorized 2026-12-11). Nothing in production writes the columns, so the approval
 /// step that seals the due date is simulated by a TEST-ONLY trigger (zz_seal, fires before the migration's own seal trigger) around the REAL approval service. Disposable cluster only.
 /// </summary>
 public class DueDateSealTests : CommercialTestBase

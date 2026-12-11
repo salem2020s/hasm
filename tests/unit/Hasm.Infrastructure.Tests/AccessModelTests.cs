@@ -46,7 +46,7 @@ public class AccessModelTests
         string[] dedicatedPreset = [PermissionCatalog.Codes.CommercialClose];
         // The cash voucher codes (Phase 3.14 S2a) are in the catalog and in NO preset role: Company Administrator is not widened, and a dedicated preset is a system migration with its own review (D-254).
         string[] noPreset = [PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
-        // PA-7 (DRAFT system migration 0046): approve, reverse and view of vouchers and transfers are held by the dedicated Cash Approver preset ONLY; Company Administrator is not widened and no create, update, submit or cancel code is in any preset.
+        // PA-7 (system migration 0046): approve, reverse and view of vouchers and transfers are held by the dedicated Cash Approver preset ONLY; Company Administrator is not widened and no create, update, submit or cancel code is in any preset.
         string[] cashApproverOnly = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse, PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
         Assert.All(cashApproverOnly, code => Assert.Equal(PresetRoles.CashApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)).Key));
         Assert.All(noPreset, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));

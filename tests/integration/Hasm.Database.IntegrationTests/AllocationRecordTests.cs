@@ -14,7 +14,7 @@ using VD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherVoid;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.17 slice R3, allocation records WITHOUT posting (company migration of tools/schema/company-0070-allocation-records.cjs; NOT AUTHORIZED, branch only). Disposable cluster only.
+/// Phase 3.17 slice R3, allocation records WITHOUT posting (company migration of tools/schema/company-0070-allocation-records.cjs; owner-authorized 2026-12-11). Disposable cluster only.
 /// FIDELITY NOTE: the cash VOUCHERS are FABRICATED (a voucher row and its approval row inserted as the owner with the voucher, approval and void guards of migrations 0040 and 0064 and the foreign keys to the cash account, fiscal year and
 /// journal entry disabled): the real approval path sits behind the D-214 gate and a cash-account chain this class does not need. The real approval and void paths are covered by CashVoucherPostingTests; what is under test here is the
 /// allocation layer that reads the approval total and the void row. Commercial documents are real (the real submit and approval services).

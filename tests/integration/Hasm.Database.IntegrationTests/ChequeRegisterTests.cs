@@ -13,7 +13,7 @@ using R = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeRule;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.19 slices b and c: the cheque register, its transitions, audit, idempotency and the inert per-company policy (company migration of tools/schema/company-0071-cheque-register.cjs; NOT AUTHORIZED, branch only: the run
+/// Phase 3.19 slices b and c: the cheque register, its transitions, audit, idempotency and the inert per-company policy (company migration of tools/schema/company-0071-cheque-register.cjs; owner-authorized 2026-12-11: the run
 /// applies the body-identical copy generated as 0067). NOTHING POSTS: the tests prove which tables a cheque operation writes. The state machine is proven in the service AND directly in PostgreSQL (raw SQL that bypasses the service).
 /// Disposable cluster only.
 /// </summary>

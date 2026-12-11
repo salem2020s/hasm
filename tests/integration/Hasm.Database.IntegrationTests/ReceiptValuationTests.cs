@@ -20,7 +20,7 @@ using ATT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 
 namespace Hasm.Database.IntegrationTests;
 
-// Phase 3.15 S5 (company migration 0067, NOT AUTHORIZED, branch only): the receipt valuation record, INERT (no service writes it yet). The helper function zz_ins exists only in the disposable test database: it computes the hash with the
+// Phase 3.15 S5 (company migration 0067, owner-authorized 2026-12-11): the receipt valuation record, INERT (no service writes it yet). The helper function zz_ins exists only in the disposable test database: it computes the hash with the
 // migration's own hash function and inserts a row, so the tests can offer PostgreSQL both valid and tampered rows exactly as any writer could. The document-side commit-check trigger is disabled in Setup() only because the approval service
 // that writes the event and valuation in one transaction is a post-authorization slice; T5 enables it again and proves the real approval refuses a receipt without a valuation.
 public class ReceiptValuationTests : PurchaseSkeletonBase

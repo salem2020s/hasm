@@ -10,7 +10,7 @@ namespace Hasm.Infrastructure.Receivables;
 /// READ-ONLY open-item read model (Phase 3.17 R1). Lists the APPROVED documents of the receivable or payable types the CALLER names (none is registered in production today, so an empty list of types gives an empty result: inert),
 /// with the sealed gross total, the sealed due date (null when none is sealed) and the allocated total of <see cref="IOpenItemAllocations"/>. It writes nothing, creates no journal, no allocation and no balance.
 /// <b>No authorization here by design:</b> the permission wrapper (company.receivables.read family, none in any preset) is a later step that needs the permission catalog and classification pins.
-/// The due-date columns exist only with the P-TERMS migration (branch-only, NOT AUTHORIZED, docs/PHASE-3.17-DUE-DATE-MIGRATION-AUTHORIZATION-PACKAGE.md), so this reader cannot run against a database without it.
+/// The due-date columns exist only with the P-TERMS migration (owner-authorized 2026-12-11, docs/PHASE-3.17-DUE-DATE-MIGRATION-AUTHORIZATION-PACKAGE.md), so this reader cannot run against a database without it.
 /// </summary>
 public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAllocations allocations)
 {
