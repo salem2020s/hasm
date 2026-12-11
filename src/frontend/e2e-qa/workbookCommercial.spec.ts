@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -151,6 +152,13 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await openTool("info");
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
+      if (vp.height === 600) {
+        const lines = page.getByRole("table").filter({ has: page.getByTestId("line-0") });
+        await expect(lines.getByRole("row").last().getByRole("cell")).toHaveCount(6);
+        const { violations } = await new AxeBuilder({ page }).include(".commercial-lines")
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+      }
       if (vp.height === 600) await page.getByTestId("record-head-toggle").click();
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();

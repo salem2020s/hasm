@@ -99,7 +99,8 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`), "serious/critical axe violations").toEqual([]);
       await shot("cash-movement", "cashbox-result", { evidence: [report], fullPage: true });
-      await shot("cash-movement", "cashbox-viewport", { evidence: [page.getByTestId("cashmov-row-0").locator("td.num").first()] });
+      await page.locator(".report-table-wrap").evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
+      await shot("cash-movement", "cashbox-viewport", { evidence: [page.getByTestId("cashmov-row-0").locator("td").first()] });
 
       await choose("BK1");
       await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show"), exact: true }).click();
