@@ -53,8 +53,19 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     /// <summary>Every upload has its own bytes (and digest): a confirmed infected digest refuses identical re-uploads, which these tests would otherwise hit.</summary>
     private async Task<Guid> Upload() => Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "a.pdf", "application/pdf", [.. Pdf, .. Encoding.ASCII.GetBytes((++uploads).ToString())], false)).Id;
 
+    /// <summary>An approved version inserted DIRECTLY (PostgreSQL accepts this only to LOWER the quota).</summary>
     private Task Limit(int version, long bytes = 1000, int warn = 80, int crit = 95, string reason = "needed") =>
-        Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', {version}, {bytes}, {warn}, {crit}, '{reason}', '{userA}', now())");
+        Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}, {QL.DecidedBy}, {QL.DecidedAtUtc}, {QL.DecisionReason}) VALUES ('{Guid.NewGuid()}', {version}, {bytes}, {warn}, {crit}, '{reason}', '{userA}', now(), 2, '{userA}', now(), 'lowered')");
+
+    private async Task<Guid> Pending(long bytes = 1000, int warn = 80, int crit = 95, string reason = "needed", Guid? by = null)
+    {
+        var id = Guid.NewGuid();
+        await Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{id}', {bytes}, {warn}, {crit}, '{reason}', '{by ?? userA}', now(), 1)");
+        return id;
+    }
+
+    private Task Decide(Guid id, int status, Guid by, int? version, string reason = "agreed", string extra = "") =>
+        Sql($"UPDATE {QL.Table} SET {QL.Status} = {status}, {QL.Version} = {(version is null ? "NULL" : version.ToString())}, {QL.DecidedBy} = '{by}', {QL.DecidedAtUtc} = now(), {QL.DecisionReason} = '{reason}'{extra} WHERE {QL.Id} = '{id}'");
 
     private Task Insert(Guid id, short state) =>
         Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{id}', {state}, {(state == 2 ? "'clamd'" : "NULL")}, {(state == 2 ? "now()" : "NULL")}, '{userA}', now(), '{userA}', now())");
@@ -84,23 +95,39 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     // ---------------------------------------------------------------------------------------------------------------- stored limits
 
     [PostgresFact]
-    public async Task Quota_limit_versions_are_append_only_contiguous_and_validated()
+    public async Task Quota_increases_need_a_request_and_an_independent_approval_and_every_row_stays_append_only()
     {
         await Prepare();
-        await Refused(Limit(2), "next version");                                       // a gap is refused
-        await Limit(1, 5000);
-        await Refused(Limit(1), "next version");                                       // a duplicate is refused
-        await Limit(2, 9000);                                                           // a raise is a NEW version; the old one stays
-        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {QL.Table}"));
-        await Refused(Sql($"UPDATE {QL.Table} SET {QL.QuotaBytes} = 1 WHERE {QL.Version} = 2"), "append-only");
+        await Refused(Limit(1, 5000), "directly only to lower");                         // the first stored version is never inserted directly
+        var p1 = await Pending(5000);
+        await Refused(Decide(p1, 2, userA, 1), "requester");                              // the requester cannot approve
+        await Refused(Decide(p1, 2, userB, 2), "next version");                           // versions are contiguous
+        await Refused(Decide(p1, 2, userB, 1, extra: $", {QL.QuotaBytes} = 999999"), "exactly as requested");   // the decision cannot change the request
+        await Decide(p1, 2, userB, 1);                                                    // approved by a different person
+        var p2 = await Pending(9000);                                                     // an increase is again a request
+        await Refused(Limit(2, 9000), "directly only to lower");                         // never directly
+        await Decide(p2, 2, userB, 2);
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 2"));
+        await Refused(Decide(p2, 2, userB, 3), "never changes again");                    // a decided row is final
+        await Refused(Sql($"UPDATE {QL.Table} SET {QL.Reason} = 'x' WHERE {QL.Id} = '{p1}'"), "never changes again");
         await Refused(Sql($"DELETE FROM {QL.Table}"), "append-only");
         await Refused(Sql($"TRUNCATE {QL.Table}"), "append-only");
-        await RefusedAny(Limit(3, 0));                                                  // quota must be positive
-        await RefusedAny(Limit(3, 100, 95, 95));                                        // critical must exceed warn
-        await RefusedAny(Limit(3, 100, 0, 95));
-        await RefusedAny(Limit(3, 100, 80, 101));
-        await RefusedAny(Limit(3, reason: "   "));                                       // a reason is required
-        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {QL.Table}"));
+        await Limit(3, 500);                                                              // a cut below the latest approved version is a direct approved version
+        await Refused(Limit(4, 600), "directly only to lower");                          // 600 is an increase over 500
+        var p3 = await Pending(7000);
+        await Decide(p3, 3, userA, null, "not needed");                                   // a rejection keeps the row, never a version
+        await Refused(Decide(p3, 2, userB, 4), "never changes again");
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 3 AND {QL.Version} IS NULL"));
+        // shape and validation (the CHECKs): a pending row has no version or decision, an approved one has both and a written reason, values are valid, times finite
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 9, 100, 80, 95, 'x', '{userA}', now(), 1)"));
+        await RefusedAny(Pending(0));                                                     // quota must be positive
+        await RefusedAny(Pending(100, 95, 95));                                           // critical must exceed warn
+        await RefusedAny(Pending(100, 0, 95));
+        await RefusedAny(Pending(100, 80, 101));
+        await RefusedAny(Pending(reason: "   "));                                         // a reason is required
+        var p4 = await Pending(8000);
+        await RefusedAny(Decide(p4, 2, userB, 4, reason: " "));                           // an approval needs its own written reason
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 1"));
     }
 
     // ---------------------------------------------------------------------------------------------------------------- scan state machine
@@ -265,13 +292,32 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Move(far, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test'", 2);
         Assert.True(await Blocked(far));
         // L-1: whitespace-only text (tab, newline, no-break space) is neither a quota reason nor a scanner name
-        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', 1, 1000, 80, 95, E'\\t\\u00A0\\n', '{userA}', now())"));
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 1000, 80, 95, E'\\t\\u00A0\\n', '{userA}', now(), 1)"));
         var w = await Upload(); await Insert(w, 1);
         await RefusedAny(Move(w, $"{SC.State} = 2, {SC.ScannerName} = E'\\t', {SC.ScannedAtUtc} = now()", 1));
         // L-2: audit times must be finite
-        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', 1, 1000, 80, 95, 'ok', '{userA}', 'infinity')"));
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 1000, 80, 95, 'ok', '{userA}', 'infinity', 1)"));
         await RefusedAny(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{await Upload()}', 1, '{userA}', 'infinity', '{userA}', now())"));
         await RefusedAny(Sql($"UPDATE {SC.Table} SET {SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Revision} = 2, {SC.UpdatedBy} = '{userB}', {SC.UpdatedAtUtc} = '-infinity' WHERE {SC.AttachmentId} = '{w}'"));
+    }
+
+    [PostgresFact]
+    public async Task A_repeated_clean_result_is_recorded_in_the_history_and_changes_nothing_else()
+    {
+        await Prepare();
+        var a = await Upload(); await Enrol(a, 2);                                       // revision 2: events pending, clean
+        await Move(a, $"{SC.State} = 2, {SC.ScannerName} = 'clamd2', {SC.ScannedAtUtc} = now()", 2);   // revision 3: the same file scanned clean AGAIN
+        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{a}'"));
+        Assert.Equal("2|2|clamd2", await Sql<string>($"SELECT {EV.FromState}::text || '|' || {EV.ToState}::text || '|' || {EV.ScannerName} FROM {EV.Table} WHERE {EV.AttachmentId} = '{a}' AND {EV.Revision} = 3"));
+        await Refused(Move(a, $"{SC.State} = 2, {SC.ScannerName} = 'clamd3', {SC.ScannedAtUtc} = now() - interval '1 day'", 3), "newer");                  // an older result is not a repeat
+        await Refused(Move(a, $"{SC.State} = 2, {SC.ScannerName} = 'clamd3', {SC.ScannedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 3), "only the scanner");   // nothing but scanner and time may change
+        // a repeated result of a released file likewise
+        var b = await Upload(); await Enrol(b, 4); await RequestRelease(b, 2, userA); await Release(b, 3, userB);   // revision 4, released
+        await Move(b, $"{SC.State} = 6, {SC.ScannerName} = 'clamd2', {SC.ScannedAtUtc} = now()", 4);
+        Assert.Equal((short)6, await State(b));
+        Assert.False(await Blocked(b));
+        Assert.Equal(5L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{b}' AND {EV.Revision} >= 1 AND {EV.Revision} <= 5"));
+        await Refused(Move(b, $"{SC.State} = 6, {SC.ScannerName} = 'clamd3', {SC.ScannedAtUtc} = now(), {SC.ReleasedBy} = '{userA}'", 5), "only the scanner");
     }
 
     [PostgresFact]
@@ -295,8 +341,8 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     public async Task The_quota_version_unique_index_holds_even_when_the_guard_trigger_is_disabled()
     {
         await Prepare();
-        await Limit(1);
         await Sql($"ALTER TABLE {QL.Table} DISABLE TRIGGER USER");
+        await Limit(1);
         var ex = await Assert.ThrowsAsync<PostgresException>(() => Limit(1));
         Assert.Equal("23505", ex.SqlState);
     }

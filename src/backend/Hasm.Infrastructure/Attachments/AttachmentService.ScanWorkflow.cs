@@ -1,0 +1,301 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.CompanyConfiguration;
+using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.Security;
+using Npgsql;
+using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
+using QL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentQuotaLimit;
+using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan;
+
+namespace Hasm.Infrastructure.Attachments;
+
+/// <summary>Result of an explicit re-scan: the scan state after it (1 pending ... 6 released, see migration 0072) and what happened.</summary>
+public sealed record RescanOutcome(short State, string Result);
+
+/// <summary>A stored quota limit row (migration 0072): a pending request, an approved version or a rejection.</summary>
+public sealed record QuotaLimitView(Guid Id, int? Version, long QuotaBytes, int WarnPercent, int CriticalPercent, string Reason, Guid RequestedBy, DateTime RequestedAtUtc, short Status, Guid? DecidedBy, DateTime? DecidedAtUtc, string? DecisionReason);
+
+/// <summary>
+/// Scan workflow of existing attachments and the stored quota limits (Phase 3.12 remainder, owner security direction 2026-12-11; migration 0072 enforces the state machines, this service supplies the actor from the
+/// authenticated session, the time from the server clock and the scan result from a scan it performed itself in the same transaction as the transition).
+/// </summary>
+public sealed partial class AttachmentService
+{
+    private const string ScanRefusedByDatabase = "scan_state_refused";
+
+    private string ScannerLabel => options.Scanner.Mode.ToString().ToLowerInvariant();
+
+    private async Task<short?> ScanStateAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var q = new NpgsqlCommand($"SELECT {SC.State} FROM {SC.Table} WHERE {SC.AttachmentId} = @id", conn);
+        q.Parameters.AddWithValue("id", id);
+        return await q.ExecuteScalarAsync(ct) is short s ? s : null;
+    }
+
+    /// <summary>The bytes of an attachment, decrypted and verified against the stored digest; null with a stable code when they cannot be read safely.</summary>
+    private async Task<(byte[]? Plain, string? Code)> ReadVerifiedAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        (AttachmentView View, string StorageName, string? KeyId) row;
+        await using (var conn = await resolver.OpenAsync(companyId, ct))
+            row = (await Load(conn, null, $"{AT.Id} = @id", c => c.Parameters.AddWithValue("id", id), false, ct)).SingleOrDefault();
+        if (row.View is null || row.View.IsRemoved) return (null, "attachment_not_found");
+        byte[]? raw;
+        try { raw = store.Read(companyId, row.StorageName); }
+        catch (IOException) { return (null, "file_unavailable"); }
+        if (raw is null) return (null, "file_missing");
+        byte[] plain;
+        try { plain = row.View.IsSensitive ? encryptor.Decrypt(raw, Context(companyId, id)) : raw; }
+        catch (EncryptionUnavailableException ex) { return (null, ex.Code); }
+        catch (CryptographicException) { return (null, "decryption_failed"); }
+        if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(plain)), row.View.Sha256, StringComparison.Ordinal)) return (null, "hash_mismatch");
+        return (plain, null);
+    }
+
+    private async Task<ScanResult> RunScannerAsync(byte[] plain, CancellationToken ct) =>
+        scanner is null ? new ScanResult(ScanVerdict.Unavailable, "scanner_not_configured") : await scanner.ScanAsync(plain, ct);
+
+    private static string? Signature(ScanResult r) => r.Verdict == ScanVerdict.Infected ? AttachmentGuardParsing.SafeSignature(r.Detail) : null;
+
+    private async Task<int> ExecAsync(CompanyAuditedWork work, string sql, Action<NpgsqlParameterCollection> bind, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(sql, work.Connection, work.Transaction);
+        bind(cmd.Parameters);
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Download gate for rows WITHOUT scan evidence (owner decision Q3): when scanning is enabled, an attachment that has no scan row, or a pending one, is scanned NOW and is served only after a successful (clean) result, which is recorded.
+    /// An infected result is recorded (final) and the file is refused; an unavailable scanner refuses the download (<c>scan_unavailable</c>) and changes nothing. With scanning switched off nothing is claimed or changed
+    /// (rows without evidence are served as before; a PENDING row stays blocked). Returns null when the file may be served.
+    /// </summary>
+    private async Task<ConfigResult<AttachmentContent>?> EnsureScannedAsync(Guid actor, Guid companyId, Guid id, byte[] plain, CancellationToken ct)
+    {
+        if (!options.Scanner.Enabled) return null;
+        var state = await ScanStateAsync(companyId, id, ct);
+        if (state is 2 or 6) return null;
+        if (state is not (null or 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        var result = await RunScannerAsync(plain, ct);
+        if (result.Verdict == ScanVerdict.Unavailable) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "scan_unavailable");
+        var now = Now;
+        await transactions.ExecuteAsync(companyId, async work =>
+        {
+            if (result.Verdict == ScanVerdict.Clean)
+            {
+                var n = await ExecAsync(work, $"UPDATE {SC.Table} SET {SC.State} = 2, {SC.ScannerName} = @n, {SC.ScannedAtUtc} = @t, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 1",
+                    p => { p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
+                if (n == 0)
+                    await ExecAsync(work, $"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES (@id, 2, @n, @t, @u, @t, @u, @t) ON CONFLICT ({SC.AttachmentId}) DO NOTHING",
+                        p => { p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
+            }
+            else
+            {
+                await ExecAsync(work, $"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES (@id, 1, @u, @t, @u, @t) ON CONFLICT ({SC.AttachmentId}) DO NOTHING",
+                    p => { p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
+                await ExecAsync(work, InfectedUpdateSql, p => BindInfected(p, id, actor, now, result), ct);
+            }
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment scanned before download result={(result.Verdict == ScanVerdict.Clean ? "clean" : "infected")} scanner={ScannerLabel}"), ct);
+            return true;
+        }, ct);
+        return result.Verdict == ScanVerdict.Clean ? null : ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+    }
+
+    private string InfectedUpdateSql =>
+        $"UPDATE {SC.Table} SET {SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = @n, {SC.ScannedAtUtc} = @t, {SC.Signature} = @sig, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL, " +
+        $"{SC.ReleasedBy} = NULL, {SC.ReleasedAtUtc} = NULL, {SC.ApprovalReason} = NULL, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} <> 3";
+
+    private void BindInfected(NpgsqlParameterCollection p, Guid id, Guid actor, DateTime now, ScanResult result)
+    {
+        p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("sig", Signature(result) ?? "unnamed"); p.AddWithValue("u", actor); p.AddWithValue("id", id);
+    }
+
+    /// <summary>
+    /// Explicit re-scan of ONE attachment by an administrator. Every result is recorded by the append-only scan history of the database (repeated clean results too). A clean result of an UNAVAILABLE file is recorded together with a
+    /// release REQUEST by the acting user (the approval must come from a different person, <see cref="ApproveReleaseAsync"/>); an infected result is final; an unavailable scanner changes nothing but a file already in the unavailable
+    /// state (the repeated unavailable result is recorded).
+    /// </summary>
+    public async Task<ConfigResult<RescanOutcome>> RescanAsync(Guid actor, Guid companyId, Guid id, CancellationToken ct = default)
+    {
+        if (!options.Scanner.Enabled) return ConfigResult<RescanOutcome>.Fail(ConfigStatus.Conflict, "scanner_not_enabled");
+        var (plain, code) = await ReadVerifiedAsync(companyId, id, ct);
+        if (plain is null) return ConfigResult<RescanOutcome>.Fail(code == "attachment_not_found" ? ConfigStatus.NotFound : ConfigStatus.Conflict, code!);
+        var result = await RunScannerAsync(plain, ct);
+        var outcome = await transactions.ExecuteAsync(companyId, async work =>
+        {
+            short? state; DateTime? scannedAt;
+            await using (var q = new NpgsqlCommand($"SELECT {SC.State}, {SC.ScannedAtUtc} FROM {SC.Table} WHERE {SC.AttachmentId} = @id FOR UPDATE", work.Connection, work.Transaction))
+            {
+                q.Parameters.AddWithValue("id", id);
+                await using var r = await q.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct)) { state = r.GetInt16(0); scannedAt = r.IsDBNull(1) ? null : r.GetFieldValue<DateTime>(1); } else { state = null; scannedAt = null; }
+            }
+            if (state is 3) return new RescanOutcome(3, "already_infected");
+            if (state is 5) return new RescanOutcome(5, "release_request_pending");
+            var now = Now; if (scannedAt is { } old && now <= old) now = old.AddTicks(10);   // a later result is strictly newer than the recorded one
+            var label = result.Verdict.ToString().ToLowerInvariant();
+            if (state is null)
+                await ExecAsync(work, $"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES (@id, 1, @u, @t, @u, @t)", p => { p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
+            var from = state ?? 1;
+            short to;
+            if (result.Verdict == ScanVerdict.Infected)
+            {
+                await ExecAsync(work, InfectedUpdateSql, p => BindInfected(p, id, actor, now, result), ct); to = 3;
+            }
+            else if (result.Verdict == ScanVerdict.Clean)
+            {
+                if (from == 4)
+                {   // a successful re-scan of an unavailable file: recorded WITH the release request of the acting user; the approval is another person's
+                    await ExecAsync(work, $"UPDATE {SC.Table} SET {SC.State} = 5, {SC.ScannerName} = @n, {SC.ScannedAtUtc} = @t, {SC.ReleaseRequestedBy} = @u, {SC.ReleaseRequestedAtUtc} = @t, {SC.ReleaseReason} = 'successful re-scan', {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 4",
+                        p => { p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct); to = 5;
+                }
+                else
+                {   // pending, clean or released: the clean result is recorded (1 -> 2, 2 -> 2, 6 -> 6)
+                    await ExecAsync(work, $"UPDATE {SC.Table} SET {SC.State} = {(from == 6 ? 6 : 2)}, {SC.ScannerName} = @n, {SC.ScannedAtUtc} = @t, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id",
+                        p => { p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct); to = (short)(from == 6 ? 6 : 2);
+                }
+            }
+            else
+            {   // unavailable: only an already unavailable file records the repeated result; a pending or clean file is left as it is (nothing is claimed)
+                if (from == 4)
+                {
+                    await ExecAsync(work, $"UPDATE {SC.Table} SET {SC.ScannedAtUtc} = @t, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 4",
+                        p => { p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
+                }
+                else if (from == 1 && state is not null)
+                {
+                    // an existing pending row stays pending; the failed attempt is only audited below
+                }
+                to = (short)from;
+            }
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment re-scanned from={from} to={to} result={label} scanner={ScannerLabel}"), ct);
+            return new RescanOutcome(to, label);
+        }, ct);
+        return ConfigResult<RescanOutcome>.Ok(outcome);
+    }
+
+    /// <summary>Approval of a release request (state 5 to 6) by the acting user, who must differ from the requester (PostgreSQL refuses otherwise), with the approver's own written reason.</summary>
+    public async Task<ConfigResult<RescanOutcome>> ApproveReleaseAsync(Guid actor, Guid companyId, Guid id, string? reason, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return ConfigResult<RescanOutcome>.Invalid([new FieldError("reason", "required")]);
+        return await DecideReleaseAsync(actor, companyId, id, approve: true, reason!.Trim(), ct);
+    }
+
+    /// <summary>Rejection of a release request (state 5 back to 4); the scan result is kept and a new request needs a newer successful re-scan.</summary>
+    public Task<ConfigResult<RescanOutcome>> RejectReleaseAsync(Guid actor, Guid companyId, Guid id, CancellationToken ct = default) => DecideReleaseAsync(actor, companyId, id, approve: false, null, ct);
+
+    private async Task<ConfigResult<RescanOutcome>> DecideReleaseAsync(Guid actor, Guid companyId, Guid id, bool approve, string? reason, CancellationToken ct)
+    {
+        try
+        {
+            var n = await transactions.ExecuteAsync(companyId, async work =>
+            {
+                var now = Now;
+                var sql = approve
+                    ? $"UPDATE {SC.Table} SET {SC.State} = 6, {SC.ReleasedBy} = @u, {SC.ReleasedAtUtc} = @t, {SC.ApprovalReason} = @why, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 5"
+                    : $"UPDATE {SC.Table} SET {SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL, {SC.Revision} = {SC.Revision} + 1, {SC.UpdatedBy} = @u, {SC.UpdatedAtUtc} = @t WHERE {SC.AttachmentId} = @id AND {SC.State} = 5";
+                var rows = await ExecAsync(work, sql, p => { p.AddWithValue("u", actor); p.AddWithValue("t", now); p.AddWithValue("id", id); if (approve) p.AddWithValue("why", reason!); }, ct);
+                if (rows == 0) return 0;
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: approve ? "attachment release approved" : "attachment release request rejected"), ct);
+                return rows;
+            }, ct);
+            return n == 0 ? ConfigResult<RescanOutcome>.Fail(ConfigStatus.Conflict, "no_release_request") : ConfigResult<RescanOutcome>.Ok(new RescanOutcome((short)(approve ? 6 : 4), approve ? "released" : "rejected"));
+        }
+        catch (PostgresException ex) when (ex.SqlState is "P0001" or "23514")
+        {
+            return ConfigResult<RescanOutcome>.Fail(ConfigStatus.Conflict, ScanRefusedByDatabase);   // for example the approver is the requester
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ stored quota limits (owner decision Q1)
+
+    private async Task QuotaAuditAsync(Guid actor, Guid companyId, string detail, CancellationToken ct) =>
+        await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, Detail: detail), ct); return true; }, ct);
+
+    /// <summary>Records a refused attempt (for example no permission) in the business audit trail.</summary>
+    internal Task AuditQuotaRefusalAsync(Guid actor, Guid companyId, string what, string code, CancellationToken ct) => QuotaAuditAsync(actor, companyId, $"quota limit {what} refused code={code}", ct);
+
+    /// <summary>A pending request to set the stored quota (an INCREASE or the first stored version). It takes effect only after a DIFFERENT person approves it.</summary>
+    public async Task<ConfigResult<QuotaLimitView>> RequestQuotaAsync(Guid actor, Guid companyId, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default)
+    {
+        var errors = new List<FieldError>();
+        if (bytes <= 0) errors.Add(new FieldError("quotaBytes", "positive_required"));
+        if (warnPercent is < 1 or > 99) errors.Add(new FieldError("warnPercent", "out_of_range"));
+        if (criticalPercent is < 2 or > 100 || criticalPercent <= warnPercent) errors.Add(new FieldError("criticalPercent", "out_of_range"));
+        if (string.IsNullOrWhiteSpace(reason)) errors.Add(new FieldError("reason", "required"));
+        if (errors.Count > 0) return ConfigResult<QuotaLimitView>.Invalid(errors);
+        var id = Guid.NewGuid(); var now = Now;
+        try
+        {
+            await transactions.ExecuteAsync(companyId, async work =>
+            {
+                await ExecAsync(work, $"INSERT INTO {QL.Table} ({QL.Id}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES (@id, @b, @w, @c, @r, @u, @t, 1)",
+                    p => { p.AddWithValue("id", id); p.AddWithValue("b", bytes); p.AddWithValue("w", (short)warnPercent); p.AddWithValue("c", (short)criticalPercent); p.AddWithValue("r", reason!.Trim()); p.AddWithValue("u", actor); p.AddWithValue("t", now); }, ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, SubjectId: id, Detail: $"quota limit requested bytes={bytes} warn={warnPercent} critical={criticalPercent}"), ct);
+                return true;
+            }, ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState is "P0001" or "23514") { return ConfigResult<QuotaLimitView>.Fail(ConfigStatus.Conflict, "quota_request_refused"); }
+        return ConfigResult<QuotaLimitView>.Ok(new QuotaLimitView(id, null, bytes, warnPercent, criticalPercent, reason!.Trim(), actor, now, 1, null, null, null));
+    }
+
+    /// <summary>Approves or rejects a pending request. The approver must differ from the requester (PostgreSQL refuses otherwise) and gives a written reason; an approval assigns the next version, which becomes the stored limit in force.</summary>
+    public async Task<ConfigResult<QuotaLimitView>> DecideQuotaAsync(Guid actor, Guid companyId, Guid requestId, bool approve, string? reason, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return ConfigResult<QuotaLimitView>.Invalid([new FieldError("reason", "required")]);
+        var now = Now;
+        try
+        {
+            var found = await transactions.ExecuteAsync(companyId, async work =>
+            {
+                var rows = await ExecAsync(work, approve
+                    ? $"UPDATE {QL.Table} SET {QL.Status} = 2, {QL.Version} = (SELECT coalesce(max(v.{QL.Version}), 0) + 1 FROM {QL.Table} v), {QL.DecidedBy} = @u, {QL.DecidedAtUtc} = @t, {QL.DecisionReason} = @r WHERE {QL.Id} = @id AND {QL.Status} = 1"
+                    : $"UPDATE {QL.Table} SET {QL.Status} = 3, {QL.DecidedBy} = @u, {QL.DecidedAtUtc} = @t, {QL.DecisionReason} = @r WHERE {QL.Id} = @id AND {QL.Status} = 1",
+                    p => { p.AddWithValue("u", actor); p.AddWithValue("t", now); p.AddWithValue("r", reason!.Trim()); p.AddWithValue("id", requestId); }, ct);
+                if (rows == 0) return false;
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, SubjectId: requestId, Detail: approve ? "quota limit approved" : "quota limit rejected"), ct);
+                return true;
+            }, ct);
+            if (!found) return ConfigResult<QuotaLimitView>.Fail(ConfigStatus.NotFound, "quota_request_not_found");
+        }
+        catch (PostgresException ex) when (ex.SqlState is "P0001" or "23514" or "23505") { return ConfigResult<QuotaLimitView>.Fail(ConfigStatus.Conflict, "quota_decision_refused"); }
+        return ConfigResult<QuotaLimitView>.Ok((await QuotaRowAsync(companyId, requestId, ct))!);
+    }
+
+    /// <summary>Lowers the quota directly as a new approved version (a cut needs no second person; only a LOWER value is accepted by PostgreSQL, and it can never go below nothing).</summary>
+    public async Task<ConfigResult<QuotaLimitView>> LowerQuotaAsync(Guid actor, Guid companyId, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default)
+    {
+        if (bytes <= 0 || warnPercent is < 1 or > 99 || criticalPercent is < 2 or > 100 || criticalPercent <= warnPercent || string.IsNullOrWhiteSpace(reason))
+            return ConfigResult<QuotaLimitView>.Invalid([new FieldError("quota", "invalid")]);
+        var id = Guid.NewGuid(); var now = Now;
+        try
+        {
+            await transactions.ExecuteAsync(companyId, async work =>
+            {
+                await ExecAsync(work, $"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}, {QL.DecidedBy}, {QL.DecidedAtUtc}, {QL.DecisionReason}) " +
+                    $"VALUES (@id, (SELECT coalesce(max(v.{QL.Version}), 0) + 1 FROM {QL.Table} v), @b, @w, @c, @r, @u, @t, 2, @u, @t, @r)",
+                    p => { p.AddWithValue("id", id); p.AddWithValue("b", bytes); p.AddWithValue("w", (short)warnPercent); p.AddWithValue("c", (short)criticalPercent); p.AddWithValue("r", reason!.Trim()); p.AddWithValue("u", actor); p.AddWithValue("t", now); }, ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLimitChanged, ActorUserId: actor, SubjectId: id, Detail: $"quota limit lowered bytes={bytes}"), ct);
+                return true;
+            }, ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState is "P0001" or "23514" or "23505") { return ConfigResult<QuotaLimitView>.Fail(ConfigStatus.Conflict, "quota_lower_refused"); }
+        return ConfigResult<QuotaLimitView>.Ok((await QuotaRowAsync(companyId, id, ct))!);
+    }
+
+    internal async Task<QuotaLimitView?> QuotaRowAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var q = new NpgsqlCommand($"SELECT {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}, {QL.DecidedBy}, {QL.DecidedAtUtc}, {QL.DecisionReason} FROM {QL.Table} WHERE {QL.Id} = @id", conn);
+        q.Parameters.AddWithValue("id", id);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new QuotaLimitView(id, r.IsDBNull(0) ? null : r.GetInt32(0), r.GetInt64(1), r.GetInt16(2), r.GetInt16(3), r.GetString(4), r.GetGuid(5), r.GetFieldValue<DateTime>(6), r.GetInt16(7),
+            r.IsDBNull(8) ? null : r.GetGuid(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTime>(9), r.IsDBNull(10) ? null : r.GetString(10)) : null;
+    }
+}
+
+internal static class AttachmentGuardParsing
+{
+    public static string? SafeSignature(string? raw) => raw is null ? null : ClamdScanner.Signature(raw);
+}

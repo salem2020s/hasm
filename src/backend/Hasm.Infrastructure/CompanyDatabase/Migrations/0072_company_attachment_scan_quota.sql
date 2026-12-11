@@ -6,8 +6,10 @@
 -- INERT: nothing writes any of the three tables yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so all stay empty and every attachment keeps today's behaviour
 -- (an attachment without a scan row is NOT claimed to be scanned; it is served exactly as before). Runtime privileges are NOT granted here (CompanyRuntimePrivileges: limits SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT).
 -- WHAT THEY ARE:
---   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, a reason, who, when); the latest version is the stored limit that, once a later slice wires it, overrides the
---     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
+--   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, the requester's reason, who, when). INCREASES need an INDEPENDENT approval (owner decision Q1): a row is created PENDING
+--     by the requester, then approved (assigned the next version) or rejected by a DIFFERENT person with a written reason; the first version is always requested and approved. A row may be created directly as an approved version only
+--     to LOWER the quota. Decided rows never change, rows are never deleted, so every request, rejection, raise and cut stays visible. The latest approved version is the stored limit that overrides the configuration default.
+--     Who may request or approve (an administrator holding the dedicated permission) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
 --     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
@@ -19,26 +21,55 @@
 
 CREATE TABLE t_0b02f485 (
     c_0b0cfd7d uuid NOT NULL,
-    c_3a4959aa integer NOT NULL,
+    c_3a4959aa integer NULL,
     c_5319001d bigint NOT NULL,
     c_d8cd55c3 smallint NOT NULL,
     c_d874ea9b smallint NOT NULL,
     c_b7a05969 varchar(500) NOT NULL,
     c_0558d300 uuid NOT NULL,
     c_fd7283a3 timestamptz NOT NULL,
+    c_cebb104d smallint NOT NULL,
+    c_8c2b97d6 uuid NULL,
+    c_3c1a81c7 timestamptz NULL,
+    c_9e8a7b30 varchar(500) NULL,
     CONSTRAINT k_8bd9b1f1 PRIMARY KEY (c_0b0cfd7d),
-    CONSTRAINT k_b10f0080 CHECK (c_3a4959aa > 0 AND c_5319001d > 0 AND c_d8cd55c3 BETWEEN 1 AND 99
-        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND isfinite(c_fd7283a3) AND c_b7a05969 ~ '[^ \t\r\n\f\v\u00A0]')
+    CONSTRAINT k_b10f0080 CHECK ((c_3a4959aa IS NULL OR c_3a4959aa > 0) AND c_5319001d > 0 AND c_d8cd55c3 BETWEEN 1 AND 99
+        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND isfinite(c_fd7283a3) AND c_b7a05969 ~ '[^ \t\r\n\f\v\u00A0]'),
+    -- pending (1): no version, no decision; approved (2): a version and a decision with a reason; rejected (3): a decision with a reason, never a version
+    CONSTRAINT k_b275746d CHECK (
+        (c_cebb104d = 1 AND c_3a4959aa IS NULL AND c_8c2b97d6 IS NULL AND c_3c1a81c7 IS NULL AND c_9e8a7b30 IS NULL)
+        OR (c_cebb104d = 2 AND c_3a4959aa IS NOT NULL AND c_8c2b97d6 IS NOT NULL AND isfinite(c_3c1a81c7) AND coalesce(c_9e8a7b30, '') ~ '[^ \t\r\n\f\v\u00A0]')
+        OR (c_cebb104d = 3 AND c_3a4959aa IS NULL AND c_8c2b97d6 IS NOT NULL AND isfinite(c_3c1a81c7) AND coalesce(c_9e8a7b30, '') ~ '[^ \t\r\n\f\v\u00A0]'))
 );
-CREATE UNIQUE INDEX k_fd1ad30f ON t_0b02f485 (c_3a4959aa);
+CREATE UNIQUE INDEX k_fd1ad30f ON t_0b02f485 (c_3a4959aa);   -- several NULL versions (pending and rejected rows) are allowed
 
 CREATE FUNCTION f_94195057() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.c_cebb104d = 1 THEN RETURN NEW; END IF;   -- a request: the CHECK fixes its shape
+        IF NEW.c_cebb104d <> 2 THEN RAISE EXCEPTION 'a quota limit row is created as a pending request, or directly as an approved version only to lower the quota'; END IF;
         IF NEW.c_3a4959aa <> (SELECT coalesce(max(v.c_3a4959aa), 0) + 1 FROM t_0b02f485 v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM t_0b02f485 v WHERE v.c_3a4959aa = NEW.c_3a4959aa - 1 AND v.c_5319001d > NEW.c_5319001d) THEN
+            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota; an increase needs a request and an independent approval';
+        END IF;
         RETURN NEW;
     END IF;
-    RAISE EXCEPTION 'quota limit versions are append-only: never changed, deleted or truncated';
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.c_cebb104d <> 1 THEN RAISE EXCEPTION 'a decided quota limit row never changes again'; END IF;
+        IF NEW.c_0b0cfd7d IS DISTINCT FROM OLD.c_0b0cfd7d OR NEW.c_5319001d IS DISTINCT FROM OLD.c_5319001d
+           OR NEW.c_d8cd55c3 IS DISTINCT FROM OLD.c_d8cd55c3 OR NEW.c_d874ea9b IS DISTINCT FROM OLD.c_d874ea9b
+           OR NEW.c_b7a05969 IS DISTINCT FROM OLD.c_b7a05969 OR NEW.c_0558d300 IS DISTINCT FROM OLD.c_0558d300
+           OR NEW.c_fd7283a3 IS DISTINCT FROM OLD.c_fd7283a3 THEN
+            RAISE EXCEPTION 'a quota limit request is decided exactly as requested';
+        END IF;
+        IF NEW.c_cebb104d NOT IN (2, 3) THEN RAISE EXCEPTION 'a pending quota limit request is approved or rejected'; END IF;
+        IF NEW.c_cebb104d = 2 THEN
+            IF NEW.c_8c2b97d6 = OLD.c_0558d300 THEN RAISE EXCEPTION 'a quota limit request cannot be approved by its requester'; END IF;
+            IF NEW.c_3a4959aa <> (SELECT coalesce(max(v.c_3a4959aa), 0) + 1 FROM t_0b02f485 v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
+        END IF;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'quota limit rows are append-only: never deleted or truncated';
 END;
 $$;
 CREATE TRIGGER r_de3abf3e BEFORE INSERT OR UPDATE OR DELETE ON t_0b02f485 FOR EACH ROW EXECUTE FUNCTION f_94195057();
@@ -105,9 +136,9 @@ BEGIN
     END IF;
     IF NEW.c_06d88c1c <> OLD.c_06d88c1c + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
     IF OLD.c_9e3980d7 = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.c_9e3980d7 = 1 AND NEW.c_9e3980d7 IN (2, 3, 4))
-         OR (OLD.c_9e3980d7 IN (2, 6) AND NEW.c_9e3980d7 = 3)
+         OR (OLD.c_9e3980d7 IN (2, 6) AND NEW.c_9e3980d7 IN (3, OLD.c_9e3980d7))
          OR (OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 IN (3, 4, 5))
          OR (OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 IN (4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
@@ -119,6 +150,14 @@ BEGIN
     END IF;
     IF NEW.c_9e3980d7 <> 3 AND NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d AND NEW.c_f3f8616d > clock_timestamp() + interval '5 minutes' THEN
         RAISE EXCEPTION 'a clean or unavailable scan time cannot lie in the future';
+    END IF;
+    -- a repeated clean result of a clean or released file is RECORDED (history of every scan) and changes only the scanner and the scan time
+    IF OLD.c_9e3980d7 IN (2, 6) AND NEW.c_9e3980d7 = OLD.c_9e3980d7 AND (NEW.c_97a5924c IS NOT NULL
+       OR NEW.c_0882dddd IS DISTINCT FROM OLD.c_0882dddd OR NEW.c_e618ba58 IS DISTINCT FROM OLD.c_e618ba58
+       OR NEW.c_798301db IS DISTINCT FROM OLD.c_798301db OR NEW.c_792e8300 IS DISTINCT FROM OLD.c_792e8300
+       OR NEW.c_99058b8b IS DISTINCT FROM OLD.c_99058b8b OR NEW.c_3749c2b6 IS DISTINCT FROM OLD.c_3749c2b6
+       OR NEW.c_1a815204 IS DISTINCT FROM OLD.c_1a815204) THEN
+        RAISE EXCEPTION 'a repeated clean result changes only the scanner and the scan time';
     END IF;
     -- the person named on a request or an approval is the acting user recorded on the row
     IF OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 = 5 AND NEW.c_e618ba58 IS DISTINCT FROM NEW.c_362b6d71 THEN

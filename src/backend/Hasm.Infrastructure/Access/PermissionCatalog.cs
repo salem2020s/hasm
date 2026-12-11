@@ -174,6 +174,7 @@ public sealed partial class PermissionCatalog
         new("company.commercialdocs", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Close]),   // Close = the short-close action (D-201). NOT in the Company Administrator preset (X4-PRESET-ROLE, D-254, Option A: existing roles are not widened): it is held by the dedicated preset Commercial Document Closer (system migration 0041), assigned offline only
         new("company.attachments", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload, PermissionAction.Delete]),
         new("company.attachmentssensitive", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload]),
+        new("company.attachmentquota", ScopeKind.Company, [PermissionAction.Configure]),   // owner decision Q1 (2026-12-11): dedicated permission to request or approve an INCREASE of the attachment storage quota; granted to NO preset role
         // Retention of REMOVED attachments (Phase R, decision D-082): the policy, legal holds and (R2) purge. Company-wide. Approve (approving a policy version, revoking it, releasing a legal hold, approving a purge
         // plan) is NOT in the Company Administrator preset: it belongs to the Retention Approver preset (a sensitive grant, offline through the administrative tool; separation of duties).
         new("company.attachmentretention", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Hold, PermissionAction.Approve, PermissionAction.Execute]),
@@ -358,6 +359,7 @@ public sealed partial class PermissionCatalog
         public const string AttachmentsDelete = "company.attachments.delete";
         public const string AttachmentsSensitiveView = "company.attachmentssensitive.view";
         public const string AttachmentsSensitiveUpload = "company.attachmentssensitive.upload";
+        public const string AttachmentQuotaConfigure = "company.attachmentquota.configure";
         public const string CashAccountsView = "company.cashaccounts.view";
         public const string CashAccountsCreate = "company.cashaccounts.create";
         public const string CashAccountsUpdate = "company.cashaccounts.update";
@@ -482,7 +484,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.AttachmentQuotaConfigure, PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

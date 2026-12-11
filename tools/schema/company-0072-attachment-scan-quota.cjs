@@ -49,8 +49,10 @@ const TEMPLATE = `-- Migration ${MIGRATION}: attachment scan state, quarantine r
 -- INERT: nothing writes any of the three tables yet (no service, endpoint or permission is wired; the permission codes would need a system-database change, which is owner-only), so all stay empty and every attachment keeps today's behaviour
 -- (an attachment without a scan row is NOT claimed to be scanned; it is served exactly as before). Runtime privileges are NOT granted here (CompanyRuntimePrivileges: limits SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT).
 -- WHAT THEY ARE:
---   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, a reason, who, when); the latest version is the stored limit that, once a later slice wires it, overrides the
---     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
+--   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, the requester's reason, who, when). INCREASES need an INDEPENDENT approval (owner decision Q1): a row is created PENDING
+--     by the requester, then approved (assigned the next version) or rejected by a DIFFERENT person with a written reason; the first version is always requested and approved. A row may be created directly as an approved version only
+--     to LOWER the quota. Decided rows never change, rows are never deleted, so every request, rejection, raise and cut stays visible. The latest approved version is the stored limit that overrides the configuration default.
+--     Who may request or approve (an administrator holding the dedicated permission) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
 --     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
@@ -62,26 +64,55 @@ const TEMPLATE = `-- Migration ${MIGRATION}: attachment scan state, quarantine r
 
 CREATE TABLE {{AttachmentQuotaLimit}} (
     {{AttachmentQuotaLimit.Id}} uuid NOT NULL,
-    {{AttachmentQuotaLimit.Version}} integer NOT NULL,
+    {{AttachmentQuotaLimit.Version}} integer NULL,
     {{AttachmentQuotaLimit.QuotaBytes}} bigint NOT NULL,
     {{AttachmentQuotaLimit.WarnPercent}} smallint NOT NULL,
     {{AttachmentQuotaLimit.CriticalPercent}} smallint NOT NULL,
     {{AttachmentQuotaLimit.Reason}} varchar(500) NOT NULL,
     {{AttachmentQuotaLimit.SetBy}} uuid NOT NULL,
     {{AttachmentQuotaLimit.SetAtUtc}} timestamptz NOT NULL,
+    {{AttachmentQuotaLimit.Status}} smallint NOT NULL,
+    {{AttachmentQuotaLimit.DecidedBy}} uuid NULL,
+    {{AttachmentQuotaLimit.DecidedAtUtc}} timestamptz NULL,
+    {{AttachmentQuotaLimit.DecisionReason}} varchar(500) NULL,
     CONSTRAINT {{AttachmentQuotaLimit.Pk}} PRIMARY KEY ({{AttachmentQuotaLimit.Id}}),
-    CONSTRAINT {{AttachmentQuotaLimit.CkValues}} CHECK ({{AttachmentQuotaLimit.Version}} > 0 AND {{AttachmentQuotaLimit.QuotaBytes}} > 0 AND {{AttachmentQuotaLimit.WarnPercent}} BETWEEN 1 AND 99
-        AND {{AttachmentQuotaLimit.CriticalPercent}} BETWEEN 2 AND 100 AND {{AttachmentQuotaLimit.CriticalPercent}} > {{AttachmentQuotaLimit.WarnPercent}} AND isfinite({{AttachmentQuotaLimit.SetAtUtc}}) AND {{AttachmentQuotaLimit.Reason}} ~ '[^ \\t\\r\\n\\f\\v\\u00A0]')
+    CONSTRAINT {{AttachmentQuotaLimit.CkValues}} CHECK (({{AttachmentQuotaLimit.Version}} IS NULL OR {{AttachmentQuotaLimit.Version}} > 0) AND {{AttachmentQuotaLimit.QuotaBytes}} > 0 AND {{AttachmentQuotaLimit.WarnPercent}} BETWEEN 1 AND 99
+        AND {{AttachmentQuotaLimit.CriticalPercent}} BETWEEN 2 AND 100 AND {{AttachmentQuotaLimit.CriticalPercent}} > {{AttachmentQuotaLimit.WarnPercent}} AND isfinite({{AttachmentQuotaLimit.SetAtUtc}}) AND {{AttachmentQuotaLimit.Reason}} ~ '[^ \\t\\r\\n\\f\\v\\u00A0]'),
+    -- pending (1): no version, no decision; approved (2): a version and a decision with a reason; rejected (3): a decision with a reason, never a version
+    CONSTRAINT {{AttachmentQuotaLimit.CkState}} CHECK (
+        ({{AttachmentQuotaLimit.Status}} = 1 AND {{AttachmentQuotaLimit.Version}} IS NULL AND {{AttachmentQuotaLimit.DecidedBy}} IS NULL AND {{AttachmentQuotaLimit.DecidedAtUtc}} IS NULL AND {{AttachmentQuotaLimit.DecisionReason}} IS NULL)
+        OR ({{AttachmentQuotaLimit.Status}} = 2 AND {{AttachmentQuotaLimit.Version}} IS NOT NULL AND {{AttachmentQuotaLimit.DecidedBy}} IS NOT NULL AND isfinite({{AttachmentQuotaLimit.DecidedAtUtc}}) AND coalesce({{AttachmentQuotaLimit.DecisionReason}}, '') ~ '[^ \\t\\r\\n\\f\\v\\u00A0]')
+        OR ({{AttachmentQuotaLimit.Status}} = 3 AND {{AttachmentQuotaLimit.Version}} IS NULL AND {{AttachmentQuotaLimit.DecidedBy}} IS NOT NULL AND isfinite({{AttachmentQuotaLimit.DecidedAtUtc}}) AND coalesce({{AttachmentQuotaLimit.DecisionReason}}, '') ~ '[^ \\t\\r\\n\\f\\v\\u00A0]'))
 );
-CREATE UNIQUE INDEX {{AttachmentQuotaLimit.UqVersion}} ON {{AttachmentQuotaLimit}} ({{AttachmentQuotaLimit.Version}});
+CREATE UNIQUE INDEX {{AttachmentQuotaLimit.UqVersion}} ON {{AttachmentQuotaLimit}} ({{AttachmentQuotaLimit.Version}});   -- several NULL versions (pending and rejected rows) are allowed
 
 CREATE FUNCTION {{AttachmentQuotaLimit.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.{{AttachmentQuotaLimit.Status}} = 1 THEN RETURN NEW; END IF;   -- a request: the CHECK fixes its shape
+        IF NEW.{{AttachmentQuotaLimit.Status}} <> 2 THEN RAISE EXCEPTION 'a quota limit row is created as a pending request, or directly as an approved version only to lower the quota'; END IF;
         IF NEW.{{AttachmentQuotaLimit.Version}} <> (SELECT coalesce(max(v.{{AttachmentQuotaLimit.Version}}), 0) + 1 FROM {{AttachmentQuotaLimit}} v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM {{AttachmentQuotaLimit}} v WHERE v.{{AttachmentQuotaLimit.Version}} = NEW.{{AttachmentQuotaLimit.Version}} - 1 AND v.{{AttachmentQuotaLimit.QuotaBytes}} > NEW.{{AttachmentQuotaLimit.QuotaBytes}}) THEN
+            RAISE EXCEPTION 'an approved quota version is created directly only to LOWER the quota; an increase needs a request and an independent approval';
+        END IF;
         RETURN NEW;
     END IF;
-    RAISE EXCEPTION 'quota limit versions are append-only: never changed, deleted or truncated';
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.{{AttachmentQuotaLimit.Status}} <> 1 THEN RAISE EXCEPTION 'a decided quota limit row never changes again'; END IF;
+        IF NEW.{{AttachmentQuotaLimit.Id}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.Id}} OR NEW.{{AttachmentQuotaLimit.QuotaBytes}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.QuotaBytes}}
+           OR NEW.{{AttachmentQuotaLimit.WarnPercent}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.WarnPercent}} OR NEW.{{AttachmentQuotaLimit.CriticalPercent}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.CriticalPercent}}
+           OR NEW.{{AttachmentQuotaLimit.Reason}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.Reason}} OR NEW.{{AttachmentQuotaLimit.SetBy}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.SetBy}}
+           OR NEW.{{AttachmentQuotaLimit.SetAtUtc}} IS DISTINCT FROM OLD.{{AttachmentQuotaLimit.SetAtUtc}} THEN
+            RAISE EXCEPTION 'a quota limit request is decided exactly as requested';
+        END IF;
+        IF NEW.{{AttachmentQuotaLimit.Status}} NOT IN (2, 3) THEN RAISE EXCEPTION 'a pending quota limit request is approved or rejected'; END IF;
+        IF NEW.{{AttachmentQuotaLimit.Status}} = 2 THEN
+            IF NEW.{{AttachmentQuotaLimit.DecidedBy}} = OLD.{{AttachmentQuotaLimit.SetBy}} THEN RAISE EXCEPTION 'a quota limit request cannot be approved by its requester'; END IF;
+            IF NEW.{{AttachmentQuotaLimit.Version}} <> (SELECT coalesce(max(v.{{AttachmentQuotaLimit.Version}}), 0) + 1 FROM {{AttachmentQuotaLimit}} v) THEN RAISE EXCEPTION 'a quota limit version must be the next version'; END IF;
+        END IF;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'quota limit rows are append-only: never deleted or truncated';
 END;
 $$;
 CREATE TRIGGER {{AttachmentQuotaLimit.TrRow}} BEFORE INSERT OR UPDATE OR DELETE ON {{AttachmentQuotaLimit}} FOR EACH ROW EXECUTE FUNCTION {{AttachmentQuotaLimit.FnGuard}}();
@@ -148,9 +179,9 @@ BEGIN
     END IF;
     IF NEW.{{AttachmentScan.Revision}} <> OLD.{{AttachmentScan.Revision}} + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
     IF OLD.{{AttachmentScan.State}} = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature), 2 -> 2 and 6 -> 6 (a repeated clean result is recorded); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.{{AttachmentScan.State}} = 1 AND NEW.{{AttachmentScan.State}} IN (2, 3, 4))
-         OR (OLD.{{AttachmentScan.State}} IN (2, 6) AND NEW.{{AttachmentScan.State}} = 3)
+         OR (OLD.{{AttachmentScan.State}} IN (2, 6) AND NEW.{{AttachmentScan.State}} IN (3, OLD.{{AttachmentScan.State}}))
          OR (OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.State}} IN (3, 4, 5))
          OR (OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} IN (4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
@@ -162,6 +193,14 @@ BEGIN
     END IF;
     IF NEW.{{AttachmentScan.State}} <> 3 AND NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} AND NEW.{{AttachmentScan.ScannedAtUtc}} > clock_timestamp() + interval '5 minutes' THEN
         RAISE EXCEPTION 'a clean or unavailable scan time cannot lie in the future';
+    END IF;
+    -- a repeated clean result of a clean or released file is RECORDED (history of every scan) and changes only the scanner and the scan time
+    IF OLD.{{AttachmentScan.State}} IN (2, 6) AND NEW.{{AttachmentScan.State}} = OLD.{{AttachmentScan.State}} AND (NEW.{{AttachmentScan.Signature}} IS NOT NULL
+       OR NEW.{{AttachmentScan.QuarantineState}} IS DISTINCT FROM OLD.{{AttachmentScan.QuarantineState}} OR NEW.{{AttachmentScan.ReleaseRequestedBy}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseRequestedBy}}
+       OR NEW.{{AttachmentScan.ReleaseRequestedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseRequestedAtUtc}} OR NEW.{{AttachmentScan.ReleaseReason}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseReason}}
+       OR NEW.{{AttachmentScan.ReleasedBy}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleasedBy}} OR NEW.{{AttachmentScan.ReleasedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleasedAtUtc}}
+       OR NEW.{{AttachmentScan.ApprovalReason}} IS DISTINCT FROM OLD.{{AttachmentScan.ApprovalReason}}) THEN
+        RAISE EXCEPTION 'a repeated clean result changes only the scanner and the scan time';
     END IF;
     -- the person named on a request or an approval is the acting user recorded on the row
     IF OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.ReleaseRequestedBy}} IS DISTINCT FROM NEW.{{AttachmentScan.UpdatedBy}} THEN

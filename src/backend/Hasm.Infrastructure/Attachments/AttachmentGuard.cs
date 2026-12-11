@@ -118,7 +118,7 @@ public sealed class ClamdScanner(AttachmentScannerOptions options) : IMalwareSca
 
 public enum QuotaLevel { Ok, Warning, Critical, Exceeded }
 
-public sealed record AttachmentUsage(long UsedBytes, long ActiveBytes, long RemovedBytes, long FileCount, long QuotaBytes, double Percent, QuotaLevel Level, string ScannerMode, string ScannerPolicy, bool? ScannerReachable, long QuarantinedBytes = 0);
+public sealed record AttachmentUsage(long UsedBytes, long ActiveBytes, long RemovedBytes, long FileCount, long QuotaBytes, double Percent, QuotaLevel Level, string ScannerMode, string ScannerPolicy, bool? ScannerReachable, long QuarantinedBytes = 0, int? QuarantineRetentionDays = null, long QuarantineDisposalEligibleFiles = 0, bool StoredQuota = false);
 
 public sealed partial class AttachmentFileStore
 {
@@ -131,6 +131,16 @@ public sealed partial class AttachmentFileStore
         long total = 0;
         foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.quarantine")) total += f.Length;
         return total;
+    }
+
+    /// <summary>Number of retained quarantine files older than the configured retention (owner decision Q4). Informational ONLY: nothing is deleted automatically; a disposal needs an explicit, authorized, maker-checker action that is not built.</summary>
+    public long QuarantineEligibleFiles(Guid companyId, int days, DateTime utcNow)
+    {
+        if (options.StorageDirectory is not { } root || !Path.IsPathFullyQualified(root)) return 0;
+        var dir = Path.Combine(root, "_quarantine", companyId.ToString("N"));
+        if (!System.IO.Directory.Exists(dir)) return 0;
+        var cutoff = utcNow.AddDays(-days);
+        return new DirectoryInfo(dir).EnumerateFiles("*.quarantine").LongCount(f => f.LastWriteTimeUtc < cutoff);
     }
 
     /// <summary>Removes a retained quarantine file again (compensation when the audit transaction that recorded it did not commit). Only the file name this store produced is accepted.</summary>

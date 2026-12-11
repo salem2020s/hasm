@@ -13,11 +13,28 @@ public sealed partial class AttachmentService
 {
     private sealed record ScanOutcome(string Tag, ConfigResult<AttachmentView>? Refusal);
 
-    private QuotaLevel LevelOf(long used, long quota)
+    /// <summary>The quota in force: the latest APPROVED stored version (owner decision Q1, approved by an independent person) overrides the configuration default; the levels follow the same version.</summary>
+    internal sealed record EffectiveQuota(long Bytes, int Warn, int Critical, bool Stored);
+
+    internal async Task<EffectiveQuota> EffectiveQuotaAsync(Guid companyId, NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct)
     {
-        if (used > quota) return QuotaLevel.Exceeded;
-        var pct = quota == 0 ? 100.0 : used * 100.0 / quota;
-        return pct >= options.QuotaCriticalPercent ? QuotaLevel.Critical : pct >= options.QuotaWarnPercent ? QuotaLevel.Warning : QuotaLevel.Ok;
+        var q = CompanySchema.AttachmentQuotaLimit.Table; var v = CompanySchema.AttachmentQuotaLimit.Version;
+        await using var cmd = new NpgsqlCommand($"SELECT {CompanySchema.AttachmentQuotaLimit.QuotaBytes}, {CompanySchema.AttachmentQuotaLimit.WarnPercent}, {CompanySchema.AttachmentQuotaLimit.CriticalPercent} FROM {q} WHERE {v} = (SELECT max({v}) FROM {q})", conn, tx);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new EffectiveQuota(r.GetInt64(0), r.GetInt16(1), r.GetInt16(2), true) : new EffectiveQuota(options.QuotaFor(companyId), options.QuotaWarnPercent, options.QuotaCriticalPercent, false);
+    }
+
+    internal async Task<EffectiveQuota> EffectiveQuotaAsync(Guid companyId, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        return await EffectiveQuotaAsync(companyId, conn, null, ct);
+    }
+
+    private static QuotaLevel LevelOf(long used, EffectiveQuota quota)
+    {
+        if (used > quota.Bytes) return QuotaLevel.Exceeded;
+        var pct = quota.Bytes == 0 ? 100.0 : used * 100.0 / quota.Bytes;
+        return pct >= quota.Critical ? QuotaLevel.Critical : pct >= quota.Warn ? QuotaLevel.Warning : QuotaLevel.Ok;
     }
 
     private static async Task<long> SumAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct, short? state = null)
@@ -37,10 +54,11 @@ public sealed partial class AttachmentService
     /// <summary>Administrator view (D-223): usage against the quota, the level and the scanner status. The scanner is pinged only when the caller asks for a probe (`probe=true`), so the page does not open a connection to the scanner on every request; without a probe `ScannerReachable` is null (unknown).</summary>
     public async Task<AttachmentUsage> UsageAsync(Guid companyId, bool probeScanner = false, CancellationToken ct = default)
     {
-        long used, active, count;
+        long used, active, count; EffectiveQuota quota;
         var quarantined = store.QuarantineBytes(companyId);
         await using (var conn = await resolver.OpenAsync(companyId, ct))
         {
+            quota = await EffectiveQuotaAsync(companyId, conn, null, ct);
             used = await SumAsync(conn, null, ct);
             active = await SumAsync(conn, null, ct, 1);
             await using var c = new NpgsqlCommand($"SELECT count(*) FROM {AT.Table}", conn);
@@ -48,18 +66,18 @@ public sealed partial class AttachmentService
         }
         var removed = used - active;   // attachment rows only; the quarantined bytes are reported separately and counted in the total below
         used += quarantined;
-        var quota = options.QuotaFor(companyId);
         bool? reachable = null;
         if (options.Scanner.Enabled && probeScanner) reachable = scanner is not null && await scanner.PingAsync(ct);
-        return new AttachmentUsage(used, active, removed, count, quota, quota == 0 ? 100 : Math.Round(used * 100.0 / quota, 2), LevelOf(used, quota),
-            options.Scanner.Mode.ToString().ToLowerInvariant(), options.Scanner.OnUnavailable.ToString().ToLowerInvariant(), reachable, quarantined);
+        return new AttachmentUsage(used, active, removed, count, quota.Bytes, quota.Bytes == 0 ? 100 : Math.Round(used * 100.0 / quota.Bytes, 2), LevelOf(used, quota),
+            options.Scanner.Mode.ToString().ToLowerInvariant(), options.Scanner.OnUnavailable.ToString().ToLowerInvariant(), reachable, quarantined,
+            options.QuarantineRetentionDays, options.QuarantineRetentionDays is { } days ? store.QuarantineEligibleFiles(companyId, days, Now) : 0, quota.Stored);
     }
 
     private async Task<ConfigResult<AttachmentView>> QuotaRefusedAsync(Guid actor, Guid companyId, CancellationToken ct)
     {
         await transactions.ExecuteAsync(companyId, async work =>
         {
-            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLevel, ActorUserId: actor, Detail: $"attachment refused at the quota level=exceeded quotaBytes={options.QuotaFor(companyId)}"), ct);
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLevel, ActorUserId: actor, Detail: $"attachment refused at the quota level=exceeded quotaBytes={(await EffectiveQuotaAsync(companyId, ct)).Bytes}"), ct);
             return true;
         }, ct);
         return ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, "quota_exceeded");
@@ -74,17 +92,17 @@ public sealed partial class AttachmentService
             await lk.ExecuteNonQueryAsync(ct);
         }
         var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
-        if (used + incoming > options.QuotaFor(companyId)) throw new Abort(ConfigStatus.Conflict, "quota_exceeded");
+        if (used + incoming > (await EffectiveQuotaAsync(companyId, work.Connection, work.Transaction, ct)).Bytes) throw new Abort(ConfigStatus.Conflict, "quota_exceeded");
     }
 
     /// <summary>After the insert (same transaction): an upload that raised the level to warning or critical is recorded for the administrator.</summary>
     private async Task AppendQuotaLevelAsync(CompanyAuditedWork work, Guid companyId, long size, CancellationToken ct)
     {
         var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
-        var quota = options.QuotaFor(companyId);
+        var quota = await EffectiveQuotaAsync(companyId, work.Connection, work.Transaction, ct);
         var before = LevelOf(used - size, quota); var after = LevelOf(used, quota);
         if (after > before)
-            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLevel, Detail: $"attachment storage level {before.ToString().ToLowerInvariant()} -> {after.ToString().ToLowerInvariant()} usedBytes={used} quotaBytes={quota}"), ct);
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.QuotaLevel, Detail: $"attachment storage level {before.ToString().ToLowerInvariant()} -> {after.ToString().ToLowerInvariant()} usedBytes={used} quotaBytes={quota.Bytes}"), ct);
     }
 
     private async Task<ScanOutcome> ScanAsync(Guid actor, Guid companyId, Guid id, string kind, byte[] content, string hash, bool sensitive, CancellationToken ct)
@@ -118,7 +136,7 @@ public sealed partial class AttachmentService
                     await lk.ExecuteNonQueryAsync(ct);
                 }
                 var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
-                if (used + held.LongLength > options.QuotaFor(companyId)) heldNote = "no_quota";
+                if (used + held.LongLength > (await EffectiveQuotaAsync(companyId, work.Connection, work.Transaction, ct)).Bytes) heldNote = "no_quota";
                 else
                 {
                     try { file = store.Quarantine(companyId, id, Now, held); heldNote = "yes"; }

@@ -12,7 +12,7 @@ using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 
 namespace Hasm.Infrastructure.Attachments;
 
-/// <summary>Business audit events of attachments (company stream, 1600-1609). Persisted codes: never renumber.</summary>
+/// <summary>Business audit events of attachments (company stream, 1600-1611). Persisted codes: never renumber.</summary>
 public static class AttachmentAuditEvents
 {
     public const short Uploaded = 1600;
@@ -27,6 +27,10 @@ public static class AttachmentAuditEvents
     public const short QuotaLevel = 1608;
     /// <summary>A file refused by the malware policy and held in quarantine (infected, or unscanned under the Quarantine policy).</summary>
     public const short Quarantined = 1609;
+    /// <summary>A scan result was recorded for an attachment (enrolment, re-scan, release request, release, rejection, infection); the PostgreSQL scan-event table is the complete, append-only history, this event is the business audit pointer.</summary>
+    public const short ScanRecorded = 1610;
+    /// <summary>A stored quota limit was requested, approved, rejected, lowered, or a request was refused (permission, validation, same person).</summary>
+    public const short QuotaLimitChanged = 1611;
 }
 
 /// <summary>Where attachments live on the server and how large they may be (section <c>Hasm:Attachments</c>).</summary>
@@ -50,6 +54,8 @@ public sealed class AttachmentOptions
     public int QuotaWarnPercent { get; init; } = 80;
     public int QuotaCriticalPercent { get; init; } = 95;
     public AttachmentScannerOptions Scanner { get; init; } = new();
+    /// <summary>Retention of quarantined content (owner decision Q4): null (the default) = retain until an explicit, authorized disposal; a configured number of days only marks files as ELIGIBLE for disposal in the usage view. Nothing is ever purged automatically and no legal period is assumed.</summary>
+    public int? QuarantineRetentionDays { get; init; }
     public long QuotaFor(Guid companyId) => QuotaCompanies.TryGetValue(companyId, out var q) ? q : QuotaDefaultBytes;
 
     public static AttachmentOptions FromConfiguration(IConfiguration configuration)
@@ -80,6 +86,7 @@ public sealed class AttachmentOptions
         var warn = (int)Long("Quota:WarnPercent", defaults.QuotaWarnPercent, 1, 99);
         var critical = (int)Long("Quota:CriticalPercent", Math.Max(defaults.QuotaCriticalPercent, warn + 1), 2, 100);
         if (critical <= warn) throw new InvalidOperationException($"{SectionName}:Quota:CriticalPercent must be above Quota:WarnPercent.");
+        int? retention = Raw("Quarantine:RetentionDays") is null ? null : (int)Long("Quarantine:RetentionDays", 0, 1, 36500);
         var mode = Named("Scanner:Mode", ScannerMode.Off);
         var policy = Named("Scanner:OnUnavailable", ScannerUnavailablePolicy.Reject);
         var allowRemote = Raw("Scanner:AllowRemoteHost") is { } ar ? (bool.TryParse(ar.Trim(), out var arb) ? arb : throw new InvalidOperationException(Bad("Scanner:AllowRemoteHost"))) : false;
@@ -93,7 +100,7 @@ public sealed class AttachmentOptions
             TimeoutSeconds = (int)Long("Scanner:TimeoutSeconds", 30, 5, 300),
         };
         return new AttachmentOptions { StorageDirectory = Get("StorageDirectory"), MaxFileBytes = max, MaxConcurrentUploads = concurrent, MaxConcurrentUploadsPerUser = perUser, UploadTimeoutSeconds = timeout,
-            QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner };
+            QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner, QuarantineRetentionDays = retention };
     }
 }
 
@@ -337,7 +344,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             if (await pre.ExecuteScalarAsync(ct) is null) return ConfigResult<AttachmentView>.Invalid([new FieldError("subjectId", "subject_not_found")]);
         }
         // quota (cheap pre-check, repeated under a lock in the transaction) and malware scan, both BEFORE anything is stored
-        if (await UsageBytesAsync(companyId, ct) + content!.Length > options.QuotaFor(companyId)) return await QuotaRefusedAsync(actor, companyId, ct);
+        if (await UsageBytesAsync(companyId, ct) + content!.Length > (await EffectiveQuotaAsync(companyId, ct)).Bytes) return await QuotaRefusedAsync(actor, companyId, ct);
         if (await IsKnownInfectedAsync(companyId, hash, ct)) return await KnownInfectedRefusedAsync(actor, companyId, id, subjectKind!, content!.Length, hash, sensitive, ct);
         var scanTag = await ScanAsync(actor, companyId, id, subjectKind!, content!, hash, sensitive, ct);
         if (scanTag.Refusal is { } refusal) return refusal;
@@ -448,6 +455,8 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         }
         catch (EncryptionUnavailableException ex) { return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, ex.Code); }
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(plain)), row.View.Sha256, StringComparison.Ordinal)) return await Failure(actor, companyId, row.View, "hash_mismatch", ct);
+        // owner decision Q3: a row WITHOUT scan evidence (legacy, or re-enrolled after a restore) is scanned now when scanning is enabled and is served only after a successful result
+        if (await EnsureScannedAsync(actor, companyId, id, plain, ct) is { } notScanned) return notScanned;
         // second check AFTER the read (review L-3): a later scan can move a clean or released file to infected (2 -> 3, 6 -> 3), so the state is read again just before the bytes are handed out. A check-then-serve window of
         // milliseconds remains by nature (a result committed after this read); it cannot be closed without holding a row lock across the response, and the file is refused from the next request on
         if (await IsBlockedAsync(companyId, id, ct)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
@@ -687,4 +696,31 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
         var r = await attachments.RemoveAsync(user, company, id, revision, reason, sensitive, ct);
         return r.Status == ConfigStatus.Forbidden ? ConfigResult<AttachmentView>.Fail(ConfigStatus.NotFound, "attachment_not_found") : r;
     }
+
+    // ---- scan workflow and stored quota (owner security direction and decisions of 2026-12-11)
+    public async Task<ConfigResult<RescanOutcome>> RescanAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.RescanAsync(user, company, id, ct);
+
+    public async Task<ConfigResult<RescanOutcome>> ApproveReleaseAsync(Guid user, Guid company, Guid id, string? reason, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.ApproveReleaseAsync(user, company, id, reason, ct);
+
+    public async Task<ConfigResult<RescanOutcome>> RejectReleaseAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.RejectReleaseAsync(user, company, id, ct);
+
+    private async Task<bool> CanConfigureQuota(Guid user, Guid company, string what, CancellationToken ct)
+    {
+        if (await Can(user, company, PermissionCatalog.Codes.AttachmentQuotaConfigure, ct)) return true;
+        await attachments.AuditQuotaRefusalAsync(user, company, what, "forbidden", ct);   // refusal code and audit (owner decision Q1)
+        return false;
+    }
+
+    /// <summary>Only an administrator holding the DEDICATED permission may request an increase; the requester can never approve it.</summary>
+    public async Task<ConfigResult<QuotaLimitView>> RequestQuotaAsync(Guid user, Guid company, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, "request", ct) ? Denied<QuotaLimitView>() : await attachments.RequestQuotaAsync(user, company, bytes, warnPercent, criticalPercent, reason, ct);
+
+    public async Task<ConfigResult<QuotaLimitView>> DecideQuotaAsync(Guid user, Guid company, Guid requestId, bool approve, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, approve ? "approval" : "rejection", ct) ? Denied<QuotaLimitView>() : await attachments.DecideQuotaAsync(user, company, requestId, approve, reason, ct);
+
+    public async Task<ConfigResult<QuotaLimitView>> LowerQuotaAsync(Guid user, Guid company, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, "lowering", ct) ? Denied<QuotaLimitView>() : await attachments.LowerQuotaAsync(user, company, bytes, warnPercent, criticalPercent, reason, ct);
 }

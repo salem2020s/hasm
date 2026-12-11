@@ -7,6 +7,9 @@ using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
 using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
+using SCN = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan;
+using EVN = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScanEvent;
+using Hasm.Infrastructure.Access;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 using LP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 
@@ -232,6 +235,123 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         d.Reply = "stream: OK";
         Fails(await Up(Encoding.ASCII.GetBytes("%PDF-1.4 " + new string('y', 21))), ConfigStatus.Conflict, "quota_exceeded");   // a clean 30-byte upload is refused: 75 quarantined + 30 > 100
         Assert.Equal((0L, 0), (await Count(Company, AT.Table), StoredFiles()));
+    }
+
+    private AttachmentService Make(AttachmentScannerOptions sc, long quota = 10L * 1024 * 1024 * 1024) =>
+        new(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), Opts(quota: quota, scanner: sc), Clock, sc.Enabled ? new ClamdScanner(sc) : null);
+
+    private async Task<short?> ScanState(Guid id) => await Sql<long>($"SELECT count(*) FROM {SCN.Table} WHERE {SCN.AttachmentId} = '{id}'") == 0 ? null : await Sql<short>($"SELECT {SCN.State} FROM {SCN.Table} WHERE {SCN.AttachmentId} = '{id}'");
+
+    [PostgresFact]
+    public async Task A_legacy_attachment_without_scan_evidence_is_scanned_before_download_when_scanning_is_enabled_and_never_served_unscanned()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        var legacy = Ok(await Up(name: "legacy.pdf")).Id;                                                   // stored while scanning was off: no scan evidence
+        var infected = Ok(await Up([.. Pdf, 49], name: "inf.pdf")).Id;
+        var unscannable = Ok(await Up([.. Pdf, 50], name: "una.pdf")).Id;
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanner off: served as before, nothing claimed
+        Assert.Null(await ScanState(legacy));
+        Svc = Make(on);                                                                                       // scanning is now enabled
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanned now, clean, served
+        Assert.Equal((short)2, await ScanState(legacy));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{legacy}'"));   // enrolment and result in the history
+        d.Reply = "stream: Eicar-Test-Signature FOUND";
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, infected, false)).Code);   // infected: recorded, final, refused
+        Assert.Equal((short)3, await ScanState(infected));
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, infected, false)).Code);
+        var down = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 };
+        Svc = Make(down);
+        Assert.Equal("scan_unavailable", (await Svc.OpenAsync(Admin.Id, Company.Id, unscannable, false)).Code);     // scanner down: refused, nothing recorded, never served unscanned
+        Assert.Null(await ScanState(unscannable));
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // an already clean file needs no scanner
+        // after a restore: every row without evidence becomes pending and is scanned (or stays blocked) the same way
+        Svc = Make(on); d.Reply = "stream: OK";
+        Assert.Equal(1, await Svc.ReenrolAfterRestoreAsync(Admin.Id, Company.Id, CancellationToken.None));
+        Assert.Equal((short)1, await ScanState(unscannable));
+        Svc = Make(new AttachmentScannerOptions());                                                          // scanner off: a pending row stays blocked
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, unscannable, false)).Code);
+        Svc = Make(on);
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, unscannable, false)).IsOk);                  // pending -> scanned clean -> served
+        Assert.Equal((short)2, await ScanState(unscannable));
+    }
+
+    [PostgresFact]
+    public async Task Rescans_are_recorded_every_time_and_an_unavailable_file_is_released_only_by_a_second_person_after_a_successful_rescan()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare(); Svc = Make(on);
+        var id = Ok(await Up()).Id;
+        var other = Guid.NewGuid();
+        Assert.Equal(2, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, id)).State);                          // enrolled and clean (events 1, 2)
+        Assert.Equal(2, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, id)).State);                          // a REPEATED clean result is recorded too (2 -> 2)
+        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{id}'"));
+        d.Reply = "stream: Eicar-Test-Signature FOUND";
+        Assert.Equal(3, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, id)).State);                          // a later finding moves a clean file to infected
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, id, false)).Code);
+        Assert.Equal("already_infected", Ok(await Svc.RescanAsync(Admin.Id, Company.Id, id)).Result);
+        Fails(await Svc.ApproveReleaseAsync(other, Company.Id, id, "x"), ConfigStatus.Conflict, "no_release_request");
+
+        // an UNAVAILABLE file: scanner down -> state 4 through the pending row, then a successful re-scan files the release request of the acting user
+        var u = Ok(await Up([.. Pdf, 51], name: "u.pdf")).Id;
+        await Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{u}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
+        await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{u}'");
+        d.Reply = "stream: OK";
+        Assert.Equal(5, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, u)).State);                           // successful re-scan + request by Admin
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, u, false)).Code);    // still blocked
+        Fails(await Svc.ApproveReleaseAsync(Admin.Id, Company.Id, u, "I approve my own request"), ConfigStatus.Conflict, "scan_state_refused");   // the requester cannot approve
+        Assert.False((await Svc.ApproveReleaseAsync(other, Company.Id, u, " ")).IsOk);                        // the approver gives his own reason
+        Ok(await Svc.ApproveReleaseAsync(other, Company.Id, u, "re-scan checked"));
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, u, false)).IsOk);                             // only now served
+        Assert.Equal((short)6, await ScanState(u));
+    }
+
+    [PostgresFact]
+    public async Task A_stored_quota_needs_a_request_and_an_independent_approval_overrides_the_default_and_the_dedicated_permission_is_required()
+    {
+        await Prepare();
+        Svc = Make(new AttachmentScannerOptions(), quota: 50);                                               // the configured quota holds two 25-byte files
+        var m = new AttachmentManagementService(Rbac, Svc);
+        Ok(await Up()); Ok(await Up([.. Pdf, 52]));
+        Fails(await Up([.. Pdf, 53]), ConfigStatus.Conflict, "quota_exceeded");
+        // the dedicated permission is held by no preset: the Company Administrator is refused, with a refusal code and an audit record
+        Fails(await m.RequestQuotaAsync(Admin.Id, Company.Id, 1000, 80, 95, "need more"), ConfigStatus.Forbidden, "forbidden");
+        Assert.Contains("refused code=forbidden", await LastDetail(AttachmentAuditEvents.QuotaLimitChanged));
+        Assert.DoesNotContain(PermissionCatalog.Default.All, p => p.Code == PermissionCatalog.Codes.AttachmentQuotaConfigure && PresetRoles.Definitions.Values.Any(v => v.Permissions.Contains(p.Code)));
+        var requester = Guid.NewGuid(); var approver = Guid.NewGuid();
+        var req = Ok(await Svc.RequestQuotaAsync(requester, Company.Id, 1000, 80, 95, "need more"));
+        Fails(await Up([.. Pdf, 53]), ConfigStatus.Conflict, "quota_exceeded");                                // a pending request changes nothing
+        Fails(await Svc.DecideQuotaAsync(requester, Company.Id, req.Id, true, "my own request"), ConfigStatus.Conflict, "quota_decision_refused");
+        Ok(await Svc.DecideQuotaAsync(approver, Company.Id, req.Id, true, "approved"));
+        Ok(await Up([.. Pdf, 53]));                                                                           // the stored limit now applies
+        var usage = await Svc.UsageAsync(Company.Id);
+        Assert.Equal((1000L, true), (usage.QuotaBytes, usage.StoredQuota));
+        Fails(await Svc.DecideQuotaAsync(approver, Company.Id, req.Id, true, "again"), ConfigStatus.NotFound, "quota_request_not_found");   // a decided request is final
+        Ok(await Svc.LowerQuotaAsync(requester, Company.Id, 60, 80, 95, "cut"));                              // a cut is direct
+        Fails(await Svc.LowerQuotaAsync(requester, Company.Id, 5000, 80, 95, "not a cut"), ConfigStatus.Conflict, "quota_lower_refused");
+        Assert.Equal(60L, (await Svc.UsageAsync(Company.Id)).QuotaBytes);
+    }
+
+    [PostgresFact]
+    public async Task Quarantine_retention_is_configurable_defaults_to_indefinite_and_never_deletes_anything()
+    {
+        static AttachmentOptions Cfg(params (string, string)[] kv) => AttachmentOptions.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(kv.Select(x => new KeyValuePair<string, string?>("Hasm:Attachments:" + x.Item1, x.Item2))).Build());
+        Assert.Null(Cfg().QuarantineRetentionDays);                                                           // default: retain until an explicit, authorized disposal
+        Assert.Equal(90, Cfg(("Quarantine:RetentionDays", "90")).QuarantineRetentionDays);
+        foreach (var bad in new[] { "0", "-1", "abc", "", "99999" }) Assert.Throws<InvalidOperationException>(() => Cfg(("Quarantine:RetentionDays", bad)));
+        var d = Daemon(); d.Reply = "stream: Eicar-Test-Signature FOUND";
+        var sc = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        var o = Opts(scanner: sc);
+        var opts = new AttachmentOptions { StorageDirectory = o.StorageDirectory, MaxFileBytes = o.MaxFileBytes, QuotaDefaultBytes = o.QuotaDefaultBytes, QuotaCompanies = o.QuotaCompanies, Scanner = sc, QuarantineRetentionDays = 30 };
+        Svc = new AttachmentService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), opts, Clock, new ClamdScanner(sc));
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
+        Assert.Equal((30, 0L), ((await Svc.UsageAsync(Company.Id)).QuarantineRetentionDays, (await Svc.UsageAsync(Company.Id)).QuarantineDisposalEligibleFiles));
+        File.SetLastWriteTimeUtc(Quarantined()[0], DateTime.UtcNow.AddDays(-31));
+        Assert.Equal(1L, (await Svc.UsageAsync(Company.Id)).QuarantineDisposalEligibleFiles);                 // eligible only: reported, never deleted
+        Assert.Single(Quarantined());
     }
 
     [PostgresFact]

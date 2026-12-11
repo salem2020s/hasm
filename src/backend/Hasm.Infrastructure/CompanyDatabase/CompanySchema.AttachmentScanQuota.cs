@@ -15,8 +15,13 @@ public static partial class CompanySchema
         public const string Reason = "c_b7a05969";
         public const string SetBy = "c_0558d300";
         public const string SetAtUtc = "c_fd7283a3";
+        public const string Status = "c_cebb104d";
+        public const string DecidedBy = "c_8c2b97d6";
+        public const string DecidedAtUtc = "c_3c1a81c7";
+        public const string DecisionReason = "c_9e8a7b30";
         public const string Pk = "k_8bd9b1f1";
         public const string CkValues = "k_b10f0080";
+        public const string CkState = "k_b275746d";
         public const string UqVersion = "k_fd1ad30f";
         public const string FnGuard = "f_94195057";
         public const string TrRow = "r_de3abf3e";
@@ -92,8 +97,13 @@ public static partial class CompanySchema
         ["AttachmentQuotaLimit.Reason"] = AttachmentQuotaLimit.Reason,
         ["AttachmentQuotaLimit.SetBy"] = AttachmentQuotaLimit.SetBy,
         ["AttachmentQuotaLimit.SetAtUtc"] = AttachmentQuotaLimit.SetAtUtc,
+        ["AttachmentQuotaLimit.Status"] = AttachmentQuotaLimit.Status,
+        ["AttachmentQuotaLimit.DecidedBy"] = AttachmentQuotaLimit.DecidedBy,
+        ["AttachmentQuotaLimit.DecidedAtUtc"] = AttachmentQuotaLimit.DecidedAtUtc,
+        ["AttachmentQuotaLimit.DecisionReason"] = AttachmentQuotaLimit.DecisionReason,
         ["AttachmentQuotaLimit.Pk"] = AttachmentQuotaLimit.Pk,
         ["AttachmentQuotaLimit.CkValues"] = AttachmentQuotaLimit.CkValues,
+        ["AttachmentQuotaLimit.CkState"] = AttachmentQuotaLimit.CkState,
         ["AttachmentQuotaLimit.UqVersion"] = AttachmentQuotaLimit.UqVersion,
         ["AttachmentQuotaLimit.FnGuard"] = AttachmentQuotaLimit.FnGuard,
         ["AttachmentQuotaLimit.TrRow"] = AttachmentQuotaLimit.TrRow,
