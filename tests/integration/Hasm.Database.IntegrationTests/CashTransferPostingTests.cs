@@ -757,7 +757,7 @@ public class CashTransferPostingAccessTests : CashTransferPostingTestBase
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.CashTransfersApprove));
         Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.CashTransfersReverse));
         Assert.False(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.CashTransfersView));
-        Assert.All(new[] { PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse }, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        Assert.All(new[] { PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse }, code => Assert.All(PresetRoles.Definitions.Where(d => d.Value.Permissions.Contains(code)), d => Assert.Equal(PresetRoles.CashApproverId, d.Key)));   // in no preset role except the Cash Approver (PA-7, migration 0046): the only preset holding them
         // even the company administrator cannot approve a transfer (nobody can obtain the code until a preset is built)
         var (id, rev) = await SubmittedT("taccess-key-002", 10m);
         await OpenGate();

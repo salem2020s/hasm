@@ -1,3 +1,41 @@
+# Restart handoff (lead): HANDOVER 2026-12-11 evening (session 6c46f296); older sections below are HISTORY
+
+State only; trust GitHub over this text (`gh api` REST only; `git fetch`, `gh api repos/salem2020s/hasm/pulls`). Owner decisions: `docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md` (all rows, void SQL hash list), `docs/INTEGRATION-STATUS.md` register, `docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md`. Reporting baseline: `docs/ROADMAP-BASELINE-55.md` (55 phases; 31 not merged at start of day).
+
+## Session rules in force (owner, 2026-12-11)
+- Maximum FOUR concurrent subagents (reduced from eight; do not interrupt running work). Local-First large-batch workflow, autonomous merging when ALL gates hold (CLAUDE.md "Autonomous batch merging"); no duplicate merge approvals for already-authorized exact changes. Owner decisions only for: exact protected SQL, material changes to approved SQL, new protected CI/security changes, material accounting policy, production deployment, final Release 1 acceptance.
+- Windows owner-testing packages are DEPRIORITIZED (owner has no plan to test manually); automated Windows/Tauri/installer tests continue; package only for a scheduled milestone or technical validation. After functional completeness: prepare Release Candidate RC1 for structured owner testing (add to roadmap). Native acceptance is never claimed without native evidence.
+- Licensing activation stays BLOCKED (D-569); D-214 stays closed; nothing activated.
+
+## Merged this session (first-parent on main)
+PR 740 (Batch 1), 742 (Batch 2), 743 (batch-merging policy), 745 (Batch 3: system 0046-0048, company 0067-0071, emergency-flag MAC D-575, protected patches A/B + reduced 8-step C; main `3fa0f0bf`). Post-merge main CI of 745: check `gh api repos/salem2020s/hasm/commits/3fa0f0bf1aef6575d3578e9dd8e1d8268d1f0cce/check-runs`.
+
+## Open PRs (verify head + CI before acting; repeat gates after any main movement)
+- **PR 746 Batch 4** (head `67549db0`; licensing inert, DR token, hardening 1+2, E3): independent review approved (record on branch). Merge when `node tools/verify/verify-head.js --pr 746 --expect-sha <head>` is green (run from main's copy); `gh api -X PUT .../pulls/746/merge -f merge_method=merge -f sha=<head>`; if main moved, merge main in (registry header raise-only) and repeat gates.
+- **PR 744 UI-MOD-BATCH-1** (Codex; head `3d51f1d7` = reviewed 515ce3d7 + record + main merge): delta review APPROVE; Codex follow-ups L7, R5-B4/B7; owner decisions A8. Same merge procedure. After merge: nothing else owed to Codex except tracker rows.
+
+## Local branches (verified remote heads; no PR)
+- `batch/5-migration-free` (assembling by an agent: NC S1-S3 `feature/3.13-nc-local` @bb491cc5, 3.27 `feature/3.27-local` @85554cb3, L4a `feature/4.2-l4a-local` @0ce8a22a + docs; all independently APPROVED individually; check its notes docs/BATCH5-INTEGRATION-NOTES.md and the branch head for what ran). Needs: merge main, independent full-diff review (record onto the branch), PR, exact-head CI.
+- **Pending SQL for owner authorization (NOT authorized; all older hashes VOID):** 0072 rev8 `feature/3.12-remainder-local` @d1108298 sha256 `0c14d6908ae5ef3211a63479cdcc421f58d4a1cda0f903cbe0c0e0a563c3d94c` (independently approved); 0074 rev5 `feature/b6-drafts-local` @3bf5513e sha256 `730038594d183887be69fd7d2a216613ec7b50bed8d9ad2555e48dc305479c5b` (independently approved). 0073 and 0075 are authorized but cannot integrate until 0072/0074 are authorized (contiguity). After authorization: integrate 0072-0075 as one batch (protected patch C remaining 2 steps + 0072-0075 steps need the owner label).
+- `feature/3.15-s7-owner-dec` / `feature/3.15-s7-local` @4d4582b1 (S6 option A, S7-1 option B, D-571; S6-S10 stack; 0067 now merged so it can be batched): needs full-diff review of the stack, then PR.
+- L4a drafts (system 0049 rev3 `4f6aa31c…f221`, company 0076 rev3 `0417e809…cb5b`) are draft design hashes only; final opaque-name files and a delta review are required before any authorization request.
+- Protected patches prepared, NOT applied, need owner authorization/label: licensing CI `docs/protected-diffs/licensing-tests-ci.patch` + step2 (on feature/4.2-integrated; count 73), SA-04/SA-05 diffs NOT yet prepared (owner approved in principle).
+
+## Owner questions still open (one consolidated list)
+0072 Q3 with scanner OFF (serve legacy files unscanned as built, or refuse); L4a M4 licensed-over-limit behaviour (`OWNER-2026-12-11-L4A-LICENSED-OVER-LIMIT`); commercial-chain counting reading D-273/O-4; Trial anti-circumvention rules; ESC-1/ESC-2 accounting-design follow-ups (AP-1..AP-9); PR 736 tier semantics resolved by P1; UI A8 widths; retention periods (D-109); 3.27 PENDING-EVIDENCE accounting items (OR-22 professional validation).
+
+## Decision numbers
+Main has up to D-575. Unmerged: D-571 (S6/S7), D-572 (bank SoD, b6 branch), D-573/D-574 (batch 4), D-576 (NC), D-577 (L4a Q-4/Q-7), D-578 (3.27 duty profiles). Next free: D-579 (re-scan all origin branches before use).
+
+## Next executable assignments (priority order)
+1. Merge PR 746 and PR 744 when exact-head gates are green (watch main CI after each merge; main failure suspends merging).
+2. Batch 5: finish assembly, independent full-diff review, PR, merge.
+3. Batch 6: 3.15 S6-S10 stack + any approved migration-free work; Notification Center S4/S6/S7 follow-ups; NC UI via Codex (contract docs/api-contracts/notification-center.md).
+4. Owner-gated: present 0072/0074 hashes (already presented), integrate 0072-0075 after authorization.
+5. Roadmap: 3.18 foreign currency (design per Q-FX decisions), 3.20(c) XLSX/MT940/CAMT adapters, 3.27 M2-M10 drafts (SQL needs separate authorization), 4.2 L4b/L4c + L5-L10, 4.6/4.7, 5.x verification, then RC1.
+
+---
+
 # Restart handoff (lead): HANDOVER 2026-12-11 (batch 2); older sections below are HISTORY
 
 State only; trust GitHub over this text. Owner decisions: `docs/INTEGRATION-STATUS.md` register and `docs/OWNER-DECISIONS-FINAL-2026-12-10.md`.

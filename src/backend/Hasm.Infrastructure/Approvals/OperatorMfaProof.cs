@@ -24,7 +24,7 @@ public sealed class OperatorMfaProof(string connectionString, IdentityKeys ident
             await using var r = await cmd.ExecuteReaderAsync(ct);
             row = await r.ReadAsync(ct) ? UserRow.Read(r) : null;
         }
-        if (row is null || !row.IsValid(identityKeys) || row.State != 0 || !row.IsAdministrator || row.MfaState != (short)MfaState.Enrolled) return (null, "operator_not_enrolled_administrator");
+        if (row is null || row.TrustedEmergency(identityKeys) != false || row.State != 0 || !row.IsAdministrator || row.MfaState != (short)MfaState.Enrolled) return (null, "operator_not_enrolled_administrator");
         var result = await verifier.VerifyAsync(row.Id, code, "admin-tool", ct);
         return result switch
         {

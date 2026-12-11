@@ -1,4 +1,6 @@
 using Hasm.Infrastructure.Purchasing;
+using Hasm.Infrastructure.Sales;
+using Hasm.Infrastructure.Parties;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,6 +20,7 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentEvent;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
+using LPT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
@@ -37,7 +40,7 @@ namespace Hasm.Infrastructure.Commercial;
 /// Nothing is ever removed (a draft's lines are replaced only while it is a draft, by PostgreSQL's guard). Creation is idempotent per (document type, creator, key); a key reused with another payload is refused.
 /// S1a carries no price, tax, cost, approval, numbering, stock or ledger effect (docs/PHASE-3.13.md).
 /// </summary>
-public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null, ICommercialAccountingEffectRegistry? accounting = null)
+public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null, ICommercialAccountingEffectRegistry? accounting = null, ICreditLimitCheck? creditLimit = null)
 {
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
@@ -154,6 +157,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             where.Add($"({CD.DocType} <> ALL(@pt) OR {CD.BranchId} = ANY(@pb))");
             q.Parameters.Add(new NpgsqlParameter("pt", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = PurchaseDocumentTypes.All.ToArray() });
             q.Parameters.Add(new NpgsqlParameter("pb", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = purchaseBranches.ToArray() });
+        }
+        // Phase 3.16 S2b: sales documents are listed only for the branches where the caller holds the sales view permission (null = no restriction)
+        if (filter.AllowedSalesBranches is { } salesBranches)
+        {
+            where.Add($"({CD.DocType} <> ALL(@st2) OR {CD.BranchId} = ANY(@sb))");
+            q.Parameters.Add(new NpgsqlParameter("st2", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = SalesDocumentTypes.All.ToArray() });
+            q.Parameters.Add(new NpgsqlParameter("sb", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = salesBranches.ToArray() });
         }
         var fromWhere = $"FROM {CD.Table}{(where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where))}";
         var off = Math.Max(0, filter.Offset);
@@ -460,6 +470,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var pricingResults = new List<PricingResult>();   // S4d-4: the typed results the accounting effect consumes (sale path only; empty for a purchase type)
         TaxPolicy? policy = null;
         // Phase 3.15 S2: a purchase type is priced from its sealed ENTERED prices (never the customer price list) and taxed with the purchase operation key; every other type takes the unchanged sale path below.
+        // Phase 3.16 S2b (Q-S13): a sales document belongs to an ACTIVE party holding an ACTIVE Customer role at every pricing (submit and approval); the quote runs at both
+        if (SalesDocumentTypes.IsSalesType(doc.DocType))
+        {
+            await using var cq = new NpgsqlCommand($"SELECT 1 FROM {LPT.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LPT.Id} WHERE p.{LPT.Id} = @p AND p.{LPT.IsActive} AND r.{PR.Role} = 1 AND r.{PR.IsActive} FOR SHARE OF p, r", work.Connection, work.Transaction);
+            cq.Parameters.AddWithValue("p", doc.PartyId);
+            if (await cq.ExecuteScalarAsync(ct) is null) throw Invalid("partyId", "customer_required");
+        }
         IReadOnlyList<PurchaseSealedLine>? purchase = null;
         if (PurchaseDocumentTypes.IsPurchaseType(doc.DocType))
         {
@@ -500,6 +517,24 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", lines.Select(l => l.Item2)) + "|" + taxSnapshot.ContentHash + "|" + rate.ToString("0.############", CultureInfo.InvariantCulture) + "|" + doc.Currency + SourcesCanonical(ToTargets(doc.Lines))))).ToLowerInvariant();   // the sources are part of the fingerprint (empty text without sources: unchanged for every existing document)
         var total = taxSnapshot.Result;
         return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint, pricingResults, taxSnapshot);
+    }
+
+    /// <summary>S4: reads the customer role of the document's party (payment mode and credit limit as data) and, for a Credit or Mixed customer only, calls the seam inside the approval transaction. Any outcome other than "not evaluated" is refused (fail closed).</summary>
+    private async Task EvaluateCreditLimitAsync(CompanyAuditedWork work, CommercialDocumentView cur, DocumentQuote quote, CancellationToken ct)
+    {
+        PartyPaymentMode mode; decimal? limit;
+        await using (var q = new NpgsqlCommand($"SELECT {PR.PaymentMode}, {PR.CreditLimit} FROM {PR.Table} WHERE {PR.PartyId} = @p AND {PR.Role} = 1 AND {PR.IsActive}", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("p", cur.PartyId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return;   // no active customer role: nothing to evaluate (the customer checks are the business of S1 and the approval gate, not of the seam)
+            mode = (PartyPaymentMode)r.GetInt16(0); limit = r.IsDBNull(1) ? null : r.GetDecimal(1);
+        }
+        if (mode is not (PartyPaymentMode.Credit or PartyPaymentMode.Mixed)) return;   // a cash customer never reaches the seam
+        string baseCurrency;
+        await using (var q = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCurrency = ((await q.ExecuteScalarAsync(ct)) as string)?.Trim() ?? "";
+        var outcome = await (creditLimit ?? NoOpCreditLimitCheck.Instance).EvaluateAsync(work, new CreditLimitRequest(cur.Id, cur.DocType, cur.BranchId, cur.PartyId, mode, limit, quote.TotalGross, cur.Currency, baseCurrency, quote.Rate), ct);
+        if (outcome != CreditLimitOutcome.NotEvaluated) throw new Abort(ConfigStatus.Conflict, "credit_limit_outcome_unsupported");
     }
 
     private static async Task<(decimal Rate, string Ref)> ResolveRateAsync(CompanyAuditedWork work, string currency, DateOnly date, CancellationToken ct)
@@ -595,6 +630,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 plan = await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct);
                 if (plan.Any(p => p.Approved < p.Required)) return;   // a later stage (or approver) is still needed: the document stays submitted and its revision does not move
             }
+            // Phase 3.16 S4 (docs/PHASE-3.16.md section 5): the INERT credit-limit seam, called once per DOCUMENT (at the decision that completes the approval plan, never at an intermediate stage) for a credit or mixed SALES document; the default answers "not evaluated" and the document approves as without it. It enforces nothing (Q-S5).
+            if (SalesDocumentTypes.IsSalesType(cur.DocType)) await EvaluateCreditLimitAsync(work, cur, quote, ct);
             string number = cur.OfficialNumber!; Guid? yearId = null;
             if (cur.OfficialNumber is null)
             {

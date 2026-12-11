@@ -32,7 +32,8 @@ public sealed record IdentityAuditReportResult(string? Refusal, long ChainEvents
 public static class IdentityAuditReport
 {
     public const string Matched = "MATCHED", MatchedAfterRestore = "MATCHED_AFTER_RESTORE", OrphanNoCreationEvent = "ORPHAN_NO_CREATION_EVENT", MismatchAdministrator = "MISMATCH_ADMINISTRATOR",
-        MismatchState = "MISMATCH_STATE", MismatchMfa = "MISMATCH_MFA", MismatchCode = "MISMATCH_ENROLMENT_CODE";
+        MismatchState = "MISMATCH_STATE", MismatchMfa = "MISMATCH_MFA", MismatchCode = "MISMATCH_ENROLMENT_CODE",
+        MismatchEmergency = "MISMATCH_EMERGENCY";   // D-575: no audit event supports an emergency flag yet (the S6 creation event does not exist), so a row that carries it is never eligible for tagging
 
     private sealed class Net { public bool Created; public bool Administrator; public short State; public short Mfa; public bool Unparsed; public int Issues; public long LastIssueSeq; public long LastActivationSeq; }
 
@@ -105,9 +106,11 @@ public static class IdentityAuditReport
             {
                 digests[row.Id] = Convert.ToHexStringLower(row.ReportDigest());                                    // everything the user tag covers, in the hash (not printed)
                 var tag = keys is null ? "unknown" : row.Tag is null ? "untagged" : row.IsValid(keys) ? "valid" : "invalid";
-                if (!net.TryGetValue(row.Id, out var n) || !n.Created) { entries.Add(new(row.Id, row.Login, OrphanNoCreationEvent, tag, $"administrator={row.IsAdministrator}")); continue; }
-                string disposition = Matched; string detail = $"administrator={row.IsAdministrator} state={row.State} mfa={row.MfaState}";
-                if (n.Administrator != row.IsAdministrator) { disposition = MismatchAdministrator; detail += $" events say administrator={n.Administrator}"; }
+                var emergency = row.IsEmergency ? " emergency=True" : "";                                                // printed only when set, so the report of every other row is unchanged
+                if (!net.TryGetValue(row.Id, out var n) || !n.Created) { entries.Add(new(row.Id, row.Login, OrphanNoCreationEvent, tag, $"administrator={row.IsAdministrator}{emergency}")); continue; }
+                string disposition = Matched; string detail = $"administrator={row.IsAdministrator} state={row.State} mfa={row.MfaState}{emergency}";
+                if (row.IsEmergency) { disposition = MismatchEmergency; detail += " no audit event supports the emergency flag"; }
+                else if (n.Administrator != row.IsAdministrator) { disposition = MismatchAdministrator; detail += $" events say administrator={n.Administrator}"; }
                 else if (n.Unparsed) { disposition = MismatchState; detail += " an audit event of this user could not be interpreted"; }
                 else if (n.State != row.State) { disposition = MismatchState; detail += $" events say state={n.State}"; }
                 else if (!CodeReconciles(row, n, restoreSeen, out var codeProblem)) { disposition = MismatchCode; detail += " " + codeProblem; }
