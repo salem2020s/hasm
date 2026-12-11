@@ -7,7 +7,8 @@
 -- its key; the commercial-chain reading D-273/O-4 is OPEN for the owner); UNIQUE(kind, source_id) makes retries and replays of the same posting occurrence idempotent.
 -- Revision 2 (review M5, L1): the commit-time consistency check uses primary-key lookups only (no count(*) over the history), the counter row lock is taken as the LAST step of the posting
 -- transaction, and per-event rows are kept for licensed installations too (idempotency of retries needs the key ledger; O(log n) per insert). The full chain is verified periodically OUTSIDE the
--- posting path (TrialChain.Verify over the rows), never per commit. trial_counter is the single
+-- posting path (TrialChain.Verify over the rows), never per commit.
+-- Revision 3 (delta review): closed kind CHECK; GRANTS section (runtime role is never the table owner); the periodic full chain verification is REQUIRED for L4c (see the end of this file). trial_counter is the single
 -- row with the monotone count n (never decreases; cancellation never refunds), the company lineage id (created with the company, survives backup/restore; the system database keeps a high-water per lineage),
 -- and the head of an append-only SHA-256 chain over the events (tamper EVIDENCE; mirrored by Hasm.Infrastructure.Licensing.State.TrialChain, encoding pinned by a unit test).
 -- Forward-only and additive; nothing existing is touched; the single counter row is created by the company provisioning code of the wiring slice, not seeded here. NO SHADOWING: relations are public.<table>.
@@ -32,7 +33,9 @@ CREATE TABLE trial_counted_event (
     hash bytea NOT NULL,
     CONSTRAINT trial_counted_event_pk PRIMARY KEY (seq),
     CONSTRAINT trial_counted_event_key UNIQUE (kind, source_id),
-    CONSTRAINT trial_counted_event_shape CHECK (seq >= 1 AND kind ~ '^[a-z_]{1,40}$' AND source_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,8}$'
+    -- kind: the CLOSED catalogue of TrialEventKind (revision 3, delta review); adding a kind needs a new authorized migration together with its call-site slice
+    CONSTRAINT trial_counted_event_kind CHECK (kind IN ('journal_manual', 'stock_document', 'stock_adjustment', 'cash_voucher', 'cash_transfer', 'commercial_document', 'opening_balance', 'journal_reversal', 'stock_reversal', 'stock_adjustment_reversal', 'cash_voucher_reversal', 'cash_transfer_reversal', 'commercial_reversal', 'system_entry', 'master_data_import')),
+    CONSTRAINT trial_counted_event_shape CHECK (seq >= 1 AND source_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,8}$'
         AND octet_length(prev_hash) = 32 AND octet_length(hash) = 32)
 );
 
@@ -133,3 +136,18 @@ CREATE CONSTRAINT TRIGGER trial_counter_consistency_event AFTER INSERT ON public
 --   (3) if (2) inserted: UPDATE public.trial_counter SET n = n + 1 WHERE singleton AND n < $limit RETURNING n;   -- $limit = 100 under Trial rules, 9223372036854775807 when licensed
 --       no row returned -> raise trial_limit_reached -> the WHOLE posting transaction (the business posting, (1) and (2)) rolls back.
 --   after commit: raise the system trial_high_water for the lineage and the local state file (they only raise floors; SRS 17: no cross-database atomicity).
+
+-- REQUIRED FOR L4c (not optional): a periodic full verification of the chain OUTSIDE the posting path (TrialChain.Verify over trial_counter and every trial_counted_event row, for example at
+-- startup and on a schedule, plus before any licence or Trial status is reported as consistent). A failure sets UsageSnapshot.TrialEvidenceConsistent = false (Trial: counted postings refused) and is
+-- audited. The commit-time check above only protects the newest row and the counter; it does not re-hash history.
+--
+-- GRANTS (revision 3). Like every HASM migration the statements are applied by the reviewed loader code, not by this file, with the real role names; they are listed here so the authorization covers
+-- them. OWNER/ROLE SPLIT: the tables, functions and triggers are owned by the migration (owner) role ONLY. The runtime role must NEVER own them, because a table owner can ALTER TABLE ... DISABLE TRIGGER
+-- and so switch off every guard above. The runtime role gets no DELETE, TRUNCATE, REFERENCES or TRIGGER privilege. UPDATE(events, head_hash) is needed because the chain trigger runs with the rights of
+-- the writing session (no SECURITY DEFINER, house rule); the guard and the deferred check still allow those two columns to move only together with an appended event.
+-- Lines starting with "--G " are the exact statements (":runtime" = the runtime role); a PostgreSQL test applies them to a throwaway role.
+--G REVOKE ALL ON public.trial_counter, public.trial_counted_event FROM PUBLIC;
+--G GRANT SELECT ON public.trial_counter, public.trial_counted_event TO :runtime;
+--G GRANT INSERT (lineage_id) ON public.trial_counter TO :runtime;
+--G GRANT UPDATE (n, events, head_hash) ON public.trial_counter TO :runtime;
+--G GRANT INSERT (seq, kind, source_id, counted_at, prev_hash, hash) ON public.trial_counted_event TO :runtime;

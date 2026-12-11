@@ -12,7 +12,7 @@ public enum LicensedOperation
     Report,
     Export,
     Backup,
-    /// <summary>Restore of the installation's OWN backup (3.3): state-independent, but allowed ONLY with a positive <see cref="OwnBackupVerdict"/> from <see cref="OwnBackupRule"/> (review L7); never a generic restore. A restore never lowers the Trial or t_eff floors (<see cref="OwnBackupRule.FloorsAfterRestore"/>).</summary>
+    /// <summary>Restore of the installation's OWN backup (design 3.3; a DESIGN READING, not part of the owner's D-577 text, review L10): state-independent, but allowed ONLY with a positive <see cref="OwnBackupVerdict"/> from <see cref="OwnBackupRule"/> (review L7); never a generic restore. A restore never lowers the Trial or t_eff floors (<see cref="OwnBackupRule.FloorsAfterRestore"/>).</summary>
     RestoreOwnBackup,
     /// <summary>
     /// Keeping an EXISTING in-progress draft when the licence state changes (SRS 19 rule 6: drafts are never lost; D-577 Q-4): the draft stays stored and readable. This class never creates or modifies a draft;

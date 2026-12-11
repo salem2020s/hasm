@@ -4,7 +4,7 @@
 --
 -- WHAT THIS IS: the persisted licence state of ONE installation (design 4.3, 3 t_eff, 7.6): the verified entitlement file, its activation id, the highest accepted serial (anti-downgrade), the t_eff
 -- high-water (clock rollback gains nothing), the latest VERIFIED status token (written only by the future HSTS2 verifier), and the Trial high-water per company lineage (restore/reset resistance).
--- Revision 2 (review L3): the status token carries its signed issue time and never goes back. Every value moves only forward; the database enforces that, the service additionally re-verifies the signed file on every read (the row itself grants nothing).
+-- Revision 3 (delta review): GRANTS section with the owner/role split. Revision 2 (review L3): the status token carries its signed issue time and never goes back. Every value moves only forward; the database enforces that, the service additionally re-verifies the signed file on every read (the row itself grants nothing).
 -- Forward-only and additive: two new tables, their guard function and triggers; nothing existing is touched; nothing is seeded. NO SHADOWING: relations are written public.<table>.
 
 CREATE TABLE licence_state (
@@ -89,3 +89,13 @@ CREATE TRIGGER trial_high_water_guard_truncate BEFORE TRUNCATE ON public.trial_h
 --   raise high-water : INSERT INTO public.licence_state (singleton, high_water) VALUES (true, $1) ON CONFLICT (singleton) DO UPDATE SET high_water = GREATEST(public.licence_state.high_water, EXCLUDED.high_water);
 --   accepted import  : UPDATE public.licence_state SET entitlement_file = $1, activation_id = $2, highest_serial = $3, high_water = GREATEST(high_water, $4) WHERE singleton AND <compare-and-set on the read values>;
 --   Trial high-water : INSERT INTO public.trial_high_water (lineage_id, n) VALUES ($1, $2) ON CONFLICT (lineage_id) DO UPDATE SET n = GREATEST(public.trial_high_water.n, EXCLUDED.n);
+
+-- GRANTS (revision 3). Applied by the reviewed loader code with the real role names (house rule), listed here so the authorization covers them. OWNER/ROLE SPLIT: the tables, functions and triggers are
+-- owned by the migration (owner) role ONLY; the runtime role must NEVER own them (a table owner can ALTER TABLE ... DISABLE TRIGGER). No DELETE, TRUNCATE, REFERENCES or TRIGGER privilege for the runtime role.
+-- Lines starting with "--G " are the exact statements (":runtime" = the runtime role); a PostgreSQL test applies them to a throwaway role.
+--G REVOKE ALL ON public.licence_state, public.trial_high_water FROM PUBLIC;
+--G GRANT SELECT ON public.licence_state, public.trial_high_water TO :runtime;
+--G GRANT INSERT (singleton, high_water) ON public.licence_state TO :runtime;
+--G GRANT UPDATE (entitlement_file, activation_id, highest_serial, high_water, status_token, status_token_issued_at) ON public.licence_state TO :runtime;
+--G GRANT INSERT (lineage_id, n) ON public.trial_high_water TO :runtime;
+--G GRANT UPDATE (n) ON public.trial_high_water TO :runtime;

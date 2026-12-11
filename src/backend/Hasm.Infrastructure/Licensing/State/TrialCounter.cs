@@ -79,6 +79,32 @@ public static class TrialEventKeys
         return new(Code(kind), persistedDocumentId.ToString("D") + ":" + postingOccurrence.ToString(CultureInfo.InvariantCulture));
     }
 
+    private static readonly Dictionary<string, string> ReversalBase = new(StringComparer.Ordinal)
+    {
+        ["journal_reversal"] = "journal_manual", ["stock_reversal"] = "stock_document", ["stock_adjustment_reversal"] = "stock_adjustment",
+        ["cash_voucher_reversal"] = "cash_voucher", ["cash_transfer_reversal"] = "cash_transfer", ["commercial_reversal"] = "commercial_document",
+    };
+    private static readonly HashSet<string> BusinessKinds = new(StringComparer.Ordinal) { "journal_manual", "stock_document", "stock_adjustment", "cash_voucher", "cash_transfer", "commercial_document" };
+
+    /// <summary>
+    /// Kind/nature coherence (review L9): a Correction only with a <c>*_reversal</c> kind and, when linked, only against ITS OWN base kind; a reversal kind only as a Correction; SystemGenerated only with
+    /// <c>system_entry</c>; MasterDataImport only with <c>master_data_import</c>; OpeningData only with <c>opening_balance</c>; BusinessTransaction and Cancellation only with a business document kind.
+    /// </summary>
+    public static bool IsCoherent(PostingFact f)
+    {
+        if (f?.Key is null) return false;
+        var k = f.Key.Kind;
+        return f.Nature switch
+        {
+            PostingNature.Correction => ReversalBase.TryGetValue(k, out var b) && (f.Corrects is null || f.Corrects.Kind == b),
+            PostingNature.SystemGenerated => k == "system_entry" && f.Corrects is null,
+            PostingNature.MasterDataImport => k == "master_data_import" && f.Corrects is null,
+            PostingNature.OpeningData => k == "opening_balance" && f.Corrects is null,
+            PostingNature.BusinessTransaction or PostingNature.Cancellation => BusinessKinds.Contains(k) && f.Corrects is null,
+            _ => false,
+        };
+    }
+
     /// <summary>True only for the exact shape <see cref="ForPostedDocument"/> produces: a catalogued kind and "lower-case GUID:occurrence" without leading zeros. The draft SQL has the same CHECK.</summary>
     public static bool IsServerDerived(TrialEventKey? k)
     {
@@ -222,6 +248,7 @@ public sealed class TrialCounterModel
     {
         if (fact is null || fact.Key is null || !fact.Key.IsWellFormed || (fact.Corrects is not null && !fact.Corrects.IsWellFormed) || limit is < 0) return new(TrialCountOutcome.Invalid, Row.N, "trial_event_invalid");
         if (!TrialEventKeys.IsServerDerived(fact.Key) || (fact.Corrects is not null && !TrialEventKeys.IsServerDerived(fact.Corrects))) return new(TrialCountOutcome.Invalid, Row.N, "trial_event_key_not_server_derived");
+        if (!TrialEventKeys.IsCoherent(fact)) return new(TrialCountOutcome.Invalid, Row.N, "trial_event_nature_mismatch");
         var c = TrialCountingRules.Classify(fact);
         lock (gate)
         {

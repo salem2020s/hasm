@@ -819,11 +819,14 @@ public class LicenceStateTests
         var m = Seeded(10);
         m.Apply(new(E("opening_balance", "ob-1"), PostingNature.OpeningData, PostingChannel.Import, null, Opening()), Now, 100);   // excluded, not in the ledger
         m.Apply(new(E("system_entry", "c-1"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100);
-        foreach (var (target, ch) in new (TrialEventKey, PostingChannel)[] { (E("journal_manual", "never-posted"), PostingChannel.Api), (E("opening_balance", "ob-1"), PostingChannel.Import), (E("system_entry", "c-1"), PostingChannel.RecurringRun) })
+        foreach (var ch in new[] { PostingChannel.Api, PostingChannel.Import, PostingChannel.RecurringRun })
         {
-            var r = m.Apply(Corr("fake-" + target.SourceId, target, ch), Now, 100);
+            var r = m.Apply(Corr("fake-" + ch, E("journal_manual", "never-posted-" + ch), ch), Now, 100);
             Assert.Equal((TrialCountOutcome.Counted, "correction_target_not_counted_counts"), (r.Outcome, r.Code));
         }
+        // a reversal linked to an event of ANOTHER kind (an excluded opening entry, a system entry) is incoherent and refused (L9)
+        foreach (var target in new[] { E("opening_balance", "ob-1"), E("system_entry", "c-1") })
+            Assert.Equal("trial_event_nature_mismatch", m.Apply(Corr("x-" + target.Kind, target), Now, 100).Code);
         Assert.Equal(13, m.Row.N);
         var full = Seeded(100);
         Assert.Equal(TrialCountOutcome.LimitReached, full.Apply(Corr("fake", E("journal_manual", "never-posted"), PostingChannel.Api), Now, 100).Outcome);
@@ -984,6 +987,45 @@ public class LicenceStateTests
         Assert.Equal((40L, (DateTimeOffset?)Now.AddDays(-3)), OwnBackupRule.FloorsAfterRestore(0, null, ownP));     // a fresh installation adopts the backup's floors
         Assert.Equal((40L, (DateTimeOffset?)Now.AddDays(-3)), OwnBackupRule.FloorsAfterRestore(-5, Now.AddDays(-9), ownP));
         Assert.Equal((90L, (DateTimeOffset?)Now), OwnBackupRule.FloorsAfterRestore(90, Now, ownP with { HighWaterAtBackup = null }));
+    }
+
+    [Fact, Trait("Acceptance", "AT-L4A-R-L9")]
+    public void L9_kind_and_nature_must_be_coherent_the_reviewers_three_free_posting_probes_are_refused()
+    {
+        var m = Seeded(100);                                                                                         // at the limit: every probe would otherwise be a free posting
+        var journal = E("journal_manual", "s-1");
+        // probe 1: a business kind posted with nature Correction linked to a counted journal
+        Assert.Equal("trial_event_nature_mismatch", m.Apply(new(E("journal_manual", "free-1"), PostingNature.Correction, PostingChannel.Api, journal), Now, 100).Code);
+        // probe 2: a cash-voucher reversal linked to a counted JOURNAL
+        Assert.Equal("trial_event_nature_mismatch", m.Apply(new(E("cash_voucher_reversal", "free-2"), PostingNature.Correction, PostingChannel.Import, journal), Now, 100).Code);
+        // probe 3: a business kind posted with nature SystemGenerated
+        Assert.Equal("trial_event_nature_mismatch", m.Apply(new(E("journal_manual", "free-3"), PostingNature.SystemGenerated, PostingChannel.System), Now, 100).Code);
+        Assert.Equal((100L, 100L), (m.Row.N, m.Row.Events));
+        Assert.False(m.Apply(new(E("journal_manual", "free-1"), PostingNature.Correction, PostingChannel.Api, journal), Now, 100).PostingAllowed);
+        // every coherent pair is accepted; every reversal kind only against its own base kind
+        var pairs = new (string Rev, string Base)[] { ("journal_reversal", "journal_manual"), ("stock_reversal", "stock_document"), ("stock_adjustment_reversal", "stock_adjustment"),
+            ("cash_voucher_reversal", "cash_voucher"), ("cash_transfer_reversal", "cash_transfer"), ("commercial_reversal", "commercial_document") };
+        foreach (var (rev, bas) in pairs)
+        {
+            Assert.True(TrialEventKeys.IsCoherent(new(E(rev, "r"), PostingNature.Correction, PostingChannel.Api, E(bas, "b"))), rev);
+            Assert.True(TrialEventKeys.IsCoherent(new(E(rev, "r"), PostingNature.Correction, PostingChannel.Api)), rev);
+            Assert.True(TrialEventKeys.IsCoherent(new(E(bas, "b"), PostingNature.BusinessTransaction, PostingChannel.Api)), bas);
+            Assert.True(TrialEventKeys.IsCoherent(new(E(bas, "b"), PostingNature.Cancellation, PostingChannel.Api)), bas);
+            Assert.False(TrialEventKeys.IsCoherent(new(E(rev, "r"), PostingNature.BusinessTransaction, PostingChannel.Api)), rev);
+            foreach (var (_, other) in pairs.Where(p => p.Base != bas))
+                Assert.False(TrialEventKeys.IsCoherent(new(E(rev, "r"), PostingNature.Correction, PostingChannel.Api, E(other, "b"))), rev + "->" + other);
+        }
+        Assert.True(TrialEventKeys.IsCoherent(new(E("system_entry", "x"), PostingNature.SystemGenerated, PostingChannel.System)));
+        Assert.True(TrialEventKeys.IsCoherent(new(E("master_data_import", "x"), PostingNature.MasterDataImport, PostingChannel.Import)));
+        Assert.True(TrialEventKeys.IsCoherent(new(E("opening_balance", "x"), PostingNature.OpeningData, PostingChannel.Import)));
+        foreach (var k in new[] { "system_entry", "master_data_import", "opening_balance", "journal_reversal" })
+            Assert.False(TrialEventKeys.IsCoherent(new(E(k, "x"), PostingNature.BusinessTransaction, PostingChannel.Api)), k);
+        Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.MasterDataImport, PostingChannel.Import)));
+        Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.OpeningData, PostingChannel.Import)));
+        Assert.False(TrialEventKeys.IsCoherent(new(E("system_entry", "x"), PostingNature.SystemGenerated, PostingChannel.System, journal)));
+        Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.BusinessTransaction, PostingChannel.Api, journal)));
+        Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), (PostingNature)99, PostingChannel.Api)));
+        Assert.False(TrialEventKeys.IsCoherent(null!));
     }
 
     // ------------------------------------------------------------------ inert: wiring scans

@@ -32,6 +32,8 @@ public class L4aDraftSchemaTests
     {
         public NpgsqlDataSource Source = null!;
         private string name = "", admin = "";
+        public string Name => name;
+        public string Admin => admin;
 
         public static async Task<Db> CreateAsync()
         {
@@ -183,6 +185,64 @@ public class L4aDraftSchemaTests
         await db.ExecAsync("ALTER TABLE trial_counted_event DISABLE TRIGGER trial_counted_event_chain");
         await Refused(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES ($1, 'journal_manual', $2, now(), $3, $3)", row.Events + 5, Src("slipped"), new byte[32]));
         await db.ExecAsync("ALTER TABLE trial_counted_event ENABLE TRIGGER trial_counted_event_chain");
+    }
+
+    private static IEnumerable<string> Grants(string draft, string role) =>
+        Draft(draft).Split('\n').Where(l => l.StartsWith("--G ", StringComparison.Ordinal)).Select(l => l[4..].Replace(":runtime", role, StringComparison.Ordinal));
+
+    [PgFact]
+    public async Task Grants_give_the_runtime_role_the_counting_path_and_nothing_that_can_bypass_a_guard()
+    {
+        await using var db = await Db.CreateAsync();
+        var raw = Environment.GetEnvironmentVariable("HASM_TEST_PG_ROLE_ADMIN_CONNECTION") ?? throw new InvalidOperationException("HASM_TEST_PG_ROLE_ADMIN_CONNECTION is not set.");
+        var rt = "l4a_rt_" + Guid.NewGuid().ToString("N")[..8]; var pw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
+        await using (var ra = new NpgsqlConnection(raw)) { await ra.OpenAsync(); await using var cr = new NpgsqlCommand($"CREATE ROLE {rt} LOGIN PASSWORD '{pw}'", ra); await cr.ExecuteNonQueryAsync(); }
+        NpgsqlDataSource? rtDs = null;
+        try
+        {
+            var lin = Guid.NewGuid();
+            foreach (var g in Grants("0049_system_licence_state.sql.draft", rt).Concat(Grants("0076_company_trial_counter.sql.draft", rt))) await db.ExecAsync(g);
+            Assert.Equal(11, Grants("0049_system_licence_state.sql.draft", rt).Count() + Grants("0076_company_trial_counter.sql.draft", rt).Count());
+            rtDs = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(db.Admin) { Database = db.Name, Username = rt, Password = pw, MaxPoolSize = 5 }.ConnectionString);
+            async Task Rt(string sql, params object[] a) { await using var c = rtDs.CreateCommand(sql); foreach (var x in a) c.Parameters.Add(new NpgsqlParameter { Value = x }); await c.ExecuteNonQueryAsync(); }
+            async Task Denied(string sql, params object[] a) => Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Rt(sql, a))).SqlState);
+            // the runtime path works: provisioning, counting (chain trigger), floor raise, licence state and Trial high-water upserts
+            await Rt("INSERT INTO trial_counter (lineage_id) VALUES ($1)", lin);
+            await using (var conn = await rtDs.OpenConnectionAsync())
+            await using (var tx = await conn.BeginTransactionAsync())
+            {
+                foreach (var (sql, arg) in new (string, object)[] { ("UPDATE trial_counter SET n = GREATEST(n, $1) WHERE singleton", 3L),
+                    ("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'journal_manual', $1, now(), ''::bytea, ''::bytea)", Src("g-1")),
+                    ("UPDATE trial_counter SET n = n + 1 WHERE singleton AND n < $1", 100L) })
+                { await using var c = new NpgsqlCommand(sql, conn, tx); c.Parameters.Add(new NpgsqlParameter { Value = arg }); await c.ExecuteNonQueryAsync(); }
+                await tx.CommitAsync();
+            }
+            Assert.Equal(4L, await db.ScalarAsync<long>("SELECT n FROM trial_counter"));
+            await Rt("INSERT INTO licence_state (singleton, high_water) VALUES (true, $1) ON CONFLICT (singleton) DO UPDATE SET high_water = GREATEST(licence_state.high_water, EXCLUDED.high_water)", DateTime.UtcNow);
+            await Rt("UPDATE licence_state SET entitlement_file = 'HLIC2.abc.k1:sig', activation_id = 'act-11111111', highest_serial = 2");
+            await Rt("INSERT INTO trial_high_water (lineage_id, n) VALUES ($1, 4) ON CONFLICT (lineage_id) DO UPDATE SET n = GREATEST(trial_high_water.n, EXCLUDED.n)", lin);
+            // nothing that could bypass a guard: no DELETE, TRUNCATE, trigger control, lineage or updated_at writes, event updates
+            foreach (var t in new[] { "trial_counter", "trial_counted_event", "licence_state", "trial_high_water" })
+            {
+                await Denied($"DELETE FROM {t}");
+                await Denied($"TRUNCATE {t}");
+                await Denied($"ALTER TABLE {t} DISABLE TRIGGER ALL");
+            }
+            await Denied("UPDATE trial_counter SET lineage_id = $1", Guid.NewGuid());
+            await Denied("UPDATE trial_counted_event SET source_id = 'x'");
+            await Denied("UPDATE licence_state SET updated_at = now()");
+            await Denied("UPDATE trial_high_water SET lineage_id = $1", Guid.NewGuid());
+            // the runtime role owns nothing (owner/role split)
+            Assert.Equal(0L, await db.ScalarAsync<long>("SELECT count(*) FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = $1", rt));
+            Assert.Equal(0L, await db.ScalarAsync<long>("SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner WHERE r.rolname = $1", rt));
+        }
+        finally
+        {
+            rtDs?.Dispose(); NpgsqlConnection.ClearAllPools();
+            await db.ExecAsync($"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {rt}");
+            await using var ra = new NpgsqlConnection(raw); await ra.OpenAsync();
+            await using var dr = new NpgsqlCommand($"DROP ROLE {rt}", ra); await dr.ExecuteNonQueryAsync();
+        }
     }
 
     [PgFact]
