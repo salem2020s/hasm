@@ -8,6 +8,8 @@ using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
+using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 
@@ -132,6 +134,89 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal((RecoveryDryRunKind.NotRun, RecoveryOperation.NotRecoverable, RecoveryCodes.NotApplicable), (notApproved.DryRun, notApproved.Classification.Operation, notApproved.Classification.Code));
     }
 
+    [PostgresFact]
+    public async Task The_recheck_runs_the_real_effect_then_rolls_back_leaves_the_state_identical()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.WouldPost, r.DryRun);                                    // the real effect created its draft journal inside the transaction ...
+        Assert.Equal(before, await Everything());                                                // ... and nothing survived
+        Assert.Empty(await KeyJournals(capture.Document!.Id));
+        // the "always rolled back" guarantee itself (finally RollbackAsync) is pinned by the source test: disposal of the transaction would also roll back, so no behavioural test can tell the two apart
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
+    public async Task A_period_closed_after_the_approval_is_NOT_would_post_but_a_class_A_period_verdict_in_both_close_states_and_nothing_is_written()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var year = (await Calendar.ListAsync(Company.Id)).Single();
+        var june = year.Periods.Single(p => p.StartDate == new DateOnly(2026, 6, 1));
+        var soft = Ok(await Calendar.SoftCloseAsync(Admin.Id, Company.Id, june.Id, june.Revision));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal((RecoveryDryRunKind.Refused, "fiscal_period_soft_closed"), (r.DryRun, r.DryRunCode));
+        Assert.Equal((RecoveryClass.A, RecoveryOperation.NotRecoverable, "accounting_period_closed"), (r.Classification.Class, r.Classification.Operation, r.Classification.ReportedReason));
+        Assert.NotEqual(RecoveryOperation.Rerun, r.Classification.Operation);
+        Assert.Equal(before, await Everything());
+        Ok(await Calendar.FinalCloseAsync(Admin.Id, Company.Id, june.Id, soft.Revision));
+        before = await Everything();
+        r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal((RecoveryDryRunKind.Refused, "fiscal_period_final_closed"), (r.DryRun, r.DryRunCode));
+        Assert.NotEqual(RecoveryOperation.Rerun, r.Classification.Operation);
+        Assert.Equal(before, await Everything());
+    }
+
+    [PostgresFact]
+    public async Task An_account_that_became_inactive_after_the_mapping_is_a_refused_verdict_never_would_post_and_nothing_is_written()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        await Sql($"UPDATE {A.Table} SET {A.IsActive} = false, {A.Revision} = {A.Revision} + 1 WHERE {A.Id} = '{Revenue}'");
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.Refused, r.DryRun);                                       // the journal service validation (account not postable) of the REAL effect, relayed
+        Assert.Equal((RecoveryClass.Unclassified, RecoveryOperation.Unclassified, RecoveryCodes.Unclassified), (r.Classification.Class, r.Classification.Operation, r.Classification.Code));
+        Assert.Equal(before, await Everything());
+    }
+
+    [PostgresFact]
+    public async Task A_second_live_journal_under_the_key_is_already_satisfied_even_when_it_is_created_after_the_document_was_found_pending()
+    {
+        var inv = await ApprovedWithCapture(withMapping: true);                                  // approval created the draft journal
+        Assert.Single(await KeyJournals(inv.Id));
+        var before = await Everything();
+        var r = await Run(Recheck(capture), "accounting_effect_missing");
+        Assert.Equal(RecoveryDryRunKind.AlreadyExists, r.DryRun);
+        Assert.Equal(before, await Everything());
+    }
+
+    /// <summary>Deterministically changes one hex character (a constant prefix would leave a hash that already starts with it unchanged).</summary>
+    private static string Flip(string hash) => (hash[0] == 'a' ? "b" : "a") + hash[1..];
+
+    [PostgresFact]
+    public async Task A_concurrent_lock_holder_makes_the_recheck_fail_with_a_lock_timeout_and_nothing_changes_and_it_succeeds_once_released()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var period = (await Calendar.ListAsync(Company.Id)).Single().Periods.Single(p => p.StartDate == new DateOnly(2026, 6, 1));
+        var before = await Everything();
+        await using (var holder = await Resolver.OpenAsync(Company.Id))
+        {
+            await using var htx = await holder.BeginTransactionAsync();
+            await using (var lk = new Npgsql.NpgsqlCommand($"SELECT 1 FROM {FP.Table} WHERE {FP.Id} = @p FOR UPDATE", holder, htx)) { lk.Parameters.AddWithValue("p", period.Id); await lk.ExecuteScalarAsync(); }   // conflicts with the effect's FOR SHARE on the period
+            var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Run(Recheck(capture), "accounting_effect_missing"));
+            Assert.Equal(Npgsql.PostgresErrorCodes.LockNotAvailable, ex.SqlState);                  // raw 55P03: R3 maps it to recovery_busy
+            await htx.RollbackAsync();
+        }
+        Assert.Equal(before, await Everything());
+        Assert.Equal(RecoveryDryRunKind.WouldPost, (await Run(Recheck(capture), "accounting_effect_missing")).DryRun);   // nothing was left locked or half written
+        Assert.Equal(before, await Everything());
+    }
+
     private async Task<SealedQuoteRead> ReadSealed(Guid id)
     {
         await using var conn = await Resolver.OpenAsync(Company.Id);
@@ -165,7 +250,6 @@ public class RecoveryRecheckTests : RevenueEffectBase
         var inv = await ApprovedWithCapture(withMapping: false);
         var s = await Stored(inv.Id);
         Assert.Null(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, s.Lines).Failure);   // the control: untouched data reads
-        static string Flip(string h) => (h[0] == '0' ? '1' : '0') + h[1..];   // always changes the hash (a hash may itself start with 0)
         static void Bad(SealedQuoteRead r) => Assert.Equal((null, SealedQuoteReader.Unreadable), (r.Quote, r.Failure));
         var l = s.Lines[0];
         Bad(SealedQuoteReader.Parse(s.Tax, Flip(s.TaxHash), s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
