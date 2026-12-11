@@ -19,9 +19,20 @@ public sealed record FileInspection(ImportFileKind Kind, IReadOnlyList<SheetInfo
 public sealed record ReadOptions(int SheetIndex = 0, int HeaderRow = 1, string Encoding = "utf-8", char? Delimiter = null);
 
 /// <summary>A staged data row: its 1-based source row (CSV: record) number and its cells as canonical strings (null = empty), Unicode NFC.</summary>
-public sealed record ParsedRow(int RowNo, string?[] Cells);
+public sealed record ParsedRow(int RowNo, string?[] Cells)
+{
+    /// <summary>XLSX only (null for CSV): the source cell type per cell, so a caller that needs exact decimals can refuse values that came from a binary double. Informational; it changes no value.</summary>
+    public CellSourceKind[]? Kinds { get; init; }
+}
 
-public sealed record ParsedSheet(IReadOnlyList<string> Headers, IReadOnlyList<ParsedRow> Rows, char? Delimiter);
+/// <summary>The type of an XLSX source cell: Text (string), Number (binary double, rendered to text), Boolean, Date (date-formatted number), Other.</summary>
+public enum CellSourceKind : byte { Empty = 0, Text = 1, Number = 2, Boolean = 3, Date = 4, Other = 5 }
+
+public sealed record ParsedSheet(IReadOnlyList<string> Headers, IReadOnlyList<ParsedRow> Rows, char? Delimiter)
+{
+    /// <summary>The header cells exactly as read, before trimming (empty string for an empty cell). Informational; <see cref="Headers"/> is unchanged.</summary>
+    public IReadOnlyList<string> RawHeaders { get; init; } = [];
+}
 
 /// <summary>
 /// Reads uploaded CSV and .xlsx files. EVERY uploaded byte is untrusted:
@@ -308,6 +319,7 @@ public static class ImportFileReader
         var wanted = sheets[options.SheetIndex].Name;
         var clock = Stopwatch.StartNew();
         List<string> headers = [];
+        List<string> rawHeaders = [];
         List<ParsedRow> rows = [];
         try
         {
@@ -322,18 +334,20 @@ public static class ImportFileReader
                     if ((rowNo & 1023) == 0 && clock.Elapsed.TotalSeconds > limits.MaxProcessingSeconds) throw new ImportRejectedException("processing_timeout");
                     if (rowNo < options.HeaderRow) continue;
                     var cells = new string?[Math.Min(reader.FieldCount, limits.MaxColumns + 1)];
+                    var kinds = new CellSourceKind[cells.Length];
                     if (reader.FieldCount > limits.MaxColumns) { for (var c = limits.MaxColumns; c < reader.FieldCount; c++) if (reader.GetValue(c) is not null) throw new ImportRejectedException("too_many_columns", limits.MaxColumns.ToString(CultureInfo.InvariantCulture)); }
                     for (var c = 0; c < cells.Length && c < reader.FieldCount; c++)
                     {
                         var raw = reader.GetValue(c);
+                        kinds[c] = raw switch { null => CellSourceKind.Empty, string => CellSourceKind.Text, double => CellSourceKind.Number, bool => CellSourceKind.Boolean, DateTime => CellSourceKind.Date, _ => CellSourceKind.Other };
                         var text = Canonical(raw, raw is double ? reader.GetNumberFormatString(c) : null);
                         cells[c] = text is null ? null : Clean(text, rowNo, c, limits);
                     }
                     var last = Array.FindLastIndex(cells, v => v is not null);
-                    if (rowNo == options.HeaderRow) { headers = [.. cells.Take(last + 1).Select(v => v?.Trim() ?? "")]; continue; }
+                    if (rowNo == options.HeaderRow) { rawHeaders = [.. cells.Take(last + 1).Select(v => v ?? "")]; headers = [.. rawHeaders.Select(v => v.Trim())]; continue; }
                     if (last < 0) continue;      // blank row
                     if (rows.Count >= limits.MaxRows) throw new ImportRejectedException("too_many_rows", limits.MaxRows.ToString(CultureInfo.InvariantCulture));
-                    rows.Add(new ParsedRow(rowNo, cells[..(last + 1)]));
+                    rows.Add(new ParsedRow(rowNo, cells[..(last + 1)]) { Kinds = kinds[..(last + 1)] });
                 }
                 break;
             } while (reader.NextResult());
@@ -343,7 +357,7 @@ public static class ImportFileReader
         {
             throw new ImportRejectedException("malformed_file", "unreadable_workbook");
         }
-        return new ParsedSheet(headers, rows, null);
+        return new ParsedSheet(headers, rows, null) { RawHeaders = rawHeaders };
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------ CSV
@@ -431,6 +445,7 @@ public static class ImportFileReader
         if (field.Length > 0 || cells.Count > 0 || quoted) EndRecord();
 
         List<string> headers = [];
+        List<string> rawHeaders = [];
         List<ParsedRow> rows = [];
         foreach (var (no, raw) in records)
         {
@@ -439,12 +454,12 @@ public static class ImportFileReader
             for (var c = 0; c < raw.Count; c++) arr[c] = raw[c] is null ? null : Clean(raw[c]!, no, c, limits);
             var last = Array.FindLastIndex(arr, v => v is not null);
             if (arr.Length > limits.MaxColumns && last >= limits.MaxColumns) throw new ImportRejectedException("too_many_columns", limits.MaxColumns.ToString(CultureInfo.InvariantCulture));
-            if (no == options.HeaderRow) { headers = [.. arr.Take(last + 1).Select(v => v?.Trim() ?? "")]; continue; }
+            if (no == options.HeaderRow) { rawHeaders = [.. arr.Take(last + 1).Select(v => v ?? "")]; headers = [.. rawHeaders.Select(v => v.Trim())]; continue; }
             if (last < 0) continue;
             if (rows.Count >= limits.MaxRows) throw new ImportRejectedException("too_many_rows", limits.MaxRows.ToString(CultureInfo.InvariantCulture));
             rows.Add(new ParsedRow(no, arr[..(last + 1)]));
         }
-        return new ParsedSheet(headers, rows, delimiter);
+        return new ParsedSheet(headers, rows, delimiter) { RawHeaders = rawHeaders };
     }
 }
 

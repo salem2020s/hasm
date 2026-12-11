@@ -200,7 +200,7 @@ public sealed class DataMigrationReaderTests
     [Fact]
     public void Xlsx_gives_the_same_lines_as_csv()
     {
-        var xlsx = XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", 1500.25m, 1500.25m], ["TB-2", "2100", "B1", "USD", "credit", "10.5", "1050000"]);
+        var xlsx = XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", "1500.25", "1500.25"], ["TB-2", "2100", "B1", "USD", "credit", "10.5", "1050000"]);
         var x = CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", xlsx, Limits);
         var c = Tb(TbHeader + "\nTB-1,1100,,SYP,debit,1500.25,1500.25\nTB-2,2100,B1,USD,credit,10.5,1050000\n");
         Assert.True(x.IsOk, string.Join(",", Codes(x)));
@@ -208,20 +208,90 @@ public sealed class DataMigrationReaderTests
         Assert.Equal(CanonicalMigrationReader.Sha256Hex(xlsx), x.FileSha256);
     }
 
-    [Fact]
-    public void Xlsx_numeric_cells_beyond_15_significant_digits_are_refused()
+    // Review M-1 probes: as NUMERIC cells these values pass through a binary double and come out changed (100000000000000, 10000000000000000, 1), so every numeric cell is refused.
+    [Theory]
+    [InlineData("100000000000000.001")]
+    [InlineData("1000000000000000.01")]
+    [InlineData("10000000000000001")]
+    [InlineData("1.0000000000000001")]
+    [InlineData("12345678901234567")]
+    [InlineData("1500.25")]
+    [InlineData("1")]
+    public void Xlsx_numeric_cells_are_refused_in_amount_columns(string stored)
     {
-        var xlsx = XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", 12345678901.123456m, 1m]);
-        Assert.Contains("xlsx_numeric_precision", Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", xlsx, Limits)));
-        // the reader does not expose the cell type, so a TEXT cell is held to the same bound (fail closed); 15 digits pass, and CSV carries longer values exactly
-        var text = XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", "12345678901.123456", "1"]);
-        Assert.Contains("xlsx_numeric_precision", Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", text, Limits)));
-        var fifteen = CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", 9999999999999.99m, "1"]), Limits);
-        Assert.True(fifteen.IsOk, string.Join(",", Codes(fifteen)));
-        Assert.Equal(9999999999999.99m, fifteen.Lines[0].AmountFc);
-        var csv = Tb(TbHeader + "\nTB-1,1100,,SYP,debit,12345678901.123456,1\n");
-        Assert.True(csv.IsOk);
-        Assert.Equal(12345678901.123456m, csv.Lines[0].AmountFc);
+        var xlsx = XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture), "1"]);
+        var r = CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", xlsx, Limits);
+        Assert.False(r.IsOk);
+        var issue = Assert.Single(r.Issues);
+        Assert.Equal(("xlsx_cell_not_text", 2, "amount_fc", "Number"), (issue.Code, issue.RowNo, issue.Column, issue.Detail));
+    }
+
+    [Theory]
+    [InlineData("100000000000000.001", null)]
+    [InlineData("1000000000000000.01", null)]
+    [InlineData("10000000000000001", null)]
+    [InlineData("1.0000000000000001", "amount_scale_exceeded")]
+    public void Xlsx_text_cells_carry_the_probe_values_exactly(string text, string? refusal)
+    {
+        var r = CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", XlsxBuilder.Simple(TbHeaderCells, ["TB-1", "1100", null, "SYP", "debit", text, "1"]), Limits);
+        if (refusal is null)
+        {
+            Assert.True(r.IsOk, string.Join(",", Codes(r)));
+            Assert.Equal(decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture), r.Lines[0].AmountFc);
+            Assert.Equal(text, r.Lines[0].AmountFc.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        else Assert.Equal([refusal], Codes(r));
+    }
+
+    [Fact]
+    public void Xlsx_numeric_or_boolean_cells_are_refused_in_code_columns()
+    {
+        // a numeric account code 11 would silently lose the leading zeros of 0011
+        Assert.Equal(["xlsx_cell_not_text"], Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", XlsxBuilder.Simple(TbHeaderCells, ["TB-1", 11, null, "SYP", "debit", "1", "1"]), Limits)));
+        Assert.Equal(["xlsx_cell_not_text"], Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", XlsxBuilder.Simple(TbHeaderCells, [true, "1100", null, "SYP", "debit", "1", "1"]), Limits)));
+        // a date cell is accepted only in a date column
+        Assert.Equal(["xlsx_cell_not_text"], Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", XlsxBuilder.Simple(TbHeaderCells, [new DateTime(2026, 1, 1), "1100", null, "SYP", "debit", "1", "1"]), Limits)));
+    }
+
+    [Theory]
+    [InlineData("TB\u200B1")]   // zero width space
+    [InlineData("TB\u200C1")]   // zero width non-joiner
+    [InlineData("TB\u200D1")]   // zero width joiner
+    [InlineData("TB\u20601")]   // word joiner
+    [InlineData("TB\u20631")]   // invisible separator
+    [InlineData("TB\uFEFF1")]   // zero width no-break space (BOM) inside a value
+    [InlineData("TB\u00AD1")]   // soft hyphen
+    [InlineData("TB\u00A01")]   // no-break space
+    [InlineData("TB\u20071")]   // figure space
+    [InlineData("TB\u30001")]   // ideographic space
+    [InlineData("TB\u20281")]   // line separator
+    [InlineData("TB\u20291")]   // paragraph separator
+    [InlineData("TB\u202E1")]   // right-to-left override
+    [InlineData("TB\u061C1")]   // Arabic letter mark
+    [InlineData("TB\uE0001")]   // private use
+    [InlineData("TB\U000E00411")] // tag character (supplementary plane, format)
+    public void Invisible_or_lookalike_characters_are_refused_in_values(string sourceRef)
+    {
+        var r = Tb(TbHeader + $"\nTB1,1100,,SYP,debit,1,1\n{sourceRef},1200,,SYP,credit,1,1\n");
+        Assert.Equal(["text_invalid_character"], Codes(r));
+        Assert.Equal(3, r.Issues[0].RowNo);
+    }
+
+    [Fact]
+    public void Ordinary_arabic_text_with_ascii_spaces_is_accepted()
+    {
+        var r = Tb(TbHeader + "\nفاتورة رقم 12,1100,,SYP,debit,1,1\n");
+        Assert.True(r.IsOk, string.Join(",", Codes(r)));
+        Assert.Equal("فاتورة رقم 12", r.Lines[0].SourceRef);
+    }
+
+    [Fact]
+    public void Header_names_must_match_exactly_without_trimming()
+    {
+        Assert.Equal(["whitespace_ambiguous"], Codes(Tb(" " + TbHeader + "\nTB-1,1100,,SYP,debit,1,1\n")));
+        Assert.Equal(["whitespace_ambiguous"], Codes(Tb(TbHeader + " \nTB-1,1100,,SYP,debit,1,1\n")));
+        var xlsx = XlsxBuilder.Simple(["source_ref ", "account_code", "branch_code", "currency", "side", "amount_fc", "amount_base"], ["TB-1", "1100", null, "SYP", "debit", "1", "1"]);
+        Assert.Equal(["whitespace_ambiguous"], Codes(CanonicalMigrationReader.ReadTrialBalance("tb.xlsx", xlsx, Limits)));
     }
 
     [Fact]

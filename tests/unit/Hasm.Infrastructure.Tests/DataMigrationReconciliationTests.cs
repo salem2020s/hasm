@@ -117,6 +117,8 @@ public sealed class DataMigrationReconciliationTests
     [InlineData(5, 0)]      // base nets to zero, FC does not
     public void Fc_residual_is_never_tolerated(int fcNet, int baseNet)
     {
+        // Defence in depth (review L-2): the reader and validator already refuse such input (an FC-0 line is amount_not_positive, a second line per key duplicate_balance_key);
+        // the calculator is fed directly here to prove the check itself.
         List<TrialBalanceLine> tb =
         [
             L(2, "1150", BalanceSide.Debit, 100m + fcNet, 9000m + baseNet, "USD"),
@@ -177,22 +179,54 @@ public sealed class DataMigrationReconciliationTests
         Assert.Matches("^[0-9a-f]{64}$", h);
     }
 
+    private static string Fp => MigrationEvidence.ContextFingerprint(Ctx(), Controls);
+
+    [Fact]
+    public void Evidence_digest_binds_the_company_context()
+    {
+        var report = MigrationReconciliation.Reconcile("SYP", Tb(), Controls, Ar(), Ap(), Stock());
+        var d = MigrationEvidence.EvidenceDigest("p", Fp, report);
+        string With(MigrationContext ctx, IReadOnlyDictionary<string, ControlKind>? controls = null) => MigrationEvidence.EvidenceDigest("p", MigrationEvidence.ContextFingerprint(ctx, controls ?? Controls), report);
+        Assert.Equal(d, With(new MigrationContext("SYP", new Dictionary<string, int> { ["JOD"] = 3, ["USD"] = 2, ["SYP"] = 2 }, Cutover, true)));     // insertion order is irrelevant
+        Assert.NotEqual(d, With(Ctx() with { BaseCurrency = "USD" }));
+        Assert.NotEqual(d, With(Ctx() with { MultiCurrencyEntitled = false }));
+        Assert.NotEqual(d, With(Ctx() with { Cutover = Cutover.AddMonths(1) }));
+        Assert.NotEqual(d, With(Ctx() with { CurrencyMinorUnits = new Dictionary<string, int>(Minor) { ["USD"] = 3 } }));
+        Assert.NotEqual(d, With(Ctx() with { CurrencyMinorUnits = new Dictionary<string, int>(Minor) { ["EUR"] = 2 } }));
+        Assert.NotEqual(d, With(Ctx(), new Dictionary<string, ControlKind>(Controls) { ["1200"] = ControlKind.Payable }));
+        Assert.NotEqual(d, With(Ctx(), new Dictionary<string, ControlKind>(Controls) { ["1210"] = ControlKind.Receivable }));
+    }
+
+    [Fact]
+    public void A_difference_of_one_minor_unit_of_a_three_decimal_currency_blocks()
+    {
+        // review L-1: a difference below 0.01 must still block (tolerance is exactly zero)
+        List<TrialBalanceLine> tb = [new(2, "TB-2", "1200", null, "JOD", BalanceSide.Debit, 10.001m, 10.001m), new(3, "TB-3", "3100", null, "JOD", BalanceSide.Credit, 10.001m, 10.001m)];
+        var report = MigrationReconciliation.Reconcile("JOD", tb, Controls, [Oi(2, "1200", 10m, 10m, "JOD")], [], []);
+        Assert.Equal(["control_balance_mismatch"], Codes(report.Issues));
+        Assert.Equal(0.001m, report.Rows.Single().BaseDifference);
+        Assert.True(MigrationReconciliation.Reconcile("JOD", tb, Controls, [Oi(2, "1200", 10.001m, 10.001m, "JOD")], [], []).Passed);
+        // and in the trial balance itself
+        List<TrialBalanceLine> off = [tb[0], tb[1] with { AmountFc = 10m, AmountBase = 10m }];
+        Assert.Equal("0.001", MigrationReconciliation.Reconcile("JOD", off, new Dictionary<string, ControlKind>(), [], [], []).Issues.Single().Detail);
+    }
+
     [Fact]
     public void Evidence_digest_is_deterministic_and_changes_with_any_amount()
     {
         var report = MigrationReconciliation.Reconcile("SYP", Tb(), Controls, Ar(), Ap(), Stock());
         var again = MigrationReconciliation.Reconcile("SYP", [.. Enumerable.Reverse(Tb())], Controls, [.. Enumerable.Reverse(Ar())], Ap(), Stock());
-        var d = MigrationEvidence.EvidenceDigest("p", report);
-        Assert.Equal(d, MigrationEvidence.EvidenceDigest("p", again));
-        Assert.NotEqual(d, MigrationEvidence.EvidenceDigest("q", report));
+        var d = MigrationEvidence.EvidenceDigest("p", Fp, report);
+        Assert.Equal(d, MigrationEvidence.EvidenceDigest("p", Fp, again));
+        Assert.NotEqual(d, MigrationEvidence.EvidenceDigest("q", Fp, report));
         var ar = Ar(); ar[0] = ar[0] with { AmountFc = 38999.99m, AmountBase = 38999.99m };
-        Assert.NotEqual(d, MigrationEvidence.EvidenceDigest("p", MigrationReconciliation.Reconcile("SYP", Tb(), Controls, ar, Ap(), Stock())));
+        Assert.NotEqual(d, MigrationEvidence.EvidenceDigest("p", Fp, MigrationReconciliation.Reconcile("SYP", Tb(), Controls, ar, Ap(), Stock())));
         // culture never changes the digest
         var saved = System.Globalization.CultureInfo.CurrentCulture;
         try
         {
             System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ar-SY");
-            Assert.Equal(d, MigrationEvidence.EvidenceDigest("p", MigrationReconciliation.Reconcile("SYP", Tb(), Controls, Ar(), Ap(), Stock())));
+            Assert.Equal(d, MigrationEvidence.EvidenceDigest("p", Fp, MigrationReconciliation.Reconcile("SYP", Tb(), Controls, Ar(), Ap(), Stock())));
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
     }

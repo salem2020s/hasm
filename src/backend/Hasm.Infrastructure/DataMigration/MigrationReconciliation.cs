@@ -121,7 +121,8 @@ public static class MigrationReconciliation
         var totals = Totals(trialBalance);
         if (!totals.Balanced) issues.Add(new MigrationIssue("trial_balance_not_balanced", Detail: totals.BaseDifference.ToString(CultureInfo.InvariantCulture)));
 
-        // FC residual per (account, branch, foreign currency) of the trial balance
+        // FC residual per (account, branch, foreign currency) of the trial balance. DEFENCE IN DEPTH: after reading and validation (strictly positive amounts, one line per key) a residual line
+        // (FC 0, base non-zero) is already refused as amount_not_positive; this check keeps the rule true if the calculator is ever fed unvalidated or aggregated lines.
         foreach (var g in trialBalance.GroupBy(l => (l.AccountCode, l.BranchCode, l.Currency)).OrderBy(g => g.Key.AccountCode, StringComparer.Ordinal).ThenBy(g => g.Key.BranchCode, StringComparer.Ordinal).ThenBy(g => g.Key.Currency, StringComparer.Ordinal))
         {
             if (g.Key.Currency == baseCurrency) continue;
@@ -196,12 +197,30 @@ public static class MigrationEvidence
         return Hash(sb);
     }
 
-    /// <summary>SHA-256 over the plan hash and the canonical serialization of the report (totals, rows, issues in their deterministic order).</summary>
-    public static string EvidenceDigest(string planHash, MigrationReconciliationReport report)
+    /// <summary>SHA-256 over the company context a reconciliation was computed with: base currency, every enabled currency with its minor units (ordinal order), cutover, multi-currency
+    /// entitlement and the control-account classification (ordinal order). A change in any of them between approval and apply changes the evidence digest.</summary>
+    public static string ContextFingerprint(MigrationContext ctx, IReadOnlyDictionary<string, ControlKind> controlAccounts)
+    {
+        var sb = new StringBuilder();
+        Field(sb, "hasm.migration.context.v1");
+        Field(sb, ctx.BaseCurrency);
+        Field(sb, ctx.Cutover.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Field(sb, ctx.MultiCurrencyEntitled ? "multi" : "single");
+        Field(sb, "currencies");
+        foreach (var kv in ctx.CurrencyMinorUnits.OrderBy(k => k.Key, StringComparer.Ordinal)) { Field(sb, kv.Key); Field(sb, kv.Value.ToString(CultureInfo.InvariantCulture)); }
+        Field(sb, "controls");
+        foreach (var kv in controlAccounts.OrderBy(k => k.Key, StringComparer.Ordinal)) { Field(sb, kv.Key); Field(sb, ((short)kv.Value).ToString(CultureInfo.InvariantCulture)); }
+        return Hash(sb);
+    }
+
+    /// <summary>SHA-256 over the plan hash, the context fingerprint and the canonical serialization of the report (totals, rows, issues in their deterministic order). Frozen at Prepare; Approve and
+    /// Apply recompute it and must obtain the same value.</summary>
+    public static string EvidenceDigest(string planHash, string contextFingerprint, MigrationReconciliationReport report)
     {
         var sb = new StringBuilder();
         Field(sb, "hasm.migration.evidence.v1");
         Field(sb, planHash);
+        Field(sb, contextFingerprint);
         var t = report.Totals;
         Field(sb, N(t.BaseDebit)); Field(sb, N(t.BaseCredit)); Field(sb, N(t.BaseDifference));
         foreach (var c in t.ByCurrency) { Field(sb, c.Currency); Field(sb, N(c.FcDebit)); Field(sb, N(c.FcCredit)); Field(sb, N(c.BaseDebit)); Field(sb, N(c.BaseCredit)); }

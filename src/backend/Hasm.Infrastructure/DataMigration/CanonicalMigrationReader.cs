@@ -18,8 +18,6 @@ public static class CanonicalMigrationReader
     public const int MaxAmountScale = 6;
     public const int MaxQuantityScale = 10;
     public const int MaxIntegerDigits = 18;
-    /// <summary>A binary double round-trips at most 15 significant decimal digits exactly; more cannot be trusted from an XLSX numeric cell.</summary>
-    public const int MaxXlsxSignificantDigits = 15;
 
     public static string Sha256Hex(ReadOnlySpan<byte> data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
@@ -84,6 +82,8 @@ public static class CanonicalMigrationReader
         var issues = new List<MigrationIssue>();
         // ---- header: exact names of this template version
         var headers = sheet.Headers;
+        for (var i = 0; i < sheet.RawHeaders.Count; i++)
+            if (!string.Equals(sheet.RawHeaders[i], headers[i], StringComparison.Ordinal)) issues.Add(new MigrationIssue("whitespace_ambiguous", 1, headers[i]));      // exact header, never trimmed
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < headers.Count; i++)
         {
@@ -112,7 +112,11 @@ public static class CanonicalMigrationReader
                     if (column.Required) { issues.Add(new MigrationIssue("value_required", raw.RowNo, column.Name)); rowOk = false; }
                     continue;
                 }
-                var code = ParseCell(column.Type, cell, fileKind, out var value);
+                // XLSX: only TEXT cells (and date cells in date columns) are exact; a number came through a binary double and may have been changed silently, a boolean is never a value here
+                var cellKind = raw.Kinds is { } kinds && i < kinds.Length ? kinds[i] : CellSourceKind.Text;
+                if (fileKind == ImportFileKind.Xlsx && !(cellKind == CellSourceKind.Text || (cellKind == CellSourceKind.Date && column.Type == MigrationColumnType.Date)))
+                { issues.Add(new MigrationIssue("xlsx_cell_not_text", raw.RowNo, column.Name, cellKind.ToString())); rowOk = false; continue; }
+                var code = ParseCell(column.Type, cell, out var value);
                 if (code is not null) { issues.Add(new MigrationIssue(code, raw.RowNo, column.Name)); rowOk = false; continue; }
                 row.Values[column.Name] = value;
             }
@@ -129,11 +133,11 @@ public static class CanonicalMigrationReader
     private static MigrationFileResult<T> Refused<T>(MigrationTemplate? template, string hash, IReadOnlyList<MigrationIssue> issues) => new(false, template, hash, [], issues);
 
     /// <summary>Type-checks one non-empty cell; returns a refusal code or null with the parsed value.</summary>
-    internal static string? ParseCell(MigrationColumnType type, string cell, ImportFileKind fileKind, out object? value)
+    internal static string? ParseCell(MigrationColumnType type, string cell, out object? value)
     {
         value = null;
         if (cell.Length > 0 && (char.IsWhiteSpace(cell[0]) || char.IsWhiteSpace(cell[^1]))) return "whitespace_ambiguous";
-        if (cell.Any(ch => char.IsControl(ch) || IsBidiControl(ch))) return "text_invalid_character";     // bidi overrides could make two identities look alike
+        if (HasInvisibleOrAmbiguous(cell)) return "text_invalid_character";     // two identities must not look alike
         switch (type)
         {
             case MigrationColumnType.Code or MigrationColumnType.Text:
@@ -153,10 +157,9 @@ public static class CanonicalMigrationReader
                 value = d; return null;
             case MigrationColumnType.Amount or MigrationColumnType.Quantity:
                 var amount = type == MigrationColumnType.Amount;
-                if (!TryPlainDecimal(cell, out var v, out var scale, out var intDigits, out var significant)) return amount ? "amount_invalid" : "quantity_invalid";
+                if (!TryPlainDecimal(cell, out var v, out var scale, out var intDigits)) return amount ? "amount_invalid" : "quantity_invalid";
                 if (intDigits > MaxIntegerDigits) return amount ? "amount_invalid" : "quantity_invalid";
                 if (scale > (amount ? MaxAmountScale : MaxQuantityScale)) return amount ? "amount_scale_exceeded" : "quantity_scale_exceeded";
-                if (fileKind == ImportFileKind.Xlsx && significant > MaxXlsxSignificantDigits) return "xlsx_numeric_precision";
                 if (v <= 0) return amount ? "amount_not_positive" : "quantity_not_positive";
                 value = v; return null;
             default:
@@ -164,12 +167,28 @@ public static class CanonicalMigrationReader
         }
     }
 
-    private static bool IsBidiControl(char ch) => ch is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u061C';
+    /// <summary>Control and format characters (zero-width, soft hyphen, BOM, bidi marks, overrides and isolates, word joiner, invisible operators, tag characters), line and paragraph separators,
+    /// private-use and unassigned code points, and every space other than U+0020. Evaluated per Unicode scalar value, so supplementary-plane characters are classified too.</summary>
+    internal static bool HasInvisibleOrAmbiguous(string cell)
+    {
+        foreach (var rune in cell.EnumerateRunes())
+        {
+            var bad = System.Text.Rune.GetUnicodeCategory(rune) switch
+            {
+                UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                    or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate => true,
+                UnicodeCategory.SpaceSeparator => rune.Value != ' ',
+                _ => false,
+            };
+            if (bad || rune == System.Text.Rune.ReplacementChar) return true;
+        }
+        return false;
+    }
 
     /// <summary>Plain non-negative decimal text: digits with at most one point between digits. No sign, separator, exponent or symbol. Scale and digit counts ignore trailing fractional zeros.</summary>
-    internal static bool TryPlainDecimal(string s, out decimal value, out int scale, out int integerDigits, out int significantDigits)
+    internal static bool TryPlainDecimal(string s, out decimal value, out int scale, out int integerDigits)
     {
-        value = 0; scale = 0; integerDigits = 0; significantDigits = 0;
+        value = 0; scale = 0; integerDigits = 0;
         if (s.Length == 0) return false;
         var point = s.IndexOf('.');
         var intPart = point < 0 ? s : s[..point];
@@ -180,7 +199,6 @@ public static class CanonicalMigrationReader
         var fracTrim = frac.TrimEnd('0');
         integerDigits = intTrim.Length;
         scale = fracTrim.Length;
-        significantDigits = (intTrim + fracTrim).Trim('0').Length;
         // out of the technical bounds: report the counts only (the caller refuses on them before reading the value); never parse a value that decimal could round
         if (integerDigits > MaxIntegerDigits || scale > MaxQuantityScale) return true;
         var text = (intTrim.Length == 0 ? "0" : intTrim) + (fracTrim.Length == 0 ? "" : "." + fracTrim);

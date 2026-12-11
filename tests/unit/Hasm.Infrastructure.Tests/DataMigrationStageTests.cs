@@ -10,24 +10,26 @@ public sealed class DataMigrationStageTests
     private static readonly Guid Applier = Guid.Parse("00000000-0000-0000-0000-000000000003");
     private static readonly Guid Accepter = Guid.Parse("00000000-0000-0000-0000-000000000004");
     private const string Plan = "abc123";
+    private const string Evidence = "ev456";
     private static readonly MigrationPolicy Authorized = new(ApplyAuthorized: true);
 
     private static MigrationStageSnapshot S(MigrationStageState state, long rev = 5) => new(state, rev,
         state == MigrationStageState.Draft ? null : Plan,
-        state == MigrationStageState.Draft ? null : Preparer,
+        Preparer,
         state is MigrationStageState.Approved or MigrationStageState.Applied or MigrationStageState.Accepted ? Approver : null,
         state is MigrationStageState.Applied or MigrationStageState.Accepted ? Applier : null,
-        state == MigrationStageState.Accepted ? Accepter : null);
+        state == MigrationStageState.Accepted ? Accepter : null,
+        state == MigrationStageState.Draft ? null : Evidence);
 
-    private static MigrationTransitionRequest Apply(Guid actor, bool backup = true, bool rehearsed = true, bool open = true, string plan = Plan) =>
-        new(MigrationAction.Apply, actor, 5, plan, BackupVerified: backup, RecoveryRehearsed: rehearsed, CutoverPeriodOpen: open);
+    private static MigrationTransitionRequest Apply(Guid actor, bool backup = true, bool rehearsed = true, bool open = true, string plan = Plan, string evidence = Evidence, bool reconciled = true) =>
+        new(MigrationAction.Apply, actor, 5, plan, ReconciliationPassed: reconciled, BackupVerified: backup, RecoveryRehearsed: rehearsed, CutoverPeriodOpen: open, EvidenceDigest: evidence);
 
     [Fact]
     public void Happy_path_with_four_distinct_users()
     {
-        var p = MigrationStageMachine.Evaluate(S(MigrationStageState.Draft), new(MigrationAction.Prepare, Preparer, 5, Plan, ReconciliationPassed: true));
+        var p = MigrationStageMachine.Evaluate(S(MigrationStageState.Draft), new(MigrationAction.Prepare, Preparer, 5, Plan, ReconciliationPassed: true, EvidenceDigest: Evidence));
         Assert.True(p.Allowed); Assert.Equal(MigrationStageState.Prepared, p.NextState);
-        var a = MigrationStageMachine.Evaluate(S(MigrationStageState.Prepared), new(MigrationAction.Approve, Approver, 5, Plan));
+        var a = MigrationStageMachine.Evaluate(S(MigrationStageState.Prepared), new(MigrationAction.Approve, Approver, 5, Plan, EvidenceDigest: Evidence));
         Assert.True(a.Allowed); Assert.Equal(MigrationStageState.Approved, a.NextState);
         var x = MigrationStageMachine.Evaluate(S(MigrationStageState.Approved), Apply(Applier), Authorized);
         Assert.True(x.Allowed, string.Join(",", x.Refusals)); Assert.Equal(MigrationStageState.Applied, x.NextState);
@@ -48,7 +50,7 @@ public sealed class DataMigrationStageTests
     public void Prepare_needs_a_passed_reconciliation_and_a_plan_hash()
     {
         var r = MigrationStageMachine.Evaluate(S(MigrationStageState.Draft), new(MigrationAction.Prepare, Preparer, 5, null, ReconciliationPassed: false));
-        Assert.Equal(["reconciliation_failed", "plan_hash_missing"], r.Refusals);
+        Assert.Equal(["reconciliation_failed", "plan_hash_missing", "evidence_digest_missing"], r.Refusals);
     }
 
     [Fact]
@@ -62,7 +64,8 @@ public sealed class DataMigrationStageTests
     [Fact]
     public void Approval_binds_the_frozen_plan_hash()
     {
-        Assert.Equal(["plan_changed_since_approval"], MigrationStageMachine.Evaluate(S(MigrationStageState.Prepared), new(MigrationAction.Approve, Approver, 5, "other")).Refusals);
+        Assert.Equal(["plan_changed_since_approval"], MigrationStageMachine.Evaluate(S(MigrationStageState.Prepared), new(MigrationAction.Approve, Approver, 5, "other", EvidenceDigest: Evidence)).Refusals);
+        Assert.Equal(["evidence_changed_since_approval"], MigrationStageMachine.Evaluate(S(MigrationStageState.Prepared), new(MigrationAction.Approve, Approver, 5, Plan, EvidenceDigest: "other")).Refusals);
         Assert.Contains("plan_changed_since_approval", MigrationStageMachine.Evaluate(S(MigrationStageState.Approved), Apply(Applier, plan: "other"), Authorized).Refusals);
     }
 
@@ -113,7 +116,7 @@ public sealed class DataMigrationStageTests
     [InlineData(MigrationStageState.Accepted, MigrationAction.Approve)]
     [InlineData(MigrationStageState.Accepted, MigrationAction.Apply)]
     public void Applied_and_accepted_opening_data_is_immutable(MigrationStageState state, MigrationAction action) =>
-        Assert.Equal(["opening_data_immutable"], MigrationStageMachine.Evaluate(S(state), new(action, Accepter, 5, Plan, true, true, true, true, true), Authorized).Refusals);
+        Assert.Equal(["opening_data_immutable"], MigrationStageMachine.Evaluate(S(state), new(action, Accepter, 5, Plan, true, true, true, true, true, EvidenceDigest: Evidence), Authorized).Refusals);
 
     [Theory]
     [InlineData(MigrationStageState.Draft, MigrationAction.Approve)]
@@ -124,7 +127,36 @@ public sealed class DataMigrationStageTests
     [InlineData(MigrationStageState.Cancelled, MigrationAction.Prepare)]
     [InlineData(MigrationStageState.Rejected, MigrationAction.Cancel)]
     public void Invalid_transitions_are_refused(MigrationStageState state, MigrationAction action) =>
-        Assert.Equal(["invalid_transition"], MigrationStageMachine.Evaluate(new(state, 5, Plan, Preparer, Approver, null, null), new(action, Accepter, 5, Plan, true, true, true, true, true), Authorized).Refusals);
+        Assert.Equal(["invalid_transition"], MigrationStageMachine.Evaluate(new(state, 5, Plan, Preparer, Approver, null, null), new(action, Accepter, 5, Plan, true, true, true, true, true, EvidenceDigest: Evidence), Authorized).Refusals);
+
+    [Fact]
+    public void Apply_recomputes_the_reconciliation_and_needs_the_frozen_evidence_digest()
+    {
+        // review M-3: a context or data change after approval changes the fresh digest and blocks BEFORE any write
+        Assert.Equal(["evidence_changed_since_approval"], MigrationStageMachine.Evaluate(S(MigrationStageState.Approved), Apply(Applier, evidence: "changed"), Authorized).Refusals);
+        Assert.Equal(["reconciliation_failed"], MigrationStageMachine.Evaluate(S(MigrationStageState.Approved), Apply(Applier, reconciled: false), Authorized).Refusals);
+        Assert.Equal(["evidence_changed_since_approval"], MigrationStageMachine.Evaluate(S(MigrationStageState.Approved) with { FrozenEvidenceDigest = null }, Apply(Applier), Authorized).Refusals);
+    }
+
+    [Fact]
+    public void Empty_actor_is_refused_everywhere()
+    {
+        foreach (var state in new[] { MigrationStageState.Draft, MigrationStageState.Prepared, MigrationStageState.Approved, MigrationStageState.Applied })
+            foreach (var action in Enum.GetValues<MigrationAction>())
+                Assert.Equal(["actor_invalid"], MigrationStageMachine.Evaluate(S(state), new(action, Guid.Empty, 5, Plan, true, true, true, true, true, EvidenceDigest: Evidence), Authorized).Refusals);
+    }
+
+    [Theory]
+    [InlineData(MigrationAction.Edit)]
+    [InlineData(MigrationAction.Cancel)]
+    [InlineData(MigrationAction.Prepare)]
+    public void Only_the_preparer_works_on_a_draft(MigrationAction action)
+    {
+        var req = new MigrationTransitionRequest(action, Approver, 5, Plan, ReconciliationPassed: true, EvidenceDigest: Evidence);
+        Assert.Equal(["not_stage_preparer"], MigrationStageMachine.Evaluate(S(MigrationStageState.Draft), req).Refusals);
+        Assert.Equal(["not_stage_preparer"], MigrationStageMachine.Evaluate(S(MigrationStageState.Draft) with { PreparedBy = null }, req with { Actor = Preparer }).Refusals);
+        Assert.True(MigrationStageMachine.Evaluate(S(MigrationStageState.Draft), req with { Actor = Preparer }).Allowed);
+    }
 
     [Fact]
     public void Edit_only_in_draft_and_stale_revisions_refused()
