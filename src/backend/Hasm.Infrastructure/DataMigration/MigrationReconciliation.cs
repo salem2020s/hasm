@@ -4,8 +4,10 @@ using System.Text;
 
 namespace Hasm.Infrastructure.DataMigration;
 
-/// <summary>Company facts the pure validation needs (read from the company database by a later slice). <c>CurrencyMinorUnits</c> holds every ENABLED currency, the base currency included.</summary>
-public sealed record MigrationContext(string BaseCurrency, IReadOnlyDictionary<string, int> CurrencyMinorUnits, DateOnly Cutover, bool MultiCurrencyEntitled);
+/// <summary>Company facts the pure validation needs (read from the company database by a later slice). <c>CurrencyMinorUnits</c> holds every ENABLED currency, the base currency included.
+/// <c>DutyProfile</c> is the company's duty profile in force (D-578); it is part of the context fingerprint, so the evidence records it and a change after approval changes the digest.</summary>
+public sealed record MigrationContext(string BaseCurrency, IReadOnlyDictionary<string, int> CurrencyMinorUnits, DateOnly Cutover, bool MultiCurrencyEntitled,
+    MigrationDutyProfile DutyProfile = MigrationDutyProfile.FourPerson);
 
 /// <summary>
 /// Context validation of parsed canonical lines (design section 5.1). Pure. Nothing is rounded, converted or defaulted: an amount finer than the currency's minor units is refused, a base-currency line
@@ -198,7 +200,7 @@ public static class MigrationEvidence
     }
 
     /// <summary>SHA-256 over the company context a reconciliation was computed with: base currency, every enabled currency with its minor units (ordinal order), cutover, multi-currency
-    /// entitlement and the control-account classification (ordinal order). A change in any of them between approval and apply changes the evidence digest.</summary>
+    /// entitlement, duty profile (D-578) and the control-account classification (ordinal order). A change in any of them between approval and apply changes the evidence digest.</summary>
     public static string ContextFingerprint(MigrationContext ctx, IReadOnlyDictionary<string, ControlKind> controlAccounts)
     {
         var sb = new StringBuilder();
@@ -206,6 +208,7 @@ public static class MigrationEvidence
         Field(sb, ctx.BaseCurrency);
         Field(sb, ctx.Cutover.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         Field(sb, ctx.MultiCurrencyEntitled ? "multi" : "single");
+        Field(sb, "profile:" + ((short)ctx.DutyProfile).ToString(CultureInfo.InvariantCulture));
         Field(sb, "currencies");
         foreach (var kv in ctx.CurrencyMinorUnits.OrderBy(k => k.Key, StringComparer.Ordinal)) { Field(sb, kv.Key); Field(sb, kv.Value.ToString(CultureInfo.InvariantCulture)); }
         Field(sb, "controls");
