@@ -27,6 +27,14 @@ public static class DocumentTypes
     /// <summary>Cash and bank transfers between two accounts of one branch (Phase 3.14 S3b): numbered when the independent approver approves them, in the same transaction as the transfer's two-sided journal entry; a voided transfer keeps its number and the number is never reused.</summary>
     public const string CashTransfer = "cash_transfer";
 
+    // Sales document types (Phase 3.16 S2, docs/PHASE-3.16.md section 5): NAMES and DEFAULT PREFIXES only. They are deliberately NOT in <see cref="All"/>: listing a type in All is the ACTIVATION step (it exposes a numbering rule and the approval-policy
+    // document type list), taken by the slice that registers the type in production. The commercial service numbers a registered type through IssueForRegisteredTypeAsync, which uses the default prefix below when no rule row exists.
+    public const string Quotation = "quotation";
+    public const string SalesOrder = "sales_order";
+    public const string DeliveryNote = "delivery_note";
+    public const string SalesInvoice = "sales_invoice";
+    public const string SalesReturn = "sales_return";
+
     public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder, TrackingReassignment, CashVoucher, CashTransfer];
 
     /// <summary>Only journal entries run through the ordered approval-policy engine; stock documents use the independent-approver rule of their own service.</summary>
@@ -35,7 +43,7 @@ public static class DocumentTypes
     /// <summary>PA-5 (D-545, D-212): cash vouchers and cash transfers consult the approval-policy engine for WHO may do their single approval step (never a multi-step flow); see <c>CashApprovalPolicy</c>.</summary>
     public static bool UsesSingleStepApprovalPolicies(string? docType) => docType is CashVoucher or CashTransfer;
 
-    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", TrackingReassignment => "TR", CashVoucher => "CV", CashTransfer => "CT", _ => "" };
+    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", Quotation => "QT", SalesOrder => "SO", DeliveryNote => "DN", SalesInvoice => "INV", SalesReturn => "RTN", TrackingReassignment => "TR", CashVoucher => "CV", CashTransfer => "CT", _ => "" };
 
     public static bool IsKnown(string? docType) => docType is not null && All.Contains(docType, StringComparer.Ordinal);
 }

@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Sales;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Purchasing;
@@ -31,6 +32,8 @@ public sealed class DocumentLinkManagementService(AccessService access, Document
         if (!await CoversAsync(user, company, code, view.BranchId, ct)) return Denied<Guid>();
         // Phase 3.15 S2: a purchase document additionally needs the purchasing permission of its branch (no link pair is registered for it yet, so this only protects reads and refusals)
         if (PurchaseDocumentTypes.IsPurchaseType(view.DocType) && !await CoversAsync(user, company, PurchaseGate.RequiredCode(code), view.BranchId, ct)) return Denied<Guid>();
+        // Phase 3.16 S2b: and the sales permission of its branch for a sales document
+        if (SalesDocumentTypes.IsSalesType(view.DocType) && !await CoversAsync(user, company, SalesGate.RequiredCode(code), view.BranchId, ct)) return Denied<Guid>();
         return ConfigResult<Guid>.Ok(view.BranchId);
     }
 
@@ -47,6 +50,8 @@ public sealed class DocumentLinkManagementService(AccessService access, Document
         // Phase 3.15 S2: the SOURCE document of a link is gated like the target (a purchase source needs the purchasing update on its own branch); an unknown source falls through to the service's own refusal
         if (input.FromDocumentId is { } source && source != Guid.Empty && await documents.GetAsync(company, source, ct) is { } src && PurchaseDocumentTypes.IsPurchaseType(src.DocType)
             && !await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingUpdate, src.BranchId, ct)) return Denied<DocumentLinkView>();
+        if (input.FromDocumentId is { } ssrc && ssrc != Guid.Empty && await documents.GetAsync(company, ssrc, ct) is { } sSrc && SalesDocumentTypes.IsSalesType(sSrc.DocType)
+            && !await CoversAsync(user, company, PermissionCatalog.Codes.SalesUpdate, sSrc.BranchId, ct)) return Denied<DocumentLinkView>();   // Phase 3.16 S2b: a sales SOURCE is gated like the target
         var created = await links.CreateAsync(user, company, input, ct);
         // a REPLAY reveals only what the caller may already see: the caller needs the view permission on that branch to receive the link back
         if (created.IsOk && created.Value!.Replayed && !await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, a.Value, ct))

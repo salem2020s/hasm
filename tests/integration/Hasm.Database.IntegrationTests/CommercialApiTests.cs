@@ -49,7 +49,7 @@ public class CommercialApiTests : CommercialTestBase
         Assert.Equal(docId, replay.Json.GetProperty("id").GetGuid());
         Assert.True(replay.Json.GetProperty("replayed").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, Base, Body("api-key-00001", qty: 9m), cookie)).Status);   // the same key with another payload
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, Base, new { docType = "sales_invoice", branchId = a, partyId = party, currency = "JOD", documentDate = "2026-06-15", mode = 1, idempotencyKey = "api-key-00002" }, cookie)).Status);   // no production type
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, Base, new { docType = "sales_invoice", branchId = a, partyId = party, currency = "JOD", documentDate = "2026-06-15", mode = 1, idempotencyKey = "api-key-00002" }, cookie)).Status);   // no production type; since Phase 3.16 S2b a sales type is refused by the sales gate (403, no sales code is held) before the registry would answer 400
 
         Assert.Equal((HttpStatusCode)428, (await Send(HttpMethod.Put, $"{Base}/{docId}", Body("ignored-key-xx", 4m), cookie)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"{Base}/{docId}", Body("ignored-key-xx", 4m), cookie, ifMatch: "abc")).Status);

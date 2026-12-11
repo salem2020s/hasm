@@ -41,7 +41,8 @@ public class CashTransferUnitTests
         Assert.Equal(["company.cashtransfers.approve", "company.cashtransfers.cancel", "company.cashtransfers.create", "company.cashtransfers.reverse", "company.cashtransfers.submit", "company.cashtransfers.update", "company.cashtransfers.view"], codes);
         Assert.All(PermissionCatalog.Default.All.Where(p => p.Resource.Key == "company.cashtransfers"), p => Assert.Equal(ScopeKind.Branch, p.Resource.Scope));
         foreach (var later in new[] { "post", "reject" }) Assert.False(PermissionCatalog.Default.TryGet("company.cashtransfers." + later, out _), later);
-        Assert.All(codes, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));   // in no preset role (no system migration in this slice): fail-closed
+        Assert.All(codes, code => Assert.All(PresetRoles.Definitions.Where(d => d.Value.Permissions.Contains(code)), d => Assert.Equal(PresetRoles.CashApproverId, d.Key)));   // in no preset role except the Cash Approver (PA-7 migration 0046), and there only approve, reverse and view
+        Assert.All(codes.Where(c => !c.EndsWith(".approve") && !c.EndsWith(".reverse") && !c.EndsWith(".view")), code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
     }
 
     [Fact]

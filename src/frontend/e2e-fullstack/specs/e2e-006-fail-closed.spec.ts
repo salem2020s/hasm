@@ -67,7 +67,7 @@ test("E2E-006c commercial short close is inert: no document type is registered, 
   expect(close.status()).toBe(403);                                                              // the administrator lacks company.commercialdocs.close (D-254)
   expect(await close.json()).toEqual({ error: "forbidden" });
   const created = await api.post(apiUrl("/api/v1/company/commercial-documents"), { headers: API_HEADERS, data: { docType: "sales_invoice" } });
-  expect(created.status(), "no document can be created: validation stops an empty draft before any type is consulted").toBe(400);
+  expect(created.status(), "no document can be created: since Phase 3.16 S2b the sales gate refuses a sales type for a caller who holds company.sales.update nowhere (403) before validation or the registry is consulted").toBe(403);
   const list = await api.get(apiUrl("/api/v1/company/commercial-documents"));
   expect(list.status()).toBe(200);
   expect((await list.json()).total).toBe(0);
