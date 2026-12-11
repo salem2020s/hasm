@@ -43,3 +43,6 @@ No new file in `SystemDatabase/Migrations` or `CompanyDatabase/Migrations` (veri
 
 ## Not reproducible locally (hosted only)
 Per `docs/LOCAL-CI-PARITY.md`; nothing here is claimed as passed: merge-gate, exact-head `verify-head`, hosted PostgreSQL registry run, Windows/Tauri builds, hosted e2e.
+
+## Full PostgreSQL result (recorded by the lead at handover, 2026-12-11 ~19:50 UTC)
+`scripts/test-pg/run-isolated.sh /home/user/wt-b5 --build` on head e3521dbc finished: PostgreSQL tests found 3032, expected 3032, all 3032 passed, none skipped, EXIT 0 (registry check built in). Base was main fe6b18ec: after merging current main (Batch 3, Batch 4, UI batch) the registry header must be re-raised and the full run repeated by hosted CI. Independent full-diff review still pending.
