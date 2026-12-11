@@ -9,10 +9,12 @@ Branch `batch/4-migration-free`, assembled from `origin/main` fe6b18ec as separa
 | feature/4.1-s7-local | 7c2f423d | DR token verifier (inert) |
 | feature/security-hardening-1 | 4706f592 | ExportGate and SA-06..SA-12 |
 | feature/3.8d-e3-local | cf2a064b | E3 compensation-plan executor (inert) |
+| feature/security-hardening-2 | 55f310b7 | SA-01/02/03/07 (contains hardening-1; D-574); merged last as its own merge commit |
 
 ## Conflicts and integration fixes
 * `docs/DECISIONS.md` and `docs/PHASE-4.1.md`: all rows/sections of both sides kept.
-* `.github/workflows/backend.yml` registry header: raise-only recompute to 3034 (main 3015 + ExportGateEndpointTests 3 + CompensationPlanExecutorTests 15 + PlanExecutionEpochScopeTests 7 -> 8); verified by summing the registry (513 classes, no duplicates = 3034).
+* `.github/workflows/backend.yml` registry header: raise-only recompute: 3034 after E3 + hardening-1 (main 3015 + ExportGateEndpointTests 3 + CompensationPlanExecutorTests 15 + PlanExecutionEpochScopeTests 7 -> 8), 3049 after hardening-2 (its own lines, e.g. AccessChangeApprovalTests, all present); each verified by summing the registry (514 classes, no duplicates = 3049). Header total only; no per-class count lowered.
+* hardening-2 merge: DECISIONS.md kept all rows and added D-574; SECURITY-AUDIT doc SA-06 kept (D-573 reference), SA-07 from hardening-2.
 * D-number uniqueness (all origin branches scanned): hardening's D-570 collides with a Phase 3.15 decision on another branch; renumbered to D-573 (max on any branch was D-572) with its references in `PHASE-4.5-E4-INSTALLER-LAYOUT.md` and `SECURITY-AUDIT-5.2-PREP-2026-12-11.md`. D-557, D-560, D-562, D-566, D-568, D-569 are unique.
 * Defects found only by integration (not by any single branch), fixed here:
   * `errorcodes-parity` (frontend test) failed: codes of the DR verifier, licensing verifier/identity, E3 executor were neither translated nor listed. Added reasoned entries (INTERNAL_SERVICE_CODES / NOT_A_CLIENT_CODE, `Licensing/` added to INTERNAL_AREAS) and Arabic+English texts for `attachment_storage_link_refused` (hardening, real client-visible code).
