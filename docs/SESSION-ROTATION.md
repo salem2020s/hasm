@@ -192,3 +192,13 @@ Before deciding or implementing any material accounting behaviour, retrieve ONLY
 5. **Parallelism.** While hosted CI runs for a phase, agents continue the next independent phase; no CI polling (completion notifications / Monitor with exit).
 6. **Protected workflow changes** (for example a path-selected trigger or concurrency cancel for superseded runs) are bundled into one request in `docs/INTEGRATION-STATUS.md` for the owner; none is applied without the recorded explicit instruction and the `ci-change-approved` label.
 7. **Metrics:** `docs/WORKFLOW-METRICS.md` (baseline of the per-task-PR workflow vs each phase).
+
+**Agent limit update (owner instruction 2026-12-11, supersedes item 12 and every earlier agent count, canonical text in CLAUDE.md "Maximum of eight concurrent agents"):** at most EIGHT agents concurrently including the lead, used whenever independent productive work and infrastructure resources allow; heavy local builds/PostgreSQL runs stay serialized on the shared machine (one lock), finished agents' worktrees are removed once pushed.
+
+## 19. Autonomous batch merging (owner directive 2026-12-11; canonical text summary in `CLAUDE.md` "Autonomous batch merging and continuous development")
+1. Routine compliant PRs and consolidated batches are merged by the lead without per-merge owner approval when every exact-head gate holds (independent full-diff review, `verify-head` from `main`, mandatory CI, mergeable, no Critical/High, merge with the head SHA). After the merge: verify the merge commit and post-merge `main` CI, update dependent branches (merge `main` in), update progress/state docs, continue.
+2. A protected change covered by a recorded explicit owner instruction with unchanged scope needs no duplicate authorization to merge; a changed scope does.
+3. No session pause for CI/reviews/gates/owner decisions: redirect agents to independent ready work within the eight-agent limit and resource measurements.
+4. Owner authorization only for: exact protected SQL migrations, material changes to approved SQL/protected diffs, new protected CI or security safeguard changes, unresolved material accounting policy, production deployment, final Release 1 acceptance (consolidated where practical). This list adds to, never replaces, the never-self-merged and owner-reserved lists; the stricter applies.
+5. Licensing activation stays blocked by the compromised-signing-key allow-list correction until all High/Medium findings are fixed and an independent exact-head security re-review exists.
+6. No safeguard (permissions, labels, reviews, financial/security/migration/main protections) is bypassed.

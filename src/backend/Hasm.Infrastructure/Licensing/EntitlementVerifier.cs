@@ -148,9 +148,10 @@ public static class SubscriptionStateMachine
     {
         var paid = e.PaidThrough!.Value;
         if (token is not null && token.PaidThrough > paid) paid = token.PaidThrough;
-        var expiryEnd = paid.AddDays(e.ExpiryGraceDays!.Value);
-        var checkAfter = e.IssuedAt.AddDays(e.VerifyIntervalDays!.Value);
-        var offlineUntil = checkAfter.AddDays(e.OfflineGraceDays!.Value);
+        // saturating date arithmetic: a paidThrough near year 9999 must never make the evaluator throw (it would then fail open or crash); the date simply saturates and the state is still total
+        var expiryEnd = SafeAddDays(paid, e.ExpiryGraceDays!.Value);
+        var checkAfter = SafeAddDays(e.IssuedAt, e.VerifyIntervalDays!.Value);
+        var offlineUntil = SafeAddDays(checkAfter, e.OfflineGraceDays!.Value);
         var status = "good";
         if (token is not null)
         {
@@ -158,13 +159,20 @@ public static class SubscriptionStateMachine
             checkAfter = token.CheckAfter; offlineUntil = token.OfflineUntil; status = token.Status;
             if (!(token.CheckAfter <= token.OfflineUntil)) status = "invalid";
         }
-        if (tEff >= expiryEnd || (status == "cancelled" && tEff >= paid)) return SubscriptionState.ReadOnlyExpired;
+        // A CANCELLED token ends the subscription at ITS OWN paidThrough even when that is EARLIER than the entitlement's (refund or early cancellation; design 3.3): the later-date-wins rule applies to renewals only.
+        if (tEff >= expiryEnd || (status == "cancelled" && token is not null && tEff >= token.PaidThrough)) return SubscriptionState.ReadOnlyExpired;
         if (tEff >= offlineUntil) return SubscriptionState.ReadOnlyUnverified;
         if (status != "good" && status != "cancelled") return SubscriptionState.Suspended; // "suspended" and every unknown value; a cancelled subscription keeps FULL until paidThrough
         if (tEff >= paid) return SubscriptionState.ExpiryGrace;
         if (tEff >= checkAfter) return SubscriptionState.VerifyDue;
-        if (tEff >= paid.AddDays(-e.RenewalNoticeDays!.Value)) return SubscriptionState.RenewalNotice;
+        if (tEff >= SafeAddDays(paid, -e.RenewalNoticeDays!.Value)) return SubscriptionState.RenewalNotice;
         return SubscriptionState.Active;
+    }
+
+    private static DateTimeOffset SafeAddDays(DateTimeOffset t, int days)
+    {
+        try { return t.AddDays(days); }
+        catch (ArgumentOutOfRangeException) { return days >= 0 ? DateTimeOffset.MaxValue : DateTimeOffset.MinValue; }
     }
 
     public static Capability CapabilityOf(SubscriptionState s) => s is SubscriptionState.ReadOnlyExpired or SubscriptionState.ReadOnlyUnverified or SubscriptionState.Suspended ? Capability.ReadOnly : Capability.Full;

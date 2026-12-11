@@ -1,0 +1,105 @@
+diff --git a/.github/workflows/licensing.yml b/.github/workflows/licensing.yml
+new file mode 100644
+index 00000000..5df55870
+--- /dev/null
++++ b/.github/workflows/licensing.yml
+@@ -0,0 +1,99 @@
++name: Licensing service
++
++# Slice L3a/L2/L1 integration (docs/PROTECTED-CHANGE-REQUEST-LICENSING-CI.md). The central licensing service (src/licensing, own solution and database, never part of the HASM application) has its OWN test project
++# (tests/licensing/Hasm.Licensing.Service.Tests): the service side of the shared golden vectors of the entitlement format (tests/licensing/vectors, the application side runs in the backend job), the real-PostgreSQL
++# activation protocol (atomic slots, races, idempotency, audit chain, real login roles) and the client/service round trip with the application-side L2 proof code and L1 verifier. Without this workflow a divergence between the codecs would
++# pass hosted CI. Like error-code-parity this is a NEW workflow (precedent OWNER-2026-12-07-P3-4-AUTHORIZATION): the required-check manifest entry follows in a second change (ci-guard refuses a new required job name in a new workflow).
++# Runner mode: hosted only (the job is skipped under HASM_RUNNER_MODE=self-hosted; no self-hosted twin, the suite needs Linux and a disposable PostgreSQL service). The push trigger has no path filter on purpose (post-merge verification expects a run for every push to main).
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++    branches: [main]
++    paths: ["src/licensing/**", "tests/licensing/**", "src/backend/Hasm.Infrastructure/Licensing/**", "tests/unit/Hasm.Infrastructure.Tests/EntitlementGoldenVectorTests.cs", ".github/workflows/licensing.yml"]
++
++permissions:
++  contents: read
++
++concurrency:
++  group: licensing-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++jobs:
++  licensing-service-tests:
++    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 30
++    services:
++      postgres:
++        image: postgres:16
++        env:
++          # Throwaway bootstrap superuser of an ephemeral, job-local container (same pattern as backend.yml); creates only the restricted test roles below.
++          POSTGRES_USER: ci_bootstrap
++          POSTGRES_PASSWORD: ci-bootstrap-throwaway
++          POSTGRES_DB: hasm_test_bootstrap
++        ports:
++          - 5432:5432
++        options: >-
++          --health-cmd "pg_isready -U ci_bootstrap"
++          --health-interval 5s
++          --health-timeout 5s
++          --health-retries 10
++    env:
++      HASM_REQUIRE_PG_TESTS: "1"                                      # a closed gate FAILS, never skips
++      HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable
++      # Exact number of tests of the suite (theory cases counted individually). Raise it when tests are added; it is never lowered (ci-guard).
++      EXPECTED_LICENSING_TESTS: "72"
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-dotnet@v4
++        with:
++          dotnet-version: 10.0.x
++
++      - name: Create restricted test-only database roles and the cluster identity marker
++        run: |
++          set -euo pipefail
++          TEST_PW="$(openssl rand -hex 24)"
++          ROLE_PW="$(openssl rand -hex 24)"
++          echo "::add-mask::${TEST_PW}"
++          echo "::add-mask::${ROLE_PW}"
++          PGPASSWORD=ci-bootstrap-throwaway psql -h localhost -U ci_bootstrap -d postgres -v ON_ERROR_STOP=1 -v pw="${TEST_PW}" -v rpw="${ROLE_PW}" <<'SQL'
++          CREATE ROLE hasm_test_admin LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION PASSWORD :'pw';
++          CREATE ROLE hasm_test_roleadmin LOGIN CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION PASSWORD :'rpw';
++          SQL
++          FINGERPRINT="$(openssl rand -hex 32)"
++          echo "::add-mask::${FINGERPRINT}"
++          PGPASSWORD=ci-bootstrap-throwaway psql -h localhost -U ci_bootstrap -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE hasm_test_cluster_identity"
++          PGPASSWORD=ci-bootstrap-throwaway psql -h localhost -U ci_bootstrap -d hasm_test_cluster_identity -v ON_ERROR_STOP=1 -v fp="${FINGERPRINT}" <<'SQL'
++          CREATE TABLE cluster_identity(fingerprint text NOT NULL, purpose text NOT NULL);
++          INSERT INTO cluster_identity VALUES (:'fp', 'hasm-disposable-test-cluster');
++          REVOKE ALL ON cluster_identity FROM PUBLIC;
++          GRANT SELECT ON cluster_identity TO hasm_test_admin, hasm_test_roleadmin;
++          SQL
++          echo "HASM_TEST_PG_CLUSTER_FINGERPRINT=${FINGERPRINT}" >> "$GITHUB_ENV"
++          INVENTORY="$(PGPASSWORD=ci-bootstrap-throwaway psql -h localhost -U ci_bootstrap -d postgres -At -c "SELECT datname FROM pg_database ORDER BY 1" | tr '\n' ' ')"
++          [ "${INVENTORY}" = "hasm_test_bootstrap hasm_test_cluster_identity postgres template0 template1 " ] || { echo "::error::Unexpected database inventory in the disposable CI service"; exit 1; }
++          echo "HASM_TEST_PG_ADMIN_CONNECTION=Host=localhost;Port=5432;Username=hasm_test_admin;Password=${TEST_PW};Database=postgres;SSL Mode=Disable" >> "$GITHUB_ENV"
++          echo "HASM_TEST_PG_ROLE_ADMIN_CONNECTION=Host=localhost;Port=5432;Username=hasm_test_roleadmin;Password=${ROLE_PW};Database=postgres;SSL Mode=Disable" >> "$GITHUB_ENV"
++
++      - run: dotnet restore tests/licensing/Hasm.Licensing.Service.Tests
++      - run: dotnet build tests/licensing/Hasm.Licensing.Service.Tests --no-restore --configuration Release
++      - name: Run the licensing service suite (unit, golden vectors, PostgreSQL)
++        run: >
++          dotnet test tests/licensing/Hasm.Licensing.Service.Tests
++          --no-build --configuration Release
++          --logger "trx;LogFileName=licensing.trx"
++          --results-directory "$RUNNER_TEMP/trx"
++
++      - name: Exact count (nothing skipped, nothing missing, everything passed)
++        run: |
++          set -euo pipefail
++          node -e '
++            const fs = require("fs");
++            const x = fs.readFileSync(process.env.RUNNER_TEMP + "/trx/licensing.trx", "utf8");
++            const c = /<Counters ([^>]*)>/.exec(x); if (!c) { console.error("no counters"); process.exit(1); }
++            const n = k => Number((new RegExp(k + "=\"(\\d+)\"").exec(c[1]) || [0, NaN])[1]);
++            const want = Number(process.env.EXPECTED_LICENSING_TESTS);
++            console.log(`total=${n("total")} executed=${n("executed")} passed=${n("passed")} failed=${n("failed")} expected=${want}`);
++            if (n("total") !== want || n("executed") !== want || n("passed") !== want || n("failed") !== 0) { console.error("licensing suite count mismatch"); process.exit(1); }'

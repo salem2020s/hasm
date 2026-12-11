@@ -201,6 +201,8 @@ public class HardeningTests
                 Assert.True(await h.ScalarAsync<bool>($"SELECT has_column_privilege('{rt}', '{tbl}', '{col}', 'UPDATE')"), $"runtime lost {tbl}.{col}");
             Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{ad}', 'audit_log', 'UPDATE')"));
 
+            var c2 = await adminSvc.OpenTransferCaseAsync(lic, "support1"); await adminSvc.ApproveTransferCaseAsync(c2, "admin1");   // an APPROVED case the runtime role must not be able to reject
+
             async Task Refused(NpgsqlDataSource ds, string sql)
             {
                 await using var conn = await ds.OpenConnectionAsync(); await using var cmd = new NpgsqlCommand(sql, conn);
@@ -213,7 +215,7 @@ public class HardeningTests
                 "UPDATE licence SET max_activations = 9999", "UPDATE licence SET status = 'active'", "UPDATE licence SET permanent_major = 99", "INSERT INTO licence (id) VALUES (gen_random_uuid())",
                 "UPDATE signing_key SET state = 'compromised'", "INSERT INTO signing_key (key_id, public_key_spki, state, created_at, state_changed_at) VALUES ('x', '\\x00', 'retired', now(), now())",
                 "UPDATE activation_code SET state = 'invalidated', invalidated_at = now()", "INSERT INTO activation_code (id, licence_id, code_hash, pepper_id, created_at) SELECT gen_random_uuid(), id, '\\x00', 'p1', now() FROM licence",
-                "UPDATE transfer_case SET approved_by = 'anyone'", "UPDATE transfer_case SET opened_by = 'someone'", "UPDATE transfer_case SET state = 'approved'", "UPDATE activation SET state = 'active'", "UPDATE licence SET active_count = active_count + 1", "INSERT INTO transfer_case (id, licence_id, opened_by, created_at) SELECT gen_random_uuid(), id, 'x', now() FROM licence",
+                "UPDATE transfer_case SET approved_by = 'anyone'", "UPDATE transfer_case SET opened_by = 'someone'", "UPDATE transfer_case SET state = 'approved'", "UPDATE activation SET state = 'active'", "UPDATE activation SET state = 'superseded'", "UPDATE activation SET state = 'revoked'", "UPDATE activation SET state = 'lost'", $"UPDATE transfer_case SET state = 'rejected' WHERE id = '{c2}'", "UPDATE licence SET active_count = active_count + 1", "INSERT INTO transfer_case (id, licence_id, opened_by, created_at) SELECT gen_random_uuid(), id, 'x', now() FROM licence",
                 "DELETE FROM activation", "DELETE FROM audit_log", "UPDATE audit_log SET actor = 'x'", "TRUNCATE audit_log", "UPDATE entitlement_issue SET key_id = 'x'", "ALTER TABLE audit_log DISABLE TRIGGER ALL",
                 "CREATE TABLE evil (id int)", "UPDATE activation SET key_thumbprint = '\\x00'", "UPDATE activation SET licence_id = licence_id",
             }) await Refused(rtDs, sql);
@@ -226,6 +228,9 @@ public class HardeningTests
         await Refused(adDs, "UPDATE licence SET active_count = active_count + 1");
         // a transfer case only moves forward even for an admin
             await Refused(adDs, $"UPDATE transfer_case SET state = 'open', approved_by = NULL WHERE id = '{c}'");
+            // the admin path (two persons) may re-authorize a released key; this is the ONLY way to supersede
+            await adminSvc.ReauthorizeInstallationAsync(aid, "admin1", "admin2", "verified");
+            Assert.Equal("superseded", await h.ScalarAsync<string>("SELECT state FROM activation WHERE id = $1", aid));
             Assert.Null(await Audit.FirstBrokenLinkAsync(h.Db));
         }
         finally
@@ -323,7 +328,57 @@ public class HardeningTests
         Assert.Equal("23503", (await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("INSERT INTO entitlement_issue (activation_id, serial, key_id, issued_at, payload_sha256) VALUES (gen_random_uuid(), 1, 'nokey', now(), '\\x0000000000000000000000000000000000000000000000000000000000000000')"))).SqlState);
     }
 
+    [PgFact]
+    public async Task The_installation_id_must_be_the_derivation_of_the_key()
+    {
+        await using var h = await Harness.CreateAsync(); using var inst = new TestInstallation();
+        var (_, _, code) = await h.NewLicenceWithCodeAsync();
+        var freeId = "inst-" + Guid.NewGuid().ToString("N")[..16];
+        var ch = await h.Activation.CreateChallengeAsync(new ChallengeRequest(freeId), RequestSource.Local);
+        var u = new ActivationRequest("req-" + Guid.NewGuid().ToString("N")[..16], code, ch.ChallengeId, new InstallationInfo(inst.SpkiB64, freeId, "file", "standalone"), "HASM", TestInstallation.Build(), "");
+        Assert.Equal(ErrorCodes.InstallationMismatch, await ActivationTests.Code(() => h.Activation.ActivateAsync(u with { Proof = inst.Sign(ProofMessages.Activate(u, ch.Nonce)) }, RequestSource.Local)));
+        Assert.Equal(0, await h.ScalarAsync<int>("SELECT active_count FROM licence"));
+        Assert.Matches("^HI-[0-9A-F]{32}$", inst.InstallationId);
+        Assert.NotNull(await h.Activation.ActivateAsync(await h.SignedActivationAsync(inst, code), RequestSource.Local));
+    }
+
+    [PgFact]
+    public async Task Licences_need_a_catalogued_edition_and_sane_dates()
+    {
+        await using var h = await Harness.CreateAsync();
+        foreach (var bad in new[]
+        {
+            Harness.Perpetual() with { Edition = "enterprise" }, Harness.Perpetual() with { Edition = "Standard" },
+            Harness.Perpetual() with { UpdatesUntil = new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc) }, Harness.Perpetual() with { SupportUntil = new DateTime(1999, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
+            Harness.Subscription() with { PaidThrough = new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc) },
+        })
+            Assert.Equal(ErrorCodes.RequestInvalid, await ActivationTests.Code(() => h.Admin.CreateLicenceAsync(bad, "admin1")));
+        var (lic, _, _) = await h.NewLicenceWithCodeAsync();
+        Assert.Equal(ErrorCodes.RequestInvalid, await ActivationTests.Code(() => h.Admin.UpgradeAsync(lic, new LicenceUpgrade(PaidThrough: new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc)), "admin1")));
+        // a row written around the service with an uncatalogued edition is never issued
+        await h.ExecAsync("UPDATE licence SET edition = 'enterprise'");
+        using var inst = new TestInstallation();
+        var code = (await h.Admin.IssueCodeAsync(lic, "admin1", 2)).Code;
+        Assert.StartsWith("licence_terms_inconsistent", await ActivationTests.Code(async () => await h.Activation.ActivateAsync(await h.SignedActivationAsync(inst, code), RequestSource.Local)));
+    }
+
     // ---- no database needed
+    [Fact]
+    public void Edition_catalogue_is_explicit_and_the_expected_edition_comes_only_from_the_trusted_build_config()
+    {
+        var c = EditionCatalogue.Release1;
+        Assert.True(c.IsKnown("standard")); Assert.False(c.IsKnown("Standard")); Assert.False(c.IsKnown("")); Assert.False(c.IsKnown(null)); Assert.False(c.IsKnown("enterprise"));
+        Assert.True(c.Allows("standard", "perpetual")); Assert.True(c.Allows("standard", "subscription")); Assert.False(c.Allows("standard", "lifetime"));
+        Assert.Equal("standard", c.ExpectedEdition(new TrustedBuildConfig("HASM", "standard")));
+        Assert.Null(c.ExpectedEdition(new TrustedBuildConfig("HASM", "enterprise")));   // an uncatalogued build edition expects nothing: every file is refused (fail closed)
+        var sub = new EditionCatalogue([new EditionDefinition("pro", Perpetual: false, Subscription: true)]);
+        Assert.False(sub.Allows("pro", "perpetual")); Assert.True(sub.Allows("pro", "subscription"));
+        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("a", true, true), new EditionDefinition("a", true, true)]));
+        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("Bad Code", true, true)]));
+        // no commercial value anywhere in the catalogue types
+        Assert.DoesNotContain(typeof(EditionDefinition).GetProperties(), p => p.Name.Contains("Price", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Cost", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Currency", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void Loader_refuses_drop_anywhere_outside_comments()
     {

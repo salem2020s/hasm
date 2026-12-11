@@ -1,6 +1,6 @@
 # Phase 4.2 L3a: licensing SERVICE database schema, authorization package (service migration 0001)
 
-Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED. NOT FOR MERGE.** Revision 3 (adds, after the delta review: the activation state guard trigger and the deferred slot-counter consistency constraint triggers; Revision 2 = after the independent review round 1: product CHECK `HASM`, numeric bounds CHECKs, subscription update/support dates NULL, `pepper_id`, unique public key per key id, `entitlement_issue.key_id` foreign key, unambiguous audit hash, transfer-case guard trigger; the SQL and its hash changed, present ONLY this hash). Branch `feature/4.2-l3a-local` / fixes on `feature/4.2-l3a-fix` (base `origin/docs/licensing-architecture` at `11a5479f`). The file exists only on this branch and is applied only to throwaway databases of the disposable 5433 test cluster. No PR is open, nothing is deployed, nothing is activated.
+Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED. NOT FOR MERGE.** Revision 4 (adds, after the integrated review: the runtime role cannot move an activation to lost/revoked/superseded nor reject a transfer case, enforced by the guard triggers through the admin capability `has_table_privilege(current_user, 'licence', 'INSERT')`; Revision 3 adds, after the delta review: the activation state guard trigger and the deferred slot-counter consistency constraint triggers; Revision 2 = after the independent review round 1: product CHECK `HASM`, numeric bounds CHECKs, subscription update/support dates NULL, `pepper_id`, unique public key per key id, `entitlement_issue.key_id` foreign key, unambiguous audit hash, transfer-case guard trigger; the SQL and its hash changed, present ONLY this hash). Branch `feature/4.2-l3a-local` / fixes on `feature/4.2-l3a-fix` (base `origin/docs/licensing-architecture` at `11a5479f`). The file exists only on this branch and is applied only to throwaway databases of the disposable 5433 test cluster. No PR is open, nothing is deployed, nothing is activated.
 
 ## 1. Does the owner authorization apply? (stated, not assumed)
 * The SERVICE database is a separate database owned by the central licensing service. It is NOT a HASM company or system database: the company/system migration loaders, the contiguous company/system numbering in `docs/INTEGRATION-STATUS.md` and `CompanySchema`/`SystemSchema` do not apply and are not touched. The service has its OWN track (`0001`, `0002`, ...), its own loader (`ServiceSchema`: contiguous numbers from 0001, content hash recorded in `schema_migration` and re-checked, DROP refused).
@@ -9,8 +9,8 @@ Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED
 ## 2. Identity of the diff
 | Item | Value |
 |---|---|
-| Exact SQL file | `src/licensing/Hasm.Licensing.Service/Schema/0001_service_core.sql` (214 lines, 13135 bytes) |
-| sha256 of the file | `0def1adac91b44252ddd403121bcd874137fe652a407f34995a2a6040719bbee` |
+| Exact SQL file | `src/licensing/Hasm.Licensing.Service/Schema/0001_service_core.sql` (217 lines, 13769 bytes) |
+| sha256 of the file | `6db66a897846edfadbb988b4897df2392ff2d5742ab0f395e84022b5f66b9ed2` |
 | Loader | `src/licensing/Hasm.Licensing.Service/Core/Infrastructure.cs` (`ServiceSchema`): embedded resource, contiguous numbering, recorded hash, forward-only |
 | The diff is | purely additive (new database; the whole file is new) |
 
@@ -26,7 +26,7 @@ Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED
 ## 4. Evidence (executed), all on the isolated PostgreSQL 5433 cluster via `scripts/test-pg/run-isolated.sh` with `HASM_TEST_PROJECT=tests/licensing/Hasm.Licensing.Service.Tests`
 | Check | Result |
 |---|---|
-| Licensing service tests (`--filter FullyQualifiedName~Hasm.Licensing`, unit + PostgreSQL + golden vectors) | 67 passed, 0 failed, 0 skipped (final tree; the app-side suite also runs the same golden vectors, 139 entitlement/redactor tests passed) |
+| Licensing service tests (`--filter FullyQualifiedName~Hasm.Licensing`, unit + PostgreSQL + golden vectors) | 72 passed, 0 failed, 0 skipped (final tree; the app-side suite also runs the same golden vectors, 139 entitlement/redactor tests passed) |
 | Mutations (each applied alone, tests rerun, then reverted) | the 10 original, the 3 reviewer mutations MU5/MU6/MU8 and 9 more: all killed, see `docs/PHASE-4.2-L3A-NOTES.md` sections 6 and 8 |
 | NOT RUN | the full HASM PostgreSQL suite (HASM code untouched except a 2-line optional project override in `scripts/test-pg/run-pg-tests.sh`); hosted CI (no PR, no workflow covers `src/licensing`/`tests/licensing` yet: a protected-workflow change needing the owner); the independent Opus security review |
 
@@ -222,6 +222,7 @@ CREATE FUNCTION transfer_case_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.id <> OLD.id OR NEW.licence_id <> OLD.licence_id OR NEW.opened_by <> OLD.opened_by OR NEW.created_at <> OLD.created_at THEN RAISE EXCEPTION 'transfer_case identity is immutable'; END IF;
   IF OLD.approved_by IS NOT NULL AND NEW.approved_by IS DISTINCT FROM OLD.approved_by THEN RAISE EXCEPTION 'transfer_case approver is immutable'; END IF;
+  IF NEW.state = 'rejected' AND OLD.state <> 'rejected' AND NOT has_table_privilege(current_user, 'licence', 'INSERT') THEN RAISE EXCEPTION 'transfer_case rejection needs the admin role'; END IF;
   IF NOT ((OLD.state = 'open' AND NEW.state IN ('open','approved','rejected')) OR (OLD.state = 'approved' AND NEW.state IN ('approved','completed','rejected')) OR OLD.state = NEW.state) THEN RAISE EXCEPTION 'transfer_case state transition refused'; END IF;
   RETURN NEW;
 END $$;
@@ -231,6 +232,8 @@ CREATE TRIGGER transfer_case_guard_update BEFORE UPDATE ON transfer_case FOR EAC
 CREATE FUNCTION activation_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.state = OLD.state THEN RETURN NEW; END IF;
+  -- Only the ADMIN capability (it may create licences: the admin role and the owner, never the runtime role) may lose, revoke or supersede an activation. The runtime role can only release an active one (proof-signed transfer).
+  IF NEW.state IN ('lost','revoked','superseded') AND NOT has_table_privilege(current_user, 'licence', 'INSERT') THEN RAISE EXCEPTION 'activation state transition to % needs the admin role', NEW.state; END IF;
   IF OLD.state = 'active' AND NEW.state IN ('released','lost','revoked','superseded') THEN RETURN NEW; END IF;
   IF OLD.state IN ('released','lost','revoked') AND NEW.state = 'superseded' THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'activation state transition % -> % refused', OLD.state, NEW.state;

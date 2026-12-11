@@ -166,7 +166,7 @@ exec 6<"${WT}"
 flock -n 6 || die "Another run (run-isolated.sh or run-oneshot.sh) is using ${WT}."
 
 # The build happens before a capacity token is taken, as in run-isolated.sh.
-if [[ "${build}" == yes ]]; then (cd "${WT}" && dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-) || { echo "ERROR: Build failed." >&2; exit 1; }; fi
+if [[ "${build}" == yes ]]; then (cd "${WT}" && if [[ -n "${HASM_TEST_PROJECT:-}" ]]; then [[ "${HASM_TEST_PROJECT}" =~ ^tests/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/?$ && "${HASM_TEST_PROJECT}" != *..* ]] || { echo "ERROR: HASM_TEST_PROJECT must look like tests/<group>/<project>." >&2; exit 2; }; dotnet build "${HASM_TEST_PROJECT%/}" -c Release --nologo -v q 6<&-; else dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-; fi) || { echo "ERROR: Build failed." >&2; exit 1; }; fi
 
 # Early refusal, before waiting for a capacity token: a held shared lock or a listener on 5433 will not go away by waiting here. Both are checked again, for real, below.
 open_lock 5 "${SHARED_LOCK}"

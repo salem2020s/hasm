@@ -55,6 +55,13 @@ public sealed class ClientServiceRoundTripTests : IDisposable
         // the entitlement verifies with the expectation the client builds from its own key
         var exp = new EntitlementExpectation("HASM", "standard", "standalone", installationId, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(spki)).ToLowerInvariant(), act.ActivationId, 1, null);
         Assert.True(EntitlementVerifier.Verify(act.Entitlement, exp, await h.TrustedAsync(), h.Clock.GetUtcNow().UtcDateTime).Ok);
+        // ... and with the APPLICATION-side L1 verifier (what a real installation runs): same file, same expectation, same keys
+        var appKeys = (await h.TrustedAsync()).Select(k => new Hasm.Infrastructure.Licensing.EntitlementPublicKey(k.KeyId, k.Spki, k.State == KeyState.Compromised)).ToList();
+        var appExp = new Hasm.Infrastructure.Licensing.EntitlementExpectation("HASM", "standard", "standalone", installationId, exp.InstallationKeyThumbprint, act.ActivationId, 1, null);
+        var appVerdict = Hasm.Infrastructure.Licensing.EntitlementVerifier.Verify(act.Entitlement, appExp, appKeys, new DateTimeOffset(h.Clock.GetUtcNow().UtcDateTime, TimeSpan.Zero));
+        Assert.True(appVerdict.Valid, appVerdict.Code);
+        Assert.Equal("subscription", appVerdict.Entitlement!.Model);
+        Assert.Equal(act.StatusToken is not null, true);
 
         // ---- refresh and status (op tag is inside the signed bytes)
         foreach (var op in new[] { "refresh", "status" })
@@ -63,7 +70,15 @@ public sealed class ClientServiceRoundTripTests : IDisposable
             var rid = "req-" + Guid.NewGuid().ToString("N")[..16];
             var rp = new RefreshProof(op, aid.ToString(), rid, c2.ChallengeId, c2.Nonce, 1, AwkwardVersion, 1, ga);
             var req = new RefreshRequest(rid, c2.ChallengeId, 1, new C.BuildInfo(AwkwardVersion, 1, ga), Sig(key, rp));
-            if (op == "refresh") Assert.Equal("2", EntitlementVerifier.Verify((await h.Activation.RefreshAsync(aid, req, RequestSource.Local)).Entitlement, new StaticKeySet(await h.TrustedAsync())).Payload!.Serial);
+            if (op == "refresh")
+            {
+                var refreshed = (await h.Activation.RefreshAsync(aid, req, RequestSource.Local)).Entitlement;
+                Assert.Equal("2", EntitlementVerifier.Verify(refreshed, new StaticKeySet(await h.TrustedAsync())).Payload!.Serial);
+                var v2 = Hasm.Infrastructure.Licensing.EntitlementVerifier.Verify(refreshed, appExp with { MinSerial = 2 }, appKeys, new DateTimeOffset(h.Clock.GetUtcNow().UtcDateTime, TimeSpan.Zero));
+                Assert.True(v2.Valid, v2.Code);
+                // anti-downgrade on the application side: the first entitlement is refused once serial 2 was accepted
+                Assert.Equal("license_downgraded", Hasm.Infrastructure.Licensing.EntitlementVerifier.Verify(act.Entitlement, appExp with { MinSerial = 2 }, appKeys, new DateTimeOffset(h.Clock.GetUtcNow().UtcDateTime, TimeSpan.Zero)).Code);
+            }
             else Assert.StartsWith("HSTS2.", (await h.Activation.StatusAsync(aid, req, RequestSource.Local)).StatusToken);
         }
 

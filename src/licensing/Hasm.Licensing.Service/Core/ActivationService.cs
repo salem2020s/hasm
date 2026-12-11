@@ -232,6 +232,7 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
             lic.Edition, lic.Features, lic.MaxCompanies.ToString(CultureInfo.InvariantCulture), lic.SeatMode, lic.Seats.ToString(CultureInfo.InvariantCulture), lic.ClientActivation,
             lic.PermanentMajor.ToString(CultureInfo.InvariantCulture), Date(lic.UpdatesUntil), Date(lic.SupportUntil), Date(lic.PaidThrough),
             Num(lic.ExpiryGraceDays), Num(lic.VerifyIntervalDays), Num(lic.OfflineGraceDays), Num(lic.RenewalNoticeDays), Canon.Utc(now), Canon.Utc(now));
+        if (!EditionCatalogue.Release1.Allows(lic.Edition, lic.Model)) throw new LicensingException("licence_terms_inconsistent:edition", 500);   // never issue an uncatalogued edition
         if (payload.ConsistencyError() is { } bad) throw new LicensingException("licence_terms_inconsistent:" + bad, 500);   // S-6: the service refuses to issue incomplete terms
         var bytes = payload.ToCanonicalBytes();
         var line = await keys.SignEnvelopeAsync(c, tx, Envelopes.EntitlementPrefix, SigningDomains.Entitlement, bytes, ct);
@@ -349,6 +350,8 @@ public sealed class ActivationService(NpgsqlDataSource db, KeyStore keys, IPeppe
         if (spki is null) throw new LicensingException(ErrorCodes.RequestInvalid);
         using var key = P256.TryImportSpki(spki);
         if (key is null) throw new LicensingException(ErrorCodes.ProofInvalid);
+        // the installation id is DERIVED from the key (HI- + 32 hex of SHA-256 over a domain and the SPKI): no free-form id can be registered for a key (identity cannot drift from the key)
+        if (!string.Equals(r.Installation.InstallationId, InstallationIds.Derive(spki), StringComparison.Ordinal)) throw new LicensingException(ErrorCodes.InstallationMismatch);
         if (Canon.TryFromB64(r.Proof) is not { Length: 64 }) throw new LicensingException(ErrorCodes.ProofInvalid);
     }
 

@@ -50,7 +50,7 @@ namespace Hasm.Licensing.Service.Tests
     public sealed class TestInstallation : IDisposable
     {
         public ECDsa Key { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        public string InstallationId { get; } = "inst-" + Guid.NewGuid().ToString("N")[..16];
+        public string InstallationId => InstallationIds.Derive(Spki);
         public byte[] Spki => Key.ExportSubjectPublicKeyInfo();
         public string SpkiB64 => Canon.B64(Spki);
         public string Thumbprint => P256.ThumbprintHex(Spki);
