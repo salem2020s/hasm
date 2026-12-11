@@ -1,19 +1,19 @@
 # Phase 3.12 remainder: Class B migration authorization package (company migration 0072 PROVISIONAL, attachment scan state, quarantine release, stored quota limits)
 
-Revision 2 (after the independent Opus review of `5f490206`, record `BRANCH-3.12-remainder-0072-review.md` on `origin/docs/review-312`: M1 to M3 and L1 to L6 addressed; the SQL and its hashes CHANGED, so the owner presentation uses ONLY the hashes of this revision). Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.12-remainder-local` (based on `origin/main` `fc8d3c85`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database other than the disposable 5433 cluster until the owner authorizes this exact diff. Independent (Opus) review: NOT YET OBTAINED.
+Revision 3 (delta review of `4da6e418`: M4, L7 to L9 addressed; ALL hashes below were recomputed with `sha256sum` from the files of this revision and replace every earlier hash, including any hash quoted in a status message). Revision 2 (after the independent Opus review of `5f490206`, record `BRANCH-3.12-remainder-0072-review.md` on `origin/docs/review-312`: M1 to M3 and L1 to L6 addressed; the SQL and its hashes CHANGED, so the owner presentation uses ONLY the hashes of this revision). Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.12-remainder-local` (based on `origin/main` `fc8d3c85`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database other than the disposable 5433 cluster until the owner authorizes this exact diff. Independent (Opus) review: NOT YET OBTAINED.
 
 ## 1. Identity of the diff
 | Item | Value |
 |---|---|
 | Number | **0072, PROVISIONAL** (lead's assignment). `origin/main` ends at `0066`; 0067 (receipt valuation), 0068, 0069 (due date seal) to 0071 are other branches, so the loader (which refuses gaps) cannot load this branch standalone. The final number follows merge order (`docs/INTEGRATION-STATUS.md`). The generator accepts `HASM_MIGRATION_NUMBER` for a scratch run; the name seed does not contain the number, so renumbering changes only the file name and the header line |
-| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (171 lines, 12061 bytes) |
-| sha256 of the SQL file | `6b566df4435bce95f8d601cbf1a3d7fee6146d1daa57518fa87a03edc2c393c7` |
-| sha256 of the BODY (from line 2 on; independent of the number in the header line, so it survives renumbering) | `157f12158335e80fe0304e9efd8890a7a1eb8995cedd9b0769c7187deef0ca0b` |
-| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `9fc1f0294b0ce9e0c0b79a6b47aabacb694ea2f745c126067324753615568c98` |
+| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (181 lines, 12972 bytes) |
+| sha256 of the SQL file | `05e7faa0555626b1b72c0c3b2cfd4bf3819c6a7cec8e377e3b718d724bd0bd25` |
+| sha256 of the BODY (from line 2 on; independent of the number in the header line, so it survives renumbering) | `046002c830b61dbcce5a7e89527a6996839dc83c8112922da9b37b9462fcc7a8` |
+| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `8b0ecf7a9014265a87c2927f1895a8a2eca1793b1a96120958b4c7776c0ad464` |
 | Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AttachmentScanQuota.cs`, sha256 `2d0d35990414464f15ec914ce7d8097e29cf124e7b43c855db8c3fe7c73457d5` |
 | The diff is | purely ADDITIVE: the whole SQL file is new (reproduced in section 6); no existing table, column, trigger, function, constraint or row is created, altered or read except a FOREIGN KEY from the new scan table to the existing attachment table (no change to it) |
 
-Other changes on the branch (not migration): `CompanyRuntimePrivileges.cs` (two grant rows), `CompanySchema.cs` (dictionary concat), the older generator `company-0024-attachments.cjs` (one skip line so it ignores this later file that references its names, same as 0031), `AttachmentService.OpenAsync` (download gate), the unit-test table list, the new PostgreSQL class `AttachmentScanQuotaSchemaTests`, and the questions in `docs/PHASE-3.12-QUOTA-SCAN.md`.
+Other changes on the branch (not migration): `CompanyRuntimePrivileges.cs` (three grant rows), `CompanySchema.cs` (dictionary concat), the older generator `company-0024-attachments.cjs` (one skip line so it ignores this later file that references its names, same as 0031), `AttachmentService.OpenAsync` (download gate), the unit-test table list, the new PostgreSQL class `AttachmentScanQuotaSchemaTests`, and the questions in `docs/PHASE-3.12-QUOTA-SCAN.md`.
 
 ## 2. What it does (impact)
 * `AttachmentQuotaLimit`: append-only version history of the per-company attachment quota (bytes > 0, warn 1..99, critical 2..100 and above warn, a non-empty reason, who, when). Versions must be contiguous (a trigger plus a unique index); UPDATE, DELETE and TRUNCATE are refused.
@@ -21,7 +21,7 @@ Other changes on the branch (not migration): `CompanyRuntimePrivileges.cs` (two 
 * `AttachmentScanEvent`: append-only history written by a trigger of the scan row in the same transaction (section 2a, M2).
 * `FnIsBlocked(attachment)`: true when a scan row exists in state 1, 3, 4 or 5 (fail closed); false when none (not enrolled: served as before, never claimed scanned).
 * Behaviour change in code (inert until a row exists): `AttachmentService.OpenAsync` refuses a blocked attachment with `attachment_quarantined`. Existing attachments have no row and are unaffected. An attachment is bound to its record at creation and the binding is immutable (migration 0024), so a quarantined file cannot be attached elsewhere.
-* INERT: nothing writes either table (no service, endpoint or permission code), so both stay empty. Limits and release are not yet reachable by any user; the "only an administrator may raise a limit" rule is a service and permission-layer rule that is NOT built here (a permission code is a system-database change, owner-only) and is listed as a question.
+* INERT: nothing writes any of the three tables (no service, endpoint or permission code), so all stay empty. Limits and release are not yet reachable by any user; the "only an administrator may raise a limit" rule is a service and permission-layer rule that is NOT built here (a permission code is a system-database change, owner-only) and is listed as a question.
 * Runtime privileges (least privilege, `CompanyRuntimePrivileges`): quota limit SELECT, INSERT; scan SELECT, INSERT, UPDATE; scan event SELECT, INSERT; no DELETE or TRUNCATE; `REVOKE ALL FROM PUBLIC` in the migration. No role, CREATE or TEMP privilege is added.
 * Rollback / forward-only: the loader refuses DROP; undoing it would need a new authorized migration. Before activation nothing depends on it.
 * Company isolation: per-company physical database; no row-level security claimed. PURGE of removed attachments: not built, stays disabled (owner retention decision D-109 pending); no purge table or grant exists.
@@ -35,7 +35,11 @@ Other changes on the branch (not migration): `CompanyRuntimePrivileges.cs` (two 
 * **L3:** see section 4: unit tests ran on the 0067 scratch copy; at the real number 0072 five unit tests fail until the merge-time pin updates (the gap).
 * **L4 (strength of the two-person rule):** requester, releaser, `SetBy`, `CreatedBy` and `UpdatedBy` are caller-supplied uuids and timestamps are caller-supplied and not monotonic. The two-person control is only as strong as the future service, which MUST take the actor from the authenticated session, require a distinct privileged identity for the releaser, and take times from the server clock. PostgreSQL enforces only "different value, written reason, exact recorded request".
 * **L5 (enrolment rule):** a NEW upload must be enrolled (pending) in the SAME transaction as the attachment insert (or the service must treat "no row" as pending for files created after activation); otherwise "no row = served" is fail-open for new uploads. The `FnIsBlocked` check in `OpenAsync` runs on a second connection; harmless today (clean and released are final; the only race is no row to enrolled).
-* **L6:** merge-time items for the owner or merge step, not done on this branch: the registry line (`"AttachmentScanQuotaSchemaTests": 7`, section 5) and wiring the `company-0072-attachment-scan-quota.cjs --check` step where the other generators run in CI (a protected-workflow change needing the owner's instruction).
+* **L6:** merge-time items for the owner or merge step, not done on this branch: the registry line (`"AttachmentScanQuotaSchemaTests": 8`, section 5) and the registry edit in `.github/workflows/backend.yml` is routine DP-02 bookkeeping (that file is NOT on the protected list); wiring the `company-0072-attachment-scan-quota.cjs --check` step into a workflow IS a workflow edit and needs the owner's CI-change instruction.
+
+* **M4 (event forgery, delta review):** the event guard no longer accepts any INSERT: an event is accepted only when it equals the CURRENT scan row (same attachment, revision, state, scan result, release data, actor and time). A forged event (for example a fake clean) or one pre-inserted at the next revision is therefore refused and can no longer wedge the real transition with a duplicate key. The runtime role keeps INSERT on the event table (the trigger runs as the caller; a SECURITY DEFINER writer was not chosen because it needs a pinned search_path and schema-qualified names, unlike every other guard of this repository); this is safe because the only insertable event is the copy of a row that the guarded scan table already holds. Test `A_forged_or_pre_inserted_scan_event_is_refused_...`.
+* **L8:** the scan TRUNCATE trigger is again asserted (catalog check of a TRUNCATE-type trigger on the scan, event and limit tables), independent of the foreign key.
+* **L9:** `UpdatedBy` (and the event actor copied from it) is caller-supplied like `CreatedBy`; the writer slice MUST set it from the authenticated session.
 
 ## 3. Open owner questions (recorded in `docs/PHASE-3.12-QUOTA-SCAN.md`, nothing invented)
 Who may raise a limit and whether a raise needs a second approver; whether an INFECTED file may be released at all (schema permits a two-person release; narrowing to unavailable-only is a one-line guard change before authorization); pending-blocks policy and re-scan of legacy attachments; purge/retention basis (D-109); retention of scan rows; **Q-6**: should an attachment row whose re-scan is infected or unavailable stop counting in quota usage and be hidden from `ListAsync`, and may its stored bytes still be re-wrapped, verified and backed up (today: yes, unchanged).
@@ -44,15 +48,15 @@ Who may raise a limit and whether a raise needs a second approver; whether an IN
 | Check | Result |
 |---|---|
 | every `tools/schema/*.cjs --check` (company and system) | PASS (all) |
-| PostgreSQL `AttachmentScanQuotaSchemaTests` (new class, 5 tests), run on a body-identical scratch copy generated as `0067` (`HASM_MIGRATION_NUMBER=0067`, only the number and file name differ) because of the gap | **PASS 7/7**: limits append-only, contiguous and validated; scan insert states; transitions fail closed (clean and released final, infected never clean, pending not releasable); two-person release (requester cannot release, release bound to the recorded request, rejection returns to quarantine); the service refuses pending, infected, unavailable and release-requested attachments and serves unenrolled, clean and released ones |
-| Mutation check | allowing infected to clean and dropping the two-person CHECK and the service gate: 3 of 5 tests FAILED (killed); restored, 5/5 pass |
+| PostgreSQL `AttachmentScanQuotaSchemaTests` (new class, 8 tests), run on a body-identical scratch copy generated as `0067` (`HASM_MIGRATION_NUMBER=0067`, only the number and file name differ) because of the gap | **PASS 8/8**: limits append-only, contiguous and validated; scan insert states; transitions fail closed (clean and released final, infected never clean, pending not releasable); two-person release (requester cannot release, release bound to the recorded request, rejection returns to quarantine); the service refuses pending, infected, unavailable and release-requested attachments and serves unenrolled, clean and released ones |
+| Mutation checks | (1) allowing infected to clean, dropping the two-person CHECK and the service gate: 3 of 5 then-existing tests FAILED; (2) removing the revision check, the immutability check and the quota unique index: 2 tests FAILED; (3) revision 3: making the event guard accept any insert and removing the scan TRUNCATE trigger: 2 tests FAILED (forged event test, trigger catalog assertion); each restored, then the class passes 8/8 and the whole `Attachment` filter 64/64 (scratch 0067 copy, `run-isolated.sh --build`) |
 | Affected existing classes (CompanyRuntime*, AttachmentTests, AttachmentQuotaScan*, AttachmentApi*, AttachmentRetention*), (first run, 85 tests; revision 2 reran the whole Attachment filter, 63 tests, all pass) | first run 83 pass; 2 fail ONLY on migration-count pins (`CompanyRuntimeIsolationTests` expects 66 journal rows, `CompanyRuntimeResolutionTests` expects a contiguous set): expected, reconciled when the final number exists (same as the other branch-only migrations) |
 | Unit tests (CompanyConfiguration, schema contract, retention, schema derivation), ON THE 0067 SCRATCH COPY | PASS 223/223; **at the real number 0072 five of them fail** ("Migration versions must be unique and contiguous", the gap) until the merge-time pin updates |
 | **NOT RUN**: full PostgreSQL suite; the count-pinned tests with the final number; backend/frontend full suites; Tauri build (no frontend change); hosted GitHub CI (no PR, nothing pushed to a PR); the independent Opus review; the runtime-role privilege test against 0072 as a gap-free set (only the dictionary and the grant rows exist); service/endpoint/permission tests (not built) |
 | Accounting invariants | none touched: no amount, balance, journal or stock effect |
 
 ## 5. Registry delta (not applied)
-New PostgreSQL class for the `EXPECTED` registry of `.github/workflows/backend.yml`: `"AttachmentScanQuotaSchemaTests": 5` (executed: 5 discovered, 5 passed). The header total is to be recomputed BY SCRIPT at merge time. **Not edited here** (standing DP-02 bookkeeping, done at merge). Count-pinned tests to renumber at merge: `CompanyRuntimeTests` (applied list, journal rows), `CompanyRuntimeIsolationTests`, `CompanyProvisioning`, `CompanySchemaTests` and the other pins that S5 touched.
+New PostgreSQL class for the `EXPECTED` registry of `.github/workflows/backend.yml`: `"AttachmentScanQuotaSchemaTests": 8` (executed: 8 discovered, 8 passed). The header total is to be recomputed BY SCRIPT at merge time. **Not edited here** (standing DP-02 bookkeeping, done at merge). Count-pinned tests to renumber at merge: `CompanyRuntimeTests` (applied list, journal rows), `CompanyRuntimeIsolationTests`, `CompanyProvisioning`, `CompanySchemaTests` and the other pins that S5 touched.
 
 ## 6. The exact SQL (the whole new file, `0072_company_attachment_scan_quota.sql`)
 ```sql
@@ -201,7 +205,17 @@ CREATE TABLE t_ce4bd2b7 (
 );
 CREATE FUNCTION f_55f8a81d() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'INSERT' THEN RETURN NEW; END IF;
+    IF TG_OP = 'INSERT' THEN
+        -- an event may only RECORD the current scan row (same attachment, revision, state, scan result, release data, actor and time): a forged event, or one for another revision, is refused, so the history cannot be pre-empted or invented
+        IF NOT EXISTS (SELECT 1 FROM t_30d48178 s WHERE s.c_b181c788 = NEW.c_7465226a AND s.c_06d88c1c = NEW.c_96212fb4
+               AND s.c_9e3980d7 = NEW.c_7438b71b AND s.c_4da4d1a6 IS NOT DISTINCT FROM NEW.c_937ee82f
+               AND s.c_f3f8616d IS NOT DISTINCT FROM NEW.c_2f2ba228 AND s.c_97a5924c IS NOT DISTINCT FROM NEW.c_53eeb04a
+               AND s.c_99058b8b IS NOT DISTINCT FROM NEW.c_b372de9c AND s.c_3749c2b6 IS NOT DISTINCT FROM NEW.c_3bf1d242
+               AND s.c_362b6d71 = NEW.c_8200fb86 AND s.c_242ce136 = NEW.c_1d230c24) THEN
+            RAISE EXCEPTION 'an attachment scan event must record the current scan row';
+        END IF;
+        RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'attachment scan events are append-only: never changed, deleted or truncated';
 END;
 $$;

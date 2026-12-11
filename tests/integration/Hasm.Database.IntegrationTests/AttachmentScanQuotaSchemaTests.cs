@@ -117,7 +117,10 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         Assert.Equal((short)1, await State(id));
         await RefusedAny(Insert(id, 1));                                                               // one row per attachment
         await Refused(Sql($"DELETE FROM {SC.Table}"), "never removed");
-        await RefusedAny(Sql($"TRUNCATE {SC.Table}"));   // refused (a table referenced by the history cannot be truncated; the guard trigger is the second line)
+        await RefusedAny(Sql($"TRUNCATE {SC.Table}"));   // refused (a table referenced by the history cannot be truncated)
+        // the guard's own TRUNCATE trigger must exist on both tables (the foreign key alone would hide its removal): tgtype bit 32 = TRUNCATE
+        foreach (var table in new[] { SC.Table, EV.Table, QL.Table })
+            Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{table}'::regclass AND NOT tgisinternal AND (tgtype & 32) = 32"));
     }
 
     [PostgresFact]
@@ -195,6 +198,23 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         Assert.Equal($"{userA}|false positive|5|3", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleaseReason} || '|' || {EV.FromState}::text || '|' || {EV.ToState}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));   // rejection 5 -> 3
         Assert.Equal($"{userA}|{userB}", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleasedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
         Assert.Equal($"{userB}", await Sql<string>($"SELECT {EV.ActorId}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));
+    }
+
+    [PostgresFact]
+    public async Task A_forged_or_pre_inserted_scan_event_is_refused_and_never_wedges_the_real_transition()
+    {
+        await Prepare();
+        var id = await Upload();
+        await Insert(id, 1);                                                             // revision 1, event 1 written by the trigger
+        Task Forge(int revision, int toState, string? scanner = "'clamd'", string? scanned = "now()") =>
+            Sql($"INSERT INTO {EV.Table} ({EV.AttachmentId}, {EV.Revision}, {EV.FromState}, {EV.ToState}, {EV.ScannerName}, {EV.ScannedAtUtc}, {EV.ActorId}, {EV.AtUtc}) VALUES ('{id}', {revision}, 1, {toState}, {scanner ?? "NULL"}, {scanned ?? "NULL"}, '{userB}', now())");
+        await Refused(Forge(2, 2), "current scan row");                                  // pre-inserted at the NEXT revision: refused (it would otherwise wedge the real transition with a duplicate key)
+        await RefusedAny(Forge(1, 2));                                                   // a forged 'clean' for the current revision (duplicate key and not the row)
+        Assert.Equal((short)1, await State(id));
+        await ToCleanState(id, 1);                                                       // the real transition still works
+        Assert.Equal((short)2, await State(id));
+        await Refused(Forge(2, 3), "current scan row");                                  // an event that differs from the current row (state) is refused
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}'"));
     }
 
     [PostgresFact]

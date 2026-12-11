@@ -186,7 +186,17 @@ CREATE TABLE {{AttachmentScanEvent}} (
 );
 CREATE FUNCTION {{AttachmentScanEvent.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'INSERT' THEN RETURN NEW; END IF;
+    IF TG_OP = 'INSERT' THEN
+        -- an event may only RECORD the current scan row (same attachment, revision, state, scan result, release data, actor and time): a forged event, or one for another revision, is refused, so the history cannot be pre-empted or invented
+        IF NOT EXISTS (SELECT 1 FROM {{AttachmentScan}} s WHERE s.{{AttachmentScan.AttachmentId}} = NEW.{{AttachmentScanEvent.AttachmentId}} AND s.{{AttachmentScan.Revision}} = NEW.{{AttachmentScanEvent.Revision}}
+               AND s.{{AttachmentScan.State}} = NEW.{{AttachmentScanEvent.ToState}} AND s.{{AttachmentScan.ScannerName}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ScannerName}}
+               AND s.{{AttachmentScan.ScannedAtUtc}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ScannedAtUtc}} AND s.{{AttachmentScan.Signature}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.Signature}}
+               AND s.{{AttachmentScan.ReleasedBy}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ReleasedBy}} AND s.{{AttachmentScan.ReleasedAtUtc}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ReleasedAtUtc}}
+               AND s.{{AttachmentScan.UpdatedBy}} = NEW.{{AttachmentScanEvent.ActorId}} AND s.{{AttachmentScan.UpdatedAtUtc}} = NEW.{{AttachmentScanEvent.AtUtc}}) THEN
+            RAISE EXCEPTION 'an attachment scan event must record the current scan row';
+        END IF;
+        RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'attachment scan events are append-only: never changed, deleted or truncated';
 END;
 $$;
