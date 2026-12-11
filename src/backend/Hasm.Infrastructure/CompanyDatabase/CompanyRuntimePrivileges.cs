@@ -230,6 +230,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.ReceiptValuation.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S5 (company 0067, NOT AUTHORIZED, branch only): the append-only receipt valuation record; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.SalesDocumentHeader.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.16 S1 (company 0068 DRAFT, NOT AUTHORIZED, branch only): revision-fenced while the document is a draft, never removed (PostgreSQL refuses DELETE and TRUNCATE); inert: no sales document type is registered in production
         (CompanySchema.AllocationRecord.Table, ["SELECT", "INSERT"]),   // Phase 3.17 R3 (company 0070, branch only, NOT AUTHORIZED): append-only allocation records (request, approval, un-allocation); PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert: nothing writes it in production
+        (CompanySchema.Cheque.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.19 (company 0071, provisional, NOT AUTHORIZED): the cheque register; UPDATE only of the state (PostgreSQL guard: one revision, rule function, same-transaction transition record); never DELETE or TRUNCATE
+        (CompanySchema.ChequeTransition.Table, ["SELECT", "INSERT"]),   // Phase 3.19: the append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.ChequePolicyVersion.Table, ["SELECT", "INSERT"]),   // Phase 3.19: per-company cheque policy versions, append-only; empty means disabled (fail closed)
     ];
 
     /// <summary>
