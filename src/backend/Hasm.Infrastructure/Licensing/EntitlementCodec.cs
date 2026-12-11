@@ -181,6 +181,7 @@ public static class VersionRule
     public static bool? IsBuildEntitled(EntitlementPayload e, BuildInfo build)
     {
         if (e.Model == "subscription") return null;
+        if (build.Major < 1) return false; // release metadata is signed, but a non-positive major is never entitled
         if (build.Major <= e.PermanentMajor) return true;
         return e.UpdatesUntil is { } u && build.MajorGaDate <= u;
     }

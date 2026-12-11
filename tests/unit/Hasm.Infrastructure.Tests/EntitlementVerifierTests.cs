@@ -108,14 +108,27 @@ public class EntitlementVerifierTests
         Assert.Equal("license_signature_invalid", oldKey.V(oldKey.File(F.Perp(), "lic-2027-1"), keys: set).Code); // signed by the wrong key for the id it claims
     }
 
+    private static string PayloadHash(EntitlementPayload p) => Convert.ToHexString(SHA256.HashData(EntitlementCodec.Encode(p))).ToLowerInvariant();
+
     [Fact]
-    public void Compromised_key_accepts_only_allow_listed_activation_serial_pairs()
+    public void Compromised_key_accepts_only_the_exact_allow_listed_payload_and_never_on_first_import()
     {
         var f = new F(); IReadOnlyList<EntitlementPublicKey> set = [new("lic-2026-1", f.Key.ExportSubjectPublicKeyInfo(), Compromised: true)];
-        var file = f.File(F.Perp(serial: 20));
+        var legit = F.Perp(serial: 20); var file = f.File(legit);
+        var allow = new HashSet<string> { PayloadHash(legit) };
         Assert.Equal("license_key_revoked", f.V(file, keys: set).Code);
-        Assert.Equal("license_key_revoked", f.V(file, keys: set, allow: new HashSet<string> { Act + ":21" }).Code);
-        Assert.True(f.V(file, keys: set, allow: new HashSet<string> { Act + ":20" }).Valid);
+        Assert.Equal("license_key_revoked", f.V(file, keys: set, allow: new HashSet<string> { Act + ":20" }).Code); // the old pair form no longer admits anything
+        Assert.Equal("license_key_revoked", f.V(file, keys: set, allow: new HashSet<string> { PayloadHash(F.Perp(serial: 21)) }).Code);
+        Assert.True(f.V(file, keys: set, allow: allow).Valid);
+        Assert.Equal("license_key_revoked", f.V(file, F.Exp(act: null), keys: set, allow: allow).Code); // first import: refused even for an allow-listed payload
+        // the reviewer's forgery probe: same activation id and serial, attacker's installation and key, seats 100000, major 99, signed with the compromised key, fresh install
+        var attacker = new string('c', 64);
+        var forged = F.Perp(serial: 20) with { InstallationId = "attacker-inst-0001", InstallationKey = attacker, Seats = 100000, PermanentMajor = 99 };
+        var forgedFile = f.File(forged);
+        Assert.Equal("license_key_revoked", f.V(forgedFile, F.Exp(install: "attacker-inst-0001", thumb: attacker, act: null), keys: set, allow: allow).Code);
+        Assert.Equal("license_key_revoked", f.V(forgedFile, F.Exp(install: "attacker-inst-0001", thumb: attacker), keys: set, allow: allow).Code);
+        // a forged file even on the victim's own installation fields but other seats is refused too
+        Assert.Equal("license_key_revoked", f.V(f.File(legit with { Seats = 99999 }), keys: set, allow: allow).Code);
     }
 
     [Fact]
@@ -239,6 +252,8 @@ public class EntitlementVerifierTests
         Assert.Equal("license_malformed", f.V(f.File(F.Perp() with { PaidThrough = Now.AddDays(5) })).Code);
         Assert.Equal("license_malformed", f.V(f.File(F.Perp() with { ExpiryGraceDays = 1 })).Code);
         Assert.Equal("license_malformed", f.V(f.File(F.Perp() with { RenewalNoticeDays = 1 })).Code);
+        Assert.Equal("license_malformed", f.V(f.File(F.Perp() with { UpdatesUntil = null })).Code); // perpetual requires both dates (same as the service)
+        Assert.Equal("license_malformed", f.V(f.File(F.Perp() with { SupportUntil = null })).Code);
         Assert.Equal("license_malformed", f.V(f.File(F.Perp(owned: 0))).Code);
         Assert.Equal("license_malformed", f.V(f.File(F.Perp(owned: 100))).Code);
         Assert.Equal("license_malformed", f.V(f.File(F.Sub() with { PermanentMajor = 1 })).Code);
@@ -282,10 +297,84 @@ public class EntitlementVerifierTests
     }
 
     [Fact]
-    public void Expiry_is_never_judged_by_the_verifier_a_long_lapsed_subscription_still_verifies_for_the_state_machine()
+    public void The_verifier_never_judges_expiry_but_the_evaluator_never_grants_full_rights_to_a_lapsed_subscription()
     {
-        var f = new F();
-        Assert.True(f.V(f.File(F.Sub(paid: Now.AddDays(1))), now: Now.AddYears(5)).Valid); // state (read-only, grace) is the state machine's decision on the verified paidThrough
+        var f = new F(); var file = f.File(F.Sub(paid: Now.AddDays(1)));
+        Assert.True(f.V(file, now: Now.AddYears(5)).Valid);
+        var late = EntitlementEvaluator.Evaluate(file, F.Exp(), new BuildInfo(1, Now), f.Keys, Now.AddYears(3));
+        Assert.Equal((EntitlementBasis.Subscription, Capability.ReadOnly, SubscriptionState.ReadOnlyExpired, "license_subscription_read_only"), (late.Basis, late.Capability, late.State, late.Code));
+    }
+
+    private static EntitlementPayload SubAt(DateTimeOffset issued) => F.Sub() with { IssuedAt = issued, NotBefore = issued, PaidThrough = issued.AddDays(365), ExpiryGraceDays = 30, VerifyIntervalDays = 30, OfflineGraceDays = 60, RenewalNoticeDays = 30 };
+
+    [Fact]
+    public void Subscription_state_table_boundaries_without_a_token()
+    {
+        var t0 = Now; var e = SubAt(t0) with { VerifyIntervalDays = 400, OfflineGraceDays = 400 }; // timers far away: isolate the paid-through rows
+        var paid = t0.AddDays(365);
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, null, paid.AddDays(-30).AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.RenewalNotice, SubscriptionStateMachine.Evaluate(e, null, paid.AddDays(-30)));
+        Assert.Equal(SubscriptionState.RenewalNotice, SubscriptionStateMachine.Evaluate(e, null, paid.AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.ExpiryGrace, SubscriptionStateMachine.Evaluate(e, null, paid));
+        Assert.Equal(SubscriptionState.ExpiryGrace, SubscriptionStateMachine.Evaluate(e, null, paid.AddDays(30).AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, null, paid.AddDays(30)));
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, null, paid.AddYears(30)));
+        // verification timers: checkAfter = issuedAt + 30 d, offlineUntil = checkAfter + 60 d
+        var v = SubAt(t0);
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(v, null, t0.AddDays(30).AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.VerifyDue, SubscriptionStateMachine.Evaluate(v, null, t0.AddDays(30)));
+        Assert.Equal(SubscriptionState.VerifyDue, SubscriptionStateMachine.Evaluate(v, null, t0.AddDays(90).AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.ReadOnlyUnverified, SubscriptionStateMachine.Evaluate(v, null, t0.AddDays(90)));
+    }
+
+    [Fact]
+    public void Subscription_tokens_renewal_suspension_cancellation_and_invalid_tokens()
+    {
+        var t0 = Now; var e = SubAt(t0); var paid = t0.AddDays(365);
+        StatusTokenInfo Tok(DateTimeOffset server, string status = "good", DateTimeOffset? paidThrough = null, int check = 30, int off = 90) => new(server, paidThrough ?? paid, server.AddDays(check), server.AddDays(off), status);
+        // a fresh good token resets the verification timers (offline until server + 90 d)
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(200)), t0.AddDays(200)));
+        Assert.Equal(SubscriptionState.VerifyDue, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(200)), t0.AddDays(230)));
+        Assert.Equal(SubscriptionState.ReadOnlyUnverified, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(200)), t0.AddDays(290)));
+        // renewal: a token with a later paidThrough lifts read-only expired state immediately (S-5)
+        var late = paid.AddDays(100);
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, Tok(late), late));
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, Tok(late, paidThrough: late.AddDays(365)), late));
+        // suspension and cancellation
+        Assert.Equal(SubscriptionState.Suspended, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(10), "suspended"), t0.AddDays(11)));
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(12), "good"), t0.AddDays(12))); // lifted by the next good token
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(10), "cancelled"), t0.AddDays(11))); // cancelled runs to paidThrough
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(10), "cancelled", off: 400, check: 399), paid));
+        // unknown status and an inconsistent token fail closed
+        Assert.Equal(SubscriptionState.Suspended, SubscriptionStateMachine.Evaluate(e, Tok(t0.AddDays(10), "weird"), t0.AddDays(11)));
+        Assert.Equal(SubscriptionState.Suspended, SubscriptionStateMachine.Evaluate(e, new StatusTokenInfo(t0, paid, t0.AddDays(50), t0.AddDays(10), "good"), t0.AddDays(5)));
+        // expired outranks unverified outranks suspended
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, Tok(t0, "suspended"), paid.AddDays(30)));
+        Assert.Equal(SubscriptionState.ReadOnlyUnverified, SubscriptionStateMachine.Evaluate(e, Tok(t0, "suspended"), t0.AddDays(90)));
+    }
+
+    [Fact]
+    public void Subscription_state_machine_is_total_monotone_and_only_read_only_states_restrict()
+    {
+        var e = SubAt(Now);
+        var rank = new Dictionary<SubscriptionState, int>();
+        SubscriptionState? prev = null;
+        for (var d = 0; d <= 900; d += 1)
+        {
+            var s = SubscriptionStateMachine.Evaluate(e, null, Now.AddDays(d));
+            Assert.True(Enum.IsDefined(s));
+            var cap = SubscriptionStateMachine.CapabilityOf(s);
+            Assert.Equal(s is SubscriptionState.ReadOnlyExpired or SubscriptionState.ReadOnlyUnverified or SubscriptionState.Suspended ? Capability.ReadOnly : Capability.Full, cap);
+            if (prev == SubscriptionState.ReadOnlyExpired) Assert.Equal(SubscriptionState.ReadOnlyExpired, s); // without a renewal, never leaves expired
+            prev = s;
+        }
+        var expected = new Dictionary<SubscriptionState, Capability>
+        {
+            [SubscriptionState.ReadOnlyExpired] = Capability.ReadOnly, [SubscriptionState.ReadOnlyUnverified] = Capability.ReadOnly, [SubscriptionState.Suspended] = Capability.ReadOnly,
+            [SubscriptionState.ExpiryGrace] = Capability.Full, [SubscriptionState.VerifyDue] = Capability.Full, [SubscriptionState.RenewalNotice] = Capability.Full, [SubscriptionState.Active] = Capability.Full
+        };
+        foreach (var kv in expected) Assert.Equal(kv.Value, SubscriptionStateMachine.CapabilityOf(kv.Key));
+        Assert.Equal(Enum.GetValues<SubscriptionState>().Length, expected.Count);
     }
 
     [Fact]
@@ -298,6 +387,7 @@ public class EntitlementVerifierTests
         Assert.False(VersionRule.IsBuildEntitled(p, new BuildInfo(2, Now.AddDays(-29))));         // major released after maintenance lapsed
         Assert.False(VersionRule.IsBuildEntitled(p with { UpdatesUntil = null }, new BuildInfo(2, Now.AddYears(-9))));
         Assert.Null(VersionRule.IsBuildEntitled(F.Sub(), new BuildInfo(9, Now)));
+        Assert.False(VersionRule.IsBuildEntitled(p, new BuildInfo(0, Now.AddYears(-3)))); Assert.False(VersionRule.IsBuildEntitled(p, new BuildInfo(-1, Now.AddYears(-3))));
         // the clock is not an input: the same answer 30 years later (the rule has no time parameter)
         Assert.True(VersionRule.IsBuildEntitled(p, new BuildInfo(2, Now.AddDays(-40))));
     }
@@ -309,13 +399,14 @@ public class EntitlementVerifierTests
         var perp = EntitlementEvaluator.Evaluate(f.File(F.Perp()), F.Exp(), b, f.Keys, Now);
         Assert.Equal((EntitlementBasis.Perpetual, "license_valid", true), (perp.Basis, perp.Code, perp.BuildEntitled));
         var sub = EntitlementEvaluator.Evaluate(f.File(F.Sub()), F.Exp(), b, f.Keys, Now);
-        Assert.Equal((EntitlementBasis.Subscription, null), (sub.Basis, sub.BuildEntitled));
+        Assert.Equal((EntitlementBasis.Subscription, null, Capability.Full, SubscriptionState.Active), (sub.Basis, sub.BuildEntitled, sub.Capability, sub.State));
+        Assert.Equal(Capability.Full, perp.Capability);
         var newer = EntitlementEvaluator.Evaluate(f.File(F.Perp()), F.Exp(), new BuildInfo(2, Now.AddDays(5)), f.Keys, Now);
-        Assert.Equal((EntitlementBasis.Perpetual, false), (newer.Basis, newer.BuildEntitled)); // read-only is the enforcement slice's decision; never Trial for a valid entitlement
+        Assert.Equal((EntitlementBasis.Perpetual, false, Capability.ReadOnly, "license_version_not_entitled"), (newer.Basis, newer.BuildEntitled, newer.Capability, newer.Code)); // read-only per 3.2, never Trial for a valid entitlement
         foreach (var bad in new string?[] { null, "", "garbage" })
         {
             var e = EntitlementEvaluator.Evaluate(bad, F.Exp(), b, f.Keys, Now);
-            Assert.Equal(EntitlementBasis.Trial, e.Basis); Assert.Null(e.Entitlement);
+            Assert.Equal(EntitlementBasis.Trial, e.Basis); Assert.Null(e.Entitlement); Assert.Equal(Capability.TrialRules, e.Capability);
         }
     }
 
@@ -374,6 +465,8 @@ public class EntitlementVerifierTests
         Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => { var sep = Path.DirectorySeparatorChar; return !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep); });
 
+    private static string[] AllowedLicensingPaths(string root) => AllowedLicensingFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", n)).ToArray();
+
     private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs"];
 
     [Fact]
@@ -383,7 +476,7 @@ public class EntitlementVerifierTests
         var types = typeof(EntitlementCodec).Assembly.GetTypes().Where(t => t.Namespace == "Hasm.Infrastructure.Licensing" && !t.IsNested).Select(t => Regex.Escape(t.Name.Split('`')[0])).Distinct().ToList();
         Assert.Contains("EntitlementVerifier", types);
         var re = new Regex(@"\b(" + string.Join("|", types) + @"|Hasm\.Infrastructure\.Licensing|IEntitlementAuditSink|EntitlementEvaluation|EntitlementBasis)\b");
-        var hits = ProductionSources(root).Where(p => !p.Contains(sep + "Licensing" + sep + "Entitlement")).Where(p => re.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName).ToList();
+        var hits = ProductionSources(root).Where(p => !AllowedLicensingPaths(root).Contains(p)).Where(p => re.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName).ToList();
         Assert.Empty(hits);
     }
 
@@ -408,7 +501,7 @@ public class EntitlementVerifierTests
         var types = asm.GetTypes().Where(t => t.Namespace == "Hasm.Infrastructure.Licensing").ToList();
         Assert.NotEmpty(types);
         Assert.All(types, t => Assert.Contains(t.Name, new[] { "EntitlementCodec", "EntitlementVerifier", "EntitlementEvaluator", "EntitlementPayload", "EntitlementPublicKey", "EntitlementExpectation", "BuildInfo", "IEntitlementAuditSink", "EntitlementVerdict",
-            "EntitlementBasis", "EntitlementEvaluation", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
+            "EntitlementBasis", "EntitlementEvaluation", "Capability", "SubscriptionState", "StatusTokenInfo", "SubscriptionStateMachine", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
         foreach (var t in types)
         {
             foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
