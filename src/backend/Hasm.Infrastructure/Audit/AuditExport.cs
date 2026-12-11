@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Hasm.Infrastructure.Audit;
 
-// Phase 4.6 slice S3 (docs/PHASE-4.6.md, D-561): audit EXPORT file format and its offline chain verification. PURE and READ-ONLY: it takes records already read elsewhere and a string, touches no database, file, key store or chain,
+// Phase 4.6 slice S3 (docs/PHASE-4.6.md, D-567): audit EXPORT file format and its offline chain verification. PURE and READ-ONLY: it takes records already read elsewhere and a string, touches no database, file, key store or chain,
 // never deletes or repairs anything. INERT: no command, endpoint or service calls it yet (the `Hasm.Admin audit-export`/`audit-verify` wiring and the destination copy are the next step, S3b/S4).
 //
 // File (UTF-8, '\n' separated, canonical JSON, fixed property order, hex for byte arrays):
@@ -126,7 +126,7 @@ public static class AuditExportVerifier
             if (AuditExport.Sha(body) != m.RecordsSha) Add("export_records_hash_mismatch", FindingSeverity.Failure);
             if (lines.Length - 1 != m.Count) Add("export_count_mismatch", FindingSeverity.Failure);
 
-            byte[]? prev = null; long? expectSeq = null, firstSeen = null, lastSeen = null; var macUnchecked = false; var keyMissing = false;
+            byte[]? prev = null; long? expectSeq = null, firstSeen = null, lastSeen = null; var keyMissing = false;
             byte[] lastHash = Convert.FromHexString(m.StartPrev);
             for (var i = 1; i < lines.Length; i++)
             {
@@ -147,8 +147,7 @@ public static class AuditExportVerifier
                 if (keys is null)
                 {
                     // hash only: recompute without a key
-                    macUnchecked = true;
-                    if (!AuditCanonical.IsSupported(r.FormatVersion)) Add("unsupported_format", FindingSeverity.Incomplete, r.Seq);
+                    if (!AuditCanonical.IsSupported(r.FormatVersion)) Add("unsupported_format", FindingSeverity.Failure, r.Seq); // content cannot be recomputed: never Incomplete (a tamper could hide behind it)
                     else if (!HashOk(r)) Add("hash_mismatch", FindingSeverity.Failure, r.Seq);
                 }
                 else
@@ -159,7 +158,7 @@ public static class AuditExportVerifier
                         case RecordCheck.HashMismatch: Add("hash_mismatch", FindingSeverity.Failure, r.Seq); break;
                         case RecordCheck.MacInvalid: Add("mac_invalid", FindingSeverity.Failure, r.Seq); break;
                         case RecordCheck.KeyMissing: keyMissing = true; if (!HashOk(r)) Add("hash_mismatch", FindingSeverity.Failure, r.Seq); break;
-                        default: Add("unsupported_format", FindingSeverity.Incomplete, r.Seq); break;
+                        default: Add("unsupported_format", FindingSeverity.Failure, r.Seq); break;
                     }
                 }
             }
@@ -167,7 +166,8 @@ public static class AuditExportVerifier
             if (m.Count == 0 && (m.First != 0 || m.Last != 0)) Add("manifest_range_mismatch", FindingSeverity.Failure);
             var head = AuditExport.Hex(lastHash);
             if (head != m.Head) Add("head_mismatch", FindingSeverity.Failure);
-            if (macUnchecked) Add("macs_not_checked_no_keys", FindingSeverity.Incomplete);
+            if (keys is null) Add("macs_not_checked_no_keys", FindingSeverity.Incomplete); // also for a zero-record export: Verified needs keys AND an anchor
+            if (m.Count == 0 && head != AuditExport.Hex(AuditCanonical.GenesisHash(stream))) Add("empty_export_not_genesis", FindingSeverity.Incomplete);
             if (keyMissing) Add("key_missing", FindingSeverity.Incomplete);
             if (anchoredHeadHash is null) Add("head_not_anchored", FindingSeverity.Incomplete);
             else if (!string.Equals(anchoredHeadHash, head, StringComparison.OrdinalIgnoreCase)) Add("anchor_mismatch_possible_truncation_or_rewrite", FindingSeverity.Failure);

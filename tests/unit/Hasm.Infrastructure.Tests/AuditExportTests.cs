@@ -75,8 +75,7 @@ public class AuditExportTests
             var repl = inner == "null" ? "\"x\"" : inner.Length > 2 ? inner[..^2] + (inner[^2] == 'a' ? 'b' : 'a') + "\"" : "\"9\"";
             tampered[2] = tampered[2].Replace(m.Value, "\"" + field + "\":" + repl);
             var r = AuditExportVerifier.Verify(string.Join('\n', tampered), c.Keys, Biz, c.Head);
-            Assert.True(r.Verdict == AuditVerdict.Failed || r.Verdict == AuditVerdict.Incomplete && field == "formatVersion" || r.Verdict == AuditVerdict.Failed, field + " -> " + r.Verdict);
-            if (field != "formatVersion") Assert.Equal(AuditVerdict.Failed, r.Verdict);
+            Assert.Equal(AuditVerdict.Failed, r.Verdict); // including formatVersion: an unsupported format can hide a content change, so it is never merely Incomplete
         }
     }
 
@@ -181,6 +180,24 @@ public class AuditExportTests
         Assert.Equal(AuditVerdict.Failed, AuditExportVerifier.Verify(x.Replace("\n", "\r\n"), c.Keys, Biz, c.Head).Verdict);
         Assert.Equal(AuditVerdict.Failed, AuditExportVerifier.Verify(x + "\n", c.Keys, Biz, c.Head).Verdict); // extra empty line
         Assert.Equal(AuditVerdict.Failed, AuditExportVerifier.Verify(x.Replace("\"seq\":\"1\"", "\"seq\":\"01\""), c.Keys, Biz, c.Head).Verdict); // non-canonical
+    }
+
+    [Fact]
+    public void Zero_record_export_is_never_verified_without_keys_and_content_change_plus_unsupported_format_fails()
+    {
+        var empty = AuditExport.Write(Biz, [], At); var genesis = Convert.ToHexString(AuditCanonical.GenesisHash(Biz.Key)).ToLowerInvariant();
+        var noKeys = AuditExportVerifier.Verify(empty, null, Biz, genesis);
+        Assert.Equal(AuditVerdict.Incomplete, noKeys.Verdict); Assert.Contains(noKeys.Findings, f => f.Code == "macs_not_checked_no_keys");
+        Assert.Equal(AuditVerdict.Verified, AuditExportVerifier.Verify(empty, new InMemoryAuditKeyRing(), Biz, genesis).Verdict);
+        // a zero-record export whose head is not the genesis hash cannot be Verified
+        var c = new Chain(Biz, 3); var afterGenesis = AuditExport.Write(Biz, [], At).Replace(genesis, Convert.ToHexString(c.Records[2].Hash).ToLowerInvariant());
+        Assert.NotEqual(AuditVerdict.Verified, AuditExportVerifier.Verify(afterGenesis, c.Keys, Biz, Convert.ToHexString(c.Records[2].Hash).ToLowerInvariant()).Verdict);
+        // L6: change a record's content AND set an unsupported formatVersion (hash field kept so the links hold, manifest recomputed)
+        var tampered = c.Records.ToList(); tampered[1] = tampered[1] with { Detail = "changed", FormatVersion = 9 };
+        var x = AuditExport.Write(Biz, tampered, At);
+        var r = AuditExportVerifier.Verify(x, c.Keys, Biz, c.Head);
+        Assert.Equal(AuditVerdict.Failed, r.Verdict); Assert.Contains(r.Findings, f => f.Code == "unsupported_format");
+        Assert.Equal(AuditVerdict.Failed, AuditExportVerifier.Verify(x, null, Biz, c.Head).Verdict);
     }
 
     [Fact]
