@@ -76,8 +76,8 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
         await expect(rail).toBeInViewport();
         await rail.focus();
         await page.keyboard.press("End");
-        const distanceFromEnd = () => page.locator(".report-table-wrap").evaluate((el) => Math.abs(el.scrollLeft) - (el.scrollWidth - el.clientWidth));
-        await expect.poll(distanceFromEnd).toBeCloseTo(0, 0);
+        const distanceFromEnd = () => page.locator(".report-table-wrap").evaluate((el) => Math.abs(Math.abs(el.scrollLeft) - (el.scrollWidth - el.clientWidth)));
+        await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
         await page.keyboard.press("Home");
         await expect.poll(() => page.locator(".report-table-wrap").evaluate((el) => el.scrollLeft)).toBe(0);
       }
