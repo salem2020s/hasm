@@ -126,7 +126,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         var p3 = await Pending(7000);
         await Decide(p3, 3, userA, null, "not needed");                                   // a rejection keeps the row, never a version
         await Refused(Decide(p3, 2, userB, 5), "never changes again");
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 3 AND {QL.Version} IS NULL"));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 3 AND {QL.Version} IS NULL"));
         // shape and validation (the CHECKs): a pending row has no version or decision, an approved one has both and a written reason, values are valid, times finite
         await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}, {QL.Status}) VALUES ('{Guid.NewGuid()}', 9, 100, 80, 95, 'x', '{userA}', now(), 1)"));
         await RefusedAny(Pending(0));                                                     // quota must be positive
@@ -136,7 +136,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await RefusedAny(Pending(reason: "   "));                                         // a reason is required
         var p4 = await Pending(8000);
         await RefusedAny(Decide(p4, 2, userB, 5, reason: " "));                           // an approval needs its own written reason
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 1"));
+        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {QL.Table} WHERE {QL.Status} = 1"));
     }
 
     // ---------------------------------------------------------------------------------------------------------------- scan state machine

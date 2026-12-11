@@ -327,6 +327,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal((short)3, await ScanState(u));
         Assert.Equal("3", await Sql<string>($"SELECT {EVN.ToState}::text FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{u}' ORDER BY {EVN.Revision} DESC LIMIT 1"));
         // an unreachable scanner does not enrol a served legacy file (no pending row, still served once scanning is off or the file is clean)
+        d.Reply = "stream: OK";
         var legacy = Ok(await Up([.. Pdf, 61], name: "l.pdf")).Id;
         Svc = Make(new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 });
         var r = Ok(await Svc.RescanAsync(Admin.Id, Company.Id, legacy));
