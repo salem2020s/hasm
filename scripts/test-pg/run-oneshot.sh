@@ -37,7 +37,7 @@ if [[ "${MODE}" == run ]]; then
   if [[ "${1:-}" == "--build" ]]; then build=yes; shift; fi
   [[ "${1:-}" != "--force-shared" && "${1:-}" != "--recover" ]] || die "Usage: $0 [--force-shared] [--build] [extra dotnet test arguments] | $0 --recover"
 fi
-full=yes; [[ $# -eq 0 ]] || full=no
+full=yes; [[ $# -eq 0 && -z "${HASM_TEST_PROJECT:-}" ]] || full=no   # an alternative test project (HASM_TEST_PROJECT) is never checked against the HASM per-class registry
 
 [[ -z "${HASM_TEST_ROOT:-}" ]] || die "HASM_TEST_ROOT is set (${HASM_TEST_ROOT}). A one-shot run creates and destroys its OWN root and never uses an existing one; unset it (for a standing cluster use run-pg-tests.sh)."
 for c in flock mktemp awk readlink; do command -v "$c" >/dev/null 2>&1 || die "$c is required."; done
@@ -166,7 +166,7 @@ exec 6<"${WT}"
 flock -n 6 || die "Another run (run-isolated.sh or run-oneshot.sh) is using ${WT}."
 
 # The build happens before a capacity token is taken, as in run-isolated.sh.
-if [[ "${build}" == yes ]]; then (cd "${WT}" && dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-) || { echo "ERROR: Build failed." >&2; exit 1; }; fi
+if [[ "${build}" == yes ]]; then (cd "${WT}" && if [[ -n "${HASM_TEST_PROJECT:-}" ]]; then [[ "${HASM_TEST_PROJECT}" =~ ^tests/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/?$ && "${HASM_TEST_PROJECT}" != *..* ]] || { echo "ERROR: HASM_TEST_PROJECT must look like tests/<group>/<project>." >&2; exit 2; }; dotnet build "${HASM_TEST_PROJECT%/}" -c Release --nologo -v q 6<&-; else dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-; fi) || { echo "ERROR: Build failed." >&2; exit 1; }; fi
 
 # Early refusal, before waiting for a capacity token: a held shared lock or a listener on 5433 will not go away by waiting here. Both are checked again, for real, below.
 open_lock 5 "${SHARED_LOCK}"

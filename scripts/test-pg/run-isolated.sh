@@ -84,7 +84,7 @@ theirs="$(git -C "${WT}" rev-parse --path-format=absolute --git-common-dir 2>/de
 [[ "$(readlink -m "${mine}")" == "$(readlink -m "${theirs}")" ]] || die "${WT} is not a worktree of this repository; refusing."
 build=no
 if [[ "${1:-}" == "--build" ]]; then build=yes; shift; fi
-full=yes; [[ $# -eq 0 ]] || full=no
+full=yes; [[ $# -eq 0 && -z "${HASM_TEST_PROJECT:-}" ]] || full=no   # an alternative test project (HASM_TEST_PROJECT) is never checked against the HASM per-class registry
 fi
 
 WORKERS="${HASM_ISO_WORKERS:-2}"
@@ -238,7 +238,7 @@ exec 6<"${WT}"
 flock -n 6 || die "Another isolated run is using ${WT}; use a separate worktree per worker."
 
 # The build (needs the network for restore) happens outside the namespace and before a capacity token is taken.
-if [[ "${build}" == yes ]]; then (cd "${WT}" && dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-) || die "Build failed."; fi
+if [[ "${build}" == yes ]]; then (cd "${WT}" && if [[ -n "${HASM_TEST_PROJECT:-}" ]]; then [[ "${HASM_TEST_PROJECT}" =~ ^tests/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/?$ && "${HASM_TEST_PROJECT}" != *..* ]] || { echo "ERROR: HASM_TEST_PROJECT must look like tests/<group>/<project>." >&2; exit 2; }; dotnet build "${HASM_TEST_PROJECT%/}" -c Release --nologo -v q 6<&-; else dotnet build src/backend/Hasm.slnx -c Release --nologo -v q 6<&-; fi) || die "Build failed."; fi
 
 waited=0
 until try_slots; do
