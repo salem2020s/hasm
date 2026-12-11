@@ -2,12 +2,12 @@ using Hasm.Infrastructure.Ledger;
 
 namespace Hasm.Infrastructure.Cheques;
 
-/// <summary>Business audit events of the cheque register (Phase 3.19 b and c; the 2500 range is unused elsewhere).</summary>
+/// <summary>Business audit events of the cheque register (Phase 3.19 b and c; block 2600-2699; 2500-2599 is the sales block of Phase 3.16, renumbered in the batch 3 integration).</summary>
 public static class ChequeAuditEvents
 {
-    public const short Registered = 2500;
-    public const short Transitioned = 2501;
-    public const short PolicyVersionWritten = 2502;
+    public const short Registered = 2600;
+    public const short Transitioned = 2601;
+    public const short PolicyVersionWritten = 2602;
 }
 
 /// <summary>A cheque to register. The identity is direction + bank name + cheque number (a PROPOSAL, open question Q-CHQ-1 of docs/PHASE-3.19.md). No authorization here by design: a management wrapper (not built) would carry the permission.</summary>
