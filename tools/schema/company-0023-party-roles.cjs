@@ -137,6 +137,7 @@ function existingNames() {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
       if (p === outSql || p === outCs) continue;
+      if (/\d{4}_company_sales_foundation\.sql$|CompanySchema\.SalesFoundation\.cs$/.test(p)) continue;   // a later migration (Phase 3.16 S1, DRAFT 0068): it REFERENCES the names of this one
       if (/\d{4}_company_purchase_accounting_mapping\.sql$|CompanySchema\.PurchaseAccounting\.cs$/.test(p)) continue;   // a later migration (Phase 3.15 S4a, 0066): it REFERENCES the names of this one
       if (/\d{4}_company_cash_vouchers\.sql$|CompanySchema\.CashVouchers\.cs$/.test(p)) continue;   // a later migration (Phase 3.14 S2a, cash vouchers) references the party-role table and its control account: its files are not "other names" (the rule of company-0028-commercial.cjs)
       if (!/\.(sql|cs)$/.test(e.name)) continue;

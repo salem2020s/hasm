@@ -193,6 +193,9 @@ public sealed partial class PermissionCatalog
         // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
         new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
         new("company.purchasing.pricing", ScopeKind.Branch, [PermissionAction.Update]),
+        // Sales foundation (Phase 3.16 slice S1, docs/PHASE-3.16.md section 5): BRANCH-scoped (a sales document belongs to its branch). Only the actions that have a service in S1: view the sales details of a document and update them
+        // (reference, customer reference, representative). Update is privileged (PrivilegedAccess). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A, the D-268 pattern): nobody can obtain these codes today.
+        new("company.sales", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
         // Purchase accounting mapping (Phase 3.15 slice S4a, docs/PHASE-3.15-S4A-PLAN.md, D-313 Q-P1 A, plan section 6 name `company.purchasemappings`): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and
         // approve (approve, reject). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, D-254; a test proves it); the whole resource is privileged (PrivilegedAccess). INERT: no route and no consumer exists in S4a.
         new("company.purchasemappings", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
@@ -384,6 +387,8 @@ public sealed partial class PermissionCatalog
         public const string PurchaseMappingsConfigure = "company.purchasemappings.configure";
         public const string PurchaseMappingsApprove = "company.purchasemappings.approve";
         public const string PurchasingPricingUpdate = "company.purchasing.pricing.update";
+        public const string SalesView = "company.sales.view";
+        public const string SalesUpdate = "company.sales.update";
         public const string FlowModeView = "company.flowmode.view";
         public const string FlowModeConfigure = "company.flowmode.configure";
         public const string FlowModeApprove = "company.flowmode.approve";
@@ -433,6 +438,8 @@ public static class PresetRoles
     public static readonly Guid CashAccountSensitiveViewerId = new("5c1b0f6e-0000-4a00-8000-00000000000b");
     /// <summary>X4-PRESET-ROLE (D-254, Option A; plan docs/X4-PRESET-ROLES-PLAN.md section 3.3): the role that may close the remaining quantity of a partially fulfilled commercial document short (D-201). NOT privileged (Close is not a privileged action, the resource is ordinary). Dedicated preset: Company Administrator is not widened. The id ...09 is left to the planned Inventory Cost Approver.</summary>
     public static readonly Guid CommercialDocumentCloserId = new("5c1b0f6e-0000-4a00-8000-00000000000c");
+    /// <summary>X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7; system migration 0046, owner-authorized 2026-12-11): approve and reverse of cash vouchers and cash transfers with the view of both. PRIVILEGED. Company Administrator is not widened. Inert: the approval itself stays behind the D-214 gate.</summary>
+    public static readonly Guid CashApproverId = new("5c1b0f6e-0000-4a00-8000-00000000000d");
 
     public const string CompanyAdministratorKey = "company-administrator";
 
@@ -465,6 +472,9 @@ public static class PresetRoles
     private static readonly string[] PurchasingCodes =
         [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
 
+    /// <summary>The sales permissions (Phase 3.16 slice S1): in the catalog and in NO preset role, like <see cref="PurchasingCodes"/> (fail-closed: nobody can obtain them today; a sales preset needs the paired-trigger pattern and its own review, D-254).</summary>
+    private static readonly string[] SalesCodes = [PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate];
+
     /// <summary>The company mode policy permissions (Phase 3.13 G7): in the catalog and in NO preset role, like <see cref="PurchasingCodes"/> (fail-closed: nobody can obtain them today; a preset needs the paired-trigger pattern and its own review, D-254).</summary>
     private static readonly string[] FlowModeCodes =
         [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
@@ -483,7 +493,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. SalesCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,
@@ -504,6 +514,12 @@ public static class PresetRoles
             // X4 (system migration 0041): the short-close preset (D-201), assigned offline only (grant-commercial-document-closer). View is seeded with Close because the action is taken on a document the holder must read (its revision is the
             // precondition of the request), as every approver preset pairs its action with the view of its resource. It holds no create, update, submit, approve or cancel code, and neither it nor the Commercial Approver holds the other's action.
             [CommercialDocumentCloserId] = ("commercial-document-closer", new HashSet<string> { PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialClose }),
+            // X4 (system migration 0046, PA-7): the cash approver. Approve and reverse of vouchers and transfers plus the view of both; no create, update, submit or cancel code (separation of duties), no cash account code. Assigned offline only; not in Company Administrator.
+            [CashApproverId] = ("cash-approver", new HashSet<string>
+            {
+                PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse,
+                PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse,
+            }),
             [AccessAuditorId] = ("access-auditor", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,

@@ -90,9 +90,21 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Licensing\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\//, /^Sales\/SalesDocument(Management)?Service\.cs$/, /^Licensing\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AllocationService|AgeingReport|SalesDocumentService|SalesDocumentManagementService)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  ...Object.fromEntries([
+    "accounts_not_distinct", "cheque_not_found", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
+  ].map((c) => [c, "cheque register / policy services (Cheques/, Phase 3.19, company 0071): no Hasm.Api endpoint exists yet (inert, policy disabled); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
+  ...Object.fromEntries([
+    "ageing_buckets_invalid", "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
+    "allocation_not_found", "allocation_party_mismatch", "allocation_request_not_found", "allocation_unallocation_exceeds_remaining",
+    "allocation_unallocation_request_not_found", "allocation_voucher_party_missing", "currency_unknown",
+   
+  ].map((c) => [c, "receivables allocation and ageing services (Receivables/, Phase 3.17, company 0070): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
+  ...Object.fromEntries([
+    "sales_document_not_found", "sales_type_not_registered", "representative_inactive_or_unknown",
+  ].map((c) => [c, "sales document services (Sales/SalesDocument*Service, Phase 3.16, company 0068): not wired to any Hasm.Api endpoint and no sales type is registered in production (inert); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
     "plan_on_epoch_position", "plan_payload_invalid", "revision_mismatch",
@@ -151,6 +163,7 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries(["before_issue_date", "duplicate_cheque", "allocation_document_not_found", "allocation_document_type_not_a_source", "allocation_document_type_not_a_target", "allocation_document_type_not_classified", "allocation_source_not_found", "nothing_open", "customer_reference_invalid", "representative_invalid"].map((c) => [c, "refusal literals of the inert cheque register, allocation and sales document services (Cheques/, Receivables/, Sales/SalesDocumentService; Phase 3.16, 3.17, 3.19): no Hasm.Api endpoint reaches them yet; translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
     "epoch_differs_from_the_signed_epoch", "execution_refused_by_database",
   ].map((c) => [c, "compensation-plan executor (Costing/CompensationPlanExecutor, slice E3): internal verdict or detail literal of an inert component with no Hasm.Api endpoint; translate when an endpoint is added"])),

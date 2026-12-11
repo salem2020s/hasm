@@ -14,7 +14,9 @@ namespace Hasm.Infrastructure.Identity;
 /// </summary>
 internal static class IdentityTagging
 {
-    internal sealed record Result(int Tagged, int AlreadyTagged);
+    /// <param name="RefusedEmergency">untagged rows that carry the emergency flag: NEVER tagged here (D-575). The one emergency account is created tagged by its own audited, approved command (Phase 4.1 S6);
+    /// an untagged row with the flag can only come from a write without the key, and bulk tagging would bless it.</param>
+    internal sealed record Result(int Tagged, int AlreadyTagged, int RefusedEmergency = 0);
 
     public static async Task<Result> TagUntaggedUsersAsync(string adminConnectionString, IdentityKeys keys, TimeProvider clock, AuditTrail audit, CancellationToken ct = default)
     {
@@ -26,11 +28,12 @@ internal static class IdentityTagging
         await using (var sel = new NpgsqlCommand($"SELECT {U.Id}, {UT.Tag} IS NULL FROM {U.Table} ORDER BY {U.Id}", conn, tx))
         await using (var r = await sel.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct)) { if (r.GetBoolean(1)) ids.Add(r.GetGuid(0)); else already++; }
-        var tagged = 0; var taggedIds = new List<Guid>();
+        var tagged = 0; var refusedEmergency = 0; var taggedIds = new List<Guid>();
         foreach (var id in ids)
         {
             var row = await UserRow.LoadAsync(conn, tx, id, forUpdate: true, ct);
             if (row is null || row.Tag is not null) continue;
+            if (row.IsEmergency) { refusedEmergency++; continue; }                                                   // never bless an emergency flag (D-575)
             var next = row with { KeyId = key.Id, Tag = null };
             await using var set = new NpgsqlCommand($"UPDATE {U.Table} SET {UT.KeyId} = @k, {UT.Tag} = @t WHERE {U.Id} = @id AND {UT.Tag} IS NULL", conn, tx);
             set.Parameters.AddWithValue("k", key.Id);
@@ -39,8 +42,8 @@ internal static class IdentityTagging
             if (await set.ExecuteNonQueryAsync(ct) == 1) { tagged++; taggedIds.Add(id); }
         }
         var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow())),
-            new AuditEventData(MfaAuditEvents.IdentityRecordsTagged, null, null, null, $"identity-tag: {tagged} untagged user(s) tagged under key {key.Id}; {already} already tagged; tagged ids: {string.Join(",", taggedIds.Select(i => i.ToString("N")))}"), ct);
+            new AuditEventData(MfaAuditEvents.IdentityRecordsTagged, null, null, null, $"identity-tag: {tagged} untagged user(s) tagged under key {key.Id}; {already} already tagged; {refusedEmergency} untagged emergency row(s) refused; tagged ids: {string.Join(",", taggedIds.Select(i => i.ToString("N")))}"), ct);
         await audit.CommitAsync(tx, receipt, ct);
-        return new Result(tagged, already);
+        return new Result(tagged, already, refusedEmergency);
     }
 }

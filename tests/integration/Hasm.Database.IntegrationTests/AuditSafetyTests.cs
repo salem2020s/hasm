@@ -132,6 +132,7 @@ public class AuditAtomicityTests : AuditTestBase
     public async Task A_truncated_table_is_never_silently_restarted()
     {
         var (company, admin, stream) = await Scenario(1);
+        await Exec($"ALTER TABLE {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.Table} DROP CONSTRAINT {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.FkAudit}");   // system migration 0047 (disposable test database only)
         await Exec($"TRUNCATE {Ev.Table}");
 
         var ex = await Assert.ThrowsAsync<AuditIntegrityException>(() => Access.CreateRoleAsync(admin.Id, company, "After truncate", View));
@@ -640,6 +641,8 @@ public class AuditRecoveryTests : AuditTestBase
     public async Task Wiping_events_and_checkpoints_leaves_empty_streams_that_are_incomplete_not_verified()
     {
         var (_, _, stream) = await Scenario(2);
+        // the notice table of system migration 0047 holds a foreign key to the event table (PostgreSQL refuses TRUNCATE of a referenced table): the constraint is dropped first so the simulated wipe still reaches the event table (disposable test database only)
+        await Exec($"ALTER TABLE {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.Table} DROP CONSTRAINT {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.FkAudit}");
         await Exec($"TRUNCATE {Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent.Table}");
         var verifier = VerifierWith(new InMemoryCheckpointStore());                                         // checkpoints gone too
 

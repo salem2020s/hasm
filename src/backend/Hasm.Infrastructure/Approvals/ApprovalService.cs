@@ -164,7 +164,7 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
     }
 
     private async Task<bool> EligibleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct) =>
-        await UserRow.LoadAsync(conn, tx, userId, forUpdate: false, ct) is { } u && u.IsValid(identityKeys) && u.State == 0 && u.IsAdministrator && u.MfaState == (short)MfaState.Enrolled;
+        await UserRow.LoadAsync(conn, tx, userId, forUpdate: false, ct) is { } u && u.TrustedEmergency(identityKeys) == false && u.State == 0 && u.IsAdministrator && u.MfaState == (short)MfaState.Enrolled;   // the emergency account is excluded SERVER-SIDE from the verified row (M5, D-575), not only by the session's flag
 
     /// <summary>True when at least one user who could approve exists (eligible by the rule above, apart from the per-session proof, which only a live session has), excluding <paramref name="exclude"/>. SERVER-SIDE under the caller's transaction; never a flag from the caller (D-105).</summary>
     internal async Task<bool> AnyEligibleApproverAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyCollection<Guid> exclude, CancellationToken ct)
@@ -172,7 +172,7 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
         await using var cmd = new NpgsqlCommand($"SELECT {UserRow.Columns("u")} FROM {SystemDatabase.SystemSchema.User.Table} u WHERE u.{SystemDatabase.SystemSchema.User.IsIdentityAdministrator} AND u.{SystemDatabase.SystemSchema.User.State} = 0", conn, tx);
         var rows = new List<UserRow>();
         await using (var r = await cmd.ExecuteReaderAsync(ct)) while (await r.ReadAsync(ct)) rows.Add(UserRow.Read(r));
-        return rows.Any(u => !exclude.Contains(u.Id) && u.IsValid(identityKeys) && u.MfaState == (short)MfaState.Enrolled);
+        return rows.Any(u => !exclude.Contains(u.Id) && u.TrustedEmergency(identityKeys) == false && u.MfaState == (short)MfaState.Enrolled);   // never the emergency account (D-105, D-575)
     }
 
     private static string? ValidEvidence(string? evidence, bool required, out string? clean)
