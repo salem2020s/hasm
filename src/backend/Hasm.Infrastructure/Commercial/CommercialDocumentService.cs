@@ -615,8 +615,6 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
             var quote = await QuoteDocumentAsync(work, cur, ct);
             if (quote.Fingerprint != cur.Fingerprint) throw new Abort(ConfigStatus.Conflict, "pricing_changed");   // the server prices the document again: any difference since the submit is refused
-            // Phase 3.16 S4 (docs/PHASE-3.16.md section 5): the INERT credit-limit seam, called once for a credit or mixed SALES document; the default answers "not evaluated" and the document approves as without it. It enforces nothing (Q-S5).
-            if (SalesDocumentTypes.IsSalesType(cur.DocType)) await EvaluateCreditLimitAsync(work, cur, quote, ct);
             // 3.13-S3h (D-304): a document with a physical role or stored sources takes the rest of the approval lock order here (source documents, every line involved, the effect's pre-lock phase) and re-validates its sources under those locks
             var hasSources = await LockExecutionAsync(work, cur, ct);
             // approval POLICY (S5a, D-140/D-141): when a policy governs the sealed total the plan has ordered stages and this call is ONE decision for the first open stage; the document becomes approved only when the
@@ -632,6 +630,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 plan = await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct);
                 if (plan.Any(p => p.Approved < p.Required)) return;   // a later stage (or approver) is still needed: the document stays submitted and its revision does not move
             }
+            // Phase 3.16 S4 (docs/PHASE-3.16.md section 5): the INERT credit-limit seam, called once per DOCUMENT (at the decision that completes the approval plan, never at an intermediate stage) for a credit or mixed SALES document; the default answers "not evaluated" and the document approves as without it. It enforces nothing (Q-S5).
+            if (SalesDocumentTypes.IsSalesType(cur.DocType)) await EvaluateCreditLimitAsync(work, cur, quote, ct);
             string number = cur.OfficialNumber!; Guid? yearId = null;
             if (cur.OfficialNumber is null)
             {

@@ -2,6 +2,7 @@ using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.Parties;
 using Hasm.Infrastructure.Sales;
 using Hasm.Infrastructure.SystemDatabase;
@@ -215,5 +216,48 @@ public class SalesFoundationAccessTests : SalesTestBase
         Refused(await SalesMgmt.SaveHeaderAsync(editorA.Id, Company.Id, docB.Id, 0, header), ConfigStatus.NotFound, "sales_document_not_found");
         Assert.Equal(1L, Ok(await SalesMgmt.SaveHeaderAsync(editorA.Id, Company.Id, docA.Id, 0, header)).Header!.Revision);
         Assert.Equal(1L, await Events(SalesAuditEvents.HeaderSaved));
+    }
+}
+
+/// <summary>The REAL per-company runtime role (role-capable disposable cluster only; review L-2): the service runs under it without a missing grant, and the role can neither delete a header, nor truncate, alter, drop or replace the guard of the table, and PostgreSQL still refuses a revision-less update.</summary>
+public class SalesFoundationRuntimeRoleTests : SalesTestBase
+{
+    protected override bool RolesRequired => true;
+
+    private static async Task<string?> Try(NpgsqlConnection conn, string sql)
+    {
+        try { await using var cmd = new NpgsqlCommand(sql, conn); await cmd.ExecuteNonQueryAsync(); return null; }
+        catch (PostgresException ex) { return ex.SqlState; }
+    }
+
+    [PostgresRoleFact]
+    public async Task The_runtime_role_runs_the_service_and_can_never_delete_a_header_or_truncate_alter_drop_the_table_or_replace_its_guard()
+    {
+        await PrepareSales();
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
+        var role = CompanyRuntimeRole.NameFor(Company.PhysicalDatabaseName);
+        var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(Company.Id))!;
+        var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false }.ConnectionString;
+        var resolver = RealResolver();
+        var tx = new CompanyAuditedTransactions(resolver, Audit, Clock);
+        var registry = new CommercialDocumentTypeRegistry([.. SalesDocumentTypes.All]);
+        var docs = new CommercialDocumentService(resolver, tx, Clock, registry, Pricing, Tax);
+        var service = new SalesDocumentService(resolver, tx, Clock, registry);
+        var doc = Ok(await docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(SalesDocumentTypes.SalesOrder, Branch, Customer, "jod", Day, 1, null, "runtime-key-0001", [new(Item, Unit, 2m, null)])));
+        Assert.True((await service.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new SalesHeaderInput("RT-1", "C-1", Rep))).IsOk);   // INSERT under the role
+        Assert.True((await service.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 1, new SalesHeaderInput("RT-2", null, null))).IsOk);   // UPDATE under the role
+
+        await using var rt = new NpgsqlConnection(cs);
+        await rt.OpenAsync();
+        await using (var who = new NpgsqlCommand("SELECT current_user::text", rt)) Assert.Equal(role, (string)(await who.ExecuteScalarAsync())!);
+        Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
+        Assert.True(await CompanyRuntimePrivileges.HasRequiredAccessAsync(rt, role));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DELETE FROM {SH.Table}"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"TRUNCATE {SH.Table} CASCADE"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"ALTER TABLE {SH.Table} DISABLE TRIGGER USER"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"DROP TABLE {SH.Table} CASCADE"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, await Try(rt, $"CREATE OR REPLACE FUNCTION {SH.FnGuard}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$"));
+        // the rules hold for the role too: a revision-less update is refused by PostgreSQL
+        Assert.Equal(PostgresErrorCodes.RaiseException, await Try(rt, $"UPDATE {SH.Table} SET {SH.Reference} = 'x'"));
     }
 }

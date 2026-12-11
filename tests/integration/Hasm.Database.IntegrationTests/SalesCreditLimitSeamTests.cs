@@ -92,4 +92,24 @@ public class SalesCreditLimitSeamTests : SalesSkeletonBase
         Assert.Equal(numbers, await Sql<long>($"SELECT count(*) FROM {CompanySchema.NumberIssue.Table}"));
         Assert.Equal((0L, 0L, 0L, 0L), await Effects());
     }
+
+    /// <summary>Review L-1 of the 3.16 branch: under a multi-stage approval policy the seam runs ONCE per document, at the decision that completes the plan, not at every stage decision.</summary>
+    [PostgresFact]
+    public async Task Under_a_two_stage_approval_policy_the_seam_is_called_once_at_the_final_decision_only()
+    {
+        await PrepareSkeleton();
+        var rec = new Recorder();
+        SDocs = WithSeam(rec);
+        var policies = new Hasm.Infrastructure.Ledger.ApprovalPolicyService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Clock, Skeleton);
+        Ok(await policies.CreateAsync(Admin.Id, Company.Id, new Hasm.Infrastructure.Ledger.ApprovalPolicyInput(SalesDocumentTypes.SalesOrder, "any", null, 0m, null, "سياسة", "Two stages", Stages: [new(1, null), new(1, null)])));
+        var credit = await NewCustomer("CR4", PartyPaymentMode.Credit, 100m);
+        var second = await NewApprover();
+        var d = await Submitted(SalesDocumentTypes.SalesOrder, [1m], party: credit);
+        var afterFirst = Ok(await SDocs.ApproveAsync(Approver, Company.Id, d.Id, d.Revision));
+        Assert.Equal(CommercialStatus.Submitted, afterFirst.Status);   // stage 1 of 2: still submitted
+        Assert.Empty(rec.Calls);
+        var done = Ok(await SDocs.ApproveAsync(second, Company.Id, d.Id, d.Revision));
+        Assert.Equal(CommercialStatus.Approved, done.Status);
+        Assert.Single(rec.Calls);
+    }
 }
