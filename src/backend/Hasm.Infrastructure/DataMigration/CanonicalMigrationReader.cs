@@ -113,7 +113,8 @@ public static class CanonicalMigrationReader
                     continue;
                 }
                 // XLSX: only TEXT cells (and date cells in date columns) are exact; a number came through a binary double and may have been changed silently, a boolean is never a value here
-                var cellKind = raw.Kinds is { } kinds && i < kinds.Length ? kinds[i] : CellSourceKind.Text;
+                // a missing cell type on an XLSX row is a refusal, never assumed to be Text (review L-9); CSV has no cell types
+                var cellKind = fileKind != ImportFileKind.Xlsx ? CellSourceKind.Text : XlsxCellKindOrRefusal(raw.Kinds, i);
                 if (fileKind == ImportFileKind.Xlsx && !(cellKind == CellSourceKind.Text || (cellKind == CellSourceKind.Date && column.Type == MigrationColumnType.Date)))
                 { issues.Add(new MigrationIssue("xlsx_cell_not_text", raw.RowNo, column.Name, cellKind.ToString())); rowOk = false; continue; }
                 var code = ParseCell(column.Type, cell, out var value);
@@ -169,6 +170,26 @@ public static class CanonicalMigrationReader
 
     /// <summary>Control and format characters (zero-width, soft hyphen, BOM, bidi marks, overrides and isolates, word joiner, invisible operators, tag characters), line and paragraph separators,
     /// private-use and unassigned code points, and every space other than U+0020. Evaluated per Unicode scalar value, so supplementary-plane characters are classified too.</summary>
+    /// <summary>The source type of XLSX cell <paramref name="index"/>; a missing type array or entry yields <see cref="CellSourceKind.Other"/>, which the caller refuses.</summary>
+    internal static CellSourceKind XlsxCellKindOrRefusal(CellSourceKind[]? kinds, int index) => kinds is not null && index >= 0 && index < kinds.Length ? kinds[index] : CellSourceKind.Other;
+
+    /// <summary>Unicode Default_Ignorable_Code_Point (DerivedCoreProperties; several are combining marks or letters, so the category test alone misses them: U+034F, variation selectors,
+    /// Hangul fillers, Khmer inherent vowels, Mongolian selectors, U+FFA0, the musical formatting controls and the tag/variation-selector supplement block) plus U+2800 (Braille blank, renders empty).</summary>
+    internal static bool IsDefaultIgnorableOrBlank(int cp) => cp switch
+    {
+        0x00AD or 0x034F or 0x061C or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x3164 or 0xFEFF or 0xFFA0 or 0x2800 => true,
+        >= 0x180B and <= 0x180F => true,
+        >= 0x200B and <= 0x200F => true,
+        >= 0x202A and <= 0x202E => true,
+        >= 0x2060 and <= 0x206F => true,
+        >= 0xFE00 and <= 0xFE0F => true,
+        >= 0xFFF0 and <= 0xFFF8 => true,
+        >= 0x1BCA0 and <= 0x1BCA3 => true,
+        >= 0x1D173 and <= 0x1D17A => true,
+        >= 0xE0000 and <= 0xE0FFF => true,
+        _ => false,
+    };
+
     internal static bool HasInvisibleOrAmbiguous(string cell)
     {
         foreach (var rune in cell.EnumerateRunes())
@@ -180,7 +201,7 @@ public static class CanonicalMigrationReader
                 UnicodeCategory.SpaceSeparator => rune.Value != ' ',
                 _ => false,
             };
-            if (bad || rune == System.Text.Rune.ReplacementChar) return true;
+            if (bad || rune == System.Text.Rune.ReplacementChar || IsDefaultIgnorableOrBlank(rune.Value)) return true;
         }
         return false;
     }

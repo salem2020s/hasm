@@ -270,11 +270,32 @@ public sealed class DataMigrationReaderTests
     [InlineData("TB\u061C1")]   // Arabic letter mark
     [InlineData("TB\uE0001")]   // private use
     [InlineData("TB\U000E00411")] // tag character (supplementary plane, format)
+    [InlineData("TB\uFE0F1")]   // variation selector 16 (Mn, default ignorable)
+    [InlineData("TB\uFE001")]   // variation selector 1
+    [InlineData("TB\u034F1")]   // combining grapheme joiner
+    [InlineData("TB\u180B1")]   // Mongolian free variation selector
+    [InlineData("TB\u115F1")]   // Hangul choseong filler
+    [InlineData("TB\u11601")]   // Hangul jungseong filler
+    [InlineData("TB\u31641")]   // Hangul filler
+    [InlineData("TB\uFFA01")]   // halfwidth Hangul filler
+    [InlineData("TB\u17B41")]   // Khmer inherent vowel
+    [InlineData("TB\u28001")]   // Braille blank
+    [InlineData("TB\U000E01001")] // variation selector 17 (supplement)
     public void Invisible_or_lookalike_characters_are_refused_in_values(string sourceRef)
     {
         var r = Tb(TbHeader + $"\nTB1,1100,,SYP,debit,1,1\n{sourceRef},1200,,SYP,credit,1,1\n");
         Assert.Equal(["text_invalid_character"], Codes(r));
         Assert.Equal(3, r.Issues[0].RowNo);
+    }
+
+    [Fact]
+    public void Xlsx_cells_without_a_source_type_are_refused_not_assumed_text()
+    {
+        // review L-9: the guard must not depend on the reader always filling Kinds
+        Assert.Equal(CellSourceKind.Other, CanonicalMigrationReader.XlsxCellKindOrRefusal(null, 0));
+        Assert.Equal(CellSourceKind.Other, CanonicalMigrationReader.XlsxCellKindOrRefusal([CellSourceKind.Text], 3));
+        Assert.Equal(CellSourceKind.Other, CanonicalMigrationReader.XlsxCellKindOrRefusal([CellSourceKind.Text], -1));
+        Assert.Equal(CellSourceKind.Text, CanonicalMigrationReader.XlsxCellKindOrRefusal([CellSourceKind.Text], 0));
     }
 
     [Fact]
