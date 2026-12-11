@@ -411,8 +411,8 @@ public sealed class InstallationIdentityTests : IDisposable
         var dir = NewDir();
         Store(dir).GetOrCreate().Handle.Dispose();
         string Open(IFileProbe p) => Assert.Throws<KeyStoreException>(() => Store(dir, probe: p).TryOpen()).Code;
-        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p.EndsWith(".hks") ? f with { IsSymlink = true, IsRegular = false } : f)));                 // file symlink only
-        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == dir ? f with { IsSymlink = true, IsDirectory = false } : f)));                          // directory symlink only
+        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p.EndsWith(".hks") ? f with { IsSymlink = true } : f)));                 // file symlink only
+        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == dir ? f with { IsSymlink = true } : f)));                          // directory symlink only
         Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == dir ? f with { Mode = f.Mode | UnixFileMode.GroupRead } : f)));                         // directory group bit only
         Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == dir ? f with { Mode = f.Mode | UnixFileMode.OtherExecute } : f)));                     // directory other bit only
         Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == dir ? f with { OwnerUid = f.OwnerUid + 1 } : f)));                                     // directory owner only
