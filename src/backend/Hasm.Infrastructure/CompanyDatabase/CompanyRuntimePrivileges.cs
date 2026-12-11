@@ -227,6 +227,8 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseAccountingDraftTax.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the tax declaration rows of a draft, changed only while it is a draft (PostgreSQL guard)
         (CompanySchema.PurchaseAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
+        (CompanySchema.AttachmentQuotaLimit.Table, ["SELECT", "INSERT"]),   // Phase 3.12 remainder (company migration, NOT AUTHORIZED, branch only): append-only stored quota limit versions, so never UPDATE, DELETE or TRUNCATE; inert (no service writes it)
+        (CompanySchema.AttachmentScan.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.12 remainder: per-attachment scan state and the two-person quarantine release; revision-fenced, transitions enforced by PostgreSQL, never DELETE or TRUNCATE; inert
     ];
 
     /// <summary>

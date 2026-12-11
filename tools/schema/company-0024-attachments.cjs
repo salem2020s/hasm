@@ -97,6 +97,7 @@ function existingNames() {
       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
       if (p === outSql || p === outCs) continue;
       if (/0031_company_attachment_retention\.sql$|CompanySchema\.AttachmentRetention\.cs$/.test(p)) continue;   // a later migration: it REFERENCES the names of this one (same rule as the 0028 generator)
+      if (/_company_attachment_scan_quota\.sql$|CompanySchema\.AttachmentScanQuota\.cs$/.test(p)) continue;   // a later migration (Phase 3.12 remainder): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

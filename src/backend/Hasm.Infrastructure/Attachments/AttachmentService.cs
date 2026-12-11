@@ -431,6 +431,13 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             row = (await Load(conn, null, $"{AT.Id} = @id", c => c.Parameters.AddWithValue("id", id), false, ct)).SingleOrDefault();
         if (row.View is null || row.View.IsRemoved) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.NotFound, "attachment_not_found");
         if (row.View.IsSensitive && !allowSensitive) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Forbidden, "forbidden");
+        // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served; no scan row = served as before (not claimed scanned)
+        await using (var conn = await resolver.OpenAsync(companyId, ct))
+        await using (var q = new NpgsqlCommand($"SELECT {CompanySchema.AttachmentScan.FnIsBlocked}(@id)", conn))
+        {
+            q.Parameters.AddWithValue("id", id);
+            if ((bool)(await q.ExecuteScalarAsync(ct))!) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        }
         byte[] plain;
         try
         {
