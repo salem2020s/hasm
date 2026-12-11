@@ -1,0 +1,9 @@
+# Stable reporting baseline: 55 phases (adopted 2026-12-11; all future progress reports use it)
+
+Baseline = 13 earlier phases (3.1A to 3.6) + the 42 phases of the ROADMAP table (3.7A to 5.3) = 55. `tools/roadmap/phases.js` tracks only 46 (the 42 plus 3.2A, 3.2B, 3.4, 3.6); the other 9 earlier phases are complete but not listed there. That is the whole difference between "15 of 46" and "24 of 55": 24 = 11 complete of the 42 + 13 earlier; 15 = 11 + the 4 earlier phases the tool lists. REMAINING is 31 in both (42 - 11). Do not use 46 as a denominator.
+
+Classes (each phase counted once, highest maturity): fully activated (coded + activated on main); partially implemented and partly activated; merged but inactive; locally implemented (verified branch, unmerged); blocked (a specific owner/evidence decision is actually missing); genuinely unstarted (no code anywhere). Backup, installer, FX and UI-related code that exists is never "unstarted". UI work owned by Codex is "assigned", not owner-blocked, unless a specific owner decision is missing.
+
+State at 2026-12-11 (lead's reading; sources: PROGRESS-REPORT-2026-12-11, branch heads, review records): fully activated 11 (+13 earlier = 24); partial 9 (3.8E, 3.12, 3.13, 3.14, 4.0, 4.1, 4.3, 4.5, 4.8); merged but inactive 12 (3.8C, 3.8D, 3.15, 3.18, 3.19, 3.20-3.24, 4.4, 5.1); locally implemented 6 (3.16, 3.17, 3.26 draft, 4.2, 4.6, 5.2 prep; 3.16/3.17/3.19 now in Batch 3 under independent review); unstarted 3 (3.25, 4.7 backend contract only, 5.3); 3.27 moved from "blocked" to "design and local implementation authorized" by the owner decisions of 2026-12-11 (no code yet).
+
+Notification Center (owner 2026-12-11, D-576): attached to Phase 3.13 as sub-track 3.13-NC (security-notice part inside 4.1 S5); it adds NO phase, so the denominator stays 55 and 3.13 stays "partial" until its own slices complete (`docs/PHASE-NOTIFICATION-CENTER.md`).
