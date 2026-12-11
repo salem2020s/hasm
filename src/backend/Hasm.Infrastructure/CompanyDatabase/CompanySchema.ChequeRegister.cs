@@ -8,6 +8,7 @@ public static partial class CompanySchema
     public static class ChequeRule
     {
         public const string FnCanTransition = "f_de1c4b3e";
+        public const string FnCheckConsistent = "f_a2f1151a";
     }
 
     public static class Cheque
@@ -42,6 +43,8 @@ public static partial class CompanySchema
         public const string FnGuard = "f_35a92cd5";
         public const string TrRow = "r_883015dc";
         public const string TrTruncate = "r_adb73b23";
+        public const string FnCommit = "f_1d322323";
+        public const string TrCommit = "r_4f54ab6d";
     }
 
     public static class ChequeTransition
@@ -65,6 +68,8 @@ public static partial class CompanySchema
         public const string FnGuard = "f_dec649ab";
         public const string TrRow = "r_4c6f3baa";
         public const string TrTruncate = "r_292a5194";
+        public const string FnCommit = "f_8d3a5d7d";
+        public const string TrCommit = "r_095bcf09";
     }
 
     public static class ChequePolicyVersion
@@ -165,5 +170,10 @@ public static partial class CompanySchema
         ["ChequePolicyVersion.FnGuard"] = ChequePolicyVersion.FnGuard,
         ["ChequePolicyVersion.TrRow"] = ChequePolicyVersion.TrRow,
         ["ChequePolicyVersion.TrTruncate"] = ChequePolicyVersion.TrTruncate,
+        ["ChequeRule.FnCheckConsistent"] = ChequeRule.FnCheckConsistent,
+        ["Cheque.FnCommit"] = Cheque.FnCommit,
+        ["Cheque.TrCommit"] = Cheque.TrCommit,
+        ["ChequeTransition.FnCommit"] = ChequeTransition.FnCommit,
+        ["ChequeTransition.TrCommit"] = ChequeTransition.TrCommit,
     };
 }

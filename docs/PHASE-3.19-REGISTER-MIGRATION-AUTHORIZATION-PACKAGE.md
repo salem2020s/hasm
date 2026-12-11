@@ -1,15 +1,17 @@
 # Phase 3.19 slices b and c: Class B migration authorization package (company migration 0071 PROVISIONAL, cheque register and cheque policy)
 
+Revision 2 (after the independent Opus review of `123e6b34`, record `docs/review-records/BRANCH-3.19-register-review.md` on `origin/docs/review-319`: M-1 and L-1 to L-5 addressed; the SQL and its hash changed, so the owner presentation uses ONLY the hash in this revision).
+
 Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.19-register-local` (based on `origin/batch/inert-backend-1`, which holds the pure `ChequeStateMachine`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database (production, development or test other than the disposable 5433 cluster) until the owner authorizes this exact diff. No PR is open. Nothing is activated: no service is registered, no endpoint or permission exists, D-214 stays closed, nothing posts, no preset account code, the policy table starts empty (= disabled).
 
 ## 1. Identity of the diff
 | Item | Value |
 |---|---|
 | Number | **0071, PROVISIONAL** (assigned by the lead; `origin/main` ends at `0066_company_purchase_accounting_mapping.sql`). **The loader refuses gaps, so this branch does NOT load a company migration set** until 0067 to 0070 exist; the pinned migration-count tests and provisioning classes are NOT updated here (they pin 66 and need `+1`, plus the other queued migrations, at merge time). The final number follows merge order (`docs/INTEGRATION-STATUS.md`); the generated names contain no number, so a renumber changes only the file name, the generator default and one header comment line (env `HASM_MIGRATION_NUMBER` overrides the number for a scratch run) |
-| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0071_company_cheque_register.sql` (180 lines, 13185 bytes) |
-| sha256 of the SQL file | `97ee4fd836cd82820955baad316d46693e9a8cd29b26fd326187abed49a0964a` |
-| Generator (single source, `--write` / `--check`, `--check` passes) | `tools/schema/company-0071-cheque-register.cjs`, sha256 `b423c68bad3618124e8489811a2a637365b7ee14b2db71c9233add1dc8ac7ee6` |
-| Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRegister.cs`, sha256 `64b357d88837df09e29cdc952c0dfad6afd01e710b975fd764060caff6a2dae1` (registered in `CompanySchema.cs` as `ChequeRegisterMap`) |
+| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0071_company_cheque_register.sql` (213 lines, 15433 bytes) |
+| sha256 of the SQL file | `8a70d4ea6e5ae998b55fbefa4307888c6dac707451a3cf04e039d22788bae62d` |
+| Generator (single source, `--write` / `--check`, `--check` passes) | `tools/schema/company-0071-cheque-register.cjs`, sha256 `530fbba13c781b182d00e19ea72452613ef63c013519b31decb0f912d31ec12e` |
+| Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.ChequeRegister.cs`, sha256 `c070710671af5f2a833d4d6e1c1ab6f0ec3155247989e313c0d61374b6922e51` (registered in `CompanySchema.cs` as `ChequeRegisterMap`) |
 | The diff is | purely ADDITIVE: three new tables, one rule function, three guard functions, six triggers. No existing function, trigger, constraint, column or row is replaced or modified; no `DISABLE TRIGGER`, no backfill, no seed, no grant (the runtime grants are in `CompanyRuntimePrivileges`: `Cheque` SELECT, INSERT, UPDATE; `ChequeTransition` and `ChequePolicyVersion` SELECT, INSERT). It references existing names only through the committed dictionaries (branch, local party, company currency, account); no older generator needed a skip line (all `tools/schema/*.cjs --check` pass) |
 
 ## 2. What it does (impact)
@@ -21,17 +23,23 @@ Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP
 * Forward-only: the loader refuses DROP, so undoing it would need a new, separately authorized migration. Before activation nothing depends on it. Company isolation: each company is its own database; a test shows another company cannot read or move a cheque and the same branch id does not resolve there. No row-level security is claimed.
 * Not measured: index use under load (lookups are by primary key, unique indexes or the two secondary indexes); `txid_current()` and the `[[:cntrl:]]` classes are used as in existing migrations.
 
+## 2b. Review fixes of revision 2
+* **M-1 (log and register must agree both ways).** Two `DEFERRABLE INITIALLY DEFERRED` constraint triggers (one on the cheque table, one on the log) call one check at COMMIT: the revision equals the number of log rows plus one, and the cheque state equals the target of the newest log row (highest from state) or is Portfolio with no row. Reproduced FIRST: test `The_log_and_the_register_must_agree_at_commit...` (a log row inserted alone; a log row kept after `ROLLBACK TO SAVEPOINT` of the cheque update) FAILED against the previous SQL (mutation run: both constraint triggers removed, 13/14, exactly this test fails) and passes now; the cheque is not wedged afterwards (a real transition still works). No `pg_*` name is used.
+* **L-1** the registration payload hash is length-prefixed (`n:text;` per field). **L-2** the transition hash includes the actor, so another actor reusing a key is refused (`idempotency_key_reused`), never a silent replay. **L-3** identical concurrent policy requests resolve to one version and replays. Tests: `Payload_hashes_are_unambiguous_and_name_the_actor`, `Identical_concurrent_policy_requests_are_one_version_and_replays`.
+* **L-4 (requirement for slice e, recorded):** "the policy cannot be enabled" is enforced by the SERVICE (`ChequePolicyGate.ActivationAuthorized`) and PostgreSQL only requires an evidence text for an enabled version. The posting slice e MUST re-check `ChequePolicyGate` (not `Enabled` alone) and the evidence before it reads any policy account.
+* **L-5 (allocation proposal for `docs/INTEGRATION-STATUS.md`, protected register not edited here):** "Company migration 0071 (PROVISIONAL, Phase 3.19 b and c cheque register and policy): branch `feature/3.19-register-local`, Class B, NOT AUTHORIZED, no PR; final number follows merge order; generator `tools/schema/company-0071-cheque-register.cjs`; names contain no number."
+
 ## 3. Evidence (executed vs NOT executed)
 All PostgreSQL runs on the isolated 5433 cluster via `scripts/test-pg/run-oneshot.sh --force-shared --build --filter`. Because of the gap (section 1), the PostgreSQL run applied a body-identical copy generated as `0067` (`HASM_MIGRATION_NUMBER=0067`; only the file name and the one header number differ), then the file was regenerated as 0071.
 | Check | Result |
 |---|---|
 | `node tools/schema/company-0071-cheque-register.cjs --check` and every other `tools/schema/*.cjs --check` | PASS (all) |
-| PostgreSQL `ChequeRegisterTests` (new class, 11 tests, run as 0067) | **PASS 11/11**: registration with one audit event and a table-footprint proof (nothing posts); idempotent registration, validation matrix, duplicate identity, unknown branch/party/currency; incoming lifecycle, every terminal state refuses every target, audit count; outgoing cleared or cancelled only; endorsement refused from every state by the service and in SQL; SQL rule function equals the C# state machine over all direction/state pairs; raw SQL that bypasses the service is refused by the guards (no record, wrong revision, wrong target, immutable columns, delete, truncate, append-only log, unique key); idempotent transitions, revision fence (412), no double deposit or collection; 8 concurrent rival transitions of one cheque commit exactly one, 6 identical concurrent transitions and 6 identical concurrent registrations are one operation; company isolation; policy default disabled, activation refused, chart validation, replay and key reuse, versions, database CHECKs and guards |
+| PostgreSQL `ChequeRegisterTests` (new class, 14 tests, run as 0067) | **PASS 14/14** (revision 2; 11/11 at `123e6b34`): registration with one audit event and a table-footprint proof (nothing posts); idempotent registration, validation matrix, duplicate identity, unknown branch/party/currency; incoming lifecycle, every terminal state refuses every target, audit count; outgoing cleared or cancelled only; endorsement refused from every state by the service and in SQL; SQL rule function equals the C# state machine over all direction/state pairs; raw SQL that bypasses the service is refused by the guards (no record, wrong revision, wrong target, immutable columns, delete, truncate, append-only log, unique key); idempotent transitions, revision fence (412), no double deposit or collection; 8 concurrent rival transitions of one cheque commit exactly one, 6 identical concurrent transitions and 6 identical concurrent registrations are one operation; company isolation; policy default disabled, activation refused, chart validation, replay and key reuse, versions, database CHECKs and guards |
 | Unit `CompanyConfiguration`, `CompanySchema`, `RuntimePrivileges`, `SchemaContract`, `ChequeStateMachine` filters (run as 0067) | 39 passed, 2 failed as EXPECTED: `System_and_company_migration_sets_are_separate` (pins 66 migrations) and `Company_migrations_create_only_the_approved_tables_until_financial_probes_exist` (pins the approved table list: needs the three new table names). Both are merge-time pin updates, deliberately not edited on this gap branch |
 | **NOT RUN** | the full PostgreSQL suite and every existing PostgreSQL class that pins 66 migrations (they cannot load with the gap); the full unit project; frontend, Playwright, Tauri (no frontend change); hosted GitHub CI (no PR, nothing pushed to a PR); the independent (Opus) review of this migration; any management wrapper, permission or endpoint (none exists); posting (slice e) |
 
 ## 4. Registry delta (not applied)
-New PostgreSQL class for the `EXPECTED` registry of `.github/workflows/backend.yml`: `"ChequeRegisterTests": 11` (executed: 11 discovered, 11 passed at the 0067 copy). Header total to be recomputed BY SCRIPT at merge time. **Not edited here** (workflow untouched; DP-02 bookkeeping after independent review). Also needed at merge time: a `--check` step for `company-0071` in the generator-verification part of `backend.yml` (workflow edit: owner instruction required), the two pinned unit tests above, and the pinned migration counts of the PostgreSQL provisioning classes.
+New PostgreSQL class for the `EXPECTED` registry of `.github/workflows/backend.yml`: `"ChequeRegisterTests": 14` (executed: 14 discovered, 14 passed at the 0067 copy; was 11 in revision 1). Header total to be recomputed BY SCRIPT at merge time. **Not edited here** (workflow untouched; DP-02 bookkeeping after independent review). Also needed at merge time: a `--check` step for `company-0071` in the generator-verification part of `backend.yml` (workflow edit: owner instruction required), the two pinned unit tests above, and the pinned migration counts of the PostgreSQL provisioning classes.
 
 ## 5. Questions for the owner (not decided here; see `docs/PHASE-3.19.md` section 5)
 Q-CHQ-1 identity of a cheque; Q-CHQ-2 re-presentation after return; Q-CHQ-3 outgoing returned / stop payment; Q-CHQ-4 permission names and management wrapper; Q-CHQ-5 maker-checker approval of a policy version; R-01 legal evidence (endorsement, "receipt equals settlement").
@@ -39,7 +47,7 @@ Q-CHQ-1 identity of a cheque; Q-CHQ-2 re-presentation after return; Q-CHQ-3 outg
 ## 6. The exact SQL (the whole new file, `0071_company_cheque_register.sql`)
 ```sql
 -- Migration 0071: cheque register, its append-only transition log and the per-company cheque policy versions (Phase 3.19 slices b and c, docs/PHASE-3.19.md, OD-13 approved: per-company policy, no legislation rule hard-coded).
--- Forward-only and ADDITIVE: THREE new tables, one rule function, three guard functions and their triggers. No existing function, trigger, constraint, column or row is replaced or modified; nothing is seeded; runtime privileges are
+-- Forward-only and ADDITIVE: THREE new tables, rule and consistency functions, guard functions, their triggers and two deferred constraint triggers. No existing function, trigger, constraint, column or row is replaced or modified; nothing is seeded; runtime privileges are
 -- NOT granted here (CompanyRuntimePrivileges). NOTHING POSTS: no journal entry, no stock effect, no receivable or bank movement is written or read by anything in this migration (slice e, D-214 closed, is a separate authorization).
 -- INERT: no service is registered, no endpoint or permission exists, no preset account code is stored; the policy table starts EMPTY, and an empty policy means "disabled" (fail closed).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0071-cheque-register.cjs (logical dictionary: CompanySchema.ChequeRegister.cs). Do not edit by hand: re-run the generator.
@@ -48,7 +56,7 @@ Q-CHQ-1 identity of a cheque; Q-CHQ-2 re-presentation after return; Q-CHQ-3 outg
 --   * a cheque register row per cheque (direction 1 incoming / 2 outgoing; state 0 Portfolio, 1 Deposited, 2 UnderCollection, 3 Collected, 4 Returned, 5 Cancelled; state 6 Endorsed does not exist: R-01 legal evidence is PENDING, so
 --     endorsement is refused by the rule function and by the state CHECK). Identity: direction + bank name + cheque number (a PROPOSAL, owner question Q-CHQ-1); amount, currency, issue and due date are immutable after registration
 --     (a post-dated cheque is a due date later than the issue date, not a state);
---   * an APPEND-ONLY transition log (one row per state change: from, to, actor, time, note, idempotency key and payload hash). A state is left at most ONCE (unique cheque + from state), so a cheque can be neither deposited nor collected
+--   * an APPEND-ONLY transition log (one row per state change, and at commit the log and the register must agree: from, to, actor, time, note, idempotency key and payload hash). A state is left at most ONCE (unique cheque + from state), so a cheque can be neither deposited nor collected
 --     twice; a (cheque, idempotency key) pair is unique, so a repeated bank notification or retried request cannot write a second row;
 --   * the cheque row's state moves ONLY together with a matching transition row of the SAME transaction (the cheque guard checks the transaction id the transition guard stamped) and only along the rule function below, which is the
 --     SQL twin of the C# ChequeStateMachine (a test compares both over every direction/from/to triple);
@@ -218,4 +226,37 @@ $$;
 CREATE TRIGGER r_86106e3d BEFORE INSERT OR UPDATE OR DELETE ON t_31d3fd6b FOR EACH ROW EXECUTE FUNCTION f_5acf46d6();
 CREATE TRIGGER r_af44a9bc BEFORE TRUNCATE ON t_31d3fd6b FOR EACH STATEMENT EXECUTE FUNCTION f_5acf46d6();
 REVOKE ALL ON TABLE t_31d3fd6b FROM PUBLIC;
+-- COMMIT-TIME CONSISTENCY (both directions of the invariant "the register and its log agree"). The row guards above stop a state change without a log row, but a log row alone, or a log row kept after a ROLLBACK TO SAVEPOINT of the
+-- cheque update, would leave the log ahead of the register (and the unique cheque + from state index would wedge the cheque). Two DEFERRABLE INITIALLY DEFERRED constraint triggers (one per table) therefore check, at COMMIT, that
+-- the number of log rows equals the cheque revision minus one and that the cheque state equals the target of its newest log row (the one with the highest from state: states only move forward) or is Portfolio with no log row.
+CREATE FUNCTION f_a2f1151a(cid uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    cur smallint; rev bigint; n bigint; newest smallint;
+BEGIN
+    SELECT c.c_54a66c5d, c.c_2a4b1592 INTO cur, rev FROM t_8fa91771 c WHERE c.c_292e2f1b = cid;
+    IF NOT FOUND THEN RAISE EXCEPTION 'a cheque transition names no cheque'; END IF;
+    SELECT count(*) INTO n FROM t_97a73d15 t WHERE t.c_b899aa0c = cid;
+    IF rev <> n + 1 THEN RAISE EXCEPTION 'the cheque revision does not match its transition log'; END IF;
+    IF n = 0 THEN
+        IF cur <> 0 THEN RAISE EXCEPTION 'a cheque without a transition record is in the portfolio state'; END IF;
+    ELSE
+        SELECT t.c_83ec307d INTO newest FROM t_97a73d15 t WHERE t.c_b899aa0c = cid ORDER BY t.c_63e99253 DESC LIMIT 1;
+        IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
+    END IF;
+END;
+$$;
+CREATE FUNCTION f_1d322323() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM f_a2f1151a(NEW.c_292e2f1b);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER r_4f54ab6d AFTER INSERT OR UPDATE ON t_8fa91771 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_1d322323();
+CREATE FUNCTION f_8d3a5d7d() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM f_a2f1151a(NEW.c_b899aa0c);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER r_095bcf09 AFTER INSERT ON t_97a73d15 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_8d3a5d7d();
 ```

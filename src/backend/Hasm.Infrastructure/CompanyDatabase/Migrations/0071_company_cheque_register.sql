@@ -1,5 +1,5 @@
 -- Migration 0071: cheque register, its append-only transition log and the per-company cheque policy versions (Phase 3.19 slices b and c, docs/PHASE-3.19.md, OD-13 approved: per-company policy, no legislation rule hard-coded).
--- Forward-only and ADDITIVE: THREE new tables, one rule function, three guard functions and their triggers. No existing function, trigger, constraint, column or row is replaced or modified; nothing is seeded; runtime privileges are
+-- Forward-only and ADDITIVE: THREE new tables, rule and consistency functions, guard functions, their triggers and two deferred constraint triggers. No existing function, trigger, constraint, column or row is replaced or modified; nothing is seeded; runtime privileges are
 -- NOT granted here (CompanyRuntimePrivileges). NOTHING POSTS: no journal entry, no stock effect, no receivable or bank movement is written or read by anything in this migration (slice e, D-214 closed, is a separate authorization).
 -- INERT: no service is registered, no endpoint or permission exists, no preset account code is stored; the policy table starts EMPTY, and an empty policy means "disabled" (fail closed).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0071-cheque-register.cjs (logical dictionary: CompanySchema.ChequeRegister.cs). Do not edit by hand: re-run the generator.
@@ -8,7 +8,7 @@
 --   * a cheque register row per cheque (direction 1 incoming / 2 outgoing; state 0 Portfolio, 1 Deposited, 2 UnderCollection, 3 Collected, 4 Returned, 5 Cancelled; state 6 Endorsed does not exist: R-01 legal evidence is PENDING, so
 --     endorsement is refused by the rule function and by the state CHECK). Identity: direction + bank name + cheque number (a PROPOSAL, owner question Q-CHQ-1); amount, currency, issue and due date are immutable after registration
 --     (a post-dated cheque is a due date later than the issue date, not a state);
---   * an APPEND-ONLY transition log (one row per state change: from, to, actor, time, note, idempotency key and payload hash). A state is left at most ONCE (unique cheque + from state), so a cheque can be neither deposited nor collected
+--   * an APPEND-ONLY transition log (one row per state change, and at commit the log and the register must agree: from, to, actor, time, note, idempotency key and payload hash). A state is left at most ONCE (unique cheque + from state), so a cheque can be neither deposited nor collected
 --     twice; a (cheque, idempotency key) pair is unique, so a repeated bank notification or retried request cannot write a second row;
 --   * the cheque row's state moves ONLY together with a matching transition row of the SAME transaction (the cheque guard checks the transaction id the transition guard stamped) and only along the rule function below, which is the
 --     SQL twin of the C# ChequeStateMachine (a test compares both over every direction/from/to triple);
@@ -178,3 +178,36 @@ $$;
 CREATE TRIGGER r_86106e3d BEFORE INSERT OR UPDATE OR DELETE ON t_31d3fd6b FOR EACH ROW EXECUTE FUNCTION f_5acf46d6();
 CREATE TRIGGER r_af44a9bc BEFORE TRUNCATE ON t_31d3fd6b FOR EACH STATEMENT EXECUTE FUNCTION f_5acf46d6();
 REVOKE ALL ON TABLE t_31d3fd6b FROM PUBLIC;
+-- COMMIT-TIME CONSISTENCY (both directions of the invariant "the register and its log agree"). The row guards above stop a state change without a log row, but a log row alone, or a log row kept after a ROLLBACK TO SAVEPOINT of the
+-- cheque update, would leave the log ahead of the register (and the unique cheque + from state index would wedge the cheque). Two DEFERRABLE INITIALLY DEFERRED constraint triggers (one per table) therefore check, at COMMIT, that
+-- the number of log rows equals the cheque revision minus one and that the cheque state equals the target of its newest log row (the one with the highest from state: states only move forward) or is Portfolio with no log row.
+CREATE FUNCTION f_a2f1151a(cid uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    cur smallint; rev bigint; n bigint; newest smallint;
+BEGIN
+    SELECT c.c_54a66c5d, c.c_2a4b1592 INTO cur, rev FROM t_8fa91771 c WHERE c.c_292e2f1b = cid;
+    IF NOT FOUND THEN RAISE EXCEPTION 'a cheque transition names no cheque'; END IF;
+    SELECT count(*) INTO n FROM t_97a73d15 t WHERE t.c_b899aa0c = cid;
+    IF rev <> n + 1 THEN RAISE EXCEPTION 'the cheque revision does not match its transition log'; END IF;
+    IF n = 0 THEN
+        IF cur <> 0 THEN RAISE EXCEPTION 'a cheque without a transition record is in the portfolio state'; END IF;
+    ELSE
+        SELECT t.c_83ec307d INTO newest FROM t_97a73d15 t WHERE t.c_b899aa0c = cid ORDER BY t.c_63e99253 DESC LIMIT 1;
+        IF cur <> newest THEN RAISE EXCEPTION 'the cheque state does not match its newest transition record'; END IF;
+    END IF;
+END;
+$$;
+CREATE FUNCTION f_1d322323() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM f_a2f1151a(NEW.c_292e2f1b);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER r_4f54ab6d AFTER INSERT OR UPDATE ON t_8fa91771 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_1d322323();
+CREATE FUNCTION f_8d3a5d7d() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM f_a2f1151a(NEW.c_b899aa0c);
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER r_095bcf09 AFTER INSERT ON t_97a73d15 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_8d3a5d7d();

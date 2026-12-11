@@ -300,4 +300,51 @@ public class ChequeRegisterTests : CommercialTestBase
         // no posting and no preset: the policy and the register hold no journal reference and no seeded row
         Assert.Equal(0, await Rows(C.Table));
     }
+    [PostgresFact]
+    public async Task The_log_and_the_register_must_agree_at_commit_an_orphan_log_row_or_a_savepoint_rollback_is_refused_and_never_wedges_the_cheque()
+    {
+        await PrepareCheques();
+        var c = await New();
+        string Row(string key, int from, int to) => $"INSERT INTO {T.Table} ({T.Id}, {T.ChequeId}, {T.FromState}, {T.ToState}, {T.IdempotencyKey}, {T.PayloadHash}, {T.ActorId}, {T.OccurredAtUtc}, {T.TxId}) VALUES ('{Guid.NewGuid()}', '{c.Id}', {from}, {to}, '{key}', '{new string('a', 64)}', '{Admin.Id}', now(), 0)";
+        string Move1() => $"UPDATE {C.Table} SET {C.State} = 1, {C.Revision} = {C.Revision} + 1 WHERE {C.Id} = '{c.Id}'";
+        // attack 1: a log row on its own (the runtime role holds INSERT on the log)
+        Assert.Equal(Guard, await Fails(Row("orphan-key-001", 0, 1)));
+        // attack 2: the legal pair, then the cheque update is rolled back to a savepoint while the log row is kept
+        Assert.Equal(Guard, await InTx("SAVEPOINT s0", Row("orphan-key-002", 0, 1), Move1() + " /*x*/", "ROLLBACK TO SAVEPOINT s0", Row("orphan-key-003", 0, 1)));
+        var kept = await InTx(Row("orphan-key-004", 0, 1), "SAVEPOINT s1", Move1(), "ROLLBACK TO SAVEPOINT s1");
+        Assert.Equal(Guard, kept);
+        Assert.Equal(0, await Rows(T.Table));
+        Assert.Equal(ChequeState.Portfolio, (await Svc.GetAsync(Company.Id, c.Id))!.State);
+        // the cheque is not wedged: a real transition still works, and the consistent pair in one transaction is accepted
+        Assert.Equal(ChequeState.Deposited, (await Move(c, ChequeState.Deposited)).State);
+        // a revision that does not match the log is refused at commit too (the revision is advanced twice by a legal-looking pair)
+        var d = await New();
+        Assert.Equal(Guard, await InTx($"INSERT INTO {T.Table} ({T.Id}, {T.ChequeId}, {T.FromState}, {T.ToState}, {T.IdempotencyKey}, {T.PayloadHash}, {T.ActorId}, {T.OccurredAtUtc}, {T.TxId}) VALUES ('{Guid.NewGuid()}', '{d.Id}', 0, 1, 'orphan-key-005', '{new string('a', 64)}', '{Admin.Id}', now(), 0)"));
+        Assert.Equal(1, await Sql<long>($"SELECT {C.Revision} FROM {C.Table} WHERE {C.Id} = '{d.Id}'"));
+    }
+
+    [PostgresFact]
+    public async Task Payload_hashes_are_unambiguous_and_name_the_actor()
+    {
+        await PrepareCheques();
+        var a = Input(number: "C", key: "amb-key-0001") with { BankName = "A|B" };
+        Ok(await Svc.RegisterAsync(Admin.Id, Company.Id, a));
+        Assert.Equal("idempotency_key_reused", (await Svc.RegisterAsync(Admin.Id, Company.Id, a with { BankName = "A", ChequeNumber = "B|C" })).Code);   // not a "replay" of another cheque
+        var c = await New();
+        var first = Ok(await Svc.TransitionAsync(Admin.Id, Company.Id, c.Id, c.Revision, To(ChequeState.Deposited, "act-key-0001")));
+        var other = Guid.NewGuid();
+        Assert.Equal("idempotency_key_reused", (await Svc.TransitionAsync(other, Company.Id, c.Id, c.Revision, To(ChequeState.Deposited, "act-key-0001"))).Code);   // another actor is no replay
+        Assert.True(Ok(await Svc.TransitionAsync(Admin.Id, Company.Id, c.Id, c.Revision, To(ChequeState.Deposited, "act-key-0001"))).Replayed);
+        Assert.Equal(first.Transition.Id, (await Svc.TransitionsAsync(Company.Id, c.Id)).Single().Id);
+    }
+
+    [PostgresFact]
+    public async Task Identical_concurrent_policy_requests_are_one_version_and_replays()
+    {
+        await PrepareCheques();
+        var input = new ChequePolicyInput(false, null, null, null, null, "same", "pol-race-0001");
+        var rs = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Pol.PutAsync(Admin.Id, Company.Id, input)));
+        Assert.All(rs, r => Assert.True(r.IsOk, r.Code));
+        Assert.Equal(1, await Rows(P.Table)); Assert.Equal(1, rs.Count(r => !r.Value!.Replayed));
+    }
 }

@@ -54,7 +54,7 @@ public sealed partial class ChequePolicyService(CompanyDatabaseResolver resolver
         Guid?[] accounts = [input.ReceivableAccountId, input.UnderCollectionAccountId, input.ReturnedAccountId];
         if (accounts.Any(a => a == Guid.Empty)) return ConfigResult<ChequePolicyView>.Invalid([new FieldError("accounts", "invalid")]);
         if (accounts.Where(a => a is not null).GroupBy(a => a).Any(g => g.Count() > 1)) return ConfigResult<ChequePolicyView>.Fail(ConfigStatus.Conflict, "accounts_not_distinct");
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', input.Enabled, evidence, input.ReceivableAccountId, input.UnderCollectionAccountId, input.ReturnedAccountId, note)))).ToLowerInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(new object?[] { input.Enabled, evidence, input.ReceivableAccountId, input.UnderCollectionAccountId, input.ReturnedAccountId, note }.Select(p => Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture) ?? "\u0000").Select(t => $"{t.Length}:{t};"))))).ToLowerInvariant();
         try
         {
             return ConfigResult<ChequePolicyView>.Ok(await transactions.ExecuteAsync(companyId, async work =>
@@ -106,7 +106,15 @@ public sealed partial class ChequePolicyService(CompanyDatabaseResolver resolver
             return ConfigResult<ChequePolicyView>.Ok(Read(rd, true));
         }
         catch (Abort a) { return ConfigResult<ChequePolicyView>.Fail(a.Status, a.Code); }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation) { return ConfigResult<ChequePolicyView>.Fail(ConfigStatus.Conflict, "concurrent_change"); }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<ChequePolicyView>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.RaiseException)
+        {
+            // a concurrent request committed first: when it is the SAME request (actor, key, payload) this one is its replay; a raced version number is a retry; a database refusal otherwise stays an invariant violation
+            await using var conn = await resolver.OpenAsync(companyId, ct);
+            await using var q = new NpgsqlCommand($"SELECT {Cols} FROM {P.Table} WHERE {P.CreatedBy} = @a AND {P.IdempotencyKey} = @k", conn);
+            q.Parameters.AddWithValue("a", actor); q.Parameters.AddWithValue("k", key);
+            await using var rd = await q.ExecuteReaderAsync(ct);
+            if (await rd.ReadAsync(ct)) return rd.GetString(9).Trim() == hash ? ConfigResult<ChequePolicyView>.Ok(Read(rd, true)) : ConfigResult<ChequePolicyView>.Fail(ConfigStatus.Conflict, "idempotency_key_reused");
+            return ConfigResult<ChequePolicyView>.Fail(ConfigStatus.Conflict, ex.SqlState == PostgresErrorCodes.UniqueViolation ? "concurrent_change" : "invariant_violation");
+        }
     }
 }

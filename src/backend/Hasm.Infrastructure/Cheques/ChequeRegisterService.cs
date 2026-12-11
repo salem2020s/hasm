@@ -38,7 +38,8 @@ public sealed partial class ChequeRegisterService(CompanyDatabaseResolver resolv
 
     private static bool Clean(string s, int max) => s.Length >= 1 && s.Length <= max && !s.Any(char.IsControl);
 
-    private static string Hash(params object?[] parts) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', parts.Select(p => Convert.ToString(p, CultureInfo.InvariantCulture) ?? "-"))))).ToLowerInvariant();
+    /// <summary>An unambiguous payload hash: every field is length-prefixed ("n:text"), so no choice of field contents can make two different payloads collide.</summary>
+    private static string Hash(params object?[] parts) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(parts.Select(p => Convert.ToString(p, CultureInfo.InvariantCulture) ?? "\u0000").Select(t => $"{t.Length}:{t};"))))).ToLowerInvariant();
 
     /// <summary>
     /// Registers a cheque in the portfolio state. Refusals: validation (<c>validation_failed</c> with field codes), <c>branch_not_found</c>, <c>branch_inactive</c>, <c>party_not_found</c>, <c>currency_not_enabled</c>, <c>duplicate_cheque</c>
@@ -116,7 +117,7 @@ public sealed partial class ChequeRegisterService(CompanyDatabaseResolver resolv
         if (!KeyPattern().IsMatch(key)) errors.Add(new("idempotencyKey", "idempotency_key_invalid"));
         if (errors.Count > 0) return ConfigResult<ChequeTransitionResult>.Invalid(errors);
         var target = input.ToState!.Value;
-        var hash = Hash(chequeId, (int)target, note);
+        var hash = Hash(actor, chequeId, (int)target, note);   // the actor is part of the payload: another actor reusing a key is refused, never a silent replay
         try
         {
             return ConfigResult<ChequeTransitionResult>.Ok(await transactions.ExecuteAsync(companyId, async work =>
