@@ -73,7 +73,7 @@ CREATE TABLE t_30d48178 (
         OR (c_9e3980d7 = 3 AND c_f3f8616d IS NOT NULL AND c_4da4d1a6 IS NOT NULL AND c_97a5924c IS NOT NULL AND c_0882dddd = 3)
         OR (c_9e3980d7 = 4 AND c_f3f8616d IS NOT NULL AND c_97a5924c IS NULL AND c_0882dddd = 4)
         OR (c_9e3980d7 IN (5, 6) AND c_0882dddd = 4 AND c_f3f8616d IS NOT NULL
-            AND c_4da4d1a6 IS NOT NULL AND c_97a5924c IS NULL))),
+            AND c_4da4d1a6 IS NOT NULL AND c_97a5924c IS NULL)),
     -- the release workflow columns per state: request set from 5 on, release set only in 6, by a user OTHER than the requester
     CONSTRAINT k_e181ab84 CHECK (
         (c_9e3980d7 < 5 AND c_e618ba58 IS NULL AND c_798301db IS NULL AND c_792e8300 IS NULL

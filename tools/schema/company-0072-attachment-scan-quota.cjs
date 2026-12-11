@@ -116,7 +116,7 @@ CREATE TABLE {{AttachmentScan}} (
         OR ({{AttachmentScan.State}} = 3 AND {{AttachmentScan.ScannedAtUtc}} IS NOT NULL AND {{AttachmentScan.ScannerName}} IS NOT NULL AND {{AttachmentScan.Signature}} IS NOT NULL AND {{AttachmentScan.QuarantineState}} = 3)
         OR ({{AttachmentScan.State}} = 4 AND {{AttachmentScan.ScannedAtUtc}} IS NOT NULL AND {{AttachmentScan.Signature}} IS NULL AND {{AttachmentScan.QuarantineState}} = 4)
         OR ({{AttachmentScan.State}} IN (5, 6) AND {{AttachmentScan.QuarantineState}} = 4 AND {{AttachmentScan.ScannedAtUtc}} IS NOT NULL
-            AND {{AttachmentScan.ScannerName}} IS NOT NULL AND {{AttachmentScan.Signature}} IS NULL))),
+            AND {{AttachmentScan.ScannerName}} IS NOT NULL AND {{AttachmentScan.Signature}} IS NULL)),
     -- the release workflow columns per state: request set from 5 on, release set only in 6, by a user OTHER than the requester
     CONSTRAINT {{AttachmentScan.CkRelease}} CHECK (
         ({{AttachmentScan.State}} < 5 AND {{AttachmentScan.ReleaseRequestedBy}} IS NULL AND {{AttachmentScan.ReleaseRequestedAtUtc}} IS NULL AND {{AttachmentScan.ReleaseReason}} IS NULL
