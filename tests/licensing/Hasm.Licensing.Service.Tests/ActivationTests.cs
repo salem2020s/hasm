@@ -155,6 +155,24 @@ public class ActivationTests
     }
 
     [PgFact]
+    public async Task Simultaneous_reinstalls_of_one_installation_key_share_a_single_slot()
+    {
+        await using var h = await Harness.CreateAsync(); using var inst = new TestInstallation();
+        var (_, _, code) = await h.NewLicenceWithCodeAsync(Harness.Perpetual(max: 3), useLimit: 3);
+        var reqs = new List<ActivationRequest>(); for (var i = 0; i < 12; i++) reqs.Add(await h.SignedActivationAsync(inst, code));   // distinct request ids and challenges
+        using var gate = new ManualResetEventSlim();
+        var tasks = reqs.Select(r => Task.Run(async () => { gate.Wait(); return await h.Activation.ActivateAsync(r, RequestSource.Local); })).ToList();
+        gate.Set();
+        var res = await Task.WhenAll(tasks);
+        Assert.Single(res.Select(x => x.ActivationId).Distinct());
+        Assert.Equal(1L, await h.ScalarAsync<long>("SELECT count(*) FROM activation"));
+        Assert.Equal(1, await h.ScalarAsync<int>("SELECT active_count FROM licence"));
+        Assert.Equal(1, await h.ScalarAsync<int>("SELECT use_count FROM activation_code"));
+        Assert.Equal(12L, await h.ScalarAsync<long>("SELECT count(*) FROM entitlement_issue"));   // every delivery got its own serial
+        await AssertInvariants(h);
+    }
+
+    [PgFact]
     public async Task Reinstall_or_restore_with_the_same_installation_key_reuses_the_slot_and_the_code_use()
     {
         await using var h = await Harness.CreateAsync(); using var inst = new TestInstallation();
