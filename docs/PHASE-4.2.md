@@ -2,6 +2,24 @@
 
 Status: plan, 2026-12-11. Invents no requirement; every item cites its source. Class: **Critical**. Roadmap row: `docs/ROADMAP.md` Phase 4.2 (system DB, prerequisite 3.17). Routine choices below are D-048 defaults; only section "Owner questions" is owner-reserved.
 
+## 2026-12-11 owner directive: central activation architecture (D-566; read FIRST)
+The owner directive of 2026-12-11 (Trial / Perpetual (primary) / Annual Subscription, central License Management and Activation Service with an Admin Portal, installation-bound signed entitlements) SUPERSEDES the offline-only licensing proposals of this plan. The authoritative design is **`docs/PHASE-4.2-LICENSING-ARCHITECTURE.md`**; Azure hosting/IaC options: `docs/LICENSING-AZURE-OPTIONS.md`; UI contracts: architecture section 7.7 (Codex task UI-LIC-1, `docs/COORDINATION.md`). Superseded here (kept below only as history): the 4.2-Q2 recommendation "offline-file issuing by a separate tool outside this repo" (answered by the directive: a central service, keys under owner control in managed signing), slice S6 "remote endpoint owner-reserved", the S1 rules "clock regression falls to Trial" and "unentitled newer major falls to Trial" (now effective-time high-water and version-not-entitled read-only), and 4.2-Q1 (the directive excludes approved master-data imports and genuine opening-data migration from the Trial counter; ordinary transactions imported through any path count). Q3 (exact-SQL authorization of migrations) stays open.
+
+| New slice | Replaces | Content (architecture section 11) | Start now? |
+|---|---|---|---|
+| L1 | S1 (HLIC1 inert, never shipped) | `HLIC2`/`HSTS2` entitlement and status token, key set and allow-list, version rule, effective time | YES |
+| L2 | new | installation identity, OS key storage adapters, proof of possession, protected local state | YES |
+| L3a / L3b | S6 (remote part) | central service core and API / its schema (CLS migration track, exact SQL authorized) | L3a YES; L3b after authorization |
+| L4a / L4b / L4c | S4 / S2 / S3 + S7 | licence state and guards / system tables (Class B) / Trial counter tables and call sites (Class B) | L4a YES (inert); L4b, L4c after Q3 |
+| L5 | S5 | subscription and perpetual state machines (pure) | YES |
+| L6 | S6 (client part) | activation client flows and local licence API | after L1, L2 |
+| L7 | S6 (transfer) | admin API, roles, audit, transfer, compromised code, key admin | after L3a |
+| L8 | new | Azure options and IaC plan (document only; no provisioning) | separate agent |
+| L9 | API contract section | Codex UI-LIC-1 (HASM screens) and UI-LIC-2 (admin portal) | contracts ready |
+| L10 | S9 (S8 attachment quota unchanged) | full concurrency and security suite, evidence | last |
+
+**History below (2026-12-11 morning plan and the S0/S1 note, unchanged; read with the supersessions above).**
+
 ## Sources (scope)
 * SRS 15 (licences and Trial), SRS 19.6 / rule 6 (drafts are never lost on expiry or disconnect), SRS 17 (cross-database atomicity is NOT assumed between a company DB and `Hasm_System`), ARCHITECTURE 11 (sessions).
 * D-036 (Trial: no key, no expiry, 1 company / 2 users / 1 branch / 1 warehouse / 100 posted business transactions, basic modules), D-215 (OD-12/T-2, counted unit), D-233 (4.4-Q4, entitlement vs maintenance), D-273 (final wizard needs keyless Trial, activation, perpetual and subscription, online and offline; no bypass or placeholder), OD-10 (attachment quota is a configurable policy value; 4.2 picks and publishes a default).
@@ -45,8 +63,8 @@ Mandatory tests (ROADMAP): PostgreSQL concurrency tests (N parallel postings at 
 `GET /license/status` (edition, limits, usage counts, expiry/maintenance dates, read-only flag, support-end notice); `POST /license/activate/online|offline` (file upload, challenge download); admin-only seat list and release; stable refusal codes (`trial_limit_reached`, `license_read_only`, `module_not_licensed`, `seat_limit_reached`) with bilingual message keys. UI: status panel, Trial banner/usage, activation dialog, read-only banner; all Codex-owned.
 
 ## Owner questions (owner-reserved only)
-* **4.2-Q1 Opening-data imports and Trial count** (INTEGRATION-STATUS A-5): recommend NOT counted (not user-originated per-transaction; D-215 silent). Needs confirmation or a different rule.
-* **4.2-Q2 Licence authority and keys:** who generates/holds the licence signing private key, and is there a HASM-side issuing/activation service in Release 1 (commercial and legal); 4.2 builds only the verifier, the client side and an offline file format until answered. Recommend: offline-file issuing by a separate tool outside this repo.
+* **4.2-Q1 (ANSWERED 2026-12-11 by the owner directive, D-566: master-data imports and genuine opening-data migration NOT counted) Opening-data imports and Trial count** (INTEGRATION-STATUS A-5): recommend NOT counted (not user-originated per-transaction; D-215 silent). Needs confirmation or a different rule.
+* **4.2-Q2 (SUPERSEDED 2026-12-11 by the owner directive, D-566) Licence authority and keys:** who generates/holds the licence signing private key, and is there a HASM-side issuing/activation service in Release 1 (commercial and legal); 4.2 builds only the verifier, the client side and an offline file format until answered. Recommend: offline-file issuing by a separate tool outside this repo.
 * **4.2-Q3 Exact-SQL authorization** of the system (S2) and company (S3) migrations when drafted (ODP-01).
 Everything else (numbers for heartbeat, lease, quota, kind list mechanics) is a D-048 default.
 
