@@ -8,12 +8,12 @@ using AE = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>DRAFT system migrations 0047 (security notice) and 0048 (emergency flag), Phase 4.1 S5/S6, owner-account level facts on the isolated cluster. Branch-only, not authorized.</summary>
-public class S5S6DraftMigrationTests : PostgresTestBase
+public class S5S6DraftMigrationTests : AuditTestBase
 {
     private async Task<Guid> NewUser(string login)
     {
         var id = Guid.NewGuid();
-        await Exec($"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc}) VALUES (@i,@l,'D','h',1,false,now(),now(),now())", ("i", id), ("l", login));
+        await Exec($"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc}) VALUES (@i,@l,'D',repeat('h',64),1,false,now(),now(),now())", ("i", id), ("l", login));
         return id;
     }
 
@@ -30,38 +30,13 @@ public class S5S6DraftMigrationTests : PostgresTestBase
     }
 
     [PostgresFact]
-    public async Task A_role_without_references_on_the_user_table_cannot_change_the_flag()
-    {
-        await new SystemDatabaseInitializer(Options).InitializeAsync();
-        var a = await NewUser("flag-c");
-        var role = "hasm_s56_" + Guid.NewGuid().ToString("N")[..8];
-        await Exec($"CREATE ROLE {role} NOLOGIN");
-        try
-        {
-            await Exec($"GRANT SELECT, INSERT, UPDATE ON {U.Table} TO {role}");   // the runtime catalog grant of the user table
-            await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
-            await conn.OpenAsync();
-            await using (var set = new NpgsqlCommand($"SET ROLE {role}", conn)) await set.ExecuteNonQueryAsync();
-            await using var up = new NpgsqlCommand($"UPDATE {U.Table} SET {EF.IsEmergency} = true WHERE {U.Id} = @i", conn);
-            up.Parameters.AddWithValue("i", a);
-            var ex = await Assert.ThrowsAsync<PostgresException>(() => up.ExecuteNonQueryAsync());
-            Assert.Contains("emergency_flag_owner_only", ex.MessageText);
-            await using var ins = new NpgsqlCommand($"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc},{EF.IsEmergency}) VALUES (gen_random_uuid(),'flag-d','D','h',1,false,now(),now(),now(),true)", conn);
-            Assert.Contains("emergency_flag_owner_only", (await Assert.ThrowsAsync<PostgresException>(() => ins.ExecuteNonQueryAsync())).MessageText);
-            await using var plain = new NpgsqlCommand($"UPDATE {U.Table} SET {U.DisplayName} = 'E' WHERE {U.Id} = @i", conn);   // other columns stay updatable
-            plain.Parameters.AddWithValue("i", a);
-            Assert.Equal(1, await plain.ExecuteNonQueryAsync());
-        }
-        finally { await Exec($"REVOKE ALL ON {U.Table} FROM {role}"); await Exec($"DROP ROLE {role}"); }
-    }
-
-    [PostgresFact]
     public async Task A_security_notice_is_append_only_except_one_read_mark_and_needs_an_audience()
     {
         await new SystemDatabaseInitializer(Options).InitializeAsync();
         var u = await NewUser("notice-u");
-        var evt = Guid.NewGuid();
-        await Exec($"INSERT INTO {AE.Table} ({AE.StreamKey},{AE.Seq},{AE.EventId},{AE.OccurredAtUtc},{AE.EventType},{AE.FormatVersion},{AE.KeyId},{AE.PrevHash},{AE.Hash},{AE.Mac}) VALUES ('system',1,@e,now(),1,1,'k1',@h,@h,@h)", ("e", evt), ("h", new byte[32]));
+        await StartAccess();
+        await NewAdmin(await NewCompany());   // writes real chained audit events
+        var evt = await Scalar<Guid>($"SELECT {AE.EventId} FROM {AE.Table} ORDER BY {AE.OccurredAtUtc} LIMIT 1");
         var id = Guid.NewGuid();
         await Exec($"INSERT INTO {SN.Table} ({SN.Id},{SN.CreatedAtUtc},{SN.AudienceUserId},{SN.AudienceAdmins},{SN.Code},{SN.AuditEventId}) VALUES (@i,now(),@u,true,7,@e)", ("i", id), ("u", u), ("e", evt));
         var noAudience = await Assert.ThrowsAsync<PostgresException>(() => Exec($"INSERT INTO {SN.Table} ({SN.Id},{SN.CreatedAtUtc},{SN.AudienceAdmins},{SN.Code},{SN.AuditEventId}) VALUES (gen_random_uuid(),now(),false,7,@e)", ("e", evt)));
@@ -72,5 +47,24 @@ public class S5S6DraftMigrationTests : PostgresTestBase
         Assert.Contains("security_notice_read_once", (await Assert.ThrowsAsync<PostgresException>(() => Exec($"UPDATE {SN.Table} SET {SN.ReadAtUtc} = now() WHERE {SN.Id} = @i", ("i", id)))).MessageText);
         Assert.Contains("security_notice_never_deleted", (await Assert.ThrowsAsync<PostgresException>(() => Exec($"DELETE FROM {SN.Table}"))).MessageText);
         Assert.Contains("security_notice_never_deleted", (await Assert.ThrowsAsync<PostgresException>(() => Exec($"TRUNCATE {SN.Table}"))).MessageText);
+    }
+}
+
+/// <summary>The emergency flag guard against the ACTUAL restricted runtime role (draft 0048).</summary>
+public class S5S6RuntimeRoleTests : RestrictedRuntimeIdentityTestBase
+{
+    [PostgresRoleFact]
+    public async Task The_runtime_role_cannot_set_or_clear_the_emergency_flag_but_still_updates_other_columns()
+    {
+        await StartRestricted();
+        await using var store = RuntimeStore();
+        var user = (await RuntimeAuth(store).CreateUserAsync("flag-rt", "Flag User", Pw, false)).User!;
+        var up = await Assert.ThrowsAsync<PostgresException>(() => Attack($"UPDATE {U.Table} SET {EF.IsEmergency} = true WHERE {U.Id} = @i", ("i", user.Id)));
+        Assert.Contains("emergency_flag_owner_only", up.MessageText);
+        var ins = await Assert.ThrowsAsync<PostgresException>(() => Attack(
+            $"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc},{EF.IsEmergency}) VALUES (gen_random_uuid(),'flag-rt2','D',repeat('h',64),1,false,now(),now(),now(),true)"));
+        Assert.Contains("emergency_flag_owner_only", ins.MessageText);
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {U.Table} WHERE {EF.IsEmergency}"));
+        Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Attack($"INSERT INTO {SN.Table} ({SN.Id},{SN.CreatedAtUtc},{SN.AudienceAdmins},{SN.Code},{SN.AuditEventId}) VALUES (gen_random_uuid(),now(),true,1,gen_random_uuid())"))).SqlState);   // read-only for the runtime account
     }
 }

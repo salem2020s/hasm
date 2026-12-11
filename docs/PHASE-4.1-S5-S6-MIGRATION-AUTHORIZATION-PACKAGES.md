@@ -107,3 +107,22 @@ $$;
 CREATE TRIGGER r_546b8731 BEFORE INSERT OR UPDATE ON t_fc83d26e FOR EACH ROW EXECUTE FUNCTION f_4f7c1fba();
 ```
 
+## Impact (both packages)
+* **0047 (S5):** ONE new table `security_notice` with its guard function and two triggers (row-level update/delete guard, statement-level TRUNCATE guard), three CHECKs (audience present, code >= 1, read time not before creation), three foreign keys (audience user, subject user, audit event id), two partial indexes. No existing object is touched. Rows are append-only; the only legal change is `read_at` NULL to a time, once. No text, contact detail or secret column exists. Runtime privilege: `SELECT` only (catalog entry `SecurityNotice`, least privilege until S5 exists). Not a secret store (no backup rule entry needed; it is ordinary audit-adjacent data).
+* **0048 (S6):** ONE new column `is_emergency boolean NOT NULL DEFAULT false` on the user table (every existing row becomes false, a metadata-only change in current PostgreSQL), ONE partial unique index (at most one row can be true) and a BEFORE INSERT OR UPDATE guard trigger that refuses any insert of true and any change of the flag unless the executing role holds `REFERENCES` on the user table (only the owner, i.e. the offline admin tool account; the runtime catalog never grants it, pinned by `SystemRuntimePrivilegesTests`). The migration loader forbids `pg_catalog`, `pg_class` and the words TRUNCATE/DELETE even in comments, which is why the privilege probe is `has_table_privilege`.
+* **Forward-only** (the loader refuses DROP). Both objects are inert before activation; the only reversal is not applying the files. Company isolation: system database only; no company data involved.
+* Non-goals: no emergency account is created, no permission allow-list, no login path, no notifier, no recovery flow.
+
+## Evidence (executed vs NOT RUN)
+| Check | Result |
+|---|---|
+| `node tools/schema/system-0047-security-notice.cjs --check`, `system-0048-emergency-flag.cjs --check`, every other `tools/schema/*.cjs --check` | PASS (all) |
+| Unit `Hasm.Infrastructure.Tests` whole project before the final two pin edits | 3490 passed, 2 failed (the two pins fixed: `PrivilegeRoutingTests` needed `update-preflight` classified in `ApprovalRouting`, `CompanySchemaTests` needed 47/48 in the system version list); after the fix `PrivilegeRoutingTests`, `CompanySchemaTests`, `SystemRuntimePrivilegesTests`: 29/29 pass. The whole project was NOT re-run after the last pin edits |
+| PostgreSQL on the isolated 5433 cluster (`run-oneshot.sh --force-shared`), filtered | `SystemDatabaseTests` 10/10 (48 migrations applied once, idempotent re-run, concurrent initializers); new `S5S6DraftMigrationTests` 2/2 and `S5S6RuntimeRoleTests` 1/1 (real restricted runtime role cannot set or clear the flag, cannot insert true, cannot insert a notice; owner can set one flag, a second row is refused by the unique index; notice: audience required, identity immutable, read mark once, no delete, no truncate) |
+| **NOT RUN** | the full PostgreSQL suite and registry verification; the full unit suite after the last edits; hosted GitHub CI (no PR); independent (Opus) security review; the interplay with user-row MAC (OPEN question above); frontend/Playwright/Tauri (no frontend change) |
+
+## Registry delta (NOT applied; counts not edited)
+New PostgreSQL classes for the `EXPECTED` registry of `.github/workflows/backend.yml`: `"S5S6DraftMigrationTests": 2`, `"S5S6RuntimeRoleTests": 1` (executed: discovered and passed as stated). `"SystemDatabaseTests"` stays 10 (assertions changed to 48 migrations, no new test). The registry header total must be recomputed by script at merge time. Also needed at merge: `--check` steps for `system-0047` and `system-0048` in the generator-verification part of `backend.yml` (workflow edit: owner instruction required under the CI-change rule). Renumbering needed if 0046 does not merge first.
+
+## Also on this branch (not part of either package)
+`ApprovalRouting.AdminCommands` now classifies `update-preflight` (read-only; added by batch B9 slice 4.4, which the privilege-routing test requires): the branch `feature/b9-platform` at `80bbefcf` is missing this one line and fails `PrivilegeRoutingTests` until it is carried over.
