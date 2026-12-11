@@ -129,8 +129,9 @@ run_check() { case "$1" in
       need dotnet && need node && need openssl && need certutil && need psql && need flock && fe_install || return $?
       { [ "$(id -u)" = 0 ] && need unshare && unshare --net -- true 2>/dev/null && [ -x /usr/lib/postgresql/16/bin/initdb ]; } || { echo "needs root, unshare --net and PostgreSQL 16 server binaries"; return 78; }
       pw_ready || return 78
+      # Same isolation pattern as postgres-integration (run-isolated.sh): the harness takes one of 2 capacity tokens (/tmp/hasm-iso-capacity), no /tmp/hasm-test.lock.
       # LOCAL mode of the harness: private network namespace, own cluster on 127.0.0.1:5433 inside it; never 5432. External-PG variables are unset so the external mode is not selected.
-      env -u HASM_TEST_PG_ADMIN_CONNECTION -u HASM_TEST_PG_ROLE_ADMIN_CONNECTION bash scripts/e2e-fullstack/run.sh;;
+      HASM_ISO_WORKERS="${HASM_ISO_WORKERS:-2}" env -u HASM_TEST_PG_ADMIN_CONNECTION -u HASM_TEST_PG_ROLE_ADMIN_CONNECTION bash scripts/e2e-fullstack/run.sh;;
   picomatch-policy-validation) need npm && node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs \
       && fe_install && (cd $FE && npm run typecheck && npm test && npm run build) && node tools/verify/validate-picomatch-policy.cjs --root . \
       && node tools/verify/inspect-production-artifacts.cjs capture --root .;;
