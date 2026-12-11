@@ -192,3 +192,5 @@ Before deciding or implementing any material accounting behaviour, retrieve ONLY
 5. **Parallelism.** While hosted CI runs for a phase, agents continue the next independent phase; no CI polling (completion notifications / Monitor with exit).
 6. **Protected workflow changes** (for example a path-selected trigger or concurrency cancel for superseded runs) are bundled into one request in `docs/INTEGRATION-STATUS.md` for the owner; none is applied without the recorded explicit instruction and the `ci-change-approved` label.
 7. **Metrics:** `docs/WORKFLOW-METRICS.md` (baseline of the per-task-PR workflow vs each phase).
+
+**Agent limit update (owner instruction 2026-12-11, supersedes item 12 and every earlier agent count, canonical text in CLAUDE.md "Maximum of eight concurrent agents"):** at most EIGHT agents concurrently including the lead, used whenever independent productive work and infrastructure resources allow; heavy local builds/PostgreSQL runs stay serialized on the shared machine (one lock), finished agents' worktrees are removed once pushed.
