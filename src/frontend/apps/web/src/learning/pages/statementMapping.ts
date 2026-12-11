@@ -9,8 +9,8 @@ export const statementMappingAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.3.md (S3)", "D-285"],
   what: {
-    ar: "تصنيف القوائم المالية: يحدد القسم الذي يظهر فيه كل حساب في القوائم المالية. وهو منفصل عن دليل الحسابات.",
-    en: "Statement classification: decides the section of the financial statements in which each account appears. It is separate from the chart of accounts.",
+    ar: "يحدّد تصنيف القوائم المالية القسم الذي يظهر فيه كل حساب. ويُدار التصنيف بشكل مستقل عن دليل الحسابات.",
+    en: "Statement classification determines which section of the financial statements each account appears in. Classification is managed separately from the chart of accounts.",
   },
   why: {
     ar: "تُبنى القوائم المالية على هذا التصنيف. وأي حساب قابل للترحيل بلا تصنيف يظهر تحت «غير مصنّف» ويجعل القوائم غير مكتملة إن كانت له أرصدة.",

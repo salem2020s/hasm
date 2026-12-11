@@ -58,7 +58,7 @@ describe("Learning panel (W3-S2)", () => {
     const panel = await screen.findByTestId("learning-panel");
     expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     expect(panel).toHaveAttribute("dir", "rtl");
-    expect(within(panel).getByTestId("learning-what")).toHaveTextContent("شاشة قيود اليومية");
+    expect(within(panel).getByTestId("learning-what")).toHaveTextContent("تُستخدم قيود اليومية لتسجيل العمليات المحاسبية");
     for (const key of ["what", "why", "when"]) {
       const paragraph = within(panel).getByTestId(`learning-${key}`);
       expect(paragraph.tagName).toBe("P");
@@ -88,7 +88,7 @@ describe("Learning panel (W3-S2)", () => {
     await userEvent.click(screen.getByRole("button", { name: /English|EN/ }));
     const panel = await screen.findByTestId("learning-panel");
     await waitFor(() => expect(panel).toHaveAttribute("dir", "ltr"));
-    expect(within(panel).getByTestId("learning-what")).toHaveTextContent("The journal entries screen");
+    expect(within(panel).getByTestId("learning-what")).toHaveTextContent("Use journal entries to record accounting transactions");
     for (const key of ["what", "why", "when"]) {
       const paragraph = within(panel).getByTestId(`learning-${key}`);
       expect(paragraph.tagName).toBe("P");

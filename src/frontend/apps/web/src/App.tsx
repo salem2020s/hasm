@@ -302,9 +302,10 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
             <FileMenu registry={APP_COMMANDS} readContext={commandContext} ports={commandPorts}
               onResult={handleCommandResult} />
             <AppViewMenu onFindCommands={() => setPaletteOpen(true)} quickAccess={{ registry: APP_COMMANDS, pins: pinned.pins,
-              readContext: commandContext, ports: commandPorts, onResult: handleCommandResult }} />
-            <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
-            <HelpMenu />
+              readContext: commandContext, ports: commandPorts, onResult: handleCommandResult }}>
+              <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
+              <HelpMenu />
+            </AppViewMenu>
           </MenuBar>
           <LanguageSwitcher />
           {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
