@@ -61,8 +61,8 @@ parity() { case "$1" in
   dependency-scan) echo "partial (needs network to the npm registry; NuGet vulnerable scan needs nuget.org)";;
   errorcodes-parity|frontend-build-test|backend-build-test|desktop-build) echo "exact commands; local OS/toolchain";;
   postgres-integration) echo "same tests; 1 isolated cluster, not 4 hosted shards";;
-  e2e-smoke|ui-geometry) echo "same commands; local fonts/browser may differ (geometry is font-sensitive)";;
-  e2e-fullstack) echo "NOT WIRED locally: always SKIPPED (hosted job only)";;
+  e2e-smoke|ui-geometry) echo "same commands; pre-installed Chromium via env shim (revision/fonts may differ; geometry is font-sensitive; --trace off)";;
+  e2e-fullstack) echo "same harness (local mode: private netns + own 5433 cluster, not the hosted container); needs root+unshare; browser shim if revision differs";;
   picomatch-artifact-inspection) echo "NOT reproducible locally: always SKIPPED (Windows NSIS installer, hosted runner)";;
   picomatch-*) echo "partial (Linux; the NSIS installer inspection is Windows-only)";;
   *) echo "?";; esac; }
@@ -83,6 +83,18 @@ fi
 LOGDIR="$(mktemp -d /tmp/hasm-local-ci-XXXXXX)"
 FE=src/frontend
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; return 78; }; }
+# Browser shim (env only, no workflow/config edit): when `playwright install chromium` cannot download (proxy) but a pre-installed Chromium of a DIFFERENT revision exists
+# (PRE=/opt/pw-browsers/chromium-<rev>), expose it under the revision this Playwright expects through a private PLAYWRIGHT_BROWSERS_PATH of symlinks. Sets PW_SHIM=1.
+pw_shim() {
+  PW_SHIM=0; local pre="${HASM_PW_PREINSTALLED:-/opt/pw-browsers}" exe want src
+  exe="$(cd $FE && node -e "console.log(require('playwright-core').chromium.executablePath())" 2>/dev/null)" || return 1
+  [ -x "$exe" ] && return 0                                  # the expected revision is already installed: nothing to do
+  want="$(basename "$(dirname "$(dirname "$exe")")")"
+  src="$(ls -d "$pre"/chromium-[0-9]* 2>/dev/null | head -1)"; [ -n "$src" ] && [ -x "$src/chrome-linux64/chrome" ] || return 1
+  local d="$LOGDIR/pw-browsers"; mkdir -p "$d/$want" && ln -sfn "$src/chrome-linux64" "$d/$want/chrome-linux" && touch "$d/$want/INSTALLATION_COMPLETE"
+  export PLAYWRIGHT_BROWSERS_PATH="$d"; PW_SHIM=1; echo "playwright browser shim: $want -> $src (local fonts/browser revision differ from hosted)"
+}
+pw_ready() { pw_shim || true; [ "$PW_SHIM" = 1 ] || (cd $FE && npx playwright install chromium); }
 fe_install() { [ -d "$FE/node_modules" ] || (cd $FE && npm ci); }
 
 run_check() { case "$1" in
@@ -95,9 +107,9 @@ run_check() { case "$1" in
       && node tools/verify/dependency-audit-policy.cjs --root .;;
   errorcodes-parity) need npm && fe_install && (cd $FE && npx vitest run src/errorCodes.test.ts);;
   frontend-build-test) need npm && fe_install && (cd $FE && npm run typecheck && npm test && npm run build);;
-  e2e-smoke) need npm && fe_install && (cd $FE && npx playwright install chromium && npx playwright test);;
+  e2e-smoke) need npm && fe_install && pw_ready && (cd $FE && npx playwright test --trace off);;
   ui-geometry) need npm && fe_install && node --test tools/verify/tests/known-gaps.test.js \
-      && (cd $FE && npx playwright install chromium && VITE_API_BASE_URL=http://127.0.0.1:9 VITE_E2E_WORKSPACE=1 VITE_E2E_LOCATE=1 npm run build \
+      && pw_ready && (cd $FE && VITE_API_BASE_URL=http://127.0.0.1:9 VITE_E2E_WORKSPACE=1 VITE_E2E_LOCATE=1 npm run build \
           && PLAYWRIGHT_JSON_OUTPUT_NAME="$LOGDIR/ui-geometry-report.json" npm run test:geometry -- --reporter=list,json \
           && node e2e-geometry/check-run.cjs "$LOGDIR/ui-geometry-report.json");;
   desktop-build) need cargo && fe_install && (cd src/desktop && npm ci && npx tauri build --debug --no-bundle);;
@@ -113,7 +125,12 @@ run_check() { case "$1" in
   postgres-integration)
       need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 78; }
       bash scripts/test-pg/run-isolated.sh "$ROOT" --build;;
-  e2e-fullstack) echo "needs the isolated PostgreSQL cluster plus scripts/e2e-fullstack/run.sh environment (hosted job provisions roles); not wired locally"; return 78;;
+  e2e-fullstack)
+      need dotnet && need node && need openssl && need certutil && need psql && need flock && fe_install || return $?
+      { [ "$(id -u)" = 0 ] && need unshare && unshare --net -- true 2>/dev/null && [ -x /usr/lib/postgresql/16/bin/initdb ]; } || { echo "needs root, unshare --net and PostgreSQL 16 server binaries"; return 78; }
+      pw_ready || return 78
+      # LOCAL mode of the harness: private network namespace, own cluster on 127.0.0.1:5433 inside it; never 5432. External-PG variables are unset so the external mode is not selected.
+      env -u HASM_TEST_PG_ADMIN_CONNECTION -u HASM_TEST_PG_ROLE_ADMIN_CONNECTION bash scripts/e2e-fullstack/run.sh;;
   picomatch-policy-validation) need npm && node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs \
       && fe_install && (cd $FE && npm run typecheck && npm test && npm run build) && node tools/verify/validate-picomatch-policy.cjs --root . \
       && node tools/verify/inspect-production-artifacts.cjs capture --root .;;
