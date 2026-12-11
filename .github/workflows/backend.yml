@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3015 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3032 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -551,6 +551,12 @@ jobs:
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
                 # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "PersonalNoteTests": 9, "PersonalNoteApiTests": 7, "PersonalNoteRuntimeRoleTests": 2,
+                # 3.13-NC Notification Center S1-S3 (D-576; no migration; DP-02 registry-only increase): the approval inbox over the real API (eligibility per source, SoD, stage role, branch scope), my requests, the ETag summary and
+                # its 304 path, the per-user per-company preferences, company isolation, cross-company counts with the MFA policy, the document activity, and the warehouse-scoped stock-document adapter.
+                "NotificationCenterTests": 7, "NotificationCenterStockTests": 1,
+                # review M-1 (DP-02 registry-only increase): one test per remaining approval adapter (eligible approver offered, maker never, refusal equal to the decide path, item fields; cash: gate closed -> nothing offered)
+                "NotificationCenterCommercialTests": 1, "NotificationCenterStocktakeTests": 1, "NotificationCenterCashVoucherTests": 1, "NotificationCenterCashTransferTests": 1, "NotificationCenterFiscalReopenTests": 1,
+                "NotificationCenterImportTests": 1, "NotificationCenterFlowModeTests": 1, "NotificationCenterCommercialAccountingTests": 1, "NotificationCenterRetentionTests": 1,
                 # Phase 4.1 S4a (system migration 0045, D-536; registry-only edit authorized by the owner): the independent-approval framework, the real tool process, the restricted runtime role, the initial-provisioning bootstrap
                 "ApprovalFrameworkTests": 40, "ApprovalAdminToolTests": 5, "ApprovalRuntimeRoleTests": 2, "CompanyBootstrapTests": 7, "SecondAdministratorBootstrapTests": 11,
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)

@@ -24,7 +24,11 @@ internal static class CashApprovalPolicy
     internal sealed record Candidate(Guid Id, IReadOnlyList<(int No, int Required, Guid? Role)> Stages);
 
     /// <summary>The refusal code of the approval, or null when it may proceed.</summary>
-    public static async Task<string?> CheckAsync(CompanyAuditedWork work, string docType, Guid branchId, decimal baseAmount, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct)
+    public static Task<string?> CheckAsync(CompanyAuditedWork work, string docType, Guid branchId, decimal baseAmount, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct) =>
+        CheckAsync(work.Connection, work.Transaction, docType, branchId, baseAmount, approverGrants, ct);
+
+    /// <summary>The same check on any connection (the approval inbox reads it without a transaction, D-576; the approval itself runs it inside its own transaction as before).</summary>
+    public static async Task<string?> CheckAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string docType, Guid branchId, decimal baseAmount, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct)
     {
         // the candidates with their stages of the CURRENT revision (a classic policy has no stage row: one stage of RequiredApprovals)
         var cands = new Dictionary<Guid, List<(int No, int Required, Guid? Role)>>();
@@ -32,7 +36,7 @@ internal static class CashApprovalPolicy
             $"SELECT p.{AP.Id}, p.{AP.RequiredApprovals}, st.{AS.StageNo}, st.{AS.Required}, st.{AS.RoleId} FROM {AP.Table} p " +
             $"LEFT JOIN {AS.Table} st ON st.{AS.PolicyId} = p.{AP.Id} AND st.{AS.PolicyRevision} = p.{AP.Revision} " +
             $"WHERE p.{AP.IsActive} AND p.{AP.DocType} = @d AND p.{AP.Source} IN (1, 3) AND (p.{AP.BranchId} IS NULL OR p.{AP.BranchId} = @b) AND p.{AP.MinAmount} <= @a " +
-            $"AND p.{AC.JournalType} IS NULL AND p.{AC.RateOverride} IS NULL AND p.{AC.SoftClosed} IS NULL AND p.{CL.PolicyClosingKind} IS NULL ORDER BY p.{AP.Id}, st.{AS.StageNo}", work.Connection, work.Transaction))
+            $"AND p.{AC.JournalType} IS NULL AND p.{AC.RateOverride} IS NULL AND p.{AC.SoftClosed} IS NULL AND p.{CL.PolicyClosingKind} IS NULL ORDER BY p.{AP.Id}, st.{AS.StageNo}", conn, tx))
         {
             q.Parameters.AddWithValue("d", docType); q.Parameters.AddWithValue("b", branchId); q.Parameters.AddWithValue("a", baseAmount);
             await using var r = await q.ExecuteReaderAsync(ct);
