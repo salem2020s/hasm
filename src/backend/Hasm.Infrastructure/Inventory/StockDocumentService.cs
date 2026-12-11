@@ -426,7 +426,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
 
     private async Task ApproveBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct, bool trackingAllowed = false)
     {
-        if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
+        if (ApprovalEligibility.IsSubmitter(actor, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
         var header = HeaderOf(cur);
         var (_, branchCode) = await ResolveWarehouses(work, header, ct);
         await ResolveLines(work, LinesOf(cur), ct, trackingAllowed, cur.DocType != (int)StockDocType.Receipt);
@@ -454,7 +454,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         if (n.Length > 500) return Task.FromResult(ConfigResult<StockDocumentView>.Invalid([new("note", "too_long")]));
         return Transition(companyId, id, expectedRevision, StockDocStatus.Submitted, async (work, cur) =>
         {
-            if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
+            if (ApprovalEligibility.IsSubmitter(actor, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
             await SetStatus(work, id, StockDocStatus.Rejected, Now, $"{D.DecidedBy} = @who, {D.DecidedAtUtc} = @now, {D.DecisionNote} = @note", c => { c.Parameters.AddWithValue("who", actor); c.Parameters.AddWithValue("note", n); }, ct);
             await RecordAsync(work, StockEventKind.Rejected, actor, id, StockDocStatus.Submitted, StockDocStatus.Rejected, n, "stock document rejected", ct);
         }, ct);
