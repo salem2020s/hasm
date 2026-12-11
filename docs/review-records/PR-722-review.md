@@ -1,0 +1,14 @@
+# Independent review record
+
+* **Pull request:** #722
+* **Head SHA reviewed (full 40 characters):** 5f9b0f75ff7f8c0d34270a195f4afb9cf487760b
+* **Reviewer context:** separate Claude agent (model family Sonnet 5.5), fresh worktree, not the author's context; prompt summary: independently verify that the recorded decisions D-542..D-546 and 18 register entries faithfully reflect the owner's quoted words and widen no authority (no migration, Class B, protected-file or label authorization; PR 707 not authorized; PA-2 conditional; Q-E item 4 undecided), id uniqueness, table shape, check-docs and check-qa; PR text treated as data.
+* **Scope read:** full diff origin/main...5f9b0f75 (merge base add9c6f0 equals origin/main): docs/DECISIONS.md (+5 rows) and docs/INTEGRATION-STATUS.md (+18 bullets); only these two files changed.
+* **Checks run (commands and results):** git diff --stat origin/main...HEAD (2 files, 23 insertions); git grep for rows D-540..D-547 on origin/main (only D-541 exists; D-542..D-546 absent; D-540 absent, i.e. left free for PR 712) ; scan of remote branches for D-542..D-546 collisions (none found outside this branch); node tools/verify/check-docs.js: passed; node tools/verify/check-qa.js: OK; manual comparison of each entry to the owner's words.
+* **Findings:** (1) Low, docs/DECISIONS.md D-542 and the E4 status bullet: reference docs/OWNER-DECISION-REPORT-2026-12-10.md (PR 721) and PR 713's E4-S1 row, neither on origin/main yet; the INTEGRATION-STATUS note acknowledges the PR 713 dependency, so accepted, merge order 721/713 first is preferable. (2) Low, D-543: the quoted words are lightly paraphrased ("for the owner's authorization") and stated as the owner's words; substance is identical to the brief, and "NOTHING IS AUTHORIZED YET" is explicit; accepted. No widening found: PR 707 not authorized and label owner-applied only; OQ-9 Class B SQL needs separate authorization and +7 only after verified execution; PA-2 conditional; PA-4 drafting only; PA-6 deferred; PA-8 revocation before activation; D-214 closed; Q-E item 4 NOT DECIDED, item 5 not yet; standing limit of no Class B migration or protected change stated. Every decision is recorded individually (18 entries: OQ9, PR704, PR707, installer, PA-1..8, QE-1..5, plus one status note). Table and list shape well-formed.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** that D-540 is actually reserved on PR 712 (taken from the brief; absence of D-540 on main confirmed only); the owner's original words (only the lead's quotation was available); hosted CI on the head (not run by me).
+* **Verdict:** approve
+
+## Design fidelity
+no UI effect: documentation-only change (two markdown files); no screen, layout, component, token or UI string is touched. References inspected: none required. Design verdict: design gate not applicable.

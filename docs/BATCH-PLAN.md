@@ -12,8 +12,8 @@ Proposal by the lead, grouped by dependency, accounting boundary, migration need
 | B6 Cash/bank follow-ups | 3.20 Bank reconciliation, 3.21 Recurring, 3.22 Inter-branch | all consume 3.17 open items, independent files | 3.22 posting migration | 3 |
 | B7 Reporting | 3.23 operational reports, 3.24 multi-company, 3.25 report designer | read models/UI over finished ledgers; no posting | none expected | 4 |
 | B8 Documents + legacy | 3.26 print designer, 3.27 opening balances (blocked: R5-OD3..OD5) | 3.27 split out until owner answers; 3.26 proceeds alone | 3.27 always its own PR | 4 |
-| B9 Platform trust | 4.1 S5-S8, 4.2 licensing, 4.3 slice 7/cutover | identity, license and backup share security boundaries | licensing/migrations, security fixes | 2 (parallel to B4) |
-| B10 Delivery | 4.4 signed updates, 4.5 installer E2-E11, 4.6 diagnostics, 4.7 offline drafts | packaging/ops, no accounting | signing/release actions (owner) | 3 |
+| B9 Platform trust | 4.1 S5-S8, 4.2 licensing (S0/S1 design and pure verifier start now; S2-S6 after 3.17; docs/PHASE-4.2.md), 4.3 slice 7/cutover | identity, license and backup share security boundaries | licensing/migrations (4.2 S2 system, S3 company: exact-SQL authorization), security fixes | 2 (4.2 S2+ after B4) |
+| B10 Delivery | 4.4 signed updates, 4.5 installer E2-E11, 4.6 diagnostics (S1 redaction, S3 audit export start now; docs/PHASE-4.6.md), 4.7 offline drafts (S0-S2 backend start now, S3-S4 Codex; docs/PHASE-4.7.md) | packaging/ops, no accounting | signing/release actions (owner) | 3 (4.6 S1/S3, 4.7 S0-S2 may start earlier) |
 | B11 Finish | 4.8, 5.1, 5.2, 5.3 | verification and acceptance, need everything | 5.3 acceptance is owner-reserved | 5 |
 
 Completion criteria per batch: docs/SESSION-ROTATION.md section 18 item 2. Metrics per batch: docs/WORKFLOW-METRICS.md. Class A/B migration marks and slot order: see the execution plan; the owner's SQL authorization remains required for every migration.
