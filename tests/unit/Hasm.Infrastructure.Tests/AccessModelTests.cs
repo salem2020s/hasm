@@ -39,7 +39,7 @@ public class AccessModelTests
             Assert.All(permissions, code => Assert.True(PermissionCatalog.Default.TryGet(code, out _), code));
         // Segregation of duties: the APPROVAL of exceptional fiscal reopenings, of journal entries and of commercial documents is in the catalog but never in the Company Administrator preset; only Fiscal Approver / Journal Approver hold them.
         string[] approval = [PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove,
-            PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove /* Phase 3.8D step 5: no preset holds the plan codes until owner decision X4 */];
+            PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute /* Phase 3.8D step 5 and E3: no preset holds the plan codes until owner decision X4 */];
         // The cash and bank account codes (Phase 3.14 S1) are in the catalog but not yet in the preset: the grant is a system migration that waits for the owner's answer on the preset pattern; remove this exclusion with that migration.
         string[] pendingPresetGrant = [PermissionCatalog.Codes.CashAccountsView, PermissionCatalog.Codes.CashAccountsCreate, PermissionCatalog.Codes.CashAccountsUpdate, PermissionCatalog.Codes.CashAccountsActivate, PermissionCatalog.Codes.CashAccountsSensitiveView];
         // The short-close code (D-201) is held by the dedicated preset Commercial Document Closer only (X4-PRESET-ROLE, D-254): Company Administrator is not widened.

@@ -311,6 +311,9 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         if (!gate.Allowed) throw Conflict(gate.Reason!);
         var source = new CostingSource("stock_document", doc.Id);
         var key = KeyOf(doc.Id);
+        // Phase 3.8D E3 (review L-3 of PR 689): the executor's own event cost operation carries the key and source the signed epoch names (epoch:<plan>:2, stock-posting, the execution's posting id), read from the execution
+        // row of THIS transaction and carried ONLY by the scope; the journal keeps the document key. Every ordinary posting (no scope) is unchanged.
+        var (costSource, costKey) = epoch is null ? (source, key) : await EventPostingIdReader.EventIdentityAsync(work, epoch, ct);
         var warehouse = (type == StockDocType.Receipt ? doc.TargetWarehouseId : doc.SourceWarehouseId)!.Value;
         // 2. accounts first (cheap and decisive): a receipt or issue with value needs the configuration; a transfer inside one inventory account and zero-value movements need none
         var groups = await ItemGroupsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
@@ -338,7 +341,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             if (settling is not null && purchaseChoice is not null) throw Conflict(Hasm.Infrastructure.PurchaseAccounting.PurchaseCounterRefusals.VariantUnsupported);   // S4: a purchase receipt never settles a negative-stock obligation (S5 refuses such lines)
             if (epoch is not null && settling is not null) throw new CostingException("epoch_event_unsupported");
             var request = settling is null
-                ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }
+                ? new CostingReceiptRequest(costKey, date, costSource, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }
                 : new CostingReceiptRequest(key, date, source, [.. settling.Remainders.Select(r => new CostingReceiptLine(r.ItemId, warehouse, r.Quantity, r.Amount))], settling.Remainders.Count == 0, settling.Positions);
             // accounting configuration is needed before the stock moves only when there is value to book
             if (doc.Lines.Sum(l => amounts[l.LineNo]) > 0) config = await EnsureConfiguredAsync(work, groups.Values.Distinct(), true, ct);
@@ -357,7 +360,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             if (epoch is not null && negative is not null) throw new CostingException("epoch_event_unsupported");
             if (negative is null)
             {
-                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
+                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(costKey, date, costSource, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))], TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
                 for (var i = 0; i < doc.Lines.Count; i++) postingLines.Add(new StockPostingLineView(doc.Lines[i].LineNo, doc.Lines[i].ItemId, warehouse, doc.Lines[i].BaseQuantity, result.Lines[i].Amount));
                 if (result.Lines.Sum(l => l.Amount) > 0)
                 {
@@ -381,7 +384,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         {
             // the engine refuses duplicate items in one transfer, so equal items of the document are summed first (the sum is exact decimal arithmetic)
             var perItem = doc.Lines.GroupBy(l => l.ItemId).Select(g => new CostingTransferLine(g.Key, g.Sum(l => l.BaseQuantity))).ToList();
-            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(key, date, source, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem, TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
+            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(costKey, date, costSource, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem, TrackedItemsAccepted: trackedItems.Count > 0) { EpochScope = epoch }, ct);
             var n = 0;
             foreach (var o in result.Lines.Where(l => l.Direction < 0)) postingLines.Add(new StockPostingLineView(++n, o.ItemId, o.WarehouseId, o.Quantity, o.Amount));
         }

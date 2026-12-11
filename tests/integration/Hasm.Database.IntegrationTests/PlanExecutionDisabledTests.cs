@@ -431,7 +431,7 @@ public class PlanExecutionDisabledTests : JournalTestBase
     public async Task No_preset_role_holds_a_plan_permission_in_the_catalog_or_in_the_system_database()
     {
         await Start();
-        string[] codes = [PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove];
+        string[] codes = [PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute];
         foreach (var (id, (key, permissions)) in PresetRoles.Definitions) Assert.DoesNotContain(permissions, p => codes.Contains(p));
         // the migrated system database: no row of any role (preset or not) names them; an approver or executor preset is the open owner question X4
         var rows = await Scalar<long>($"SELECT count(*) FROM {SystemSchema.RolePermission.Table} WHERE {SystemSchema.RolePermission.Permission} = ANY(@codes)", ("codes", codes));

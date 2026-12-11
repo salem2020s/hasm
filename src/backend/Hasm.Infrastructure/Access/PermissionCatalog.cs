@@ -158,7 +158,7 @@ public sealed partial class PermissionCatalog
         new("company.stockreassignment", ScopeKind.Company, [PermissionAction.View, PermissionAction.Create, PermissionAction.Submit, PermissionAction.Approve]),
         // Compensation plans of a back-dated stock event (Phase 3.8D step 5): warehouse-scoped on the plan's root warehouse. Create = write a plan from the read-only planner output; Approve = approve or reject a plan
         // (never the creator, last editor or submitter of the plan or of the event document: service AND PostgreSQL). The resource is privileged (D-096) and NO preset role holds either code (owner decision X4 is open).
-        new("company.compensationplans", ScopeKind.Warehouse, [PermissionAction.Create, PermissionAction.Approve]),
+        new("company.compensationplans", ScopeKind.Warehouse, [PermissionAction.Create, PermissionAction.Approve, PermissionAction.Execute]),   // Phase 3.8D E3: execute is catalog-only, privileged, held by no preset (X4 open)
         // Stocktake (3.8B-1): warehouse-scoped like stock documents; the approver is never the submitter (service AND PostgreSQL). Counting and approving create no stock movement.
         new("company.stocktake", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel]),
         // Party registry (3.9A, system migration 0023): company-wide. View the local parties and the shared identity they are linked to; create a local party (which proposes its shared identity);
@@ -326,6 +326,7 @@ public sealed partial class PermissionCatalog
         public const string StockReassignmentApprove = "company.stockreassignment.approve";
         public const string CompensationPlansCreate = "company.compensationplans.create";
         public const string CompensationPlansApprove = "company.compensationplans.approve";
+        public const string CompensationPlansExecute = "company.compensationplans.execute";
         public const string StocktakeView = "company.stocktake.view";
         public const string StocktakeCreate = "company.stocktake.create";
         public const string StocktakeUpdate = "company.stocktake.update";
@@ -482,7 +483,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,
