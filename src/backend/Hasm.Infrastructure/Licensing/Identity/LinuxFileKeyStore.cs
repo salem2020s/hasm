@@ -125,15 +125,28 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
     /// <summary>Atomic publication that never replaces an existing file (kernel-enforced, independent of any lock): renameat2(RENAME_NOREPLACE), else link() + unlink(). True = this caller published; false = the target already existed.</summary>
     private bool PublishNoReplace(string tmp, string target)
     {
-        if (_useRenameNoReplace)
+        var renameAvailable = _useRenameNoReplace;
+        if (renameAvailable)
         {
-            if (RenameAt2(-100, tmp, -100, target, 1 /* RENAME_NOREPLACE */) == 0) return true;
-            var err = Marshal.GetLastWin32Error();
-            if (err == 17 /* EEXIST */) return false;
-            if (err is not (22 /* EINVAL */ or 38 /* ENOSYS */ or 95 /* EOPNOTSUPP */)) throw new KeyStoreException("key_store_unavailable");
+            try
+            {
+                if (RenameAt2(-100, tmp, -100, target, 1 /* RENAME_NOREPLACE */) == 0) return true;
+                var err = Marshal.GetLastWin32Error();
+                if (err == 17 /* EEXIST */) return false;
+                if (err is not (22 /* EINVAL */ or 38 /* ENOSYS */ or 95 /* EOPNOTSUPP */)) throw new KeyStoreException("key_store_unavailable");
+            }
+            // libc without renameat2 (glibc older than 2.28) or no libc at all: a typed fallback, never a raw exception
+            catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException) { }
         }
-        if (Link(tmp, target) == 0) { Unlink(tmp); return true; }
-        if (Marshal.GetLastWin32Error() == 17) return false;
+        // Fallback: link() + unlink(). Crash recovery: a crash between link() and unlink() leaves BOTH names (link count 2). TryOpen then refuses with key_store_permissions (fail closed, hard-link check);
+        // the key itself is intact and complete (it was fully written and fsynced before publication). Recovery is support-assisted: delete the leftover "installation-key.<guid>.tmp" name, after which the store opens normally.
+        // A concurrent unlocked TryOpen can also see the transient link count of 2 and refuse once (key_store_permissions); a retry succeeds.
+        try
+        {
+            if (Link(tmp, target) == 0) { Unlink(tmp); return true; }
+            if (Marshal.GetLastWin32Error() == 17) return false;
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException) { }
         throw new KeyStoreException("key_store_unavailable");
     }
 

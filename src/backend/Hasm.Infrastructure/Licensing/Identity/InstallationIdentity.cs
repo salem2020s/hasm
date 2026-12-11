@@ -33,9 +33,18 @@ public sealed class InstallationStateTracker
     private readonly string _id;
     private readonly object _gate = new();
 
-    public InstallationStateTracker(string stateFilePath, IInstallationKeyHandle key)
+    private readonly IFileProbe _probe;
+
+    public InstallationStateTracker(string stateFilePath, IInstallationKeyHandle key, IFileProbe? probe = null)
     {
         _path = Path.GetFullPath(stateFilePath); _key = key; _id = InstallationProofCodec.DeriveInstallationId(key.PublicKeySpki);
+        _probe = probe ?? (OperatingSystem.IsWindows() ? new NoProbe() : new LinuxFileProbe());
+    }
+
+    private sealed class NoProbe : IFileProbe
+    {
+        public FileFacts Stat(string path) => new(false, false, false, false, 0, 0, default);
+        public uint EffectiveUid => 0;
     }
 
     public sealed record State(long Counter, DateTimeOffset HighWater, long RestoreEpoch);
@@ -81,8 +90,15 @@ public sealed class InstallationStateTracker
         var deadline = DateTime.UtcNow.AddSeconds(15);
         while (true)
         {
+            // Like the key store's creation lock: a lock file that is a symlink, not a regular file or owned by someone else is refused (no redirection, no pre-created blocker); POSIX only (Windows relies on the ACL of the directory).
+            if (!OperatingSystem.IsWindows())
+            {
+                var f = _probe.Stat(lockPath);
+                if (f.Exists && (f.IsSymlink || !f.IsRegular || f.OwnerUid != _probe.EffectiveUid)) throw new KeyStoreException("state_lock_permissions");
+            }
             try { return new FileStream(lockPath, new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }); }
             catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(10); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new KeyStoreException(e is IOException ? "state_lock_timeout" : "state_lock_unavailable"); }
         }
     }
 

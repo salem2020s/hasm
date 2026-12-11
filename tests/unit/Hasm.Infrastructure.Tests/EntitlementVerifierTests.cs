@@ -465,9 +465,13 @@ public class EntitlementVerifierTests
         Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => { var sep = Path.DirectorySeparatorChar; return !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep); });
 
-    private static string[] AllowedLicensingPaths(string root) => AllowedLicensingFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", n)).ToArray();
+    private static string[] AllowedLicensingPaths(string root) =>
+        AllowedLicensingFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", n))
+            .Concat(AllowedIdentityFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "Identity", n))).ToArray();
 
     private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs"];
+    // slice L2 (installation identity) lives in its own named subfolder of the licensing folder; its own inert/wiring scan is InstallationIdentityTests
+    private static readonly string[] AllowedIdentityFiles = ["InstallationIdentity.cs", "InstallationProof.cs", "LinuxFileKeyStore.cs", "ProtectedKeyStore.cs", "WindowsCngKeyStore.cs"];
 
     [Fact]
     public void Nothing_outside_the_licensing_folder_references_its_types_or_namespace_anywhere_in_src()
@@ -484,8 +488,10 @@ public class EntitlementVerifierTests
     public void The_licensing_folder_holds_only_the_two_named_files_and_no_dependency_injection_or_hosting_code()
     {
         var dir = Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Licensing");
-        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var files = Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
         Assert.Equal(AllowedLicensingFiles.OrderBy(x => x, StringComparer.Ordinal), files);
+        Assert.Equal(["Identity"], Directory.EnumerateDirectories(dir).Select(Path.GetFileName).ToList());
+        Assert.Equal(AllowedIdentityFiles.OrderBy(x => x, StringComparer.Ordinal), Directory.EnumerateFiles(Path.Combine(dir, "Identity"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
         foreach (var f in Directory.EnumerateFiles(dir, "*.cs"))
         {
             var code = Regex.Replace(File.ReadAllText(f), @"//[^\n]*", "");

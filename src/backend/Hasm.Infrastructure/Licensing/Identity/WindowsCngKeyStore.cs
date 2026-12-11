@@ -12,7 +12,7 @@ namespace Hasm.Infrastructure.Licensing.Identity;
 /// <summary>
 /// Non-exportable CNG machine key (ExportPolicy None) plus a 256-bit sub-key secret protected with DPAPI machine scope (CRYPTPROTECT_LOCAL_MACHINE) in a file beside it.
 /// Provider "Microsoft Platform Crypto Provider" gives a TPM 2.0 key (KeyProtection.Tpm); "Microsoft Software Key Storage Provider" gives an OS-protected software key (KeyProtection.Os).
-/// Creation is serialised across processes with a named mutex; the secret is written before the key so a crash between them heals on retry.
+/// Creation is serialised across processes by a lock file inside the ACL-protected identity directory (no named mutex); the secret is written before the key so a crash between them heals on retry.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsCngKeyStore : IProtectedKeyStore

@@ -71,6 +71,15 @@ public sealed class InstallationIdentityTests : IDisposable
     }
 
     [Fact]
+    public void Escaper_sensitive_characters_are_pinned_on_the_client_side()
+    {
+        // characters the JSON default encoder escapes; the service test pins the identical escaped text (same JavaScriptEncoder.Default set explicitly on both sides)
+        var nonce = InstallationProofCodec.B64(new byte[32]);
+        var m = new RefreshProof("refresh", "00000000-0000-0000-0000-000000000001", "req-12345678", "c1", nonce, 3, "1+<'\u00E9", 1, "2026-06-01").Canonical()!;
+        Assert.Contains("\"buildVersion\":\"1\\u002B\\u003C\\u0027\\u00E9\"", System.Text.Encoding.UTF8.GetString(m));
+    }
+
+    [Fact]
     public void Canonical_bytes_match_the_service_contract_field_list_exactly()
     {
         // identical to ProofMessages.Activate / Refresh / Release in Hasm.Licensing.Contracts (feature/4.2-l3a-local): same names, same order, all strings
@@ -654,7 +663,8 @@ public sealed class InstallationIdentityTests : IDisposable
     }
 
     private static IEnumerable<string> ProductionFiles() =>
-        Directory.EnumerateFiles(SrcRoot(), "*.cs", SearchOption.AllDirectories).Where(f => { var n = f.Replace('\\', '/'); return !n.Contains("/obj/") && !n.Contains("/bin/"); });
+        // src/licensing is the separate central licensing service (own deployable, never references Hasm.Infrastructure: pinned by its own test); its identically named wire types are not application composition
+        Directory.EnumerateFiles(SrcRoot(), "*.cs", SearchOption.AllDirectories).Where(f => { var n = f.Replace('\\', '/'); return !n.Contains("/obj/") && !n.Contains("/bin/") && !n.Contains("/src/licensing/"); });
 
     private static bool InIdentityFolder(string f) => f.Replace('\\', '/').Contains("/Licensing/Identity/");
 
@@ -698,4 +708,29 @@ public sealed class InstallationIdentityTests : IDisposable
             Assert.DoesNotContain(t.GetMethods(flags).Concat<MethodBase>(t.GetConstructors(flags)), m => m.GetParameters().Any(p => Identity(p.ParameterType)) || (m is MethodInfo mi && Identity(mi.ReturnType)));
         }
     }
+
+    [Fact]
+    public void State_lock_file_that_is_a_symlink_or_foreign_is_refused_with_a_typed_code()
+    {
+        using var k = NewKey();
+        var dir = NewDir(); Directory.CreateDirectory(dir);
+        var statePath = Path.Combine(dir, "state.hst");
+        var tracker = new InstallationStateTracker(statePath, k);
+        File.CreateSymbolicLink(statePath + ".lock", Path.Combine(dir, "elsewhere"));
+        Assert.Equal("state_lock_permissions", Assert.Throws<KeyStoreException>(() => tracker.CompareWithServer(1)).Message);
+        File.Delete(statePath + ".lock");
+        var foreign = new InstallationStateTracker(statePath, k, new OverrideProbe((p, f) => p.EndsWith(".lock") ? f with { Exists = true, IsRegular = true, IsSymlink = false, OwnerUid = f.OwnerUid + 1 } : f));
+        Assert.Equal("state_lock_permissions", Assert.Throws<KeyStoreException>(() => foreign.CompareWithServer(1)).Message);
+    }
+
+    [Fact]
+    public void A_libc_without_renameat2_falls_back_to_link_and_still_publishes_exactly_one_key()
+    {
+        var dir = NewDir();
+        var store = new LinuxFileKeyStore(dir, [new FixedSource(2, "secret-one-0123456789")], null, false, useRenameNoReplace: false);
+        Assert.True(store.GetOrCreate().Created);
+        Assert.False(store.GetOrCreate().Created);
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+    }
 }
+

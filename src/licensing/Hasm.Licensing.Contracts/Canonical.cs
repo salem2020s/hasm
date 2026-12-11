@@ -21,7 +21,7 @@ public static class Canon
     public static byte[] Build(IReadOnlyList<(string Name, string Value)> fields)
     {
         using var ms = new MemoryStream();
-        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = false, SkipValidation = false }))
+        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = false, SkipValidation = false, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default }))
         {
             w.WriteStartObject();
             foreach (var (n, v) in fields) w.WriteString(n, v);

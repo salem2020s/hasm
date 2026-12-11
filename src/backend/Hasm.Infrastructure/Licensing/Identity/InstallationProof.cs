@@ -33,7 +33,7 @@ public abstract class ProofMessage
         var f = Fields();
         if (InstallationProofCodec.DecodeNonce(Nonce) is null) return null;
         using var ms = new MemoryStream();
-        using (var w = new System.Text.Json.Utf8JsonWriter(ms, new System.Text.Json.JsonWriterOptions { Indented = false }))
+        using (var w = new System.Text.Json.Utf8JsonWriter(ms, new System.Text.Json.JsonWriterOptions { Indented = false, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default }))
         {
             w.WriteStartObject();
             foreach (var (n, v) in f)
