@@ -31,6 +31,9 @@ public sealed class AttachmentRetentionService(CompanyDatabaseResolver resolver,
     }
     private DateTimeOffset Now => clock.GetUtcNow();
 
+    /// <summary>Today (UTC) as the approval judges a draft's effective date (the approval inbox uses the same day, D-576).</summary>
+    internal DateOnly Today => DateOnly.FromDateTime(Now.UtcDateTime);
+
     /// <summary>Test seam only (null in production): awaited inside the preview snapshot after the count and before the rows are read, so a test can commit a concurrent change at exactly that point (F-141).</summary>
     public Func<Task>? PreviewInterleavingHook { get; set; }
 
@@ -178,7 +181,7 @@ public sealed class AttachmentRetentionService(CompanyDatabaseResolver resolver,
             var cur = all.SingleOrDefault(p => p.Id == id) ?? throw new Abort(ConfigStatus.NotFound, "policy_not_found");
             if (cur.Status != RetentionPolicyStatus.Draft) throw new Abort(ConfigStatus.Conflict, "not_a_draft");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
-            if (cur.DraftedBy == actor) throw new Abort(ConfigStatus.Forbidden, "approver_must_differ");
+            if (Ledger.ApprovalEligibility.IsSubmitter(actor, cur.DraftedBy)) throw new Abort(ConfigStatus.Forbidden, "approver_must_differ");
             var now = Now; var today = DateOnly.FromDateTime(now.UtcDateTime);
             if (cur.EffectiveFrom < today) throw new Abort(ConfigStatus.Invalid, "effective_date_passed", [new FieldError("effectiveFrom", "in_the_past")]);
             var approved = all.SingleOrDefault(p => p.Status == RetentionPolicyStatus.Approved);
@@ -344,6 +347,19 @@ public sealed class AttachmentRetentionManagementService(AccessService access, A
 
     public async Task<ConfigResult<RetentionPolicyVersionView>> ApprovePolicyAsync(Guid user, Guid company, Guid id, long? revision, string? shorteningAcknowledgement, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.RetentionApprove, ct) ? await store.ApprovePolicyAsync(user, company, id, revision, shorteningAcknowledgement, ct) : Denied<RetentionPolicyVersionView>();
+
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval of this policy draft by the caller pass <see cref="ApprovePolicyAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same company-wide
+    /// approve permission, the draft state, the drafter rule (<see cref="Ledger.ApprovalEligibility.IsSubmitter"/>) and the effective date not yet passed; the shortening acknowledgement is asked at decision time. Reads only.
+    /// </summary>
+    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    {
+        if (!await Can(user, company, PermissionCatalog.Codes.RetentionApprove, ct)) return "forbidden";
+        if ((await store.ListPoliciesAsync(company, ct)).SingleOrDefault(p => p.Id == id) is not { } cur) return "policy_not_found";
+        if (cur.Status != RetentionPolicyStatus.Draft) return "not_a_draft";
+        if (Ledger.ApprovalEligibility.IsSubmitter(user, cur.DraftedBy)) return "approver_must_differ";
+        return cur.EffectiveFrom < store.Today ? "effective_date_passed" : null;
+    }
 
     public async Task<ConfigResult<RetentionPolicyVersionView>> RevokePolicyAsync(Guid user, Guid company, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.RetentionApprove, ct) ? await store.RevokePolicyAsync(user, company, id, revision, reason, ct) : Denied<RetentionPolicyVersionView>();

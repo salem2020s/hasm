@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 
@@ -139,6 +140,20 @@ public sealed class ImportManagementService(AccessService access, ImportService 
     {
         var a = await Authorized(userId, companyId, id, PermissionCatalog.Codes.ImportsApprove, false, ct);
         return a.IsOk ? await imports.DecideAsync(userId, companyId, id, revision, approve, comment, ct) : a;
+    }
+
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would a decision by the caller pass <see cref="DecideAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization (the generic approve
+    /// permission and the adapter's view permission), the submitted state, the creator/submitter rule and one decision per approver per revision (<see cref="ApprovalEligibility"/>). Reads only.
+    /// </summary>
+    public async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    {
+        var a = await Authorized(userId, companyId, id, PermissionCatalog.Codes.ImportsApprove, false, ct);
+        if (!a.IsOk) return a.Code ?? "forbidden";
+        var b = a.Value!;
+        if (b.Status != ImportStatus.Submitted) return "batch_not_submitted";
+        if (ApprovalEligibility.IsCreatorOrSubmitter(userId, b.CreatedBy, b.SubmittedBy)) return "separation_of_duties";
+        return ApprovalEligibility.AlreadyDecided(await imports.DecisionsAsync(companyId, id, ct), userId, b.Revision) ? "already_decided" : null;
     }
 
     /// <summary>

@@ -41,6 +41,33 @@ public class NotificationCenterTests : JournalTestBase
     private static readonly string[] MakerCodes = [PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalCreate, PermissionCatalog.Codes.JournalSubmit];
     private static readonly string[] CheckerCodes = [PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalApprove];
 
+    private UserRecord? delegate_;
+    private int approvers;
+
+    /// <summary>
+    /// A user holding <paramref name="codes"/> through a role created and assigned by a delegate who holds journal approval (offline grant) and may manage roles: the only way a role with the approve permission
+    /// comes to exist inside a company (the administrator preset cannot grant what it does not hold). <paramref name="existing"/> adds the role to an existing member instead.
+    /// </summary>
+    private async Task<UserRecord> Approver(string[] codes, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null, UserRecord? existing = null)
+    {
+        if (delegate_ is null)
+        {
+            (delegate_, _) = await Holder(PermissionCatalog.Codes.RolesView, PermissionCatalog.Codes.RolesCreate, PermissionCatalog.Codes.AssignmentsView, PermissionCatalog.Codes.AssignmentsCreate, PermissionCatalog.Codes.JournalView);
+            Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(delegate_.Login, Company.Id));
+        }
+        var user = existing;
+        if (user is null)
+        {
+            user = await NewUser($"ncappr{Interlocked.Increment(ref approvers)}");
+            Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
+        }
+        var role = await Rbac.CreateRoleAsync(delegate_.Id, Company.Id, $"nc-approvers-{Interlocked.Increment(ref approvers)}", codes);
+        Assert.True(role.IsOk, role.Code);
+        var assigned = await Rbac.AssignRoleAsync(delegate_.Id, Company.Id, user.Id, role.Value!.Id, scope, scopeId);
+        Assert.True(assigned.IsOk, assigned.Code);
+        return user;
+    }
+
     private async Task<JournalEntryView> SubmittedBy(UserRecord maker, Guid? branch = null, decimal amount = 100m)
     {
         var d = Ok(await JMg.CreateAsync(maker.Id, Company.Id, new JournalInput(DateOnly.Parse("2026-03-10"), "nc entry", branch ?? Main, [Dr(Cash.Id, amount), Cr(Sales.Id, amount)], null)));
@@ -65,10 +92,11 @@ public class NotificationCenterTests : JournalTestBase
     {
         await PrepareLedger();
         var (maker, _) = await Holder(MakerCodes);
-        var (checker, _) = await Holder(CheckerCodes);
+        var checker = await Approver(CheckerCodes);
         var (viewer, _) = await Holder(PermissionCatalog.Codes.JournalView);
-        var (blindApprover, _) = await Holder(PermissionCatalog.Codes.JournalApprove);           // may decide by id but may not list: never offered (SR-NC-2)
-        var (makerApprover, _) = await Holder([.. MakerCodes, PermissionCatalog.Codes.JournalApprove]);
+        var blindApprover = await Approver([PermissionCatalog.Codes.JournalApprove]);           // may decide by id but may not list: never offered (SR-NC-2)
+        var (makerApproverBase, _) = await Holder(MakerCodes);
+        var makerApprover = await Approver(CheckerCodes, existing: makerApproverBase);
         var e = await SubmittedBy(maker);
         var own = await SubmittedBy(makerApprover);
         var (makerC, checkerC, viewerC, blindC, selfC) = (await SignIn(maker), await SignIn(checker), await SignIn(viewer), await SignIn(blindApprover), await SignIn(makerApprover));
@@ -130,7 +158,7 @@ public class NotificationCenterTests : JournalTestBase
     {
         await PrepareLedger();
         var (maker, _) = await Holder(MakerCodes);
-        var (branchChecker, _) = await Member(CheckerCodes, ScopeKind.Branch, Main);
+        var branchChecker = await Approver(CheckerCodes, ScopeKind.Branch, Main);
         var inMain = await SubmittedBy(maker, Main);
         var inB2 = await SubmittedBy(maker, B2);
         var ids = Ids(await Get(Inbox, await SignIn(branchChecker))).ToList();
@@ -144,7 +172,7 @@ public class NotificationCenterTests : JournalTestBase
         await PrepareLedger(requiredApprovals: 0);
         Ok(await PMg.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput(DocumentTypes.JournalEntry, "any", null, 0m, null, "سياسة", "Role stage", Stages: [new(1, PresetRoles.JournalApproverId)])));
         var (maker, _) = await Holder(MakerCodes);
-        var (plainChecker, _) = await Holder(CheckerCodes);                                                     // holds approve, not the stage role
+        var plainChecker = await Approver(CheckerCodes);                                                         // holds approve, not the stage role
         var presetHolder = await NewUser("ncpreset");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, presetHolder.Login)).IsOk);
         Assert.Equal(AccessService.FiscalApproverStatus.Granted, await Rbac.GrantJournalApproverUnapprovedAsync(presetHolder.Login, Company.Id));
@@ -163,8 +191,8 @@ public class NotificationCenterTests : JournalTestBase
     {
         await PrepareLedger();
         var (maker, _) = await Holder(MakerCodes);
-        var (checker, _) = await Holder(CheckerCodes);
-        var (checker2, _) = await Holder(CheckerCodes);
+        var checker = await Approver(CheckerCodes);
+        var checker2 = await Approver(CheckerCodes);
         await SubmittedBy(maker);
         var c = await SignIn(checker);
         var s1 = await Get(Inbox + "/summary", c);
@@ -209,7 +237,7 @@ public class NotificationCenterTests : JournalTestBase
     {
         await PrepareLedger();
         var (maker, _) = await Holder(MakerCodes);
-        var (checker, _) = await Holder(CheckerCodes);
+        var checker = await Approver(CheckerCodes);
         var e = await SubmittedBy(maker);
         var other = await ReadyCompany();
         SinglePrincipalResolver(other);
@@ -272,7 +300,7 @@ public class NotificationCenterTests : JournalTestBase
     {
         await PrepareLedger();
         var (maker, _) = await Holder(MakerCodes);
-        var (checker, _) = await Holder(CheckerCodes);
+        var checker = await Approver(CheckerCodes);
         var (b2Viewer, _) = await Member([PermissionCatalog.Codes.JournalView], ScopeKind.Branch, B2);
         var e = await SubmittedBy(maker);
         Ok(await JMg.DecideAsync(checker.Id, Company.Id, e.Header.Id, e.Header.Revision, new ApprovalDecisionInput(true, "fine")));

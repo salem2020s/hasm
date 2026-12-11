@@ -20,11 +20,13 @@ Status: implemented on `feature/3.13-nc-local` (D-576, plan `docs/PHASE-NOTIFICA
 | `stocktake` | stocktakes | `POST /api/v1/company/stocktakes/{id}/approve`, `.../reject` body `{ "note": string }` | `/inventory/stocktakes/{id}` |
 | `cash_voucher` | cash and bank vouchers (inert until the D-214 gate opens: no item is offered while it is closed) | `POST /api/v1/company/cash-vouchers/{id}/approve` | `/accounting/cash-vouchers/{id}` |
 | `cash_transfer` | cash and bank transfers (same D-214 gate) | `POST /api/v1/company/cash-transfers/{id}/approve` | `/accounting/cash-transfers/{id}` |
+| `import` | import batches (`kind` = adapter code) | `POST /api/v1/company/imports/{id}/approve`, `.../reject` | `/company/imports/{id}` |
+| `fiscal_reopen` | exceptional fiscal reopening requests (`kind` = `period`/`year`; `requestedBy` is always null because the source list exposes no user id) | `POST /api/v1/company/fiscal-reopen-requests/{id}/approve`, `.../deny` | `/company/fiscal-years` |
 | `low_stock` | alert source (not an approval) | none | `/inventory/stock-balances` |
 
-The UI must verify the exact decide route against the source's existing screen code; the inbox never decides. After an own decision the client re-polls the summary. A deep link re-runs authorization on open (the source screen's own GET); an inaccessible or deleted document shows the neutral "not available" message (FR-NC-11).
+Deep links have the form `<existing screen route>/<id>`; the screens do not route the `/<id>` segment yet (S6 adds it). The UI must verify the exact decide route against the source's existing screen code; the inbox never decides. After an own decision the client re-polls the summary. A deep link re-runs authorization on open (the source screen's own GET); an inaccessible or deleted document shows the neutral "not available" message (FR-NC-11).
 
-Not yet covered by an adapter (follow-up rows in the plan): imports, party proposals, fiscal reopen requests, flow-mode policy drafts, commercial-accounting mapping drafts, attachment-retention policies/holds, negative-stock exceptions, tracking reassignments; system approvals and security notices are S4 (after Phase 4.1 S5).
+Not yet covered by an adapter (follow-up rows in the plan): party proposals, flow-mode policy drafts, commercial-accounting mapping drafts, attachment-retention policies/holds, negative-stock exceptions, tracking reassignments; system approvals and security notices are S4 (after Phase 4.1 S5).
 
 ## `GET /api/v1/company/inbox`  (waiting for my decision)
 
@@ -101,7 +103,7 @@ No company needs to be selected; no query parameters. Counts only, for the calle
 
 ## `GET /api/v1/company/documents/{docType}/{id}/activity`  (document activity panel)
 
-`docType` = one of the approval source keys. Authorization, refusal codes and the no-existence-oracle behaviour are exactly the source's own `GET` of that document (a caller who may not open it gets the same answer as for an unknown id, and no data).
+`docType` = `journal`, `commercial`, `stock_document`, `stocktake`, `cash_voucher` or `cash_transfer` (any other value: 404 `not_found`). Authorization, refusal codes and the no-existence-oracle behaviour are exactly the source's own `GET` of that document (a caller who may not open it gets the same answer as for an unknown id, and no data).
 
 ```json
 { "docType": "journal", "id": "…", "status": "approved", "number": null, "revision": 2, "link": "/accounting/journal/…", "attachmentsSupported": false,

@@ -51,6 +51,11 @@ public static class InboxSources
     public const string Stocktake = "stocktake";
     public const string CashVoucher = "cash_voucher";
     public const string CashTransfer = "cash_transfer";
+    public const string FiscalReopen = "fiscal_reopen";
+    public const string Import = "import";
+    public const string FlowMode = "flow_mode";
+    public const string CommercialAccounting = "commercial_accounting";
+    public const string RetentionPolicy = "retention_policy";
     public const string LowStock = "low_stock";
 }
 

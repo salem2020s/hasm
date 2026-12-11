@@ -277,3 +277,188 @@ public sealed class CashTransferInboxSource(CashTransferManagementService transf
             : Item(v, "pending", v.UpdatedAtUtc)));
     }
 }
+
+/// <summary>
+/// Exceptional fiscal reopening requests (company-wide permissions; the requester never approves; the requester must still hold the request permission). The source's list deliberately exposes no user id
+/// (only "mine"), so <see cref="InboxItem.RequestedBy"/> stays null here (FR-NC-2). Decide routes: <c>POST /api/v1/company/fiscal-reopen-requests/{id}/approve|deny</c>.
+/// </summary>
+public sealed class FiscalReopenInboxSource(Hasm.Infrastructure.CompanyConfiguration.FiscalCalendarManagementService calendar) : IApprovalInboxSource
+{
+    public string Key => InboxSources.FiscalReopen;
+    private const string Link = "/company/fiscal-years";
+
+    private static InboxItem Item(Hasm.Infrastructure.CompanyConfiguration.FiscalReopenRequestView r, string state, DateTimeOffset at, string? note) =>
+        new(InboxSources.FiscalReopen, r.Id, r.Target == Hasm.Infrastructure.CompanyConfiguration.FiscalReopenTarget.Period ? "period" : "year", state, null, r.StartDate is { } d ? InboxAdapter.Day(d) : null,
+            null, null, null, null, at, null, note, r.Revision, Link);
+
+    private async Task<IReadOnlyList<Hasm.Infrastructure.CompanyConfiguration.FiscalReopenRequestView>> ListAsync(Guid user, Guid company, CancellationToken ct)
+    {
+        var r = await calendar.ListRequestsAsync(user, company, ct);
+        return r.IsOk ? [.. r.Value!.OrderByDescending(x => x.RequestedAtUtc).Take(InboxLimits.ScanPerSource + 1)] : [];
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.FiscalReopenApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.FiscalReopenView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync((await ListAsync(userId, companyId, ct)).Where(r => r.Status == Hasm.Infrastructure.CompanyConfiguration.FiscalReopenStatus.Pending).ToList(), async r =>
+            await calendar.DecisionRefusalAsync(userId, companyId, r.Id, ct) is null ? Item(r, "pending", r.RequestedAtUtc, null) : null);
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.FiscalReopenView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), r => Task.FromResult(
+            r.RequestedBy != userId ? null
+            : r.Status switch
+            {
+                Hasm.Infrastructure.CompanyConfiguration.FiscalReopenStatus.Pending => Item(r, "pending", r.RequestedAtUtc, null),
+                Hasm.Infrastructure.CompanyConfiguration.FiscalReopenStatus.Approved when r.DecidedAtUtc >= since => Item(r, "approved", r.DecidedAtUtc!.Value, null),
+                Hasm.Infrastructure.CompanyConfiguration.FiscalReopenStatus.Denied when r.DecidedAtUtc >= since => Item(r, "rejected", r.DecidedAtUtc!.Value, r.DecisionNote),
+                _ => null,
+            }));
+    }
+}
+
+/// <summary>Import batches (mandatory independent approval: never the creator or the submitter; one decision per approver per revision). Decide route: <c>POST /api/v1/company/imports/{id}/approve|reject</c>.</summary>
+public sealed class ImportInboxSource(Hasm.Infrastructure.Imports.ImportManagementService imports) : IApprovalInboxSource
+{
+    public string Key => InboxSources.Import;
+    private static string Link(Guid id) => $"/company/imports/{id}";
+
+    private static InboxItem Item(Hasm.Infrastructure.Imports.ImportBatchView b, string state, DateTimeOffset at, string? note) =>
+        new(InboxSources.Import, b.Id, b.AdapterCode, state, null, null, null, null, null, b.SubmittedBy, at, null, note, b.Revision, Link(b.Id));
+
+    private async Task<IReadOnlyList<Hasm.Infrastructure.Imports.ImportBatchView>> ListAsync(Guid user, Guid company, Hasm.Infrastructure.Imports.ImportStatus status, CancellationToken ct)
+    {
+        var r = await imports.ListAsync(user, company, new Hasm.Infrastructure.Imports.ImportListFilter(status, null, InboxLimits.ScanPerSource + 1, 0), ct);
+        return r.IsOk ? r.Value! : [];
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.ImportsApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.ImportsView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, Hasm.Infrastructure.Imports.ImportStatus.Submitted, ct), async b =>
+            await imports.DecisionRefusalAsync(userId, companyId, b.Id, ct) is null ? Item(b, "pending", b.SubmittedAtUtc ?? b.UpdatedAtUtc, null) : null);
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.ImportsView)) return InboxSourceResult<InboxItem>.Empty;
+        static bool Mine(Hasm.Infrastructure.Imports.ImportBatchView b, Guid u) => b.SubmittedBy == u || b.CreatedBy == u;
+        var pending = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, Hasm.Infrastructure.Imports.ImportStatus.Submitted, ct),
+            b => Task.FromResult(Mine(b, userId) ? Item(b, "pending", b.SubmittedAtUtc ?? b.UpdatedAtUtc, null) : null));
+        var approved = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, Hasm.Infrastructure.Imports.ImportStatus.Approved, ct),
+            b => Task.FromResult(Mine(b, userId) && b.UpdatedAtUtc >= since ? Item(b, "approved", b.UpdatedAtUtc, null) : null));
+        var rejected = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, Hasm.Infrastructure.Imports.ImportStatus.Rejected, ct), async b =>
+        {
+            if (!Mine(b, userId) || b.UpdatedAtUtc < since) return null;
+            var ev = await imports.EventsAsync(userId, companyId, b.Id, ct);
+            var last = ev.IsOk ? ev.Value!.LastOrDefault(e => e.Kind == Hasm.Infrastructure.Imports.ImportEventKind.Rejected) : null;
+            return Item(b, "rejected", last?.AtUtc ?? b.UpdatedAtUtc, last?.Detail["comment"]?.GetValue<string>());
+        });
+        return InboxAdapter.Merge(pending, approved, rejected);
+    }
+}
+
+/// <summary>Company mode-policy drafts per business flow (G7; company-wide permissions; an independent approver). Decide routes: <c>POST /api/v1/company/flow-mode/drafts/{id}/approve|reject</c>.</summary>
+public sealed class FlowModeInboxSource(Hasm.Infrastructure.FlowMode.FlowModePolicyManagementService flowMode) : IApprovalInboxSource
+{
+    public string Key => InboxSources.FlowMode;
+    private const string Link = "/company/flow-mode";
+
+    private static InboxItem Item(Hasm.Infrastructure.FlowMode.FlowModeDraftView d, string state, DateTimeOffset at, string? note) =>
+        new(InboxSources.FlowMode, d.Id, d.Flow, state, null, null, null, null, null, d.SubmittedBy, at, null, note, d.Revision, Link);
+
+    private async Task<IReadOnlyList<Hasm.Infrastructure.FlowMode.FlowModeDraftView>> ListAsync(Guid user, Guid company, string status, CancellationToken ct)
+    {
+        var r = await flowMode.ListDraftsAsync(user, company, null, status, ct);
+        return r.IsOk ? [.. r.Value!.OrderByDescending(d => d.UpdatedAtUtc).Take(InboxLimits.ScanPerSource + 1)] : [];
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.FlowModeApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.FlowModeView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, "submitted", ct), async d =>
+            await flowMode.DecisionRefusalAsync(userId, companyId, d.Id, ct) is null ? Item(d, "pending", d.SubmittedAtUtc ?? d.UpdatedAtUtc, null) : null);
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.FlowModeView)) return InboxSourceResult<InboxItem>.Empty;
+        static bool Mine(Hasm.Infrastructure.FlowMode.FlowModeDraftView d, Guid u) => d.SubmittedBy == u || d.CreatedBy == u;
+        async Task<InboxSourceResult<InboxItem>> Of(string status, string state, bool decided) =>
+            await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, status, ct), d => Task.FromResult(
+                !Mine(d, userId) ? null
+                : !decided ? Item(d, state, d.SubmittedAtUtc ?? d.UpdatedAtUtc, null)
+                : (d.DecidedAtUtc ?? d.UpdatedAtUtc) >= since ? Item(d, state, d.DecidedAtUtc ?? d.UpdatedAtUtc, state == "rejected" ? d.DecisionReason : null) : null));
+        return InboxAdapter.Merge(await Of("submitted", "pending", false), await Of("approved", "approved", true), await Of("rejected", "rejected", true));
+    }
+}
+
+/// <summary>Commercial-accounting mapping drafts (company-wide permissions; an independent approver). Decide routes: <c>POST /api/v1/company/commercial-accounting/drafts/{id}/approve|reject</c>.</summary>
+public sealed class CommercialAccountingInboxSource(Hasm.Infrastructure.CommercialAccounting.CommercialAccountingManagementService mappings) : IApprovalInboxSource
+{
+    public string Key => InboxSources.CommercialAccounting;
+    private const string Link = "/company/commercial-accounting";
+
+    private static InboxItem Item(Hasm.Infrastructure.CommercialAccounting.MappingDraftView d, string state, DateTimeOffset at, string? note) =>
+        new(InboxSources.CommercialAccounting, d.Id, "mapping", state, null, null, null, null, null, d.SubmittedBy, at, null, note, d.Revision, Link);
+
+    private async Task<IReadOnlyList<Hasm.Infrastructure.CommercialAccounting.MappingDraftView>> ListAsync(Guid user, Guid company, string status, CancellationToken ct)
+    {
+        var r = await mappings.ListDraftsAsync(user, company, status, ct);
+        return r.IsOk ? [.. r.Value!.OrderByDescending(d => d.UpdatedAtUtc).Take(InboxLimits.ScanPerSource + 1)] : [];
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.CommercialAccountingApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.CommercialAccountingView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, "submitted", ct), async d =>
+            await mappings.DecisionRefusalAsync(userId, companyId, d.Id, ct) is null ? Item(d, "pending", d.SubmittedAtUtc ?? d.UpdatedAtUtc, null) : null);
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.CommercialAccountingView)) return InboxSourceResult<InboxItem>.Empty;
+        static bool Mine(Hasm.Infrastructure.CommercialAccounting.MappingDraftView d, Guid u) => d.SubmittedBy == u || d.CreatedBy == u;
+        async Task<InboxSourceResult<InboxItem>> Of(string status, string state, bool decided) =>
+            await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, status, ct), d => Task.FromResult(
+                !Mine(d, userId) ? null
+                : !decided ? Item(d, state, d.SubmittedAtUtc ?? d.UpdatedAtUtc, null)
+                : (d.DecidedAtUtc ?? d.UpdatedAtUtc) >= since ? Item(d, state, d.DecidedAtUtc ?? d.UpdatedAtUtc, state == "rejected" ? d.DecisionReason : null) : null));
+        return InboxAdapter.Merge(await Of("submitted", "pending", false), await Of("approved", "approved", true), await Of("rejected", "rejected", true));
+    }
+}
+
+/// <summary>Attachment-retention policy drafts (company-wide permissions; the drafter never approves). Decide route: <c>POST /api/v1/company/attachment-retention/policies/{id}/approve</c>.</summary>
+public sealed class RetentionPolicyInboxSource(Hasm.Infrastructure.Attachments.AttachmentRetentionManagementService retention) : IApprovalInboxSource
+{
+    public string Key => InboxSources.RetentionPolicy;
+    private const string Link = "/company/attachment-retention";
+
+    private static InboxItem Item(Hasm.Infrastructure.Attachments.RetentionPolicyVersionView p, string state, DateTimeOffset at) =>
+        new(InboxSources.RetentionPolicy, p.Id, "retention_policy", state, p.Version.ToString(CultureInfo.InvariantCulture), InboxAdapter.Day(p.EffectiveFrom), null, null, null, p.DraftedBy, at, null, null, p.Revision, Link);
+
+    private async Task<IReadOnlyList<Hasm.Infrastructure.Attachments.RetentionPolicyVersionView>> ListAsync(Guid user, Guid company, CancellationToken ct)
+    {
+        var r = await retention.ListPoliciesAsync(user, company, ct);
+        return r.IsOk ? [.. r.Value!.OrderByDescending(p => p.DraftedAtUtc).Take(InboxLimits.ScanPerSource + 1)] : [];
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.RetentionApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.RetentionView)) return InboxSourceResult<InboxItem>.Empty;
+        return await InboxAdapter.CollectAsync([.. (await ListAsync(userId, companyId, ct)).Where(p => p.Status == Hasm.Infrastructure.Attachments.RetentionPolicyStatus.Draft)], async p =>
+            await retention.DecisionRefusalAsync(userId, companyId, p.Id, ct) is null ? Item(p, "pending", p.DraftedAtUtc) : null);
+    }
+
+    public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
+    {
+        if (!InboxAdapter.HoldsAnywhere(eff, Codes.RetentionView)) return InboxSourceResult<InboxItem>.Empty;
+        // a draft is pending until approved; there is no rejection (a draft is superseded or stays a draft)
+        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), p => Task.FromResult(
+            p.DraftedBy != userId ? null
+            : p.Status == Hasm.Infrastructure.Attachments.RetentionPolicyStatus.Draft ? Item(p, "pending", p.DraftedAtUtc)
+            : p.ApprovedAtUtc is { } at && at >= since ? Item(p, "approved", at) : null));
+    }
+}

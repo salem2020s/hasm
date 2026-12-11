@@ -23,6 +23,11 @@ public static class InboxSetup
         services.AddSingleton<IApprovalInboxSource>(sp => new StocktakeInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Inventory.StocktakeManagementService>()));
         services.AddSingleton<IApprovalInboxSource>(sp => new CashVoucherInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Cash.CashVoucherManagementService>()));
         services.AddSingleton<IApprovalInboxSource>(sp => new CashTransferInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Cash.CashTransferManagementService>()));
+        services.AddSingleton<IApprovalInboxSource>(sp => new FiscalReopenInboxSource(sp.GetRequiredService<Hasm.Infrastructure.CompanyConfiguration.FiscalCalendarManagementService>()));
+        services.AddSingleton<IApprovalInboxSource>(sp => new ImportInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Imports.ImportManagementService>()));
+        services.AddSingleton<IApprovalInboxSource>(sp => new FlowModeInboxSource(sp.GetRequiredService<Hasm.Infrastructure.FlowMode.FlowModePolicyManagementService>()));
+        services.AddSingleton<IApprovalInboxSource>(sp => new CommercialAccountingInboxSource(sp.GetRequiredService<Hasm.Infrastructure.CommercialAccounting.CommercialAccountingManagementService>()));
+        services.AddSingleton<IApprovalInboxSource>(sp => new RetentionPolicyInboxSource(sp.GetRequiredService<Hasm.Infrastructure.Attachments.AttachmentRetentionManagementService>()));
         services.AddSingleton<IInboxAlertSource>(sp => new LowStockAlertSource(sp.GetRequiredService<Hasm.Infrastructure.Inventory.MinStockManagementService>()));
         services.AddSingleton(sp => new InboxService(sp.GetRequiredService<AccessService>(), sp.GetServices<IApprovalInboxSource>(), sp.GetServices<IInboxAlertSource>(),
             sp.GetService<UserPreferenceService>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<ILogger<InboxService>>()));

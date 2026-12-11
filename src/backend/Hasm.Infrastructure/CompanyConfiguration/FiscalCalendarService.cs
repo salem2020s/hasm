@@ -319,7 +319,7 @@ public sealed class FiscalCalendarService(
         {
             await LockAsync(work, ct);
             var req = await RequirePendingAsync(work, requestId, expectedRequestRevision.Value, ct);
-            if (req.RequestedBy == approver) throw new Abort(ConfigStatus.Forbidden, "self_approval_forbidden");
+            if (Ledger.ApprovalEligibility.IsSubmitter(approver, req.RequestedBy)) throw new Abort(ConfigStatus.Forbidden, "self_approval_forbidden");
             if (!requesterStillAuthorized) throw new Abort(ConfigStatus.Conflict, "request_requester_not_authorized");
             var now = clock.GetUtcNow().UtcDateTime;
             long resultRevision;
@@ -393,7 +393,7 @@ public sealed class FiscalCalendarService(
             await LockAsync(work, ct);
             var req = await RequirePendingAsync(work, requestId, expectedRequestRevision.Value, ct);
             if (outcome == Cancelled && req.RequestedBy != actor) throw new Abort(ConfigStatus.Forbidden, "not_the_requester");
-            if (outcome == Denied && req.RequestedBy == actor) throw new Abort(ConfigStatus.Forbidden, "self_approval_forbidden");
+            if (outcome == Denied && Ledger.ApprovalEligibility.IsSubmitter(actor, req.RequestedBy)) throw new Abort(ConfigStatus.Forbidden, "self_approval_forbidden");
             await DecideAsync(work, requestId, outcome, actor, cleaned, null, clock.GetUtcNow().UtcDateTime, ct);
             var name = outcome == Denied ? "Denied" : "Cancelled";
             await RecordAsync(work, outcome == Denied ? ConfigAuditEvents.FiscalReopenDenied : ConfigAuditEvents.FiscalReopenCancelled, actor, 3, requestId, req.Revision + 1,
