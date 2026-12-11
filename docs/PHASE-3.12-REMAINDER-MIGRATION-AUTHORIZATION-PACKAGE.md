@@ -1,16 +1,16 @@
 # Phase 3.12 remainder: Class B migration authorization package (company migration 0072 PROVISIONAL, attachment scan state, quarantine release, stored quota limits)
 
-Revision 5 (after the independent review of revision 4, record `3.12-0072-rev4-review.md` on `origin/docs/review-312-rev4`, verdict request changes: H1, M1, M2, L1 to L8 addressed below; supersedes revisions 1 to 4 and EVERY earlier hash, including revision 4 SQL sha256 b88769f3...27a4 and revision 3 a4049dd0...058d, which are VOID; all hashes below were computed with `sha256sum` from the files of this revision). Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.12-remainder-local` (based on `origin/main` `fc8d3c85`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database other than the disposable 5433 cluster until the owner authorizes this exact diff. Independent review of revision 5: **NOT YET OBTAINED** (a separate reviewer re-reviews; no earlier approval covers this SQL).
+Revision 6 (after the independent re-review of revision 5, record `3.12-0072-rev5-review.md` on `origin/docs/review-312-rev5`, request changes: M-1 and L-1 to L-7 addressed in section 2d; revision 5, after the independent review of revision 4, record `3.12-0072-rev4-review.md` on `origin/docs/review-312-rev4`, verdict request changes: H1, M1, M2, L1 to L8 addressed below; supersedes revisions 1 to 5 and EVERY earlier hash, including revision 5 SQL sha256 762f1797...0baa (void), revision 4 SQL sha256 b88769f3...27a4 and revision 3 a4049dd0...058d, which are VOID; all hashes below were computed with `sha256sum` from the files of this revision). Status: **PACKAGE FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/3.12-remainder-local` (based on `origin/main` `fc8d3c85`). The migration file exists ONLY on this branch; it must not be merged to `main` or applied to any database other than the disposable 5433 cluster until the owner authorizes this exact diff. Independent review of revision 6: **NOT YET OBTAINED** (a separate reviewer delta-reviews; no earlier approval covers this SQL).
 
 ## 1. Identity of the diff
 | Item | Value |
 |---|---|
 | Number | **0072, PROVISIONAL** (lead's assignment, unchanged). `origin/main` ends at `0066`; 0067 to 0071 are other branches, so the loader (which refuses gaps) cannot load this branch standalone. The generator accepts `HASM_MIGRATION_NUMBER` for a scratch run; the name seed does not contain the number |
-| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (201 lines, 14938 bytes) |
-| sha256 of the SQL file | `762f1797dd0016df59b8042edbc749cb5fd1683efd5697535138012f2a150baa` |
-| sha256 of the BODY (from line 2 on; independent of the number in the header line) | `f975b47f861c9144a081b3b190143b4511a14fbda26aae39de8eb2c614105e1c` |
-| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `c398321cc72c40f5dec6a3c62ad509c58b6e99724f83489e41e9402d456ac9f9` |
-| Name dictionary (generated; revision 5 ADDS two names, `AttachmentScan.ApprovalReason` and `AttachmentScanEvent.ApprovalReason`, every other name is unchanged) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AttachmentScanQuota.cs`, sha256 `57e9ba1f806bd7144d181ebb70d440bc6c89161f652c8d41d93887473b9f4362` |
+| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0072_company_attachment_scan_quota.sql` (207 lines, 15645 bytes) |
+| sha256 of the SQL file | `9db805f3aa71e3bae057facbacdf6763a06fd9be52543e86bb62129da2330a8c` |
+| sha256 of the BODY (from line 2 on; independent of the number in the header line) | `5c0d1ca5f1f2fa9eba087ae780f9555ffa45e67a39b37c67198ff9a55a228cc5` |
+| Generator (`--write` / `--check`, `--check` passes) | `tools/schema/company-0072-attachment-scan-quota.cjs`, sha256 `b2a73f2c72db3ca8b54b3cf717bb2d7b81027315b24ac1aeac4714c076a2494d` |
+| Name dictionary (generated; revision 5 added `AttachmentScan.ApprovalReason` and `AttachmentScanEvent.ApprovalReason`; revision 6 adds no name) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.AttachmentScanQuota.cs`, sha256 `57e9ba1f806bd7144d181ebb70d440bc6c89161f652c8d41d93887473b9f4362` |
 | The diff is | purely ADDITIVE: the whole SQL file is new (reproduced byte-identically in section 6); no existing table, column, trigger, function, constraint or row is created, altered or read except a FOREIGN KEY from the new scan table to the existing attachment table |
 
 Hashes must be verified by the reader with `sha256sum` of the file and of the block in section 6 (extract the fenced block without its fence lines).
@@ -45,6 +45,19 @@ Owner direction: confirmed infected files are NEVER released into normal use; un
 | L7 | known-infected digest refusal (code and test); residual documented |
 | L8 | claim narrowed (section 2) |
 
+## 2d. Review findings of revision 5 and their resolution (revision 6)
+| Finding | Resolution |
+|---|---|
+| **M-1** the "strictly newer" rule blocked an infection report after a clean time in the future | a move TO infected (3) is accepted with ANY scan time; every other result must be newer than the recorded one AND not later than `clock_timestamp()` + 5 minutes (guard, on insert and update), so a far-future clean can never hide a later infection (tests: far-future clean refused on update and insert; clean at +4 minutes then an older-timed infection recorded and blocked; infection with an older time than the clean) |
+| L-1 whitespace | reasons (quota, request, approval), signature and scanner name must match `[^ \t\r\n\f\v\u00A0]` (tab, newline, no-break space refused; tests) |
+| L-2 | `isfinite` also on `CreatedAtUtc`, `UpdatedAtUtc` and `SetAtUtc` (tests) |
+| L-3 | `OpenAsync` re-checks the blocked state after reading the bytes; the remaining millisecond window is documented |
+| L-4 | after an ambiguous commit the held file is deleted only when no audit event exists for the refusal (an uncertain check keeps the file) |
+| L-5 | comment corrected (scan rows only) and the exact-bytes, defence-in-depth limit documented |
+| L-6 | pending-forever behaviour with the scanner disabled after re-enrolment documented next to Q3 |
+| L-7 | section 5 corrected |
+| Informational: 5 to 3 is not a transition | accepted: an infection found while a request is pending needs the rejection (5 to 4) first; the file is blocked throughout |
+
 ## 2b. Service rules binding for the later writer slice (not enforceable by PostgreSQL)
 Timestamps and the scanner name are caller-supplied values. The service MUST take the actor from the authenticated session (the database only requires the named requester or releaser to equal the row's `UpdatedBy`), require a distinct privileged identity for the approver, take times from the server clock, and take the scanner name and re-scan result only from a scan the service itself performs in the same `CompanyAuditedTransaction` as the transition and the business audit event (1608 series). A NEW upload must be enrolled (pending) in the same transaction as the attachment insert (or "no row" must be treated as pending after activation); otherwise "no row = served" is fail-open for new uploads.
 
@@ -58,15 +71,15 @@ Q1 who may raise a limit, second approver; Q3 pending blocks and re-scan of lega
 | Check | Result |
 |---|---|
 | every `tools/schema/*.cjs --check` | PASS (all) |
-| PostgreSQL `AttachmentScanQuotaSchemaTests` (10 tests) and `AttachmentQuotaScanTests` / `AttachmentQuotaScanApiTests` (15 tests), on a body-identical scratch copy generated as `0067` (`HASM_MIGRATION_NUMBER=0067`, the 0072 file moved aside) because of the numbering gap | **PASS 25/25** at the final SQL |
-| Mutation check (scratch SQL) | the 2-to-3 and 6-to-3 transition removed, the acting-user check on the releaser neutralised, all `isfinite` checks neutralised (a fourth mutation, scanner-name immutability on approval, was not confirmed applied and is not claimed): 3 of 10 schema tests FAILED (killed; which assertion killed which mutation was not itemised); restored |
-| First runs of this revision | one compile error (missing using) and one failure (a release-to-infected move must clear the release columns, the test helper was fixed, not the SQL); the hashes above are of the SQL that passed |
-| Unit `QuarantineIsolationTests` | PASS 5/5 (run for revision 4; unchanged and not re-run for the revision 5 SQL) |
+| PostgreSQL `AttachmentScanQuotaSchemaTests` (11 tests) and `AttachmentQuotaScanTests` / `AttachmentQuotaScanApiTests` (13 + 2 tests), on a body-identical scratch copy generated as `0067` (`HASM_MIGRATION_NUMBER=0067`, the 0072 file moved aside) because of the numbering gap | **PASS 26/26** at the final SQL |
+| Mutation check (scratch SQL) | applied as one set: the infection exemption of the newer rule removed, both future bounds neutralised, the whitespace class reduced to a plain space (I did not confirm each of the four replacements matched individually, so no single mutation is claimed): 3 of 11 schema tests FAILED (killed; which test killed which mutation was not itemised); restored |
+| First run of this revision | the first run of the final SQL passed 26/26 (no earlier failing run in this revision) |
+| Unit `QuarantineIsolationTests` | PASS 5/5 (run for revision 4; not re-run for revisions 5 and 6) |
 | **NOT RUN** | the independent review of revision 5; the count-pinned CompanyRuntime* tests and unit tests at the real number 0072; the full PostgreSQL, backend and frontend suites; hosted GitHub CI (no PR); a privilege test as the restricted runtime role; an end-to-end backup and restore of a quarantined row; service, endpoint and permission tests (not built) |
 | Accounting invariants | none touched |
 
 ## 5. Registry delta (not applied, merge-time DP-02 bookkeeping)
-`"AttachmentScanQuotaSchemaTests": 10`, `AttachmentQuotaScanTests` one more test than on `main` (11 where `main` registers 10), `QuarantineIsolationTests` is a unit class. Header total recomputed by script at merge time. `.github/workflows/backend.yml` is not edited here.
+`origin/main` registers `"AttachmentQuotaScanTests": 12` (and `AttachmentQuotaScanApiTests: 2`); this branch has 13 `[PostgresFact]` in `AttachmentQuotaScanTests` (one new test), so the entry becomes 13. New class `"AttachmentScanQuotaSchemaTests": 11`. `QuarantineIsolationTests` is a unit class. The header total is recomputed by script at merge time. `.github/workflows/backend.yml` is not edited here.
 
 ## 6. The exact SQL (the whole new file, `0072_company_attachment_scan_quota.sql`)
 ```sql
@@ -82,9 +95,9 @@ Q1 who may raise a limit, second approver; Q3 pending blocks and re-scan of lega
 --     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
---     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER, strictly
---     newer scan that finds a signature moves it to infected (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
---     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
+--     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
+--     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result, not in the future, with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
 --     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
 --     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
 -- state: 1 pending, 2 clean, 3 infected, 4 scan unavailable, 5 release requested, 6 released.
@@ -100,7 +113,7 @@ CREATE TABLE t_0b02f485 (
     c_fd7283a3 timestamptz NOT NULL,
     CONSTRAINT k_8bd9b1f1 PRIMARY KEY (c_0b0cfd7d),
     CONSTRAINT k_b10f0080 CHECK (c_3a4959aa > 0 AND c_5319001d > 0 AND c_d8cd55c3 BETWEEN 1 AND 99
-        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND char_length(btrim(c_b7a05969)) >= 1)
+        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND isfinite(c_fd7283a3) AND c_b7a05969 ~ '[^ \t\r\n\f\v\u00A0]')
 );
 CREATE UNIQUE INDEX k_fd1ad30f ON t_0b02f485 (c_3a4959aa);
 
@@ -138,11 +151,12 @@ CREATE TABLE t_30d48178 (
     CONSTRAINT k_a0470927 PRIMARY KEY (c_b181c788),
     CONSTRAINT k_ce05e727 FOREIGN KEY (c_b181c788) REFERENCES t_f3dfaa38 (c_65bde0b1),
     CONSTRAINT k_d59bb24d CHECK (c_06d88c1c > 0 AND c_9e3980d7 BETWEEN 1 AND 6
-        AND (c_97a5924c IS NULL OR char_length(btrim(c_97a5924c)) >= 1)
-        AND (c_4da4d1a6 IS NULL OR char_length(btrim(c_4da4d1a6)) >= 1)
+        AND (c_97a5924c IS NULL OR c_97a5924c ~ '[^ \t\r\n\f\v\u00A0]')
+        AND (c_4da4d1a6 IS NULL OR c_4da4d1a6 ~ '[^ \t\r\n\f\v\u00A0]')
         AND (c_f3f8616d IS NULL OR isfinite(c_f3f8616d))
         AND (c_798301db IS NULL OR isfinite(c_798301db))
-        AND (c_3749c2b6 IS NULL OR isfinite(c_3749c2b6))),
+        AND (c_3749c2b6 IS NULL OR isfinite(c_3749c2b6))
+        AND isfinite(c_60af2619) AND isfinite(c_242ce136)),
     -- the scan result columns per state
     CONSTRAINT k_2501ed25 CHECK (
         (c_9e3980d7 = 1 AND c_f3f8616d IS NULL AND c_4da4d1a6 IS NULL AND c_97a5924c IS NULL AND c_0882dddd IS NULL)
@@ -155,16 +169,17 @@ CREATE TABLE t_30d48178 (
     CONSTRAINT k_e181ab84 CHECK (
         (c_9e3980d7 < 5 AND c_e618ba58 IS NULL AND c_798301db IS NULL AND c_792e8300 IS NULL
             AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
-        OR (c_9e3980d7 = 5 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
+        OR (c_9e3980d7 = 5 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND coalesce(c_792e8300, '') ~ '[^ \t\r\n\f\v\u00A0]'
             AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
-        OR (c_9e3980d7 = 6 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
+        OR (c_9e3980d7 = 6 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND coalesce(c_792e8300, '') ~ '[^ \t\r\n\f\v\u00A0]'
             AND c_99058b8b IS NOT NULL AND c_3749c2b6 IS NOT NULL AND c_99058b8b <> c_e618ba58
-            AND char_length(btrim(coalesce(c_1a815204, ''))) >= 1))
+            AND coalesce(c_1a815204, '') ~ '[^ \t\r\n\f\v\u00A0]'))
 );
 
 CREATE FUNCTION f_e4eb513b() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.c_f3f8616d > clock_timestamp() + interval '5 minutes' THEN RAISE EXCEPTION 'a clean scan time cannot lie in the future'; END IF;
         IF NEW.c_06d88c1c <> 1 OR NEW.c_9e3980d7 NOT IN (1, 2) THEN RAISE EXCEPTION 'an attachment scan row is created at revision 1 as pending or clean; an infected or unavailable result is reached only by a transition (D-412: a file quarantined at upload is never an attachment row)'; END IF;
         RETURN NEW;
     END IF;
@@ -183,8 +198,12 @@ BEGIN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
     -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
-    IF OLD.c_9e3980d7 IN (2, 4, 6) AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
+    -- an INFECTION report (to 3) is always recordable whatever its time (recording an infection is the fail-closed direction); every other later result must be newer AND not in the future
+    IF OLD.c_9e3980d7 IN (2, 4, 6) AND NEW.c_9e3980d7 <> 3 AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
         RAISE EXCEPTION 'a later scan result must be newer than the recorded result';
+    END IF;
+    IF NEW.c_9e3980d7 <> 3 AND NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d AND NEW.c_f3f8616d > clock_timestamp() + interval '5 minutes' THEN
+        RAISE EXCEPTION 'a clean or unavailable scan time cannot lie in the future';
     END IF;
     -- the person named on a request or an approval is the acting user recorded on the row
     IF OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 = 5 AND NEW.c_e618ba58 IS DISTINCT FROM NEW.c_362b6d71 THEN
