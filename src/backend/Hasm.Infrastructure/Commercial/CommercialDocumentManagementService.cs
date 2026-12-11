@@ -193,7 +193,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
         if (!a.IsOk) return (a.Code ?? "forbidden", null, null);
         var v = a.Value!;
-        if (StoresSources(v) && !await MaySeeSourcesAsync(user, company, v.BranchId, PurchaseDocumentTypes.IsPurchaseType(v.DocType), ct)) return ("forbidden", null, null);
+        if (StoresSources(v) && !await MaySeeSourcesAsync(user, company, v.BranchId, v.DocType, ct)) return ("forbidden", null, null);
         if (v.Status != CommercialStatus.Submitted) return ("document_not_submitted", null, null);
         if (Ledger.ApprovalEligibility.IsNotIndependent(user, v.CreatedBy, v.LastEditedBy, v.SubmittedBy)) return ("approver_not_independent", null, null);
         var progress = await documents.ApprovalProgressAsync(company, id, ct);
