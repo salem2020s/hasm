@@ -64,6 +64,7 @@ public class PrivilegedAccessTests
     [InlineData("company.attachmentretention.execute")]
     [InlineData("company.compensationplans.create")]              // Phase 3.8D step 5: planning, approving and executing a compensation plan rewrites the cost history
     [InlineData("company.compensationplans.approve")]
+    [InlineData("company.compensationplans.execute")]
     [InlineData("company.stocktracking.view")]                      // Phase 3.8C S3a (D-486)
     [InlineData("company.stocktracking.configure")]                 // Phase 3.8C S3a (D-486)
     [InlineData("company.stockreassignment.view")]                  // Phase 3.8C S4b (D-485): the reassignment changes which lot holds stock

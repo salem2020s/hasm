@@ -47,3 +47,27 @@ No Critical or High finding was identified.
 - `dotnet test tests/integration/Hasm.Api.Tests --filter EndpointAuthorizationInventoryTests|PrivilegeRouteInventoryTests|MfaEnforcementTests`: 28 passed, 0 failed (no database needed).
 - `npm audit --omit=dev --audit-level=high` (frontend) and `npm audit` (desktop), package-lock only: 0 vulnerabilities.
 - `dotnet list src/backend/Hasm.slnx package --vulnerable --include-transitive`: no vulnerable packages in any of the six projects.
+
+## 5. Follow-up: security-hardening-1 (2026-12-11, branch `feature/security-hardening-1`, local engineering; no migration, no protected file)
+
+| ID | Status | What changed / decision |
+|---|---|---|
+| SA-06 | FIXED (partial by design) | `ExportGate` (concurrency 8 total / 3 per user, 30 starts per user per minute, 429 `export_busy` / `export_rate_limited` + Retry-After) in front of every export; configurable `Hasm:Reports:MaxConcurrentExports`, `MaxConcurrentExportsPerUser`, `MaxExportsPerUserPerMinute`. Row/range limits unchanged. A global ASP.NET rate limiter for all authenticated routes and a lower `MaxRangeYears` default are NOT done (behaviour-wide; follow-up, see D-573). |
+| SA-07 | IMPLEMENTED in security-hardening-2 (owner option A, D-574) | Limits kept, no bypass; meter `Hasm.Auth` and events 4701/4702; operator response docs/operations/LOGIN-ABUSE-RESPONSE.md. |
+| SA-08 | ROUTED | API serves no static files; requirement added to the UI modernization batch (Web hosting headers / CSP with `frame-ancestors 'none'`). |
+| SA-09 | FIXED | Strict production start-up refuses a missing or bare-wildcard `AllowedHosts` (`ProductionConfigGuard`). Strict = Windows Service mode, or `Hasm:Hosting:StrictProduction=true`. Installed services that still carry the wildcard fail at start with the setting named: set `AllowedHosts` to the server names. |
+| SA-10 | FIXED | Strict start-up refuses `AllowOverprivilegedSystemRuntime`, `AllowOverprivilegedCompanyRuntime`, `AllowInsecureFilePermissions` (Encryption, Backup, Audit), `Backup:UnencryptedDevTestOnly`, `Scanner:AllowRemoteHost` and `AllowInsecureTransport` for a non-loopback database. `layout-check` flagging is not done. |
+| SA-11 | NO CHANGE (finding inaccurate) | `grant-first-approver <login> <company> --token <file>`: the argument is a file path read with a size bound, never the secret. |
+| SA-12 | FIXED | Symbolic-link/junction storage root, company folder and quarantine folders refused (`attachment_storage_link_refused`), write, quarantine and read-only scan paths. |
+
+### Owner proposals (SA-01, SA-02, SA-03, SA-07) and protected-change request (SA-04, SA-05)
+Recorded as one block in `docs/OWNER-DECISIONS-FINAL-2026-12-10.md` (branch `docs/owner-package-delegation`): section "Security audit 5.2: owner proposals and protected-change request".
+
+## 6. Follow-up: security-hardening-2 (2026-12-11, branch `feature/security-hardening-2`, owner option A for SA-01, SA-02, SA-03, SA-07; no migration, no protected file; pending independent security review)
+
+| ID | Status | What changed |
+|---|---|---|
+| SA-01 | IMPLEMENTED (D-574) | The four access routes are Routed (`PendingRoutes` empty): privileged changes consume an Approved request in their own transaction, bound to the executor and the exact change; executor is never the approver or the target. Details and the SQL that is NOT done: docs/security/SA-01-03-APPROVED-ACCESS-CHANGES.md. |
+| SA-02 | IMPLEMENTED (D-574) | `POST /access/roles`, `PUT /access/roles/{id}/permissions`, `POST /access/members` require fresh MFA (15 minutes). |
+| SA-03 | IMPLEMENTED (D-574) | Classification text corrected; downgrades need an Approved request bound to the starting revision; raises direct. |
+| SA-07 | IMPLEMENTED (D-574) | See section 5. |

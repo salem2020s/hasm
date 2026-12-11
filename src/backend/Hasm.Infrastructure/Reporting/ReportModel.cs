@@ -18,13 +18,22 @@ public sealed class ReportOptions
     public int MaxRangeYears { get; init; } = 100;
     /// <summary>Directory for the short-lived temporary export files (deleted when the response ends). Default: the system temp directory.</summary>
     public string? TempDirectory { get; init; }
+    /// <summary>Process-wide ceiling of simultaneous exports (security audit 5.2 SA-06). A further export is refused at once with 429 <c>export_busy</c>, never queued.</summary>
+    public int MaxConcurrentExports { get; init; } = 8;
+    /// <summary>Simultaneous exports of one user; never above <see cref="MaxConcurrentExports"/>.</summary>
+    public int MaxConcurrentExportsPerUser { get; init; } = 3;
+    /// <summary>Exports one user may start per minute (429 <c>export_rate_limited</c> with Retry-After above it). Generous for interactive use, bounds a script with a stolen session.</summary>
+    public int MaxExportsPerUserPerMinute { get; init; } = 30;
 
     public static ReportOptions FromConfiguration(IConfiguration configuration)
     {
         var d = new ReportOptions();
         string? Get(string key) => string.IsNullOrWhiteSpace(configuration[$"{SectionName}:{key}"]) ? null : configuration[$"{SectionName}:{key}"]!.Trim();
         int I(string key, int fallback) => int.TryParse(Get(key), out var v) && v > 0 ? v : fallback;
-        return new ReportOptions { MaxExportRows = I("MaxExportRows", d.MaxExportRows), MaxPdfRows = I("MaxPdfRows", d.MaxPdfRows), MaxRangeYears = I("MaxRangeYears", d.MaxRangeYears), TempDirectory = Get("TempDirectory") };
+        return new ReportOptions { MaxExportRows = I("MaxExportRows", d.MaxExportRows), MaxPdfRows = I("MaxPdfRows", d.MaxPdfRows), MaxRangeYears = I("MaxRangeYears", d.MaxRangeYears), TempDirectory = Get("TempDirectory"),
+            MaxConcurrentExports = Math.Min(I("MaxConcurrentExports", d.MaxConcurrentExports), 64),
+            MaxConcurrentExportsPerUser = Math.Min(I("MaxConcurrentExportsPerUser", d.MaxConcurrentExportsPerUser), Math.Min(I("MaxConcurrentExports", d.MaxConcurrentExports), 64)),
+            MaxExportsPerUserPerMinute = Math.Min(I("MaxExportsPerUserPerMinute", d.MaxExportsPerUserPerMinute), 10_000) };
     }
 }
 
