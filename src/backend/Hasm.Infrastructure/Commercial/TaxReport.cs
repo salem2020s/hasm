@@ -12,7 +12,7 @@ using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 namespace Hasm.Infrastructure.Commercial;
 
 // Phase 3.23 slice (b) (docs/PHASE-3.23.md, roadmap OD-8 default): the tax report over the SEALED tax snapshots of APPROVED commercial documents. READ-ONLY: no table, migration or permission is added and nothing is posted or recomputed
-// from today's rules; every figure is a value stored in a document's own snapshot (SRS 6.3). A snapshot that fails its integrity check (hash and recalculation) is NEVER summed: it is counted and listed as excluded.
+// from today's rules; every figure is a value stored in a document's own snapshot (SRS 6.3). A snapshot that fails its integrity check (its content hash equal to the stored hash column, and the hash and recalculation verification) is NEVER summed: it is counted and listed as excluded.
 
 /// <summary>Totals keyed by document type, document currency, tax, treatment and rate. Currencies are never added together (no rate is invented here) and returns are not netted against invoices (that treatment is an open question in docs/PHASE-3.23.md): each document type is its own group.</summary>
 public sealed record TaxReportRow(string DocType, string Currency, Guid TaxId, string TaxCode, TaxTreatment Treatment, decimal RatePercent, int Documents, decimal Base, decimal Amount);
@@ -31,7 +31,7 @@ public sealed class TaxReportService(CompanyDatabaseResolver resolver)
         await using var conn = await resolver.OpenAsync(companyId, ct);
         await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         await using var cmd = new NpgsqlCommand($@"
-SELECT d.{CD.Id}, d.{CD.DocType}, d.{CD.Currency}, d.{CDA.TaxSnapshot}::text
+SELECT d.{CD.Id}, d.{CD.DocType}, d.{CD.Currency}, d.{CDA.TaxSnapshot}::text, d.{CDA.TaxHash}
 FROM {CD.Table} d
 WHERE d.{CD.Status} = 3 AND d.{CDA.TaxSnapshot} IS NOT NULL AND d.{CD.DocumentDate} >= @from AND d.{CD.DocumentDate} <= @to
   AND (@branch::uuid IS NULL OR d.{CD.BranchId} = @branch)
@@ -55,7 +55,8 @@ ORDER BY d.{CD.DocumentDate}, d.{CD.Id}", conn, tx);
                 var id = r.GetGuid(0); var type = r.GetString(1); var cur = r.GetString(2).Trim();
                 TaxSnapshot? snap = null;
                 try { snap = JsonSerializer.Deserialize<TaxSnapshot>(r.GetString(3)); } catch (JsonException) { }
-                if (snap is null || !TaxSnapshots.Verify(snap, ct)) { excluded.Add(id); continue; }
+                var storedHash = r.IsDBNull(4) ? null : r.GetString(4).Trim();
+                if (snap is null || !string.Equals(snap.ContentHash, storedHash, StringComparison.Ordinal) || !TaxSnapshots.Verify(snap, ct)) { excluded.Add(id); continue; }
                 included++;
                 foreach (var t in snap.Result.TotalsByTax)
                 {
