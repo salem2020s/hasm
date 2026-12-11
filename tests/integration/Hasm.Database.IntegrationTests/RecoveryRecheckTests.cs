@@ -8,6 +8,7 @@ using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
@@ -133,10 +134,8 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal((RecoveryDryRunKind.NotRun, RecoveryOperation.NotRecoverable, RecoveryCodes.NotApplicable), (notApproved.DryRun, notApproved.Classification.Operation, notApproved.Classification.Code));
     }
 
-    private async Task<long> LocksHeldByIdleSessions() => await Sql<long>("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.state <> 'active' AND l.granted AND l.locktype IN ('relation', 'tuple', 'transactionid', 'advisory') AND l.mode <> 'AccessShareLock'");
-
     [PostgresFact]
-    public async Task The_recheck_runs_the_real_effect_then_rolls_back_leaves_the_state_identical_and_holds_no_lock_or_open_transaction_afterwards()
+    public async Task The_recheck_runs_the_real_effect_then_rolls_back_leaves_the_state_identical()
     {
         await ApprovedWithCapture(withMapping: false);
         await ApproveMapping(Line(InvoiceType));
@@ -145,10 +144,7 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal(RecoveryDryRunKind.WouldPost, r.DryRun);                                    // the real effect created its draft journal inside the transaction ...
         Assert.Equal(before, await Everything());                                                // ... and nothing survived
         Assert.Empty(await KeyJournals(capture.Document!.Id));
-        Assert.Equal(0L, await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'"));
-        Assert.Equal(0L, await LocksHeldByIdleSessions());
-        // a refusal path also leaves nothing behind
-        Assert.Equal(before, await Everything());
+        // the "always rolled back" guarantee itself (finally RollbackAsync) is pinned by the source test: disposal of the transaction would also roll back, so no behavioural test can tell the two apart
         await AssertBusinessAuditSound();
     }
 
@@ -198,6 +194,29 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Equal(before, await Everything());
     }
 
+    /// <summary>Deterministically changes one hex character (a constant prefix would leave a hash that already starts with it unchanged).</summary>
+    private static string Flip(string hash) => (hash[0] == 'a' ? "b" : "a") + hash[1..];
+
+    [PostgresFact]
+    public async Task A_concurrent_lock_holder_makes_the_recheck_fail_with_a_lock_timeout_and_nothing_changes_and_it_succeeds_once_released()
+    {
+        await ApprovedWithCapture(withMapping: false);
+        await ApproveMapping(Line(InvoiceType));
+        var period = (await Calendar.ListAsync(Company.Id)).Single().Periods.Single(p => p.StartDate == new DateOnly(2026, 6, 1));
+        var before = await Everything();
+        await using (var holder = await Resolver.OpenAsync(Company.Id))
+        {
+            await using var htx = await holder.BeginTransactionAsync();
+            await using (var lk = new Npgsql.NpgsqlCommand($"SELECT 1 FROM {FP.Table} WHERE {FP.Id} = @p FOR UPDATE", holder, htx)) { lk.Parameters.AddWithValue("p", period.Id); await lk.ExecuteScalarAsync(); }   // conflicts with the effect's FOR SHARE on the period
+            var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Run(Recheck(capture), "accounting_effect_missing"));
+            Assert.Equal(Npgsql.PostgresErrorCodes.LockNotAvailable, ex.SqlState);                  // raw 55P03: R3 maps it to recovery_busy
+            await htx.RollbackAsync();
+        }
+        Assert.Equal(before, await Everything());
+        Assert.Equal(RecoveryDryRunKind.WouldPost, (await Run(Recheck(capture), "accounting_effect_missing")).DryRun);   // nothing was left locked or half written
+        Assert.Equal(before, await Everything());
+    }
+
     private async Task<SealedQuoteRead> ReadSealed(Guid id)
     {
         await using var conn = await Resolver.OpenAsync(Company.Id);
@@ -233,13 +252,13 @@ public class RecoveryRecheckTests : RevenueEffectBase
         Assert.Null(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, s.Lines).Failure);   // the control: untouched data reads
         static void Bad(SealedQuoteRead r) => Assert.Equal((null, SealedQuoteReader.Unreadable), (r.Quote, r.Failure));
         var l = s.Lines[0];
-        Bad(SealedQuoteReader.Parse(s.Tax, "0" + s.TaxHash[1..], s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
+        Bad(SealedQuoteReader.Parse(s.Tax, Flip(s.TaxHash), s.Rate, s.Lines));                                                   // stored tax hash differs from the snapshot's
         Bad(SealedQuoteReader.Parse(s.Tax.Replace("\"TotalNet\"", "\"TotalNex\""), s.TaxHash, s.Rate, s.Lines));                    // content altered
         Bad(SealedQuoteReader.Parse("{not json", s.TaxHash, s.Rate, s.Lines));
         Bad(SealedQuoteReader.Parse(null, s.TaxHash, s.Rate, s.Lines));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, null, s.Lines));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, []));                                                                  // no lines
-        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, "0" + l.Hash![1..], l.Net)]));                              // line hash column differs
+        Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, Flip(l.Hash!), l.Net)]));                              // line hash column differs
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json, l.Hash, l.Net + 1m)]));                                     // line net column differs
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(null, l.Hash, l.Net)]));
         Bad(SealedQuoteReader.Parse(s.Tax, s.TaxHash, s.Rate, [(l.Json!.Replace("\"LineNet\"", "\"LineNex\""), l.Hash, l.Net)]));    // pricing content altered
