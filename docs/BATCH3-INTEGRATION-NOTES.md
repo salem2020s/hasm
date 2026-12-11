@@ -47,3 +47,7 @@ No registration of sales types, no preset grants for sales/cheque/allocation, ch
 
 ## Local validation
 See the batch report: local-ci.sh docs-traceability, ci-guard, secret-scan, guard-selftest pass; errorcodes-parity fixed (apps/web vitest 2849/2849, check-qa OK, web typecheck clean); backend-build-test: Hasm.Infrastructure.Tests 3621/3621 after the pin fixes, Hasm.Api.Tests 397/397; targeted PostgreSQL run via run-isolated.sh on classes AllocationRecord, ChequeRegister, DueDateSeal, ReceiptValuation, S5S6DraftMigration, SalesFoundation, SalesGate, SalesSkeleton, SalesCreditLimitSeam, CashPresetRoles, MigrationGuardPostCheck, PlanExecutionMigrationCompatibility: 64/64 passed (subset, not the full registry run). Frontend, e2e, desktop and hosted-only checks were not run.
+
+## 0048 emergency-flag MAC (D-572, branch feature/4.1-emergency-mac)
+* C# only; the 0048 SQL (sha256 8f62eb0f...57b2) is unchanged. The user-row tag now covers `is_emergency` (appended only when true; existing tags unchanged, golden-vector pinned). `UserRow.Columns` selects the flag, so code reading user rows REQUIRES system migration 0048 applied: it cannot integrate without 0048.
+* Registry bookkeeping for the lead (DP-02, `.github/workflows/backend.yml`, not edited here): add `"EmergencyFlagIntegrityTests": 5` (new PostgreSQL role-cluster class) and raise the header total by 5. No existing class count changes.
