@@ -106,7 +106,7 @@ public class CashTransferApprovalSchemaTests
         Assert.Contains("bool allowSoftClosed = false", source);
         var mgmt = File.ReadAllText(Path.Combine(cash, "Hasm.Infrastructure", "Cash", "CashTransferManagementService.cs"));
         Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", mgmt);
-        Assert.Contains("posting!.ApproveAsync(userId, companyId, id, revision, soft, ct)", mgmt);   // review L-3: the derived value is what is passed
+        Assert.Contains("posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, soft, ct)", mgmt);   // review L-3: the derived value is what is passed
         Assert.Contains("posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct)", mgmt);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(source, @"bool allowSoftClosed = false").Count);
         // the D-214 gate stays closed: no C# file writes the review table (PR 702 review L-4: aliases, interpolated and qualified names, lower-case SQL and the physical name are all covered)

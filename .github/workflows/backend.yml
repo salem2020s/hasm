@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2994 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3007 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -481,8 +481,8 @@ jobs:
                 # the footprint (no journal, ledger or number row), the real runtime role; constraint matrix batch 6 (cash vouchers).
                 "CashVoucherLifecycleTests": 4, "CashVoucherValidationTests": 7, "CashVoucherIdempotencyTests": 2, "CashVoucherConcurrencyTests": 3, "CashVoucherAccessTests": 4, "CashVoucherGuardTests": 5,
                 # Phase 3.14 S2b (company migration 0064, D-522): voucher approval, number, journal entry link and reverse, INERT behind the D-214 gate: the closed gate, the lifecycle and ledger, funds (D-213), deactivation (D-259), the PostgreSQL guards and the permission rows.
-                "CashVoucherPostingGateTests": 3, "CashVoucherPostingLifecycleTests": 16, "CashVoucherPostingFundsTests": 5, "CashVoucherPostingDeactivationTests": 3, "CashVoucherPostingGuardTests": 4, "CashVoucherPostingAccessTests": 1, "CashVoucherPostingRuntimeRoleTests": 1, "CashPostingPreActivationTests": 9,
-                "CashTransferPostingGateTests": 3, "CashTransferPostingLifecycleTests": 12, "CashTransferPostingFundsTests": 4, "CashTransferPostingGuardTests": 2, "CashTransferPostingAccessTests": 2, "CashTransferPostingRuntimeRoleTests": 1,
+                "CashVoucherPostingGateTests": 3, "CashVoucherPostingLifecycleTests": 21, "CashVoucherPostingFundsTests": 5, "CashVoucherPostingDeactivationTests": 3, "CashVoucherPostingGuardTests": 4, "CashVoucherPostingAccessTests": 1, "CashVoucherPostingRuntimeRoleTests": 1, "CashPostingPreActivationTests": 14,
+                "CashTransferPostingGateTests": 3, "CashTransferPostingLifecycleTests": 15, "CashTransferPostingFundsTests": 4, "CashTransferPostingGuardTests": 2, "CashTransferPostingAccessTests": 2, "CashTransferPostingRuntimeRoleTests": 1,
                 "CashVoucherFootprintTests": 1, "CashVoucherIsolationLevelTests": 2, "CashVoucherIsolationLevelRuntimeRoleTests": 1, "CashVoucherRuntimeRoleTests": 1, "EndpointConstraintMatrixPart2CashVoucherTests": 1,
                 # Phase 3.14 slice S3a cash transfers WITHOUT posting (company migration 0041; D-214 gate closed; D-211 Q7: one branch, base currency): lifecycle, validation, idempotency, concurrency, branch and company scope,
                 # the guards of PostgreSQL, the footprint (no journal, ledger or number row), the isolation levels of the account guard, the real runtime role; constraint matrix batch 7 (cash transfers).

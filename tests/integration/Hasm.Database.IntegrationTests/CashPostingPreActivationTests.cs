@@ -233,4 +233,133 @@ public class CashPostingPreActivationTests : CashVoucherPostingTestBase
         await tx.CommitAsync();
         Assert.True((await posting).IsOk);
     }
+
+    // ---- PA-2 validation (docs/PHASE-3.14-PA2-VALIDATION-REPORT.md): bank accounts, no overdraft facility, back-dated credits, posted-payment reversal, approval/reversal races ----
+
+    /// <summary>A bank account (kind bank) bound to its own asset ledger account; returns the cash account id and the ledger account.</summary>
+    private async Task<(Guid Bank, Guid Gl)> MakeBank()
+    {
+        var gl = await Gl("1102");
+        return (IdOf(await Create(await AccountManager(), Bank("nb-1", Main, gl))), gl);
+    }
+
+    private async Task<(Guid Id, long Revision)> SubmittedOn(Guid account, string kind, string key, decimal amount, string date = "2026-03-10")
+    {
+        var created = await Post(Maker, new { kind, cashAccountId = account, voucherDate = date, idempotencyKey = key, lines = new[] { Line(kind == "receipt" ? Sales : Rent, amount) } });
+        var id = IdOf(created);
+        var sub = await Act(Maker, id, "submit", Rev(created));
+        Assert.Equal(HttpStatusCode.OK, sub.Status);
+        return (id, Rev(sub));
+    }
+
+    private async Task FundGl(Guid gl, decimal amount)
+    {
+        var d = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 1), "bank opening", Main, [L(gl, amount, null), L(Equity, null, amount)], null), false);
+        Assert.True(d.IsOk, d.Code);
+        await PostEntry(d.Value!.Header.Id, d.Value.Header.Revision);
+    }
+
+    [PostgresFact]
+    public async Task A_bank_account_follows_the_same_no_overdraft_rule_as_a_cashbox_at_posting_and_at_payment_approval_and_no_limit_is_honoured()
+    {
+        await StartP(); await OpenGate();
+        var (bank, bankGl) = await MakeBank();
+        // zero balance: even the smallest credit is refused (no overdraft facility is modelled, so no authorised limit exists to honour)
+        var tiny = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 2), "bank fee", Main, [L(Rent, 0.01m, null), L(bankGl, null, 0.01m)], null), false);
+        Assert.True(tiny.IsOk, tiny.Code);
+        var sub = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, tiny.Value!.Header.Id, tiny.Value.Header.Revision);
+        Assert.True(sub.IsOk, sub.Code);
+        var r = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, tiny.Value.Header.Id, sub.Value!.Header.Revision, false);
+        Assert.Equal((ConfigStatus.Conflict, "cash_insufficient_funds"), (r.Status, r.Code));
+        var (zero, rz) = await SubmittedOn(bank, "payment", "bank-key-00001", 0.01m);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(await Approver(), zero, rz)));
+        Assert.Equal((0L, 0L), (await Approvals(), await Rows(JE.Table, $"{JE.SourceKey} LIKE 'cashvoucher:%'")));
+        // note: approval counts EVERY pending credit (also a manual draft) as committed, so the refused draft is cancelled first (observation O-1 of the validation report)
+        Assert.True((await Jrn.CancelAsync(Guid.NewGuid(), Company.Id, tiny.Value.Header.Id, sub.Value.Header.Revision)).IsOk);
+        // with funds the payment up to the balance passes and one cent more is refused
+        await FundGl(bankGl, 100m);
+        var (over, ro) = await SubmittedOn(bank, "payment", "bank-key-00002", 100.01m);
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Approve(await Approver(), over, ro)));
+        var (ok, rk) = await SubmittedOn(bank, "payment", "bank-key-00003", 100m);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(await Approver(), ok, rk)).Status);
+        // the approved payment reserves the whole balance: a manual credit of the same bank account is refused until the payment posts
+        var again = await Jrn.CreateDraftAsync(Guid.NewGuid(), Company.Id, new JournalInput(new DateOnly(2026, 3, 2), "bank fee", Main, [L(Rent, 1m, null), L(bankGl, null, 1m)], null), false);
+        var sub2 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, again.Value!.Header.Id, again.Value.Header.Revision);
+        Assert.Equal("cash_insufficient_funds", (await Jrn.PostAsync(Guid.NewGuid(), Company.Id, again.Value.Header.Id, sub2.Value!.Header.Revision, false)).Code);
+        Assert.Equal(0m, await Balance(CashGl));   // the cashbox is a separate account and untouched
+    }
+
+    [PostgresFact]
+    public async Task The_funds_rule_uses_the_running_balance_not_the_entry_date_so_a_back_dated_credit_that_fits_the_total_is_accepted_documented_limitation()
+    {
+        await StartP();
+        await Fund(100m);                                  // funded on 2026-03-01
+        var early = await ManualCredit(100m, "2026-01-15");   // dated before the funding: the balance on that date was zero, the running total is 100
+        Assert.True((await TryPost(early)).IsOk);          // D-159: no dated running balance exists; the rule is the documented total (audit section 4, item 5)
+        Assert.Equal(0m, await Balance(CashGl));
+        var beyond = await ManualCredit(0.01m, "2026-03-31");
+        Assert.Equal("cash_insufficient_funds", (await TryPost(beyond)).Code);   // a period boundary changes nothing: the total is empty
+        var next = await ManualCredit(0.01m, "2026-04-01");
+        Assert.Equal("cash_insufficient_funds", (await TryPost(next)).Code);
+    }
+
+    [PostgresFact]
+    public async Task The_reversal_of_a_posted_payment_returns_the_money_needs_no_funds_and_the_spent_money_is_available_again()
+    {
+        await StartP(); await OpenGate();
+        await Fund(100m);
+        var (id, rev) = await Submitted("payment", "prev-key-00001", [100m]);
+        var approver = await Approver();
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, id, rev)).Status);
+        var entry = await EntryOf(id);
+        await PostEntry(entry, await RevOf(entry));
+        Assert.Equal(0m, await Balance(CashGl));
+        Assert.Equal("cash_insufficient_funds", (await TryPost(await ManualCredit(1m))).Code);   // empty
+        Assert.Equal(HttpStatusCode.OK, (await Act(approver, id, "reverse", rev, new { reason = "wrong box", reversalDate = "2026-03-12" })).Status);   // the reversal DEBITS the box: no funds needed
+        var reversal = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.Reverses} = '{entry}'");
+        await PostEntry(reversal, await RevOf(reversal));
+        Assert.Equal((100m, (short)5), (await Balance(CashGl), await EntryStatus(entry)));
+        Assert.True((await TryPost(await ManualCredit(100m))).IsOk);   // the returned money is spendable again, exactly once
+        Assert.Equal("cash_insufficient_funds", (await TryPost(await ManualCredit(0.01m))).Code);
+    }
+
+    [PostgresFact]
+    public async Task A_payment_approval_racing_a_manual_posting_for_the_same_balance_admits_exactly_one_and_the_loser_changes_nothing()
+    {
+        await StartP(); await OpenGate();
+        await Fund(100m);
+        var (id, rev) = await Submitted("payment", "mix-key-000001", [60m]);
+        var manual = await ManualCredit(60m);
+        var approver = await Approver();
+        var approval = Approve(approver, id, rev);
+        var posting = TryPost(manual);
+        await Task.WhenAll(approval, posting);
+        var approvalWon = (await approval).Status == HttpStatusCode.OK;
+        var postingWon = (await posting).IsOk;
+        Assert.True(approvalWon ^ postingWon, $"exactly one wins: approval {(await approval).Status}, posting {(await posting).Code}");
+        if (approvalWon) Assert.True((await posting).Code is "cash_insufficient_funds" or "concurrent_change", (await posting).Code);
+        else Assert.True((await approval).Error is "cash_insufficient_funds" or "concurrent_change", (await approval).Body);
+        Assert.Equal(postingWon ? 40m : 100m, await Balance(CashGl));
+        Assert.Equal(approvalWon ? 1L : 0L, await Approvals());
+        Assert.Equal(approvalWon ? 0L : 1L, await Rows(JE.Table, $"{JE.Status} = 4 AND {JE.Desc} = 'manual payment'"));
+    }
+
+    [PostgresFact]
+    public async Task The_reversal_of_a_posted_receipt_racing_a_payment_approval_cannot_overdraw_and_a_refused_reversal_voids_nothing()
+    {
+        await StartP(); await OpenGate();
+        await Fund(100m);
+        var (rid, rrev, rentry) = await PostedReceipt(50m, "race2-rcpt-001");        // balance 150
+        var (pid, prev) = await Submitted("payment", "race2-pay-0001", [120m]);
+        var approver = await Approver(); var approver2 = await Approver();
+        // reversal credits 50, payment credits 120: 150 covers one of them, never both
+        var both = await Task.WhenAll(Act(approver, rid, "reverse", rrev, new { reason = "wrong box", reversalDate = "2026-03-12" }), Approve(approver2, pid, prev));
+        Assert.Equal(1, both.Count(x => x.Status == HttpStatusCode.OK));
+        var lost = both.Single(x => x.Status != HttpStatusCode.OK);
+        Assert.True(lost.Error is "cash_insufficient_funds" or "concurrent_change", $"{(int)lost.Status} {lost.Body}");
+        var reversalExists = await Rows(JE.Table, $"{JE.Reverses} = '{rentry}'");
+        Assert.Equal(both[0].Status == HttpStatusCode.OK ? 1L : 0L, reversalExists);   // a refused reversal drafted nothing and voided nothing
+        Assert.Equal(reversalExists, await Rows(VD.Table));
+        Assert.Equal(both[1].Status == HttpStatusCode.OK ? 2L : 1L, await Approvals());
+    }
 }
