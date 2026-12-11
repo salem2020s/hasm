@@ -227,6 +227,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseAccountingDraftTax.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the tax declaration rows of a draft, changed only while it is a draft (PostgreSQL guard)
         (CompanySchema.PurchaseAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
+        (CompanySchema.AllocationRecord.Table, ["SELECT", "INSERT"]),   // Phase 3.17 R3 (company 0070, branch only, NOT AUTHORIZED): append-only allocation records (request, approval, un-allocation); PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert: nothing writes it in production
     ];
 
     /// <summary>

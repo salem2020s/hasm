@@ -189,6 +189,7 @@ function existingNames() {
       if (/0029_company_commercial_approval\.sql$|CompanySchema\.CommercialApproval\.cs$|0030_company_document_links\.sql$|CompanySchema\.DocumentLink\.cs$|\d{4}_company_commercial_policies\.sql$|CompanySchema\.CommercialPolicy\.cs$|\d{4}_company_short_close\.sql$|CompanySchema\.ShortClose\.cs$|\d{4}_company_physical_events\.sql$|CompanySchema\.PhysicalEvent\.cs$|\d{4}_company_execution_integrity\.sql$|CompanySchema\.ExecutionIntegrity\.cs$|\d{4}_company_purchase_foundation\.sql$|CompanySchema\.PurchaseFoundation\.cs$/.test(p)) continue;   // a later migration: it REFERENCES the names of this one
       if (/\d{4}_company_flow_mode\.sql$|CompanySchema\.FlowMode\.cs$/.test(p)) continue;   // a later migration (0048, G7): it REFERENCES the names of this one
       if (/\d{4}_company_due_date_seal\.sql$|CompanySchema\.DueDateSeal\.cs$/.test(p)) continue;   // a later migration (Phase 3.17 P-TERMS, due date seal): it REFERENCES the names of this one
+      if (/\d{4}_company_allocation_records\.sql$|CompanySchema\.AllocationRecords\.cs$/.test(p)) continue;   // a later migration (Phase 3.17 R3, allocation records): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }
