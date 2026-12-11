@@ -35,3 +35,28 @@ The Dec 10 closeout predates the merge of PR 692. Repository history confirms PR
 Baseline setup used the exact registered base, Chromium, a production frontend bundle and a synthetic API. The initial focused baseline ran 128 browser cases. A follow-up during implementation ran 130 browser cases covering commercial headers, cash movement, imports, stocktake and workspace scrolling. Later candidate runs are recorded separately by commit so these early passes are not treated as final acceptance.
 
 Real-backend smoke could not start locally. `scripts/e2e-fullstack/run.sh --grep E2E-005` reports missing `dotnet`, and the Cloud environment rejects the isolated network namespace required by the local harness. `local-ci.sh --only desktop-build,e2e-fullstack` reports both skipped. Cargo and the Tauri Linux system libraries are unavailable. A headless browser viewport is browser evidence even when using the desktop mock transport. A native Windows maximize/restore, keyboard and screen-reader pass still requires the approved Windows environment.
+
+### Rendered comparisons
+
+The images contain production CSS in Chromium with synthetic records. The journal and cash movement comparisons use equivalent fixtures. The imported mapping compares the approved R5 lab to the product. The stocktake comparison uses the prior S5 evidence for its left frame. Larger captures are scaled for display. The screen-size names describe the browser viewport in CSS pixels.
+
+| Area | Arabic RTL | English LTR |
+|---|---|---|
+| Header and command menus | [1920×1080](comparisons/shell-ar-1920x1080.jpg) · [1366×768](comparisons/shell-ar-1366x768.jpg) · [960×600](comparisons/shell-ar-960x600.jpg) | [1920×1080](comparisons/shell-en-1920x1080.jpg) · [1366×768](comparisons/shell-en-1366x768.jpg) · [960×600](comparisons/shell-en-960x600.jpg) |
+| Journal, calculator, panel width and combined tools | [1920×1080](comparisons/journal-ar-1920x1080.jpg) · [1366×768](comparisons/journal-ar-1366x768.jpg) · [960×600](comparisons/journal-ar-960x600.jpg) | [1920×1080](comparisons/journal-en-1920x1080.jpg) · [1366×768](comparisons/journal-en-1366x768.jpg) · [960×600](comparisons/journal-en-960x600.jpg) |
+| Sealed commercial editor, all tools, first row and actions | [960×600](comparisons/commercial-ar-960x600.jpg) | [960×600](comparisons/commercial-en-960x600.jpg) |
+| Cash movement table, scoped scrolling and amounts | [1920×1080](comparisons/cash-movement-ar-1920x1080.jpg) · [1366×768](comparisons/cash-movement-ar-1366x768.jpg) · [960×600](comparisons/cash-movement-ar-960x600.jpg) | [1920×1080](comparisons/cash-movement-en-1920x1080.jpg) · [1366×768](comparisons/cash-movement-en-1366x768.jpg) · [960×600](comparisons/cash-movement-en-960x600.jpg) |
+| Tracking panel, populated stocktake | [960×600](comparisons/stocktake-tracking-ar-960x600.jpg) | [960×600](comparisons/stocktake-tracking-en-960x600.jpg) |
+| Guided import and mapping | [1366×768](comparisons/import-mapping-ar-1366x768.jpg) | [1366×768](comparisons/import-mapping-en-1366x768.jpg) |
+
+### Measurements collected
+
+| Check | Result and boundary |
+|---|---|
+| Production bundle, fully authorized header and Learning panel | 8/8 browser cases against the rebuilt `5e525a68` bundle. Header height was 69 CSS px in all six locale/size cases, with tools closed and combined. Two cases checked bilingual help, typed data preservation, route transitions and panel closing. |
+| Geometry and exact case-count checker | 24/24 against the `a308ec0e` production bundle. The sequence covers four surfaces, both directions, three sizes and three tool states. The bounded Document Numbering fixture exercised its width and error state only. The later CSS-only compact-header fix was verified separately above. |
+| Sealed document at 960×600 | First line ended at y=463 AR and y=470 EN, with actions starting at y=545 and the page at scroll y=0. The complete first row and Save fit with tools closed, Calculator alone, and all three tools. The prior combined fixture put the first row under the action bar. |
+| Scoped report scrolling and axe | Eight cash movement cases passed at the three requested sizes plus the phone size, both directions. The assertion checks all three amount columns before horizontal scrolling on desktop and both keyboard endpoints where the table overflows. Chromium rounding at the endpoint uses the same one-CSS-pixel tolerance as the shared scroll test. Zero serious or critical axe violations on these report fixtures. |
+| Stock tracking | Twelve gate-on/off capture cases passed on the candidate production bundle. Captures exercised stock documents, stocktake, balance and trace in both directions and all three sizes. The permission and adapter contracts were represented by synthetic API responses. |
+
+Historical calculator review lows remain tracked under PR 645, including overlap with secondary journal columns during some automatic floats, explicit overlap after user choice, overflow of details in the smallest floating window and partially visible lower information-panel content. The primary-field assertions remain in place. The independent Claude review should evaluate these alongside the approved size and dock decisions.
