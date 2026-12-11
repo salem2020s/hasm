@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored). Placeholders only; owner fills the reserved values.
+subscription_id          = "00000000-0000-0000-0000-000000000000"
+tenant_id                = "00000000-0000-0000-0000-000000000000"
+location                 = "OWNER-RESERVED-REGION"
+name_prefix              = "hasmlic"
+db_admin_group_object_id = "00000000-0000-0000-0000-000000000000"
+db_admin_group_name      = "OWNER-RESERVED-GROUP"
+alert_email              = "OWNER-RESERVED"
