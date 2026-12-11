@@ -7,6 +7,7 @@ export interface ActionMenuItem {
   label: string;
   onSelect: () => void;
   current?: boolean;
+  checked?: boolean;
   /** Stable test hook (data-testid) kept from the control the entry replaced. */
   testId?: string;
 }
@@ -27,7 +28,7 @@ interface Props {
  * guards: the caller wraps `onSelect` (for example in the unsaved-changes guard), this component adds no behaviour and no permission logic.
  */
 export function ActionMenu({ label, ariaLabel, items, testId = "action-menu" }: Props) {
-  const { open, menuId, btn, root, list, openMenu, close, onButtonKey, onMenuKey } = useMenuPopup();
+  const { open, menuId, btn, root, list, openMenu, close, onButtonKey, onMenuKey } = useMenuPopup("[role=menuitem], [role=menuitemcheckbox]");
 
   return (
     <span className="view-menu action-menu" ref={root}>
@@ -38,8 +39,8 @@ export function ActionMenu({ label, ariaLabel, items, testId = "action-menu" }: 
       {open && (
         <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid={testId} aria-label={ariaLabel} onKeyDown={onMenuKey}>
           {items.map((it) => (
-            <button key={it.id} type="button" role="menuitem" className="view-menu-item" data-testid={it.testId} aria-current={it.current ? "page" : undefined} tabIndex={-1}
-              onClick={() => { close(true); it.onSelect(); }}>{it.label}</button>
+            <button key={it.id} type="button" role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"} className="view-menu-item" data-testid={it.testId} aria-checked={it.checked} aria-current={it.current ? "page" : undefined} tabIndex={-1}
+              onClick={() => { close(true); it.onSelect(); }}>{it.checked !== undefined && <span className="view-menu-check" aria-hidden="true">{it.checked ? "✓" : ""}</span>}{it.label}</button>
           ))}
         </div>
       )}

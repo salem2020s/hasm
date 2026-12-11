@@ -9,8 +9,8 @@ export const cashAccountsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS 3.5 and 10.1 (ROADMAP Phase 3.14)", "docs/PHASE-3.14.md (S1)", "D-259", "D-285"],
   what: {
-    ar: "الصناديق والحسابات البنكية: سجل صناديق النقد والحسابات البنكية لكل فرع، يُربط كل منها بحساب أصل واحد في دليل الحسابات.",
-    en: "Cash and bank accounts: the register of the cashboxes and bank accounts of each branch, each bound to a single asset account of the chart of accounts.",
+    ar: "يُستخدم هذا السجل لإدارة صناديق النقد والحسابات البنكية حسب الفرع. يرتبط كل صندوق أو حساب بنكي بحساب أصل واحد في دليل الحسابات.",
+    en: "Use this register to manage cashboxes and bank accounts by branch. Each cashbox or bank account links to one asset account in the chart of accounts.",
   },
   why: {
     ar: "تُنشأ السندات والتحويلات النقدية على هذه الحسابات. ولا تُنشأ هنا قيود ولا أرصدة؛ الرصيد يُقرأ من دفتر الأستاذ العام.",

@@ -1,5 +1,5 @@
 import type { ApprovalPoliciesResponse, ApprovalPolicy, Branch, PolicyJournalType, PolicySource } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -147,7 +147,7 @@ export function ApprovalPoliciesPage() {
       {editor && <Form key={editor.mode === "edit" ? editor.policy.id : "new"} editor={editor} docTypes={data.documentTypes} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {data.policies.length === 0 ? <p data-testid="pol-empty">{t("pol.empty")}</p> : (
-          <div className="table-wrap"><table className="data-table" data-testid="pol-table">
+          <TableViewport label={t("pol.title")}><table className="data-table" data-testid="pol-table">
             <thead><tr><th>{t("cc.name")}</th><th>{t("pol.doc_type")}</th><th>{t("pol.source")}</th><th>{t("pol.branch")}</th><th>{t("pol.min_amount")}</th><th>{t("pol.required")}</th><th>{t("pol.conditions")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {data.policies.map((p) => (
@@ -169,7 +169,7 @@ export function ApprovalPoliciesPage() {
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></TableViewport>
         )}
       </Card>
     </>

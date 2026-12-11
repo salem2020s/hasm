@@ -1,5 +1,5 @@
 import { ApiError, type LegalHold, type RetentionCapabilities, type RetentionPolicyVersion, type RetentionPreview, type RetentionRuleInfo } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -50,7 +50,7 @@ function HoldRecordPicker({ kind, value, onChange, error }: { kind: string; valu
   return (
     <div className={`field${error ? " field-invalid" : ""}`} data-testid="ret-hold-record-picker">
       <label htmlFor="ret-hsubject-list">{t("ret.hold.record")}<span aria-hidden="true" className="required"> *</span></label>
-      <SearchPicker id="ret-hsubject-list" label={t("ret.hold.record")} value={value} onChange={(id) => onChange(id)} load={load} getId={(r: RecordChoice) => r.id} getLabel={(r) => r.label}
+      <SearchPicker id="ret-hsubject-list" size="L" label={t("ret.hold.record")} value={value} onChange={(id) => onChange(id)} load={load} getId={(r: RecordChoice) => r.id} getLabel={(r) => r.label}
         noneLabel={t("ret.hold.record_choose")} reloadKey={kind} invalid={!!error} required describedBy={error ? "ret-hsubject-error" : undefined} />
       {error && <p id="ret-hsubject-error" className="field-error">{error}</p>}
     </div>
@@ -77,7 +77,7 @@ function HoldAttachmentPicker({ kind, subjectId, value, onChange, error }: { kin
       <label htmlFor="ret-hatt-list">{t("ret.hold.attachment")}<span aria-hidden="true" className="required"> *</span></label>
       {!GUID.test(subjectId)   /* a partial or malformed typed record id sends no request: the server would answer 400 for every keystroke */
         ? <p className="hint">{t("ret.hold.attachment_pick_record")}</p>
-        : <SearchPicker id="ret-hatt-list" label={t("ret.hold.attachment")} value={value} onChange={(id) => onChange(id)} load={load} getId={(r: RemovedChoice) => r.id} getLabel={(r) => r.label}
+        : <SearchPicker id="ret-hatt-list" size="L" label={t("ret.hold.attachment")} value={value} onChange={(id) => onChange(id)} load={load} getId={(r: RemovedChoice) => r.id} getLabel={(r) => r.label}
             noneLabel={t("ret.hold.attachment_choose")} hideSearch moreHint={t("ret.hold.attachment_more")} reloadKey={`${kind}:${subjectId}`} invalid={!!error} required describedBy={error ? "ret-hatt-error" : undefined} />}
       {error && <p id="ret-hatt-error" className="field-error">{error}</p>}
     </div>
@@ -188,7 +188,7 @@ export function AttachmentRetentionPage() {
     <div>
       <Card title={t("ret.tab.policy")} hint={t("ret.policy.hint")}>
         {policies.length === 0 ? <p>{t("ret.policy.empty")}</p> : (
-          <div className="table-wrap">
+          <TableViewport label={t("ret.tab.policy")}>
             <table className="data-table">
 <caption className="visually-hidden">{t("ret.tab.policy")}</caption>
               <thead><tr>
@@ -216,7 +216,7 @@ export function AttachmentRetentionPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
       </Card>
       {caps.configure && (
@@ -266,7 +266,7 @@ export function AttachmentRetentionPage() {
       <Card title={t("ret.holds.title")} hint={t("ret.holds.hint")}>
         <label><input type="checkbox" checked={showReleased} onChange={(e) => { setShowReleased(e.target.checked); }} /> {t("ret.hold.show_released")}</label>
         {holds.length === 0 ? <p>{t("ret.holds.empty")}</p> : (
-          <div className="table-wrap">
+          <TableViewport label={t("ret.holds.title")}>
             <table className="data-table">
 <caption className="visually-hidden">{t("ret.holds.title")}</caption>
               <thead><tr>
@@ -288,7 +288,7 @@ export function AttachmentRetentionPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
       </Card>
       {caps.hold && (
@@ -333,7 +333,7 @@ export function AttachmentRetentionPage() {
         {Object.entries(preview.reasonCounts).map(([k, n]) => <li key={k}>{t(`ret.reason.${k}`)}: {n}</li>)}
       </ul>
       {preview.items.length === 0 ? <p>{t("ret.preview.empty")}</p> : (
-        <div className="table-wrap">
+        <TableViewport label={t("ret.preview.title")}>
           <table className="data-table">
 <caption className="visually-hidden">{t("ret.preview.title")}</caption>
             <thead><tr>
@@ -352,7 +352,7 @@ export function AttachmentRetentionPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       )}
       <div className="actions">
         <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("ret.preview.prev")}</button>

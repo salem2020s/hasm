@@ -21,6 +21,7 @@ export * from "./DisplayPreferences";
 export * from "./Pagination";
 export * from "./DataTable";
 export * from "./HorizontalScrollRail";
+export * from "./TableViewport";
 export * from "./fieldSizing";
 export * from "./widthPolicy";
 export * from "./Field";

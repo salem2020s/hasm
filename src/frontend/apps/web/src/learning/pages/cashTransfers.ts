@@ -9,8 +9,8 @@ export const cashTransfersAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS 3.5 and 10.1 (ROADMAP Phase 3.14)", "docs/PHASE-3.14.md (S3a)", "D-214", "D-285"],
   what: {
-    ar: "التحويل بين الصناديق والحسابات: نقل مبلغ بين صندوقين أو حسابين بنكيين في الفرع نفسه وبالعملة الأساسية، كمسودة ثم إرساله.",
-    en: "Transfers between cashboxes and accounts: move an amount between two cashboxes or bank accounts of the same branch in the base currency, as a draft, then submit it.",
+    ar: "يوثّق التحويل نقل مبلغ بالعملة الأساسية بين صندوقين أو حسابين بنكيين في الفرع نفسه. احفظه مسودةً ثم أرسله.",
+    en: "A cash transfer records movement in the base currency between cashboxes or bank accounts in the same branch. Save it as a draft, then submit it.",
   },
   why: {
     ar: "يوثّق التحويل انتقال الأموال داخل الفرع، مثل إيداع نقد من الصندوق في الحساب البنكي. لا يوجد اعتماد أو ترحيل بعد: لا قيد ولا رقم رسمي ولا أثر على الرصيد.",

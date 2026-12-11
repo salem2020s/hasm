@@ -101,8 +101,9 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
   });
 
-  it("shows a quantity subtotal only when its items share one base unit (a dash otherwise, values always), in both languages", async () => {
-    const mixed: StockMovementPage = { ...movement, totalsUnitCode: null, groups: [{ ...movement.groups[0]!, unitCode: null }] };
+  it.each([[null, "mv-mixed-hint"], [undefined, "mv-unit-unavailable"]] as const)("shows values and omits subtotal quantities when the server unit is %s", async (unit, hint) => {
+    // The undefined response deliberately exercises compatibility with an older server.
+    const mixed = { ...movement, totalsUnitCode: unit, groups: [{ ...movement.groups[0]!, unitCode: unit }] };
     setup({ getStockMovement: vi.fn().mockResolvedValue(mixed) });
     await go("#/inventory/stock-balances");
     await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
@@ -114,8 +115,11 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     expect(screen.getByTestId("mv-group-FRUIT")).not.toHaveTextContent("PCS");
     expect(screen.getByTestId("mv-total")).toHaveTextContent("—"); expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
     expect(screen.getByTestId("mv-APPLE-W1")).toHaveTextContent("8 PCS");                                  // a single row keeps its own unit
-    expect(screen.getByTestId("mv-mixed-hint")).toHaveTextContent(catalog.ar["stockbal.mv.mixed_hint"]!);
-    expect(catalog.en["stockbal.mv.mixed_hint"]).toBeTruthy();
+    const key = unit === null ? "stockbal.mv.mixed_hint" : "stockbal.mv.unit_unavailable";
+    expect(screen.getByTestId(hint)).toBeVisible();
+    expect(screen.getByTestId(hint)).toHaveTextContent(catalog.ar[key]!);
+    expect(catalog.en[key]).toBeTruthy();
+    expect(screen.getByTestId("mv-group-FRUIT")).not.toHaveTextContent("undefined");
   });
 
   it("pages with the filters of the report on screen, not with filters edited afterwards, and drops a slower older response", async () => {

@@ -3,7 +3,7 @@ import {
 } from "@hasm/api-client";
 import { useScreenRefresh } from "../screenRefresh";
 import { parsePositiveDecimal } from "../numberInput";
-import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
+import { TableViewport, CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -130,10 +130,10 @@ export function InventoryItemsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("inv.items.list")}>
         <CollapsibleFilters persistId="inventory.items" summary={filterSummary}>
-          <Field id="i-search" label={t("inv.items.search")} hint={t("inv.items.search_hint")}>
+          <Field id="i-search" size="L" label={t("inv.items.search")} hint={t("inv.items.search_hint")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}
           </Field>
-          <Field id="i-group" label={t("inv.items.filter_group")}>
+          <Field id="i-group" size="L" label={t("inv.items.filter_group")}>
             {(aria) => (
               <select {...aria} value={groupId} onChange={(e) => { setOffset(0); setGroupId(e.target.value); }}>
                 <option value="">{t("inv.items.all_groups")}</option>
@@ -141,14 +141,14 @@ export function InventoryItemsPage() {
               </select>
             )}
           </Field>
-          <Field id="i-status" label={t("inv.status")}>
+          <Field id="i-status" size="M" label={t("inv.status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value as typeof status); }}>
                 <option value="all">{t("inv.filter_all")}</option><option value="active">{t("inv.active")}</option><option value="inactive">{t("inv.inactive")}</option>
               </select>
             )}
           </Field>
-          <Field id="i-type" label={t("inv.items.type")}>
+          <Field id="i-type" size="M" label={t("inv.items.type")}>
             {(aria) => (
               <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value as typeof type); }}>
                 <option value="">{t("inv.filter_all")}</option><option value="1">{t("inv.items.goods")}</option><option value="2">{t("inv.items.service")}</option>
@@ -157,7 +157,7 @@ export function InventoryItemsPage() {
           </Field>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(ITEM_COLUMN_LABEL[k] ?? k)} testId="items-columns" /></div>
-        <div className="table-wrap">
+        <TableViewport label={t("inv.items.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("inv.items.list")}</caption>
             <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th>{cols.isVisible("group") && <th scope="col">{t("inv.items.group")}</th>}{cols.isVisible("type") && <th scope="col">{t("inv.items.type")}</th>}{cols.isVisible("valuation") && <th scope="col">{t("inv.groups.valuation")}</th>}<th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -179,7 +179,7 @@ export function InventoryItemsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <div className="toolbar" data-testid="paging">
           <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
           <span aria-live="polite">{t("inv.items.paging", { from: String(total === 0 ? 0 : offset + 1), to: String(offset + items.length), total: String(total) })}</span>
@@ -321,7 +321,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
   const unitsPanel = (
     <div>
       <div className="fields">
-        <Field id="it-base" label={t("inv.items.base_unit")} error={errors.baseUnitId} required hint={isNew ? t("inv.items.base_unit_hint") : t("inv.items.base_unit_fixed_hint")}>
+        <Field id="it-base" size="L" label={t("inv.items.base_unit")} error={errors.baseUnitId} required hint={isNew ? t("inv.items.base_unit_hint") : t("inv.items.base_unit_fixed_hint")}>
           {(aria) => (
             <select {...aria} name="baseUnitId" value={form.baseUnitId} disabled={!canEdit || !isNew} onChange={inputOf("baseUnitId")}>
               <option value="">{t("form.select")}</option>
@@ -332,7 +332,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
       </div>
       <h3 className="card-title">{t("inv.item.alternates")}</h3>
       <p className="hint">{t("inv.item.alternates_hint")}</p>
-      <div className="table-wrap">
+      <TableViewport label={t("inv.item.alternates")}>
         <table className="data-table">
           <caption className="visually-hidden">{t("inv.item.alternates")}</caption>
           <thead><tr><th scope="col">{t("inv.item.alt_unit")}</th><th scope="col">{t("inv.item.alt_factor")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -341,7 +341,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
             {form.alts.map((a, i) => (
               <tr key={a.key} data-testid={`alt-${i}`}>
                 <td>
-                  <Field id={`alt-unit-${i}`} label={t("inv.item.alt_unit")} error={errors[`alternateUnits[${i}].unitId`]}>
+                  <Field id={`alt-unit-${i}`} size="L" label={t("inv.item.alt_unit")} error={errors[`alternateUnits[${i}].unitId`]}>
                     {(aria) => (
                       <select {...aria} value={a.unitId} disabled={!canEdit} onChange={(e) => set("alts", form.alts.map((r) => (r.key === a.key ? { ...r, unitId: e.target.value } : r)))}>
                         <option value="">{t("form.select")}</option>
@@ -351,7 +351,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
                   </Field>
                 </td>
                 <td>
-                  <Field id={`alt-factor-${i}`} label={t("inv.item.alt_factor")} error={errors[`alternateUnits[${i}].factor`]} hint={t("inv.item.alt_factor_hint", { base: unitById.get(form.baseUnitId)?.code ?? "…" })}>
+                  <Field id={`alt-factor-${i}`} size="S" label={t("inv.item.alt_factor")} error={errors[`alternateUnits[${i}].factor`]} hint={t("inv.item.alt_factor_hint", { base: unitById.get(form.baseUnitId)?.code ?? "…" })}>
                     {(aria) => <input {...aria} value={a.factor} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => set("alts", form.alts.map((r) => (r.key === a.key ? { ...r, factor: e.target.value } : r)))} />}
                   </Field>
                 </td>
@@ -360,10 +360,10 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       {canEdit && <button type="button" onClick={() => set("alts", [...form.alts, { key: ++rowKey, unitId: "", factor: "" }])}>{t("inv.item.add_alternate")}</button>}
       <div className="fields">
-        <Field id="it-purchase" label={t("inv.item.purchase_unit")} error={errors.purchaseUnitId}>
+        <Field id="it-purchase" size="L" label={t("inv.item.purchase_unit")} error={errors.purchaseUnitId}>
           {(aria) => (
             <select {...aria} value={form.purchaseUnitId} disabled={!canEdit} onChange={inputOf("purchaseUnitId")}>
               <option value="">{t("inv.item.default_none")}</option>
@@ -371,7 +371,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
             </select>
           )}
         </Field>
-        <Field id="it-sales" label={t("inv.item.sales_unit")} error={errors.salesUnitId}>
+        <Field id="it-sales" size="L" label={t("inv.item.sales_unit")} error={errors.salesUnitId}>
           {(aria) => (
             <select {...aria} value={form.salesUnitId} disabled={!canEdit} onChange={inputOf("salesUnitId")}>
               <option value="">{t("inv.item.default_none")}</option>
@@ -468,10 +468,10 @@ function BarcodesPanel({ item, units, canAdd, canActivate }: { item: InventoryIt
       {error && <Banner kind="error" testId="barcode-error">{error}</Banner>}
       {canAdd && item.isActive && (
         <div className="fields">
-          <Field id="bc-value" label={t("inv.barcode.value")} error={fieldError ?? undefined} hint={t("inv.barcode.value_hint")}>
+          <Field id="bc-value" size="M" label={t("inv.barcode.value")} error={fieldError ?? undefined} hint={t("inv.barcode.value_hint")}>
             {(aria) => <input {...aria} value={value} dir="ltr" autoComplete="off" onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />}
           </Field>
-          <Field id="bc-unit" label={t("inv.barcode.unit")}>
+          <Field id="bc-unit" size="L" label={t("inv.barcode.unit")}>
             {(aria) => (
               <select {...aria} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">{t("inv.barcode.base_unit")}</option>
@@ -482,7 +482,7 @@ function BarcodesPanel({ item, units, canAdd, canActivate }: { item: InventoryIt
           <div><button type="button" className="primary" disabled={busy} onClick={() => void add()}>{t("inv.barcode.add")}</button></div>
         </div>
       )}
-      <div className="table-wrap">
+      <TableViewport label={t("inv.item.tab.barcodes")}>
         <table className="data-table">
           <caption className="visually-hidden">{t("inv.item.tab.barcodes")}</caption>
           <thead><tr><th scope="col">{t("inv.barcode.value")}</th><th scope="col">{t("inv.barcode.kind")}</th><th scope="col">{t("inv.barcode.unit")}</th><th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -498,7 +498,7 @@ function BarcodesPanel({ item, units, canAdd, canActivate }: { item: InventoryIt
             ))}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
     </div>
   );
 }

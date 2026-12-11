@@ -9,8 +9,8 @@ export const chartOfAccountsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS section 5", "docs/PHASE-3.2A.md", "docs/PHASE-3.2B.md", "docs/PHASE-3.2B.md (S5)", "D-285"],
   what: {
-    ar: "دليل الحسابات: شجرة حسابات الشركة، لكل حساب رمز واسم وموقع في التسلسل الهرمي.",
-    en: "The chart of accounts: the company's tree of accounts, where each account has a code, a name and a place in the hierarchy.",
+    ar: "ينظّم دليل الحسابات حسابات الشركة في شجرة هرمية. لكل حساب رمز واسم وموقع في الشجرة.",
+    en: "The chart of accounts organizes the company’s accounts in a hierarchy. Each account has a code, a name and a position in the hierarchy.",
   },
   why: {
     ar: "القيود لا تُسجَّل إلا على حسابات هذا الدليل، وتبنى عليه الأرصدة والتقارير المالية.",

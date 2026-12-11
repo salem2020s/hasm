@@ -9,8 +9,8 @@ export const partiesAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS 3.3 and 3.4 (ROADMAP Phase 3.9A)", "docs/PHASE-3.9A.md", "D-285"],
   what: {
-    ar: "الأطراف: سجل الشركة المحلي للجهات التي تتعامل معها (منشآت وأفراد)، وربط كل طرف بهوية مشتركة معتمدة مركزياً.",
-    en: "Parties: the company's local record of the organizations and individuals it deals with, and the link of each party to a centrally approved shared identity.",
+    ar: "يسجّل دليل الأطراف المنشآت والأفراد الذين تتعامل معهم الشركة، ويربط كل طرف بهوية مشتركة معتمدة مركزياً.",
+    en: "The party register records the organizations and individuals the company deals with and links each party to a centrally approved shared identity.",
   },
   why: {
     ar: "تبقى بياناتك المحلية (الرمز والاسم لدى الشركة) خاصة بشركتك، بينما تُعتمد البيانات التعريفية مركزياً. الهوية المشتركة لا تتضمن أي رصيد ولا تُظهر بيانات الشركات الأخرى.",

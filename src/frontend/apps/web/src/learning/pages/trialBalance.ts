@@ -9,8 +9,8 @@ export const trialBalanceAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS section 5", "docs/PHASE-3.2B.md (S6)", "docs/PHASE-3.3.md (S2)", "D-285"],
   what: {
-    ar: "تقارير دفتر الأستاذ العام: ميزان المراجعة وكشف الحساب، تُحسب في الخادم من القيود المرحَّلة فقط وبالمبالغ الأساسية.",
-    en: "General ledger reports: the trial balance and the account statement, computed by the server from posted entries only, using base-currency amounts.",
+    ar: "يعرض ميزان المراجعة وكشف الحساب مبالغ العملة الأساسية كما يحسبها الخادم من القيود المرحّلة فقط.",
+    en: "The trial balance and account statement show base-currency amounts calculated by the server from posted entries only.",
   },
   why: {
     ar: "يعرض ميزان المراجعة لكل حساب الرصيد الافتتاحي وحركة المدين والدائن والرصيد الختامي، ويُظهر هل إجمالي المدين يساوي إجمالي الدائن.",

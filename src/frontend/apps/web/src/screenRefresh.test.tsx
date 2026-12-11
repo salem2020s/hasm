@@ -45,6 +45,16 @@ describe("view.refresh command", () => {
   it("labels exist in both languages", () => {
     for (const k of ["cmd.view.refresh", "cmd.alias.reload"]) { expect(catalog.ar[k]).toBeTruthy(); expect(catalog.en[k]).toBeTruthy(); }
   });
+  it("refuses a refresh selected from a previous list route", () => {
+    const run = vi.fn();
+    const current = makeCtx({ caps: ["view.refresh"], route: "/company/imports" });
+    const p = makePorts("now");
+    const result = executeCommand(registry, "view.refresh", current, { ...p.ports, view: { refresh: run } }, {
+      presentedFor: { companyId: current.company.id, epoch: current.session.epoch, route: "/company/parties" },
+    });
+    expect(result).toMatchObject({ kind: "refused-stale", reason: "context-changed" });
+    expect(run).not.toHaveBeenCalled();
+  });
 });
 
 describe("in the shell (Parties list)", () => {
@@ -74,6 +84,7 @@ describe("in the shell (Parties list)", () => {
     await userEvent.type(input, catalog[loc]["cmd.view.refresh"]!);
     await userEvent.click(await screen.findByTestId("palette-view.refresh"));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId("view-menu-button")).toHaveFocus());
   });
 
   it("a user without the screen's permission has no list mounted, so no Refresh command (AR)", async () => {

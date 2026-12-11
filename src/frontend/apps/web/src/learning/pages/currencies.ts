@@ -9,8 +9,8 @@ export const currenciesAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.2A.md", "D-285"],
   what: {
-    ar: "العملات: تحديد العملة الأساسية للشركة، وتفعيل العملات الأخرى أو تعطيلها.",
-    en: "Currencies: set the company's base currency, and enable or disable other currencies.",
+    ar: "حدّد العملة الأساسية للشركة من سجل العملات، وفعّل أو عطّل العملات الأخرى حسب الحاجة.",
+    en: "Use the currency register to set the company’s base currency and enable or disable other currencies.",
   },
   why: {
     ar: "العملة الأساسية هي العملة التي تُعرض بها مبالغ التقارير، ويجب تحديدها قبل أي ترحيل مالي. والعملات المفعّلة هي التي يمكن استخدامها إلى جانبها.",

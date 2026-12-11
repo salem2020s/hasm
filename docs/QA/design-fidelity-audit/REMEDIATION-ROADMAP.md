@@ -317,6 +317,8 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | Native Windows/Tauri visual and accessibility verification of the corrected layout | audit backlog 12, V-items | none | RM-10 | NOT STARTED |
 | Windows preview build-to-commit traceability | audit uncertainty (Preview 16) | no tag or recorded link | RM-10 | NOT STARTED |
 
+The [UI modernization batch verification record](evidence/ui-modernization/README.md) tracks work on `codex/ui-modernization`. It includes the registered branch baseline, the RM-8e quick commands, import flow and error report, the shared table scroll rollout, and the remaining contract and owner decisions. The table above describes the earlier reconciliation baseline. The batch record carries the current measured results.
+
 
 ## Addendum (lead, 2026-12-05, after PR 534 merged)
 - RM-2: the initial `known-gaps.json` entries cite OWNER-2026-12-05-DESIGN-FIDELITY; an agent never writes a register row to admit a new gap (only the owner does).

@@ -33,7 +33,8 @@ describe("DataTable (shared table, slice 3a)", () => {
       expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
       const region = screen.getByRole("group", { name: "Rows" });
       expect(region).toHaveAttribute("tabindex", "0");
-      expect(region.className).toContain("sticky-head");
+      expect(region).toHaveClass("table-wrap", "sticky-head");
+      expect(within(region).getByRole("table").parentElement).toBe(region);
       expect(within(region).getAllByRole("columnheader")).toHaveLength(3);
       expect(screen.getByRole("columnheader", { name: /Amount/ })).toHaveClass("num");
       expect(screen.getAllByText("1.50")[0]!.closest("bdi")).toHaveAttribute("dir", "ltr");

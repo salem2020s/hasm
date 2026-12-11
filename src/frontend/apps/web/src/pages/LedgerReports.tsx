@@ -248,7 +248,7 @@ function LedgerReportsScreen() {
             <p className="hint">{t("rep.base_currency")}: <bdi dir="ltr">{tb.baseCurrency}</bdi> — {t("rep.posted_only")}</p>
             {tb.period?.comparativeUnavailable && <Banner kind="info" testId="rep-comparative-unavailable">{t(`rep.unavailable.${tb.period.comparativeUnavailable}`)}</Banner>}
             <div className="table-toolbar"><HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={hidden} />{chooser(tbVis)}</div>
-            <ReportTable testId="rep-tb-table">
+            <ReportTable testId="rep-tb-table" scrollLabel={t("rep.trial_balance")}>
               <thead><tr>{tbCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
@@ -281,7 +281,7 @@ function LedgerReportsScreen() {
             ]}>
             <p className="hint">{gl.includesDescendants ? `${t("rep.includes_children")} — ` : ""}{t("rep.total_lines", { n: String(gl.totalLines) })} — {t("rep.posted_only")}</p>
             <div className="table-toolbar">{chooser(glVis)}</div>
-            <ReportTable testId="rep-gl-table">
+            <ReportTable testId="rep-gl-table" scrollLabel={t("rep.general_ledger")}>
               <thead><tr>{glCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
               <tbody>
                 {gl.lines.map((l, i) => (

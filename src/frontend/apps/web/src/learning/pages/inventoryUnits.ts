@@ -9,8 +9,8 @@ export const inventoryUnitsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.4.md", "D-285"],
   what: {
-    ar: "وحدات القياس: الوحدات التي تُقاس بها المواد، مثل القطعة والكيلوغرام والعلبة.",
-    en: "Units of measure: the units items are measured in, such as piece, kilogram and box.",
+    ar: "يُستخدم سجل وحدات القياس لتعريف الوحدات التي تُقاس بها المواد، مثل القطعة والكيلوغرام والعلبة.",
+    en: "The units register defines how items are measured, for example by piece, kilogram or box.",
   },
   why: {
     ar: "لكل مادة وحدة أساسية، ويحدد عدد الخانات العشرية للوحدة دقة الكميات المسموح بها فيها.",

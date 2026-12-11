@@ -2,7 +2,7 @@ import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -76,7 +76,9 @@ export function StocktakesPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+  const pager = usePagination([status, warehouse, from, to, search], PAGE);
+  const { offset, limit } = pager;
+  const beginList = useLatestRequest();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -90,12 +92,14 @@ export function StocktakesPage() {
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadList = useCallback(async () => {
+    const live = beginList();
     try {
-      const page = await auth.api.listStocktakes({ status: status ? (Number(status) as StocktakeStatus) : undefined, warehouseId: warehouse || undefined, from: from || undefined, to: to || undefined, search: search.trim() || undefined, offset, limit: PAGE });
+      const page = await auth.api.listStocktakes({ status: status ? (Number(status) as StocktakeStatus) : undefined, warehouseId: warehouse || undefined, from: from || undefined, to: to || undefined, search: search.trim() || undefined, offset, limit });
+      if (!live()) return;
       setRows(page.stocktakes); setTotal(page.total); setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(loadErrorText(t, e, errRef.current)); }
-  }, [auth.api, auth.handleError, t, status, warehouse, from, to, search, offset]);
-  useEffect(() => { const h = setTimeout(() => void loadList(), 250); return () => clearTimeout(h); }, [loadList]);
+    } catch (e) { if (live() && !auth.handleError(e)) setLoadError(loadErrorText(t, e, errRef.current)); }
+  }, [auth.api, auth.handleError, beginList, t, status, warehouse, from, to, search, offset, limit]);
+  useEffect(() => { void loadList(); }, [loadList]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
   const shownError = loadError ?? refError;
@@ -119,18 +123,21 @@ export function StocktakesPage() {
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stk.list")}>
-        <div className="toolbar">
-          <Field id="stk-search" label={t("stk.search")} hint={t("stk.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
-          <Field id="stk-status" label={t("stk.status")}>
-            {(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`stk.status.${x}`)}</option>)}</select>}
-          </Field>
-          <Field id="stk-warehouse" label={t("stk.warehouse")}>
-            {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
-          </Field>
-          <Field id="stk-from" label={t("stk.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setOffset(0); setFrom(e.target.value); }} dir="ltr" />}</Field>
-          <Field id="stk-to" label={t("stk.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setOffset(0); setTo(e.target.value); }} dir="ltr" />}</Field>
-        </div>
-        <div className="table-wrap">
+        <ListToolbar pager={pager}
+          search={{ testId: "stk-search", label: t("stk.search"), hint: t("stk.search_hint"), value: search, onChange: setSearch }}
+          dirty={!!(search || status || warehouse || from || to)}
+          onClear={() => { setSearch(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
+          filters={{ children: <div className="field-row">
+            <Field id="stk-status" size="M" label={t("stk.status")}>
+              {(aria) => <select {...aria} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("inv.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`stk.status.${x}`)}</option>)}</select>}
+            </Field>
+            <Field id="stk-warehouse" size="M" label={t("stk.warehouse")}>
+              {(aria) => <select {...aria} value={warehouse} onChange={(e) => setWarehouse(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
+            </Field>
+            <Field id="stk-from" size="S" label={t("stk.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr" />}</Field>
+            <Field id="stk-to" size="S" label={t("stk.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr" />}</Field>
+          </div> }} />
+        <TableViewport label={t("stk.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("stk.list")}</caption>
             <thead><tr><th scope="col">{t("stk.number")}</th><th scope="col">{t("stk.count_date")}</th><th scope="col">{t("stk.warehouse")}</th><th scope="col">{t("stk.reference")}</th><th scope="col">{t("stk.lines_counted")}</th><th scope="col">{t("stk.variance_lines")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -146,12 +153,8 @@ export function StocktakesPage() {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="toolbar" data-testid="paging">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
-          <span aria-live="polite">{t("inv.items.paging", { from: String(total === 0 ? 0 : offset + 1), to: String(offset + rows.length), total: String(total) })}</span>
-          <button type="button" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("inv.items.next")}</button>
-        </div>
+        </TableViewport>
+        <Pagination pager={pager} total={total} />
       </Card>
     </section>
   );
@@ -301,7 +304,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
               <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null, tracking: [] }] })); }} />
             </div>
           </details>}
-          <div className="table-wrap">
+          <TableViewport label={t("stk.tab.lines")}>
             <table className="data-table">
               <caption className="visually-hidden">{t("stk.tab.lines")}</caption>
               <thead><tr><th scope="col">#</th><th scope="col">{t("stk.item")}</th><th scope="col">{t("stk.unit")}</th><th scope="col">{t("stk.counted")}</th><th scope="col">{t("stk.counted_base")}</th><th scope="col">{t("stk.book")}</th><th scope="col">{t("stk.variance")}</th><th scope="col">{t("stk.reason")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -319,14 +322,14 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                   return (
                     <Fragment key={l.key}><tr data-testid={`stk-line-${i}`}>
                       <td>{i + 1}</td>
-                      <td><bdi dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
+                      <td><bdi className="nowrap" dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
                       <td className="cell-unit">
                         <Field id={`stk-unit-${i}`} size="S" label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                           {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                         </Field>
                       </td>
                       <td>
-                        <Field id={`stk-qty-${i}`} label={t("stk.counted")} labelHidden error={errors[`lines[${i}].countedQuantity`] ?? errors[`lines[${i}].itemId`]}>
+                        <Field id={`stk-qty-${i}`} size="S" label={t("stk.counted")} labelHidden error={errors[`lines[${i}].countedQuantity`] ?? errors[`lines[${i}].itemId`]}>
                           {(aria) => <input {...aria} value={kind && dirty ? "" : l.counted} inputMode="decimal" dir="ltr" readOnly={!canEdit || !!kind} onChange={(e) => setLine(l.key, { counted: e.target.value })} />}
                         </Field>
                       </td>
@@ -341,13 +344,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                           {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
                         </Field>
                       </td>
-                      <td>{(kind || l.tracking.length > 0) && <button type="button" id={`stk-tracking-${i}`} aria-expanded={openTracking === l.key} onClick={() => setOpenTracking(k => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
+                      <td>{(kind || l.tracking.length > 0) && <button type="button" id={`stk-tracking-${i}`} aria-expanded={openTracking === l.key && !!kind} aria-controls={openTracking === l.key && kind ? "stk-tracking-panel" : undefined} onClick={() => setOpenTracking(k => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
                     </tr></Fragment>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
           {trackedLine && trackedKind && <section id="stk-tracking-panel" className="tracking-panel" aria-labelledby="stk-tracking-heading" data-testid="stk-tracking-panel">
             <h2 id="stk-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(trackedLine) + 1 })} — <bdi dir="ltr">{trackedLine.item.code}</bdi> — <bdi>{invName(trackedLine.item, locale)}</bdi></h2>
             <StocktakeTrackingEditor key={trackedLine.key} kind={trackedKind} hasExpiry={!!trackedLine.item.hasExpiry} rows={trackedLine.tracking} readOnly={!canEdit} onChange={tracking => setLine(trackedLine.key, { tracking })} />
@@ -358,13 +361,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     } as TabItem, {
       id: "history", label: t("stk.tab.history"),
       content: (
-        <div className="table-wrap">
+        <TableViewport label={t("stk.tab.history")}>
           <table className="data-table" data-testid="stk-history">
             <caption className="visually-hidden">{t("stk.tab.history")}</caption>
             <thead><tr><th scope="col">{t("stk.event")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("stk.event_at")}</th><th scope="col">{t("stk.event_note")}</th></tr></thead>
             <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stk.event.${e.kind}`)}</td><td>{t(`stk.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
           </table>
-        </div>
+        </TableViewport>
       ),
     } as TabItem] : []),
     // Phase 3.8B-2: the one adjustment of the approved stocktake (generated with the action outside the tabs; posted and reversed here)
@@ -426,7 +429,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       {(dialog === "reject" || dialog === "cancel") && doc && (
         <ConfirmDialog title={dialog === "reject" ? t("stk.reject") : t("stk.cancel")} message={dialog === "reject" ? t("stk.reject_message") : t("stk.cancel_message")} confirmLabel={t("form.confirm")}
           onCancel={() => setDialog(null)} onConfirm={() => { if (!reason.trim()) { setError(t(dialog === "reject" ? "stk.note_required" : "stk.reason_required")); setDialog(null); return; } void act(() => (dialog === "reject" ? auth.api.rejectStocktake(doc.id, reason.trim(), rev) : auth.api.cancelStocktake(doc.id, reason.trim(), rev)), dialog === "reject" ? t("stk.rejected") : t("stk.cancelled")); }}>
-          <Field id="stk-dialog-reason" label={dialog === "reject" ? t("stk.decision_note") : t("stk.cancel_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field id="stk-dialog-reason" size="Fluid" label={dialog === "reject" ? t("stk.decision_note") : t("stk.cancel_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
         </ConfirmDialog>
       )}
     </section>
@@ -446,7 +449,7 @@ function ItemPicker({ onPick }: { onPick: (i: StockItemRef) => void }) {
   }, [term, auth.api]);
   return (
     <div>
-      <Field id="stk-find" label={t("stk.find_item")}>{(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}</Field>
+      <Field id="stk-find" size="L" label={t("stk.find_item")}>{(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}</Field>
       {results.length > 0 && (
         <select aria-label={t("stk.pick_item")} value="" onChange={(e) => { const it = results.find((r) => r.id === e.target.value); if (it) { onPick(it); setTerm(""); setResults([]); } }}>
           <option value="">{t("form.select")}</option>
