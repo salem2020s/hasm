@@ -261,6 +261,8 @@ public class L4aDraftSchemaTests
         // review L1: with n above events (after a floor) only the "n never decreases" guard can refuse a lowering; the deferred n >= events check would accept it
         await Refused(() => db.ExecAsync("UPDATE trial_counter SET n = 60"));
         await Refused(() => db.ExecAsync("UPDATE trial_counter SET n = 50"));
+        // a kind outside the closed catalogue (for example a commercial-chain root) is refused by the CHECK even with a well-formed source id
+        await Refused(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'commercial_chain', $1, now(), ''::bytea, ''::bytea)", Src("root-1")));
         // a client-chosen source id (not a server-derived "GUID:occurrence") is refused by the CHECK
         await Assert.ThrowsAsync<PostgresException>(() => db.ExecAsync("INSERT INTO trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, 'journal_manual', 'import-row-7', now(), ''::bytea, ''::bytea)"));
     }

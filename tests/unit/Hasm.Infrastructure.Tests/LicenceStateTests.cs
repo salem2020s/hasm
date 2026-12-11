@@ -1020,6 +1020,7 @@ public class LicenceStateTests
         Assert.True(TrialEventKeys.IsCoherent(new(E("opening_balance", "x"), PostingNature.OpeningData, PostingChannel.Import)));
         foreach (var k in new[] { "system_entry", "master_data_import", "opening_balance", "journal_reversal" })
             Assert.False(TrialEventKeys.IsCoherent(new(E(k, "x"), PostingNature.BusinessTransaction, PostingChannel.Api)), k);
+        Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.Correction, PostingChannel.Api)));                        // business kind as an unlinked "correction"
         Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.MasterDataImport, PostingChannel.Import)));
         Assert.False(TrialEventKeys.IsCoherent(new(E("journal_manual", "x"), PostingNature.OpeningData, PostingChannel.Import)));
         Assert.False(TrialEventKeys.IsCoherent(new(E("system_entry", "x"), PostingNature.SystemGenerated, PostingChannel.System, journal)));

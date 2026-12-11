@@ -10,10 +10,10 @@ Status: **DRAFT FOR REVIEW. NOT AUTHORIZED. NOT FOR MERGE. NOT FOR APPLICATION T
 ## 2. Identity of the drafts (sha256sum output, computed from the committed files)
 | File | Lines | Bytes | sha256 |
 |---|---|---|---|
-| `docs/drafts/0049_system_licence_state.sql.draft` (revision 2) | 91 | 6714 | `65ea28c58f8961d2b08bc86eab3f7ef9690557ed95751d23c4f1b28eb6380ec8` |
-| `docs/drafts/0076_company_trial_counter.sql.draft` (revision 2) | 135 | 11072 | `ef1669eacf3bb53329f542038e771fb9411794946dddb9924f9837d76c13dc5e` |
+| `docs/drafts/0049_system_licence_state.sql.draft` (revision 3) | 101 | 7858 | `4f6aa31c549947d09041a06d661bc25b062302341665ff3a054c8324d874f221` |
+| `docs/drafts/0076_company_trial_counter.sql.draft` (revision 3) | 153 | 13603 | `0417e8097bcea25524f9735de5aa3cdb4d6cd4adeaba65e575b6ae8da218cb5b` |
 
-Superseded draft hashes (never authorize): 0049 `0c3bf1bb...47ee` (revision 1); 0076 `9b65830f...df1c1` (revision 1) and `dd3dbaea...2d85` (D-577 comment revision). Revision 2 follows the independent review (`docs/review-records/4.2-L4A-security-review.md`, branch `docs/review-42-l4a`): 0049 status-token anti-rollback (L3); 0076 server-derived `GUID:occurrence` source ids (M2), primary-key-only commit check and counting statements last in the posting transaction (M5). Review finding M5 is resolved BEFORE any authorization request, as required.
+Superseded draft hashes (never authorize): 0049 `0c3bf1bb...47ee` (revision 1), `65ea28c5...0ec8` (revision 2); 0076 `9b65830f...df1c1` (revision 1), `dd3dbaea...2d85` (D-577 comment revision), `ef1669ea...dc5e` (revision 2). Revision 2 followed the independent review (M2, M5, L3); revision 3 follows the delta review (`docs/review-records/4.2-L4A-security-review.md`, APPROVE of the inert slice): closed kind CHECK in 0076, a GRANTS section in both files (exact statements on lines starting with `--G `, applied by the loader code; the runtime role never owns tables, functions or triggers because a table owner can disable triggers; no DELETE/TRUNCATE/REFERENCES/TRIGGER), and the periodic full chain verification stated as REQUIRED for L4c. STILL NOT the authorizable artefact: the opaque-name (D-029) files with their own hashes come later; no authorization is requested now.
 
 Both diffs are purely additive (new tables, functions, triggers); nothing existing is dropped, altered, disabled or seeded.
 
