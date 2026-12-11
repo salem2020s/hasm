@@ -21,5 +21,7 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingDraft.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingDraftTax.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingVersion.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseAccountingVersionTax.Table,   // Phase 3.15 S4a (migration 0066)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ReceiptValuation.Table,   // Phase 3.15 S5 (migration 0067, owner-authorized 2026-12-11)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.SalesDocumentHeader.Table,   // Phase 3.16 S1 (migration 0068, owner-authorized 2026-12-11)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.AllocationRecord.Table,   // Phase 3.17 R3 (migration 0070)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequePolicyVersion.Table,   // Phase 3.19 (migration 0071)
     ];
 }
