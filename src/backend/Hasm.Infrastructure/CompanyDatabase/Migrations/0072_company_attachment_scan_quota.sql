@@ -10,9 +10,9 @@
 --     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
 --     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
---     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER, strictly
---     newer scan that finds a signature moves it to infected (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
---     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
+--     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER
+--     scan that finds a signature moves it to infected at ANY recorded time (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result, not in the future, with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
 --     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
 --     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
 -- state: 1 pending, 2 clean, 3 infected, 4 scan unavailable, 5 release requested, 6 released.
@@ -28,7 +28,7 @@ CREATE TABLE t_0b02f485 (
     c_fd7283a3 timestamptz NOT NULL,
     CONSTRAINT k_8bd9b1f1 PRIMARY KEY (c_0b0cfd7d),
     CONSTRAINT k_b10f0080 CHECK (c_3a4959aa > 0 AND c_5319001d > 0 AND c_d8cd55c3 BETWEEN 1 AND 99
-        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND char_length(btrim(c_b7a05969)) >= 1)
+        AND c_d874ea9b BETWEEN 2 AND 100 AND c_d874ea9b > c_d8cd55c3 AND isfinite(c_fd7283a3) AND c_b7a05969 ~ '[^ \t\r\n\f\v\u00A0]')
 );
 CREATE UNIQUE INDEX k_fd1ad30f ON t_0b02f485 (c_3a4959aa);
 
@@ -66,11 +66,12 @@ CREATE TABLE t_30d48178 (
     CONSTRAINT k_a0470927 PRIMARY KEY (c_b181c788),
     CONSTRAINT k_ce05e727 FOREIGN KEY (c_b181c788) REFERENCES t_f3dfaa38 (c_65bde0b1),
     CONSTRAINT k_d59bb24d CHECK (c_06d88c1c > 0 AND c_9e3980d7 BETWEEN 1 AND 6
-        AND (c_97a5924c IS NULL OR char_length(btrim(c_97a5924c)) >= 1)
-        AND (c_4da4d1a6 IS NULL OR char_length(btrim(c_4da4d1a6)) >= 1)
+        AND (c_97a5924c IS NULL OR c_97a5924c ~ '[^ \t\r\n\f\v\u00A0]')
+        AND (c_4da4d1a6 IS NULL OR c_4da4d1a6 ~ '[^ \t\r\n\f\v\u00A0]')
         AND (c_f3f8616d IS NULL OR isfinite(c_f3f8616d))
         AND (c_798301db IS NULL OR isfinite(c_798301db))
-        AND (c_3749c2b6 IS NULL OR isfinite(c_3749c2b6))),
+        AND (c_3749c2b6 IS NULL OR isfinite(c_3749c2b6))
+        AND isfinite(c_60af2619) AND isfinite(c_242ce136)),
     -- the scan result columns per state
     CONSTRAINT k_2501ed25 CHECK (
         (c_9e3980d7 = 1 AND c_f3f8616d IS NULL AND c_4da4d1a6 IS NULL AND c_97a5924c IS NULL AND c_0882dddd IS NULL)
@@ -83,16 +84,17 @@ CREATE TABLE t_30d48178 (
     CONSTRAINT k_e181ab84 CHECK (
         (c_9e3980d7 < 5 AND c_e618ba58 IS NULL AND c_798301db IS NULL AND c_792e8300 IS NULL
             AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
-        OR (c_9e3980d7 = 5 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
+        OR (c_9e3980d7 = 5 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND coalesce(c_792e8300, '') ~ '[^ \t\r\n\f\v\u00A0]'
             AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
-        OR (c_9e3980d7 = 6 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
+        OR (c_9e3980d7 = 6 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND coalesce(c_792e8300, '') ~ '[^ \t\r\n\f\v\u00A0]'
             AND c_99058b8b IS NOT NULL AND c_3749c2b6 IS NOT NULL AND c_99058b8b <> c_e618ba58
-            AND char_length(btrim(coalesce(c_1a815204, ''))) >= 1))
+            AND coalesce(c_1a815204, '') ~ '[^ \t\r\n\f\v\u00A0]'))
 );
 
 CREATE FUNCTION f_e4eb513b() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        IF NEW.c_f3f8616d > clock_timestamp() + interval '5 minutes' THEN RAISE EXCEPTION 'a clean scan time cannot lie in the future'; END IF;
         IF NEW.c_06d88c1c <> 1 OR NEW.c_9e3980d7 NOT IN (1, 2) THEN RAISE EXCEPTION 'an attachment scan row is created at revision 1 as pending or clean; an infected or unavailable result is reached only by a transition (D-412: a file quarantined at upload is never an attachment row)'; END IF;
         RETURN NEW;
     END IF;
@@ -111,8 +113,12 @@ BEGIN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
     -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
-    IF OLD.c_9e3980d7 IN (2, 4, 6) AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
+    -- an INFECTION report (to 3) is always recordable whatever its time (recording an infection is the fail-closed direction); every other later result must be newer AND not in the future
+    IF OLD.c_9e3980d7 IN (2, 4, 6) AND NEW.c_9e3980d7 <> 3 AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
         RAISE EXCEPTION 'a later scan result must be newer than the recorded result';
+    END IF;
+    IF NEW.c_9e3980d7 <> 3 AND NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d AND NEW.c_f3f8616d > clock_timestamp() + interval '5 minutes' THEN
+        RAISE EXCEPTION 'a clean or unavailable scan time cannot lie in the future';
     END IF;
     -- the person named on a request or an approval is the acting user recorded on the row
     IF OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 = 5 AND NEW.c_e618ba58 IS DISTINCT FROM NEW.c_362b6d71 THEN

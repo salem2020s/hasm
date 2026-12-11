@@ -156,10 +156,10 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await ToCleanState(a, 1);
         Assert.False(await Blocked(a));
         // H1: a LATER, strictly newer scan that finds a signature moves a clean file to infected (it must not stay served); an older or equal scan time is refused
-        await Refused(Move(a, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() - interval '1 day', {SC.Signature} = 'Eicar-Test'", 2), "newer");
         await RefusedAny(Move(a, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now()", 2));   // no signature
         await RefusedAny(Move(a, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = now()", 2));                                // clean never goes back to unavailable or pending
-        await ToInfected(a, 2);
+        // M-1: an infection report is recordable whatever its scan time (here OLDER than the clean result): recording an infection is the fail-closed direction
+        await Move(a, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() - interval '1 day', {SC.Signature} = 'Eicar-Test'", 2);
         Assert.True(await Blocked(a));
         await Refused(ToCleanState(a, 3), "never changes again");                        // infected is final
         await Refused(Move(a, $"{SC.ReleaseReason} = 'x'", 3), "never changes again");
@@ -203,6 +203,8 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Prepare();
         var id = await Upload(); await Enrol(id, 4);                                     // revision 2 (events: pending, unavailable)
         await RefusedAny(RequestRelease(id, 2, userA, "  "));                           // a written reason is required
+        await RefusedAny(RequestRelease(id, 2, userA, "\t\n"));                          // L-1: a tab or newline is not a written reason
+        await RefusedAny(RequestRelease(id, 2, userA, "\u00A0 \u00A0"));                  // nor a no-break space
         await RequestRelease(id, 2, userA);                                              // revision 3: successful re-scan + request by A
         Assert.Equal((short)5, await State(id));
         Assert.True(await Blocked(id));                                                  // a requested release still blocks
@@ -223,7 +225,6 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Release(id, 5, userB);                                                     // revision 6, a different user
         Assert.Equal((short)6, await State(id));
         Assert.False(await Blocked(id));
-        await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() - interval '1 day', {SC.Signature} = 'Eicar-Test'", 6), "newer");
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SC.Table} WHERE {SC.ReleasedBy} IS DISTINCT FROM {SC.ReleaseRequestedBy}"));
 
         // M2: the history keeps every step, including the REJECTED request (who, why, when), which the current row no longer carries; nothing is ever deleted
@@ -249,6 +250,28 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await RefusedAny(Move(w, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}', {SC.ReleaseRequestedAtUtc} = 'infinity', {SC.ReleaseReason} = 'x'", 2));
         // L1: a request names the acting user
         await Refused(Move(w, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 2), "acting user");
+    }
+
+    [PostgresFact]
+    public async Task A_clean_result_cannot_lie_far_in_the_future_and_a_later_infection_is_recordable_even_after_a_slightly_future_clean_time_and_audit_times_are_finite()
+    {
+        await Prepare();
+        var far = await Upload(); await Insert(far, 1);
+        await Refused(Move(far, $"{SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() + interval '1 day'", 1), "future");              // M-1: a far-future clean time (clock fault) is refused
+        await Refused(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{await Upload()}', 2, 'clamd', now() + interval '1 day', '{userA}', now(), '{userA}', now())"), "future");
+        // a clean time inside the allowed skew is accepted, and a LATER infection report (older time) must still be recordable and block the file
+        await Move(far, $"{SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() + interval '4 minutes'", 1);
+        Assert.False(await Blocked(far));
+        await Move(far, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test'", 2);
+        Assert.True(await Blocked(far));
+        // L-1: whitespace-only text (tab, newline, no-break space) is neither a quota reason nor a scanner name
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', 1, 1000, 80, 95, E'\\t\\u00A0\\n', '{userA}', now())"));
+        var w = await Upload(); await Insert(w, 1);
+        await RefusedAny(Move(w, $"{SC.State} = 2, {SC.ScannerName} = E'\\t', {SC.ScannedAtUtc} = now()", 1));
+        // L-2: audit times must be finite
+        await RefusedAny(Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', 1, 1000, 80, 95, 'ok', '{userA}', 'infinity')"));
+        await RefusedAny(Sql($"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES ('{await Upload()}', 1, '{userA}', 'infinity', '{userA}', now())"));
+        await RefusedAny(Sql($"UPDATE {SC.Table} SET {SC.State} = 2, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Revision} = 2, {SC.UpdatedBy} = '{userB}', {SC.UpdatedAtUtc} = '-infinity' WHERE {SC.AttachmentId} = '{w}'"));
     }
 
     [PostgresFact]

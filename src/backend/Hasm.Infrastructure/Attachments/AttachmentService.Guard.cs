@@ -134,14 +134,27 @@ public sealed partial class AttachmentService
         catch
         {
             // the audit transaction did not commit: the retained file would be counted but unaudited, so it is discarded (compensation); the upload is refused either way
-            if (file is not null) store.DiscardQuarantine(companyId, file);
+            // an AMBIGUOUS commit (connection lost after the server committed) may have recorded `held=yes`: the file is removed only when no audit event exists for this refusal, so the audit never claims a hold that was deleted
+            if (file is not null && !await AuditExistsAsync(companyId, id)) store.DiscardQuarantine(companyId, file);
             throw;
         }
         var code = infected ? "malware_detected" : file is not null ? "scan_unavailable_quarantined" : "scan_unavailable";
         return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, code));
     }
 
-    /// <summary>Owner security direction: content CONFIRMED infected by a re-scan is remembered by its digest. The same bytes uploaded again are refused even when the scanner is off or down (they would otherwise become a new, unenrolled, served attachment). Residual: digests are known only from scan rows of this database and the audit of upload-time refusals; they do not survive a restore of an older set (see ReenrolAfterRestoreAsync).</summary>
+    private async Task<bool> AuditExistsAsync(Guid companyId, Guid id)
+    {
+        try
+        {
+            await using var conn = await resolver.OpenAsync(companyId, CancellationToken.None);
+            await using var cmd = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {CompanySchema.BusinessAudit.Table} WHERE {CompanySchema.BusinessAudit.EventType} = {AttachmentAuditEvents.Quarantined} AND {CompanySchema.BusinessAudit.SubjectId} = @id)", conn);
+            cmd.Parameters.AddWithValue("id", id);
+            return (bool)(await cmd.ExecuteScalarAsync(CancellationToken.None))!;
+        }
+        catch (NpgsqlException) { return true; }   // cannot tell: keep the file (it stays counted and visible to the administrator) rather than delete evidence
+    }
+
+    /// <summary>Owner security direction: content CONFIRMED infected by a re-scan is remembered by its digest and refused again even when the scanner is off or down. This is defence in depth, NOT detection: the match is on the EXACT bytes (one appended byte is a different digest; the scanner stays the primary control), the digests are read only from the scan rows of this company database (not from the audit text), and they do not survive a restore of an older set (see ReenrolAfterRestoreAsync).</summary>
     private async Task<bool> IsKnownInfectedAsync(Guid companyId, string hash, CancellationToken ct)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
