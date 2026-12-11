@@ -117,8 +117,8 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered"
   ].map((c) => [c, "purchase-document services (Purchasing/PurchaseDocument*Service): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   ...Object.fromEntries([
-    "approval_key_unavailable", "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
-  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): consumed only by the administrative tool and the services; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
+    "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): filing, approval and bootstrap operations used by the administrative tool; the access routes (hardening 2, D-574) relay ONLY the claim refusals, which are translated (error.* texts), so these codes never reach a client; translate any of them when a route relays it"])),
   ...Object.fromEntries([
     "compensation_not_integrated", "epoch_event_posting_mismatch", "epoch_verification_failed", 
     "execution_retry", "executor_not_independent", "grant_does_not_match_the_execution", "grant_required", "plan_not_approved", "replan_isolation_unsupported",
@@ -165,9 +165,9 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
     "key_store_unsupported_platform", "key_store_weak_wrap_source", "key_store_wrap_source_unavailable", "state_lock_permissions", "state_lock_timeout", "state_lock_unavailable",
   ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; translate when licensing is wired"])),
   ...Object.fromEntries([
-    "already_executed", "approval_integrity_failed", "approver_is_target", "approver_no_longer_eligible", "cooling_off", "cooling_off_exceeds_expiry", "epoch_mismatch", "evidence_required", "first_grant_not_available",
-    "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",
-  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of a service reached only by the administrative tool and the tests; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
+    "approver_is_target", "cooling_off_exceeds_expiry", "evidence_required", "first_grant_not_available",
+    "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_not_wired", "unknown_operation",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of the filing, approval and bootstrap operations used by the administrative tool and the tests; the access routes relay only the claim refusals, which are translated; translate any of these when a route relays it"])),
   ...Object.fromEntries([
     "login_invalid", "not_exactly_one_administrator", "operator_is_target", "operator_mfa_invalid", "operator_mfa_throttled", "operator_mfa_unavailable", "operator_not_enrolled_administrator",
     "target_already_administrator", "target_changed", "target_mfa_state_not_none", "target_not_active", "target_not_found",
@@ -214,7 +214,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   supplier_document_number_invalid: "purchase-document service (Purchasing/PurchaseDocumentService): no Hasm.Api endpoint exists yet; the tripwire enforces it",
   no_applicable_rule: "pricing trace entry (explanation data, not a refusal)",
   ...Object.fromEntries([
-    "approval_fingerprint_mismatch", "approval_not_found", "plan_exists_for_document", "plan_not_open", "plan_not_proposed", "classification_history_too_large",
+    "approval_fingerprint_mismatch", "plan_exists_for_document", "plan_not_open", "plan_not_proposed", "classification_history_too_large",
     "classification_inconsistent", "classification_query_budget_unavailable", "open_decision", "impact_query_budget_unavailable",
   ].map((c) => [c, "compensation/classification/cost-flow engine (Costing/): not referenced by Hasm.Api; the infrastructure tripwire enforces it"])),
 };
@@ -297,6 +297,23 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     const stale = Object.keys(INTERNAL_SERVICE_CODES).filter((c) => c !== "unchanged" && (!byCode.has(c) || covered(c) || !byCode.get(c)!.every((f) => INTERNAL_AREAS.some((r) => r.test(f)))));
     expect(stale).toEqual([]);
     expect(byCode.has("unchanged") && !covered("unchanged")).toBe(true);
+  });
+
+  it("pins who may reference ApprovalService: only the access routes that relay its claim refusals, whose codes are translated (audit 5.2 SA-01/SA-03, D-574)", () => {
+    const rel = (root: string, f: string) => relative(root, f).replaceAll("\\", "/");
+    const named = (f: string) => /\bApprovalService\b/.test(readFileSync(f, "utf8"));
+    expect(sources(apiDir).filter(named).map((f) => rel(apiDir, f))).toEqual(["Access/AccessEndpoints.cs"]);
+    expect(sources(infraDir).filter((f) => !/^Approvals\//.test(rel(infraDir, f)) && named(f)).map((f) => rel(infraDir, f)).sort())
+      .toEqual(["Access/AccessService.cs", "Identity/MfaPolicyService.cs", "SystemDatabase/SystemRuntimePrivileges.cs"]);
+    // every code ClaimAsync can relay through those routes has an Arabic and English text
+    for (const c of ["approval_required", "approval_unavailable", "approval_refused", "approval_payload_too_large", "approver_is_beneficiary", "approval_not_found", "not_approved", "expired", "already_executed", "payload_mismatch", "operation_mismatch", "epoch_mismatch", "approver_no_longer_eligible", "approval_integrity_failed", "approval_key_unavailable", "cooling_off", "conflict", "executor_is_approver", "executor_is_target"])
+      expect(covered(c), c).toBe(true);
+    // the MFA-policy screen (own key prefix) shows the approval text for a refused downgrade, never "you do not have permission" (review M-1)
+    for (const lang of ["ar", "en"] as const) {
+      const t = (k: string) => catalog[lang][k] ?? k;
+      for (const c of ["approval_required", "approval_not_found", "expired", "already_executed", "payload_mismatch", "conflict"])
+        expect(errorText(t, new ApiError(403, c, {}), "mfapolicy.error."), `${lang} ${c}`).toBe(catalog[lang][`error.${c}`]);
+    }
   });
 
   it("keeps the internal areas unreferenced by Hasm.Api (wiring one of them requires translating its codes)", () => {

@@ -35,6 +35,7 @@ A second, optional need: an approval endpoint in the API (filing and approving w
 
 ## Known limitations
 
+- The shipped clients (Web and Tauri alike) cannot send `approvalRequestId` yet: an MFA-policy downgrade, previously possible from the MFA-policy screen, now fails closed with `approval_required` (translated) until a UI item adds the input; tracked in `docs/UI-UX-MODERNIZATION-BATCH.md` (D9/D10 row, review L-1 of BATCH-4).
 - Filing and approving are offline only (administrative tool, identity administrators). A company without two MFA-enrolled identity administrators cannot perform privileged API access changes until it has them (OQ-9 provides the second administrator).
 - Pre-existing tests that perform privileged changes for other purposes run with the internal test switches `UnapprovedPrivilegedChangesForTests` / `UnapprovedDowngradesForTests` (internal, never configuration; production code never sets them, pinned by `PrivilegeRoutingTests`). The requirement itself is tested with the switches off (`AccessChangeApprovalTests`, `AccessApiTests`, `SystemRuntimeLeastPrivilegeTests`).
 - The existing offline bootstrap path (`BootstrapCompanyAdministratorCoreAsync`) claims after the membership audit event of the same transaction (pre-existing; contrary to the `ClaimAsync` caller contract for integrity refusals only). Not changed here; recorded for the reviewer.
