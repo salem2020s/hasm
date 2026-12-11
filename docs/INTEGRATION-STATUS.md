@@ -593,22 +593,27 @@ See "Next tasks" in the cloud-team handoff section above (one slice at a time, e
 - **OWNER-2026-12-10-PA-2-VALIDATION (owner, D-551, DESIGN/DIRECTION, nothing implemented):** "proceed with validation after PR #714 merges, covering physical cash, normal bank accounts, authorized overdraft limits, insufficient funds, concurrent postings, reversals and period boundaries; do not activate overdraft functionality or open D-214 without the required approvals." Standing limit: "No additional Class B migration or protected-file changes are authorized by this instruction."
 - **OWNER-2026-12-10-CHECKPOINTING (owner directive 2026-12-10, D-558, PROCESS RULE, in force):** Owner's words (checkpointing directive, 2026-12-10): "Record this policy permanently in CLAUDE.md and session handover documentation without interrupting existing productive work." Policy "Agent-Owned Continuous Remote Checkpointing": every development agent pushes its own work to its assigned non-CI branch (no open PR) at milestones, before long tests and about every 30 minutes, WIP allowed, remote head verified; no extra checkpointing agents or automation. This is the explicit owner instruction for the protected-file change to `CLAUDE.md` (pointer bullet) and `docs/SESSION-ROTATION.md` section 18 item 3 carried by the batch PR `batch/inert-backend-1`; it authorizes exactly that wording change and nothing else.
 
-## Batch 2 (docs + local tooling, 2026-12-11, branch `batch/docs-tooling-2`; no backend code, no migration)
+## Batch 2 (docs + local tooling, 2026-12-11, branch `batch/docs-tooling-2`; no backend code, no migration, no PR yet)
 
-| Branch (origin) | Head | Content / migration | Review record | Status |
-|---|---|---|---|---|
-| feature/3.15-s5-local | f310483e0b | company 0067 receipt valuation | PHASE-3.15-S5-0067-review (approve after round 2) | DRAFT migration, awaits S1 authorization |
-| feature/3.16-sales-local | c30280e921 | company 0068 sales foundation | none recorded: NOT VERIFIED | DRAFT, unreviewed |
-| feature/3.17-pfx | 359134b724 | company 0069 due-date seal | fit per feature-3.17-r3-local-review | DRAFT |
-| feature/3.17-r3-local | 79f4d785b2 | company 0070 allocation records | feature-3.17-r3-local-review (H-1, H-2 High, M-1 open then) | DRAFT, not fit until findings closed |
-| feature/3.19-register-local | 218b1a5543 | company 0071 cheque register | BRANCH-3.19-register-review (round 1 request changes M-1; delta at 218b1a55: approve for presentation, sha256 8a70d4ea) | DRAFT, awaits exact-SQL authorization |
-| feature/3.12-remainder-local | 4da6e4184a | company 0072 attachment scan quota | BRANCH-3.12-remainder-0072-review (round 2 at 4da6e418: request changes, open Medium M4 event forgery, L7) | DRAFT, not fit until M4 fixed |
-| feature/b6-drafts-local | c9fd8aa36f | company 0073 recurring ledger, 0074 bank reconciliation, 0075 print templates | B6-drafts-local-review (request changes) | DRAFT |
-| feature/4.1-s5-s6-local | 0b1f4394c8 | system 0046 cash approver preset, 0047 security notice, 0048 emergency flag | BRANCH-4.1-s5-s6-local-review (approve) | DRAFT, awaits S9 authorization |
-| feature/4.1-s7-local | 7c2f423d6f | no migration file (S7 DR token verifier, ECDSA P-256) | S7-dr-token-verifier-review (approve) | DRAFT |
-| feature/3.18-fx-arith, feature/b6-cash-recurring-ib | afee350a5e, 838d3abb08 | already contained in main via PR 740 (0 commits ahead) | BATCH-1 reviews | merged content |
-| feature/3.13-s4d8-r2 | 1220cb574f | S4d-8 recovery R2 | see PR 740 records | merged via PR 740 |
+State on 2026-12-11: main `5cb22548` (merged this session: 739, 737, 735, 736, 732, 740); agent limit EIGHT (CLAUDE.md, docs/SESSION-ROTATION.md, owner 2026-12-11); local-first workflow (CLAUDE.md section, docs/SESSION-ROTATION.md section 18, docs/LOCAL-CI-PARITY.md). Authoritative lists: **migration index `docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md`** (12 migrations: system 0046-0048, company 0067-0075; exact heads, SHA-256, packages, reviews, dependencies; none authorized); **owner questions `docs/OWNER-DECISIONS-FINAL-2026-12-10.md`** (+ `docs/PROGRESS-REPORT-2026-12-11.md`); Codex track UI-MOD-BATCH-1 (`docs/UI-UX-MODERNIZATION-BATCH.md`, COORDINATION section k, branch `codex/ui-modernization` @a22917c0, ASSIGNED, issue 741). Migration numbers are provisional and follow merge order. Review records of DRAFT-migration branches may reference unmerged branches. Registry and test counts unaffected.
 
-Migration numbers are provisional per branch (company 0067-0075, system 0046-0048); final numbers follow merge order and are allocated here. Review records of DRAFT-migration branches may reference branches that are not merged. Docs-only; registry and test counts unaffected.
+| Branch (origin) | Head (10) | Content / provisional migration | Status |
+|---|---|---|---|
+| feature/3.14-pa7-local | 8358db2e11 | system 0046 cash approver preset | DRAFT, see index |
+| feature/4.1-s5-s6-local | 0b1f4394c8 | system 0047 security notice, 0048 emergency flag | DRAFT, approved review |
+| feature/4.1-s7-local | 7c2f423d6f | S7 DR token verifier (no migration) | DRAFT |
+| feature/3.15-s5-local | f310483e0b | company 0067 receipt valuation | DRAFT, awaits S1 |
+| feature/3.15-s6-local, 3.15-s7-local | 7d7ee95c18, 0f39a40c13 | 3.15 S6 to S10 | DRAFT, review PHASE-3.15-S6-S10-review |
+| feature/3.16-sales-local | 84ae721f02 | company 0068 sales foundation | DRAFT, review PHASE-3.16-S1-0068-review |
+| feature/3.17-pfx, 3.17-r3-local | 359134b724, f790919b7e | company 0069 due-date seal, 0070 allocation records | DRAFT |
+| feature/3.19-register-local | a34d62e3aa | company 0071 cheque register | DRAFT |
+| feature/3.12-remainder-local | 7f465be165 | company 0072 attachment scan quota | DRAFT |
+| feature/b6-drafts-local, b6-cash-recurring-ib | fc10da3594, 838d3abb08 | company 0073-0075; cash/recurring logic (in main via 740) | DRAFT |
+| feature/3.8d-e3-local | eaceedf9e2 | 3.8D E3 lock-order executor | DRAFT |
+| feature/4.2-s1-local, 4.2-l2-local, 4.2-l3a-local | 5511c59f79, 1c7d1444ab, cb7e3d7336 | 4.2 licensing verifier/service (no migration); docs: PHASE-4.2-LICENSING-ARCHITECTURE (D-566), LICENSING-AZURE-OPTIONS, infra/licensing skeleton | DRAFT, UI-LIC-1 proposed |
+| feature/security-hardening-1 | aed5856ccf | audit 5.2 SA-06..SA-12 | DRAFT, review security-hardening-1-review-1/2 |
+| feature/3.18-fx-arith | afee350a5e | already in main via 740 | merged content |
+
+Owner-decision register: decisions of 2026-12-10/11 are recorded once in the row OWNER-2026-12-10-11-PACKAGE-ANSWERS above.
 
 **PR 734 (feature/3.15-s5-design @8b142023, legacy Draft, ancestor of feature/3.15-s5-local) and PR 738 (docs/handover-2026-12-10 @9fd68e8f, legacy handover) are superseded by batch 2 and may be closed unmerged:** the design `docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md` (version of s5-local) is on this batch; its two superseded drafts are archived in `docs/archive/pr734-drafts/`; the 734 allocation row text (no number reserved; Class B, ODP-01 B, exact-diff authorization, PA-3 draft numbering rule) is represented by the Batch 2 table; the full PR 738 handover is archived at `docs/archive/RESTART-HANDOFF-2026-12-10-pr738.md`.

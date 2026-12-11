@@ -1,0 +1,9 @@
+# Never commit state, plans, provider caches or real variable files.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.tfvars
+!terraform.tfvars.example
+.terraform.lock.hcl
