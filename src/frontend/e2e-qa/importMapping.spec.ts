@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
@@ -112,6 +113,11 @@ for (const locale of LOCALES) for (const viewport of VIEWPORTS) {
     await expect(table.locator("tbody tr")).toHaveCount(1);
     await expect(table.getByText("Cash")).toHaveCount(0);
     await expect(panel.getByTestId("imp-decide")).toHaveCount(0);
+    if (viewport.width === 960) {
+      const { violations } = await new AxeBuilder({ page }).include("#import-step-validate")
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+    }
     await shot("import-error-report", "invalid", { evidence: [panel] });
     await panel.getByLabel(t("imp.filter"), { exact: true }).selectOption("4");
     await expect(table).toContainText(t("imp.issue.conflict_without_resolution"));

@@ -596,6 +596,7 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
   const report = tab === "report";
   const status = report ? reportStatus : rowStatus;
   const pager = usePagination([batch.id, tab, status], PAGE);
+  const filterRef = useRef<HTMLSelectElement>(null);
   const { offset, limit } = pager;
   const [decisions, setDecisions] = useState<Record<number, string>>({});
   const [attempt, retry] = useState(0);
@@ -625,12 +626,15 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
     <>
       <Field id="imp-rows-filter" size="M" label={t("imp.filter")}>
         {(a) => (
-          <select {...a} value={status} onChange={(e) => (report ? setReportStatus : setRowStatus)(Number(e.target.value))}>
+          <select {...a} ref={filterRef} value={status} onChange={(e) => (report ? setReportStatus : setRowStatus)(Number(e.target.value))}>
             {(report ? REPORT_FILTERS : FILTERS).map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
           </select>
         )}
       </Field>
-      {error ? <><Banner kind="error">{error}</Banner><button type="button" onClick={() => retry((n) => n + 1)}>{t("retry")}</button></>
+      {error ? <><Banner kind="error">{error}</Banner><button type="button" onClick={() => {
+        filterRef.current?.focus();
+        retry((n) => n + 1);
+      }}>{t("retry")}</button></>
         : !page ? <Loading /> : page.rows.length === 0 ? <p role="status" data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
         <TableViewport label={tableLabel}><table className="data-table" data-testid="imp-rows">
           <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th>{!report && <th>{t("imp.row_values")}</th>}<th>{t("imp.row_issues")}</th>{!report && <th>{t("imp.row_resolution")}</th>}</tr></thead>
