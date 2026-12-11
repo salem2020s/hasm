@@ -1,0 +1,87 @@
+using Hasm.Infrastructure.PurchaseAccounting;
+namespace Hasm.Infrastructure.Purchasing;
+
+/// <summary>Stable refusal codes of the direct-mode supplier invoice planning (Phase 3.15 S7). Persisted nowhere yet; part of the future API contract.</summary>
+public static class DirectInvoiceRefusal
+{
+    public const string InvoiceLevelAdjustmentNotSupported = "invoice_level_adjustment_not_supported";
+    public const string NoLines = "invoice_has_no_lines";
+    public const string NonPositiveQuantity = "quantity_not_positive";
+    public const string NegativeAmount = "amount_negative";
+    public const string AmountNotInMinorUnits = "amount_not_in_minor_units";
+    public const string TaxRecoverabilityUndeclared = "tax_recoverability_undeclared";
+    public const string TaxRecoverabilityNotSupported = "tax_recoverability_not_supported";
+    public const string TaxAccountMissing = "tax_account_missing";
+    public const string InventoryAccountMissing = "inventory_account_missing";
+    public const string SupplierControlAccountMissing = "supplier_control_account_missing";
+    public const string FxDifferenceNotSupported = "fx_difference_not_supported";
+}
+
+/// <summary>A direct-mode invoice line in BASE currency (conversion at the dated rate belongs to the commercial snapshot). <c>BaseNet</c> is the line net after line discount; it is the receipt valuation of the line.</summary>
+public sealed record DirectInvoiceLine(Guid ItemId, decimal Quantity, decimal BaseNet, decimal BaseTax, Guid? TaxId, Guid InventoryAccountId);
+
+/// <summary>Invoice-level facts. <c>InvoiceLevelDiscount</c> and <c>RoundingDifference</c> are the amounts NOT already inside the line amounts (Q-P13 refuses any non-zero value).</summary>
+public sealed record DirectInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, bool DocumentIsForeignCurrency, int MinorUnits, decimal InvoiceLevelDiscount, decimal RoundingDifference, IReadOnlyList<DirectInvoiceLine> Lines);
+
+/// <summary>One stock valuation the physical event must carry: the item, quantity and the invoice net as the receipt valuation (D-205, "receipts cost from the invoice").</summary>
+public sealed record DirectReceiptValuation(Guid ItemId, decimal Quantity, decimal Value);
+
+public sealed record DirectInvoicePlan(IReadOnlyList<DirectReceiptValuation> Valuations, IReadOnlyList<JournalEntryLine> Journal);
+
+public sealed record DirectInvoicePlanResult(DirectInvoicePlan? Plan, string? RefusalCode, int? RefusedLine)
+{
+    public bool Accepted => Plan is not null;
+    public static DirectInvoicePlanResult Refuse(string code, int? line = null) => new(null, code, line);
+}
+
+/// <summary>
+/// Pure planning of a direct-mode supplier invoice (Phase 3.15 S7): ONE physical event valued at the invoice net, journal Dr inventory (per line account), Dr input tax (FULLY recoverable only), Cr supplier control account (credit
+/// purchase only, Q-P7 A). No GRNI is involved (the goods and the invoice arrive together). INERT: no caller, no persistence, creates no stock itself. Invoice-level discount or rounding outside the line amounts is REFUSED (Q-P13
+/// default); foreign-currency documents are accepted only when the amounts are already converted at the dated rate by the commercial snapshot AND no rate difference has to be posted: a rate is never re-derived here, and any
+/// document in foreign currency without an exchange rate is refused (fx_difference_not_supported until 3.18). Amounts must already be in the base minor units (rounding is the snapshot's job, never done here).
+/// </summary>
+public static class DirectSupplierInvoicePlanner
+{
+    public static DirectInvoicePlanResult Plan(DirectInvoiceInput inv, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? supplierControlAccountId)
+    {
+        if (supplierControlAccountId is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.SupplierControlAccountMissing);
+        if (inv.Lines.Count == 0) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NoLines);
+        if (inv.InvoiceLevelDiscount != 0m || inv.RoundingDifference != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceLevelAdjustmentNotSupported);
+        if (inv.DocumentIsForeignCurrency && inv.ExchangeRate is not > 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.FxDifferenceNotSupported);
+        var inventory = new Dictionary<Guid, decimal>();
+        var inputTax = new Dictionary<Guid, decimal>();
+        var vals = new List<DirectReceiptValuation>();
+        decimal net = 0m, tax = 0m;
+        for (var i = 0; i < inv.Lines.Count; i++)
+        {
+            var l = inv.Lines[i]; var no = i + 1;
+            if (l.Quantity <= 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NonPositiveQuantity, no);
+            if (l.BaseNet < 0m || l.BaseTax < 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NegativeAmount, no);
+            if (Math.Round(l.BaseNet, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseNet || Math.Round(l.BaseTax, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseTax)
+                return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.AmountNotInMinorUnits, no);
+            if (l.InventoryAccountId == Guid.Empty) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InventoryAccountMissing, no);
+            if (l.BaseTax > 0m || l.TaxId is not null)
+            {
+                if (l.TaxId is null || !taxes.TryGetValue(l.TaxId.Value, out var d)) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, no);
+                if (d.Recoverability == TaxRecoverability.FullyRecoverable)
+                {
+                    if (l.BaseTax > 0m)
+                    {
+                        if (d.InputTaxAccountId is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.TaxAccountMissing, no);
+                        inputTax[d.InputTaxAccountId.Value] = inputTax.GetValueOrDefault(d.InputTaxAccountId.Value) + l.BaseTax;
+                    }
+                }
+                else if (d.Recoverability != TaxRecoverability.ZeroRatedOrExempt || l.BaseTax != 0m)
+                    return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.TaxRecoverabilityNotSupported, no);
+            }
+            inventory[l.InventoryAccountId] = inventory.GetValueOrDefault(l.InventoryAccountId) + l.BaseNet;
+            vals.Add(new(l.ItemId, l.Quantity, l.BaseNet));
+            net += l.BaseNet; tax += l.BaseTax;
+        }
+        var journal = new List<JournalEntryLine>();
+        journal.AddRange(inventory.OrderBy(k => k.Key).Select(k => new JournalEntryLine(k.Key, k.Value, 0m)));
+        journal.AddRange(inputTax.OrderBy(k => k.Key).Select(k => new JournalEntryLine(k.Key, k.Value, 0m)));
+        journal.Add(new(supplierControlAccountId.Value, 0m, net + tax));
+        return new(new DirectInvoicePlan(vals, journal), null, null);
+    }
+}

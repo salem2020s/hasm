@@ -1,0 +1,65 @@
+using Hasm.Infrastructure.PurchaseAccounting;
+using Hasm.Infrastructure.Purchasing;
+
+namespace Hasm.Infrastructure.Tests;
+
+/// <summary>Phase 3.15 S7 pure direct-mode planning: balanced journal, valuation = invoice net, refusal matrix (Q-P13, Q-P7, LQ-12, fx). No database.</summary>
+public class DirectSupplierInvoiceTests
+{
+    private static readonly Guid Sup = Guid.NewGuid(), Ctl = Guid.NewGuid(), Inv1 = Guid.NewGuid(), Inv2 = Guid.NewGuid(), TaxA = Guid.NewGuid(), TaxId = Guid.NewGuid(), ExId = Guid.NewGuid(), NrId = Guid.NewGuid();
+    private static readonly Dictionary<Guid, TaxDeclaration> Taxes = new()
+    {
+        [TaxId] = new(TaxRecoverability.FullyRecoverable, TaxA), [ExId] = new(TaxRecoverability.ZeroRatedOrExempt, null), [NrId] = new(TaxRecoverability.NonRecoverable, null),
+    };
+    private static DirectInvoiceLine L(decimal net = 100m, decimal tax = 0m, Guid? taxId = null, Guid? acc = null, decimal qty = 2m) => new(Guid.NewGuid(), qty, net, tax, taxId, acc ?? Inv1);
+    private static DirectInvoiceInput I(params DirectInvoiceLine[] lines) => new(Sup, "USD", null, false, 2, 0m, 0m, lines);
+    private static DirectInvoicePlanResult P(DirectInvoiceInput i, Guid? ctl = null) => DirectSupplierInvoicePlanner.Plan(i, Taxes, ctl ?? Ctl);
+
+    [Fact]
+    public void Journal_balances_and_valuation_is_the_invoice_net()
+    {
+        var r = P(I(L(100.01m, 15m, TaxId), L(50m, acc: Inv2), L(20m, acc: Inv1)));
+        Assert.True(r.Accepted);
+        var j = r.Plan!.Journal;
+        Assert.Equal(j.Sum(x => x.Debit), j.Sum(x => x.Credit));
+        Assert.Equal(120.01m, j.Single(x => x.AccountId == Inv1).Debit);
+        Assert.Equal(15m, j.Single(x => x.AccountId == TaxA).Debit);
+        Assert.Equal(185.01m, j.Single(x => x.AccountId == Ctl).Credit);
+        Assert.Equal([100.01m, 50m, 20m], r.Plan.Valuations.Select(v => v.Value));
+    }
+
+    [Fact]
+    public void Exempt_tax_with_zero_amount_is_accepted()
+    {
+        Assert.True(P(I(L(10m, 0m, ExId))).Accepted);
+        Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityNotSupported, P(I(L(10m, 1m, ExId))).RefusalCode);
+    }
+
+    [Theory]
+    [InlineData("5", "0")]
+    [InlineData("0", "-0.01")]
+    [InlineData("0.01", "0.01")]
+    public void Invoice_level_discount_or_rounding_is_refused(string disc, string round) =>
+        Assert.Equal(DirectInvoiceRefusal.InvoiceLevelAdjustmentNotSupported, P(I(L()) with { InvoiceLevelDiscount = decimal.Parse(disc), RoundingDifference = decimal.Parse(round) }).RefusalCode);
+
+    [Fact]
+    public void Refusal_matrix()
+    {
+        Assert.Equal(DirectInvoiceRefusal.SupplierControlAccountMissing, DirectSupplierInvoicePlanner.Plan(I(L()), Taxes, null).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.NoLines, P(I()).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.NonPositiveQuantity, P(I(L(qty: 0m))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.NegativeAmount, P(I(L(net: -1m))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.AmountNotInMinorUnits, P(I(L(net: 1.005m))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.InventoryAccountMissing, P(I(L(acc: Guid.Empty))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, P(I(L(10m, 1m, null))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, P(I(L(10m, 1m, Guid.NewGuid()))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityNotSupported, P(I(L(10m, 1m, NrId))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.FxDifferenceNotSupported, P(I(L()) with { DocumentIsForeignCurrency = true, ExchangeRate = null }).RefusalCode);
+        Assert.Equal(2, P(I(L(), L(qty: -1m))).RefusedLine);
+    }
+
+    [Fact]
+    public void A_fully_recoverable_tax_without_an_account_is_refused() =>
+        Assert.Equal(DirectInvoiceRefusal.TaxAccountMissing,
+            DirectSupplierInvoicePlanner.Plan(I(L(10m, 1m, TaxId)), new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(TaxRecoverability.FullyRecoverable, null) }, Ctl).RefusalCode);
+}
