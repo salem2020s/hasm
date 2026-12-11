@@ -206,10 +206,9 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
     }
 
     /// <summary>
-    /// The types allowed to reference the factory, by EXACT TYPE IDENTITY (never by name). Empty while no executor exists: the executor of slice E3 (<c>CompensationPlanExecutor</c>) is added here, as a typeof, by the slice that
-    /// creates it. A nested or compiler-generated type (closure, async state machine) is judged by its outermost declaring type.
+    /// The types allowed to reference the factory, by EXACT TYPE IDENTITY (never by name): exactly the executor of slice E3 (<c>CompensationPlanExecutor</c>), added here as a typeof by that slice. A nested or compiler-generated type (closure, async state machine) is judged by its outermost declaring type.
     /// </summary>
-    private static readonly Type[] AllowedCallerTypes = [];
+    private static readonly Type[] AllowedCallerTypes = [typeof(CompensationPlanExecutor)];
 
     private static bool IsExecutor(Type caller)
     {
@@ -249,5 +248,66 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
         var fields = typeof(EpochWriteScope).GetFields(AllMembers).Where(f => !f.IsStatic).Select(f => f.FieldType).OrderBy(t => t.Name).ToList();
         Assert.Equal([typeof(CompanyAuditedWork), typeof(Guid), typeof(NpgsqlTransaction)], fields);
         Assert.Empty(typeof(EpochWriteScope).GetFields(AllMembers).Where(f => f.IsStatic));
+    }
+    /// <summary>Every method of <paramref name="types"/> whose code calls (or takes the address of) one of <paramref name="targets"/>.</summary>
+    private static List<(Type Type, string Name)> CallersOf(IEnumerable<Type> types, IReadOnlyCollection<MethodBase> targets)
+    {
+        var found = new List<(Type Type, string Name)>();
+        foreach (var type in types)
+            foreach (var method in type.GetMethods(AllMembers).Cast<MethodBase>().Concat(type.GetConstructors(AllMembers)))
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il is null) continue;
+                var tg = type.IsGenericType ? type.GetGenericArguments() : null; var mg = method.IsGenericMethod ? method.GetGenericArguments() : null;
+                for (var i = 0; i < il.Length;)
+                {
+                    short code = il[i++];
+                    if (code == 0xFE) code = (short)(0xFE00 | il[i++]);
+                    var op = OpCodes[code];
+                    int size = op.OperandType switch
+                    {
+                        System.Reflection.Emit.OperandType.InlineNone => 0,
+                        System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineVar => 1,
+                        System.Reflection.Emit.OperandType.InlineVar => 2,
+                        System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR => 8,
+                        System.Reflection.Emit.OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i),
+                        _ => 4,
+                    };
+                    if (op.OperandType is System.Reflection.Emit.OperandType.InlineMethod or System.Reflection.Emit.OperandType.InlineTok)
+                    {
+                        var member = method.Module.ResolveMember(BitConverter.ToInt32(il, i), tg, mg);
+                        if (member is MethodBase mb && targets.Contains(mb)) found.Add((type, type.FullName + "." + method.Name + " -> " + mb.Name));
+                    }
+                    i += size;
+                }
+            }
+        return found;
+    }
+
+    private static class WriterCallerFixture
+    {
+        internal static Task Write(InventoryCostingService costing, CompanyAuditedWork work) => costing.WriteEpochLineageAsync(work, null!, [], new Dictionary<(int, int), long>());
+    }
+
+    [PostgresFact]
+    public void A08_only_the_executor_calls_the_epoch_writers_and_the_epoch_derivation()
+    {
+        // E2b review L-4 and plan R2: the callers of the storno/rebook writer, the lineage writer, the guarded entry writer and the pure derivation, by type identity, with a positive control
+        var targets = new MethodBase[]
+        {
+            typeof(InventoryCostingService).GetMethod(nameof(InventoryCostingService.WriteEpochOperationAsync), AllMembers)!,
+            typeof(InventoryCostingService).GetMethod(nameof(InventoryCostingService.WriteEpochLineageAsync), AllMembers)!,
+            typeof(InventoryCostingService).GetMethod(nameof(InventoryCostingService.AppendEpochEntryAsync), AllMembers)!,
+            typeof(EpochSchedule).GetMethod(nameof(EpochSchedule.Derive), AllMembers)!,
+            typeof(EpochContent).GetMethod(nameof(EpochContent.Derive), AllMembers)!,
+            typeof(EpochText).GetMethod(nameof(EpochText.FromEpoch), AllMembers)!,
+        };
+        Assert.All(targets, Assert.NotNull);
+        Assert.NotEmpty(CallersOf([typeof(WriterCallerFixture)], targets));                                    // positive control
+        var assemblies = new[] { typeof(InventoryCostingService).Assembly, typeof(Program).Assembly };
+        var types = assemblies.SelectMany(a => a.GetTypes()).Where(t => t != typeof(EpochSchedule) && t != typeof(EpochContent) && t != typeof(EpochText) && !(t.DeclaringType is { } d && (d == typeof(EpochSchedule) || d == typeof(EpochContent) || d == typeof(EpochText)))).ToList();
+        var callers = CallersOf(types, targets);
+        Assert.Empty(callers.Where(r => !IsExecutor(r.Type)).Select(r => r.Name));
+        Assert.Contains(callers, r => IsExecutor(r.Type));                                                    // and the executor does call them
     }
 }

@@ -75,6 +75,40 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
 
     public PermissionCatalog Catalog => catalog;
 
+    /// <summary>
+    /// Audit 5.2 SA-01 (owner option A, D-574): the independent-approval framework through which the API consumes the Approved request of a PRIVILEGED access change (role creation, permission widening, membership that
+    /// revives privileged assignments, privileged role assignment; <see cref="AccessChangeApprovals"/>). Null means no approval can be consumed, so every privileged change is REFUSED (<c>approval_unavailable</c>): fail closed.
+    /// </summary>
+    public ApprovalService? Approvals { get; init; }
+
+    /// <summary>
+    /// TEST SUPPORT ONLY (internal, never configuration; the pattern of the <c>*Unapproved*</c> entry points): lets the pre-existing access tests perform privileged changes without an approval so they keep testing what they test.
+    /// Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>); the approval requirement itself is tested with it off.
+    /// </summary>
+    internal bool UnapprovedPrivilegedChangesForTests { get; set; }
+
+    /// <summary>
+    /// Consumes the Approved request of a privileged change INSIDE the change's transaction (single use: the claim locks the request row and moves it to Executed; a failure of the change rolls the consumption back, a
+    /// replay finds it Executed). Call BEFORE the first audit event of the transaction (<see cref="ApprovalService.ClaimAsync"/> caller contract). Null when the change may proceed; otherwise the refusal.
+    /// <paramref name="approverIsBeneficiary"/> applies a further independence rule with the approver's id (the approver may not hold a role that is being widened).
+    /// </summary>
+    private async Task<AccessResult<T>?> ConsumeApprovalAsync<T>(NpgsqlConnection conn, NpgsqlTransaction tx, Guid actorUserId, Guid? approvalRequestId, Func<ApprovalPayload> payload,
+        Func<Guid, Task<bool>>? approverIsBeneficiary, CancellationToken ct)
+    {
+        if (UnapprovedPrivilegedChangesForTests) return null;
+        if (approvalRequestId is not { } requestId || requestId == Guid.Empty) return Denied<T>("approval_required");
+        if (Approvals is null) return Denied<T>("approval_unavailable");
+        ApprovalPayload expected;
+        try { expected = payload(); }
+        catch (ArgumentException) { return AccessResult<T>.Fail(AccessStatus.Invalid, "approval_payload_too_large"); }
+        var claim = new ApprovalClaim(Approvals, requestId, $"user:{actorUserId:D}") { ExecutorUserId = actorUserId };
+        var result = await Approvals.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, expected, ct);
+        if (!result.IsOk) return Denied<T>(result.Code ?? "approval_refused");
+        if (approverIsBeneficiary is not null && claim.ApprovedBy is { } approver && await approverIsBeneficiary(approver)) return Denied<T>("approver_is_beneficiary");   // the transaction is never committed: the consumption rolls back
+        pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
+        return null;
+    }
+
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
     // ------------------------------------------------------------------ session and company selection
@@ -377,7 +411,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         return AccessResult<IReadOnlyList<RoleView>>.Ok([.. (await ReadRolesAsync(conn, null, companyId, null, ct)).Select(ToView)]);
     }
 
-    public async Task<AccessResult<RoleView>> CreateRoleAsync(Guid actorUserId, Guid companyId, string? name, IEnumerable<string>? permissions, CancellationToken ct = default)
+    public async Task<AccessResult<RoleView>> CreateRoleAsync(Guid actorUserId, Guid companyId, string? name, IEnumerable<string>? permissions, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -386,6 +420,9 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (!TryNormalizePermissions(permissions, out var perms)) return AccessResult<RoleView>.Fail(AccessStatus.Invalid, "unknown_permission");
         // Privilege escalation guard: a role can later be assigned company-wide, so the creator must hold every permission company-wide.
         if (!actor.CanGrant(perms, ScopeTarget.Company)) return Denied<RoleView>("cannot_grant_permission");
+        // SA-01: a role that holds a privileged permission is created only by consuming an Approved request bound to its name and permission set
+        if (AccessChangeApprovals.RoleCreateNeedsApproval(perms)
+            && await ConsumeApprovalAsync<RoleView>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.RoleCreate(companyId, actorUserId, roleName, perms), null, ct) is { } refusedCreate) return refusedCreate;
 
         var id = Guid.NewGuid();
         var now = clock.GetUtcNow();
@@ -424,7 +461,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     }
 
     /// <summary>Replaces a custom role's permission set. Preset roles are immutable.</summary>
-    public async Task<AccessResult<RoleView>> SetRolePermissionsAsync(Guid actorUserId, Guid companyId, Guid roleId, IEnumerable<string>? permissions, CancellationToken ct = default)
+    public async Task<AccessResult<RoleView>> SetRolePermissionsAsync(Guid actorUserId, Guid companyId, Guid roleId, IEnumerable<string>? permissions, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -436,6 +473,10 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         // The editor must hold everything the role has now and everything it will have: it may neither add power it lacks
         // nor reshape a role that carries power it lacks.
         if (!actor.CanGrant(role.Permissions.Union(perms), ScopeTarget.Company)) return Denied<RoleView>("cannot_grant_permission");
+        // SA-01: adding a privileged permission widens every current holder at once, so it needs an Approved request bound to the new set; an approver who holds this role may not approve its widening
+        if (AccessChangeApprovals.RolePermissionsNeedApproval(role.Permissions, perms)
+            && await ConsumeApprovalAsync<RoleView>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.RolePermissions(companyId, actorUserId, roleId, perms),
+                approver => HoldsRoleAsync(conn, tx, approver, companyId, roleId, ct), ct) is { } refusedWiden) return refusedWiden;
 
         var added = perms.Except(role.Permissions).Order(StringComparer.Ordinal).ToList();
         var removed = role.Permissions.Except(perms).Order(StringComparer.Ordinal).ToList();
@@ -452,6 +493,16 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             $"added: {string.Join(',', added)}; removed: {string.Join(',', removed)}", ct);
         await CommitAuditedAsync(tx, ct);
         return AccessResult<RoleView>.Ok(ToView(role with { Permissions = perms }));
+    }
+
+    /// <summary>True when the user holds an unrevoked assignment of the role in the company, at any scope (SA-01: such a user may not approve the widening of that role).</summary>
+    private static async Task<bool> HoldsRoleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, Guid companyId, Guid roleId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT EXISTS (SELECT 1 FROM {A.Table} WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL) " +
+            $"OR EXISTS (SELECT 1 FROM {CCA.Table} WHERE {CCA.UserId} = @u AND {CCA.CompanyId} = @c AND {CCA.RoleId} = @r AND {CCA.RevokedAtUtc} IS NULL)", conn, tx);
+        cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId);
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     private async Task TouchRoleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid roleId, bool? isActive, CancellationToken ct)
@@ -498,18 +549,26 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     }
 
     /// <summary>Grants (or re-grants after revocation) membership of this company to the user with the given login. Grants no roles.</summary>
-    public async Task<AccessResult<MemberView>> GrantMembershipAsync(Guid actorUserId, Guid companyId, string? login, CancellationToken ct = default)
+    public async Task<AccessResult<MemberView>> GrantMembershipAsync(Guid actorUserId, Guid companyId, string? login, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
         if (!actor.HasCompanyWide(PermissionCatalog.Codes.MembersCreate)) return Denied<MemberView>();
         if (!LoginName.TryNormalize(login, out var normalized)) return AccessResult<MemberView>.Fail(AccessStatus.NotFound, "user_not_found");
-        var result = await GrantCoreAsync(conn, tx, actorUserId, companyId, normalized, ct);
+        // SA-01: membership alone grants nothing, but a (re-)granted membership makes every still-unrevoked assignment of the user in this company effective again. When that leaves the user holding a privileged
+        // permission, the membership needs an Approved request (checked after the write, inside the transaction, before the audit event; a refusal rolls the membership back).
+        var result = await GrantCoreAsync(conn, tx, actorUserId, companyId, normalized, ct, async userId =>
+        {
+            var effective = await LoadEffectiveAsync(conn, tx, userId, companyId, requireActiveUser: true, ct);
+            if (!effective.Grants.Any(g => PrivilegedAccess.IsPrivilegedRole(g.RoleId, g.Permissions))) return null;
+            return await ConsumeApprovalAsync<MemberView>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.Membership(companyId, actorUserId, userId), null, ct);
+        });
         if (result.IsOk) await CommitAuditedAsync(tx, ct);
         return result;
     }
 
-    private async Task<AccessResult<MemberView>> GrantCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? actorUserId, Guid companyId, string normalizedLogin, CancellationToken ct)
+    private async Task<AccessResult<MemberView>> GrantCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? actorUserId, Guid companyId, string normalizedLogin, CancellationToken ct,
+        Func<Guid, Task<AccessResult<MemberView>?>>? beforeAudit = null)
     {
         Guid userId; string display;
         await using (var find = new NpgsqlCommand($"SELECT {U.Id}, {U.DisplayName} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
@@ -536,6 +595,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             up.Parameters.AddWithValue("a", (object?)actorUserId ?? DBNull.Value);
             if (await up.ExecuteNonQueryAsync(ct) == 0) return AccessResult<MemberView>.Fail(AccessStatus.Conflict, "already_member");
         }
+        if (beforeAudit is not null && await beforeAudit(userId) is { } refused) return refused;
         await WriteAuditAsync(conn, tx, actorUserId, companyId, userId, null, AccessEvent.MembershipGranted, null, ct);
         return AccessResult<MemberView>.Ok(new MemberView(userId, normalizedLogin, display, UserState.Active, now));
     }
@@ -626,7 +686,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     }
 
     /// <summary>Assigns a role to an active member with a scope. The actor must hold every permission of the role for that scope.</summary>
-    public async Task<AccessResult<AssignmentView>> AssignRoleAsync(Guid actorUserId, Guid companyId, Guid targetUserId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default)
+    public async Task<AccessResult<AssignmentView>> AssignRoleAsync(Guid actorUserId, Guid companyId, Guid targetUserId, Guid roleId, ScopeKind scopeKind, Guid? scopeId, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -648,6 +708,10 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         var role = await FindRoleAsync(conn, tx, companyId, roleId, ct);
         if (role is null || !role.IsActive) return AccessResult<AssignmentView>.Fail(AccessStatus.NotFound, "role_not_found");
         if (!actor.CanGrant(role.Permissions, scope)) return Denied<AssignmentView>("cannot_grant_permission");
+        // SA-01: a privileged role (the Company Administrator preset or any privileged permission) is assigned only by consuming an Approved request bound to role, user and scope (the approver is never the target)
+        if (AccessChangeApprovals.AssignmentNeedsApproval(roleId, role.Permissions)
+            && await ConsumeApprovalAsync<AssignmentView>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.RoleAssignment(companyId, actorUserId, roleId, targetUserId, scopeKind, scopeId), null, ct) is { } refusedAssign)
+            return refusedAssign;
 
         var id = Guid.NewGuid();
         var now = clock.GetUtcNow();

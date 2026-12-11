@@ -362,7 +362,7 @@ public abstract class FileEvidenceTestBase : AuditTestBase
         FileAuditKeyRing.Generate(KeyDir, key);
         var company = await NewCompany();
         var trail = AuditTrail.FromOptions(Opts(key), Clock);
-        var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog, trail, keys: TestIdentityKeys.Instance);
+        var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog, trail, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         var user = await NewPerson("fileadmin");
         Assert.Equal(AccessService.BootstrapStatus.Granted, await service.BootstrapCompanyAdministratorUnapprovedAsync(user.Login, company));
         for (var i = 0; i < roles; i++) Ok(await service.CreateRoleAsync(user.Id, company, $"File role {i}", View));
@@ -480,7 +480,7 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         var (company, admin, stream, service) = await Written("k1", roles: 2);
         await service.DisposeAsync();
         FileAuditKeyRing.Generate(KeyDir, "k2");
-        await using var rotated = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog, AuditTrail.FromOptions(Opts("k2"), Clock), keys: TestIdentityKeys.Instance);
+        await using var rotated = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog, AuditTrail.FromOptions(Opts("k2"), Clock), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         Ok(await rotated.CreateRoleAsync(admin.Id, company, "Under the new key", View));
 
         var events = await Events(stream);
@@ -505,7 +505,7 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         var company = await NewCompany();
         var admin = await NewAdmin(company);
         var unconfigured = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
-            AuditTrail.FromOptions(new AuditOptions(), Clock), keys: TestIdentityKeys.Instance);
+            AuditTrail.FromOptions(new AuditOptions(), Clock), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         await using var _s = unconfigured;
 
         var ex = await Assert.ThrowsAsync<AuditConfigurationException>(() => unconfigured.CreateRoleAsync(admin.Id, company, "Unprotected", View));
@@ -522,7 +522,7 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         var blocker = Path.Combine(Root, "blocked");
         await File.WriteAllTextAsync(blocker, "x");
         var broken = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
-            AuditTrail.FromOptions(new AuditOptions { KeyDirectory = KeyDir, ActiveKeyId = "k1", CheckpointDirectory = Path.Combine(blocker, "cp") }, Clock), keys: TestIdentityKeys.Instance);
+            AuditTrail.FromOptions(new AuditOptions { KeyDirectory = KeyDir, ActiveKeyId = "k1", CheckpointDirectory = Path.Combine(blocker, "cp") }, Clock), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         await using var _b = broken;
         var company2 = await NewCompany();
         var admin2 = await NewPerson("brokenadmin");
@@ -559,7 +559,7 @@ public class AuditRecoveryTests : AuditTestBase
 
         AuditCheckpoints.FailAppend = false;                                                                // restart: a brand-new trail instance, same keys and store
         await using var restarted = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
-            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock), keys: TestIdentityKeys.Instance);
+            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         Ok(await restarted.CreateRoleAsync(admin.Id, company, "After restart", View));
 
         AssertVerified(await Verify(stream), 5);
@@ -575,7 +575,7 @@ public class AuditRecoveryTests : AuditTestBase
         var watch = new AnchorFailureWatch(output);
         AuditCheckpoints.FailAppend = true;
         await using var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
-            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock, watch), keys: TestIdentityKeys.Instance);
+            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock, watch), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
 
         Ok(await service.GrantMembershipAsync(admin.Id, company, member.Login));                            // committed; the anchor fails afterwards
 
@@ -594,7 +594,7 @@ public class AuditRecoveryTests : AuditTestBase
         var (company, admin, stream) = await Scenario(2);
         var wiped = new InMemoryCheckpointStore();
         await using var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
-            new AuditTrail(new AuditServices(AuditKeys, wiped, 0), Clock), keys: TestIdentityKeys.Instance);
+            new AuditTrail(new AuditServices(AuditKeys, wiped, 0), Clock), keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
 
         var ex = await Assert.ThrowsAsync<AuditIntegrityException>(() => service.CreateRoleAsync(admin.Id, company, "After wipe", View));
 

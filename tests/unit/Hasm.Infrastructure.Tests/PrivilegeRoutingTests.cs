@@ -87,8 +87,11 @@ public class PrivilegeRoutingTests
     [Fact]
     public void The_pending_routes_are_exactly_the_recorded_ones_and_can_only_shrink()
     {
-        Assert.Equal(["POST /api/v1/access/assignments", "POST /api/v1/access/members", "POST /api/v1/access/roles", "PUT /api/v1/access/roles/{id:guid}/permissions"], ApprovalRouting.PendingRoutes);
-        Assert.All(ApprovalRouting.ApiRoutes.Where(r => r.Value.Class == RouteClass.PendingRoute), r => Assert.Contains("PENDING-ROUTE", r.Value.Reason));
+        // audit 5.2 SA-01 (owner option A, D-574): the set shrank to EMPTY; the four access routes and the MFA-policy route are Routed
+        Assert.Empty(ApprovalRouting.PendingRoutes);
+        foreach (var route in new[] { "POST /api/v1/access/assignments", "POST /api/v1/access/members", "POST /api/v1/access/roles", "PUT /api/v1/access/roles/{id:guid}/permissions", "PUT /api/v1/access/mfa-policy" })
+            Assert.Equal(RouteClass.Routed, ApprovalRouting.ApiRoutes[route].Class);
+        Assert.DoesNotContain("only ever raises", ApprovalRouting.ApiRoutes["PUT /api/v1/access/mfa-policy"].Reason);   // SA-03: the inaccurate classification text is gone
         Assert.Equal(RouteClass.Removed, ApprovalRouting.ApiRoutes["POST /api/v1/admin/users"].Class);
         Assert.Equal(RouteClass.Routed, ApprovalRouting.ApiRoutes["POST /api/v1/admin/users/{id:guid}/state"].Class);
     }
@@ -168,6 +171,23 @@ public class PrivilegeRoutingTests
                 Assert.True(m.Groups[1].Value == "internal", $"{rel}: {m.Groups[2].Value} must be internal");
             if (rel != "src/backend/Hasm.Infrastructure/Access/AccessService.cs" && rel != "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs")
                 Assert.DoesNotMatch(@"\w+Unapproved(Async)?\(", text);   // production code never calls a test-support entry point
+        }
+    }
+
+    [Fact]
+    public void The_unapproved_test_switches_of_the_access_services_are_internal_and_never_set_by_production_code()
+    {
+        var root = Root();
+        var access = File.ReadAllText(Path.Combine(root, "src/backend/Hasm.Infrastructure/Access/AccessService.cs"));
+        var policy = File.ReadAllText(Path.Combine(root, "src/backend/Hasm.Infrastructure/Identity/MfaPolicyService.cs"));
+        Assert.Contains("internal bool UnapprovedPrivilegedChangesForTests { get; set; }", access);
+        Assert.Contains("internal bool UnapprovedDowngradesForTests { get; set; }", policy);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (rel.Contains("/obj/") || rel.Contains("/bin/")) continue;
+            var text = File.ReadAllText(file);
+            Assert.DoesNotMatch(@"Unapproved(PrivilegedChanges|Downgrades)ForTests\s*=", text);   // production code never turns the approval requirement off
         }
     }
 

@@ -34,6 +34,14 @@ public static class LedgerReportEndpoints
     /// <summary>Builds the document (authorized, export permission), exports it through the shared service and returns the finished file. The file is deleted when the response ends.</summary>
     internal static async Task<IResult> ExportAsync(HttpContext http, ReportExportService exporter, Guid companyId, Guid userId, string format, string? columns, string stem, Func<Task<ConfigResult<ReportDocument>>> build, string? lang = null)
     {
+        // Admission control (SA-06): bounded concurrent exports, per-user rate; refused BEFORE any query or file is produced.
+        var (admission, slot, retryAfter) = http.RequestServices.GetRequiredService<ExportGate>().TryEnter(userId);
+        if (slot is null)
+        {
+            http.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+            return CompanyConfigurationEndpoints.Error(429, admission == ExportAdmission.RateLimited ? "export_rate_limited" : "export_busy");
+        }
+        using var _ = slot;
         var built = await build();
         if (!built.IsOk) return CompanyConfigurationEndpoints.Map(built, _ => new { });
         await using var doc = built.Value!;

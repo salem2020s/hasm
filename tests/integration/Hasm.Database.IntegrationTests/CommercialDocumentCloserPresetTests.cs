@@ -26,7 +26,7 @@ public class CommercialDocumentCloserPresetTests : CommercialTestBase
         var member = await NewUser("operator-audited");
         Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, member.Login)).IsOk);
         await using var offline = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, new KnownScopeValidator(), keys: TestIdentityKeys.Instance)
-        { OfflineOperator = Hasm.Infrastructure.Security.OfflineOperator.Sanitize("ops1; operator: root\n") };
+        { UnapprovedPrivilegedChangesForTests = true, OfflineOperator = Hasm.Infrastructure.Security.OfflineOperator.Sanitize("ops1; operator: root\n") };
         var audit = SystemSchema.AccessAudit.Table;
         Task<long> Count(string detail) => Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = @d AND {SystemSchema.AccessAudit.ActorUserId} IS NULL AND {SystemSchema.AccessAudit.TargetUserId} = @u", ("d", detail), ("u", member.Id));
         Assert.Equal(AccessService.FiscalApproverStatus.Granted, await offline.GrantCommercialDocumentCloserOfflineAsync(member.Login, Company.Id));
@@ -174,7 +174,7 @@ public class CommercialDocumentCloserMigrationTests : PostgresTestBase
             ins.Parameters.AddWithValue("i", company); ins.Parameters.AddWithValue("n", Hasm.Infrastructure.Naming.PhysicalIdentifier.GenerateDatabaseName()); ins.Parameters.AddWithValue("s", (short)ProvisioningState.Ready);
             await ins.ExecuteNonQueryAsync();
         }
-        await using var access = new AccessService(connection, clock, PermissionCatalog.Default, audit, keys: TestIdentityKeys.Instance);
+        await using var access = new AccessService(connection, clock, PermissionCatalog.Default, audit, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         async Task<UserRecord> User(string login)
         {
             var created = await auth.CreateUserAsync(login, "Display " + login, "Correct-Horse-Battery-9", false);

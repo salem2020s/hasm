@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shared golden vectors of the entitlement format (also run by the licensing service tests); data only. -->
+    <Content Include="..\..\licensing\vectors\*.json" Link="vectors\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\backend\Hasm.Infrastructure\Hasm.Infrastructure.csproj" />
   </ItemGroup>
 
