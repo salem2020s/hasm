@@ -2,6 +2,11 @@
 
 State only; trust GitHub over this text (`gh api` REST only; `git fetch`, `gh api repos/salem2020s/hasm/pulls`). Owner decisions: `docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md` (all rows, void SQL hash list), `docs/INTEGRATION-STATUS.md` register, `docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md`. Reporting baseline: `docs/ROADMAP-BASELINE-55.md` (55 phases; 31 not merged at start of day).
 
+## FINAL STATE at handover (2026-12-11 20:00 UTC)
+- **main = `e3b7629071cdaed8d6f5cb4f7e21a1df79f265c9`** (PR 747 merged: this handoff, owner decisions, baseline, Notification Center requirements). PR 746 (Batch 4) merged at `e5972f9d`; PR 744 (UI) at `25f5b2c5` (main CI green); PR 745 at `3fa0f0bf` (main CI green). No PR is open. PR 747 and 746 push-run CI on main were STILL RUNNING at handover (Backend runs 48863388097 and 48863755384): CHECK FIRST; a failure suspends merging until main is fixed.
+- The earlier list "Open PRs" below is HISTORY: 744, 746 and 747 are all MERGED. Open work: batch/5-migration-free @acba10fb (needs main merged in, registry header re-raise, full-diff review, PR), 0072 rev8 and 0074 rev5 SQL pending owner authorization, owner questions list below.
+- No agents, crons or check-ins remain.
+
 ## Session rules in force (owner, 2026-12-11)
 - Maximum FOUR concurrent subagents (reduced from eight; do not interrupt running work). Local-First large-batch workflow, autonomous merging when ALL gates hold (CLAUDE.md "Autonomous batch merging"); no duplicate merge approvals for already-authorized exact changes. Owner decisions only for: exact protected SQL, material changes to approved SQL, new protected CI/security changes, material accounting policy, production deployment, final Release 1 acceptance.
 - Windows owner-testing packages are DEPRIORITIZED (owner has no plan to test manually); automated Windows/Tauri/installer tests continue; package only for a scheduled milestone or technical validation. After functional completeness: prepare Release Candidate RC1 for structured owner testing (add to roadmap). Native acceptance is never claimed without native evidence.
