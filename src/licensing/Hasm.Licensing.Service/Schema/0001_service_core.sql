@@ -185,6 +185,7 @@ CREATE FUNCTION transfer_case_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.id <> OLD.id OR NEW.licence_id <> OLD.licence_id OR NEW.opened_by <> OLD.opened_by OR NEW.created_at <> OLD.created_at THEN RAISE EXCEPTION 'transfer_case identity is immutable'; END IF;
   IF OLD.approved_by IS NOT NULL AND NEW.approved_by IS DISTINCT FROM OLD.approved_by THEN RAISE EXCEPTION 'transfer_case approver is immutable'; END IF;
+  IF NEW.state = 'rejected' AND OLD.state <> 'rejected' AND NOT has_table_privilege(current_user, 'licence', 'INSERT') THEN RAISE EXCEPTION 'transfer_case rejection needs the admin role'; END IF;
   IF NOT ((OLD.state = 'open' AND NEW.state IN ('open','approved','rejected')) OR (OLD.state = 'approved' AND NEW.state IN ('approved','completed','rejected')) OR OLD.state = NEW.state) THEN RAISE EXCEPTION 'transfer_case state transition refused'; END IF;
   RETURN NEW;
 END $$;
@@ -194,6 +195,8 @@ CREATE TRIGGER transfer_case_guard_update BEFORE UPDATE ON transfer_case FOR EAC
 CREATE FUNCTION activation_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.state = OLD.state THEN RETURN NEW; END IF;
+  -- Only the ADMIN capability (it may create licences: the admin role and the owner, never the runtime role) may lose, revoke or supersede an activation. The runtime role can only release an active one (proof-signed transfer).
+  IF NEW.state IN ('lost','revoked','superseded') AND NOT has_table_privilege(current_user, 'licence', 'INSERT') THEN RAISE EXCEPTION 'activation state transition to % needs the admin role', NEW.state; END IF;
   IF OLD.state = 'active' AND NEW.state IN ('released','lost','revoked','superseded') THEN RETURN NEW; END IF;
   IF OLD.state IN ('released','lost','revoked') AND NEW.state = 'superseded' THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'activation state transition % -> % refused', OLD.state, NEW.state;

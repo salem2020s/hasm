@@ -19,7 +19,7 @@ public sealed record EntitlementPayload(string Product, string LicenceId, string
     string Edition, string Features, int MaxCompanies, string SeatMode, int Seats, string ClientActivation, int PermanentMajor, DateTimeOffset? UpdatesUntil, DateTimeOffset? SupportUntil,
     DateTimeOffset? PaidThrough, int? ExpiryGraceDays, int? VerifyIntervalDays, int? OfflineGraceDays, int? RenewalNoticeDays, DateTimeOffset IssuedAt, DateTimeOffset NotBefore);
 
-/// <summary>An embedded public verification key (SPKI DER, ECDSA P-256). Never log the bytes. Compromised keys verify only entitlements whose (activationId, serial) is in the signed allow-list (4.5).</summary>
+/// <summary>An embedded public verification key (SPKI DER, ECDSA P-256). Never log the bytes. Compromised keys verify only entitlements whose exact canonical payload hash (lower-case hex SHA-256) is in the signed allow-list, and never on a first import (4.5 as reconciled by D-569).</summary>
 public sealed record EntitlementPublicKey(string KeyId, byte[] SubjectPublicKeyInfo, bool Compromised = false);
 
 /// <summary>

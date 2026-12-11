@@ -308,6 +308,43 @@ public class EntitlementVerifierTests
     private static EntitlementPayload SubAt(DateTimeOffset issued) => F.Sub() with { IssuedAt = issued, NotBefore = issued, PaidThrough = issued.AddDays(365), ExpiryGraceDays = 30, VerifyIntervalDays = 30, OfflineGraceDays = 60, RenewalNoticeDays = 30 };
 
     [Fact]
+    public void A_cancelled_token_with_an_EARLIER_paidThrough_ends_the_subscription_at_the_token_date()
+    {
+        var t0 = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var e = SubAt(t0);                                    // entitlement paid through t0 + 365 d
+        var early = t0.AddDays(100);                          // refund / early cancellation: the token's paidThrough is EARLIER
+        var cancelled = new StatusTokenInfo(t0.AddDays(10), early, t0.AddDays(40), t0.AddDays(100), "cancelled");
+        Assert.NotEqual(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, cancelled, early.AddSeconds(-1)));
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, cancelled, early));
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, cancelled, early.AddDays(1)));
+        // a LATER date in a good token (renewal) still wins, and a good token with an earlier date never shortens anything
+        var renewal = new StatusTokenInfo(t0.AddDays(10), t0.AddDays(730), t0.AddDays(40), t0.AddDays(100), "good");
+        Assert.Equal(SubscriptionState.Active, SubscriptionStateMachine.Evaluate(e, renewal with { OfflineUntil = t0.AddDays(500), CheckAfter = t0.AddDays(400) }, t0.AddDays(380)));
+        var earlyGood = new StatusTokenInfo(t0.AddDays(10), early, t0.AddDays(300), t0.AddDays(360), "good");
+        Assert.NotEqual(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(e, earlyGood, t0.AddDays(200)));
+    }
+
+    [Theory]
+    [InlineData(9999, 12, 31)]
+    [InlineData(9999, 12, 1)]
+    [InlineData(9999, 6, 1)]
+    public void The_evaluator_never_throws_for_dates_near_year_9999(int y, int m, int d)
+    {
+        var far = new DateTimeOffset(y, m, d, 0, 0, 0, TimeSpan.Zero);
+        var issued = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var e = SubAt(issued) with { PaidThrough = far };
+        foreach (var token in new StatusTokenInfo?[] { null, new(issued, far, far, far, "good"), new(issued, far, far, far, "cancelled"), new(issued, far, far, far, "suspended") })
+        {
+            var ex = Record.Exception(() => { SubscriptionStateMachine.Evaluate(e, token, issued.AddDays(10)); SubscriptionStateMachine.Evaluate(e, token, far); });
+            Assert.Null(ex);
+        }
+        // a perpetual-style huge verify interval cannot overflow either
+        var huge = SubAt(issued) with { PaidThrough = far.AddDays(-1), VerifyIntervalDays = 3650, OfflineGraceDays = 3650, ExpiryGraceDays = 3650, RenewalNoticeDays = 3650 };
+        Assert.Null(Record.Exception(() => SubscriptionStateMachine.Evaluate(huge, null, far)));
+        Assert.Equal(SubscriptionState.ReadOnlyExpired, SubscriptionStateMachine.Evaluate(SubAt(issued), null, DateTimeOffset.MaxValue));
+    }
+
+    [Fact]
     public void Subscription_state_table_boundaries_without_a_token()
     {
         var t0 = Now; var e = SubAt(t0) with { VerifyIntervalDays = 400, OfflineGraceDays = 400 }; // timers far away: isolate the paid-through rows

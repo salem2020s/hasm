@@ -13,8 +13,15 @@ public sealed class LicenceAdminService(NpgsqlDataSource db, IPepperProvider pep
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     /// <summary>Refuses terms no verifier would accept (the same rules as issuance): bounds, sorted unique features, model/field consistency.</summary>
-    internal static string? TermsError(LicenceTerms t)
+    internal static string? TermsError(LicenceTerms t) => TermsError(t, EditionCatalogue.Release1);
+
+    private static readonly DateTime MinDate = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), MaxDate = new(2200, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    internal static string? TermsError(LicenceTerms t, EditionCatalogue catalogue)
     {
+        // the edition must be catalogued for the model (never a free string) and every date within a sane range (a date near year 9999 would overflow date arithmetic in clients)
+        if (!catalogue.Allows(t.Edition, t.Model)) return "edition";
+        foreach (var d in new[] { t.UpdatesUntil, t.SupportUntil, t.PaidThrough }) if (d is { } v && (v < MinDate || v >= MaxDate)) return "date_range";
         string N(int? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         string D(DateTime? d) => d is null ? "" : Canon.Utc(d.Value);
         var probe = new EntitlementPayload("2", t.Product, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "1", t.Model, t.Deployment, "inst-00000000", new string('0', 64), t.Edition, t.Features,

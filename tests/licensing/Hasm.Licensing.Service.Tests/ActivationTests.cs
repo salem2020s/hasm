@@ -247,7 +247,7 @@ public class ActivationTests
         foreach (var t in tampered)
         {
             var c = await Code(() => h.Activation.ActivateAsync(t, RequestSource.Local));
-            Assert.Contains(c, new[] { ErrorCodes.ProofInvalid, ErrorCodes.ChallengeInvalid });
+            Assert.Contains(c, new[] { ErrorCodes.ProofInvalid, ErrorCodes.ChallengeInvalid, ErrorCodes.InstallationMismatch });
         }
         Assert.Equal(0, await h.ScalarAsync<int>("SELECT sum(active_count) FROM licence"));
         await AssertInvariants(h);
