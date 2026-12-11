@@ -338,6 +338,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         }
         // quota (cheap pre-check, repeated under a lock in the transaction) and malware scan, both BEFORE anything is stored
         if (await UsageBytesAsync(companyId, ct) + content!.Length > options.QuotaFor(companyId)) return await QuotaRefusedAsync(actor, companyId, ct);
+        if (await IsKnownInfectedAsync(companyId, hash, ct)) return await KnownInfectedRefusedAsync(actor, companyId, id, subjectKind!, content!.Length, hash, sensitive, ct);
         var scanTag = await ScanAsync(actor, companyId, id, subjectKind!, content!, hash, sensitive, ct);
         if (scanTag.Refusal is { } refusal) return refusal;
         // the file is encrypted and written BEFORE the transaction, so no row lock is held during file I/O; a failed or ambiguous commit removes it only when no row exists (an orphan left by a crash is removed by the sweep)

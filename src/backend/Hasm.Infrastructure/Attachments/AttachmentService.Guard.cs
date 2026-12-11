@@ -104,6 +104,8 @@ public sealed partial class AttachmentService
             catch (EncryptionUnavailableException ex) { return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, ex.Code)); }
         }
         var why = infected ? $"infected signature={result.Detail}" : $"scan_unavailable reason={result.Detail} policy={options.Scanner.OnUnavailable.ToString().ToLowerInvariant()}";
+        try
+        {
         await transactions.ExecuteAsync(companyId, async work =>
         {
             if (held is not null)
@@ -121,13 +123,57 @@ public sealed partial class AttachmentService
                 {
                     try { file = store.Quarantine(companyId, id, Now, held); heldNote = "yes"; }
                     catch (EncryptionUnavailableException) { heldNote = "no_storage"; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { heldNote = "no_storage"; }   // disk full or not writable: the refusal is still audited, nothing is retained
                 }
             }
             await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Quarantined, ActorUserId: actor, SubjectId: id,
                 Detail: $"attachment refused by the malware policy {why} kind={kind} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} held={heldNote}"), ct);
             return true;
         }, ct);
+        }
+        catch
+        {
+            // the audit transaction did not commit: the retained file would be counted but unaudited, so it is discarded (compensation); the upload is refused either way
+            if (file is not null) store.DiscardQuarantine(companyId, file);
+            throw;
+        }
         var code = infected ? "malware_detected" : file is not null ? "scan_unavailable_quarantined" : "scan_unavailable";
         return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, code));
+    }
+
+    /// <summary>Owner security direction: content CONFIRMED infected by a re-scan is remembered by its digest. The same bytes uploaded again are refused even when the scanner is off or down (they would otherwise become a new, unenrolled, served attachment). Residual: digests are known only from scan rows of this database and the audit of upload-time refusals; they do not survive a restore of an older set (see ReenrolAfterRestoreAsync).</summary>
+    private async Task<bool> IsKnownInfectedAsync(Guid companyId, string hash, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var cmd = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {AT.Table} a JOIN {CompanySchema.AttachmentScan.Table} s ON s.{CompanySchema.AttachmentScan.AttachmentId} = a.{AT.Id} WHERE a.{AT.Sha256} = @h AND s.{CompanySchema.AttachmentScan.State} = 3)", conn);
+        cmd.Parameters.AddWithValue("h", hash);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    private async Task<ConfigResult<AttachmentView>> KnownInfectedRefusedAsync(Guid actor, Guid companyId, Guid id, string kind, int size, string hash, bool sensitive, CancellationToken ct)
+    {
+        await transactions.ExecuteAsync(companyId, async work =>
+        {
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Quarantined, ActorUserId: actor, SubjectId: id,
+                Detail: $"attachment refused: its content digest is already confirmed infected kind={kind} size={size} sha256={(sensitive ? "withheld" : hash[..16])} held=no"), ct);
+            return true;
+        }, ct);
+        return ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, "malware_detected");
+    }
+
+    /// <summary>Restore control (owner security direction; M1 of the revision 4 review). A restored database may predate the scan evidence (a scan row, or an infected result, that was recorded after the set was taken). The restore cutover (BLOCKED, not built) MUST call this once on the restored company BEFORE it serves anything: every attachment row without a scan row is enrolled as PENDING, i.e. blocked until it is re-scanned; rows that already carry a scan row keep their state. Returns the number enrolled. Residual: it does not recover the content digests of infected files that were unknown to the restored set.</summary>
+    internal async Task<int> ReenrolAfterRestoreAsync(Guid actor, Guid companyId, CancellationToken ct)
+    {
+        var sc = CompanySchema.AttachmentScan.Table;
+        return await transactions.ExecuteAsync(companyId, async work =>
+        {
+            await using var cmd = new NpgsqlCommand($"INSERT INTO {sc} ({CompanySchema.AttachmentScan.AttachmentId}, {CompanySchema.AttachmentScan.State}, {CompanySchema.AttachmentScan.CreatedBy}, {CompanySchema.AttachmentScan.CreatedAtUtc}, {CompanySchema.AttachmentScan.UpdatedBy}, {CompanySchema.AttachmentScan.UpdatedAtUtc}) " +
+                $"SELECT a.{AT.Id}, 1, @u, @t, @u, @t FROM {AT.Table} a WHERE NOT EXISTS (SELECT 1 FROM {sc} s WHERE s.{CompanySchema.AttachmentScan.AttachmentId} = a.{AT.Id})", work.Connection, work.Transaction);
+            cmd.Parameters.AddWithValue("u", actor);
+            cmd.Parameters.AddWithValue("t", Now);
+            var n = await cmd.ExecuteNonQueryAsync(ct);
+            await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Quarantined, ActorUserId: actor, Detail: $"restore re-enrolment: {n} attachment(s) without scan evidence are blocked until re-scanned"), ct);
+            return n;
+        }, ct);
     }
 }

@@ -48,7 +48,9 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     }
     private static async Task RefusedAny(Task t) => await Assert.ThrowsAsync<PostgresException>(() => t);
 
-    private async Task<Guid> Upload() => Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "a.pdf", "application/pdf", Pdf, false)).Id;
+    private int uploads;
+    /// <summary>Every upload has its own bytes (and digest): a confirmed infected digest refuses identical re-uploads, which these tests would otherwise hit.</summary>
+    private async Task<Guid> Upload() => Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "a.pdf", "application/pdf", [.. Pdf, .. Encoding.ASCII.GetBytes((++uploads).ToString())], false)).Id;
 
     private Task Limit(int version, long bytes = 1000, int warn = 80, int crit = 95, string reason = "needed") =>
         Sql($"INSERT INTO {QL.Table} ({QL.Id}, {QL.Version}, {QL.QuotaBytes}, {QL.WarnPercent}, {QL.CriticalPercent}, {QL.Reason}, {QL.SetBy}, {QL.SetAtUtc}) VALUES ('{Guid.NewGuid()}', {version}, {bytes}, {warn}, {crit}, '{reason}', '{userA}', now())");
@@ -68,15 +70,15 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     private Task<short> State(Guid id) => Sql<short>($"SELECT {SC.State} FROM {SC.Table} WHERE {SC.AttachmentId} = '{id}'");
     private Task<bool> Blocked(Guid id) => Sql<bool>($"SELECT {SC.FnIsBlocked}('{id}')");
 
-    private Task Move(Guid id, string set, long fromRevision) =>
-        Sql($"UPDATE {SC.Table} SET {set}, {SC.Revision} = {fromRevision + 1}, {SC.UpdatedBy} = '{userB}', {SC.UpdatedAtUtc} = now() WHERE {SC.AttachmentId} = '{id}'");
+    private Task Move(Guid id, string set, long fromRevision, Guid? actor = null) =>
+        Sql($"UPDATE {SC.Table} SET {set}, {SC.Revision} = {fromRevision + 1}, {SC.UpdatedBy} = '{actor ?? userB}', {SC.UpdatedAtUtc} = now() WHERE {SC.AttachmentId} = '{id}'");
 
     private Task ToCleanState(Guid id, long rev) => Move(id, $"{SC.State} = 2, {SC.QuarantineState} = NULL, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now()", rev);
     private Task ToInfected(Guid id, long rev) => Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test'", rev);
     private Task ToUnavailable(Guid id, long rev) => Move(id, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = now()", rev);
     /// <summary>A release request of an UNAVAILABLE file: it carries a fresh SUCCESSFUL re-scan (scanner name, newer time, no signature).</summary>
-    private Task RequestRelease(Guid id, long rev, Guid by, string reason = "false positive") => Move(id, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{by}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = '{reason}'", rev);
-    private Task Release(Guid id, long rev, Guid by) => Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{by}', {SC.ReleasedAtUtc} = now()", rev);
+    private Task RequestRelease(Guid id, long rev, Guid by, string reason = "false positive") => Move(id, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{by}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = '{reason}'", rev, by);
+    private Task Release(Guid id, long rev, Guid by) => Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{by}', {SC.ReleasedAtUtc} = now(), {SC.ApprovalReason} = 'checked the re-scan'", rev, by);
 
     // ---------------------------------------------------------------------------------------------------------------- stored limits
 
@@ -152,8 +154,14 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await RefusedAny(Move(a, $"{SC.State} = 2", 1));                                 // a clean state without scanner and scan time is refused
         await ToCleanState(a, 1);
         Assert.False(await Blocked(a));
-        await Refused(ToInfected(a, 2), "never changes again");                          // clean is final (no later result changes it)
-        await Refused(Move(a, $"{SC.ReleaseReason} = 'x'", 2), "never changes again");
+        // H1: a LATER, strictly newer scan that finds a signature moves a clean file to infected (it must not stay served); an older or equal scan time is refused
+        await Refused(Move(a, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() - interval '1 day', {SC.Signature} = 'Eicar-Test'", 2), "newer");
+        await RefusedAny(Move(a, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now()", 2));   // no signature
+        await RefusedAny(Move(a, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = now()", 2));                                // clean never goes back to unavailable or pending
+        await ToInfected(a, 2);
+        Assert.True(await Blocked(a));
+        await Refused(ToCleanState(a, 3), "never changes again");                        // infected is final
+        await Refused(Move(a, $"{SC.ReleaseReason} = 'x'", 3), "never changes again");
 
         // owner security direction: a CONFIRMED INFECTED file is NEVER released into normal use: no request, no approval, no clean result, no re-scan state
         var b = await Upload(); await Enrol(b, 3);                                       // revision 2
@@ -201,6 +209,11 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseReason} = 'other reason'", 3), "exactly the recorded request");
         await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}'", 3), "exactly the recorded request");
         await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ScannedAtUtc} = now()", 3), "exactly the recorded request");   // the approver cannot swap the re-scan result
+        // L1, L2, L3: the named people are the acting users, the scanner cannot change, the approver gives his own reason, scan times are finite
+        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ApprovalReason} = 'ok'", 3, userA), "acting user");               // approver named is not the actor
+        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ApprovalReason} = 'ok', {SC.ScannerName} = 'other'", 3), "exactly the recorded request");   // scanner name immutable
+        await RefusedAny(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now()", 3));                                                                 // an approval needs its own reason
+        await Refused(Move(id, $"{SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL, {SC.ScannerName} = 'swapped'", 3), "rejecting");   // rejection cannot swap the scanner either
         await Move(id, $"{SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL", 3);   // rejected (revision 4): back to quarantine, scan result kept
         Assert.Equal((short)4, await State(id));
         Assert.True(await Blocked(id));
@@ -209,7 +222,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Release(id, 5, userB);                                                     // revision 6, a different user
         Assert.Equal((short)6, await State(id));
         Assert.False(await Blocked(id));
-        await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3", 6), "never changes again");   // released is final
+        await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now() - interval '1 day', {SC.Signature} = 'Eicar-Test'", 6), "newer");
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SC.Table} WHERE {SC.ReleasedBy} IS DISTINCT FROM {SC.ReleaseRequestedBy}"));
 
         // M2: the history keeps every step, including the REJECTED request (who, why, when), which the current row no longer carries; nothing is ever deleted
@@ -217,6 +230,24 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         Assert.Equal($"{userA}|false positive|5|4", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleaseReason} || '|' || {EV.FromState}::text || '|' || {EV.ToState}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));   // rejection 5 -> 4
         Assert.Equal($"{userA}|{userB}", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleasedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
         Assert.Equal($"{userB}", await Sql<string>($"SELECT {EV.ActorId}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));
+        Assert.Equal("checked the re-scan", await Sql<string>($"SELECT {EV.ApprovalReason} FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
+
+        // H1: a released file that a LATER scan finds infected is blocked again and final; the release columns are cleared, the release event stays
+        await ToInfected(id, 6);
+        Assert.Equal((short)3, await State(id));
+        Assert.True(await Blocked(id));
+        Assert.Equal((short)3, await Sql<short>($"SELECT {SC.State} FROM {SC.Table} WHERE {SC.AttachmentId} = '{id}' AND {SC.ReleasedBy} IS NULL AND {SC.ApprovalReason} IS NULL"));
+        Assert.Equal(7L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}'"));
+        Assert.Equal($"{userB}", await Sql<string>($"SELECT {EV.ReleasedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
+        await Refused(Release(id, 7, userB), "never changes again");
+        await Refused(RequestRelease(id, 7, userA), "never changes again");
+
+        // L4: an infinite scan time would wedge the file (no later result could be newer): refused
+        var w = await Upload(); await Enrol(w, 4);
+        await RefusedAny(Move(w, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = 'infinity'", 2));
+        await RefusedAny(Move(w, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}', {SC.ReleaseRequestedAtUtc} = 'infinity', {SC.ReleaseReason} = 'x'", 2));
+        // L1: a request names the acting user
+        await Refused(Move(w, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 2), "acting user");
     }
 
     [PostgresFact]
@@ -271,5 +302,37 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
 
         var clean = await Upload(); await Enrol(clean, 2);
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);
+        await ToInfected(clean, 2);                                                                                      // H1: a later scan finds it infected: served no more
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).Code);
+        await ToInfected(req, 4);
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, req, false)).Code);   // also a RELEASED file that a later scan finds infected
+    }
+
+    [PostgresFact]
+    public async Task A_confirmed_infected_digest_refuses_identical_uploads_even_with_the_scanner_off()
+    {
+        await Prepare();
+        var id = await Upload();
+        byte[] bytes = [.. Pdf, .. Encoding.ASCII.GetBytes("1")];                                                          // the exact content of the first upload
+        Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "again.pdf", "application/pdf", bytes, false));   // not infected yet: stored
+        await Enrol(id, 3);
+        var before = await Sql<long>($"SELECT count(*) FROM {AT.Table}");
+        Fails(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "third.pdf", "application/pdf", bytes, false), ConfigStatus.Conflict, "malware_detected");
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {AT.Table}"));
+        Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "other.pdf", "application/pdf", [.. Pdf, .. Encoding.ASCII.GetBytes("different")], false));   // other content is unaffected
+    }
+
+    [PostgresFact]
+    public async Task Re_enrolment_after_a_restore_blocks_every_attachment_without_scan_evidence_and_keeps_existing_states()
+    {
+        await Prepare();
+        var plain = await Upload(); var clean = await Upload(); var infected = await Upload();
+        await Enrol(clean, 2); await Enrol(infected, 3);
+        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).IsOk);                             // before: unenrolled is served
+        Assert.Equal(1, await Attachments.ReenrolAfterRestoreAsync(Admin.Id, Company.Id, CancellationToken.None));
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);   // pending until re-scanned
+        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);                            // existing states are kept
+        Assert.Equal((short)3, await State(infected));
+        Assert.Equal(0, await Attachments.ReenrolAfterRestoreAsync(Admin.Id, Company.Id, CancellationToken.None));       // idempotent
     }
 }

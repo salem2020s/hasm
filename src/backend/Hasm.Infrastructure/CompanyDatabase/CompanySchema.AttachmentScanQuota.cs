@@ -37,6 +37,7 @@ public static partial class CompanySchema
         public const string ReleaseReason = "c_792e8300";
         public const string ReleasedBy = "c_99058b8b";
         public const string ReleasedAtUtc = "c_3749c2b6";
+        public const string ApprovalReason = "c_1a815204";
         public const string Revision = "c_06d88c1c";
         public const string CreatedBy = "c_e0a5dbd8";
         public const string CreatedAtUtc = "c_60af2619";
@@ -68,6 +69,7 @@ public static partial class CompanySchema
         public const string ReleaseReason = "c_fb6d5790";
         public const string ReleasedBy = "c_b372de9c";
         public const string ReleasedAtUtc = "c_3bf1d242";
+        public const string ApprovalReason = "c_1dd4e996";
         public const string ActorId = "c_8200fb86";
         public const string AtUtc = "c_1d230c24";
         public const string Pk = "k_aed71026";
@@ -108,6 +110,7 @@ public static partial class CompanySchema
         ["AttachmentScan.ReleaseReason"] = AttachmentScan.ReleaseReason,
         ["AttachmentScan.ReleasedBy"] = AttachmentScan.ReleasedBy,
         ["AttachmentScan.ReleasedAtUtc"] = AttachmentScan.ReleasedAtUtc,
+        ["AttachmentScan.ApprovalReason"] = AttachmentScan.ApprovalReason,
         ["AttachmentScan.Revision"] = AttachmentScan.Revision,
         ["AttachmentScan.CreatedBy"] = AttachmentScan.CreatedBy,
         ["AttachmentScan.CreatedAtUtc"] = AttachmentScan.CreatedAtUtc,
@@ -134,6 +137,7 @@ public static partial class CompanySchema
         ["AttachmentScanEvent.ReleaseReason"] = AttachmentScanEvent.ReleaseReason,
         ["AttachmentScanEvent.ReleasedBy"] = AttachmentScanEvent.ReleasedBy,
         ["AttachmentScanEvent.ReleasedAtUtc"] = AttachmentScanEvent.ReleasedAtUtc,
+        ["AttachmentScanEvent.ApprovalReason"] = AttachmentScanEvent.ApprovalReason,
         ["AttachmentScanEvent.ActorId"] = AttachmentScanEvent.ActorId,
         ["AttachmentScanEvent.AtUtc"] = AttachmentScanEvent.AtUtc,
         ["AttachmentScanEvent.Pk"] = AttachmentScanEvent.Pk,

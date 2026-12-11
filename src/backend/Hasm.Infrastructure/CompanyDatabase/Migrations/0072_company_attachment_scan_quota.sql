@@ -9,11 +9,12 @@
 --   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, a reason, who, when); the latest version is the stored limit that, once a later slice wires it, overrides the
 --     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
---     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. Clean, CONFIRMED INFECTED and
---     released are FINAL: a confirmed infected file (3) is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A file whose scan was UNAVAILABLE (4)
---     leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user), and then an INDEPENDENT approval (5 -> 6 by a DIFFERENT
---     user, with the written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is
---     recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
+--     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
+--     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER, strictly
+--     newer scan that finds a signature moves it to infected (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
+--     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
+--     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
 -- state: 1 pending, 2 clean, 3 infected, 4 scan unavailable, 5 release requested, 6 released.
 
 CREATE TABLE t_0b02f485 (
@@ -56,6 +57,7 @@ CREATE TABLE t_30d48178 (
     c_792e8300 varchar(500) NULL,
     c_99058b8b uuid NULL,
     c_3749c2b6 timestamptz NULL,
+    c_1a815204 varchar(500) NULL,
     c_06d88c1c bigint NOT NULL DEFAULT 1,
     c_e0a5dbd8 uuid NOT NULL,
     c_60af2619 timestamptz NOT NULL,
@@ -65,7 +67,10 @@ CREATE TABLE t_30d48178 (
     CONSTRAINT k_ce05e727 FOREIGN KEY (c_b181c788) REFERENCES t_f3dfaa38 (c_65bde0b1),
     CONSTRAINT k_d59bb24d CHECK (c_06d88c1c > 0 AND c_9e3980d7 BETWEEN 1 AND 6
         AND (c_97a5924c IS NULL OR char_length(btrim(c_97a5924c)) >= 1)
-        AND (c_4da4d1a6 IS NULL OR char_length(btrim(c_4da4d1a6)) >= 1)),
+        AND (c_4da4d1a6 IS NULL OR char_length(btrim(c_4da4d1a6)) >= 1)
+        AND (c_f3f8616d IS NULL OR isfinite(c_f3f8616d))
+        AND (c_798301db IS NULL OR isfinite(c_798301db))
+        AND (c_3749c2b6 IS NULL OR isfinite(c_3749c2b6))),
     -- the scan result columns per state
     CONSTRAINT k_2501ed25 CHECK (
         (c_9e3980d7 = 1 AND c_f3f8616d IS NULL AND c_4da4d1a6 IS NULL AND c_97a5924c IS NULL AND c_0882dddd IS NULL)
@@ -77,11 +82,12 @@ CREATE TABLE t_30d48178 (
     -- the release workflow columns per state: request set from 5 on, release set only in 6, by a user OTHER than the requester
     CONSTRAINT k_e181ab84 CHECK (
         (c_9e3980d7 < 5 AND c_e618ba58 IS NULL AND c_798301db IS NULL AND c_792e8300 IS NULL
-            AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL)
+            AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
         OR (c_9e3980d7 = 5 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
-            AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL)
+            AND c_99058b8b IS NULL AND c_3749c2b6 IS NULL AND c_1a815204 IS NULL)
         OR (c_9e3980d7 = 6 AND c_e618ba58 IS NOT NULL AND c_798301db IS NOT NULL AND char_length(btrim(coalesce(c_792e8300, ''))) >= 1
-            AND c_99058b8b IS NOT NULL AND c_3749c2b6 IS NOT NULL AND c_99058b8b <> c_e618ba58))
+            AND c_99058b8b IS NOT NULL AND c_3749c2b6 IS NOT NULL AND c_99058b8b <> c_e618ba58
+            AND char_length(btrim(coalesce(c_1a815204, ''))) >= 1))
 );
 
 CREATE FUNCTION f_e4eb513b() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -96,26 +102,36 @@ BEGIN
         RAISE EXCEPTION 'the attachment and creation data of a scan row are immutable';
     END IF;
     IF NEW.c_06d88c1c <> OLD.c_06d88c1c + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
-    IF OLD.c_9e3980d7 IN (2, 3, 6) THEN RAISE EXCEPTION 'a clean, confirmed infected or released attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    IF OLD.c_9e3980d7 = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
+    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.c_9e3980d7 = 1 AND NEW.c_9e3980d7 IN (2, 3, 4))
+         OR (OLD.c_9e3980d7 IN (2, 6) AND NEW.c_9e3980d7 = 3)
          OR (OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 IN (3, 4, 5))
          OR (OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 IN (4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
-    -- every re-scan of an unavailable result (to 3, 4 or 5) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
-    IF OLD.c_9e3980d7 = 4 AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
-        RAISE EXCEPTION 'a re-scan of an unavailable result must be newer than the recorded result';
+    -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
+    IF OLD.c_9e3980d7 IN (2, 4, 6) AND NEW.c_f3f8616d <= OLD.c_f3f8616d THEN
+        RAISE EXCEPTION 'a later scan result must be newer than the recorded result';
+    END IF;
+    -- the person named on a request or an approval is the acting user recorded on the row
+    IF OLD.c_9e3980d7 = 4 AND NEW.c_9e3980d7 = 5 AND NEW.c_e618ba58 IS DISTINCT FROM NEW.c_362b6d71 THEN
+        RAISE EXCEPTION 'a release request is made by the acting user';
+    END IF;
+    IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 = 6 AND NEW.c_99058b8b IS DISTINCT FROM NEW.c_362b6d71 THEN
+        RAISE EXCEPTION 'a release is approved by the acting user';
     END IF;
     IF NEW.c_9e3980d7 IN (5, 6) AND NEW.c_0882dddd IS DISTINCT FROM COALESCE(OLD.c_0882dddd, NEW.c_0882dddd) THEN
         RAISE EXCEPTION 'the quarantine state recorded for a release cannot change';
     END IF;
     IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 = 6 AND (NEW.c_e618ba58 IS DISTINCT FROM OLD.c_e618ba58
        OR NEW.c_798301db IS DISTINCT FROM OLD.c_798301db OR NEW.c_792e8300 IS DISTINCT FROM OLD.c_792e8300
-       OR NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c) THEN
+       OR NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c
+       OR NEW.c_4da4d1a6 IS DISTINCT FROM OLD.c_4da4d1a6) THEN
         RAISE EXCEPTION 'a release approves exactly the recorded request and scan result';
     END IF;
-    IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 <> 6 AND (NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c) THEN
+    IF OLD.c_9e3980d7 = 5 AND NEW.c_9e3980d7 <> 6 AND (NEW.c_f3f8616d IS DISTINCT FROM OLD.c_f3f8616d OR NEW.c_97a5924c IS DISTINCT FROM OLD.c_97a5924c
+       OR NEW.c_4da4d1a6 IS DISTINCT FROM OLD.c_4da4d1a6) THEN
         RAISE EXCEPTION 'rejecting a release request keeps the recorded scan result';
     END IF;
     RETURN NEW;
@@ -138,6 +154,7 @@ CREATE TABLE t_ce4bd2b7 (
     c_fb6d5790 varchar(500) NULL,
     c_b372de9c uuid NULL,
     c_3bf1d242 timestamptz NULL,
+    c_1dd4e996 varchar(500) NULL,
     c_8200fb86 uuid NOT NULL,
     c_1d230c24 timestamptz NOT NULL,
     CONSTRAINT k_aed71026 PRIMARY KEY (c_7465226a, c_96212fb4),
@@ -151,6 +168,7 @@ BEGIN
                AND s.c_9e3980d7 = NEW.c_7438b71b AND s.c_4da4d1a6 IS NOT DISTINCT FROM NEW.c_937ee82f
                AND s.c_f3f8616d IS NOT DISTINCT FROM NEW.c_2f2ba228 AND s.c_97a5924c IS NOT DISTINCT FROM NEW.c_53eeb04a
                AND s.c_99058b8b IS NOT DISTINCT FROM NEW.c_b372de9c AND s.c_3749c2b6 IS NOT DISTINCT FROM NEW.c_3bf1d242
+               AND s.c_1a815204 IS NOT DISTINCT FROM NEW.c_1dd4e996
                AND s.c_362b6d71 = NEW.c_8200fb86 AND s.c_242ce136 = NEW.c_1d230c24) THEN
             RAISE EXCEPTION 'an attachment scan event must record the current scan row';
         END IF;
@@ -171,7 +189,7 @@ BEGIN
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.c_e618ba58, OLD.c_e618ba58) END,
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.c_798301db, OLD.c_798301db) END,
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.c_792e8300, OLD.c_792e8300) END,
-        NEW.c_99058b8b, NEW.c_3749c2b6, NEW.c_362b6d71, NEW.c_242ce136);
+        NEW.c_99058b8b, NEW.c_3749c2b6, NEW.c_1a815204, NEW.c_362b6d71, NEW.c_242ce136);
     RETURN NULL;
 END;
 $$;

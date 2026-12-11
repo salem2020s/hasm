@@ -52,11 +52,12 @@ const TEMPLATE = `-- Migration ${MIGRATION}: attachment scan state, quarantine r
 --   * quota limit versions: an APPEND-ONLY history of the company attachment quota (bytes, warn and critical percent, a reason, who, when); the latest version is the stored limit that, once a later slice wires it, overrides the
 --     configuration default. A version is never changed or deleted, so every raise or cut stays visible. Who may write a version (an administrator) is decided by the permission layer of the service, not by this table.
 --   * attachment scan state: ONE row per attachment that has been enrolled for scanning. States: 1 pending, 2 clean, 3 infected, 4 scan unavailable (both quarantined), 5 release requested, 6 released.
---     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. Clean, CONFIRMED INFECTED and
---     released are FINAL: a confirmed infected file (3) is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A file whose scan was UNAVAILABLE (4)
---     leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user), and then an INDEPENDENT approval (5 -> 6 by a DIFFERENT
---     user, with the written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is
---     recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
+--     FAIL CLOSED (owner security direction): an attachment that has a scan row is blocked (never served, FnIsBlocked = true) in states 1, 3, 4 and 5; only clean (2) or released (6) is not blocked. A CONFIRMED INFECTED file (3)
+--     is FINAL and is NEVER released into normal use by any path (no request, no approval, no re-scan; it stays blocked and its row and history are kept). A clean (2) or released (6) file is final EXCEPT that a LATER, strictly
+--     newer scan that finds a signature moves it to infected (2 -> 3, 6 -> 3: the release columns are cleared, the earlier events keep who released it), so a later confirmed infection is never hidden. A file whose scan was
+--     UNAVAILABLE (4) leaves quarantine only by a SUCCESSFUL re-scan (a newer result with a scanner name and no signature) recorded together with a release request (4 -> 5 by one user, who must be the acting user), and then an
+--     INDEPENDENT approval (5 -> 6 by a DIFFERENT user, who must be the acting user, with the approver's own written reason); a rejected request returns to 4 and a new request needs a NEWER successful re-scan. A re-scan that
+--     finds a signature is final infected (4 -> 3); a re-scan that is again unavailable is recorded (4 -> 4, newer). The row is never deleted; every change advances the revision by one; identity and creation data are immutable.
 -- state: 1 pending, 2 clean, 3 infected, 4 scan unavailable, 5 release requested, 6 released.
 
 CREATE TABLE {{AttachmentQuotaLimit}} (
@@ -99,6 +100,7 @@ CREATE TABLE {{AttachmentScan}} (
     {{AttachmentScan.ReleaseReason}} varchar(500) NULL,
     {{AttachmentScan.ReleasedBy}} uuid NULL,
     {{AttachmentScan.ReleasedAtUtc}} timestamptz NULL,
+    {{AttachmentScan.ApprovalReason}} varchar(500) NULL,
     {{AttachmentScan.Revision}} bigint NOT NULL DEFAULT 1,
     {{AttachmentScan.CreatedBy}} uuid NOT NULL,
     {{AttachmentScan.CreatedAtUtc}} timestamptz NOT NULL,
@@ -108,7 +110,10 @@ CREATE TABLE {{AttachmentScan}} (
     CONSTRAINT {{AttachmentScan.FkAttachment}} FOREIGN KEY ({{AttachmentScan.AttachmentId}}) REFERENCES ${A} ([[Attachment.Id]]),
     CONSTRAINT {{AttachmentScan.CkValues}} CHECK ({{AttachmentScan.Revision}} > 0 AND {{AttachmentScan.State}} BETWEEN 1 AND 6
         AND ({{AttachmentScan.Signature}} IS NULL OR char_length(btrim({{AttachmentScan.Signature}})) >= 1)
-        AND ({{AttachmentScan.ScannerName}} IS NULL OR char_length(btrim({{AttachmentScan.ScannerName}})) >= 1)),
+        AND ({{AttachmentScan.ScannerName}} IS NULL OR char_length(btrim({{AttachmentScan.ScannerName}})) >= 1)
+        AND ({{AttachmentScan.ScannedAtUtc}} IS NULL OR isfinite({{AttachmentScan.ScannedAtUtc}}))
+        AND ({{AttachmentScan.ReleaseRequestedAtUtc}} IS NULL OR isfinite({{AttachmentScan.ReleaseRequestedAtUtc}}))
+        AND ({{AttachmentScan.ReleasedAtUtc}} IS NULL OR isfinite({{AttachmentScan.ReleasedAtUtc}}))),
     -- the scan result columns per state
     CONSTRAINT {{AttachmentScan.CkResult}} CHECK (
         ({{AttachmentScan.State}} = 1 AND {{AttachmentScan.ScannedAtUtc}} IS NULL AND {{AttachmentScan.ScannerName}} IS NULL AND {{AttachmentScan.Signature}} IS NULL AND {{AttachmentScan.QuarantineState}} IS NULL)
@@ -120,11 +125,12 @@ CREATE TABLE {{AttachmentScan}} (
     -- the release workflow columns per state: request set from 5 on, release set only in 6, by a user OTHER than the requester
     CONSTRAINT {{AttachmentScan.CkRelease}} CHECK (
         ({{AttachmentScan.State}} < 5 AND {{AttachmentScan.ReleaseRequestedBy}} IS NULL AND {{AttachmentScan.ReleaseRequestedAtUtc}} IS NULL AND {{AttachmentScan.ReleaseReason}} IS NULL
-            AND {{AttachmentScan.ReleasedBy}} IS NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NULL)
+            AND {{AttachmentScan.ReleasedBy}} IS NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NULL AND {{AttachmentScan.ApprovalReason}} IS NULL)
         OR ({{AttachmentScan.State}} = 5 AND {{AttachmentScan.ReleaseRequestedBy}} IS NOT NULL AND {{AttachmentScan.ReleaseRequestedAtUtc}} IS NOT NULL AND char_length(btrim(coalesce({{AttachmentScan.ReleaseReason}}, ''))) >= 1
-            AND {{AttachmentScan.ReleasedBy}} IS NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NULL)
+            AND {{AttachmentScan.ReleasedBy}} IS NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NULL AND {{AttachmentScan.ApprovalReason}} IS NULL)
         OR ({{AttachmentScan.State}} = 6 AND {{AttachmentScan.ReleaseRequestedBy}} IS NOT NULL AND {{AttachmentScan.ReleaseRequestedAtUtc}} IS NOT NULL AND char_length(btrim(coalesce({{AttachmentScan.ReleaseReason}}, ''))) >= 1
-            AND {{AttachmentScan.ReleasedBy}} IS NOT NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NOT NULL AND {{AttachmentScan.ReleasedBy}} <> {{AttachmentScan.ReleaseRequestedBy}}))
+            AND {{AttachmentScan.ReleasedBy}} IS NOT NULL AND {{AttachmentScan.ReleasedAtUtc}} IS NOT NULL AND {{AttachmentScan.ReleasedBy}} <> {{AttachmentScan.ReleaseRequestedBy}}
+            AND char_length(btrim(coalesce({{AttachmentScan.ApprovalReason}}, ''))) >= 1))
 );
 
 CREATE FUNCTION {{AttachmentScan.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -139,26 +145,36 @@ BEGIN
         RAISE EXCEPTION 'the attachment and creation data of a scan row are immutable';
     END IF;
     IF NEW.{{AttachmentScan.Revision}} <> OLD.{{AttachmentScan.Revision}} + 1 THEN RAISE EXCEPTION 'revision must advance by one'; END IF;
-    IF OLD.{{AttachmentScan.State}} IN (2, 3, 6) THEN RAISE EXCEPTION 'a clean, confirmed infected or released attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
-    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
+    IF OLD.{{AttachmentScan.State}} = 3 THEN RAISE EXCEPTION 'a confirmed infected attachment scan row never changes again (a confirmed infected file is never released)'; END IF;
+    -- allowed transitions (anything else fails closed): 1 -> 2, 3, 4; 2 -> 3 and 6 -> 3 (a LATER scan finds a signature); 4 -> 3 (re-scan infected), 4 (re-scan unavailable again), 5 (successful re-scan plus release request); 5 -> 6 (independent approval) or 4 (rejected)
     IF NOT ((OLD.{{AttachmentScan.State}} = 1 AND NEW.{{AttachmentScan.State}} IN (2, 3, 4))
+         OR (OLD.{{AttachmentScan.State}} IN (2, 6) AND NEW.{{AttachmentScan.State}} = 3)
          OR (OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.State}} IN (3, 4, 5))
          OR (OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} IN (4, 6))) THEN
         RAISE EXCEPTION 'this attachment scan state transition is not allowed';
     END IF;
-    -- every re-scan of an unavailable result (to 3, 4 or 5) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
-    IF OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.ScannedAtUtc}} <= OLD.{{AttachmentScan.ScannedAtUtc}} THEN
-        RAISE EXCEPTION 'a re-scan of an unavailable result must be newer than the recorded result';
+    -- every later scan result (from clean, unavailable or released) must be a NEWER result; a release request therefore always carries a fresh successful re-scan
+    IF OLD.{{AttachmentScan.State}} IN (2, 4, 6) AND NEW.{{AttachmentScan.ScannedAtUtc}} <= OLD.{{AttachmentScan.ScannedAtUtc}} THEN
+        RAISE EXCEPTION 'a later scan result must be newer than the recorded result';
+    END IF;
+    -- the person named on a request or an approval is the acting user recorded on the row
+    IF OLD.{{AttachmentScan.State}} = 4 AND NEW.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.ReleaseRequestedBy}} IS DISTINCT FROM NEW.{{AttachmentScan.UpdatedBy}} THEN
+        RAISE EXCEPTION 'a release request is made by the acting user';
+    END IF;
+    IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} = 6 AND NEW.{{AttachmentScan.ReleasedBy}} IS DISTINCT FROM NEW.{{AttachmentScan.UpdatedBy}} THEN
+        RAISE EXCEPTION 'a release is approved by the acting user';
     END IF;
     IF NEW.{{AttachmentScan.State}} IN (5, 6) AND NEW.{{AttachmentScan.QuarantineState}} IS DISTINCT FROM COALESCE(OLD.{{AttachmentScan.QuarantineState}}, NEW.{{AttachmentScan.QuarantineState}}) THEN
         RAISE EXCEPTION 'the quarantine state recorded for a release cannot change';
     END IF;
     IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} = 6 AND (NEW.{{AttachmentScan.ReleaseRequestedBy}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseRequestedBy}}
        OR NEW.{{AttachmentScan.ReleaseRequestedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseRequestedAtUtc}} OR NEW.{{AttachmentScan.ReleaseReason}} IS DISTINCT FROM OLD.{{AttachmentScan.ReleaseReason}}
-       OR NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}) THEN
+       OR NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}
+       OR NEW.{{AttachmentScan.ScannerName}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannerName}}) THEN
         RAISE EXCEPTION 'a release approves exactly the recorded request and scan result';
     END IF;
-    IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} <> 6 AND (NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}) THEN
+    IF OLD.{{AttachmentScan.State}} = 5 AND NEW.{{AttachmentScan.State}} <> 6 AND (NEW.{{AttachmentScan.ScannedAtUtc}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannedAtUtc}} OR NEW.{{AttachmentScan.Signature}} IS DISTINCT FROM OLD.{{AttachmentScan.Signature}}
+       OR NEW.{{AttachmentScan.ScannerName}} IS DISTINCT FROM OLD.{{AttachmentScan.ScannerName}}) THEN
         RAISE EXCEPTION 'rejecting a release request keeps the recorded scan result';
     END IF;
     RETURN NEW;
@@ -181,6 +197,7 @@ CREATE TABLE {{AttachmentScanEvent}} (
     {{AttachmentScanEvent.ReleaseReason}} varchar(500) NULL,
     {{AttachmentScanEvent.ReleasedBy}} uuid NULL,
     {{AttachmentScanEvent.ReleasedAtUtc}} timestamptz NULL,
+    {{AttachmentScanEvent.ApprovalReason}} varchar(500) NULL,
     {{AttachmentScanEvent.ActorId}} uuid NOT NULL,
     {{AttachmentScanEvent.AtUtc}} timestamptz NOT NULL,
     CONSTRAINT {{AttachmentScanEvent.Pk}} PRIMARY KEY ({{AttachmentScanEvent.AttachmentId}}, {{AttachmentScanEvent.Revision}}),
@@ -194,6 +211,7 @@ BEGIN
                AND s.{{AttachmentScan.State}} = NEW.{{AttachmentScanEvent.ToState}} AND s.{{AttachmentScan.ScannerName}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ScannerName}}
                AND s.{{AttachmentScan.ScannedAtUtc}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ScannedAtUtc}} AND s.{{AttachmentScan.Signature}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.Signature}}
                AND s.{{AttachmentScan.ReleasedBy}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ReleasedBy}} AND s.{{AttachmentScan.ReleasedAtUtc}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ReleasedAtUtc}}
+               AND s.{{AttachmentScan.ApprovalReason}} IS NOT DISTINCT FROM NEW.{{AttachmentScanEvent.ApprovalReason}}
                AND s.{{AttachmentScan.UpdatedBy}} = NEW.{{AttachmentScanEvent.ActorId}} AND s.{{AttachmentScan.UpdatedAtUtc}} = NEW.{{AttachmentScanEvent.AtUtc}}) THEN
             RAISE EXCEPTION 'an attachment scan event must record the current scan row';
         END IF;
@@ -214,7 +232,7 @@ BEGIN
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.{{AttachmentScan.ReleaseRequestedBy}}, OLD.{{AttachmentScan.ReleaseRequestedBy}}) END,
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.{{AttachmentScan.ReleaseRequestedAtUtc}}, OLD.{{AttachmentScan.ReleaseRequestedAtUtc}}) END,
         CASE WHEN TG_OP = 'UPDATE' THEN COALESCE(NEW.{{AttachmentScan.ReleaseReason}}, OLD.{{AttachmentScan.ReleaseReason}}) END,
-        NEW.{{AttachmentScan.ReleasedBy}}, NEW.{{AttachmentScan.ReleasedAtUtc}}, NEW.{{AttachmentScan.UpdatedBy}}, NEW.{{AttachmentScan.UpdatedAtUtc}});
+        NEW.{{AttachmentScan.ReleasedBy}}, NEW.{{AttachmentScan.ReleasedAtUtc}}, NEW.{{AttachmentScan.ApprovalReason}}, NEW.{{AttachmentScan.UpdatedBy}}, NEW.{{AttachmentScan.UpdatedAtUtc}});
     RETURN NULL;
 END;
 $$;

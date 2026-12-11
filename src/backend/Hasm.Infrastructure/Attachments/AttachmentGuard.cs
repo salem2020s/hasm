@@ -133,6 +133,13 @@ public sealed partial class AttachmentFileStore
         return total;
     }
 
+    /// <summary>Removes a retained quarantine file again (compensation when the audit transaction that recorded it did not commit). Only the file name this store produced is accepted.</summary>
+    public void DiscardQuarantine(Guid companyId, string name)
+    {
+        if (options.StorageDirectory is not { } root || !Path.IsPathFullyQualified(root) || name != Path.GetFileName(name) || !name.EndsWith(".quarantine", StringComparison.Ordinal)) return;
+        try { File.Delete(Path.Combine(root, "_quarantine", companyId.ToString("N"), name)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort; the file is still counted and visible to the administrator */ }
+    }
+
     /// <summary>Holds the bytes of a refused file for the administrator (never attached, never read by the application): <c>_quarantine/&lt;company&gt;/&lt;utc&gt;-&lt;id&gt;.quarantine</c>, owner-only.</summary>
     public string Quarantine(Guid companyId, Guid id, DateTime utcNow, byte[] bytes)
     {
