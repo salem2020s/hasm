@@ -21,10 +21,10 @@ public sealed record PrintTemplateSealView(string DocumentType, Guid DocumentId,
 
 public static class PrintTemplateAuditEvents
 {
-    public const short TemplateCreated = 2520;
-    public const short VersionAdded = 2521;
-    public const short ActiveChanged = 2522;
-    public const short DocumentSealed = 2523;
+    public const short TemplateCreated = 2720;
+    public const short VersionAdded = 2721;
+    public const short ActiveChanged = 2722;
+    public const short DocumentSealed = 2723;
 }
 
 /// <summary>

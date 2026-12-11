@@ -17,29 +17,35 @@ using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 
 namespace Hasm.Infrastructure.BankReconciliation;
 
-/// <summary>One already-parsed statement line. ExternalId is the stable BANK TRANSACTION IDENTIFIER (preferred evidence); Sequence is the position of the line within the statement (with the statement number of the import); RunningBalance is the balance after the line. All three are optional.</summary>
-public sealed record StatementLineInput(DateOnly ValueDate, decimal Amount, string Currency, string? Reference, string? ExternalId, int? Sequence = null, decimal? RunningBalance = null);
+/// <summary>One already-parsed statement line. ExternalId is the stable BANK TRANSACTION IDENTIFIER (preferred evidence); Sequence is the position of the line within the statement (with the statement number of the import); RunningBalance is the balance after the line. All three are optional, never invented by a parser. RawRecord is the original source record text (kept as evidence, at most 4000 characters).</summary>
+public sealed record StatementLineInput(DateOnly ValueDate, decimal Amount, string Currency, string? Reference, string? ExternalId, int? Sequence = null, decimal? RunningBalance = null, string? RawRecord = null);
 /// <summary>Disposition (derived by PostgreSQL): 1 accepted, 2 recognised duplicate, 3 held for manual review. Basis: see the migration (1 new, 2 distinct by bank id, 3 distinct by balance, 4 duplicate by bank id, 5 by position, 6 by balance, 7 review id conflict, 8 review no evidence, 9 review contradicting evidence).</summary>
 public sealed record ImportedLineOutcome(int LineNo, Guid LineId, short Disposition, short Basis, Guid? RelatedLineId);
 /// <summary>EVERY supplied line is stored (Created == Supplied): nothing is discarded. Duplicates are lines PostgreSQL recognised with decisive evidence (kept, never matched); InReview lines wait for a durable human decision (<see cref="BankReconciliationService.DecideLineAsync"/>).</summary>
 public sealed record StatementImportResult(Guid ImportId, int Supplied, int Created, int Accepted, int Duplicates, int InReview, IReadOnlyList<ImportedLineOutcome> Outcomes);
 public sealed record LineReviewItem(Guid LineId, Guid ImportId, int LineNo, DateOnly ValueDate, decimal Amount, string Currency, string? Reference, string? ExternalId, short Basis, Guid RelatedLineId);
 public sealed record BankMatchFlagView(Guid Id, Guid MatchId, Guid SessionId, Guid JournalLineId, bool IsOpen, Guid RecordedBy, DateTimeOffset RecordedAtUtc, Guid? ReviewedBy, DateTimeOffset? ReviewedAtUtc, string? ReviewNote);
-public sealed record ReconciliationSessionView(Guid Id, Guid BankAccountId, bool IsOpen, Guid OpenedBy, DateTimeOffset OpenedAtUtc, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, long Revision);
+public sealed record ReconciliationSessionView(Guid Id, Guid BankAccountId, bool IsOpen, Guid OpenedBy, DateTimeOffset OpenedAtUtc, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, long Revision, Guid? ReviewedBy = null);
 public sealed record BankMatchView(Guid Id, Guid SessionId, Guid StatementLineId, Guid JournalLineId, decimal MatchedAmount, Guid MatchedBy, DateTimeOffset MatchedAtUtc, Guid? VoidedBy, DateTimeOffset? VoidedAtUtc);
+
+/// <summary>Source formats of an import (recorded with the parser version). 1 canonical CSV and 2 canonical XLSX come first; 3 MT940 and 4 CAMT.053 are later, independently reviewed, versioned adapters.</summary>
+public static class SourceFormats
+{
+    public const short Csv = 1, Xlsx = 2, Mt940 = 3, Camt053 = 4;
+}
 
 public static class BankReconciliationAuditEvents
 {
-    public const short StatementImported = 2510;
-    public const short SessionOpened = 2511;
-    public const short SessionClosed = 2512;
-    public const short MatchCreated = 2513;
-    public const short MatchVoided = 2514;
-    public const short LineHeldForReview = 2515;
-    public const short LineRecognisedDuplicate = 2516;
-    public const short LineReviewDecided = 2517;
-    public const short ReversalFlagged = 2518;
-    public const short ReversalAcknowledged = 2519;
+    public const short StatementImported = 2710;
+    public const short SessionOpened = 2711;
+    public const short SessionClosed = 2712;
+    public const short MatchCreated = 2713;
+    public const short MatchVoided = 2714;
+    public const short LineHeldForReview = 2715;
+    public const short LineRecognisedDuplicate = 2716;
+    public const short LineReviewDecided = 2717;
+    public const short ReversalFlagged = 2718;
+    public const short ReversalAcknowledged = 2719;
 }
 
 /// <summary>
@@ -75,7 +81,11 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
             _ when m.Contains("recognised as a duplicate") => "statement_line_duplicate",
             _ when m.Contains("held for review cannot be matched") => "statement_line_in_review",
             _ when m.Contains("only a statement line held for review") => "line_not_in_review",
-            _ when m.Contains("reversed ledger line cannot be closed") => "session_has_reversed_match",
+            _ when m.Contains("importer of a statement line cannot decide") => "reviewer_must_differ",
+            _ when m.Contains("other than the closer") => "reviewer_must_differ",
+            _ when m.Contains("closer of a reconciliation session cannot acknowledge") => "acknowledger_must_differ",
+            _ when m.Contains("no reversal flag yet cannot be closed") => "session_has_reversed_match",
+            _ when m.Contains("unacknowledged reversal flag cannot close") => "reversal_flag_open",
             _ when m.Contains("reversal flag records") => "match_not_reversed",
             _ when m.Contains("open reconciliation session") => "session_not_open",
             _ when m.Contains("belongs to the bank account of the session") => "statement_line_not_of_account",
@@ -101,18 +111,19 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
     /// number plus sequence, then the running balance: ACCEPTED, recognised DUPLICATE (kept for audit, never matched) or HELD FOR REVIEW when the visible values match a line of an earlier import without decisive evidence. Held lines wait for a
     /// durable human decision (<see cref="DecideLineAsync"/>); every duplicate and every held line writes an audit event. Identical lines inside ONE file are both accepted.
     /// </summary>
-    public async Task<ConfigResult<StatementImportResult>> ImportAsync(Guid actor, Guid companyId, Guid bankAccountId, string fileSha256, IReadOnlyList<StatementLineInput> lines, string? statementNo = null, CancellationToken ct = default)
+    public async Task<ConfigResult<StatementImportResult>> ImportAsync(Guid actor, Guid companyId, Guid bankAccountId, string fileSha256, IReadOnlyList<StatementLineInput> lines, string? statementNo = null, short sourceFormat = SourceFormats.Csv, string parserVersion = "canonical-csv-1", CancellationToken ct = default)
     {
         if (actor == Guid.Empty || bankAccountId == Guid.Empty || lines is null || lines.Count is 0 or > MaxLinesPerImport || fileSha256 is null || fileSha256.Length != 64 || !fileSha256.All(ch => ch is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
             return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_invalid");
         var stmt = string.IsNullOrWhiteSpace(statementNo) ? null : statementNo.Trim();
-        if ((stmt?.Length ?? 0) > 50) return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_invalid");
+        var pv = parserVersion?.Trim();
+        if ((stmt?.Length ?? 0) > 50 || sourceFormat is < 1 or > 4 || string.IsNullOrEmpty(pv) || pv.Length > 30) return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_invalid");
         var prepared = new List<(StatementLineInput L, string? Ref, string? Ext)>();
         foreach (var l in lines)
         {
             string? r = string.IsNullOrWhiteSpace(l.Reference) ? null : l.Reference.Trim(), e = string.IsNullOrWhiteSpace(l.ExternalId) ? null : l.ExternalId.Trim();
             if (l.Amount == 0 || decimal.Round(l.Amount, 4) != l.Amount || Math.Abs(l.Amount) >= 1e16m /* 16 integer digits = numeric(20,4) */ || l.Currency is not { Length: 3 } || !l.Currency.All(ch => ch is >= 'A' and <= 'Z') || (r?.Length ?? 0) > 200 || (e?.Length ?? 0) > 200
-                || l.Sequence is < 1 || (l.RunningBalance is { } rb && (decimal.Round(rb, 4) != rb || Math.Abs(rb) >= 1e16m)))
+                || (l.RawRecord?.Length ?? 0) > 4000 || l.RawRecord?.Length == 0 || l.Sequence is < 1 || (l.RunningBalance is { } rb && (decimal.Round(rb, 4) != rb || Math.Abs(rb) >= 1e16m)))
                 return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_line_invalid");
             prepared.Add((l, r, e));
         }
@@ -123,9 +134,9 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                 var importId = Guid.NewGuid();
                 try
                 {
-                    await using (var ins = new NpgsqlCommand($"INSERT INTO {Imp.Table} ({Imp.Id}, {Imp.BankAccountId}, {Imp.FileSha256}, {Imp.StatementNo}, {Imp.LineCount}, {Imp.ImportedBy}, {Imp.ImportedAtUtc}) VALUES (@id, @a, @h, @sn, @n, @by, @now)", work.Connection, work.Transaction))
+                    await using (var ins = new NpgsqlCommand($"INSERT INTO {Imp.Table} ({Imp.Id}, {Imp.BankAccountId}, {Imp.FileSha256}, {Imp.StatementNo}, {Imp.SourceFormat}, {Imp.ParserVersion}, {Imp.LineCount}, {Imp.ImportedBy}, {Imp.ImportedAtUtc}) VALUES (@id, @a, @h, @sn, @sf, @pv, @n, @by, @now)", work.Connection, work.Transaction))
                     {
-                        ins.Parameters.AddWithValue("id", importId); ins.Parameters.AddWithValue("a", bankAccountId); ins.Parameters.AddWithValue("h", fileSha256); ins.Parameters.AddWithValue("sn", (object?)stmt ?? DBNull.Value); ins.Parameters.AddWithValue("n", prepared.Count);
+                        ins.Parameters.AddWithValue("id", importId); ins.Parameters.AddWithValue("a", bankAccountId); ins.Parameters.AddWithValue("h", fileSha256); ins.Parameters.AddWithValue("sn", (object?)stmt ?? DBNull.Value); ins.Parameters.AddWithValue("sf", sourceFormat); ins.Parameters.AddWithValue("pv", pv); ins.Parameters.AddWithValue("n", prepared.Count);
                         ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", clock.GetUtcNow());
                         await ins.ExecuteNonQueryAsync(ct);
                     }
@@ -135,12 +146,12 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                         var p = prepared[i];
                         var lineId = Guid.NewGuid();
                         // Disposition and Basis are placeholders: PostgreSQL derives and overwrites them (and the related line); the service reads the verdict back
-                        await using var li = new NpgsqlCommand($"INSERT INTO {Lin.Table} ({Lin.Id}, {Lin.ImportId}, {Lin.BankAccountId}, {Lin.LineNo}, {Lin.ValueDate}, {Lin.Amount}, {Lin.Currency}, {Lin.Reference}, {Lin.ExternalId}, {Lin.Sequence}, {Lin.RunningBalance}, {Lin.Disposition}, {Lin.Basis}) " +
-                            $"VALUES (@id, @imp, @a, @no, @d, @amt, @cur, @ref, @ext, @seq, @bal, 1, 1) RETURNING {Lin.Disposition}, {Lin.Basis}, {Lin.RelatedLineId}", work.Connection, work.Transaction);
+                        await using var li = new NpgsqlCommand($"INSERT INTO {Lin.Table} ({Lin.Id}, {Lin.ImportId}, {Lin.BankAccountId}, {Lin.LineNo}, {Lin.ValueDate}, {Lin.Amount}, {Lin.Currency}, {Lin.Reference}, {Lin.ExternalId}, {Lin.Sequence}, {Lin.RunningBalance}, {Lin.RawRecord}, {Lin.Disposition}, {Lin.Basis}) " +
+                            $"VALUES (@id, @imp, @a, @no, @d, @amt, @cur, @ref, @ext, @seq, @bal, @raw, 1, 1) RETURNING {Lin.Disposition}, {Lin.Basis}, {Lin.RelatedLineId}", work.Connection, work.Transaction);
                         li.Parameters.AddWithValue("id", lineId); li.Parameters.AddWithValue("imp", importId); li.Parameters.AddWithValue("a", bankAccountId); li.Parameters.AddWithValue("no", i + 1);
                         li.Parameters.AddWithValue("d", p.L.ValueDate); li.Parameters.AddWithValue("amt", p.L.Amount); li.Parameters.AddWithValue("cur", p.L.Currency);
                         li.Parameters.AddWithValue("ref", (object?)p.Ref ?? DBNull.Value); li.Parameters.AddWithValue("ext", (object?)p.Ext ?? DBNull.Value);
-                        li.Parameters.AddWithValue("seq", (object?)p.L.Sequence ?? DBNull.Value); li.Parameters.AddWithValue("bal", (object?)p.L.RunningBalance ?? DBNull.Value);
+                        li.Parameters.AddWithValue("seq", (object?)p.L.Sequence ?? DBNull.Value); li.Parameters.AddWithValue("bal", (object?)p.L.RunningBalance ?? DBNull.Value); li.Parameters.AddWithValue("raw", (object?)p.L.RawRecord ?? DBNull.Value);
                         await using var rd = await li.ExecuteReaderAsync(ct);
                         await rd.ReadAsync(ct);
                         var o = new ImportedLineOutcome(i + 1, lineId, rd.GetInt16(0), rd.GetInt16(1), rd.IsDBNull(2) ? null : rd.GetGuid(2));
@@ -161,7 +172,7 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         catch (Abort a) { return Failed<StatementImportResult>(a); }
     }
 
-    /// <summary>The durable decision of a human on a line HELD FOR REVIEW: accept it as a distinct transaction (it may then be matched) or reject it as a duplicate (it never can). One decision per line, final, with a note (1 to 500 characters); audited.</summary>
+    /// <summary>The durable decision of a human on a line HELD FOR REVIEW: accept it as a distinct transaction (it may then be matched) or reject it as a duplicate (it never can). One decision per line, final, with a note (1 to 500 characters); audited. PostgreSQL refuses the user who imported the statement of the line (an independent reviewer is required).</summary>
     public async Task<ConfigResult<bool>> DecideLineAsync(Guid actor, Guid companyId, Guid statementLineId, bool acceptAsDistinct, string note, CancellationToken ct = default)
     {
         var n = note?.Trim();
@@ -202,7 +213,7 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
     }
 
     /// <summary>
-    /// Records a durable flag for every ACTIVE match (closed or open session) whose ledger line was later REVERSED (journal entry status 5) and that has no flag yet. Nothing is changed or voided: a closed reconciliation stays exactly as it was closed.
+    /// REPORT ONLY (never auto-voids). Records a durable flag for every ACTIVE match (closed or open session) whose ledger line was later REVERSED (journal entry status 5) and that has no flag yet. Nothing is changed or voided: a closed reconciliation stays exactly as it was closed.
     /// Returns the number of new flags (idempotent). Call it after reversals (the later slice schedules it).
     /// </summary>
     public async Task<ConfigResult<int>> RecordReversalFlagsAsync(Guid actor, Guid companyId, Guid? bankAccountId = null, CancellationToken ct = default)
@@ -242,7 +253,7 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         catch (Abort a) { return Failed<int>(a); }
     }
 
-    /// <summary>A human acknowledges a reversal flag once, with a note. The match and its (closed) session are NOT changed; an open session can then be closed (or the match voided instead).</summary>
+    /// <summary>A human acknowledges a reversal flag once, with a note; PostgreSQL refuses the user who closed the session of the match (an independent acknowledger is required). The match and its (closed) session are NOT changed; an open session can then be closed (or the match voided instead).</summary>
     public async Task<ConfigResult<BankMatchFlagView>> AcknowledgeReversalAsync(Guid actor, Guid companyId, Guid flagId, string note, CancellationToken ct = default)
     {
         var n = note?.Trim();
@@ -302,17 +313,26 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         catch (Abort a) { return Failed<ReconciliationSessionView>(a); }
     }
 
-    public async Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, CancellationToken ct = default)
+    /// <summary>Closes a session FINALLY: the closer is <paramref name="actor"/> and an independent reviewer (<paramref name="reviewedBy"/>, never the closer) is recorded with the close; whether that user is AUTHORIZED to review is the permission layer of the later activation slice (this service has no authorization by design). A closed reconciliation is immutable.</summary>
+    public async Task<ConfigResult<ReconciliationSessionView>> CloseSessionAsync(Guid actor, Guid companyId, Guid sessionId, long expectedRevision, Guid reviewedBy, CancellationToken ct = default)
     {
-        if (actor == Guid.Empty || sessionId == Guid.Empty) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Invalid, "session_invalid");
+        if (actor == Guid.Empty || sessionId == Guid.Empty || reviewedBy == Guid.Empty) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Invalid, "session_invalid");
+        if (reviewedBy == actor) return ConfigResult<ReconciliationSessionView>.Fail(ConfigStatus.Conflict, "reviewer_must_differ");
+        // the reversal scan runs at close (REPORT ONLY: it flags, it never voids or edits a match); PostgreSQL then refuses the close while a flag of the bank account is unacknowledged
+        var current = await GetSessionAsync(companyId, sessionId, ct);
+        if (current is { IsOpen: true })
+        {
+            var scan = await RecordReversalFlagsAsync(actor, companyId, current.BankAccountId, ct);
+            if (!scan.IsOk) return ConfigResult<ReconciliationSessionView>.Fail(scan.Status, scan.Code);
+        }
         try
         {
             await transactions.ExecuteAsync(companyId, async work =>
             {
                 try
                 {
-                    await using var c = new NpgsqlCommand($"UPDATE {Ses.Table} SET {Ses.Status} = 2, {Ses.ClosedBy} = @by, {Ses.ClosedAtUtc} = @now, {Ses.Revision} = {Ses.Revision} + 1 WHERE {Ses.Id} = @id AND {Ses.Revision} = @rev AND {Ses.Status} = 1", work.Connection, work.Transaction);
-                    c.Parameters.AddWithValue("id", sessionId); c.Parameters.AddWithValue("rev", expectedRevision); c.Parameters.AddWithValue("by", actor); c.Parameters.AddWithValue("now", clock.GetUtcNow());
+                    await using var c = new NpgsqlCommand($"UPDATE {Ses.Table} SET {Ses.Status} = 2, {Ses.ClosedBy} = @by, {Ses.ClosedAtUtc} = @now, {Ses.ReviewedBy} = @rv, {Ses.ReviewedAtUtc} = @now, {Ses.Revision} = {Ses.Revision} + 1 WHERE {Ses.Id} = @id AND {Ses.Revision} = @rev AND {Ses.Status} = 1", work.Connection, work.Transaction);
+                    c.Parameters.AddWithValue("id", sessionId); c.Parameters.AddWithValue("rev", expectedRevision); c.Parameters.AddWithValue("rv", reviewedBy); c.Parameters.AddWithValue("by", actor); c.Parameters.AddWithValue("now", clock.GetUtcNow());
                     if (await c.ExecuteNonQueryAsync(ct) == 0) throw new Abort(ConfigStatus.PreconditionFailed, "session_not_open_or_revision_mismatch");
                 }
                 catch (PostgresException ex) { throw Map(ex); }
@@ -379,10 +399,10 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
     public async Task<ReconciliationSessionView?> GetSessionAsync(Guid companyId, Guid id, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var c = new NpgsqlCommand($"SELECT {Ses.Id}, {Ses.BankAccountId}, {Ses.Status}, {Ses.OpenedBy}, {Ses.OpenedAtUtc}, {Ses.ClosedBy}, {Ses.ClosedAtUtc}, {Ses.Revision} FROM {Ses.Table} WHERE {Ses.Id} = @id", conn);
+        await using var c = new NpgsqlCommand($"SELECT {Ses.Id}, {Ses.BankAccountId}, {Ses.Status}, {Ses.OpenedBy}, {Ses.OpenedAtUtc}, {Ses.ClosedBy}, {Ses.ClosedAtUtc}, {Ses.Revision}, {Ses.ReviewedBy} FROM {Ses.Table} WHERE {Ses.Id} = @id", conn);
         c.Parameters.AddWithValue("id", id);
         await using var r = await c.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? new ReconciliationSessionView(r.GetGuid(0), r.GetGuid(1), r.GetInt16(2) == 1, r.GetGuid(3), r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetInt64(7)) : null;
+        return await r.ReadAsync(ct) ? new ReconciliationSessionView(r.GetGuid(0), r.GetGuid(1), r.GetInt16(2) == 1, r.GetGuid(3), r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetGuid(8)) : null;
     }
 
     public async Task<BankMatchView?> GetMatchAsync(Guid companyId, Guid id, CancellationToken ct = default)

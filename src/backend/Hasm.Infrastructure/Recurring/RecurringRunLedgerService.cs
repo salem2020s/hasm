@@ -16,10 +16,10 @@ public sealed record RecurringRunClaim(bool Created, RecurringRunView Run);
 
 public static class RecurringAuditEvents
 {
-    public const short RunClaimed = 2500;
-    public const short RunProduced = 2501;
-    public const short RunFailed = 2502;
-    public const short RunRetried = 2503;
+    public const short RunClaimed = 2700;
+    public const short RunProduced = 2701;
+    public const short RunFailed = 2702;
+    public const short RunRetried = 2703;
 }
 
 /// <summary>

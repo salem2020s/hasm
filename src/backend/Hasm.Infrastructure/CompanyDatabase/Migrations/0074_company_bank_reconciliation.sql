@@ -2,12 +2,13 @@
 -- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session, the void columns of a match and the acknowledgement columns of a reversal flag; never DELETE or TRUNCATE).
 -- INERT: nothing imports a statement, opens a session or writes a match in production, and NOTHING POSTS: a match is a link between a statement line and an existing POSTED ledger line of the bank account's bound general-ledger
 -- account; differences, fees and adjustments are NOT written off here (separate approved documents are an open owner question, ARQ; tolerances and bank file formats are open as well, so none is encoded).
--- OWNER POLICY (2026-12-11), enforced by PostgreSQL: (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose):
+-- OWNER POLICY (2026-12-11), enforced by PostgreSQL: (0) the source of every import is recorded (format 1 CSV, 2 XLSX, 3 MT940, 4 CAMT.053, parser version, file hash, optional raw record text per line); a session is closed only with the recorded review of a user other than the closer; tolerance is ZERO
+-- (a match is an exact amount at currency precision; nothing is ever written off or adjusted here); (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose):
 -- ACCEPTED (1), recognised DUPLICATE (2, with the earlier line it repeats) or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence
--- of the line within it, and the running balance after the line; a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer records a durable,
--- append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note. (2) ONE open reconciliation session per bank account (Release 1; a unique partial index). (3) A closed session and its matches NEVER change: when a
+-- of the line within it, and the running balance after the line (descriptions are compared trimmed, case-folded and whitespace-normalised; a different balance proves another transaction only when the statement position also differs); a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer records a durable,
+-- append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note, by a user other than the importer. (2) ONE open reconciliation session per bank account (Release 1; a unique partial index). (3) A closed session and its matches NEVER change: when a
 -- matched ledger line is later reversed (journal entry status 5), a durable flag records it for acknowledgement (never an automatic void, never a silent edit); an open session cannot be closed while it holds an active match on a reversed ledger line
--- that is neither voided nor acknowledged.
+-- that has no flag, and no session of a bank account can be closed while the account holds an unacknowledged reversal flag of an active match (acknowledgement by a user other than the closer of the session; opening a session is never blocked; nothing is ever auto-voided).
 -- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file bytes are refused loudly, no line is lost), with an optional statement number; (2) their lines, append-only, in the currency of the bank account, with an
 -- optional bank transaction identifier, statement sequence and running balance; (3) review decisions of held lines; (4) reconciliation sessions (open, then closed, forever); (5) matches: statement line to ledger line with a positive matched amount.
 -- PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank account, the statement line is accepted (or a held line accepted by review), the ledger line is POSTED,
@@ -20,6 +21,8 @@ CREATE TABLE t_8706be74 (
     c_28cad2c9 uuid NOT NULL,
     c_40385018 char(64) NOT NULL,
     c_dd5482ca text NULL,
+    c_ef55fd1c smallint NOT NULL,
+    c_caed2f40 text NOT NULL,
     c_6332624e integer NOT NULL,
     c_f58763ea uuid NOT NULL,
     c_063acba0 timestamptz NOT NULL,
@@ -27,7 +30,7 @@ CREATE TABLE t_8706be74 (
     CONSTRAINT k_40ce0611 FOREIGN KEY (c_28cad2c9) REFERENCES t_1f78861e (c_a448c834),
     CONSTRAINT k_92895034 UNIQUE (c_28cad2c9, c_40385018),
     CONSTRAINT k_0bd84d44 UNIQUE (c_d958ac9d, c_28cad2c9),
-    CONSTRAINT k_0f30f139 CHECK (c_40385018 ~ '^[0-9a-f]{64}$' AND c_6332624e > 0
+    CONSTRAINT k_0f30f139 CHECK (c_40385018 ~ '^[0-9a-f]{64}$' AND c_6332624e > 0 AND c_ef55fd1c IN (1, 2, 3, 4) AND c_caed2f40 = btrim(c_caed2f40) AND char_length(c_caed2f40) BETWEEN 1 AND 30
         AND (c_dd5482ca IS NULL OR (c_dd5482ca = btrim(c_dd5482ca) AND char_length(c_dd5482ca) BETWEEN 1 AND 50)))
 );
 CREATE FUNCTION f_4082f429() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -48,8 +51,8 @@ CREATE TRIGGER r_a095c880 BEFORE DELETE ON t_8706be74 FOR EACH ROW EXECUTE FUNCT
 CREATE TRIGGER r_564590d0 BEFORE TRUNCATE ON t_8706be74 FOR EACH STATEMENT EXECUTE FUNCTION f_e4d1f411();
 
 -- Disposition: 1 accepted, 2 recognised duplicate (RelatedLineId = the earlier line it repeats), 3 held for manual review (RelatedLineId = the line it resembles). Disposition and Basis are DERIVED BY POSTGRESQL (whatever the caller supplies is overwritten).
--- Basis: 1 new (no candidate), 2 distinct by bank identifier, 3 distinct by running balance, 4 duplicate by bank identifier, 5 duplicate by statement position, 6 duplicate by running balance,
---        7 review: bank identifier reused with other values, 8 review: same visible values and no decisive evidence, 9 review: position and balance evidence contradict.
+-- Basis: 1 new (no candidate), 2 distinct by bank identifier, 3 distinct by running balance AND statement position (both known, both differ), 4 duplicate by bank identifier, 5 duplicate by statement position, 6 duplicate by running balance,
+--        7 review: bank identifier reused with other values, 8 review: same visible values and no decisive evidence, 9 review: position and balance evidence contradict (same position with another balance, or the same balance at another position of the same statement).
 CREATE TABLE t_cf25c8cf (
     c_25e8f33e uuid NOT NULL,
     c_46ed1fcf uuid NOT NULL,
@@ -62,6 +65,7 @@ CREATE TABLE t_cf25c8cf (
     c_c3908425 text NULL,
     c_15adec0a integer NULL,
     c_3f25c937 numeric(20,4) NULL,
+    c_6ab7432e text NULL,
     c_40a8737c smallint NOT NULL,
     c_72b53edc smallint NOT NULL,
     c_9b64db35 uuid NULL,
@@ -70,7 +74,7 @@ CREATE TABLE t_cf25c8cf (
     CONSTRAINT k_94c42318 UNIQUE (c_46ed1fcf, c_3c52b00d),
     CONSTRAINT k_62d9c002 UNIQUE (c_25e8f33e, c_e0577897),
     CONSTRAINT k_68b1e64e FOREIGN KEY (c_9b64db35, c_e0577897) REFERENCES t_cf25c8cf (c_25e8f33e, c_e0577897),
-    CONSTRAINT k_e6eed21f CHECK (c_3c52b00d > 0 AND c_d171e60d <> 0 AND c_51fd83e1 ~ '^[A-Z]{3}$' AND (c_15adec0a IS NULL OR c_15adec0a >= 1)
+    CONSTRAINT k_e6eed21f CHECK (c_3c52b00d > 0 AND c_d171e60d <> 0 AND c_51fd83e1 ~ '^[A-Z]{3}$' AND (c_15adec0a IS NULL OR c_15adec0a >= 1) AND (c_6ab7432e IS NULL OR char_length(c_6ab7432e) BETWEEN 1 AND 4000)
         AND ((c_40a8737c = 1 AND c_72b53edc IN (1, 2, 3) AND c_9b64db35 IS NULL)
           OR (c_40a8737c = 2 AND c_72b53edc IN (4, 5, 6) AND c_9b64db35 IS NOT NULL)
           OR (c_40a8737c = 3 AND c_72b53edc IN (7, 8, 9) AND c_9b64db35 IS NOT NULL))
@@ -79,6 +83,7 @@ CREATE TABLE t_cf25c8cf (
 );
 -- backstop of the identifier rule: one ACCEPTED line per bank transaction identifier and bank account (a held line is not accepted until a reviewer decides)
 CREATE UNIQUE INDEX k_8f44acb1 ON t_cf25c8cf (c_e0577897, c_c3908425) WHERE c_c3908425 IS NOT NULL AND c_40a8737c = 1;
+CREATE INDEX k_cf5afc54 ON t_cf25c8cf (c_e0577897, c_c3908425) WHERE c_c3908425 IS NOT NULL;   -- the identifier lookup of the classification reads held and duplicate lines too
 CREATE INDEX k_5241c279 ON t_cf25c8cf (c_e0577897, c_aaaeba54, c_d171e60d);
 CREATE FUNCTION f_fa9d40fa() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -87,7 +92,10 @@ DECLARE
     v_prior uuid;
     c record;
     v_ncand integer := 0;
+    v_ref text;
     v_pos boolean;
+    v_posdiff boolean;
+    v_samestmt_diffseq boolean;
     v_known boolean;
     v_equal boolean;
     v_dup uuid;
@@ -95,11 +103,13 @@ DECLARE
     v_conflict uuid;
     v_none uuid;
 BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'bank statement lines are classified under READ COMMITTED only'; END IF;   -- a stale snapshot would miss lines committed by a concurrent import
     PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897 FOR NO KEY UPDATE;   -- imports of one bank account are serialised: the classification below sees every earlier line
     SELECT btrim(a.c_844ff4fc) INTO v_cur FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897;
     IF v_cur IS DISTINCT FROM btrim(NEW.c_51fd83e1) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
     SELECT x.c_dd5482ca INTO v_stmt FROM t_8706be74 x WHERE x.c_d958ac9d = NEW.c_46ed1fcf;
     NEW.c_9b64db35 := NULL;
+    v_ref := CASE WHEN NEW.c_005a5432 IS NULL THEN NULL ELSE lower(regexp_replace(btrim(NEW.c_005a5432), '[[:space:]]+', ' ', 'g')) END;   -- descriptions are compared trimmed, case-folded and whitespace-normalised
     -- 1. the stable bank transaction identifier decides first (equal identifier AND equal date, amount and currency: the same transaction; equal identifier with other values: an anomaly for a human)
     IF NEW.c_c3908425 IS NOT NULL THEN
         SELECT x.c_25e8f33e INTO v_prior FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf
@@ -114,21 +124,29 @@ BEGIN
     FOR c IN SELECT x.c_25e8f33e AS id, x.c_c3908425 AS ext, x.c_15adec0a AS seq, x.c_3f25c937 AS bal, i.c_dd5482ca AS stmt
                FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf
               WHERE x.c_e0577897 = NEW.c_e0577897 AND x.c_46ed1fcf <> NEW.c_46ed1fcf AND x.c_40a8737c IN (1, 3)
-                AND x.c_aaaeba54 = NEW.c_aaaeba54 AND x.c_d171e60d = NEW.c_d171e60d AND btrim(x.c_51fd83e1) = btrim(NEW.c_51fd83e1) AND x.c_005a5432 IS NOT DISTINCT FROM NEW.c_005a5432
+                AND x.c_aaaeba54 = NEW.c_aaaeba54 AND x.c_d171e60d = NEW.c_d171e60d AND btrim(x.c_51fd83e1) = btrim(NEW.c_51fd83e1) AND (CASE WHEN x.c_005a5432 IS NULL THEN NULL ELSE lower(regexp_replace(btrim(x.c_005a5432), '[[:space:]]+', ' ', 'g')) END) IS NOT DISTINCT FROM v_ref
               ORDER BY i.c_063acba0, x.c_3c52b00d, x.c_25e8f33e
     LOOP
         IF NEW.c_c3908425 IS NOT NULL AND c.ext IS NOT NULL THEN CONTINUE; END IF;
         v_ncand := v_ncand + 1;
-        v_pos := v_stmt IS NOT NULL AND c.stmt IS NOT NULL AND v_stmt = c.stmt AND NEW.c_15adec0a IS NOT NULL AND c.seq IS NOT NULL AND NEW.c_15adec0a = c.seq;
+        v_pos := v_stmt IS NOT NULL AND c.stmt IS NOT NULL AND v_stmt = c.stmt AND NEW.c_15adec0a IS NOT NULL AND c.seq IS NOT NULL AND NEW.c_15adec0a = c.seq;                    -- same statement number and sequence
+        v_posdiff := v_stmt IS NOT NULL AND c.stmt IS NOT NULL AND NEW.c_15adec0a IS NOT NULL AND c.seq IS NOT NULL AND NOT v_pos;                                                         -- the position is known on both sides and differs
+        v_samestmt_diffseq := v_posdiff AND v_stmt = c.stmt;
         v_known := NEW.c_3f25c937 IS NOT NULL AND c.bal IS NOT NULL;
         v_equal := v_known AND NEW.c_3f25c937 = c.bal;
-        IF v_equal OR (v_pos AND NOT v_known) THEN
-            IF v_dup IS NULL THEN v_dup := c.id; v_dup_basis := CASE WHEN v_pos THEN 5 ELSE 6 END; END IF;
-        ELSIF v_pos AND v_known THEN
-            IF v_conflict IS NULL THEN v_conflict := c.id; END IF;
-        ELSIF NOT v_known THEN
-            IF v_none IS NULL THEN v_none := c.id; END IF;
-        END IF;   -- known and different balances without an equal position: decisive evidence of a DIFFERENT transaction
+        IF v_equal THEN
+            IF v_samestmt_diffseq THEN
+                IF v_conflict IS NULL THEN v_conflict := c.id; END IF;    -- the same balance at another position of the same statement: contradicting evidence, a human decides
+            ELSIF v_dup IS NULL THEN v_dup := c.id; v_dup_basis := CASE WHEN v_pos THEN 5 ELSE 6 END; END IF;
+        ELSIF v_pos THEN
+            IF v_known THEN
+                IF v_conflict IS NULL THEN v_conflict := c.id; END IF;    -- the same position with another balance: contradicting evidence
+            ELSIF v_dup IS NULL THEN v_dup := c.id; v_dup_basis := 5; END IF;
+        ELSIF v_known AND v_posdiff THEN
+            NULL;   -- another balance AND another statement position: decisive evidence of a DIFFERENT transaction
+        ELSIF v_none IS NULL THEN
+            v_none := c.id;   -- anything else (no balance, or another balance without a comparable position) is not decisive
+        END IF;
     END LOOP;
     IF v_dup IS NOT NULL THEN NEW.c_40a8737c := 2; NEW.c_72b53edc := v_dup_basis; NEW.c_9b64db35 := v_dup;
     ELSIF v_conflict IS NOT NULL THEN NEW.c_40a8737c := 3; NEW.c_72b53edc := 9; NEW.c_9b64db35 := v_conflict;
@@ -165,6 +183,8 @@ CREATE FUNCTION f_f1bd8eb0() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM t_cf25c8cf x WHERE x.c_25e8f33e = NEW.c_ef6eb9f1 AND x.c_e0577897 = NEW.c_7247182f AND x.c_40a8737c = 3) THEN
         RAISE EXCEPTION 'only a statement line held for review can be decided'; END IF;
+    IF EXISTS (SELECT 1 FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf WHERE x.c_25e8f33e = NEW.c_ef6eb9f1 AND i.c_f58763ea = NEW.c_e25dd391) THEN
+        RAISE EXCEPTION 'the importer of a statement line cannot decide it (an independent reviewer is required)'; END IF;
     RETURN NEW;
 END;
 $$;
@@ -186,12 +206,16 @@ CREATE TABLE t_06d25a7a (
     c_33f701ad timestamptz NOT NULL,
     c_6364521a uuid NULL,
     c_b1c3b85c timestamptz NULL,
+    c_d65fb11f uuid NULL,
+    c_ceb3e03c timestamptz NULL,
     c_faf95834 bigint NOT NULL,
     CONSTRAINT k_2c51ba87 PRIMARY KEY (c_d3974da8),
     CONSTRAINT k_f1d282c3 FOREIGN KEY (c_72417592) REFERENCES t_1f78861e (c_a448c834),
     CONSTRAINT k_3c09aa1a UNIQUE (c_d3974da8, c_72417592),
     CONSTRAINT k_79f634c0 CHECK (c_faf95834 >= 1 AND c_e2e7a981 IN (1, 2) AND ((c_e2e7a981 = 2) = (c_6364521a IS NOT NULL AND c_b1c3b85c IS NOT NULL))
-        AND ((c_6364521a IS NULL) = (c_b1c3b85c IS NULL)))
+        AND ((c_6364521a IS NULL) = (c_b1c3b85c IS NULL))
+        AND ((c_e2e7a981 = 2) = (c_d65fb11f IS NOT NULL AND c_ceb3e03c IS NOT NULL)) AND ((c_d65fb11f IS NULL) = (c_ceb3e03c IS NULL))
+        AND (c_d65fb11f IS NULL OR c_d65fb11f <> c_6364521a))
 );
 -- Release 1: ONE open reconciliation session per bank account
 CREATE UNIQUE INDEX k_97e35b3a ON t_06d25a7a (c_72417592) WHERE c_e2e7a981 = 1;
@@ -209,10 +233,15 @@ BEGIN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
     IF NOT (OLD.c_e2e7a981 = 1 AND NEW.c_e2e7a981 = 2 AND NEW.c_faf95834 = OLD.c_faf95834 + 1) THEN
         RAISE EXCEPTION 'a reconciliation session is only closed (once, revision +1); a closed session never changes'; END IF;
+    IF NEW.c_d65fb11f IS NULL OR NEW.c_d65fb11f = NEW.c_6364521a THEN
+        RAISE EXCEPTION 'a reconciliation session is closed only with the recorded review of a user other than the closer'; END IF;
     IF EXISTS (SELECT 1 FROM t_834037ce m JOIN t_783c8d98 j ON j.c_5ffa4fb6 = m.c_cce95318 JOIN t_f3158869 e ON e.c_14f317c6 = j.c_39596059
                 WHERE m.c_c6b278d4 = OLD.c_d3974da8 AND m.c_0a7ccc44 IS NULL AND e.c_4e4c6448 <> 4
-                  AND NOT EXISTS (SELECT 1 FROM t_bd613dea f WHERE f.c_c86c542f = m.c_5dca1736 AND f.c_f50f98af = 2)) THEN
-        RAISE EXCEPTION 'a session with an active match on a reversed ledger line cannot be closed until the match is voided or the reversal is acknowledged'; END IF;
+                  AND NOT EXISTS (SELECT 1 FROM t_bd613dea f WHERE f.c_c86c542f = m.c_5dca1736)) THEN
+        RAISE EXCEPTION 'a session with an active match on a reversed ledger line that has no reversal flag yet cannot be closed (run the reversal scan)'; END IF;
+    -- an unacknowledged reversal flag of ANY active match of the bank account does not block opening a session but blocks closing the next one (a voided match needs no acknowledgement)
+    IF EXISTS (SELECT 1 FROM t_bd613dea f JOIN t_834037ce m ON m.c_5dca1736 = f.c_c86c542f WHERE f.c_29746bf6 = OLD.c_72417592 AND f.c_f50f98af = 1 AND m.c_0a7ccc44 IS NULL) THEN
+        RAISE EXCEPTION 'a bank account with an unacknowledged reversal flag cannot close a reconciliation session'; END IF;
     RETURN NEW;
 END;
 $$;
@@ -343,6 +372,8 @@ BEGIN
     IF NEW.c_47e96467 <> OLD.c_47e96467 OR NEW.c_c86c542f <> OLD.c_c86c542f OR NEW.c_29746bf6 <> OLD.c_29746bf6 OR NEW.c_4a1fbc07 <> OLD.c_4a1fbc07 OR NEW.c_236a4e92 <> OLD.c_236a4e92 THEN
         RAISE EXCEPTION 'the identity of a reversal flag never changes'; END IF;
     IF NOT (OLD.c_f50f98af = 1 AND NEW.c_f50f98af = 2) THEN RAISE EXCEPTION 'a reversal flag is acknowledged once and never changes afterwards'; END IF;
+    IF EXISTS (SELECT 1 FROM t_834037ce m JOIN t_06d25a7a x ON x.c_d3974da8 = m.c_c6b278d4 WHERE m.c_5dca1736 = OLD.c_c86c542f AND x.c_6364521a = NEW.c_6b8d57dd) THEN
+        RAISE EXCEPTION 'the closer of a reconciliation session cannot acknowledge a reversal flag of it (an independent reviewer is required)'; END IF;
     RETURN NEW;
 END;
 $$;
