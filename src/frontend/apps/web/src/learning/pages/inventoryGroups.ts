@@ -9,7 +9,7 @@ export const inventoryGroupsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.4.md", "D-285"],
   what: {
-    ar: "تُنظّم مجموعات المواد الأصناف في شجرة وتحدّد سياسة تقييم المخزون. ويمكن ضبط طريقة التقييم الافتراضية للشركة من السجل نفسه.",
+    ar: "تُنظّم مجموعات المواد سجلات المخزون في شجرة وتحدّد سياسة تقييم المخزون. ويمكن ضبط طريقة التقييم الافتراضية للشركة من السجل نفسه.",
     en: "Item groups organize items in a hierarchy and define the valuation policy. Set the company-wide default valuation method in the same register.",
   },
   why: {
