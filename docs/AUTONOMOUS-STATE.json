@@ -1,11 +1,17 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-11",
   "main": {
-    "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
-    "head": "c9cfdc37",
-    "note": "Session 2ea67414 (2026-12-09) ended: see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-09. Open Drafts: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh).",
-    "latestVerifiedGreenBackend": "NOT VERIFIED"
+    "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
+    "head": "5cb22548",
+    "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
+    "latestVerifiedGreenBackend": "NOT VERIFIED",
+    "previous": {
+      "updatedAt": "2026-12-09",
+      "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+      "head": "c9cfdc37",
+      "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+    }
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -15,6 +21,42 @@
     "generator": "tools/roadmap (node tools/roadmap/generate.js --check)"
   },
   "mergedRecently": [
+    {
+      "pr": 740,
+      "phase": "batch/inert-backend-1",
+      "mergeCommit": "5cb22548d9c62cee29be79ee72126758eb7882fb",
+      "headMerged": "NOT VERIFIED"
+    },
+    {
+      "pr": 732,
+      "phase": "3.14 PA-2 validation",
+      "mergeCommit": "fc8d3c85f7a031cd77ed38b543ed030eb39dcfd1",
+      "headMerged": "NOT VERIFIED"
+    },
+    {
+      "pr": 736,
+      "phase": "3.14 PA-5 approval policy",
+      "mergeCommit": "feaaabf899ae1f34c035aeb03ba702275308bd4a",
+      "headMerged": "NOT VERIFIED"
+    },
+    {
+      "pr": 735,
+      "phase": "3.14 PA-1 soft-closed",
+      "mergeCommit": "f90296c7034860e56fbcf974299513e87a085b21",
+      "headMerged": "NOT VERIFIED"
+    },
+    {
+      "pr": 737,
+      "phase": "3.13 S4d-8 R1",
+      "mergeCommit": "881e022a598473422af6a82663c99eee03698fb9",
+      "headMerged": "NOT VERIFIED"
+    },
+    {
+      "pr": 739,
+      "phase": "local-first workflow",
+      "mergeCommit": "0019ee40d5c3949a0e75ff80b71595c83fe4a9b3",
+      "headMerged": "NOT VERIFIED"
+    },
     {
       "pr": 279,
       "phase": "daily session rotation (lock script, docs, routine prompt)",
