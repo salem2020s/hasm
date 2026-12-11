@@ -175,8 +175,9 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
     [PostgresRoleFact]
     public async Task A_plan_with_compensation_lines_is_refused_by_the_refusing_default_journal_writer_before_any_lock()
     {
-        await Prepare();                                                                                        // receipt and issue with POSTED journals: the issue's cost changes, so the plan has compensation lines
-        await PrepareRuntime(executorGrant: true);
+        await PrepareRuntime(executorGrant: true);                                                              // receipt and issue with POSTED journals: the issue's cost changes, so the plan has compensation lines
+        await PostJournal(await ReceiveDoc(Avg, 10m, 100m, "2026-03-10"));
+        await PostJournal(await IssueDoc(Avg, 4m, "2026-03-12"));
         var (_, _, plan) = await Proposed(await PlanUser());
         Assert.True(await Sql<long>($"SELECT count(*) FROM {CL.Table} WHERE {CL.PlanId} = '{plan.Id}'") > 0);
         plan = Ok(await Approval().ApproveAsync((await ApproverUser()).Id, Company.Id, plan.Id, plan.Revision));
@@ -310,7 +311,8 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
     {
         for (var i = 0; i < 300; i++)
         {
-            var n = await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type IN ('Lock', 'LWLock') AND state = 'active'");
+            // pg_locks is visible whatever role holds or waits (pg_stat_activity hides the wait state of another role's sessions); the isolated test cluster runs one test at a time
+            var n = await Sql<long>("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted");
             if (n >= atLeast) return;
             await Task.Delay(50);
         }
@@ -326,6 +328,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         var a = await Arrange();
         var group = await Sql<Guid>($"SELECT {I.GroupId} FROM {I.Table} WHERE {I.Id} = '{a.Item.Id}'");
         var branch = await Sql<Guid>($"SELECT {CompanySchema.Warehouse.BranchId} FROM {CompanySchema.Warehouse.Table} WHERE {CompanySchema.Warehouse.Id} = '{W1.Id}'");
+        var issue = await Approved(Issue(W2, "2026-03-14", L(a.Item, Pcs, 1m)));                                // created before: a document mutation takes the posting lock too
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = Task.Run(() => Executor_(async (step, _) => { if (step == pauseAt) { paused.TrySetResult(); await release.Task; } }).ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant));
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(60));
@@ -345,10 +348,12 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         // an ordinary journal draft (the real journal service: it locks nothing the executor needs and appends last) and an ordinary stock posting on a closure position (waits at the posting lock)
         var journal = Task.Run(async () => { try { Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput("test:e3-adversary", new JournalInput(new DateOnly(2026, 3, 12), "adversary", branch,
             [new JournalLineInput(StockAcc.Id, null, null, 5m, null, null, null, null, null), new JournalLineInput(CogsAcc.Id, null, null, null, 5m, null, null, null, null)], null)), false)); return (string?)null; } catch (Exception e) { return Describe(e); } });
-        await WaitForLockWaiters(rows.Length);
+        // an ordinary stock posting on a closure position (it takes the posting lock first, then its document, items, periods, accounts and positions, and appends last)
+        var ordinary = Task.Run(async () => { try { Ok(await Post(issue)); return (string?)null; } catch (Exception e) { return Describe(e); } });
+        await WaitForLockWaiters(rows.Length + 1);
         release.SetResult();
         var result = await run;
-        var outcomes = await Task.WhenAll(adversaries.Append(journal));
+        var outcomes = await Task.WhenAll(adversaries.Append(journal).Append(ordinary));
         Assert.True(result.IsOk, $"the executor ended with {result.Status} {result.Code} (a deadlock answers execution_retry)");
         Assert.All(outcomes, o => Assert.True(o is null, "an adversary failed: " + o));
         Assert.Equal(CompensationPlanStore.Executed, await PlanStatus(a.Plan.Id));
