@@ -85,3 +85,9 @@ Copy-ready lines (one per migration; reply with the numbers you authorize and an
 - AUTHORIZE 0074_company_bank_reconciliation.sql, SHA-256 322d484479fbb69a2b03beadceb3e6927ec020251720e483bb9eab60be80e167, commit fc10da3594c62d310e46846073bada1b3078e2b1, with B-Q1 = (a)/(b)/(c, as drafted) and B-Q2 = ____.
 - AUTHORIZE 0075_company_print_templates.sql, SHA-256 2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41, commit fc10da3594c62d310e46846073bada1b3078e2b1.
 Separate protected lines (each only if intended): "AUTHORIZE the ApprovedTriggerSwitches entry for 0046"; "AUTHORIZE the MigrationGuardTests pin for 0048"; "AUTHORIZE the backend.yml --check steps for generators X" (with the `ci-change-approved` label applied by the owner).
+
+
+## Update 2026-12-11 (owner direct messages)
+- INDIVIDUALLY AUTHORIZED exact SQL (hashes verified from git by the lead): system 0046 a92baf0b…8a6b @8358db2e; 0047 4641a08a…0a55 and 0048 8f62eb0f…57b2 @0b1f4394; company 0067 19274410…bc04 @f310483e; 0068 a45738af…10bb @84ae721f; 0069 44105895…0a36 and 0070 c8254d53…44ba @f790919b; 0071 8a70d4ea…e62d @a34d62e3; 0073 9732882e…8193 and 0075 2b390562…9b41 @fc10da35. Authorized does not mean merged; merge needs the batch gates and protected patches A/B/C (owner-authorized; label required).
+- NOT authorized: 0072 (redesign rev7 pending independent review; all earlier hashes VOID, see docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md), 0074 (rev4 755eaf11…5af9 under independent review; earlier hashes VOID), 4.2 service schema (draft), 4.2 L4a persistence (draft).
+- Numbering: company 0072 and 0074 are reserved for those redesigns; 0073/0075 cannot integrate until both are authorized (the loader refuses gaps).

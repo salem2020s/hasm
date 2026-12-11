@@ -67,3 +67,22 @@ Source: the owner's direct session message of 2026-12-11 "CONSOLIDATED OWNER DEC
 | Protected patches | A (0046 ApprovedTriggerSwitches) and B (0048 MigrationGuardTests pin) AUTHORIZED at docs/protected-diffs-batch3 @961b8a21. C: scope approved, final authorization after exact patch + owner-applied label. 0048 integration only after emergency-flag MAC resolution (D-572) | |
 | 0074/3.20(c) | CSV/XLSX first; MT940/CAMT.053 versioned adapters later; per-format capability matrices; zero tolerance; no write-off; independent reviewer before closure; D-048 reconciliation decisions approved | 0074 rev4 |
 | Authorized SQL | 0046,0047,0048,0067,0068,0069,0070,0071,0073,0075 individually authorized (exact hashes/commits in the owner message and MIGRATION-AUTHORIZATION-INDEX); 0072/0074 revised, new hashes only after independent review | |
+
+## Owner decisions, later 2026-12-11 (0072, 0074, protected patches)
+| Id | Decision | Next action |
+|---|---|---|
+| 0072 Q1 | Only an administrator with a DEDICATED permission may increase storage quotas, with independent approval | rev7 (code/SQL), reviewed |
+| 0072 Q3 | Legacy unscanned attachments must be successfully scanned before download | rev7 verify + test |
+| 0072 Q4 | Isolated quarantine retention configurable under the retention policy; no automatic purge, no invented legal period | rev7 |
+| 0072 Q5 | Scan history preserved in the audit trail | rev7 verify |
+| 0072 Q7/Q8 | first clean scan of a new upload needs no human approval; independent release approver gives a mandatory reason; infected never released | built |
+| 0072 hash | NOT authorized. The rev6 hash 9db805f3… is WITHDRAWN (new decisions change the design); final hash only after independent review of rev7 | |
+| 0074 | Bank reconciliation policies remain approved; complete independent review of rev4, then present the final SHA-256. NOT authorized for merge | review running |
+| Protected patches | A (0046 ApprovedTriggerSwitches, CONDITIONAL: both triggers t_359332ac/r_d3408f58 and t_3e3d4119/r_2601e368 verified RESTORED after the migration incl. failure path), B (0048 pin), C (10 additive backend.yml generator --check steps; Batch 3 applies its 8, the other 2 with the 0073/0075 batch) authorized at docs/protected-diffs-batch3 @961b8a21; the owner-only ci-change-approved label is still required | applied in Batch 3 |
+| SA-04/SA-05 | Approved in principle; final protected diffs need SEPARATE authorization | prepare exact diffs |
+| Capacity | Maintain six active subagents when independent authorized work exists; at most two concurrent heavy PostgreSQL suites | |
+
+## Superseded / VOID SQL hashes (never authorize these)
+- 0072: a4049dd0…058d (draft), b88769f3…27a4 (rev4), 762f1797…0baa (rev5), 9db805f3…0a8c (rev6, withdrawn 2026-12-11).
+- 0074: 322d4844…e167 (draft), 883c1b42…0f1c (rev2), c736044e…b8da (rev3). Rev4 755eaf11…5af9 is under review, NOT authorized.
+- Licensing service schema (draft, unauthorized, branch-only): d17798ac…246b and 0def1ada…bbee are superseded by 6db66a89…9ed2.
