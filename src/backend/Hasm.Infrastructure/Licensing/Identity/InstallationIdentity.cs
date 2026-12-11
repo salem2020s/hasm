@@ -40,19 +40,13 @@ public sealed class InstallationStateTracker
 
     public sealed record State(long Counter, DateTimeOffset HighWater, long RestoreEpoch);
 
-    /// <param name="allowFirstUse">True only for the first run right after key creation; a missing file otherwise reports StateMissing.</param>
-    public (StateVerdict Verdict, State? State) Observe(DateTimeOffset nowUtc, long restoreEpoch, bool allowFirstUse)
+    /// <summary>Records one observation. A missing state file ALWAYS reports StateMissing (never first use): the file is created only by InstallationBootstrap, right after the key store reports that it created the key.</summary>
+    public (StateVerdict Verdict, State? State) Observe(DateTimeOffset nowUtc, long restoreEpoch)
     {
         lock (_gate)
+        using (ProcessLock())
         {
             var cur = Read(out var readVerdict);
-            if (readVerdict == StateVerdict.StateMissing)
-            {
-                if (!allowFirstUse) return (StateVerdict.StateMissing, null);
-                var first = new State(1, nowUtc, restoreEpoch);
-                Write(first);
-                return (StateVerdict.FirstUse, first);
-            }
             if (readVerdict != StateVerdict.Ok || cur is null) return (readVerdict, null);
             var verdict = StateVerdict.Ok;
             if (nowUtc.ToUnixTimeSeconds() < cur.HighWater.ToUnixTimeSeconds()) verdict = StateVerdict.ClockRegressed;
@@ -64,10 +58,39 @@ public sealed class InstallationStateTracker
         }
     }
 
+    /// <summary>Writes the very first state. Internal on purpose: only InstallationBootstrap calls it, and only when the store created the key. Refuses when a state file already exists.</summary>
+    internal (StateVerdict Verdict, State? State) InitializeFirstUse(DateTimeOffset nowUtc, long restoreEpoch)
+    {
+        lock (_gate)
+        using (ProcessLock())
+        {
+            Read(out var v);
+            if (v != StateVerdict.StateMissing) return (v == StateVerdict.Ok ? StateVerdict.StateTampered : v, null);
+            var first = new State(1, nowUtc, restoreEpoch);
+            Write(first);
+            return (StateVerdict.FirstUse, first);
+        }
+    }
+
+    /// <summary>Cross-process serialisation of read-modify-write (advisory file lock beside the state file).</summary>
+    private FileStream ProcessLock()
+    {
+        var dir = Path.GetDirectoryName(_path)!;
+        Directory.CreateDirectory(dir);
+        var lockPath = _path + ".lock";
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            try { return new FileStream(lockPath, new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }); }
+            catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(10); }
+        }
+    }
+
     /// <summary>Hook for L6: the service reports the highest counter it has seen for this installation; a local counter below it means the local state was rolled back or a clone advanced the service view.</summary>
     public StateVerdict CompareWithServer(long serverCounter)
     {
         lock (_gate)
+        using (ProcessLock())
         {
             var cur = Read(out var v);
             if (v != StateVerdict.Ok || cur is null) return v;
@@ -113,5 +136,19 @@ public sealed class InstallationStateTracker
             fs.Flush(true);
         }
         File.Move(tmp, _path, overwrite: true);
+    }
+}
+
+/// <summary>The only way first-use state comes into existence: the state file is initialised exactly when the key store reports that it created the key. An existing key with a missing state file is StateMissing (fail closed, support-assisted recovery), so deleting the state file never resets the high-waters.</summary>
+public static class InstallationBootstrap
+{
+    public sealed record Result(IInstallationKeyHandle Key, InstallationStateTracker Tracker, StateVerdict Verdict, bool KeyCreated);
+
+    public static Result OpenOrCreate(IProtectedKeyStore store, string stateFilePath, DateTimeOffset nowUtc, long restoreEpoch)
+    {
+        var c = store.GetOrCreate();
+        var tracker = new InstallationStateTracker(stateFilePath, c.Handle);
+        var verdict = c.Created ? tracker.InitializeFirstUse(nowUtc, restoreEpoch).Verdict : tracker.Observe(nowUtc, restoreEpoch).Verdict;
+        return new Result(c.Handle, tracker, verdict, c.Created);
     }
 }

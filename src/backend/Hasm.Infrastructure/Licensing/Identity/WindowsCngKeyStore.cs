@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 namespace Hasm.Infrastructure.Licensing.Identity;
 
@@ -17,13 +19,18 @@ public sealed class WindowsCngKeyStore : IProtectedKeyStore
 {
     public const string PlatformProvider = "Microsoft Platform Crypto Provider";
     public const string SoftwareProvider = "Microsoft Software Key Storage Provider";
+    private const string SecurityDescriptorProperty = "Security Descr";
+    private const CngPropertyOptions DaclOnly = (CngPropertyOptions)4;   // DACL_SECURITY_INFORMATION
     private readonly string _provider, _keyName, _dir;
+    private readonly SecurityIdentifier _service;
     public KeyProtection Protection { get; }
 
-    public WindowsCngKeyStore(bool tpm, string directory, string keyName = "HASM-Installation-Key-v1")
+    /// <param name="serviceAccount">The HASM service account; default = the account the process runs as. Only SYSTEM, Administrators and this account may access the key, the directory and the secret file (design 6.1); anything else found there fails closed.</param>
+    public WindowsCngKeyStore(bool tpm, string directory, string keyName = "HASM-Installation-Key-v1", SecurityIdentifier? serviceAccount = null)
     {
         _provider = tpm ? PlatformProvider : SoftwareProvider; Protection = tpm ? KeyProtection.Tpm : KeyProtection.Os;
         _dir = Path.GetFullPath(directory); _keyName = keyName;
+        _service = serviceAccount ?? WindowsIdentity.GetCurrent().User ?? throw new KeyStoreException("key_store_unavailable");
     }
 
     /// <summary>True when the TPM provider can create a P-256 key (probe key, deleted at once).</summary>
@@ -43,10 +50,71 @@ public sealed class WindowsCngKeyStore : IProtectedKeyStore
     private string SecretPath => Path.Combine(_dir, "installation-secret.dpapi");
     private CngProvider Provider => new(_provider);
 
+    private HashSet<SecurityIdentifier> AllowedSids() => new()
+    {
+        new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+        new SecurityIdentifier(WellKnownSidType.CreatorOwnerSid, null), _service,
+    };
+
+    private byte[] SddlBytes() { var d = new RawSecurityDescriptor(Sddl()); var b = new byte[d.BinaryLength]; d.GetBinaryForm(b, 0); return b; }
+    private string Sddl() => "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;" + _service.Value + ")";
+
+    /// <summary>Creates the identity directory with a protected DACL (no inheritance) naming only the allowed accounts, or verifies an existing one. Anything wider fails closed.</summary>
+    private void EnsureDirectory(bool create)
+    {
+        var di = new DirectoryInfo(_dir);
+        if (!di.Exists)
+        {
+            if (!create) return;
+            var sec = new DirectorySecurity();
+            sec.SetSecurityDescriptorSddlForm("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + _service.Value + ")");
+            di.Create(sec);
+        }
+        VerifyDirectoryAcl(di);
+    }
+
+    private void VerifyDirectoryAcl(DirectoryInfo di)
+    {
+        var sec = di.GetAccessControl();
+        if (!sec.AreAccessRulesProtected) throw new KeyStoreException("key_store_permissions");
+        CheckRules(sec.GetAccessRules(true, true, typeof(SecurityIdentifier)));
+    }
+
+    private void CheckRules(AuthorizationRuleCollection rules)
+    {
+        var allowed = AllowedSids();
+        foreach (FileSystemAccessRule r in rules)
+            if (r.AccessControlType == AccessControlType.Allow && (r.IdentityReference is not SecurityIdentifier sid || !allowed.Contains(sid))) throw new KeyStoreException("key_store_permissions");
+    }
+
+    private void VerifySecretFileAcl()
+    {
+        var fi = new FileInfo(SecretPath);
+        CheckRules(fi.GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)));
+    }
+
+    private void VerifyKeyAcl(CngKey key)
+    {
+        var allowed = AllowedSids();
+        byte[] sd;
+        try { sd = key.GetProperty(SecurityDescriptorProperty, DaclOnly).GetValue(); }
+        catch (Exception) { throw new KeyStoreException("key_store_permissions"); }
+        var dacl = new RawSecurityDescriptor(sd, 0).DiscretionaryAcl;
+        if (dacl is null) throw new KeyStoreException("key_store_permissions");   // a NULL DACL grants everyone
+        foreach (var ace in dacl)
+        {
+            if (ace is not CommonAce c) throw new KeyStoreException("key_store_permissions");
+            if (c.AceQualifier == AceQualifier.AccessDenied) continue;
+            if (c.AceQualifier != AceQualifier.AccessAllowed || !allowed.Contains(c.SecurityIdentifier)) throw new KeyStoreException("key_store_permissions");
+        }
+    }
+
     public IInstallationKeyHandle? TryOpen()
     {
         try
         {
+            if (!Directory.Exists(_dir)) { if (CngKey.Exists(_keyName, Provider, CngKeyOpenOptions.MachineKey)) throw new KeyStoreException("key_store_corrupt"); return null; }
+            EnsureDirectory(create: false);
             if (!CngKey.Exists(_keyName, Provider, CngKeyOpenOptions.MachineKey)) return null;
             return OpenExisting();
         }
@@ -60,45 +128,56 @@ public sealed class WindowsCngKeyStore : IProtectedKeyStore
         try
         {
             if (key.Algorithm != CngAlgorithm.ECDsaP256 || key.ExportPolicy != CngExportPolicies.None) throw new KeyStoreException("key_store_corrupt");
+            VerifyKeyAcl(key);
             if (!File.Exists(SecretPath)) throw new KeyStoreException("key_store_corrupt");
+            VerifySecretFileAcl();
             var secret = Dpapi.Unprotect(File.ReadAllBytes(SecretPath));
             return new CngKeyHandle(Protection, key, secret);
         }
         catch { key.Dispose(); throw; }
     }
 
-    public IInstallationKeyHandle GetOrCreate()
+    public KeyCreation GetOrCreate()
     {
-        if (TryOpen() is { } existing) return existing;
+        if (TryOpen() is { } existing) return new KeyCreation(existing, false);
         try
         {
-            using var mutex = new Mutex(false, "Global\\HASM-KeyStore-" + _keyName);
-            if (!mutex.WaitOne(TimeSpan.FromSeconds(30))) throw new KeyStoreException("key_store_unavailable");
-            try
+            EnsureDirectory(create: true);
+            // Serialised by a lock file INSIDE the ACL-protected directory (no Global named object that an unrelated local user could pre-create to block first run).
+            using var lk = AcquireLock();
+            if (TryOpen() is { } raced) return new KeyCreation(raced, false);
+            if (!File.Exists(SecretPath))
             {
-                if (TryOpen() is { } raced) return raced;
-                Directory.CreateDirectory(_dir);
-                if (!File.Exists(SecretPath))
-                {
-                    var secret = RandomNumberGenerator.GetBytes(32);
-                    var tmp = SecretPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    File.WriteAllBytes(tmp, Dpapi.Protect(secret));
-                    File.Move(tmp, SecretPath, overwrite: false);
-                    CryptographicOperations.ZeroMemory(secret);
-                }
-                using (CngKey.Create(CngAlgorithm.ECDsaP256, _keyName, new CngKeyCreationParameters
-                {
-                    Provider = Provider,
-                    KeyCreationOptions = CngKeyCreationOptions.MachineKey,
-                    ExportPolicy = CngExportPolicies.None,
-                    KeyUsage = CngKeyUsages.Signing,
-                })) { }
-                return OpenExisting();
+                var secret = RandomNumberGenerator.GetBytes(32);
+                var tmp = SecretPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllBytes(tmp, Dpapi.Protect(secret));
+                File.Move(tmp, SecretPath, overwrite: false);
+                CryptographicOperations.ZeroMemory(secret);
             }
-            finally { mutex.ReleaseMutex(); }
+            VerifySecretFileAcl();
+            var parameters = new CngKeyCreationParameters
+            {
+                Provider = Provider,
+                KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+                ExportPolicy = CngExportPolicies.None,
+                KeyUsage = CngKeyUsages.Signing,
+            };
+            parameters.Parameters.Add(new CngProperty(SecurityDescriptorProperty, SddlBytes(), CngPropertyOptions.Persist | DaclOnly));
+            using (CngKey.Create(CngAlgorithm.ECDsaP256, _keyName, parameters)) { }
+            return new KeyCreation(OpenExisting(), true);
         }
         catch (KeyStoreException) { throw; }
         catch (Exception) { throw new KeyStoreException("key_store_unavailable"); }
+    }
+
+    private FileStream AcquireLock()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            try { return new FileStream(Path.Combine(_dir, "installation.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(20); }
+        }
     }
 }
 
@@ -115,8 +194,9 @@ internal sealed class CngKeyHandle : IInstallationKeyHandle
         Protection = protection; _key = key; _secret = secret; _ecdsa = new ECDsaCng(key);
     }
     public byte[] PublicKeySpki => _ecdsa.ExportSubjectPublicKeyInfo();
-    public byte[] SignLowS(ReadOnlySpan<byte> message) =>
-        InstallationProofCodec.NormalizeLowS(_ecdsa.SignData(message, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    public string ProtectionDetail => Protection == KeyProtection.Tpm ? "cng:tpm" : "cng:software-ksp";
+    public byte[] SignProof(ProofMessage message) =>
+        InstallationProofCodec.NormalizeLowS(_ecdsa.SignData(message.SigningInput() ?? throw new KeyStoreException("proof_message_invalid"), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
     public byte[] DeriveSubKey(string purpose) => KeyDerivation.Derive(_secret, purpose);
     public void Dispose() { _ecdsa.Dispose(); _key.Dispose(); CryptographicOperations.ZeroMemory(_secret); }
 }

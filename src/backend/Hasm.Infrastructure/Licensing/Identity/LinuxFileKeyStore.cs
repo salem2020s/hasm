@@ -105,11 +105,36 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
     private readonly string _dir;
     private readonly IReadOnlyList<IWrapSecretSource> _sources;
     private readonly IFileProbe _probe;
+    private readonly bool _allowMachineIdSource;
+    private readonly bool _useRenameNoReplace;
+    /// <summary>Test seam: skips the advisory creation lock so the kernel-level no-replace publication can be proven on its own.</summary>
+    internal bool SkipCreationLockForTests { get; init; }
 
     /// <param name="sources">In order of preference for NEW keys; an existing file is opened with the source named in its header.</param>
-    public LinuxFileKeyStore(string directory, IReadOnlyList<IWrapSecretSource> sources, IFileProbe? probe = null)
+    /// <param name="allowMachineIdSource">The machine-id source (id 3) offers no secrecy. Default false: creating or opening a key wrapped only by it fails closed (key_store_weak_wrap_source) unless the configuration explicitly allows it.</param>
+    /// <param name="useRenameNoReplace">Test seam: false forces the link() publication fallback.</param>
+    public LinuxFileKeyStore(string directory, IReadOnlyList<IWrapSecretSource> sources, IFileProbe? probe = null, bool allowMachineIdSource = false, bool useRenameNoReplace = true)
     {
-        _dir = Path.GetFullPath(directory); _sources = sources; _probe = probe ?? new LinuxFileProbe();
+        _dir = Path.GetFullPath(directory); _sources = sources; _probe = probe ?? new LinuxFileProbe(); _allowMachineIdSource = allowMachineIdSource; _useRenameNoReplace = useRenameNoReplace;
+    }
+
+    [DllImport("libc", EntryPoint = "renameat2", SetLastError = true)] private static extern int RenameAt2(int olddirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath, int newdirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath, uint flags);
+    [DllImport("libc", EntryPoint = "link", SetLastError = true)] private static extern int Link([MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath, [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath);
+    [DllImport("libc", EntryPoint = "unlink")] private static extern int Unlink([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    /// <summary>Atomic publication that never replaces an existing file (kernel-enforced, independent of any lock): renameat2(RENAME_NOREPLACE), else link() + unlink(). True = this caller published; false = the target already existed.</summary>
+    private bool PublishNoReplace(string tmp, string target)
+    {
+        if (_useRenameNoReplace)
+        {
+            if (RenameAt2(-100, tmp, -100, target, 1 /* RENAME_NOREPLACE */) == 0) return true;
+            var err = Marshal.GetLastWin32Error();
+            if (err == 17 /* EEXIST */) return false;
+            if (err is not (22 /* EINVAL */ or 38 /* ENOSYS */ or 95 /* EOPNOTSUPP */)) throw new KeyStoreException("key_store_unavailable");
+        }
+        if (Link(tmp, target) == 0) { Unlink(tmp); return true; }
+        if (Marshal.GetLastWin32Error() == 17) return false;
+        throw new KeyStoreException("key_store_unavailable");
     }
 
     public KeyProtection Protection => KeyProtection.File;
@@ -135,19 +160,21 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
         return Decrypt(raw);
     }
 
-    public IInstallationKeyHandle GetOrCreate()
+    public KeyCreation GetOrCreate()
     {
-        if (TryOpen() is { } existing) return existing;
+        if (TryOpen() is { } existing) return new KeyCreation(existing, false);
         CheckDirectory(create: true, out _);
-        using var lk = AcquireLock();
-        if (TryOpen() is { } raced) return raced;   // another thread or process created it while we waited
-        var source = _sources.FirstOrDefault(s => s.TryGet() is not null) ?? throw new KeyStoreException("key_store_no_wrap_source");
+        using var lk = AcquireLock();  // null only under the test seam
+        if (TryOpen() is { } raced) return new KeyCreation(raced, false);   // another thread or process created it while we waited
+        var source = _sources.FirstOrDefault(x => x.TryGet() is not null) ?? throw new KeyStoreException("key_store_no_wrap_source");
+        if (source.Id == 3 && !_allowMachineIdSource) throw new KeyStoreException("key_store_weak_wrap_source");
         using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var secret = RandomNumberGenerator.GetBytes(32);
         var pkcs8 = ec.ExportPkcs8PrivateKey();
         var blob = Encrypt(source, pkcs8, secret);
         CryptographicOperations.ZeroMemory(pkcs8);
         var tmp = Path.Combine(_dir, "installation-key." + Guid.NewGuid().ToString("N") + ".tmp");
+        bool published;
         try
         {
             using (var fs = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
@@ -155,19 +182,18 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
                 fs.Write(blob);
                 fs.Flush(true);
             }
-            File.Move(tmp, KeyPath, overwrite: false);   // atomic, never replaces an existing key
+            published = PublishNoReplace(tmp, KeyPath);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            try { File.Delete(tmp); } catch (IOException) { }
-            if (_probe.Stat(KeyPath).Exists) return TryOpen() ?? throw new KeyStoreException("key_store_unavailable");
-            throw new KeyStoreException("key_store_unavailable");
-        }
-        return TryOpen() ?? throw new KeyStoreException("key_store_unavailable");
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new KeyStoreException("key_store_unavailable"); }
+        finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        // The loser of a race (only possible when the advisory lock does not work) opens the winner's key and reports Created = false.
+        var handle = TryOpen() ?? throw new KeyStoreException("key_store_unavailable");
+        return new KeyCreation(handle, published);
     }
 
-    private FileStream AcquireLock()
+    private FileStream? AcquireLock()
     {
+        if (SkipCreationLockForTests) return null;
         var deadline = DateTime.UtcNow.AddSeconds(15);
         var lockPath = Path.Combine(_dir, LockName);
         while (true)
@@ -192,7 +218,26 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
             f = _probe.Stat(_dir);
         }
         exists = true;
+        CheckAncestors();
         if (f.IsSymlink || !f.IsDirectory || f.OwnerUid != _probe.EffectiveUid || (f.Mode & (UnixFileMode)0x3F) != 0) throw new KeyStoreException("key_store_permissions");
+    }
+
+    /// <summary>Every parent component must be a directory that only root or the service user can alter (not group/other writable unless sticky); a symlink component is accepted only when root-owned (for example /var/run).</summary>
+    private void CheckAncestors()
+    {
+        var p = Path.GetDirectoryName(_dir);
+        while (!string.IsNullOrEmpty(p))
+        {
+            var f = _probe.Stat(p);
+            if (!f.Exists) throw new KeyStoreException("key_store_permissions");
+            if (f.IsSymlink) { if (f.OwnerUid != 0) throw new KeyStoreException("key_store_permissions"); }
+            else
+            {
+                var writable = (f.Mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0 && (f.Mode & UnixFileMode.StickyBit) == 0;
+                if (!f.IsDirectory || writable || (f.OwnerUid != 0 && f.OwnerUid != _probe.EffectiveUid)) throw new KeyStoreException("key_store_permissions");
+            }
+            p = Path.GetDirectoryName(p);
+        }
     }
 
     private void CheckFile(FileFacts f)
@@ -227,6 +272,7 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
         if (raw.Length < 5 + 28 + 36 || !raw.AsSpan(0, 4).SequenceEqual(Magic)) throw new KeyStoreException("key_store_corrupt");
         var header = raw[..5];
         var source = _sources.FirstOrDefault(s => s.Id == raw[4]) ?? throw new KeyStoreException("key_store_wrap_source_unavailable");
+        if (source.Id == 3 && !_allowMachineIdSource) throw new KeyStoreException("key_store_weak_wrap_source");
         var secret = source.TryGet() ?? throw new KeyStoreException("key_store_wrap_source_unavailable");
         var wrap = WrapKey(secret, header);
         var plain = new byte[raw.Length - 33];
@@ -247,7 +293,7 @@ public sealed class LinuxFileKeyStore : IProtectedKeyStore
             {
                 ec.ImportPkcs8PrivateKey(plain.AsSpan(3, len), out var read);
                 if (read != len || ec.ExportParameters(false).Curve.Oid?.Value != InstallationProofCodec.P256Oid) throw new KeyStoreException("key_store_corrupt");
-                return new SoftwareKeyHandle(KeyProtection.File, ec, plain[(3 + len)..]);
+                return new SoftwareKeyHandle(KeyProtection.File, ec, plain[(3 + len)..], "file:" + (source.Id switch { 1 => "systemd-credential", 2 => "mounted-secret", _ => "machine-id" }));
             }
             catch (Exception e) when (e is CryptographicException or ArgumentException) { ec.Dispose(); throw new KeyStoreException("key_store_corrupt"); }
             catch (KeyStoreException) { ec.Dispose(); throw; }

@@ -18,8 +18,10 @@ public interface IInstallationKeyHandle : IDisposable
     KeyProtection Protection { get; }
     /// <summary>SubjectPublicKeyInfo DER of the P-256 public key (a copy).</summary>
     byte[] PublicKeySpki { get; }
-    /// <summary>ECDSA P-256 / SHA-256 over the message, P1363 64 bytes, always low-S.</summary>
-    byte[] SignLowS(ReadOnlySpan<byte> message);
+    /// <summary>What exactly protects the key, for reporting (for example "file:systemd-credential", "file:machine-id", "cng:tpm").</summary>
+    string ProtectionDetail { get; }
+    /// <summary>Signs the domain-separated canonical form of one of the closed set of proof messages (ECDSA P-256 / SHA-256, P1363 64 bytes, always low-S). There is no general signing entry point.</summary>
+    byte[] SignProof(ProofMessage message);
     /// <summary>32 bytes derived with HMAC-SHA256 from a 256-bit secret that lives inside the same protected store (for the local state MAC). Purpose is a short ASCII label.</summary>
     byte[] DeriveSubKey(string purpose);
 }
@@ -29,9 +31,12 @@ public interface IProtectedKeyStore
     KeyProtection Protection { get; }
     /// <summary>The existing key, or null when none exists. Any damaged, foreign or unsafe state throws KeyStoreException (never creates a replacement silently).</summary>
     IInstallationKeyHandle? TryOpen();
-    /// <summary>Opens the key, creating it exactly once if absent (safe under concurrent threads and processes).</summary>
-    IInstallationKeyHandle GetOrCreate();
+    /// <summary>Opens the key, creating it exactly once if absent (safe under concurrent threads and processes). Created is true only for the caller whose creation was published.</summary>
+    KeyCreation GetOrCreate();
 }
+
+/// <summary>Result of GetOrCreate. Created is the ONLY basis on which first-use state may be initialised (InstallationBootstrap).</summary>
+public sealed record KeyCreation(IInstallationKeyHandle Handle, bool Created);
 
 /// <summary>Handle over an in-process software key. Used by the file store after decryption and by test fakes; the key never leaves it.</summary>
 public sealed class SoftwareKeyHandle : IInstallationKeyHandle
@@ -40,9 +45,11 @@ public sealed class SoftwareKeyHandle : IInstallationKeyHandle
     private readonly byte[] _secret;
     private readonly byte[] _spki;
     public KeyProtection Protection { get; }
+    public string ProtectionDetail { get; }
 
-    public SoftwareKeyHandle(KeyProtection protection, ECDsa key, byte[] secret)
+    public SoftwareKeyHandle(KeyProtection protection, ECDsa key, byte[] secret, string protectionDetail = "software")
     {
+        ProtectionDetail = protectionDetail;
         if (secret.Length != 32) throw new KeyStoreException("key_store_corrupt");
         Protection = protection; _key = key; _secret = (byte[])secret.Clone(); _spki = key.ExportSubjectPublicKeyInfo();
         if (InstallationProofCodec.ImportP256(_spki) is not { } check) throw new KeyStoreException("key_store_corrupt");
@@ -51,8 +58,8 @@ public sealed class SoftwareKeyHandle : IInstallationKeyHandle
 
     public byte[] PublicKeySpki => (byte[])_spki.Clone();
 
-    public byte[] SignLowS(ReadOnlySpan<byte> message) =>
-        InstallationProofCodec.NormalizeLowS(_key.SignData(message, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    public byte[] SignProof(ProofMessage message) =>
+        InstallationProofCodec.NormalizeLowS(_key.SignData(message.SigningInput() ?? throw new KeyStoreException("proof_message_invalid"), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
 
     public byte[] DeriveSubKey(string purpose) => KeyDerivation.Derive(_secret, purpose);
 
