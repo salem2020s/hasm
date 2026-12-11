@@ -1043,6 +1043,13 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .import-steps li[data-complete] > :is(button, span) { color: var(--color-primary); }
 .import-steps [aria-current="step"] > :is(button, span) { background: var(--color-mint); color: var(--color-primary); font-weight: var(--weight-bold); border-radius: var(--radius-sm); }
 
+/* Keep quick commands in the same header row when the full navigation is open. */
+.quick-commands-icon { display: none; }
+@media (max-width: 70rem) {
+  .quick-commands-label { display: none; }
+  .quick-commands-icon { display: inline; font-weight: var(--weight-bold); }
+}
+
 /* Keep the width slider in the tool header without taking room from its title. */
 .workspace-panel-width { inline-size: 4rem; min-inline-size: 0; flex: 0 1 4rem; padding: 0; margin: 0; accent-color: var(--color-primary); }
 

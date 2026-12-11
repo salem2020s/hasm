@@ -28,5 +28,11 @@ export function QuickAccessMenu({ registry, pins, readContext, ports, onResult, 
       if (result.kind !== "refused-guard") onResult(result);
     } }];
   });
-  return <ActionMenu testId="quick-access" label={t("qa.menu")} ariaLabel={t("qa.menu")} items={[...workspaceItems, ...pinnedItems]} />;
+  const label = t("qa.menu");
+  return <ActionMenu testId="quick-access" ariaLabel={label} items={[...workspaceItems, ...pinnedItems]} label={
+    <span title={label}>
+      <span className="quick-commands-label">{label}</span>
+      <span className="quick-commands-icon" aria-hidden="true">⋯</span>
+    </span>
+  } />;
 }
