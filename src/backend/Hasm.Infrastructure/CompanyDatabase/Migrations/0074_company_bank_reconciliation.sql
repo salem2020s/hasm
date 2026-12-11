@@ -65,11 +65,13 @@ CREATE FUNCTION f_fa9d40fa() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     cur text;
     expected text;
+    parts text[];
 BEGIN
     SELECT btrim(a.c_844ff4fc) INTO cur FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897;
     IF cur IS DISTINCT FROM btrim(NEW.c_51fd83e1) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
-    expected := encode(sha256(convert_to(to_char(NEW.c_aaaeba54, 'YYYY-MM-DD') || '|' || to_char(NEW.c_d171e60d, 'FM999999999999990.0000') || '|' || btrim(NEW.c_51fd83e1) || '|'
-        || coalesce(NEW.c_005a5432, '') || '|' || coalesce(NEW.c_c3908425, '') || '|' || NEW.c_3a839750::text, 'UTF8')), 'hex');
+    -- unambiguous encoding (permanent): every field is written as <byte length>:<value>, so no value can shift into a neighbouring field
+    parts := ARRAY[to_char(NEW.c_aaaeba54, 'YYYY-MM-DD'), to_char(NEW.c_d171e60d, 'FM9999999999999990.0000'), btrim(NEW.c_51fd83e1), coalesce(NEW.c_005a5432, ''), coalesce(NEW.c_c3908425, ''), NEW.c_3a839750::text];
+    expected := encode(sha256(convert_to((SELECT string_agg(octet_length(convert_to(f, 'UTF8'))::text || ':' || f, '' ORDER BY ord) FROM unnest(parts) WITH ORDINALITY AS u(f, ord)), 'UTF8')), 'hex');
     IF NEW.c_47e0f5fa <> expected THEN RAISE EXCEPTION 'the duplicate key of a statement line is derived by the database and does not match'; END IF;
     RETURN NEW;
 END;
@@ -108,6 +110,7 @@ BEGIN
             RAISE EXCEPTION 'a reconciliation session belongs to a bank account (not a cash box)'; END IF;
         RETURN NEW;
     END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'reconciliation sessions are closed under READ COMMITTED only'; END IF;
     PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = OLD.c_72417592 FOR NO KEY UPDATE;   -- the same row lock as a match insert: a close and a concurrent match are serialised
     IF NEW.c_d3974da8 <> OLD.c_d3974da8 OR NEW.c_72417592 <> OLD.c_72417592 OR NEW.c_52c50b95 <> OLD.c_52c50b95 OR NEW.c_33f701ad <> OLD.c_33f701ad THEN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
@@ -159,7 +162,8 @@ DECLARE
     used numeric;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        -- ONLY the void marker may be set, once, in an open session
+        -- ONLY the void marker may be set, once, in an open session; like an insert, READ COMMITTED only (a stale snapshot must not see a closed session as open)
+        IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'bank matches are written under READ COMMITTED only'; END IF;
         IF NEW.c_5dca1736 <> OLD.c_5dca1736 OR NEW.c_c6b278d4 <> OLD.c_c6b278d4 OR NEW.c_2c9e6762 <> OLD.c_2c9e6762 OR NEW.c_fd5a5055 <> OLD.c_fd5a5055
            OR NEW.c_cce95318 <> OLD.c_cce95318 OR NEW.c_d03bea70 <> OLD.c_d03bea70 OR NEW.c_e8e037df <> OLD.c_e8e037df OR NEW.c_206168e2 <> OLD.c_206168e2 THEN
             RAISE EXCEPTION 'a bank match never changes except by being voided'; END IF;

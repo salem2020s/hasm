@@ -86,7 +86,7 @@ public sealed class PrintTemplateService(CompanyDatabaseResolver resolver, Compa
         catch (Abort a) { return Failed<PrintTemplateView>(a); }
     }
 
-    /// <summary>Adds the next immutable version (the number is computed under the template row lock and PostgreSQL re-checks it and the hash). The body must be a JSON object of at most 1 MiB.</summary>
+    /// <summary>Adds the next immutable version (the number is computed under the template row lock and PostgreSQL re-checks it and the hash). The body must be a JSON object of at most 1,048,576 characters.</summary>
     public async Task<ConfigResult<PrintTemplateVersionView>> AddVersionAsync(Guid actor, Guid companyId, Guid templateId, string body, CancellationToken ct = default)
     {
         if (actor == Guid.Empty || templateId == Guid.Empty || string.IsNullOrEmpty(body) || body.Length > MaxBodyChars) return ConfigResult<PrintTemplateVersionView>.Fail(ConfigStatus.Invalid, "print_template_body_invalid");

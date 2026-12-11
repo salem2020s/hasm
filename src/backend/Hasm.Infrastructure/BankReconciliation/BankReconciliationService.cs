@@ -16,7 +16,8 @@ using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 namespace Hasm.Infrastructure.BankReconciliation;
 
 public sealed record StatementLineInput(DateOnly ValueDate, decimal Amount, string Currency, string? Reference, string? ExternalId);
-public sealed record StatementImportResult(Guid ImportId, int Supplied, int Created, int DuplicatesSkipped);
+/// <summary>SkippedLineNos: the 1-based positions of the supplied lines that PostgreSQL did NOT create because an identical line (same date, amount, currency, reference, external id and occurrence) already exists for the account. Never silent: the caller must show them for review (owner question B-Q1 of the package).</summary>
+public sealed record StatementImportResult(Guid ImportId, int Supplied, int Created, int DuplicatesSkipped, IReadOnlyList<int> SkippedLineNos);
 public sealed record ReconciliationSessionView(Guid Id, Guid BankAccountId, bool IsOpen, Guid OpenedBy, DateTimeOffset OpenedAtUtc, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, long Revision);
 public sealed record BankMatchView(Guid Id, Guid SessionId, Guid StatementLineId, Guid JournalLineId, decimal MatchedAmount, Guid MatchedBy, DateTimeOffset MatchedAtUtc, Guid? VoidedBy, DateTimeOffset? VoidedAtUtc);
 
@@ -38,10 +39,15 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
 {
     public const int MaxLinesPerImport = 10000;
 
-    /// <summary>The duplicate key of a statement line, exactly as PostgreSQL recomputes it (sha256 of date|amount(4 decimals)|currency|reference|external id|occurrence).</summary>
-    public static string DedupKey(DateOnly date, decimal amount, string currency, string? reference, string? externalId, int occurrence) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
-            $"{date:yyyy-MM-dd}|{amount.ToString("0.0000", CultureInfo.InvariantCulture)}|{currency}|{reference ?? ""}|{externalId ?? ""}|{occurrence}")))).ToLowerInvariant();
+    /// <summary>The duplicate key of a statement line, exactly as PostgreSQL recomputes it (sha256 of the length-prefixed fields date, amount (4 decimals), currency, reference, external id, occurrence).</summary>
+    public static string DedupKey(DateOnly date, decimal amount, string currency, string? reference, string? externalId, int occurrence)
+    {
+        // every field is written as <UTF-8 byte length>:<value> (unambiguous, permanent; the same encoding as the PostgreSQL guard)
+        var sb = new StringBuilder();
+        foreach (var f in new[] { date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount.ToString("0.0000", CultureInfo.InvariantCulture), currency, reference ?? "", externalId ?? "", occurrence.ToString(CultureInfo.InvariantCulture) })
+            sb.Append(Encoding.UTF8.GetByteCount(f).ToString(CultureInfo.InvariantCulture)).Append(':').Append(f);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
+    }
 
     /// <summary>The SHA-256 (lower-case hex) of the statement file bytes, the identity of an import.</summary>
     public static string FileHash(ReadOnlySpan<byte> file) => Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
@@ -89,9 +95,9 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
         foreach (var l in lines)
         {
             string? r = string.IsNullOrWhiteSpace(l.Reference) ? null : l.Reference.Trim(), e = string.IsNullOrWhiteSpace(l.ExternalId) ? null : l.ExternalId.Trim();
-            if (l.Amount == 0 || decimal.Round(l.Amount, 4) != l.Amount || Math.Abs(l.Amount) >= 1e16m || l.Currency is not { Length: 3 } || !l.Currency.All(ch => ch is >= 'A' and <= 'Z') || (r?.Length ?? 0) > 200 || (e?.Length ?? 0) > 200)
+            if (l.Amount == 0 || decimal.Round(l.Amount, 4) != l.Amount || Math.Abs(l.Amount) >= 1e16m /* 16 integer digits = numeric(20,4) = the PostgreSQL key format */ || l.Currency is not { Length: 3 } || !l.Currency.All(ch => ch is >= 'A' and <= 'Z') || (r?.Length ?? 0) > 200 || (e?.Length ?? 0) > 200)
                 return ConfigResult<StatementImportResult>.Fail(ConfigStatus.Invalid, "statement_line_invalid");
-            var basis = $"{l.ValueDate:yyyy-MM-dd}|{l.Amount.ToString("0.0000", CultureInfo.InvariantCulture)}|{l.Currency}|{r}|{e}";
+            var basis = DedupKey(l.ValueDate, l.Amount, l.Currency, r, e, 0);   // the same unambiguous encoding groups identical lines
             var occ = seen.TryGetValue(basis, out var n) ? n + 1 : 1;
             seen[basis] = occ;
             prepared.Add((l, r, e, occ, DedupKey(l.ValueDate, l.Amount, l.Currency, r, e, occ)));
@@ -109,7 +115,7 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                         ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", clock.GetUtcNow());
                         await ins.ExecuteNonQueryAsync(ct);
                     }
-                    var created = 0;
+                    var created = 0; var skipped = new List<int>();
                     for (var i = 0; i < prepared.Count; i++)
                     {
                         var p = prepared[i];
@@ -119,11 +125,11 @@ public sealed class BankReconciliationService(CompanyDatabaseResolver resolver, 
                         li.Parameters.AddWithValue("d", p.L.ValueDate); li.Parameters.AddWithValue("amt", p.L.Amount); li.Parameters.AddWithValue("cur", p.L.Currency);
                         li.Parameters.AddWithValue("ref", (object?)p.Ref ?? DBNull.Value); li.Parameters.AddWithValue("ext", (object?)p.Ext ?? DBNull.Value);
                         li.Parameters.AddWithValue("occ", p.Occurrence); li.Parameters.AddWithValue("key", p.Key);
-                        created += await li.ExecuteNonQueryAsync(ct);
+                        var n = await li.ExecuteNonQueryAsync(ct); created += n; if (n == 0) skipped.Add(i + 1);
                     }
                     await work.AppendAuditAsync(new AuditEventData(BankReconciliationAuditEvents.StatementImported, ActorUserId: actor, SubjectId: importId,
                         Detail: $"bank statement imported id={importId:N} account={bankAccountId:N} file={fileSha256[..16]} lines={prepared.Count} created={created} duplicates={prepared.Count - created}"), ct);
-                    return new StatementImportResult(importId, prepared.Count, created, prepared.Count - created);
+                    return new StatementImportResult(importId, prepared.Count, created, prepared.Count - created, skipped);
                 }
                 catch (PostgresException ex) { throw Map(ex); }
             }, ct));

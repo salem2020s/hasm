@@ -80,11 +80,13 @@ CREATE FUNCTION ${l("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     cur text;
     expected text;
+    parts text[];
 BEGIN
     SELECT btrim(a.[[CashAccount.Currency]]) INTO cur FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${l("BankAccountId")};
     IF cur IS DISTINCT FROM btrim(NEW.${l("Currency")}) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
-    expected := encode(sha256(convert_to(to_char(NEW.${l("ValueDate")}, 'YYYY-MM-DD') || '|' || to_char(NEW.${l("Amount")}, 'FM999999999999990.0000') || '|' || btrim(NEW.${l("Currency")}) || '|'
-        || coalesce(NEW.${l("Reference")}, '') || '|' || coalesce(NEW.${l("ExternalId")}, '') || '|' || NEW.${l("Occurrence")}::text, 'UTF8')), 'hex');
+    -- unambiguous encoding (permanent): every field is written as <byte length>:<value>, so no value can shift into a neighbouring field
+    parts := ARRAY[to_char(NEW.${l("ValueDate")}, 'YYYY-MM-DD'), to_char(NEW.${l("Amount")}, 'FM9999999999999990.0000'), btrim(NEW.${l("Currency")}), coalesce(NEW.${l("Reference")}, ''), coalesce(NEW.${l("ExternalId")}, ''), NEW.${l("Occurrence")}::text];
+    expected := encode(sha256(convert_to((SELECT string_agg(octet_length(convert_to(f, 'UTF8'))::text || ':' || f, '' ORDER BY ord) FROM unnest(parts) WITH ORDINALITY AS u(f, ord)), 'UTF8')), 'hex');
     IF NEW.${l("DedupKey")} <> expected THEN RAISE EXCEPTION 'the duplicate key of a statement line is derived by the database and does not match'; END IF;
     RETURN NEW;
 END;
@@ -123,6 +125,7 @@ BEGIN
             RAISE EXCEPTION 'a reconciliation session belongs to a bank account (not a cash box)'; END IF;
         RETURN NEW;
     END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'reconciliation sessions are closed under READ COMMITTED only'; END IF;
     PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = OLD.${s("BankAccountId")} FOR NO KEY UPDATE;   -- the same row lock as a match insert: a close and a concurrent match are serialised
     IF NEW.${s("Id")} <> OLD.${s("Id")} OR NEW.${s("BankAccountId")} <> OLD.${s("BankAccountId")} OR NEW.${s("OpenedBy")} <> OLD.${s("OpenedBy")} OR NEW.${s("OpenedAtUtc")} <> OLD.${s("OpenedAtUtc")} THEN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
@@ -174,7 +177,8 @@ DECLARE
     used numeric;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        -- ONLY the void marker may be set, once, in an open session
+        -- ONLY the void marker may be set, once, in an open session; like an insert, READ COMMITTED only (a stale snapshot must not see a closed session as open)
+        IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'bank matches are written under READ COMMITTED only'; END IF;
         IF NEW.${m("Id")} <> OLD.${m("Id")} OR NEW.${m("SessionId")} <> OLD.${m("SessionId")} OR NEW.${m("BankAccountId")} <> OLD.${m("BankAccountId")} OR NEW.${m("StatementLineId")} <> OLD.${m("StatementLineId")}
            OR NEW.${m("JournalLineId")} <> OLD.${m("JournalLineId")} OR NEW.${m("MatchedAmount")} <> OLD.${m("MatchedAmount")} OR NEW.${m("MatchedBy")} <> OLD.${m("MatchedBy")} OR NEW.${m("MatchedAtUtc")} <> OLD.${m("MatchedAtUtc")} THEN
             RAISE EXCEPTION 'a bank match never changes except by being voided'; END IF;

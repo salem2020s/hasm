@@ -175,6 +175,11 @@ public class RecurringRunLedgerTests : B6TestBase
         Assert.Equal("P0001", await Fails($"UPDATE {Rr.Table} SET {Rr.Attempt} = 5 WHERE {Rr.Id} = '{run.Id}'"));                                                            // revision must advance
         Assert.Equal("P0001", await Fails($"DELETE FROM {Rr.Table} WHERE {Rr.Id} = '{run.Id}'"));
         Assert.Equal("P0001", await Fails($"TRUNCATE {Rr.Table}"));
+        var failed = Ok(await Svc2.FailAsync(Actor, Company.Id, run.Id, run.Revision, "x"));
+        var retry = $"UPDATE {Rr.Table} SET {Rr.Status} = 1, {Rr.FailureReason} = NULL, {Rr.CompletedAtUtc} = NULL, {Rr.Attempt} = {{0}}, {Rr.Revision} = {failed.Revision + 1} WHERE {Rr.Id} = '{run.Id}'";
+        Assert.Equal("P0001", await Fails(string.Format(retry, 1)));                                                                   // a retry that does not count the attempt
+        Assert.Equal("P0001", await Fails(string.Format(retry, 3)));                                                                   // a retry that counts two
+        Assert.Null(await Fails(string.Format(retry, 2)));                                                                              // exactly one more
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Rr.Table}"));
     }
 
@@ -437,6 +442,48 @@ public class BankReconciliationTests : B6TestBase
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Bl.Table}"));
         Assert.Empty(await Bank.UnmatchedStatementLinesAsync(Company.Id, Guid.NewGuid()));
     }
+
+    [PostgresFact]
+    public async Task Fields_that_would_collide_under_a_plain_separator_get_different_keys_and_both_lines_are_created()
+    {
+        await Prep();
+        var r = await Import("collide", Line(10m, reference: "a|", ext: "b"), Line(10m, reference: "a", ext: "|b"));
+        Assert.Equal((2, 0), (r.Created, r.DuplicatesSkipped));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(DISTINCT {Bl.DedupKey}) FROM {Bl.Table}"));
+        Assert.NotEqual(BankReconciliationService.DedupKey(Mar10, 10m, "JOD", "a|", "b", 1), BankReconciliationService.DedupKey(Mar10, 10m, "JOD", "a", "|b", 1));
+        var big = await Import("big", Line(9999999999999999.9999m, "2026-03-12"), Line(-9999999999999999.9999m, "2026-03-13"));   // the largest numeric(20,4) amounts are valid
+        Assert.Equal(2, big.Created);
+        Fails(await Bank.ImportAsync(Actor, Company.Id, account, Hash("huge"), [Line(10000000000000000m)]), ConfigStatus.Invalid, "statement_line_invalid");
+    }
+
+    [PostgresFact]
+    public async Task An_identical_line_in_a_different_file_is_never_dropped_silently_it_is_reported_by_position_for_review()
+    {
+        await Prep();
+        await Import("f1", Line(50m, reference: "ATM"));
+        var second = await Import("f2", Line(50m, reference: "ATM"), Line(5m));                                                          // a genuinely second transaction OR an overlap: only a human can tell (owner question B-Q1)
+        Assert.Equal((1, 1), (second.Created, second.DuplicatesSkipped));
+        Assert.Equal([1], second.SkippedLineNos);
+    }
+
+    [PostgresFact]
+    public async Task A_match_cannot_be_voided_or_a_session_closed_from_a_stale_snapshot_under_repeatable_read_or_serializable()
+    {
+        await Prep();
+        await Import("rr", Line(100m));
+        var s = await StatementLine(1); var j = await PostedBankLine(100m);
+        var session = await Open();
+        var m = Ok(await Bank.MatchAsync(Actor, Company.Id, session.Id, s, j, 10m));
+        var voidSql = $"UPDATE {Bm.Table} SET {Bm.VoidedBy} = '{Actor}', {Bm.VoidedAtUtc} = now() WHERE {Bm.Id} = '{m.Id}'";
+        var closeSql = $"UPDATE {Bs.Table} SET {Bs.Status} = 2, {Bs.ClosedBy} = '{Actor}', {Bs.ClosedAtUtc} = now(), {Bs.Revision} = 2 WHERE {Bs.Id} = '{session.Id}'";
+        foreach (var level in new[] { System.Data.IsolationLevel.RepeatableRead, System.Data.IsolationLevel.Serializable })
+        {
+            Assert.Contains("READ COMMITTED", await FailMessage(level, voidSql));
+            Assert.Contains("READ COMMITTED", await FailMessage(level, closeSql));
+        }
+        Assert.Null((await Bank.GetMatchAsync(Company.Id, m.Id))!.VoidedAtUtc);
+        Assert.True((await Bank.GetSessionAsync(Company.Id, session.Id))!.IsOpen);
+    }
 }
 
 public class PrintTemplateTests : B6TestBase
@@ -479,7 +526,8 @@ public class PrintTemplateTests : B6TestBase
         Fails(await Svc2.AddVersionAsync(Actor, Company.Id, t.Id, "not json"), ConfigStatus.Invalid, "print_template_body_invalid");
         Fails(await Svc2.AddVersionAsync(Actor, Company.Id, Guid.NewGuid(), Body), ConfigStatus.NotFound, "print_template_not_found");
         string Ins(int v, string hash) => $"INSERT INTO {Pv.Table} ({Pv.TemplateId}, {Pv.Version}, {Pv.Body}, {Pv.BodySha256}, {Pv.CreatedBy}, {Pv.CreatedAtUtc}) VALUES ('{t.Id}', {v}, '{{}}', '{hash}', '{Actor}', now())";
-        Assert.Equal("P0001", await Fails(Ins(5, new string('a', 64))));                                                               // a gap
+        Assert.Equal("P0001", await Fails(Ins(5, PrintTemplateService.BodyHash("{}"))));                                               // a gap with a CORRECT hash: only the numbering check can refuse it
+        Assert.Equal("P0001", await Fails(Ins(2, PrintTemplateService.BodyHash("{}"))));                                               // a duplicate number with a correct hash
         Assert.Equal("P0001", await Fails(Ins(3, new string('a', 64))));                                                               // a forged hash
         Assert.Equal("P0001", await Fails($"UPDATE {Pv.Table} SET {Pv.Body} = '{{}}'"));
         Assert.Equal("P0001", await Fails($"DELETE FROM {Pv.Table}"));
@@ -515,11 +563,14 @@ public class PrintTemplateTests : B6TestBase
         Assert.Equal((1, Body), (reprint.Version, reprint.Body));                                                                     // the original template, not the latest
         Fails(await Svc2.SealDocumentAsync(Actor, Company.Id, "purchase_order", Guid.NewGuid(), t.Id, null), ConfigStatus.Conflict, "print_template_document_type_mismatch");
         Fails(await Svc2.SealDocumentAsync(Actor, Company.Id, "sales_invoice", Guid.NewGuid(), t.Id, 9), ConfigStatus.NotFound, "print_template_version_not_found");
+        var forged = $"INSERT INTO {Ps.Table} ({Ps.DocumentType}, {Ps.DocumentId}, {Ps.TemplateId}, {Ps.Version}, {Ps.BodySha256}, {Ps.SealedBy}, {Ps.SealedAtUtc}) VALUES ('sales_invoice', '{Guid.NewGuid()}', '{t.Id}', 1, '{{0}}', '{Actor}', now())";
+        Assert.Equal("P0001", await Fails(string.Format(forged, new string('b', 64))));                                              // a seal whose hash differs from the version
+        Assert.Null(await Fails(string.Format(forged, PrintTemplateService.BodyHash(Body))));                                        // the right hash is accepted (the check is the only difference)
         var off = Ok(await Svc2.DeactivateAsync(Actor, Company.Id, t.Id, t.Revision));
         Fails(await Svc2.SealDocumentAsync(Actor, Company.Id, "sales_invoice", Guid.NewGuid(), t.Id, null), ConfigStatus.Conflict, "print_template_inactive");
         Assert.Equal("P0001", await Fails($"UPDATE {Ps.Table} SET {Ps.Version} = 2"));
         Assert.Equal("P0001", await Fails($"DELETE FROM {Ps.Table}"));
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));
+        Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));
         Assert.Equal(1L, await Events(PrintTemplateAuditEvents.DocumentSealed));
         _ = off;
     }
