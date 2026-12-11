@@ -22,11 +22,14 @@ Status: implemented on `feature/3.13-nc-local` (D-576, plan `docs/PHASE-NOTIFICA
 | `cash_transfer` | cash and bank transfers (same D-214 gate) | `POST /api/v1/company/cash-transfers/{id}/approve` | `/accounting/cash-transfers/{id}` |
 | `import` | import batches (`kind` = adapter code) | `POST /api/v1/company/imports/{id}/approve`, `.../reject` | `/company/imports/{id}` |
 | `fiscal_reopen` | exceptional fiscal reopening requests (`kind` = `period`/`year`; `requestedBy` is always null because the source list exposes no user id) | `POST /api/v1/company/fiscal-reopen-requests/{id}/approve`, `.../deny` | `/company/fiscal-years` |
+| `flow_mode` | company mode-policy drafts per business flow (`kind` = flow name) | `POST /api/v1/company/flow-mode/drafts/{id}/approve`, `.../reject` | `/company/flow-mode` |
+| `commercial_accounting` | commercial-accounting mapping drafts (`kind` = `mapping`) | `POST /api/v1/company/commercial-accounting/drafts/{id}/approve`, `.../reject` | `/company/commercial-accounting` |
+| `retention_policy` | attachment-retention policy drafts (`kind` = `retention_policy`, `number` = version, `documentDate` = effective from; no reject route) | `POST /api/v1/company/attachment-retention/policies/{id}/approve` | `/company/attachment-retention` |
 | `low_stock` | alert source (not an approval) | none | `/inventory/stock-balances` |
 
 Deep links have the form `<existing screen route>/<id>`; the screens do not route the `/<id>` segment yet (S6 adds it). The UI must verify the exact decide route against the source's existing screen code; the inbox never decides. After an own decision the client re-polls the summary. A deep link re-runs authorization on open (the source screen's own GET); an inaccessible or deleted document shows the neutral "not available" message (FR-NC-11).
 
-Not yet covered by an adapter (follow-up rows in the plan): party proposals, flow-mode policy drafts, commercial-accounting mapping drafts, attachment-retention policies/holds, negative-stock exceptions, tracking reassignments; system approvals and security notices are S4 (after Phase 4.1 S5).
+Not yet covered by an adapter (follow-up): negative-stock exceptions and tracking reassignments (company); party proposals are identity administration in the system registry (administrator policy, not a company source) and belong with system approvals and security notices to S4 (after Phase 4.1 S5). Legal-hold release is a privileged action, not a pending request, and is not an inbox item.
 
 ## `GET /api/v1/company/inbox`  (waiting for my decision)
 
