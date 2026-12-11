@@ -81,6 +81,10 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         if (await store.GetBlockedUntilAsync(keys, ct) is { } blockedUntil)
         {
             logger?.LogWarning("auth.login outcome={Outcome}", "throttled");
+            // SA-07 (D-571): monitoring only; the block itself is never bypassed. Which scope is active is asked only on this (already refused) path.
+            var global = await store.GetBlockedUntilAsync([(ThrottleScope.Login, globalKey)], ct) is not null;
+            AuthMetrics.LoginThrottled.Add(1, new KeyValuePair<string, object?>("scope", global ? AuthMetrics.ScopeGlobal : "local"));
+            if (global) logger?.LogWarning(new EventId(AuthMetrics.LoginThrottledEventId, AuthMetrics.LoginThrottledEventName), "auth.login_throttled scope={Scope}", AuthMetrics.ScopeGlobal);
             return new LoginOutcome.Throttled(Max(blockedUntil - now, TimeSpan.FromSeconds(1)));
         }
 
@@ -102,9 +106,13 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
             var globalBlocked = await store.RecordFailureAsync(ThrottleScope.Login, globalKey, options.MaxFailuresPerLoginGlobal, options.FailureWindow, options.Block, ct);
             var sourceBlocked = await store.RecordFailureAsync(ThrottleScope.Source, sourceKey, options.MaxFailuresPerSource, options.FailureWindow, options.Block, ct);
             var reason = user is null ? "unknown_login" : verification == PasswordVerification.Failed ? "bad_password" : "state_" + user.State.ToString().ToLowerInvariant();
+            AuthMetrics.LoginFailures.Add(1, new KeyValuePair<string, object?>("reason", reason.StartsWith("state_", StringComparison.Ordinal) ? "state" : reason));
+            if (pairBlocked) AuthMetrics.Block(AuthMetrics.ScopePair);
+            if (globalBlocked) AuthMetrics.Block(AuthMetrics.ScopeGlobal);
+            if (sourceBlocked) AuthMetrics.Block(AuthMetrics.ScopeSource);
             logger?.LogWarning("auth.login outcome=failed reason={Reason} user={UserId} pairBlocked={PairBlocked} sourceBlocked={SourceBlocked}", reason, user?.Id, pairBlocked, sourceBlocked);
             // Operator signal: many clients are guessing the same login at once; the login is now blocked for every client.
-            if (globalBlocked) logger?.LogWarning("auth.login_distributed_attack_suspected user={UserId}", user?.Id);
+            if (globalBlocked) logger?.LogWarning(new EventId(AuthMetrics.LoginGlobalBlockEventId, AuthMetrics.LoginGlobalBlockEventName), "auth.login_distributed_attack_suspected user={UserId}", user?.Id);
             return new LoginOutcome.InvalidCredentials();
         }
 

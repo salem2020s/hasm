@@ -24,6 +24,7 @@ using Npgsql;
 //   Hasm.Admin grant-company-admin|grant-fiscal-approver|grant-journal-approver|grant-import-approver|grant-cash-account-manager|grant-cash-account-sensitive-viewer <login> <company-id> --approval <request-id>  (Phase 4.1 S4, H2: these grants of a PRIVILEGED role need an Approved request of the independent-approval framework, consumed in the grant's own transaction; without --approval the command refuses, exit 9; a request is created and approved by two different MFA-verified administrators, S4b)
 //   Hasm.Admin bootstrap-second-admin <target-login> --operator <first-administrator-login>  (OQ-9 option A: OFFLINE-ONLY, ONCE per installation (permanent marker), only while exactly one identity administrator exists; the operator proves the first administrator's second factor (HASM_BOOTSTRAP_OPERATOR_MFA_CODE or a hidden prompt, never an argument); the target becomes an administrator with MFA ENROLMENT REQUIRED and receives a one-time enrolment code shown once; audited 1352/1353; exit 9 when already consumed or not exactly one administrator)
 //   Hasm.Admin approval-request <login> <company-id> --role <key> --operator <administrator-login>  (Phase 4.1 S4a, D-099: files a role.grant.sensitive request as the NAMED identity administrator, whose TOTP the operator supplies in HASM_OPERATOR_MFA_CODE or a hidden prompt; prints the request id)
+//   Hasm.Admin approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login>  (audit 5.2 SA-01/SA-03, D-571: files a request for a PRIVILEGED API access change; the named executor then performs exactly that change through the API with approvalRequestId; options: AccessApprovalRequestSpec)
 //   Hasm.Admin approval-approve <request-id> --operator <administrator-login>  (approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
 //   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
@@ -85,6 +86,7 @@ string? checkpointDirOverride = null;
 Guid? onlyCompany = null;
 var rotateCredential = false;
 Guid? approvalRequestId = null;
+AccessApprovalRequestSpec? accessRequest = null;
 var keepTrial = false;
 var maxAgeHours = 26;
 string? recoveryKeyFile = null, signingTrustFile = null, signingPublicKeyFile = null, keysExportDir = null;
@@ -119,6 +121,7 @@ var validUsage = command switch
     // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
     "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
         && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    AccessApprovalRequestSpec.Command => (accessRequest = AccessApprovalRequestSpec.TryParse(args)) is not null,
     "approval-approve" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "identity-tag" => args.Length is 1 or 2,
     "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
@@ -172,7 +175,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login>  identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login> | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -480,9 +483,10 @@ try
         }
         case "approval-request":
         case "approval-approve":
+        case AccessApprovalRequestSpec.Command:
         {
             // D-099: the operator is a NAMED identity administrator whose second factor is proven here; the framework then applies its own rules (eligibility, separation of duties, freshness) exactly as for any actor.
-            var operatorLogin = command == "approval-request" ? args[6] : args[3];
+            var operatorLogin = command == "approval-request" ? args[6] : command == AccessApprovalRequestSpec.Command ? accessRequest!.OperatorLogin : args[3];
             var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
             if (string.IsNullOrWhiteSpace(code))
             {
@@ -499,6 +503,27 @@ try
                 var (actor, cause) = await proof.ProveAsync(operatorLogin, code);
                 if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
                 await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                if (command == AccessApprovalRequestSpec.Command)
+                {
+                    var spec = accessRequest!;
+                    var executorId = LoginName.TryNormalize(spec.ExecutorLogin, out var normalizedExecutor) ? await UserIdOfAsync(options, normalizedExecutor) : Guid.Empty;
+                    if (executorId == Guid.Empty) { Console.Error.WriteLine("No user with the executor login; nothing was changed."); return Failed; }
+                    Guid? targetUser = null;
+                    if (spec.UserLogin is { } userLogin)
+                    {
+                        var id = LoginName.TryNormalize(userLogin, out var normalizedUser) ? await UserIdOfAsync(options, normalizedUser) : Guid.Empty;
+                        if (id == Guid.Empty) { Console.Error.WriteLine("No user with the target login; nothing was changed."); return Failed; }
+                        targetUser = id;
+                    }
+                    ApprovalPayload payload;
+                    try { payload = spec.Payload(executorId, targetUser); }
+                    catch (ArgumentException) { Console.Error.WriteLine("The request does not fit an approval payload; nothing was changed."); return Usage; }
+                    var filedAccess = await approvals.RequestAsync(actor, ApprovalOperation.RoleGrantSensitive, payload);
+                    if (!filedAccess.IsOk) { Console.Error.WriteLine($"Refused ({filedAccess.Code}); nothing was changed."); return ApprovalRequired; }
+                    Console.WriteLine($"Approval request {filedAccess.Value!.Id} filed ({spec.Kind}); a DIFFERENT enrolled identity administrator must approve it (approval-approve), then the named executor performs exactly this change through the API with approvalRequestId {filedAccess.Value.Id}.");
+                    Console.WriteLine($"Payload: {payload.Json}");
+                    return Ok;
+                }
                 if (command == "approval-request")
                 {
                     var targetId = LoginName.TryNormalize(args[1], out var normalizedTarget) ? await UserIdOfAsync(options, normalizedTarget) : Guid.Empty;

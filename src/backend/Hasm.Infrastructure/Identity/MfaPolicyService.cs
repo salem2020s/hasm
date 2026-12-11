@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Approvals;
 using Hasm.Infrastructure.Audit;
 using Npgsql;
 using RA = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
@@ -38,6 +39,12 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
     public const int MaxRoles = 100;
+
+    /// <summary>Audit 5.2 SA-03 (owner option A, D-571): a DOWNGRADE of the policy (<see cref="AccessChangeApprovals.MfaPolicyChangeIsDowngrade"/>) consumes an Approved request of the independent-approval framework; raises stay direct. Null: every downgrade is refused (fail closed).</summary>
+    public ApprovalService? Approvals { get; init; }
+
+    /// <summary>TEST SUPPORT ONLY (internal; never configuration): lets pre-existing policy tests downgrade without an approval. Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>).</summary>
+    internal bool UnapprovedDowngradesForTests { get; set; }
 
     public async Task<AccessResult<CompanyMfaPolicy>> GetAsync(Guid actorUserId, Guid companyId, CancellationToken ct = default)
     {
@@ -138,7 +145,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
     /// audit "before" and the write happen under the policy row lock; the first write inserts with ON CONFLICT DO NOTHING, so of two concurrent first writers exactly one wins and the other writes nothing.
     /// Every successful change (also one that stores the same policy again) moves the revision by one and is audited.
     /// </summary>
-    public async Task<AccessResult<CompanyMfaPolicy>> SetAsync(Guid actorUserId, Guid companyId, long? expectedRevision, CompanyMfaPolicyKind kind, IReadOnlyList<Guid>? roleIds, CancellationToken ct = default)
+    public async Task<AccessResult<CompanyMfaPolicy>> SetAsync(Guid actorUserId, Guid companyId, long? expectedRevision, CompanyMfaPolicyKind kind, IReadOnlyList<Guid>? roleIds, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         if (!await access.IsAllowedAsync(actorUserId, companyId, PermissionCatalog.Codes.MfaPolicyUpdate, ScopeTarget.Company, ct)) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "forbidden");
         if (expectedRevision is not { } expected) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.PreconditionRequired, "precondition_required");
@@ -165,6 +172,19 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
         // whether or not the policy covers them. (The route requires a FRESH second factor of an enrolled caller; a caller without an authenticator passes that requirement by D-161 and is refused here.)
         // So a company can never lock its administrators out by a policy change, and a password-only session can never weaken or switch off a company's MFA policy.
         if (await identity.GetMfaStateAsync(actorUserId, ct) != MfaState.Enrolled) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Conflict, "mfa_policy_requires_own_enrolment");
+
+        // SA-03: a downgrade (weaker kind, or fewer roles covered) needs an Approved request bound to the company, the executor, the revision it starts from and the new policy; it is consumed here, in this
+        // transaction, before the audit event (single use; a failure below rolls the consumption back). A raise stays direct.
+        AuditReceipt? approvalReceipt = null;
+        if (AccessChangeApprovals.MfaPolicyChangeIsDowngrade(before.Kind, before.RoleIds, kind, roles) && !UnapprovedDowngradesForTests)
+        {
+            if (approvalRequestId is not { } requestId || requestId == Guid.Empty) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "approval_required");
+            if (Approvals is null) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "approval_unavailable");
+            var claim = new ApprovalClaim(Approvals, requestId, $"user:{actorUserId:D}") { ExecutorUserId = actorUserId };
+            var claimed = await Approvals.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, AccessChangeApprovals.MfaPolicyDowngrade(companyId, actorUserId, expected, kind, roles), ct);
+            if (!claimed.IsOk) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, claimed.Code ?? "approval_refused");
+            approvalReceipt = claimed.Value;
+        }
 
         var now = clock.GetUtcNow();
         var revision = expected + 1;
@@ -199,7 +219,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
         }
         var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, AuditCanonical.FromMicros(AuditCanonical.ToMicros(now)),
             new AuditEventData(MfaAuditEvents.PolicyChanged, actorUserId, null, null, $"company {companyId:N} mfa policy {before.Kind} -> {kind} roles {RoleSetLabel(before.RoleIds)} -> {RoleSetLabel(roles)} r{revision}"), ct);
-        await audit.CommitAsync(tx, receipt, ct);
+        await audit.CommitAsync(tx, approvalReceipt is null ? [receipt] : [approvalReceipt, receipt], ct);
         return AccessResult<CompanyMfaPolicy>.Ok(new CompanyMfaPolicy(companyId, kind, roles.Order().ToList(), now, revision));
     }
 }

@@ -73,6 +73,39 @@ public class LoginAbuseProtectionTests : IdentityTestBase
     }
 
     [PostgresFact]
+    public async Task A_global_block_is_kept_without_any_bypass_and_is_visible_as_a_metric_and_a_structured_event()
+    {
+        // audit 5.2 SA-07 (owner option A, D-571): the distributed per-login limit stays; the operator sees it (meter Hasm.Auth, event 4701/4702; docs/operations/LOGIN-ABUSE-RESPONSE.md)
+        await Start();
+        var measured = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, string? Scope)>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) => { if (instrument.Meter.Name == AuthMetrics.MeterName) l.EnableMeasurementEvents(instrument); };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+        {
+            string? scope = null;
+            foreach (var t in tags) if (t.Key is "scope" or "reason") scope = t.Value as string;
+            measured.Add((instrument.Name, scope));
+        });
+        listener.Start();
+
+        var options = new AuthOptions { MaxFailuresPerLoginSource = 3, MaxFailuresPerLoginGlobal = 12 };
+        var auth = ServiceWith(options);
+        await NewUser("carol");
+        for (var i = 0; i < 6; i++) await Fail(auth, "carol", $"203.0.113.{i + 1}", 2);                   // 12 failures from 6 clients: the global ceiling
+
+        // the correct password from a fresh client, repeatedly, never passes while the block lasts (no client marker of any kind is consulted)
+        for (var i = 0; i < 3; i++) Assert.IsType<LoginOutcome.Throttled>(await auth.LoginAsync("carol", Pw, SessionClient.Desktop, $"198.51.100.{20 + i}"));
+        listener.RecordObservableInstruments();
+
+        Assert.Contains(measured, m => m == ("hasm.auth.login.blocks", AuthMetrics.ScopeGlobal));
+        Assert.True(measured.Count(m => m == ("hasm.auth.login.throttled", AuthMetrics.ScopeGlobal)) >= 3);
+        Assert.True(measured.Count(m => m == ("hasm.auth.login.failures", "bad_password")) >= 12);
+        Assert.Contains(logs.Entries, e => e.Contains("auth.login_distributed_attack_suspected"));
+        Assert.Contains(logs.Entries, e => e.Contains("auth.login_throttled scope=global"));
+        Assert.DoesNotContain(logs.Entries, e => e.Contains("carol") || e.Contains(Pw));   // no login or password in the signals
+    }
+
+    [PostgresFact]
     public async Task One_client_spraying_many_logins_is_stopped_by_the_per_client_limit_without_affecting_others()
     {
         await Start();
