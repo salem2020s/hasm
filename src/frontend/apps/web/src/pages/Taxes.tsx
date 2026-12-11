@@ -1,5 +1,5 @@
 import type { Tax, TaxClass, TaxClassesResponse, TaxPolicyResponse, TaxRule, TaxRulesResponse, TaxesResponse } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -106,7 +106,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
     <div data-testid="tax-tab-taxes">
       <Notices runner={runner} id="tax" />
       {data.taxes.taxes.length === 0 ? <p data-testid="tax-empty">{t("tax.taxes_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="tax-table">
+        <TableViewport label={t("tax.tab.taxes")}><table className="data-table" data-testid="tax-table">
           <thead><tr><th>{t("tax.code")}</th><th>{t("tax.name_ar")}</th><th>{t("tax.current_rate")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.taxes.taxes.map((x) => (
@@ -122,7 +122,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-create">
@@ -140,10 +140,10 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
         <div data-testid="tax-rates">
           <p className="hint">{t("tax.rates_hint")}</p>
           {tax.rates.length === 0 ? <p>{t("tax.rates_empty")}</p> : (
-            <div className="table-wrap"><table className="data-table" data-testid="tax-rates-table">
+            <TableViewport label={t("tax.rates")}><table className="data-table" data-testid="tax-rates-table">
               <thead><tr><th>{t("tax.effective_from")}</th><th>{t("tax.treatment")}</th><th>{t("tax.rate_percent")}</th></tr></thead>
               <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{formatCountText(r.ratePercent, format)}</bdi></td></tr>)}</tbody>
-            </table></div>
+            </table></TableViewport>
           )}
           {configure && (
             <fieldset disabled={runner.busy} data-testid="tax-add-rate">
@@ -184,7 +184,7 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
       <Notices runner={runner} id="tax-class" />
       <p className="hint">{t("tax.classes_hint")}</p>
       {data.classes.classes.length === 0 ? <p data-testid="tax-classes-empty">{t("tax.classes_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="tax-classes-table">
+        <TableViewport label={t("tax.tab.classes")}><table className="data-table" data-testid="tax-classes-table">
           <thead><tr><th>{t("tax.class_kind")}</th><th>{t("tax.code")}</th><th>{t("tax.name_ar")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.classes.classes.map((c) => (
@@ -194,7 +194,7 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-class-create">
@@ -248,7 +248,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
       <Notices runner={runner} id="tax-rule" />
       <p className="hint">{t("tax.rules_hint")}</p>
       {data.rules.rules.length === 0 ? <p data-testid="tax-rules-empty">{t("tax.rules_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="tax-rules-table">
+        <TableViewport label={t("tax.tab.rules")}><table className="data-table" data-testid="tax-rules-table">
           <thead><tr><th>{t("tax.rule.document_type")}</th><th>{t("tax.rule.operation")}</th><th>{t("tax.rule.tax")}</th><th>{t("tax.rule.item_class")}</th><th>{t("tax.rule.party_class")}</th><th>{t("tax.rule.priority")}</th><th>{t("tax.rule.valid_from")}</th><th>{t("tax.rule.valid_to")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.rules.rules.map((r) => (
@@ -260,26 +260,26 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-rule-create">
           <legend>{t("tax.rule.create")}</legend>
-          <Field id="tax-rule-doc" label={t("tax.rule.document_type")} required error={runner.fields.documentType}>{(a) => <input {...a} dir="ltr" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })} />}</Field>
-          <Field id="tax-rule-op" label={t("tax.rule.operation")} required error={runner.fields.operation}>{(a) => <input {...a} dir="ltr" value={form.operation} onChange={(e) => setForm({ ...form, operation: e.target.value })} />}</Field>
-          <Field id="tax-rule-tax" label={t("tax.rule.tax")} required error={runner.fields.taxId}>
+          <Field id="tax-rule-doc" size="M" label={t("tax.rule.document_type")} required error={runner.fields.documentType}>{(a) => <input {...a} dir="ltr" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })} />}</Field>
+          <Field id="tax-rule-op" size="M" label={t("tax.rule.operation")} required error={runner.fields.operation}>{(a) => <input {...a} dir="ltr" value={form.operation} onChange={(e) => setForm({ ...form, operation: e.target.value })} />}</Field>
+          <Field id="tax-rule-tax" size="L" label={t("tax.rule.tax")} required error={runner.fields.taxId}>
             {(a) => <select {...a} value={form.taxId} onChange={(e) => setForm({ ...form, taxId: e.target.value })}><option value="" />{taxes.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-item-class" label={t("tax.rule.item_class")} error={runner.fields.itemClassId}>
+          <Field id="tax-rule-item-class" size="L" label={t("tax.rule.item_class")} error={runner.fields.itemClassId}>
             {(a) => <select {...a} value={form.itemClassId} onChange={(e) => setForm({ ...form, itemClassId: e.target.value })}><option value="">{t("tax.any")}</option>{itemClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-party-class" label={t("tax.rule.party_class")} error={runner.fields.partyClassId}>
+          <Field id="tax-rule-party-class" size="L" label={t("tax.rule.party_class")} error={runner.fields.partyClassId}>
             {(a) => <select {...a} value={form.partyClassId} onChange={(e) => setForm({ ...form, partyClassId: e.target.value })}><option value="">{t("tax.any")}</option>{partyClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-priority" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="tax-rule-from" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
-          <Field id="tax-rule-to" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
-          <Field id="tax-rule-override" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
+          <Field id="tax-rule-priority" size="S" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
+          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="tax-rule-to" size="S" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="tax-rule-override" size="M" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
             {(a) => <select {...a} value={form.override} onChange={(e) => setForm({ ...form, override: e.target.value })}><option value="">{t("tax.none")}</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
           </Field>
           <fieldset>

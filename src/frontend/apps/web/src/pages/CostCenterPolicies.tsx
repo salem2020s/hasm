@@ -1,5 +1,5 @@
 import type { Account, AccountCostCenterRulesResponse, Branch, CostCenter, CostCenterBranchRule, CostCenterBranchRulesResponse } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -33,7 +33,7 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
       {runner.conflict && <Banner kind="warning" testId="ccp-accounts-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
       {data.accounts.length === 0 ? <p data-testid="ccp-accounts-empty">{t("ccp.accounts_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="ccp-accounts-table">
+        <TableViewport label={t("ccp.accounts_title")}><table className="data-table" data-testid="ccp-accounts-table">
           <thead><tr><th>{t("ccp.account")}</th><th>{t("common.actions")}</th></tr></thead>
           <tbody>
             {data.accounts.map((a) => (
@@ -43,7 +43,7 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
       {configure && (
         <div className="field" data-testid="ccp-add-account">

@@ -9,8 +9,8 @@ export const inventoryItemsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.4.md", "D-285"],
   what: {
-    ar: "المواد: بطاقات المواد المخزنية والخدمات، بوحداتها وتحويلاتها والباركود وإعدادات التتبع.",
-    en: "Items: the cards of stock items and services, with their units and conversions, barcodes and tracking settings.",
+    ar: "تعرّف بطاقة المادة بيانات الصنف المخزني أو الخدمة، بما فيها الوحدات والتحويلات والباركود وإعدادات التتبّع.",
+    en: "An item record defines the stock item or service, including its units, conversions, barcodes and tracking settings.",
   },
   why: {
     ar: "تُستخدم بطاقة المادة في مستندات المخزون. والبطاقة بيانات أساسية فقط؛ لا تحمل كميات ولا تكاليف بنفسها.",

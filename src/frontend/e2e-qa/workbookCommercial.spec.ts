@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -88,6 +89,15 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
       await expect(page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
+      const headerToggle = page.getByTestId("record-head-toggle");
+      if (vp.height === 600) {
+        await expect(headerToggle).toHaveAttribute("aria-expanded", "false");
+        await expect(page.getByTestId("record-head-summary")).toBeInViewport();
+        await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `initial commercial ${locale} ${vp.name}`);
+        await headerToggle.focus();
+        await page.keyboard.press("Enter");
+        await expect(headerToggle).toHaveAttribute("aria-expanded", "true");
+      }
       const tabs = ["lines", "links", "history"] as const;
       for (const id of tabs) {
         await page.getByRole("tab", { name: new RegExp(`^${t(`commdoc.tab.${id}`)}`) }).click();
@@ -117,8 +127,17 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
       const sample = async (state: string) => {
-        if (vp.height !== 600) return;
-        await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+        if (vp.height === 600) {
+          await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+          await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
+          for (const [id, min] of [["cd-item-0", 192], ["cd-unit-0", 144]] as const) {
+            const control = page.locator(`#${id}`);
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const width = (await control.boundingBox())!.width;
+            expect(width, `${id} retains its semantic minimum (${locale} ${state})`).toBeGreaterThanOrEqual(min - 1);
+            console.log(`commercial ${locale} ${state} ${id} width=${width}`);
+          }
+        }
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -133,12 +152,24 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await openTool("info");
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
+      if (vp.height === 600) {
+        const lines = page.getByRole("table").filter({ has: page.getByTestId("line-0") });
+        await expect(lines.getByRole("row").last().getByRole("cell")).toHaveCount(6);
+        const { violations } = await new AxeBuilder({ page }).include(".commercial-lines")
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+      }
+      if (vp.height === 600) await page.getByTestId("record-head-toggle").click();
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
       await noOverflow(page);
       // RM-7c-6 regression guard: the lines table fits its wrapper with all tools docked (no cell min-width pushes the Remove column out of reach)
-      expect(await page.evaluate(() => { const t = document.querySelector("[data-testid=line-0]")!.closest("table")!; const w = t.parentElement!; return t.getBoundingClientRect().width <= w.clientWidth + 1; }), "lines table fits without inner horizontal scroll").toBe(true);
+      const lineWidths = await page.getByTestId("line-0").evaluate((row) => {
+        const table = row.closest("table")!;
+        return { table: table.getBoundingClientRect().width, wrapper: table.parentElement!.clientWidth, cells: Array.from(row.children, (cell) => [cell.textContent, cell.getBoundingClientRect().width]) };
+      });
+      expect(lineWidths.table, `lines table fits without inner horizontal scroll: ${JSON.stringify(lineWidths)}`).toBeLessThanOrEqual(lineWidths.wrapper + 1);
       console.log(`R4-7b commercial ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "doc-header")}`);
       await page.locator("#cd-qty-0").focus();
       const r = await page.evaluate(() => {

@@ -1,5 +1,5 @@
 import { ApiError, type FlowModeDraft, type FlowModeDraftInput, type FlowModePolicy } from "@hasm/api-client";
-import { Tabs, useI18n } from "@hasm/ui";
+import { TableViewport, Tabs, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, useFailureText } from "../components";
@@ -188,7 +188,7 @@ function FlowModeScreen() {
           })}
           <Card title={t("fm.drafts")}>
             {sortedDrafts.length === 0 ? <p className="hint" data-testid="fm-drafts-empty">{t("fm.drafts_empty")}</p> : (
-              <div className="table-wrap"><table className="data-table" data-testid="fm-drafts">
+              <TableViewport label={t("fm.drafts")}><table className="data-table" data-testid="fm-drafts">
                 <thead><tr><th>{t("fm.flow")}</th><th>{t("fm.modes")}</th><th>{t("fm.status")}</th><th>{t("fm.updated")}</th></tr></thead>
                 <tbody>
                   {sortedDrafts.map((d) => (
@@ -200,7 +200,7 @@ function FlowModeScreen() {
                     </tr>
                   ))}
                 </tbody>
-              </table></div>
+              </table></TableViewport>
             )}
           </Card>
         </div>
@@ -273,7 +273,7 @@ function FlowModeScreen() {
         )}
       </Field>
       {history.length === 0 ? <p className="hint" data-testid="fm-history-empty">{t("fm.history_empty")}</p> : (
-        <div className="table-wrap"><table className="data-table" data-testid="fm-history">
+        <TableViewport label={t("fm.history_title")}><table className="data-table" data-testid="fm-history">
           <thead><tr><th>{t("fm.flow")}</th><th>{t("fm.version")}</th><th>{t("fm.modes")}</th><th>{t("fm.reason")}</th><th>{t("fm.approved_by")}</th><th>{t("fm.approved_at")}</th></tr></thead>
           <tbody>
             {history.map((p) => (
@@ -282,7 +282,7 @@ function FlowModeScreen() {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       )}
     </Card>
   );

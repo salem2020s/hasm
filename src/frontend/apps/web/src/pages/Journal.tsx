@@ -1,6 +1,6 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
 import { useScreenRefresh } from "../screenRefresh";
-import { Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -101,7 +101,7 @@ function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: 
     <div className="dialog-backdrop">
       <div role="dialog" aria-modal="true" aria-labelledby="prompt-title" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2 id="prompt-title">{title}</h2>
-        <Field id="prompt-value" label={label} required={required}>
+        <Field id="prompt-value" size="Fluid" label={label} required={required}>
           {(a) => kind === "date" ? <input {...a} type="date" value={v} onChange={(e) => setV(e.target.value)} autoFocus /> : <textarea {...a} rows={3} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} autoFocus />}
         </Field>
         <div className="actions">
@@ -448,12 +448,12 @@ export function JournalPage() {
         <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
           <ListToolbar pager={pager} testId="jrn-toolbar" dirty={JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) || JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTERS)} onClear={() => { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }}
             filters={{ persistId: "journal.list", summary, actions: <button type="submit">{t("jrn.apply_filters")}</button>, children: <>
-          <Field id="jf-status" label={t("jrn.filter_status")}>
+          <Field id="jf-status" size="M" label={t("jrn.filter_status")}>
             {(a) => <select {...a} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as "" | JournalStatus })}><option value="">{t("common.all")}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`jrn.status.${s}`)}</option>)}</select>}
           </Field>
-          <Field id="jf-from" label={t("jrn.filter_from")}>{(a) => <input {...a} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />}</Field>
-          <Field id="jf-to" label={t("jrn.filter_to")}>{(a) => <input {...a} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />}</Field>
-          <Field id="jf-text" label={t("jrn.filter_text")}>{(a) => <input {...a} value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} />}</Field>
+          <Field id="jf-from" size="S" label={t("jrn.filter_from")}>{(a) => <input {...a} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />}</Field>
+          <Field id="jf-to" size="S" label={t("jrn.filter_to")}>{(a) => <input {...a} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />}</Field>
+          <Field id="jf-text" size="L" label={t("jrn.filter_text")}>{(a) => <input {...a} value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} />}</Field>
           </> }} />
         </form>
       </Card>
@@ -461,7 +461,7 @@ export function JournalPage() {
         {listTotal === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
           <>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
-          <div className="table-wrap"><table className="data-table" data-testid="jrn-table">
+          <TableViewport label={t("jrn.title")}><table className="data-table" data-testid="jrn-table">
             <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th className="nowrap">{t("jrn.base_total")}</th><th /></tr></thead>
             <tbody>
               {list.entries.map((h) => (
@@ -473,7 +473,7 @@ export function JournalPage() {
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></TableViewport>
           </>
         )}
         <Pagination pager={pager} total={listTotal} />

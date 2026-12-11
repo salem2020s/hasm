@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -104,7 +104,7 @@ export function CashTransfersPage() {
             )}
           </Field>
           </> }} />
-        <div className="table-wrap">
+        <TableViewport label={t("cashx.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("cashx.list")}</caption>
             <thead>
@@ -128,7 +128,7 @@ export function CashTransfersPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         <Pagination pager={pager} total={total} />
       </Card>
 

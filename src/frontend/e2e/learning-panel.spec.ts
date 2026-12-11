@@ -38,7 +38,7 @@ test.describe("Learning panel (real layout)", () => {
     const panel = page.getByTestId("learning-panel");
     await expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     await expect(panel).toHaveAttribute("dir", "ltr");
-    await expect(page.getByTestId("learning-what")).toContainText("The journal entries screen");
+    await expect(page.getByTestId("learning-what")).toContainText("Use journal entries to record accounting transactions");
     await expect(page.getByRole("tablist")).toHaveCount(0);
     // the region sits at the inline-end edge: right of the content in LTR
     const [main, region] = await Promise.all([page.locator(".workspace-main").boundingBox(), page.getByTestId("workspace-secondary").boundingBox()]);
@@ -63,7 +63,7 @@ test.describe("Learning panel (real layout)", () => {
     await page.getByRole("button", { name: "العربية" }).click();
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(panel).toHaveAttribute("dir", "rtl");
-    await expect(page.getByTestId("learning-what")).toContainText("شاشة قيود اليومية");
+    await expect(page.getByTestId("learning-what")).toContainText("تُستخدم قيود اليومية لتسجيل العمليات المحاسبية");
     await expect(page.getByLabel(A("jrn.debit")).first()).toHaveValue("125.5");
     const [main2, region2] = await Promise.all([page.locator(".workspace-main").boundingBox(), page.getByTestId("workspace-secondary").boundingBox()]);
     expect(region2!.x).toBeLessThan(main2!.x); // mirrored in RTL

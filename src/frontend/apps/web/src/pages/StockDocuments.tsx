@@ -4,7 +4,7 @@ import {
 import { useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
+import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -121,17 +121,17 @@ export function StockDocumentsPage() {
           dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
           tools={<ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" />}
           filters={{ persistId: "stock.documents", summary: filterSummary, children: <>
-          <Field id="sd-type" label={t("stock.type")}>
+          <Field id="sd-type" size="M" label={t("stock.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{TYPES.map((x) => <option key={x} value={x}>{t(`stock.type.${x}`)}</option>)}</select>}
           </Field>
-          <Field id="sd-status" label={t("stock.status")}>
+          <Field id="sd-status" size="M" label={t("stock.status")}>
             {(aria) => <select {...aria} value={status} onChange={(e) => { setStatus(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{[1, 2, 3, 4, 5].map((x) => <option key={x} value={x}>{t(`stock.status.${x}`)}</option>)}</select>}
           </Field>
-          <Field id="sd-warehouse" label={t("stock.warehouse")}>
+          <Field id="sd-warehouse" size="L" label={t("stock.warehouse")}>
             {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
-          <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />}</Field>
-          <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
+          <Field id="sd-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />}</Field>
+          <Field id="sd-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
         </> }} />
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
@@ -361,12 +361,12 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, tracking: r.item?.id === item.id ? r.tracking : [], unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
                   </td>
                   <td className="cell-xs">
-                    <Field id={`sd-unit-${i}`} label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
+                    <Field id={`sd-unit-${i}`} size="S" label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                       {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                     </Field>
                   </td>
                   <td className="cell-xs">
-                    <Field id={`sd-qty-${i}`} label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
+                    <Field id={`sd-qty-${i}`} size="S" label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
                       {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                     </Field>
                   </td>
@@ -396,7 +396,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               {isReceipt ? (
                 <div>
                   <p className="hint">{t("stock.posting.amount_hint")}</p>
-                  <div className="table-wrap">
+                  <TableViewport label={t("stock.posting.lines")}>
                     <table className="data-table">
                       <caption className="visually-hidden">{t("stock.posting.lines")}</caption>
                       <thead><tr><th scope="col">#</th><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.base_quantity")}</th><th scope="col">{t("stock.posting.amount")}</th></tr></thead>
@@ -405,7 +405,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                           <tr key={l.lineNo} data-testid={`post-line-${l.lineNo}`}>
                             <td>{l.lineNo}</td><td><bdi dir="ltr">{l.itemCode}</bdi> — <bdi>{invName({ code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn }, locale)}</bdi></td><td><bdi dir="ltr">{stockQty(l.baseQuantity, format)} {l.baseUnitCode}</bdi></td>
                             <td>
-                              <Field id={`sd-amount-${l.lineNo}`} label={t("stock.posting.amount")}>
+                              <Field id={`sd-amount-${l.lineNo}`} size="S" label={t("stock.posting.amount")}>
                                 {(aria) => <input {...aria} value={amounts[l.lineNo] ?? ""} inputMode="decimal" dir="ltr" readOnly={!canPost} onChange={(e) => setAmounts((a) => ({ ...a, [l.lineNo]: e.target.value }))} />}
                               </Field>
                             </td>
@@ -413,7 +413,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableViewport>
                   <p data-testid="amount-total">{t("stock.posting.total_preview")}: <bdi dir="ltr">{stockCost(previewTotal, format)}</bdi></p>
                 </div>
               ) : <p className="hint">{t("stock.posting.cost_computed")}</p>}
@@ -430,7 +430,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                 <dt>{t("stock.posting.journal")}</dt>
                 <dd data-testid="posting-journal">{posting.journalEntryId ? <><a href="#/accounting/journal"><bdi dir="ltr">{posting.journalEntryId}</bdi></a> — {posting.journalStatus ? t(`stock.posting.journal_status.${posting.journalStatus}`) : ""}</> : t("stock.posting.no_journal")}</dd>
               </dl>
-              <div className="table-wrap">
+              <TableViewport label={t("stock.posting.lines")}>
                 <table className="data-table">
                   <caption className="visually-hidden">{t("stock.posting.lines")}</caption>
                   <thead><tr><th scope="col">#</th><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.base_quantity")}</th><th scope="col">{t("stock.posting.amount")}</th></tr></thead>
@@ -441,7 +441,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableViewport>
               {posting.reversal && (
                 <Banner kind="info" testId="reversal-info">
                   {t("stock.reversal")}: <bdi dir="ltr">{posting.reversal.effectiveDate}</bdi> — {t(`stock.reversal.action.${posting.reversal.journalAction}`)} — <bdi>{posting.reversal.reason}</bdi>
@@ -455,13 +455,13 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     ...(doc ? [{
       id: "history", label: t("stock.tab.history"),
       content: (
-        <div className="table-wrap">
+        <TableViewport label={t("stock.tab.history")}>
           <table className="data-table" data-testid="history">
             <caption className="visually-hidden">{t("stock.tab.history")}</caption>
             <thead><tr><th scope="col">{t("stock.event")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("stock.event_note")}</th></tr></thead>
             <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stock.event.${e.kind}`)}</td><td>{t(`stock.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
           </table>
-        </div>
+        </TableViewport>
       ),
     } as TabItem] : []),
   ];
@@ -524,14 +524,14 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       {dialog === "reverse" && doc && (
         <ConfirmDialog title={t("stock.reverse")} message={t("stock.reverse_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)}
           onConfirm={() => { if (!reason.trim() || !reverseDate) { setError(t("stock.reverse_required")); setDialog(null); return; } void act(() => auth.api.reverseStockDocument(doc.id, reverseDate, reason.trim()), t("stock.reversed"), true); }}>
-          <Field id="sd-reverse-date" label={t("stock.reverse_date")} required>{(aria) => <input {...aria} type="date" value={reverseDate} onChange={(e) => setReverseDate(e.target.value)} dir="ltr" />}</Field>
-          <Field id="sd-reverse-reason" label={t("stock.reverse_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field id="sd-reverse-date" size="S" label={t("stock.reverse_date")} required>{(aria) => <input {...aria} type="date" value={reverseDate} onChange={(e) => setReverseDate(e.target.value)} dir="ltr" />}</Field>
+          <Field id="sd-reverse-reason" size="Fluid" label={t("stock.reverse_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
         </ConfirmDialog>
       )}
       {(dialog === "reject" || dialog === "cancel") && doc && (
         <ConfirmDialog title={dialog === "reject" ? t("stock.reject") : t("stock.cancel_document")} message={dialog === "reject" ? t("stock.reject_message") : t("stock.cancel_message")} confirmLabel={t("form.confirm")}
           onCancel={() => setDialog(null)} onConfirm={() => { if (!reason.trim()) { setError(t(dialog === "reject" ? "stock.note_required" : "stock.reason_required")); setDialog(null); return; } void act(() => (dialog === "reject" ? auth.api.rejectStockDocument(doc.id, reason.trim(), rev) : auth.api.cancelStockDocument(doc.id, reason.trim(), rev)), dialog === "reject" ? t("stock.rejected") : t("stock.cancelled")); }}>
-          <Field id="sd-reason" label={dialog === "reject" ? t("stock.decision_note") : t("stock.cancel_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field id="sd-reason" size="Fluid" label={dialog === "reject" ? t("stock.decision_note") : t("stock.cancel_reason")} required>{(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => setReason(e.target.value)} />}</Field>
         </ConfirmDialog>
       )}
     </section>
@@ -553,9 +553,9 @@ function ItemPicker({ id, item, disabled, error, onPick }: { id: string; item: S
   }, [term, auth.api]);
   return (
     <div>
-      {item && <div><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
+      {item && <div><bdi className="nowrap" dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
       {!disabled && (
-        <Field id={id} label={t("stock.find_item")} labelHidden error={error}>
+        <Field id={id} size="L" label={t("stock.find_item")} labelHidden error={error}>
           {(aria) => <input {...aria} type="search" value={term} placeholder={item ? `${item.code} — ${invName(item, locale)}` : t("stock.find_item")} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
         </Field>
       )}

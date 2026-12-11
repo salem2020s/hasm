@@ -9,8 +9,8 @@ export const fiscalCalendarAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS sections 5 and 9", "docs/PHASE-3.1D.md", "docs/PHASE-3.2B.md", "D-285"],
   what: {
-    ar: "السنوات والفترات المالية: تقويم الشركة المالي، سنوات من اثني عشر شهراً تنقسم إلى فترات شهرية أو ربع سنوية، ولكل فترة حالة.",
-    en: "Fiscal years and periods: the company's fiscal calendar, years of twelve months divided into monthly or quarterly periods, each period with a status.",
+    ar: "ينظّم التقويم المالي للشركة سنوات من اثني عشر شهراً، مقسّمة إلى فترات شهرية أو ربع سنوية. لكل فترة حالة.",
+    en: "The company’s fiscal calendar organizes twelve-month years into monthly or quarterly periods. Each period has a status.",
   },
   why: {
     ar: "تاريخ القيد يحدد الفترة التي يُرحَّل إليها، وحالة الفترة تحدد هل يُقبل الترحيل فيها. وتعتمد التقارير والقوائم على السنوات والفترات.",

@@ -1,5 +1,5 @@
 import type { Account, ExchangeRate, ExchangeRatesOverview, LedgerSettings } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { TableViewport, Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -129,7 +129,7 @@ export function ExchangeRatesPage() {
       <Banner kind="info">{t("fx.direction_note").replace("{base}", data.baseCurrency)}</Banner>
       {data.currencies.length === 0 ? <Banner kind="warning" testId="fx-none">{t("fx.no_foreign")}</Banner> : (
         <Card title={t("fx.latest")}>
-          <div className="table-wrap"><table className="data-table" data-testid="fx-table">
+          <TableViewport label={t("fx.latest")}><table className="data-table" data-testid="fx-table">
             <thead><tr><th>{t("fx.currency")}</th><th>{t("fx.rate")}</th><th>{t("fx.valid_from")}</th><th>{t("fx.entered")}</th></tr></thead>
             <tbody>
               {data.currencies.map((c) => (
@@ -141,7 +141,7 @@ export function ExchangeRatesPage() {
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></TableViewport>
         </Card>
       )}
       {data.can.create && data.currencies.length > 0 && <RateForm overview={data} onSaved={load} />}
@@ -151,7 +151,7 @@ export function ExchangeRatesPage() {
         <Field id="fx-filter" size="S" label={t("fx.filter_currency")}>
           {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={filter} clearable placeholder={t("common.all")} options={data.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={setFilter} />}
         </Field>
-        <div className="table-wrap"><table className="data-table" data-testid="fx-history">
+        <TableViewport label={t("fx.history")}><table className="data-table" data-testid="fx-history">
           <thead><tr><th>{t("fx.currency")}</th><th>{t("fx.rate")}</th><th>{t("fx.valid_from")}</th><th>{t("fx.entered")}</th><th>{t("fx.note")}</th></tr></thead>
           <tbody>
             {history.map((r) => (
@@ -162,7 +162,7 @@ export function ExchangeRatesPage() {
             ))}
             {history.length === 0 && <tr><td colSpan={5}>{t("fx.history_empty")}</td></tr>}
           </tbody>
-        </table></div>
+        </table></TableViewport>
       </Card>
     </>
   );

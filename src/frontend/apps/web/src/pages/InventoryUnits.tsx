@@ -1,7 +1,7 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryUnit } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -73,7 +73,7 @@ export function InventoryUnitsPage() {
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("inv.units.list")}>
-        <div className="table-wrap">
+        <TableViewport label={t("inv.units.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("inv.units.list")}</caption>
             <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th><th scope="col">{t("inv.units.decimals")}</th><th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -91,7 +91,7 @@ export function InventoryUnitsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </Card>
       {editor && <UnitForm key={editor.mode === "edit" ? editor.unit.id : "new"} editor={editor} canEdit={editor.mode === "new" ? caps.unitsCreate : caps.unitsUpdate}
         onClose={() => guard(() => setEditor(null))} onSaved={(m) => { setEditor(null); setNotice(m); void load(); }} />}
