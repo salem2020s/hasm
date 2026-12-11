@@ -48,8 +48,8 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, event
   await page.route(`${API}/api/v1/company/imports/b1/rows?**`, async (route) => {
     const status = Number(new URL(route.request().url()).searchParams.get("status"));
     const rows = [["1010", "Cash", "1,200.50"], ["1020", "", ""], ["2010", "Suppliers payable control account", "0"]].map((cells, i) => ({
-      rowNo: i + 2, cells, status: withErrors ? i + 2 : 1, normalized: null,
-      issues: withErrors && i > 0 ? [{ code: i === 1 ? "required" : "conflict_without_resolution" }] : [],
+      rowNo: i + 2, cells, status: withErrors ? i + 2 : 1, normalized: withErrors && i === 0 ? { code: "1010", name: "Cash · validated" } : null,
+      issues: withErrors && i > 0 ? [{ code: i === 1 ? "required" : "conflict_without_resolution", field: "name" }] : [],
       resolution: null, operation: null, explanation: null, allowedResolutions: null,
     })).filter((row) => !status || row.status === status);
     await json({ headers: B.options.headers, total: rows.length, offset: 0, rows })(route);
@@ -81,13 +81,24 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const step = page.getByTestId("imp-steps").getByRole("button", { name: t("imp.step.map") });
       await step.focus();
       await page.keyboard.press("Enter");
-      await expect(page.locator("#import-step-map")).toBeFocused();
+      const mapping = page.locator("#import-step-map");
+      await expect(mapping).toBeFocused();
+      await mapping.getByRole("button", { name: t("imp.stage.previous") }).press("Enter");
+      const file = page.locator("#import-step-read");
+      await expect(file).toBeFocused();
+      await file.getByRole("button", { name: t("imp.stage.continue") }).press("Enter");
+      await expect(mapping).toBeFocused();
+      const target = table.getByRole("row").last().getByRole("combobox");
+      await target.selectOption("opening");
+      await expect(target).toHaveValue("opening");
 
       await expect(page.getByTestId("imp-sample-code")).toHaveCount(0);
       await shot("import-mapping", "default", { evidence: [table] });
       await page.getByTestId("imp-sample-toggle").check();
-      await expect(page.getByTestId("imp-sample-code")).toContainText("1010");
+      await expect(page.getByTestId("imp-source-sample-0")).toContainText("1010");
       await shot("import-mapping", "sample-on", { evidence: [table] });
+      await page.locator("summary").filter({ hasText: t("imp.mapx.field_assignments") }).click();
+      await expect(page.getByTestId("imp-sample-code")).toContainText("1010");
       await page.getByLabel(`${locale === "ar" ? "الاسم" : "Name"} — ${t("imp.map_column")}`).selectOption("0");
       await expect(page.getByTestId("imp-map-dup-summary")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
@@ -103,6 +114,19 @@ for (const locale of LOCALES) for (const viewport of VIEWPORTS) {
     const t = (key: string) => catalog[locale][key]!;
     const api = await enter(page, locale, t, undefined, true);
     const shot = recorder(page, api, locale, viewport);
+    if (viewport.width === 960) {
+      const mapping = page.getByTestId("imp-mapping");
+      await expect(mapping).not.toContainText("Cash · validated");
+      await page.getByTestId("imp-sample-toggle").check();
+      await expect(mapping).toContainText("Cash · validated");
+      await expect(mapping).toContainText(t("imp.issue.required"));
+      const { violations } = await new AxeBuilder({ page }).include("#import-step-map")
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+      await mapping.getByRole("row").last().getByRole("combobox").selectOption("opening");
+      await expect(mapping).not.toContainText("Cash · validated");
+      await expect(page.locator("#import-step-map")).toContainText(t("imp.mapx.preview_pending"));
+    }
     const rows = page.getByRole("tab", { name: t("imp.rows_title") });
     await rows.press(locale === "ar" ? "ArrowLeft" : "ArrowRight");
     const report = page.getByRole("tab", { name: t("imp.error_report") });

@@ -1067,6 +1067,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .import-steps li > span { display: inline-block; padding: var(--space-2); color: var(--color-text-muted); }
 .import-steps li[data-complete] > :is(button, span) { color: var(--color-primary); }
 .import-steps [aria-current="step"] > :is(button, span) { background: var(--color-mint); color: var(--color-primary); font-weight: var(--weight-bold); border-radius: var(--radius-sm); }
+.import-stage { scroll-margin-block-start: var(--space-3); margin-block: var(--space-3); }
+.import-stage-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-block-end: var(--space-2); }
+.import-stage-header h2 { margin: 0; font-size: var(--text-ui); }
+.import-stage-header span { color: var(--color-text-muted); }
+.import-stage-nav { margin-block-start: var(--space-2); }
+.import-source-mapping select { min-inline-size: 10rem; max-inline-size: 100%; }
+.import-source-mapping tbody :is(td, th) { vertical-align: top; overflow-wrap: anywhere; }
+.import-source-mapping thead th:last-child { min-inline-size: 10rem; }
+.import-field-assignments { margin-block: var(--space-3); }
+.import-field-assignments summary { cursor: pointer; margin-block-end: var(--space-2); }
+
 
 /* Keep quick commands in the same header row when the full navigation is open. */
 .quick-commands-icon { display: none; }
@@ -1089,8 +1100,11 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 }
 
 /* Keep the width slider in the tool header without taking room from its title. */
-.workspace-panel-width { display: inline-flex; align-items: center; gap: var(--space-1); min-inline-size: 0; font-size: var(--text-xs); }
-.workspace-panel-width input { inline-size: 3.5rem; min-inline-size: 0; padding: 0; margin: 0; accent-color: var(--color-primary); }
+.workspace-region-header.has-panel-width { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+.has-panel-width .workspace-region-title { grid-area: 1 / 1; }
+.has-panel-width .workspace-region-actions { grid-area: 1 / 2; }
+.workspace-panel-width { grid-area: 2 / 1 / auto / -1; display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; font-size: var(--text-xs); }
+.workspace-panel-width input { inline-size: min(45%, 8rem); min-inline-size: 0; padding: 0; margin: 0; accent-color: var(--color-primary); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

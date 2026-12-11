@@ -87,7 +87,19 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     expect(combined.actionsInViewport).toBe(true);
     expect(combined.hScroll).toBe(false);
     const widthSlider = page.getByRole("slider", { name: t("workspace.panel_width") });
-    await expect(widthSlider.locator("..").getByText(t("workspace.panel_width"), { exact: true })).toBeVisible();
+    const widthLabel = widthSlider.locator("..").getByText(t("workspace.panel_width"), { exact: true });
+    const toolsTitle = page.locator(".workspace-region-title").getByText(t("workspace.secondary"), { exact: true });
+    await expect(widthLabel).toBeVisible();
+    await expect(toolsTitle).toBeVisible();
+    for (const text of [toolsTitle, widthLabel]) {
+      expect(await text.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set(Array.from(range.getClientRects(), (rect) => rect.y)).size;
+      }), "the workspace tool control stays on one line").toBe(1);
+    }
+    const titleBounds = (await toolsTitle.boundingBox())!;
+    expect((await widthLabel.boundingBox())!.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height - 1);
     if (viewport.height === 600) {
       await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("info.title") }).click();
       const section = page.getByTestId("workspace-tabsection");

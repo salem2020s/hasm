@@ -56,7 +56,7 @@ describe("imports screen", () => {
     expect(await screen.findByRole("heading", { name: A("imp.title"), level: 1 })).toBeInTheDocument();
     expect(await screen.findByTestId("imp-row-b1")).toHaveTextContent("<b>accounts</b>.csv");
     expect(document.querySelector("b")).toBeNull();                                  // never interpreted as markup
-    expect(screen.getByLabelText(new RegExp(A("imp.file")))).toBeInTheDocument();
+    expect(screen.getByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" })).toBeInTheDocument();
   });
 
   it("announces a history error and retries the same batch without reloading it", async () => {
@@ -130,7 +130,7 @@ describe("imports screen", () => {
     const client = render(null, { uploadImport, getImport: vi.fn().mockResolvedValue(batch("uploaded")) });
     await go("#/company/imports");
     const file = new File(["code,name\n1,a"], "a.csv", { type: "text/csv" });
-    await userEvent.upload(await screen.findByLabelText(new RegExp(A("imp.file"))), file);
+    await userEvent.upload(await screen.findByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" }), file);
     await userEvent.click(screen.getByRole("button", { name: A("imp.upload") }));
     await waitFor(() => expect(uploadImport).toHaveBeenCalledTimes(1));
     expect(uploadImport.mock.calls[0]![0]).toBe("chart-of-accounts");

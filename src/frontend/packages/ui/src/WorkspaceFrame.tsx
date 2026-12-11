@@ -222,16 +222,10 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     const st = layout[name];
     const stripped = name === "secondary" && ((st.collapsed && !columnOnly) || bayStrip) && !narrow;
     const title = name === "secondary" && columnOnly ? t("workspace.secondary") : (specs[name]?.title ?? t(`workspace.${name}`));
+    const showWidth = name === "secondary" && !stripped && !narrow && !wideDrawer && columnWidth !== undefined && bayOn;
     return (
-      <div className="workspace-region-header">
+      <div className={`workspace-region-header${showWidth ? " has-panel-width" : ""}`}>
         {!stripped && <h2 className="workspace-region-title">{title}</h2>}
-        {name === "secondary" && !stripped && !narrow && !wideDrawer && columnWidth !== undefined && bayOn && (
-          <label className="workspace-panel-width">
-            <span>{t("workspace.panel_width")}</span>
-            <input type="range" min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
-              value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
-          </label>
-        )}
         <span className="workspace-region-actions">
           {!narrow && !(name === "secondary" && columnOnly && !bayStrip) && (   /* a column holding only a tool has nothing of its own to fold: its collapse control exists only as the strip's expand */
             <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!stripped && !st.collapsed} aria-controls={`workspace-${name}-body`}
@@ -243,6 +237,13 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
           {/* A column that holds only a tool has nothing of its own to hide: the tool's owner closes the tool; the column's own close is the drawer dismissal. */}
           {!(name === "secondary" && columnOnly && !wideDrawer) && <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => (name === "secondary" && columnOnly ? setBayOpen(false) : actions.hide(name))}><span aria-hidden="true">×</span></button>}
         </span>
+        {showWidth && (
+          <label className="workspace-panel-width">
+            <span>{t("workspace.panel_width")}</span>
+            <input type="range" min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
+              value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
+          </label>
+        )}
       </div>
     );
   };
