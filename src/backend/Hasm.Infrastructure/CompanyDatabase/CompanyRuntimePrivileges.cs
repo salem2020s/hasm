@@ -227,6 +227,15 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseAccountingDraftTax.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the tax declaration rows of a draft, changed only while it is a draft (PostgreSQL guard)
         (CompanySchema.PurchaseAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
+        // B6 drafts (company 0073 to 0075, NOT AUTHORIZED, branch only; provisional numbers): the recurring run ledger, bank reconciliation and print templates. Never DELETE or TRUNCATE (PostgreSQL refuses both); the only UPDATE rights are the column-level ones below.
+        (CompanySchema.RecurringRun.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankStatementImport.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankStatementLine.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankReconciliationSession.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankMatch.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.PrintTemplate.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>
@@ -242,6 +251,11 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.TrackingReassignment.Table, [CompanySchema.TrackingReassignment.Status, CompanySchema.TrackingReassignment.Reference, CompanySchema.TrackingReassignment.Reason, CompanySchema.TrackingReassignment.Number, CompanySchema.TrackingReassignment.FiscalYearId,
             CompanySchema.TrackingReassignment.Revision, CompanySchema.TrackingReassignment.LastEditedBy, CompanySchema.TrackingReassignment.LastEditedAtUtc, CompanySchema.TrackingReassignment.SubmittedBy, CompanySchema.TrackingReassignment.SubmittedAtUtc,
             CompanySchema.TrackingReassignment.DecidedBy, CompanySchema.TrackingReassignment.DecidedAtUtc, CompanySchema.TrackingReassignment.DecisionNote, CompanySchema.TrackingReassignment.CancelledBy, CompanySchema.TrackingReassignment.CancelledAtUtc, CompanySchema.TrackingReassignment.CancelReason]),
+        // B6 drafts (company 0073 to 0075): the transition columns of a run (not its identity), the close columns of a session, the void columns of a match, the mutable columns of a print template (not its code, type or paper size)
+        (CompanySchema.RecurringRun.Table, [CompanySchema.RecurringRun.Status, CompanySchema.RecurringRun.DocumentType, CompanySchema.RecurringRun.DocumentId, CompanySchema.RecurringRun.FailureReason, CompanySchema.RecurringRun.Attempt, CompanySchema.RecurringRun.ClaimedBy, CompanySchema.RecurringRun.ClaimedAtUtc, CompanySchema.RecurringRun.CompletedAtUtc, CompanySchema.RecurringRun.Revision]),
+        (CompanySchema.BankReconciliationSession.Table, [CompanySchema.BankReconciliationSession.Status, CompanySchema.BankReconciliationSession.ClosedBy, CompanySchema.BankReconciliationSession.ClosedAtUtc, CompanySchema.BankReconciliationSession.Revision]),
+        (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
+        (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
