@@ -90,7 +90,7 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//];
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Licensing\//];
 const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|ApprovalService|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
@@ -119,6 +119,25 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "approval_key_unavailable", "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
   ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): consumed only by the administrative tool and the services; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "compensation_not_integrated", "epoch_event_posting_mismatch", "epoch_verification_failed", 
+    "execution_retry", "executor_not_independent", "grant_does_not_match_the_execution", "grant_required", "plan_not_approved", "replan_isolation_unsupported",
+  ].map((c) => [c, "compensation-plan executor (Costing/CompensationPlanExecutor, slice E3): no caller and no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "dr_token_before_restore_epoch", "dr_token_duplicate_signer", "dr_token_expired", "dr_token_key_invalid", "dr_token_malformed", "dr_token_not_yet_valid",
+    "dr_token_operation_not_allowed", "dr_token_replayed", "dr_token_signature_invalid", "dr_token_threshold_not_met", "dr_token_unknown_key", "dr_token_verification_error",
+    "dr_token_window_invalid", "dr_token_wrong_installation", "dr_token_wrong_operation", "dr_token_wrong_restore_epoch", "dr_token_wrong_target",
+  ].map((c) => [c, "DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7, owner decision P9): verdict codes of an inert verifier nothing registers or wires; no Hasm.Api endpoint exists yet; translate when the restore procedure is wired"])),
+  ...Object.fromEntries([
+    "license_downgraded", "license_expectation_invalid", "license_key_invalid", "license_key_revoked", "license_malformed", "license_not_yet_valid", "license_signature_invalid",
+    "license_unknown_key", "license_verification_error", "license_window_invalid",
+    "license_wrong_activation", "license_wrong_deployment", "license_wrong_edition", "license_wrong_installation", "license_wrong_key_binding", "license_wrong_product",
+  ].map((c) => [c, "entitlement verifier (Licensing/EntitlementVerifier, Phase 4.2): verdict codes of an inert verifier nothing registers or wires; no Hasm.Api endpoint exists yet; translate when licensing is wired"])),
+  ...Object.fromEntries([
+    "challenge_invalid", "proof_invalid", 
+    
+    
+  ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet; translate when licensing is wired"])),
   unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
 };
 
@@ -132,6 +151,19 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries([
+    "epoch_differs_from_the_signed_epoch", "execution_refused_by_database",
+  ].map((c) => [c, "compensation-plan executor (Costing/CompensationPlanExecutor, slice E3): internal verdict or detail literal of an inert component with no Hasm.Api endpoint; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "dr_token_accepted",
+  ].map((c) => [c, "DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7): the success verdict of an inert verifier nothing wires; not a refusal"])),
+  ...Object.fromEntries([
+    "license_valid", "license_subscription_read_only", "license_version_not_entitled",
+  ].map((c) => [c, "entitlement verifier (Licensing/EntitlementVerifier, Phase 4.2): evaluation verdict of an inert verifier nothing wires; translate when licensing is wired"])),
+  ...Object.fromEntries([
+    "proof_message_invalid", "key_store_corrupt", "key_store_invalid_purpose", "key_store_no_wrap_source", "key_store_permissions", "key_store_unavailable",
+    "key_store_unsupported_platform", "key_store_weak_wrap_source", "key_store_wrap_source_unavailable", "state_lock_permissions", "state_lock_timeout", "state_lock_unavailable",
+  ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; translate when licensing is wired"])),
   ...Object.fromEntries([
     "already_executed", "approval_integrity_failed", "approver_is_target", "approver_no_longer_eligible", "cooling_off", "cooling_off_exceeds_expiry", "epoch_mismatch", "evidence_required", "first_grant_not_available",
     "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",
