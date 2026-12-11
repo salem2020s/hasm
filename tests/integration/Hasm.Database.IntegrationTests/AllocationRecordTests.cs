@@ -33,9 +33,9 @@ public class AllocationRecordTests : CommercialTestBase
         branch = await NewBranchId("DB1"); party = await NewCustomerId("C1"); party2 = await NewCustomerId("C2"); (item, unit) = await NewItemAndUnit("AL1"); approver = await NewApprover(); approver2 = await NewApprover();
         // fabricated vouchers: see the class remark
         await Sql($@"ALTER TABLE {CV.Table} DROP CONSTRAINT {CV.FkCashAccount};
-            ALTER TABLE {CV.Table} DISABLE TRIGGER {CV.TrRow};
+            ALTER TABLE {CV.Table} DISABLE TRIGGER {CV.TrRow}; ALTER TABLE {CV.Table} DISABLE TRIGGER {CV.TrHistory};
             ALTER TABLE {AP.Table} DROP CONSTRAINT {AP.FkYear}; ALTER TABLE {AP.Table} DROP CONSTRAINT {AP.FkEntry};
-            ALTER TABLE {AP.Table} DISABLE TRIGGER {AP.TrRow}; ALTER TABLE {AP.Table} DISABLE TRIGGER {AP.TrFinal};
+            ALTER TABLE {AP.Table} DISABLE TRIGGER {AP.TrRow}; ALTER TABLE {CV.Table} DISABLE TRIGGER {AP.TrFinal};
             ALTER TABLE {VD.Table} DROP CONSTRAINT {VD.FkReversal};
             ALTER TABLE {VD.Table} DISABLE TRIGGER {VD.TrRow}; ALTER TABLE {VD.Table} DISABLE TRIGGER {VD.TrCoherent};");
         Alloc = Service();
@@ -230,18 +230,41 @@ public class AllocationRecordTests : CommercialTestBase
         Assert.Equal("P0001|allocation records are append-only", await Err($"UPDATE {AR.Table} SET {AR.Reason} = 'x' WHERE {AR.Id} = '{approval}'"));
         Assert.Equal("P0001|allocation records are append-only", await Err($"DELETE FROM {AR.Table} WHERE {AR.Id} = '{approval}'"));
         Assert.Equal("P0001|allocation records are append-only", await Err($"TRUNCATE {AR.Table}"));
-        // the real least-privileged runtime role holds SELECT and INSERT only
-        await using (var conn = await Resolver.OpenAsync(Company.Id))
+        // the REAL least-privileged runtime role: SELECT and INSERT only on the table (UPDATE, DELETE, TRUNCATE denied by privilege), and the guards work with the privileges it has (row locks on the voucher and the documents, SELECT on the approval and void tables)
+        await using (var conn = await AsRuntime())
         {
             foreach (var sql in new[] { $"UPDATE {AR.Table} SET {AR.Reason} = 'x'", $"DELETE FROM {AR.Table}", $"TRUNCATE {AR.Table}" })
             {
                 await using var cmd = new NpgsqlCommand(sql, conn);
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
-                Assert.Equal("42501", ex.SqlState);
+                Assert.True(ex.SqlState == "42501", sql + " -> " + ex.SqlState + " " + ex.MessageText);
             }
+            var rtReq = Id(); var rtApp = Id();
+            Assert.Null(await TryRt(conn, Raw($"{rtReq}", 1, 1, voucher, inv.Id, party, "JOD", "10", admin, key: "rt-key-00001"),
+                Raw($"{rtApp}", 2, 1, voucher, inv.Id, party, "JOD", "10", apr, refId: rtReq.ToString()),
+                Raw($"{Id()}", 3, 1, voucher, inv.Id, party, "JOD", "10", admin, refId: rtApp.ToString(), reason: "runtime role check")));
+            Assert.Equal("allocation_exceeds_open_amount: more than the open amount of the source", await TryRt(conn, Raw($"{Id()}", 1, 1, voucher, inv.Id, party, "JOD", "100.5", admin, key: "rt-key-00002")));
         }
-        Assert.Equal(2L, await Rows());
+        Assert.Equal(5L, await Rows());
     }
+
+    private async Task<NpgsqlConnection> AsRuntime()
+    {
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
+        var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(Company.Id))!;
+        var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false };
+        var conn = new NpgsqlConnection(cs.ConnectionString);
+        await conn.OpenAsync();
+        return conn;
+    }
+
+    private static async Task<string?> TryRt(NpgsqlConnection conn, params string[] sql)
+    {
+        await using var tx = await conn.BeginTransactionAsync();
+        try { foreach (var x in sql) { await using var cmd = new NpgsqlCommand(x, conn, tx); await cmd.ExecuteNonQueryAsync(); } await tx.CommitAsync(); return null; }
+        catch (PostgresException ex) { return ex.MessageText; }
+    }
+
 
     // ================================================================================================================ a voucher or document with an active allocation cannot be voided, cancelled or reopened
 
