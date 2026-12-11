@@ -11,7 +11,7 @@ State only; trust GitHub over this text (`gh api` REST only; `git fetch`, `gh ap
 PR 740 (Batch 1), 742 (Batch 2), 743 (batch-merging policy), 745 (Batch 3: system 0046-0048, company 0067-0071, emergency-flag MAC D-575, protected patches A/B + reduced 8-step C; main `3fa0f0bf`; post-merge main CI VERIFIED green), 744 (UI-MOD-BATCH-1 + D1 fix, Codex; main `25f5b2c5b2db93061346d9fdd93678556060e8e7`; post-merge main CI of 744 was still running at handover: CHECK IT FIRST: `gh api repos/salem2020s/hasm/commits/25f5b2c5b2db93061346d9fdd93678556060e8e7/check-runs?per_page=100`; a failure suspends merging until main is fixed).
 
 ## Open PRs (verify head + CI before acting; repeat gates after any main movement)
-- **PR 746 Batch 4** (head `1b901dda` = reviewed f5b0251a + record + main (25f5b2c5-era) merge; the merge-gate check is a REQUIRED rule: when the first merge-gate run fails because other checks were still running, re-run it with `gh api -X POST repos/salem2020s/hasm/actions/runs/<merge-gate run id>/rerun-failed-jobs` after the other checks finish, then verify-head and merge; licensing inert, DR token, hardening 1+2, E3): independent review approved (record on branch). Merge when `node tools/verify/verify-head.js --pr 746 --expect-sha <head>` is green (run from main's copy); `gh api -X PUT .../pulls/746/merge -f merge_method=merge -f sha=<head>`; if main moved, merge main in (registry header raise-only) and repeat gates.
+- **PR 746 Batch 4 is MERGED** (main `e5972f9dac62fe72e8c028374eba74ee9bcda214`; licensing inert, DR token, hardening 1+2, E3; exact-head verify-head green on 1b901dda; the merge-gate required rule needed a re-run on #744 before it passed). FIRST ACTION of the next session: check post-merge main CI of 25f5b2c5 (#744) and e5972f9d (#746): `gh api repos/salem2020s/hasm/commits/<sha>/check-runs?per_page=100`; a failing main run suspends merging until main is fixed.
 - **PR 744 is MERGED** (see above). Codex follow-ups: L7, R5-B4/B7, approvalRequestId input (D9/D10), NC UI (S5/S6); owner decisions A8.
 - **PR 747 (docs: this handover, owner decisions, baseline, Notification Center requirements)**: independently approved, green on its first head; after any push or main movement re-run verify-head; merge LAST (it moves main by docs only), after re-syncing main.
 
@@ -29,7 +29,7 @@ PR 740 (Batch 1), 742 (Batch 2), 743 (batch-merging policy), 745 (Batch 3: syste
 Main has up to D-575. Unmerged: D-571 (S6/S7), D-572 (bank SoD, b6 branch), D-573/D-574 (batch 4), D-576 (NC), D-577 (L4a Q-4/Q-7), D-578 (3.27 duty profiles). Next free: D-579 (re-scan all origin branches before use).
 
 ## Next executable assignments (priority order)
-1. Merge PR 746 and PR 744 when exact-head gates are green (watch main CI after each merge; main failure suspends merging).
+1. Verify post-merge main CI (25f5b2c5, e5972f9d); then merge PR 747 (docs) after re-syncing main and verify-head (merge-gate may need a rerun-failed-jobs).
 2. Batch 5: finish assembly, independent full-diff review, PR, merge.
 3. Batch 6: 3.15 S6-S10 stack + any approved migration-free work; Notification Center S4/S6/S7 follow-ups; NC UI via Codex (contract docs/api-contracts/notification-center.md).
 4. Owner-gated: present 0072/0074 hashes (already presented), integrate 0072-0075 after authorization.
