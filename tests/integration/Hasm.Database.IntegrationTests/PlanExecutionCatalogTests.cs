@@ -96,6 +96,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         $"constraint {CompanySchema.CommercialAccountingVersion.Table}.{CompanySchema.CommercialAccountingVersion.CkValues}",   // company 0049 (S4a): a BETWEEN range and a regex, re-printed after a restore
         $"constraint {CompanySchema.PurchaseAccountingVersion.Table}.{CompanySchema.PurchaseAccountingVersion.CkValues}",   // company 0066 (Phase 3.15 S4a): a BETWEEN range and a regex, re-printed after a restore (the draft CHECK prints identically)
         $"constraint {CompanySchema.SalesDocumentHeader.Table}.{CompanySchema.SalesDocumentHeader.CkValues}",   // company 0068 (Phase 3.16 S1): the char_length BETWEEN ranges, re-printed after a restore
+        $"constraint {CompanySchema.ChequeTransition.Table}.{CompanySchema.ChequeTransition.CkValues}",   // company 0071 (Phase 3.19): the transition-log value CHECK, re-printed after a restore; named, not a broad filter
         $"constraint {CompanySchema.ChequePolicyVersion.Table}.{CompanySchema.ChequePolicyVersion.CkValues}",   // company 0071 (Phase 3.19): the policy-version value CHECK (a BETWEEN range / IN list), re-printed after a restore; named, not a broad filter
     ];
 
