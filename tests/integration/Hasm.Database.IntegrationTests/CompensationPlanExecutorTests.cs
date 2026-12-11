@@ -261,6 +261,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
     {
         var a = await Arrange();
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deadlocks = await Deadlocks();
         var first = Task.Run(() => Executor_(async (step, _) => { if (step == "audited") { paused.TrySetResult(); await release.Task; } }).ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant));
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(60));
         var second = Task.Run(() => Executor_().ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant));
@@ -270,6 +271,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         Assert.False(r1.Replayed); Assert.True(r2.Replayed);
         Assert.Equal(r1.ExecutionId, r2.ExecutionId);
         Assert.Equal(1L, await Rows(CX.Table));
+        Assert.Equal(deadlocks, await Deadlocks());
     }
 
     [PostgresRoleFact]
@@ -278,6 +280,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         var a = await Arrange();
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var issue = await Approved(Issue(W2, "2026-03-14", L(a.Item, Pcs, 1m)));                                // created before: a document mutation takes the posting lock too
+        var deadlocks = await Deadlocks();
         var run = Task.Run(() => Executor_(async (step, _) => { if (step == "event") { paused.TrySetResult(); await release.Task; } }).ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant));
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(60));
         var ordinary = Task.Run(() => Post(issue));
@@ -286,7 +289,8 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         release.SetResult();
         Executed(await run);
         var posted = Ok(await ordinary);
-        Assert.Equal(15m, posted.TotalValue);                                                                   // the post-epoch average at W2 (75.00 / 5), never the pre-epoch 10.00
+        Assert.Equal(15m, posted.TotalValue);
+        Assert.Equal(deadlocks, await Deadlocks());                                                                   // the post-epoch average at W2 (75.00 / 5), never the pre-epoch 10.00
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
     }
 
@@ -306,6 +310,15 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         }
         catch (Exception e) { return Describe(e); }
     });
+
+    /// <summary>The database's deadlock counter (pg_stat_database). A deadlock whose victim RETRIES (the stock posting service retries 40P01) is invisible in the outcomes; the counter is not. Idle pooled sessions are closed first so
+    /// every backend flushes its statistics.</summary>
+    private async Task<long> Deadlocks()
+    {
+        NpgsqlConnection.ClearAllPools();
+        await Task.Delay(TimeSpan.FromMilliseconds(1500));
+        return await Sql<long>("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()");
+    }
 
     private async Task WaitForLockWaiters(int atLeast)
     {
@@ -329,6 +342,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         var group = await Sql<Guid>($"SELECT {I.GroupId} FROM {I.Table} WHERE {I.Id} = '{a.Item.Id}'");
         var branch = await Sql<Guid>($"SELECT {CompanySchema.Warehouse.BranchId} FROM {CompanySchema.Warehouse.Table} WHERE {CompanySchema.Warehouse.Id} = '{W1.Id}'");
         var issue = await Approved(Issue(W2, "2026-03-14", L(a.Item, Pcs, 1m)));                                // created before: a document mutation takes the posting lock too
+        var deadlocks = await Deadlocks();
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = Task.Run(() => Executor_(async (step, _) => { if (step == pauseAt) { paused.TrySetResult(); await release.Task; } }).ExecuteAsync(a.Executor.Id, Company.Id, a.Plan.Id, a.Grant));
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(60));
@@ -357,6 +371,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         Assert.True(result.IsOk, $"the executor ended with {result.Status} {result.Code} (a deadlock answers execution_retry)");
         Assert.All(outcomes, o => Assert.True(o is null, "an adversary failed: " + o));
         Assert.Equal(CompensationPlanStore.Executed, await PlanStatus(a.Plan.Id));
+        Assert.Equal(deadlocks, await Deadlocks());                                                             // not even a deadlock whose victim retried
     }
 
     [PostgresRoleFact]
