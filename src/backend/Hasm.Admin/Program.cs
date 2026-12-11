@@ -121,7 +121,7 @@ var validUsage = command switch
     // D-099 named-administrator commands of the approval framework: the operator names an identity administrator and proves that person's TOTP (HASM_OPERATOR_MFA_CODE or a hidden prompt, never an argument)
     "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
         && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
-    AccessApprovalRequestSpec.Command => (accessRequest = AccessApprovalRequestSpec.TryParse(args)) is not null,
+    "approval-request-access" => (accessRequest = AccessApprovalRequestSpec.TryParse(args)) is not null,
     "approval-approve" => args.Length == 4 && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "identity-tag" => args.Length is 1 or 2,
     "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
@@ -483,7 +483,7 @@ try
         }
         case "approval-request":
         case "approval-approve":
-        case AccessApprovalRequestSpec.Command:
+        case "approval-request-access":
         {
             // D-099: the operator is a NAMED identity administrator whose second factor is proven here; the framework then applies its own rules (eligibility, separation of duties, freshness) exactly as for any actor.
             var operatorLogin = command == "approval-request" ? args[6] : command == AccessApprovalRequestSpec.Command ? accessRequest!.OperatorLogin : args[3];

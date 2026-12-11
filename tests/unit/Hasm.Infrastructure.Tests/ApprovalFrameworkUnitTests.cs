@@ -121,13 +121,16 @@ public class ApprovalFrameworkUnitTests
     }
 
     [Fact]
-    public void The_runtime_account_may_only_read_the_approval_tables_until_an_endpoint_needs_more()
+    public void The_runtime_account_may_only_read_the_approval_tables_and_execute_an_approval_until_an_endpoint_needs_more()
     {
         foreach (var logical in new[] { "Approval", "RestoreMarker", "CompanyBootstrap", "AdminBootstrap" })
         {
             var grant = SystemRuntimePrivileges.Tables.Single(t => t.Logical == logical);
             Assert.Equal(["SELECT"], grant.Privileges);
-            Assert.Null(grant.UpdateColumns);
+            if (logical == "Approval")   // audit 5.2 SA-01 (D-571): the API consumes Approved requests: UPDATE of exactly the execution columns, never a decision column
+                Assert.Equal(ApprovalService.ExecuteColumns.Order(StringComparer.Ordinal), grant.UpdateColumns!.Order(StringComparer.Ordinal));
+            else
+                Assert.Null(grant.UpdateColumns);
         }
     }
 

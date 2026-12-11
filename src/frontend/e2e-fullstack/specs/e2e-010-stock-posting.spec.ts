@@ -1,4 +1,4 @@
-import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state } from "../support";
+import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state, approvedAccessChange } from "../support";
 import type { APIRequestContext } from "@playwright/test";
 
 /**
@@ -22,6 +22,7 @@ async function ok(r: Awaited<ReturnType<APIRequestContext["get"]>>, what: string
 }
 
 test("E2E-010 a receipt is posted and read back; an issue above the stock is refused (insufficient_stock) with nothing changed; the receipt posting is reversed", async ({ context }) => {
+  test.setTimeout(300_000);   // two approvals of the independent-approval framework (audit 5.2 SA-01) each wait for fresh TOTP steps of two administrators
   await signedInContext(context);
   const admin = context.request;
   const get = (p: string) => admin.get(apiUrl(p));
@@ -58,17 +59,25 @@ test("E2E-010 a receipt is posted and read back; an issue above the stock is ref
   await ok(await admin.put(apiUrl("/api/v1/company/inventory/accounting"), { headers: ifMatch(0), data: { defaultInventoryAccountId: inventory!.id, receiptCounterAccountId: receiptCounter!.id, issueCounterAccountId: issueCounter!.id, groups: [], note: "E2E-010" } }), "inventory accounting");
 
   // ---- fixture 3: the operator (create, update, submit, post, reverse, balance view) and a separate approver, both scoped to this warehouse only
-  const mkRole = async (name: string, permissions: string[]) => (await (await ok(await post("/api/v1/access/roles", { name, permissions }), `role ${name}`, 201)).json()).id as string;
+  // the approver role holds an approve permission, which is PRIVILEGED (D-096): creating it and assigning it consume an Approved request of the independent-approval framework (audit 5.2 SA-01, D-571),
+  // obtained through the harness broker (first identity administrator files, the second approves) and bound to exactly the change made below
+  const mkRole = async (name: string, permissions: string[], approvalRequestId?: string) =>
+    (await (await ok(await post("/api/v1/access/roles", { name, permissions, approvalRequestId }), `role ${name}`, 201)).json()).id as string;
   const operatorRole = await mkRole("E2E Stock Operator", ["company.stockdocs.view", "company.stockdocs.create", "company.stockdocs.update", "company.stockdocs.submit", "company.stockdocs.post", "company.stockdocs.reverse", "company.stockbalance.view"]);
-  const approverRole = await mkRole("E2E Stock Approver", ["company.stockdocs.view", "company.stockdocs.approve"]);
-  const mkUser = async (u: typeof OPERATOR, roleId: string) => {
+  const approverPermissions = ["company.stockdocs.view", "company.stockdocs.approve"];
+  const approverRole = await mkRole("E2E Stock Approver", approverPermissions,
+    await approvedAccessChange(["role-create", state.companyA.id, "--executor", state.admin.login, "--name", "E2E Stock Approver", "--permissions", approverPermissions.join(",")]));
+  const mkUser = async (u: typeof OPERATOR, roleId: string, privileged = false) => {
     const body = await (await ok(await post("/api/v1/admin/users", { login: u.login, displayName: u.name, password: u.password, isIdentityAdministrator: false }), `user ${u.login}`, 201)).json();
     const userId = (body.user?.id ?? body.id) as string;
     await ok(await post("/api/v1/access/members", { login: u.login }), `membership ${u.login}`, 201);
-    await ok(await post("/api/v1/access/assignments", { userId, roleId, scope: "warehouse", scopeId: warehouseId }), `assignment ${u.login}`, 201);
+    const approvalRequestId = privileged
+      ? await approvedAccessChange(["role-assignment", state.companyA.id, "--executor", state.admin.login, "--user", u.login, "--role", roleId, "--scope", "warehouse", "--scope-id", warehouseId])
+      : undefined;
+    await ok(await post("/api/v1/access/assignments", { userId, roleId, scope: "warehouse", scopeId: warehouseId, approvalRequestId }), `assignment ${u.login}`, 201);
   };
   await mkUser(OPERATOR, operatorRole);
-  await mkUser(APPROVER, approverRole);
+  await mkUser(APPROVER, approverRole, true);
   const signIn = async (u: typeof OPERATOR) => {
     const api = await apiContext();
     expect((await api.post(apiUrl("/api/v1/auth/login"), { headers: API_HEADERS, data: { login: u.login, password: u.password, client: "web" } })).status(), `${u.login} password step`).toBe(200);
