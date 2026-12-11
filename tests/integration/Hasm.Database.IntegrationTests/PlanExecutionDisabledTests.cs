@@ -77,6 +77,32 @@ public class PlanExecutionDisabledTests : JournalTestBase
     // who may reference them is pinned by the IL caller scan of PlanExecutionEpochScopeTests. Any further type that matches PlanTypeName is an offender.
     private static readonly Type[] EpochScopeTypes = [typeof(EpochWriteScope), typeof(EpochWriteScope.EpochWriteScopeFactory)];
 
+    // slice E3: the executor and its data types, allowed by exact type identity. The executor is internal, sealed, UNREGISTERED (No_service_of_the_running_API_... proves the container cannot produce it) and has no route
+    // (No_route_of_the_running_API_...); its only entry point is ExecuteAsync. Who may reference the scope factory is pinned by PlanExecutionEpochScopeTests (A06, A08).
+    private static readonly Type[] ExecutorTypes = [typeof(CompensationPlanExecutor), typeof(PlanExecutionView), typeof(ReplayExecutionGrantInput)];
+
+    private static List<Type> ExecutorAndNested()
+    {
+        var types = new List<Type> { typeof(CompensationPlanExecutor) };
+        for (var n = 0; n < types.Count; n++) types.AddRange(types[n].GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic));
+        return types;
+    }
+
+    private static void AssertExecutorShape()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var executor = typeof(CompensationPlanExecutor);
+        Assert.True(executor.IsSealed && !executor.IsPublic && executor.IsNotPublic, "the executor is an internal sealed class");
+        // exactly one entry point that executes, internal; everything else private (the test seam is an internal property)
+        var entry = executor.GetMethods(all).Where(m => !m.IsPrivate && !m.IsSpecialName).Select(m => m.Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["DatabaseCode", "ExecuteAsync"], entry);
+        Assert.True(executor.GetMethod("DatabaseCode", all)!.IsStatic, "the only other non-private method is the pure refusal mapper");
+        // the default journal writer refuses every plan with compensation lines, and is the default
+        Assert.False(RefusingCompensationJournalWriter.Instance.CanWrite(1));
+        Assert.True(typeof(RefusingCompensationJournalWriter).GetConstructors(all).All(c => c.IsPrivate), "the refusing writer is a singleton");
+        Assert.False(typeof(ICompensationJournalWriter).IsPublic);
+    }
+
     private static void AssertEpochScopeShape()
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -396,7 +422,7 @@ public class PlanExecutionDisabledTests : JournalTestBase
         var allowed = new HashSet<string> { nameof(CompensationPlanService), nameof(CompensationPlanApprovalService), nameof(CompensationPlanStore), nameof(CompensationPlanBinding), nameof(CompensationPlanInput),
             nameof(StoredCompensationPlan), nameof(CompensationPlanFingerprints), nameof(CompensationPlan), nameof(CompensationPlanResult), nameof(CompensationLine), nameof(CompensationCalculator), nameof(CompensationDateGuard) };
         // slice E1: the pure derivation types are allowed BY TYPE IDENTITY (never by name: a same-named type elsewhere is an offender) and only in the exact shape AssertPureEpochShape pins
-        var offenders = types.Where(t => PlanTypeName.IsMatch(t.Name) && !allowed.Contains(t.Name) && !PureEpochTypes.Contains(t) && !EpochScopeTypes.Contains(t) && !t.Name.StartsWith("DocumentState", StringComparison.Ordinal)).Select(t => t.FullName).ToList();
+        var offenders = types.Where(t => PlanTypeName.IsMatch(t.Name) && !allowed.Contains(t.Name) && !PureEpochTypes.Contains(t) && !EpochScopeTypes.Contains(t) && !ExecutorTypes.Contains(t) && !t.Name.StartsWith("DocumentState", StringComparison.Ordinal)).Select(t => t.FullName).ToList();
         Assert.Empty(offenders);
         AssertPureEpochShape();
         AssertEpochScopeShape();
@@ -408,7 +434,10 @@ public class PlanExecutionDisabledTests : JournalTestBase
         // the same kind of constant (1155, the plan-proposed event the storage service appends)
         var everything = assemblies.SelectMany(a => a.GetTypes()).ToList();      // closures and async state machines hold the compiled code of lambdas and awaits
         Assert.True(UsesConstant(everything, CostingAuditEvents.PlanProposed), "the scan must find a constant that IS used");
-        Assert.False(UsesConstant(everything, CostingAuditEvents.PlanExecuted), "nothing may append the plan-executed audit event");
+        // slice E3: the executor (and the compiler-generated types nested in it: its async state machines and closures) is the ONLY code that appends the plan-executed audit event, judged by type identity
+        Assert.True(UsesConstant(ExecutorAndNested(), CostingAuditEvents.PlanExecuted), "positive control: the executor appends the plan-executed event");
+        Assert.False(UsesConstant(everything.Where(t => !ExecutorAndNested().Contains(t)), CostingAuditEvents.PlanExecuted), "nothing but the executor may append the plan-executed audit event");
+        AssertExecutorShape();
     }
 
     private static bool UsesConstant(IEnumerable<Type> types, short value)

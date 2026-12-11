@@ -173,6 +173,28 @@ public abstract class PlanExecutionTestBase : NegativeStockTestBase
         catch (PostgresException) { await Exec("ROLLBACK TO SAVEPOINT autogrant"); }
     }
 
+    /// <summary>A signed execution grant as the offline signer would hand it to the executor (T2 resolution (i)), NOT inserted: the message is built by the database's own builders from the approved plan's rows, signed with the
+    /// test key (one per test process, registered by <see cref="EnsureAutoKey"/>) for <paramref name="epoch"/> (the digest of the epoch text) and <paramref name="executor"/>. Executor slice E3 uploads it.</summary>
+    protected sealed record SignedGrant(Guid Id, string KeyId, Guid Signer, long NotBefore, long NotAfter, string Epoch, string Attestation, byte[] Signature);
+
+    protected async Task<SignedGrant> SignGrantAsync(Guid plan, Guid executor, string epoch, int? notAfterIn = null)
+    {
+        await EnsureAutoKey();
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        async Task<object?> One(string sql) { await using var c = new NpgsqlCommand(sql, conn); var v = await c.ExecuteScalarAsync(); return v is DBNull ? null : v; }
+        var head = (string?)await One($"SELECT public.{RF.FnPlanHead}('{plan}', '{epoch}', '{executor}')") ?? throw new InvalidOperationException("no plan head: the plan is not approved");
+        var request = (string)(await One($"SELECT public.{RF.FnRequestDigest}($h${head}$h$)"))!;
+        var creator = (Guid)(await One($"SELECT {CP.CreatedBy} FROM {CP.Table} WHERE {CP.Id} = '{plan}'"))!;
+        var approver = (Guid)(await One($"SELECT a.{CA.Approver} FROM {CA.Table} a JOIN {CP.Table} p ON p.{CP.ApprovalId} = a.{CA.Id} WHERE p.{CP.Id} = '{plan}'"))!;
+        var id = Guid.NewGuid();
+        var notBefore = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300; var notAfter = notAfterIn is { } within ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() + within : notBefore + 7200;
+        var attestation = string.Join('\n', "hasm-replay-attestation-v1", $"creator={creator}|phone|{notBefore - 600}", $"approver={approver}|in-person|{notBefore - 300}", $"request={request}", "participants=3", "note=executor test grant");
+        var message = (string)(await One($"SELECT public.{RF.FnGrantMessage}($h${head}$h$, $a${attestation}$a$, '{id}', '{AutoSigner}', '{AutoKeyId}', {notBefore}, {notAfter})"))!;
+        var signature = AutoKey.Value.SignData(Encoding.UTF8.GetBytes(message), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return new SignedGrant(id, AutoKeyId, AutoSigner, notBefore, notAfter, epoch, attestation, signature);
+    }
+
     /// <summary>The grant use, right after the execution row (it names the execution and the grant, one each).</summary>
     private async Task AutoUseAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Script script, AutoGrant grant)
     {
