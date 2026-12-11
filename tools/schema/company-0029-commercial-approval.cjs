@@ -187,6 +187,7 @@ function existingNames() {
       if (p === outSql || p === outCs) continue;
       if (/\d{4}_company_receipt_valuation\.sql$|CompanySchema\.ReceiptValuation\.cs$/.test(p)) continue;   // a later migration (Phase 3.15 S5, 0067): it REFERENCES the names of this one
       if (/\d{4}_company_commercial_policies\.sql$|CompanySchema\.CommercialPolicy\.cs$|0030_company_document_links\.sql$|CompanySchema\.DocumentLink\.cs$/.test(p)) continue;   // later migrations REFERENCE the names of this one
+      if (/\d{4}_company_allocation_records\.sql$|CompanySchema\.AllocationRecords\.cs$/.test(p)) continue;   // a later migration (Phase 3.17 R3, allocation records): it REFERENCES the names of this one
       if (!/\.(sql|cs)$/.test(e.name)) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }

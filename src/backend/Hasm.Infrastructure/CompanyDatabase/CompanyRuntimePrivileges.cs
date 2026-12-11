@@ -229,6 +229,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseAccountingVersionTax.Table, ["SELECT", "INSERT"]),   // S4a: their tax declaration rows, append-only
         (CompanySchema.ReceiptValuation.Table, ["SELECT", "INSERT"]),   // Phase 3.15 S5 (company 0067, NOT AUTHORIZED, branch only): the append-only receipt valuation record; PostgreSQL refuses UPDATE, DELETE and TRUNCATE
         (CompanySchema.SalesDocumentHeader.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.16 S1 (company 0068 DRAFT, NOT AUTHORIZED, branch only): revision-fenced while the document is a draft, never removed (PostgreSQL refuses DELETE and TRUNCATE); inert: no sales document type is registered in production
+        (CompanySchema.AllocationRecord.Table, ["SELECT", "INSERT"]),   // Phase 3.17 R3 (company 0070, branch only, NOT AUTHORIZED): append-only allocation records (request, approval, un-allocation); PostgreSQL refuses UPDATE, DELETE and TRUNCATE; inert: nothing writes it in production
     ];
 
     /// <summary>
