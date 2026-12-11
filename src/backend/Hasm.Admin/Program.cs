@@ -143,6 +143,7 @@ var validUsage = command switch
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
     "update-verify" => ParseUpdateVerifyArgs(),
+    "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
     "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
@@ -171,7 +172,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login>  identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login>  identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -731,6 +732,25 @@ try
         case "backup-hold-place":
         case "backup-hold-list":
             return await RetentionCommandAsync(command!, args, options, configuration, auditOptions, planJson, new BackupHoldRequest(holdRun, holdCompany, holdFrom, holdTo, holdReason), retentionDestination);
+        case "update-preflight":
+        {
+            // Phase 4.4 preflight check 3 (D-173): READ-ONLY. Verifies the package, then compares the live migration journals; no apply, no trial migration, nothing changed.
+            try
+            {
+                var preTrust = UpdateTrust.Parse(File.ReadAllBytes(updateTrustFile!));
+                var verified = UpdatePackageVerifier.VerifyFile(args[1], preTrust, updateEnv);
+                var live = await UpdateLiveFactsReader.ReadAsync(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
+                var report = UpdateJournalPreflight.Evaluate(verified.Manifest, live);
+                foreach (var f in report.Findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
+                Console.WriteLine(report.Ok
+                    ? $"Journal preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s). Trial migration, space and permission checks were NOT run. Nothing was changed."
+                    : "Journal preflight refused. Nothing was changed.");
+                return report.Ok ? Ok : Failed;
+            }
+            catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
+            catch (Exception ex) when (ex is NpgsqlException) { Console.Error.WriteLine("Refused: database_unreachable. Nothing was changed."); return Failed; }
+        }
         case "migrate-companies":
         {
             var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
@@ -1301,6 +1321,9 @@ bool ParseLayoutCheckArgs()
     }
     return layoutRoot is not null;
 }
+
+// update-preflight takes exactly the update-verify arguments (package, --trust, stated facts); it additionally reads the live journals (read-only).
+bool ParseUpdatePreflightArgs() => ParseUpdateVerifyArgs();
 
 // update-verify <package> --trust <file> plus optional stated facts, each option at most once.
 bool ParseUpdateVerifyArgs()

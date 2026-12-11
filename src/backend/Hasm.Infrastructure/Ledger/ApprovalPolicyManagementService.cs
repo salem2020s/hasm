@@ -21,10 +21,12 @@ public sealed class ApprovalPolicyManagementService(AccessService access, Approv
     }
 
     /// <summary>A stage bound to a role needs a role that exists in this company, is active and holds the journal approval permission (otherwise nobody could ever complete the stage).</summary>
-    private async Task<ConfigResult<ApprovalPolicyView>?> CheckStageRolesAsync(Guid companyId, IReadOnlyList<ApprovalStageInput>? stages, CancellationToken ct)
+    private async Task<ConfigResult<ApprovalPolicyView>?> CheckStageRolesAsync(Guid companyId, IReadOnlyList<ApprovalStageInput>? stages, CancellationToken ct, string? docType = null)
     {
+        // PA-5: the stage role of a cash voucher or transfer policy must be able to do the approval of THAT document (its own approve permission), not the journal approval
+        var permission = docType switch { DocumentTypes.CashVoucher => PermissionCatalog.Codes.CashVouchersApprove, DocumentTypes.CashTransfer => PermissionCatalog.Codes.CashTransfersApprove, _ => PermissionCatalog.Codes.JournalApprove };
         for (var i = 0; i < (stages?.Count ?? 0); i++)
-            if (stages![i].RoleId is { } role && role != Guid.Empty && !await access.RoleHoldsPermissionAsync(companyId, role, PermissionCatalog.Codes.JournalApprove, ct))
+            if (stages![i].RoleId is { } role && role != Guid.Empty && !await access.RoleHoldsPermissionAsync(companyId, role, permission, ct))
                 return ConfigResult<ApprovalPolicyView>.Invalid([new($"stages[{i}].roleId", "role_cannot_approve")]);
         return null;
     }
@@ -32,13 +34,13 @@ public sealed class ApprovalPolicyManagementService(AccessService access, Approv
     public async Task<ConfigResult<ApprovalPolicyView>> CreateAsync(Guid userId, Guid companyId, ApprovalPolicyInput? input, CancellationToken ct = default)
     {
         if (!await Allowed(userId, companyId, PermissionCatalog.Codes.ApprovalPoliciesCreate, ct)) return Denied<ApprovalPolicyView>();
-        return await CheckStageRolesAsync(companyId, input?.Stages, ct) ?? await policies.CreateAsync(userId, companyId, input, ct);
+        return await CheckStageRolesAsync(companyId, input?.Stages, ct, input?.DocType?.Trim().ToLowerInvariant()) ?? await policies.CreateAsync(userId, companyId, input, ct);
     }
 
     public async Task<ConfigResult<ApprovalPolicyView>> UpdateAsync(Guid userId, Guid companyId, Guid id, long? revision, ApprovalPolicyDetailsInput? input, CancellationToken ct = default)
     {
         if (!await Allowed(userId, companyId, PermissionCatalog.Codes.ApprovalPoliciesUpdate, ct)) return Denied<ApprovalPolicyView>();
-        return await CheckStageRolesAsync(companyId, input?.Stages, ct) ?? await policies.UpdateAsync(userId, companyId, id, revision, input, ct);
+        return await CheckStageRolesAsync(companyId, input?.Stages, ct, (await policies.GetAsync(companyId, id, ct))?.DocType) ?? await policies.UpdateAsync(userId, companyId, id, revision, input, ct);
     }
 
     public async Task<ConfigResult<ApprovalPolicyView>> DeactivateAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>

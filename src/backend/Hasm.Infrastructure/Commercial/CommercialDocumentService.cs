@@ -544,6 +544,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         if (baseCurrency is null) throw Invalid("currency", "base_currency_missing");
         if (string.Equals(baseCurrency.Trim(), currency, StringComparison.OrdinalIgnoreCase)) return (1m, "base");
         var applied = await ExchangeRateService.ResolveAsync(work.Connection, work.Transaction, currency, date, ct) ?? throw Invalid("currency", "exchange_rate_missing");
+        if (!ExchangeRateValidator.IsValid(applied.Rate)) throw Invalid("currency", ExchangeRateValidator.InvalidCode);
         return (applied.Rate, "rate:" + applied.RateId.ToString(CultureInfo.InvariantCulture));
     }
 
