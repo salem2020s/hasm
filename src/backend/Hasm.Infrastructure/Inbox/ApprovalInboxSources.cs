@@ -25,8 +25,27 @@ internal static class InboxAdapter
         var items = new List<InboxItem>();
         foreach (var row in rows.Take(InboxLimits.ScanPerSource))
             if (await map(row) is { } item) items.Add(item);
-        return new(items, rows.Count > InboxLimits.ScanPerSource);
+        return new(items, rows.Count > InboxLimits.ScanPerSource || IsMarked(rows));
     }
+
+    /// <summary>
+    /// The source lists cap a page at 200 rows, so "one more row" cannot reveal truncation (review M-1): a list whose total exceeds its page is returned as a <see cref="TruncatedList{T}"/>, which
+    /// <see cref="CollectAsync{T}"/> and <see cref="CollectDetailedAsync{T}"/> report as truncated.
+    /// </summary>
+    internal static IReadOnlyList<T> Marked<T>(IReadOnlyList<T> rows, long total) => total > rows.Count ? new TruncatedList<T>(rows) : rows;
+
+    internal sealed class TruncatedList<T>(IReadOnlyList<T> rows) : IReadOnlyList<T>
+    {
+        public T this[int index] => rows[index];
+        public int Count => rows.Count;
+        public IEnumerator<T> GetEnumerator() => rows.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private static bool IsMarked<T>(IReadOnlyList<T> rows) => rows is TruncatedList<T>;
+
+    /// <summary>Filters a list and keeps its truncation mark.</summary>
+    internal static IReadOnlyList<T> Filter<T>(IReadOnlyList<T> rows, Func<T, bool> keep) { IReadOnlyList<T> kept = [.. rows.Where(keep)]; return IsMarked(rows) ? new TruncatedList<T>(kept) : kept; }
 
     /// <summary>Like <see cref="CollectAsync{T}"/> for adapters that need one detail read per row: at most <see cref="InboxLimits.DetailReadsPerList"/> rows are mapped (review M-2).</summary>
     internal static async Task<InboxSourceResult<InboxItem>> CollectDetailedAsync<T>(IReadOnlyList<T> rows, Func<T, Task<InboxItem?>> map)
@@ -34,7 +53,7 @@ internal static class InboxAdapter
         var items = new List<InboxItem>();
         foreach (var row in rows.Take(InboxLimits.DetailReadsPerList))
             if (await map(row) is { } item) items.Add(item);
-        return new(items, rows.Count > InboxLimits.DetailReadsPerList);
+        return new(items, rows.Count > InboxLimits.DetailReadsPerList || IsMarked(rows));
     }
 
     internal static InboxSourceResult<InboxItem> Merge(params InboxSourceResult<InboxItem>[] parts) => new([.. parts.SelectMany(p => p.Items)], parts.Any(p => p.Truncated));
@@ -100,8 +119,8 @@ public sealed class CommercialInboxSource(CommercialDocumentManagementService do
 
     private async Task<IReadOnlyList<CommercialDocumentView>> ListAsync(Guid user, Guid company, CommercialStatus status, CancellationToken ct)
     {
-        var r = await documents.ListPageAsync(user, company, new CommercialDocumentFilter(Status: status, Limit: InboxLimits.ScanPerSource + 1), ct);
-        return r.IsOk ? r.Value!.Items : [];
+        var r = await documents.ListPageAsync(user, company, new CommercialDocumentFilter(Status: status, Limit: InboxLimits.ScanPerSource), ct);
+        return r.IsOk ? InboxAdapter.Marked(r.Value!.Items, r.Value.Total) : [];
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
@@ -145,8 +164,8 @@ public sealed class StockDocumentInboxSource(StockDocumentManagementService docu
 
     private async Task<IReadOnlyList<StockDocumentSummary>> ListAsync(Guid user, Guid company, StockDocStatus status, CancellationToken ct)
     {
-        var r = await documents.ListAsync(user, company, new StockDocumentFilter(null, (int)status, null, null, null, null, null, 0, InboxLimits.ScanPerSource + 1), ct);
-        return r.IsOk ? r.Value!.Items : [];
+        var r = await documents.ListAsync(user, company, new StockDocumentFilter(null, (int)status, null, null, null, null, null, 0, InboxLimits.ScanPerSource), ct);
+        return r.IsOk ? InboxAdapter.Marked(r.Value!.Items, r.Value.Total) : [];
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
@@ -164,7 +183,7 @@ public sealed class StockDocumentInboxSource(StockDocumentManagementService docu
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StockDocsView)) return InboxSourceResult<InboxItem>.Empty;
         // the list rows carry no author, so authorship needs the detail: at most InboxLimits.DetailReadsPerList details per status are read (review M-2), the rest is reported truncated
         async Task<InboxSourceResult<InboxItem>> Of(StockDocStatus status, string state, bool decided) =>
-            await InboxAdapter.CollectDetailedAsync([.. (await ListAsync(userId, companyId, status, ct)).Where(s => !decided || s.UpdatedAtUtc >= since)], async s =>
+            await InboxAdapter.CollectDetailedAsync(InboxAdapter.Filter(await ListAsync(userId, companyId, status, ct), s => !decided || s.UpdatedAtUtc >= since), async s =>
             {
                 var r = await documents.GetAsync(userId, companyId, s.Id, ct);
                 if (!r.IsOk) return null;
@@ -187,8 +206,8 @@ public sealed class StocktakeInboxSource(StocktakeManagementService stocktakes) 
 
     private async Task<IReadOnlyList<StocktakeSummary>> ListAsync(Guid user, Guid company, StocktakeStatus status, CancellationToken ct)
     {
-        var r = await stocktakes.ListAsync(user, company, new StocktakeFilter((int)status, null, null, null, null, null, 0, InboxLimits.ScanPerSource + 1), ct);
-        return r.IsOk ? r.Value!.Items : [];
+        var r = await stocktakes.ListAsync(user, company, new StocktakeFilter((int)status, null, null, null, null, null, 0, InboxLimits.ScanPerSource), ct);
+        return r.IsOk ? InboxAdapter.Marked(r.Value!.Items, r.Value.Total) : [];
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
@@ -206,7 +225,7 @@ public sealed class StocktakeInboxSource(StocktakeManagementService stocktakes) 
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.StocktakeView)) return InboxSourceResult<InboxItem>.Empty;
         // the list rows carry no author: bounded detail reads per status as for stock documents (review M-2)
         async Task<InboxSourceResult<InboxItem>> Of(StocktakeStatus status, string state, bool decided) =>
-            await InboxAdapter.CollectDetailedAsync([.. (await ListAsync(userId, companyId, status, ct)).Where(s => !decided || s.UpdatedAtUtc >= since)], async s =>
+            await InboxAdapter.CollectDetailedAsync(InboxAdapter.Filter(await ListAsync(userId, companyId, status, ct), s => !decided || s.UpdatedAtUtc >= since), async s =>
             {
                 var r = await stocktakes.GetAsync(userId, companyId, s.Id, ct);
                 if (!r.IsOk) return null;
@@ -227,27 +246,34 @@ public sealed class CashVoucherInboxSource(CashVoucherManagementService vouchers
     private static InboxItem Item(CashVoucherView v, string state, DateTimeOffset at) =>
         new(InboxSources.CashVoucher, v.Id, v.Kind.ToString().ToLowerInvariant(), state, v.Approval?.OfficialNumber, InboxAdapter.Day(v.VoucherDate), v.BranchId, InboxAdapter.Money(v.Total), v.Currency, v.SubmittedBy, at, null, null, v.Revision, Link(v.Id));
 
-    private async Task<IReadOnlyList<CashVoucherView>> ListAsync(Guid user, Guid company, CancellationToken ct)
+    /// <summary>The source's own list (its page cap is 200, so truncation is judged from its total). The list rows carry no approval record (review M-1): decided state is read per own row.</summary>
+    private async Task<(IReadOnlyList<CashVoucherView> Rows, bool Truncated)> ListAsync(Guid user, Guid company, CancellationToken ct)
     {
-        var r = await vouchers.ListPagedAsync(user, company, new CashVoucherFilter(Status: CashVoucherStatus.Submitted, Limit: InboxLimits.ScanPerSource + 1), ct);
-        return r.IsOk ? r.Value!.Items : [];
+        var r = await vouchers.ListPagedAsync(user, company, new CashVoucherFilter(Status: CashVoucherStatus.Submitted, Limit: InboxLimits.ScanPerSource), ct);
+        return r.IsOk ? (r.Value!.Items, r.Value.Total > r.Value.Items.Count) : ([], false);
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CashVouchersApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.CashVouchersView)) return InboxSourceResult<InboxItem>.Empty;
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), async v =>
-            v.Approval is null && await vouchers.DecisionRefusalAsync(userId, companyId, v.Id, ct) is null ? Item(v, "pending", v.UpdatedAtUtc) : null);
+        var (rows, truncated) = await ListAsync(userId, companyId, ct);
+        var r = await InboxAdapter.CollectAsync(rows, async v => await vouchers.DecisionRefusalAsync(userId, companyId, v.Id, ct) is null ? Item(v, "pending", v.UpdatedAtUtc) : null);
+        return r with { Truncated = r.Truncated || truncated };
     }
 
     public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CashVouchersView)) return InboxSourceResult<InboxItem>.Empty;
-        // the voucher row stays Submitted after its approval (the approval is a separate record): approved = an approval exists
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), v => Task.FromResult(
-            v.SubmittedBy != userId && v.CreatedBy != userId ? null
-            : v.Approval is { } a ? (a.ApprovedAtUtc >= since ? Item(v, "approved", a.ApprovedAtUtc) : null)
-            : Item(v, "pending", v.UpdatedAtUtc)));
+        // the record stays Submitted after its approval (the approval is a separate record the list does not carry): the caller's own rows are read in detail, bounded (review M-1/M-2)
+        var (rows, truncated) = await ListAsync(userId, companyId, ct);
+        var r = await InboxAdapter.CollectDetailedAsync([.. rows.Where(v => v.SubmittedBy == userId || v.CreatedBy == userId)], async row =>
+        {
+            var d = await vouchers.GetAsync(userId, companyId, row.Id, ct);
+            if (!d.IsOk) return null;
+            var v = d.Value!;
+            return v.Approval is { } a ? (a.ApprovedAtUtc >= since ? Item(v, "approved", a.ApprovedAtUtc) : null) : Item(v, "pending", v.UpdatedAtUtc);
+        });
+        return r with { Truncated = r.Truncated || truncated };
     }
 }
 
@@ -260,26 +286,34 @@ public sealed class CashTransferInboxSource(CashTransferManagementService transf
     private static InboxItem Item(CashTransferView v, string state, DateTimeOffset at) =>
         new(InboxSources.CashTransfer, v.Id, "transfer", state, v.Approval?.OfficialNumber, InboxAdapter.Day(v.TransferDate), v.BranchId, InboxAdapter.Money(v.Amount), v.Currency, v.SubmittedBy, at, null, null, v.Revision, Link(v.Id));
 
-    private async Task<IReadOnlyList<CashTransferView>> ListAsync(Guid user, Guid company, CancellationToken ct)
+    /// <summary>The source's own list (its page cap is 200, so truncation is judged from its total). The list rows carry no approval record (review M-1): decided state is read per own row.</summary>
+    private async Task<(IReadOnlyList<CashTransferView> Rows, bool Truncated)> ListAsync(Guid user, Guid company, CancellationToken ct)
     {
-        var r = await transfers.ListPagedAsync(user, company, new CashTransferFilter(Status: CashTransferStatus.Submitted, Limit: InboxLimits.ScanPerSource + 1), ct);
-        return r.IsOk ? r.Value!.Items : [];
+        var r = await transfers.ListPagedAsync(user, company, new CashTransferFilter(Status: CashTransferStatus.Submitted, Limit: InboxLimits.ScanPerSource), ct);
+        return r.IsOk ? (r.Value!.Items, r.Value.Total > r.Value.Items.Count) : ([], false);
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CashTransfersApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.CashTransfersView)) return InboxSourceResult<InboxItem>.Empty;
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), async v =>
-            v.Approval is null && await transfers.DecisionRefusalAsync(userId, companyId, v.Id, ct) is null ? Item(v, "pending", v.UpdatedAtUtc) : null);
+        var (rows, truncated) = await ListAsync(userId, companyId, ct);
+        var r = await InboxAdapter.CollectAsync(rows, async v => await transfers.DecisionRefusalAsync(userId, companyId, v.Id, ct) is null ? Item(v, "pending", v.UpdatedAtUtc) : null);
+        return r with { Truncated = r.Truncated || truncated };
     }
 
     public async Task<InboxSourceResult<InboxItem>> RequestedByAsync(Guid userId, Guid companyId, EffectivePermissions eff, DateTimeOffset since, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CashTransfersView)) return InboxSourceResult<InboxItem>.Empty;
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, ct), v => Task.FromResult(
-            v.SubmittedBy != userId && v.CreatedBy != userId ? null
-            : v.Approval is { } a ? (a.ApprovedAtUtc >= since ? Item(v, "approved", a.ApprovedAtUtc) : null)
-            : Item(v, "pending", v.UpdatedAtUtc)));
+        // the record stays Submitted after its approval (the approval is a separate record the list does not carry): the caller's own rows are read in detail, bounded (review M-1/M-2)
+        var (rows, truncated) = await ListAsync(userId, companyId, ct);
+        var r = await InboxAdapter.CollectDetailedAsync([.. rows.Where(v => v.SubmittedBy == userId || v.CreatedBy == userId)], async row =>
+        {
+            var d = await transfers.GetAsync(userId, companyId, row.Id, ct);
+            if (!d.IsOk) return null;
+            var v = d.Value!;
+            return v.Approval is { } a ? (a.ApprovedAtUtc >= since ? Item(v, "approved", a.ApprovedAtUtc) : null) : Item(v, "pending", v.UpdatedAtUtc);
+        });
+        return r with { Truncated = r.Truncated || truncated };
     }
 }
 
@@ -335,8 +369,8 @@ public sealed class ImportInboxSource(Hasm.Infrastructure.Imports.ImportManageme
 
     private async Task<IReadOnlyList<Hasm.Infrastructure.Imports.ImportBatchView>> ListAsync(Guid user, Guid company, Hasm.Infrastructure.Imports.ImportStatus status, CancellationToken ct)
     {
-        var r = await imports.ListAsync(user, company, new Hasm.Infrastructure.Imports.ImportListFilter(status, null, InboxLimits.ScanPerSource + 1, 0), ct);
-        return r.IsOk ? r.Value! : [];
+        var r = await imports.ListAsync(user, company, new Hasm.Infrastructure.Imports.ImportListFilter(status, null, InboxLimits.ScanPerSource, 0), ct);
+        return r.IsOk ? InboxAdapter.Marked(r.Value!, r.Value!.Count >= InboxLimits.ScanPerSource ? long.MaxValue : r.Value.Count) : [];   // the import list carries no total: a full page is treated as possibly truncated
     }
 
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)

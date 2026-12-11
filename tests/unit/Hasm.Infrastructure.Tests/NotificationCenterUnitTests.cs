@@ -173,4 +173,15 @@ public class NotificationCenterUnitTests
         Assert.True(r.Truncated);
         Assert.False((await InboxAdapter.CollectDetailedAsync(rows.Take(3).ToList(), _ => Task.FromResult<InboxItem?>(null))).Truncated);
     }
+
+    [Fact]
+    public async Task M1_a_capped_source_page_whose_total_exceeds_it_is_reported_truncated_also_after_filtering()
+    {
+        IReadOnlyList<int> page = [1, 2, 3];
+        var marked = InboxAdapter.Marked(page, total: 10);
+        Assert.True((await InboxAdapter.CollectAsync(marked, _ => Task.FromResult<InboxItem?>(null))).Truncated);
+        Assert.True((await InboxAdapter.CollectDetailedAsync(InboxAdapter.Filter(marked, x => x > 1), _ => Task.FromResult<InboxItem?>(null))).Truncated);
+        Assert.Equal([2, 3], InboxAdapter.Filter(marked, x => x > 1));
+        Assert.False((await InboxAdapter.CollectAsync(InboxAdapter.Marked(page, total: 3), _ => Task.FromResult<InboxItem?>(null))).Truncated);
+    }
 }

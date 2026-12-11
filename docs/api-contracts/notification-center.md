@@ -51,9 +51,13 @@ Query: `source` (optional, one source key), `offset` (default 0), `limit` (defau
 
 Item fields (closed set, never more): `source`, `id`, `kind` (the source's own type: journal `normal|reversal|adjusting`, commercial doc type, stock `receipt|issue|transfer`, `stocktake`, voucher `receipt|payment`, `transfer`), `state` (`pending|approved|rejected`), `number` (official number or null), `documentDate` (`yyyy-MM-dd`), `branchId`, `amount` + `currency` (only where the source list shows an amount: journal base total, commercial gross total, voucher total, transfer amount; null for stock documents and stocktakes), `requestedBy` (submitter user id; the UI resolves the display name through its existing user lookup), `atUtc` (time of the last state change: submission for pending, decision for approved/rejected), `stage` (open stage of a staged plan, else null), `note` (rejection note, my-requests only), `revision` (send as `If-Match` to the source decide route), `link`.
 
+## Limits (all inbox routes)
+
+At most 2 inbox computations per user run at once in a server process; a further concurrent request gets `429 too_many_attempts` (an existing code with AR/EN text): poll sequentially. `/api/v1/me/inbox/companies` answers within about 15 s; companies not evaluated by then are reported `unavailable`.
+
 ## `GET /api/v1/company/inbox/my-requests`
 
-Same query and body as the inbox. Items the caller created or submitted (through the same permission-scoped source lists): every pending one, and those approved or rejected in the last 30 days (`state`, `atUtc` = decision time, `note` = the source's rejection note where one is stored). Cash vouchers/transfers have no reject route; they appear as `pending` or `approved`.
+Same query and body as the inbox. Items the caller created or submitted (through the same permission-scoped source lists): every pending one, and those approved or rejected in the last 30 days (window: the newest 200 records of each state in the company, then filtered by author; a request that moved on after approval, e.g. an approved journal entry that was posted, leaves the list) (`state`, `atUtc` = decision time, `note` = the source's rejection note where one is stored). Cash vouchers/transfers have no reject route; they appear as `pending` or `approved`.
 
 ## `GET /api/v1/company/inbox/alerts`
 
