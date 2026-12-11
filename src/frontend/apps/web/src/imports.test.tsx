@@ -40,6 +40,16 @@ function render(current: ImportBatch | null, over: Record<string, unknown> = {},
 }
 
 describe("imports screen", () => {
+  it("resumes a bookmarked batch through the authorized read and returns to the contextual adapter", async () => {
+    const client = render(batch("uploaded"));
+    await go("#/company/imports?adapter=chart-of-accounts&batch=b1");
+    await screen.findByTestId("imp-stage");
+    expect(client.getImport).toHaveBeenCalledWith("b1");
+    await userEvent.click(screen.getByRole("button", { name: A("imp.back") }));
+    await screen.findByTestId("imp-list");
+    expect(window.location.hash).toBe("#/company/imports?adapter=chart-of-accounts");
+  });
+
   it("lists batches, shows file names only as text and offers the upload for an uploader", async () => {
     render(batch("validated", { plan }));
     await go("#/company/imports");

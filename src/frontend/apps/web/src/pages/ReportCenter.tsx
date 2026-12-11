@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import type { ReportDefinitionInfo } from "@hasm/api-client";
 import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -27,6 +28,7 @@ export function ReportCenterPage() {
   }, [auth.api]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
+  useScreenRefresh(load);
   const retry = useLoadRetry(load, !!reports && !error);
   if (error) return <ErrorState title={t("rc.title")} message={error} testId="rc-error" {...retry} />;
   if (!reports) return <Loading />;

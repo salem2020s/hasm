@@ -1,13 +1,14 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
-import { TableViewport, DataTable, useI18n } from "@hasm/ui";
+import { DataTable, Pagination, TableViewport, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
-import { requestedAdapter } from "../importLinks";
+import { importBatchPath, requestedAdapter, requestedImportBatch } from "../importLinks";
 import { duplicateColumns, sampleCells, SAMPLE_ROWS, unmappedRequired } from "../importMapping";
-import { useRouteSearch } from "../router";
+import { navigate, useRouteSearch } from "../router";
+import { useScreenRefresh } from "../screenRefresh";
 
 /**
  * Imports (Phase 3.2D): ONE shared screen for the Web app and the Windows Desktop app. The screen only drives the server: it uploads the raw file, shows what the server found and records the user's
@@ -85,7 +86,10 @@ export function ImportsPage() {
   const [adapterFilter, setAdapterFilter] = useState("");
   const [more, setMore] = useState(false);   // the server holds more than the LIST_LIMIT rows shown (one extra row is requested to know)
   const loadSeq = useRef(0);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const search = useRouteSearch();
+  const openId = requestedImportBatch(search);
+  const adapterContext = requestedAdapter(search);
+  const openBatch = (id: string | null) => navigate(importBatchPath(id, adapterContext));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -98,6 +102,7 @@ export function ImportsPage() {
   }, [auth.api, auth.handleError, filter, adapterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
+  useScreenRefresh(load, !openId);
   const retry = useLoadRetry(load, !!adapters && !!list && !loadError);
   if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-load-error" {...retry} />;
   if (!adapters || !list) return <Loading />;
@@ -106,10 +111,10 @@ export function ImportsPage() {
       <PageHeader title={t("imp.title")} description={t("imp.subtitle")} />
       <Banner kind="info">{t("imp.retention_note")}</Banner>
       {openId ? (
-        <BatchPanel key={openId} id={openId} adapters={adapters} onChanged={load} onClose={() => setOpenId(null)} />
+        <BatchPanel key={openId} id={openId} adapters={adapters} onChanged={load} onClose={() => openBatch(null)} />
       ) : (
         <>
-          <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); setOpenId(b.id); }} />
+          <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); openBatch(b.id); }} />
           <Card title={t("imp.history_title")}>
             <div className="toolbar" data-testid="imp-filters">
               <Field id="imp-filter" size="M" label={t("imp.filter_status")}>
@@ -144,7 +149,7 @@ export function ImportsPage() {
                         <td>{b.rowCount}</td>
                         <td className="nowrap"><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
                         <td className="nowrap"><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
-                        <td><RowAction onClick={() => setOpenId(b.id)}>{t("imp.open")}</RowAction></td>
+                        <td><RowAction onClick={() => openBatch(b.id)}>{t("imp.open")}</RowAction></td>
                       </tr>
                     );
                   })}
@@ -218,7 +223,10 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   const act = useAction(reload);
 
   const retry = useLoadRetry(reload, !!batch && !loadError);
-  if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />;
+  if (loadError) return <>
+    <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />
+    <button type="button" onClick={onClose}>{t("imp.back")}</button>
+  </>;
   if (!batch) return <Loading />;
   const adapter = adapters.adapters.find((a) => a.code === batch.adapter);
   const canUpload = auth.can("company.imports.upload") && (adapter?.canUpload ?? false);
@@ -227,7 +235,7 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   const canCancel = auth.can("company.imports.cancel") && (adapter?.canUpload ?? false);
   const status = batch.status;
   const finished = TERMINAL.includes(status);
-  const done = DONE_STEPS[status];
+  const done = status === "validated" && !batch.plan?.canApply ? 3 : DONE_STEPS[status];
   const canRead = canUpload && batch.originalAvailable && ["uploaded", "staged", "mapped", "validated", "failed"].includes(status);
   const canMap = canUpload && batch.rowsAvailable && ["staged", "mapped", "validated", "failed"].includes(status);
   const canValidate = canUpload && !!batch.mapping && ["mapped", "validated", "failed"].includes(status);
@@ -579,7 +587,8 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
   const tRef = useRef(t);
   tRef.current = t;
   const [status, setStatus] = useState(0);
-  const [offset, setOffset] = useState(0);
+  const pager = usePagination([batch.id, status], PAGE);
+  const { offset, limit } = pager;
   const [page, setPage] = useState<ImportRowsPage | null>(null);
   const [decisions, setDecisions] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -587,11 +596,11 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
   useEffect(() => {
     let alive = true;
     void (async () => {
-      try { const p = await auth.api.importRows(batch.id, { offset, limit: PAGE, status: status || undefined }); if (alive) { setPage(p); setError(null); } }
+      try { const p = await auth.api.importRows(batch.id, { offset, limit, status: status || undefined }); if (alive) { setPage(p); setError(null); } }
       catch (e) { if (!auth.handleError(e) && alive) setError(importError(tRef.current, e)); }
     })();
     return () => { alive = false; };
-  }, [batch.id, batch.revision, status, offset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [batch.id, batch.revision, status, offset, limit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pending = useMemo(() => Object.entries(decisions), [decisions]);
   const total = page?.total ?? 0;
@@ -600,7 +609,7 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
       {error && <Banner kind="error">{error}</Banner>}
       <Field id="imp-rows-filter" size="M" label={t("imp.filter")}>
         {(a) => (
-          <select {...a} value={status} onChange={(e) => { setStatus(Number(e.target.value)); setOffset(0); }}>
+          <select {...a} value={status} onChange={(e) => setStatus(Number(e.target.value))}>
             {FILTERS.map(([k, v]) => <option key={k} value={v}>{t(`imp.filter.${k}`)}</option>)}
           </select>
         )}
@@ -635,10 +644,8 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
           </tbody>
         </table></TableViewport>
       )}
+      <Pagination pager={pager} total={total} loading={!page} testId="imp-page" />
       <div className="actions">
-        <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("imp.prev")}</button>
-        <span data-testid="imp-page">{total === 0 ? "0" : t("imp.page", { from: String(offset + 1), to: String(Math.min(total, offset + PAGE)), total: String(total) })}</span>
-        <button type="button" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("imp.next")}</button>
         {canDecide && (
           <button type="button" className="primary" data-testid="imp-decide" disabled={act.busy || pending.length === 0}
             onClick={() => void act.run(async () => { const r = await auth.api.setImportResolutions(batch.id, pending.map(([rowNo, action]) => ({ rowNo: Number(rowNo), action: action === "" ? null : action })), batch.revision); setDecisions({}); return r; }, t("imp.decisions_saved"))}>{t("imp.apply_decisions")}</button>

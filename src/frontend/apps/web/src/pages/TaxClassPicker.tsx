@@ -48,7 +48,7 @@ export function TaxClassPicker({ kind, subjectId }: { kind: "item" | "party"; su
       <p className="hint">{t("tax.picker.hint")}</p>
       {runner.error && <Banner kind="error" testId="tax-picker-save-error">{runner.error}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
-      <Field id={`tax-picker-${kind}`} label={t("tax.picker.title")} error={runner.fields.classId}>
+      <Field id={`tax-picker-${kind}`} size="L" label={t("tax.picker.title")} error={runner.fields.classId}>
         {(a) => (
           <select {...a} value={value} disabled={!configure || runner.busy} onChange={(e) => setChoice(e.target.value)}>
             <option value="">{t("tax.picker.none")}</option>

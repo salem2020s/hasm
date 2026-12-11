@@ -71,6 +71,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       if (vp.width >= 960) expect(amounts.inside, "the three amount cells are visible without scrolling").toBe(true);   // a 390 px phone scrolls by design
       if (amounts.scrolls) expect(amounts.tabindex).toBe("0");
       if (amounts.scrolls) {
+        await page.locator(".report-table-wrap").evaluate((el) => el.scrollIntoView({ block: "start" }));
         const rail = page.getByRole("region", { name: t("workspace.table_scroll").replace("{table}", t("cashmov.title")), exact: true });
         await expect(rail).toBeInViewport();
         await rail.focus();

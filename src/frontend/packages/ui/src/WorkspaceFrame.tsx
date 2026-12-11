@@ -225,6 +225,11 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     return (
       <div className="workspace-region-header">
         {!stripped && <h2 className="workspace-region-title">{title}</h2>}
+        {name === "secondary" && !stripped && !narrow && !wideDrawer && columnWidth !== undefined && bayOn && (
+          <input type="range" className="workspace-panel-width" aria-label={t("workspace.panel_width")} title={t("workspace.panel_width")}
+            min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
+            value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
+        )}
         <span className="workspace-region-actions">
           {!narrow && !(name === "secondary" && columnOnly && !bayStrip) && (   /* a column holding only a tool has nothing of its own to fold: its collapse control exists only as the strip's expand */
             <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!stripped && !st.collapsed} aria-controls={`workspace-${name}-body`}

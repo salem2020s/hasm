@@ -52,6 +52,7 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, event
   await page.evaluate(() => { window.location.hash = "#/company/imports"; });
   await page.getByTestId("imp-list").getByRole("button", { name: t("imp.open") }).click();
   await expect(page.getByTestId("imp-mapping")).toBeVisible();
+  await expect(page).toHaveURL(/#\/company\/imports\?batch=b1$/);
   return api;
 }
 

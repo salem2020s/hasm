@@ -103,7 +103,7 @@ export function CancelDialog({ busy, onConfirm, onClose }: { busy: boolean; onCo
   return (
     <ConfirmDialog idPrefix="cd-" title={t("cashd.cancel_title")} message={t("cashd.cancel_message")} confirmLabel={t("cashd.confirm_cancel")} confirmDisabled={busy} onCancel={onClose}
       onConfirm={() => { const text = reason.trim(); if (!text) { setError(t("cashd.reason_required")); return; } onConfirm(text); }}>
-      <Field id="cd-reason" label={t("cashd.reason")} error={error ?? undefined} required>
+      <Field id="cd-reason" size="Fluid" label={t("cashd.reason")} error={error ?? undefined} required>
         {(aria) => <textarea {...aria} value={reason} rows={3} maxLength={500} onChange={(e) => { setReason(e.target.value); setError(null); }} />}
       </Field>
     </ConfirmDialog>
