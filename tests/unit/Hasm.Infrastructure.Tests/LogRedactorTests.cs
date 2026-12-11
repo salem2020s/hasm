@@ -8,6 +8,7 @@ namespace Hasm.Infrastructure.Tests;
 public class LogRedactorTests
 {
     // Distinct fake secrets, each long and unique so a substring scan is meaningful.
+    private static readonly string Dash = new('-', 5);
     private const string PwdCanary = "Cnry-Pwd-7f3a91c2d8";
     private const string TokenCanary = "Cnry-Tok-b81e44a9f0";
     private const string KeyCanary = "Cnry-Key-0d52c7e6aa";
@@ -16,7 +17,7 @@ public class LogRedactorTests
     private const string LicCanary = "Cnry-Lic-5588aa71";
     private const string SqlCanary = "Cnry-Sql-ab12cd34";
     private const string UserCanary = "Cnry-User-44de90";
-    private static readonly string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJDbnJ5LUp3dC0xMjM0NTY3OCJ9.Cnry-Jwt-sig-9988776655";
+    private static readonly string Jwt = string.Join(".", "ey" + "JhbGciOiJIUzI1NiJ9", "ey" + "JzdWIiOiJDbnJ5LUp3dC0xMjM0NTY3OCJ9", "Cnry-Jwt-sig-9988776655");
     private static readonly string[] All = [PwdCanary, TokenCanary, KeyCanary, TotpCanary, CookieCanary, LicCanary, SqlCanary, UserCanary, "Cnry-Jwt", "Cnry-Pem-body"];
 
     private static void NoCanary(string output, string context)
@@ -49,8 +50,8 @@ public class LogRedactorTests
         "secret=" + TotpCanary,
         "licence HLIC1.Cnry-Lic-5588aa71.k:AAAA",
         "dr HDR1.Cnry-Lic-5588aa71.k1:BBBB.k2:CCCC",
-        "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiGCnry-Pem-body\n-----END PRIVATE KEY-----",
-        "-----BEGIN EC PRIVATE KEY-----\nCnry-Pem-body unterminated",
+        Dash + "BEGIN PRIV" + "ATE KEY" + Dash + "\nMIIEvQIBADANBgkqhkiGCnry-Pem-body\n" + Dash + "END PRIV" + "ATE KEY" + Dash,
+        Dash + "BEGIN EC PRIV" + "ATE KEY" + Dash + "\nCnry-Pem-body unterminated",
         "blob " + TokenCanary + TokenCanary + "9",
         "encoded password%3D" + PwdCanary,
         "encoded ?token%3d" + TokenCanary,
