@@ -414,12 +414,7 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         var a = await Arrange();
         var other = await ReadyCompany();
         var before = await Footprint_();
-        var refused = await Record.ExceptionAsync(async () =>
-        {
-            var r = await Executor_().ExecuteAsync(a.Executor.Id, other.Id, a.Plan.Id, a.Grant);
-            Assert.False(r.IsOk);
-        });
-        Assert.True(refused is null || refused is not Xunit.Sdk.XunitException, refused?.ToString());           // another company: not found, forbidden or no access to its database; never an execution
+        Refused(await Executor_().ExecuteAsync(a.Executor.Id, other.Id, a.Plan.Id, a.Grant), ConfigStatus.NotFound, "plan_not_found");        // the plan does not exist in the other company: exactly this refusal, nothing written
         Assert.Equal(before, await Footprint_());
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(a.Plan.Id));
     }

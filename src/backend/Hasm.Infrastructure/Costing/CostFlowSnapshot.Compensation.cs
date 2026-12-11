@@ -10,10 +10,10 @@ using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 
 namespace Hasm.Infrastructure.Costing;
 
-/// <summary>Everything a later approval needs to bind, from ONE read-only snapshot. NOT an approval or execution token; nothing is written.</summary>
 /// <summary>Phase 3.8D E3: the planner result together with the snapshot it was computed from (the executor derives the epoch from exactly that snapshot).</summary>
 internal sealed record CompensationReplan(CompensationPlanResult Result, CostFlowSnapshot Snapshot);
 
+/// <summary>Everything a later approval needs to bind, from ONE read-only snapshot. NOT an approval or execution token; nothing is written.</summary>
 internal sealed record CompensationPlanResult(CostFlowComparisonResult Comparison, ClassificationEvidence Evidence, CompensationPlan Plan,
     ImmutableArray<CostFiscalPeriodEvidence> Periods, string PlanFingerprint, CostMethod Method, string CurrencyCode, int MoneyDecimals, ImmutableArray<Guid> PositionWarehouses);
 
