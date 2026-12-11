@@ -86,4 +86,24 @@ public class TaxReportTests : PurchaseTestBase
         Assert.Equal(new[] { saleB.Id }, after.ExcludedDocumentIds);
         Assert.Equal(saleA.TotalTax + purA.TotalTax + purB.TotalTax, after.Totals.Sum(x => x.Tax));
     }
+
+    [PostgresFact]
+    public async Task Purchasing_view_on_one_branch_only_limits_purchase_documents_to_that_branch_while_sales_stay_company_wide()
+    {
+        await Prepare();
+        var a = await NewBranchId("BA"); var b = await NewBranchId("BB"); var party = await NewCustomerId("C1"); var (item, unit) = await NewItemAndUnit("TX1");
+        var approver = await NewApprover();
+        var saleA = await NewApproved(a, party, "tax-key-000021", approver, CommercialTestType.Name, (item, unit, 2m));
+        var saleB = await NewApproved(b, party, "tax-key-000022", approver, CommercialTestType.Name, (item, unit, 3m));
+        var purA = await NewApproved(a, party, "tax-key-000023", approver, CommercialTestType.Name, (item, unit, 4m));
+        var purB = await NewApproved(b, party, "tax-key-000024", approver, CommercialTestType.Name, (item, unit, 5m));
+        await Unguarded($"UPDATE {CD.Table} SET {CD.DocType} = '{PurchaseDocumentTypes.SupplierInvoice}' WHERE {CD.Id} IN ('{purA.Id}', '{purB.Id}')");
+        var mgmt = new TaxReportManagementService(Rbac, new TaxReportService(Resolver));
+        var user = await PHolder([PermissionCatalog.Codes.TaxView, PermissionCatalog.Codes.CommercialView], ScopeKind.Company, null);
+        await PHolder([PermissionCatalog.Codes.PurchasingView], ScopeKind.Branch, a, user);
+        var r = Ok(await mgmt.ReportAsync(user.Id, Company.Id, new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), null, null));
+        Assert.Equal(3, r.IncludedDocuments);                                                  // saleA, saleB, purA - never purB
+        Assert.Equal(saleA.TotalNet + saleB.TotalNet + purA.TotalNet, r.Totals.Sum(x => x.Net));
+        Assert.NotEqual(saleA.TotalNet + saleB.TotalNet + purA.TotalNet + purB.TotalNet, r.Totals.Sum(x => x.Net));
+    }
 }

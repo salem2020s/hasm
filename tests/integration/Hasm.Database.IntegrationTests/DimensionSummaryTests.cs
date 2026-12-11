@@ -49,4 +49,28 @@ public class DimensionSummaryTests : LedgerReportTestBase
         Assert.Equal([c2.Id], v.Rows.Select(r => r.Id));
         Assert.Equal(70m, v.TotalDebit);
     }
+
+    [PostgresFact]
+    public async Task Partial_scope_is_detected_and_the_branch_summary_is_refused_to_cost_centre_only_viewers()
+    {
+        await PrepareReports();
+        var cc = Ok(await Centers.CreateAsync(Admin.Id, Company.Id, new CostCenterInput("C1", null, "أ", "One", null, false)));
+        await Posted(Entry("2026-03-10", Dr(Expense.Id, 100m, branch: B2, allocations: [(cc.Id, 100m)]), Cr(Cash.Id, 100m)));
+        string[] view = [Hasm.Infrastructure.Access.PermissionCatalog.Codes.LedgerReportsView];
+        var company = (await Member(view, Hasm.Infrastructure.Access.ScopeKind.Company, null)).User;
+        var branch = (await Member(view, Hasm.Infrastructure.Access.ScopeKind.Branch, B2)).User;
+        var costCentre = (await Member(view, Hasm.Infrastructure.Access.ScopeKind.CostCenter, cc.Id)).User;
+        var nobody = (await Member([Hasm.Infrastructure.Access.PermissionCatalog.Codes.ItemsView], Hasm.Infrastructure.Access.ScopeKind.Company, null)).User;
+        // real grants (not a stub): only a company-wide viewer sees the whole company
+        Assert.False(await RMg.IsPartialScopeAsync(company.Id, Company.Id));
+        Assert.True(await RMg.IsPartialScopeAsync(branch.Id, Company.Id));
+        Assert.True(await RMg.IsPartialScopeAsync(costCentre.Id, Company.Id));
+        Assert.False(await RMg.IsPartialScopeAsync(nobody.Id, Company.Id));      // no access at all is not "partial"; the report itself is refused
+        var (from, to) = (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31));
+        Assert.True((await RMg.BranchSummaryAsync(company.Id, Company.Id, from, to, null, false)).IsOk);
+        Assert.True((await RMg.BranchSummaryAsync(branch.Id, Company.Id, from, to, null, false)).IsOk);
+        var refused = await RMg.BranchSummaryAsync(costCentre.Id, Company.Id, from, to, null, false);
+        Assert.False(refused.IsOk);                                               // it names branches, so a cost-centre-grants-only viewer is refused
+        Assert.True((await RMg.CostCenterSummaryAsync(costCentre.Id, Company.Id, from, to, null, null, false)).IsOk);   // and uses the cost-centre summary instead
+    }
 }
