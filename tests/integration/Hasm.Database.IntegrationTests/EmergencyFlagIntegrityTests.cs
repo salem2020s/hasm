@@ -81,6 +81,9 @@ public class EmergencyFlagIntegrityTests : RestrictedRuntimeIdentityTestBase
         Assert.False(await IsAuthenticated(client, session.Token));                                                  // the per-request session lookup
         Assert.Equal(MfaState.RecoveryRequired, await store.GetMfaStateAsync(victim.Id));                            // the strictest state
         Assert.True(await Rejections() > before);
+        // putting the original value back restores the original bytes, so the original tag verifies again (the flag is just another covered field)
+        Assert.Equal(1, await OwnerSql($"UPDATE {U.Table} SET {EF.IsEmergency} = false WHERE {U.Id} = @i", ("i", victim.Id)));
+        Assert.Equal(false, (await Load(victim.Id)).TrustedEmergency(Keys));
         // the other direction: a legitimately set flag, cleared by owner SQL (an emergency account escaping its fixed allow-list), is refused too
         var em = await NewUser("emergency");
         Assert.True(await SetFlagWithKey(em.Id, true));
@@ -148,6 +151,7 @@ public class EmergencyFlagIntegrityTests : RestrictedRuntimeIdentityTestBase
     public async Task The_bulk_tagging_never_blesses_an_untagged_emergency_row_and_the_report_never_marks_it_eligible()
     {
         await StartRestricted();
+        await using (var store = RuntimeStore()) await RuntimeAuth(store).CreateUserAsync("genuine", "Genuine", Pw, false);   // a real, authenticated event, so the audit stream verifies
         var id = Guid.NewGuid();
         Assert.Equal(1, await OwnerSql(
             $"INSERT INTO {U.Table} ({U.Id},{U.Login},{U.DisplayName},{U.PasswordHash},{U.State},{U.IsIdentityAdministrator},{U.CreatedAtUtc},{U.StateChangedAtUtc},{U.PasswordChangedAtUtc},{EF.IsEmergency}) " +
