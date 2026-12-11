@@ -194,6 +194,13 @@ public class HardeningTests
             var ru = new ReleaseRequest("req-" + Guid.NewGuid().ToString("N")[..16], ch2.ChallengeId, c.ToString(), "");
             Assert.StartsWith("HREL1.", (await svc.ReleaseAsync(aid, ru with { Proof = inst.Sign(ProofMessages.Release(aid.ToString(), ru, ch2.Nonce)) }, RequestSource.Local)).ReleaseReceipt);
 
+            // the column grants themselves (the guard triggers would also stop these writes, so the catalog is pinned directly)
+            foreach (var (tbl, col) in new[] { ("transfer_case", "opened_by"), ("transfer_case", "approved_by"), ("transfer_case", "licence_id"), ("licence", "max_activations"), ("licence", "status"), ("licence", "permanent_major"), ("signing_key", "state"), ("activation_code", "state"), ("activation", "key_thumbprint") })
+                Assert.False(await h.ScalarAsync<bool>($"SELECT has_column_privilege('{rt}', '{tbl}', '{col}', 'UPDATE')"), $"runtime may update {tbl}.{col}");
+            foreach (var (tbl, col) in new[] { ("licence", "active_count"), ("activation_code", "use_count"), ("transfer_case", "state"), ("activation", "state") })
+                Assert.True(await h.ScalarAsync<bool>($"SELECT has_column_privilege('{rt}', '{tbl}', '{col}', 'UPDATE')"), $"runtime lost {tbl}.{col}");
+            Assert.False(await h.ScalarAsync<bool>($"SELECT has_table_privilege('{ad}', 'audit_log', 'UPDATE')"));
+
             async Task Refused(NpgsqlDataSource ds, string sql)
             {
                 await using var conn = await ds.OpenConnectionAsync(); await using var cmd = new NpgsqlCommand(sql, conn);
@@ -228,6 +235,23 @@ public class HardeningTests
             await using var ra = new NpgsqlConnection(raw); await ra.OpenAsync();
             foreach (var r in new[] { rt, ad }) { await using var dr = new NpgsqlCommand($"DROP ROLE {r}", ra); await dr.ExecuteNonQueryAsync(); }
         }
+    }
+
+    [PgFact]
+    public async Task A_revoked_activation_cannot_be_set_back_to_active_even_with_a_consistent_counter()
+    {
+        await using var h = await Harness.CreateAsync(); using var inst = new TestInstallation();
+        var (_, _, code) = await h.NewLicenceWithCodeAsync();
+        var act = await h.Activation.ActivateAsync(await h.SignedActivationAsync(inst, code), RequestSource.Local);
+        await h.Admin.RevokeAsync(Guid.Parse(act.ActivationId), "admin1");
+        await using var c = await h.Db.OpenConnectionAsync(); await using var tx = await c.BeginTransactionAsync();
+        await using (var u1 = new NpgsqlCommand("UPDATE licence SET active_count = 1", c, tx)) await u1.ExecuteNonQueryAsync();
+        var e = await Assert.ThrowsAsync<PostgresException>(async () => { await using var u2 = new NpgsqlCommand("UPDATE activation SET state = 'active'", c, tx); await u2.ExecuteNonQueryAsync(); });
+        Assert.Contains("refused", e.MessageText);
+        await tx.RollbackAsync();
+        // allowed forward move: admin re-authorization marks it superseded; superseded cannot become active either
+        await h.Admin.ReauthorizeInstallationAsync(Guid.Parse(act.ActivationId), "admin1", "admin2", "ok");
+        Assert.Contains("refused", (await Assert.ThrowsAsync<PostgresException>(() => h.ExecAsync("UPDATE activation SET state = 'active'"))).MessageText);
     }
 
     [PgFact]

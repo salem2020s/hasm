@@ -1,6 +1,6 @@
 # Phase 4.2 L3a: licensing SERVICE database schema, authorization package (service migration 0001)
 
-Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED. NOT FOR MERGE.** Revision 2 (after the independent review round 1: product CHECK `HASM`, numeric bounds CHECKs, subscription update/support dates NULL, `pepper_id`, unique public key per key id, `entitlement_issue.key_id` foreign key, unambiguous audit hash, transfer-case guard trigger; the SQL and its hash changed, present ONLY this hash). Branch `feature/4.2-l3a-local` / fixes on `feature/4.2-l3a-fix` (base `origin/docs/licensing-architecture` at `11a5479f`). The file exists only on this branch and is applied only to throwaway databases of the disposable 5433 test cluster. No PR is open, nothing is deployed, nothing is activated.
+Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED. NOT FOR MERGE.** Revision 3 (adds, after the delta review: the activation state guard trigger and the deferred slot-counter consistency constraint triggers; Revision 2 = after the independent review round 1: product CHECK `HASM`, numeric bounds CHECKs, subscription update/support dates NULL, `pepper_id`, unique public key per key id, `entitlement_issue.key_id` foreign key, unambiguous audit hash, transfer-case guard trigger; the SQL and its hash changed, present ONLY this hash). Branch `feature/4.2-l3a-local` / fixes on `feature/4.2-l3a-fix` (base `origin/docs/licensing-architecture` at `11a5479f`). The file exists only on this branch and is applied only to throwaway databases of the disposable 5433 test cluster. No PR is open, nothing is deployed, nothing is activated.
 
 ## 1. Does the owner authorization apply? (stated, not assumed)
 * The SERVICE database is a separate database owned by the central licensing service. It is NOT a HASM company or system database: the company/system migration loaders, the contiguous company/system numbering in `docs/INTEGRATION-STATUS.md` and `CompanySchema`/`SystemSchema` do not apply and are not touched. The service has its OWN track (`0001`, `0002`, ...), its own loader (`ServiceSchema`: contiguous numbers from 0001, content hash recorded in `schema_migration` and re-checked, DROP refused).
@@ -9,14 +9,15 @@ Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED
 ## 2. Identity of the diff
 | Item | Value |
 |---|---|
-| Exact SQL file | `src/licensing/Hasm.Licensing.Service/Schema/0001_service_core.sql` (191 lines, 11191 bytes) |
-| sha256 of the file | `d17798acd031f8da0e545b199c4fd7ca93955e4daa58855432deeb8931ad246b` |
+| Exact SQL file | `src/licensing/Hasm.Licensing.Service/Schema/0001_service_core.sql` (214 lines, 13135 bytes) |
+| sha256 of the file | `0def1adac91b44252ddd403121bcd874137fe652a407f34995a2a6040719bbee` |
 | Loader | `src/licensing/Hasm.Licensing.Service/Core/Infrastructure.cs` (`ServiceSchema`): embedded resource, contiguous numbering, recorded hash, forward-only |
 | The diff is | purely additive (new database; the whole file is new) |
 
 ## 3. What it does (impact)
 * 10 tables: `licence`, `activation_code`, `activation`, `challenge`, `request_log`, `entitlement_issue`, `signing_key`, `transfer_case`, `abuse_signal`, `audit_log` (+ `schema_migration` created by the loader). Licensing data only; a schema scan test pins the column set and refuses names such as e-mail, company, user, invoice, host, IP, amount.
 * Invariants as DATABASE constraints: `licence_slots` CHECK (0 <= active_count <= max_activations); `code_use_within_limit` CHECK; UNIQUE code hash; partial UNIQUE index (licence, installation key thumbprint) WHERE state = 'active'; model/field consistency CHECK (perpetual has no subscription fields, subscription has permanent_major 0 and all grace fields); transfer two-person CHECK; one active signing key partial unique index; request-id primary key.
+* State and counter guards: `activation_state_guard` (states only move forward, never back to active) and two DEFERRED constraint triggers (`licence_slot_consistency_*`: `active_count` equals the number of ACTIVE activations at commit).
 * Append-only: `audit_log` (BEFORE INSERT trigger computes chain number and SHA-256 hash under an advisory lock; BEFORE UPDATE/DELETE/TRUNCATE refused; `audit_chain_first_bad()` verifies the chain) and `entitlement_issue` (UPDATE/DELETE refused).
 * No data is seeded. No grant in the migration; two roles are granted by the loader code (`GrantRuntimeAsync`: column-level, cannot change licences, limits, keys, codes or transfer approvals; `GrantAdminAsync`: management, no DELETE, audit INSERT/SELECT only), both tested with REAL LOGIN roles.
 * Forward-only: the loader refuses DROP; undoing needs a new authorized migration. Nothing depends on it before activation.
@@ -25,7 +26,7 @@ Status: **PACKAGE FOR THE OWNER'S AUTHORIZATION OF THE EXACT SQL. NOT AUTHORIZED
 ## 4. Evidence (executed), all on the isolated PostgreSQL 5433 cluster via `scripts/test-pg/run-isolated.sh` with `HASM_TEST_PROJECT=tests/licensing/Hasm.Licensing.Service.Tests`
 | Check | Result |
 |---|---|
-| Licensing service tests (`--filter FullyQualifiedName~Hasm.Licensing`, unit + PostgreSQL + golden vectors) | 66 passed, 0 failed, 0 skipped (run twice on the final tree) |
+| Licensing service tests (`--filter FullyQualifiedName~Hasm.Licensing`, unit + PostgreSQL + golden vectors) | 67 passed, 0 failed, 0 skipped (final tree; the app-side suite also runs the same golden vectors, 139 entitlement/redactor tests passed) |
 | Mutations (each applied alone, tests rerun, then reverted) | the 10 original, the 3 reviewer mutations MU5/MU6/MU8 and 9 more: all killed, see `docs/PHASE-4.2-L3A-NOTES.md` sections 6 and 8 |
 | NOT RUN | the full HASM PostgreSQL suite (HASM code untouched except a 2-line optional project override in `scripts/test-pg/run-pg-tests.sh`); hosted CI (no PR, no workflow covers `src/licensing`/`tests/licensing` yet: a protected-workflow change needing the owner); the independent Opus security review |
 
@@ -225,4 +226,27 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER transfer_case_guard_update BEFORE UPDATE ON transfer_case FOR EACH ROW EXECUTE FUNCTION transfer_case_guard();
+
+-- Activation states only move forward: active -> released|lost|revoked|superseded, and an admin re-authorization lost|revoked|released -> superseded. Never back to active (a revoked key cannot be re-enabled by a write).
+CREATE FUNCTION activation_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.state = OLD.state THEN RETURN NEW; END IF;
+  IF OLD.state = 'active' AND NEW.state IN ('released','lost','revoked','superseded') THEN RETURN NEW; END IF;
+  IF OLD.state IN ('released','lost','revoked') AND NEW.state = 'superseded' THEN RETURN NEW; END IF;
+  RAISE EXCEPTION 'activation state transition % -> % refused', OLD.state, NEW.state;
+END $$;
+CREATE TRIGGER activation_state_guard_update BEFORE UPDATE OF state ON activation FOR EACH ROW EXECUTE FUNCTION activation_state_guard();
+
+-- The slot counter always equals the number of ACTIVE activations of the licence (checked at commit, so the protocol may change both in one transaction); a direct write that lowers or raises it alone is refused.
+CREATE FUNCTION licence_slot_consistency() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE lic uuid; cnt integer; actual bigint;
+BEGIN
+  IF TG_TABLE_NAME = 'licence' THEN lic := NEW.id; ELSE lic := NEW.licence_id; END IF;
+  SELECT active_count INTO cnt FROM licence WHERE id = lic;
+  SELECT count(*) INTO actual FROM activation WHERE licence_id = lic AND state = 'active';
+  IF cnt IS DISTINCT FROM actual THEN RAISE EXCEPTION 'licence slot counter % differs from % active activations', cnt, actual; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER licence_slot_consistency_licence AFTER UPDATE OF active_count ON licence DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION licence_slot_consistency();
+CREATE CONSTRAINT TRIGGER licence_slot_consistency_activation AFTER INSERT OR UPDATE OF state, licence_id ON activation DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION licence_slot_consistency();
 ```
