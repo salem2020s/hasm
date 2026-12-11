@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Ledger;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
@@ -26,10 +27,38 @@ public class CashPreActivationPinTests
     }
 
     [Fact]
-    public void The_reversal_date_of_a_posted_voucher_is_period_checked_before_anything_is_drafted_and_never_with_soft_closed_allowed()
+    public void The_approval_policy_engine_is_consulted_before_the_period_gate_and_the_funds_rule_for_both_documents_and_the_client_never_supplies_the_grants()
+    {
+        // PA-5 (D-545, D-212): who may do the single approval step; the grants come from the server-side effective permissions, the check runs first, a literal null grants list is never passed
+        foreach (var (file, gate, doc) in new[] { ("CashVoucherPostingService.cs", "FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.VoucherDate", "DocumentTypes.CashVoucher"), ("CashTransferPostingService.cs", "FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.TransferDate", "DocumentTypes.CashTransfer") })
+        {
+            var s = Source("Cash", file);
+            var policy = s.IndexOf($"CashApprovalPolicy.CheckAsync(work, {doc}, branchId,", StringComparison.Ordinal);
+            Assert.True(policy > 0 && s.IndexOf(gate, StringComparison.Ordinal) > policy, file);
+            Assert.Contains("approverGrants", s);
+        }
+        foreach (var file in new[] { "CashVoucherManagementService.cs", "CashTransferManagementService.cs" })
+            Assert.Contains("(await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants", Source("Cash", file));
+        var model = Source("Ledger", "ApprovalModel.cs");
+        Assert.Contains("DocumentTypes.UsesSingleStepApprovalPolicies(docType)", model);
+        Assert.Contains("policy.Stages.Count > 1 || policy.Total != 1", model);
+        Assert.False(DocumentTypes.UsesApprovalPolicies(DocumentTypes.CashVoucher));   // the journal-only engine paths stay journal-only
+    }
+
+    [Fact]
+    public void The_reversal_date_of_a_posted_voucher_is_period_checked_before_anything_is_drafted_and_soft_closed_only_through_the_callers_permission()
     {
         var s = Source("Cash", "CashVoucherPostingService.cs");
-        var gate = s.IndexOf("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, false, ct)", StringComparison.Ordinal);
+        var gate = s.IndexOf("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, reversalDate.Value, allowSoftClosed, ct)", StringComparison.Ordinal);
+        Assert.DoesNotContain("reversalDate.Value, true", s);   // PA-1 (D-157): soft closed only through the caller's permission, never a literal
+        Assert.DoesNotContain("cur.VoucherDate, true", s);
+        Assert.Contains("FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.VoucherDate, allowSoftClosed, ct)", s);
+        Assert.Contains("bool allowSoftClosed = false", s);   // review L-3: the default of both public methods is fail closed
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(s, @"bool allowSoftClosed = false").Count);
+        var mgmt = Source("Cash", "CashVoucherManagementService.cs");
+        Assert.Contains("access.IsAllowedAsync(userId, companyId, PermissionCatalog.Codes.JournalSoftClosedPost, ScopeTarget.Company, ct)", mgmt);
+        Assert.Contains("posting!.ApproveAsync(userId, companyId, id, revision, (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).Grants, soft, ct)", mgmt);   // the derived value, not a literal, is what is passed
+        Assert.Contains("posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, soft, ct)", mgmt);
         var draft = s.IndexOf("journal.ReverseInWorkAsync(", StringComparison.Ordinal);
         Assert.True(gate > 0 && draft > gate, "the reversal date is checked before the reversal entry is drafted");
     }

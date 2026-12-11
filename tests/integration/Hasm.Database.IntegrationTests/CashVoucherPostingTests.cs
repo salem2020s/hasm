@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.SystemDatabase;
 using System.Net;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Cash;
@@ -43,6 +44,39 @@ public abstract class CashVoucherPostingTestBase : CashVoucherTestBase
         var y = await Fiscal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2026", new DateOnly(2026, 1, 1), "monthly"));
         Assert.True(y.IsOk, y.Code);
         Maker = await AsMember(Clerk);
+    }
+
+    // ---- PA-5 helpers (approval policy of the cash voucher single approval step) ----
+    protected ApprovalPolicyService Policies => factory!.Services.GetRequiredService<ApprovalPolicyService>();
+
+    /// <summary>The role (system database) the test helper created for a member: the stage role of a policy.</summary>
+    protected async Task<Guid> RoleOf(Guid userId)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"SELECT {SystemSchema.RoleAssignment.RoleId} FROM {SystemSchema.RoleAssignment.Table} WHERE {SystemSchema.RoleAssignment.UserId} = @u", conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        return (Guid)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>An additional role assignment (system database, test infrastructure only): the user then holds one more role, company-wide or scoped.</summary>
+    protected async Task GrantAlso(Guid userId, Guid roleId, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using var ins = new NpgsqlCommand(
+            $"INSERT INTO {SystemSchema.RoleAssignment.Table} ({SystemSchema.RoleAssignment.Id}, {SystemSchema.RoleAssignment.UserId}, {SystemSchema.RoleAssignment.CompanyId}, {SystemSchema.RoleAssignment.RoleId}, {SystemSchema.RoleAssignment.ScopeKind}, {SystemSchema.RoleAssignment.ScopeId}, " +
+            $"{SystemSchema.RoleAssignment.ScopeEpoch}, {SystemSchema.RoleAssignment.GrantedAtUtc}, {SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, @k, @s, @e, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", userId); ins.Parameters.AddWithValue("c", Company.Id); ins.Parameters.AddWithValue("r", roleId);
+        ins.Parameters.AddWithValue("k", (short)scope); ins.Parameters.AddWithValue("s", (object?)scopeId ?? DBNull.Value); ins.Parameters.AddWithValue("e", scope == ScopeKind.Branch ? 1L : DBNull.Value); ins.Parameters.AddWithValue("g", Admin.Id);
+        await ins.ExecuteNonQueryAsync();
+    }
+
+    protected async Task<ApprovalPolicyView> NewPolicy(string docType, decimal min, Guid? role, string name = "p", Guid? branch = null)
+    {
+        var r = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput(docType, "any", branch, min, 1, name, name, Stages: [new ApprovalStageInput(1, role)]));
+        Assert.True(r.IsOk, $"{r.Code} {string.Join(",", r.Fields?.Select(f => f.Field + ":" + f.Code) ?? [])}");
+        return r.Value!;
     }
 
     protected Task OpenGate() => Sql($"INSERT INTO {RV.Table} ({RV.Kind}, {RV.Reference}, {RV.RecordedBy}, {RV.RecordedAtUtc}) VALUES (1, 'review-records/accounting', 'owner', now()), (2, 'review-records/security', 'owner', now())");
@@ -155,6 +189,182 @@ public class CashVoucherPostingLifecycleTests : CashVoucherPostingTestBase
     {
         var u = await Holder(permissions, ScopeKind.Company, null);
         return (u.Id, await SignIn(u));
+    }
+
+    /// <summary>PA-5 (D-545, D-212): the approval-policy engine decides WHO may do the single approval step; the independent-approver rule stays the floor and a missing policy changes nothing.</summary>
+    [PostgresFact]
+    public async Task An_approval_policy_decides_who_may_do_the_single_approval_step_by_amount_and_role_and_a_refusal_writes_and_numbers_nothing()
+    {
+        await StartP(); await OpenGate();
+        var plain = await Approver();
+        var designatedUser = await Holder(Approvers, ScopeKind.Company, null);
+        var designated = await SignIn(designatedUser);
+        var role = await RoleOf(designatedUser.Id);
+        var policy = await NewPolicy("cash_voucher", 100m, role);
+        var (small, rs) = await Submitted("receipt", "pol-key-000001", [10m]);
+        var (big, rb) = await Submitted("receipt", "pol-key-000002", [150m]);
+        // below the policy minimum: no policy applies, any independent approver may approve (the behaviour before PA-5)
+        Assert.Equal(HttpStatusCode.OK, (await Approve(plain, small, rs)).Status);
+        // at or above the minimum the single step belongs to the holders of the stage role: refused, nothing written, no number consumed
+        var before = (await Approvals(), await Entries());
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, big, rb)));
+        Assert.Equal(before, (await Approvals(), await Entries()));
+        var ok = await Approve(designated, big, rb);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        Assert.EndsWith("000002", ok.Json.GetProperty("approval").GetProperty("officialNumber").GetString());   // the refusal consumed no number
+        // an inactive policy no longer restricts
+        var (again, ra) = await Submitted("receipt", "pol-key-000003", [200m]);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, again, ra)));
+        Assert.True((await Policies.DeactivateAsync(Admin.Id, Company.Id, policy.Id, policy.Revision)).IsOk);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(plain, again, ra)).Status);
+    }
+
+    [PostgresFact]
+    public async Task A_policy_without_a_role_allows_any_independent_approver_a_transfer_policy_never_applies_to_a_voucher_and_the_policy_does_not_touch_reversal()
+    {
+        await StartP(); await OpenGate();
+        var plain = await Approver();
+        var other = await Holder(Approvers, ScopeKind.Company, null);
+        await NewPolicy("cash_voucher", 0m, null);                                         // a stage with no role: any holder of the approve permission
+        await NewPolicy("cash_transfer", 0m, await RoleOf(other.Id));                      // another document type: irrelevant to a voucher
+        var (id, rev) = await Submitted("receipt", "pol-key-000004", [10m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(plain, id, rev)).Status);
+        // the policy decides the approval only: the privileged reverse action is unchanged (its own permission)
+        Assert.Equal(HttpStatusCode.OK, (await Act(plain, id, "reverse", rev, new { reason = "wrong box" })).Status);
+        // fail closed at evaluation: a multi-step policy that reached the table by a direct SQL writer (the service refuses to create one) is never executed as a single step
+        await Sql($"INSERT INTO {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.Table} ({Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.Id}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.DocType}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.Source}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.MinAmount}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.RequiredApprovals}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.NameEn}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.IsActive}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.Revision}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.CreatedAtUtc}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.ApprovalPolicy.UpdatedAtUtc}) VALUES (gen_random_uuid(), 'cash_voucher', 3, 500, 2, 'multi', true, 1, now(), now())");
+        var (huge, rh) = await Submitted("receipt", "pol-key-000005", [600m]);
+        var before = (await Approvals(), await Entries());
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_not_single_step"), Refusal(await Approve(plain, huge, rh)));
+        Assert.Equal(before, (await Approvals(), await Entries()));
+    }
+
+    [PostgresFact]
+    public async Task A_policy_of_a_cash_document_is_single_step_only_at_creation_and_update_and_its_stage_role_must_be_able_to_approve_that_document()
+    {
+        await StartP();
+        var stageRoleUser = await Holder(Approvers, ScopeKind.Company, null);
+        var role = await RoleOf(stageRoleUser.Id);
+        ApprovalPolicyInput Input(string docType, int? required, params ApprovalStageInput[] stages) => new(docType, "any", null, 0m, required, "p", "p", Stages: stages.Length == 0 ? null : stages);
+        async Task<string> Code(ApprovalPolicyInput i) { var r = await Policies.CreateAsync(Admin.Id, Company.Id, i); return r.IsOk ? "ok" : string.Join(",", r.Fields?.Select(f => f.Field + ":" + f.Code) ?? [r.Code!]); }
+        Assert.Equal("requiredApprovals:single_step_only", await Code(Input("cash_voucher", 2)));
+        Assert.Equal("stages:single_step_only", await Code(Input("cash_voucher", null, new ApprovalStageInput(1, role), new ApprovalStageInput(1, null))));
+        Assert.Equal("stages:single_step_only", await Code(Input("cash_voucher", null, new ApprovalStageInput(2, role))));
+        Assert.Equal("ok", await Code(Input("cash_voucher", 1)));
+        var created = (await Policies.CreateAsync(Admin.Id, Company.Id, Input("cash_voucher", null, new ApprovalStageInput(1, role)))).Value!;
+        var update = await Policies.UpdateAsync(Admin.Id, Company.Id, created.Id, created.Revision, new ApprovalPolicyDetailsInput("any", null, 0m, null, "p", "p", Stages: [new ApprovalStageInput(1, role), new ApprovalStageInput(1, null)]));
+        Assert.Equal("stages:single_step_only", string.Join(",", update.Fields!.Select(f => f.Field + ":" + f.Code)));
+        // the stage role needs the approve permission of THAT document (the management service), not the journal approval
+        var mgmt = factory!.Services.GetRequiredService<ApprovalPolicyManagementService>();
+        var noCash = await Holder([PermissionCatalog.Codes.JournalApprove], ScopeKind.Company, null);
+        var bad = await mgmt.CreateAsync(Admin.Id, Company.Id, Input("cash_voucher", null, new ApprovalStageInput(1, await RoleOf(noCash.Id))));
+        Assert.Equal("stages[0].roleId:role_cannot_approve", string.Join(",", bad.Fields!.Select(f => f.Field + ":" + f.Code)));
+        var good = await mgmt.CreateAsync(Admin.Id, Company.Id, Input("cash_voucher", null, new ApprovalStageInput(1, role)) with { MinAmount = 5m });
+        Assert.True(good.IsOk, $"{good.Code} {string.Join(",", good.Fields?.Select(f => f.Field + ":" + f.Code) ?? [])}");
+        Assert.Equal("stages[0].roleId:role_cannot_approve", string.Join(",", (await mgmt.CreateAsync(Admin.Id, Company.Id, Input("cash_transfer", null, new ApprovalStageInput(1, await RoleOf(stageRoleUser.Id))))).Fields!.Select(f => f.Field + ":" + f.Code)));   // a voucher approver is not a transfer approver
+        // a journal-only condition never applies to a cash document
+        var cond = await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 0m, 1, "p", "p", JournalType: "reversal"));
+        Assert.Equal("journalType:not_applicable", string.Join(",", cond.Fields!.Select(f => f.Field + ":" + f.Code)));
+    }
+
+    /// <summary>Review H1 of PR 736: EVERY matching role-bound policy applies; an older policy never overrides a newer, stricter one; a policy of another branch never applies.</summary>
+    [PostgresFact]
+    public async Task Every_matching_policy_applies_so_an_older_one_never_overrides_a_newer_stricter_one_and_a_policy_of_another_branch_does_not_apply()
+    {
+        await StartP(); await OpenGate();
+        var userA = await Holder(Approvers, ScopeKind.Company, null); var a = await SignIn(userA); var roleA = await RoleOf(userA.Id);
+        var userB = await Holder(Approvers, ScopeKind.Company, null); var b = await SignIn(userB); var roleB = await RoleOf(userB.Id);
+        var plain = await Approver();
+        await NewPolicy("cash_voucher", 0m, roleA, "older");          // older: every amount, role A
+        await NewPolicy("cash_voucher", 100m, roleB, "newer");        // newer and stricter above 100: role B
+        var (small, rs) = await Submitted("receipt", "h1-key-000001", [50m]);
+        var (big1, r1) = await Submitted("receipt", "h1-key-000002", [150m]);
+        var (big2, r2) = await Submitted("receipt", "h1-key-000003", [150m]);
+        var (big3, r3) = await Submitted("receipt", "h1-key-000004", [150m]);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, small, rs)));   // only the older applies below 100: a holder of neither role is refused
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(a, big1, r1)));        // role A holder: the newer policy (role B) is NOT bypassed
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(b, big1, r1)));        // role B holder: the older policy (role A) still applies
+        Assert.Equal((0L, 0L), (await Approvals(), await Entries()));
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, small, rs)).Status);                                                  // below 100 only the older applies
+        await GrantAlso(userA.Id, roleB);                                                                                      // a holder of BOTH roles satisfies both policies
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big1, r1)).Status);
+        // a no-role policy adds nothing, and does not shadow a role-bound one (the review repro: older no-role + newer role-bound)
+        await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 10m, 1, "norole", "norole"));
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big2, r2)).Status);
+        // another branch: a policy bound to a second branch never applies to a main-branch voucher
+        var second = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B2", "فرع", "Second", null, null, null, null, null, null, null, null))).Value!.Id;
+        await NewPolicy("cash_voucher", 0m, await RoleOf((await Holder(Approvers, ScopeKind.Company, null)).Id), "otherbranch", second);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(a, big3, r3)).Status);
+    }
+
+    [PostgresFact]
+    public async Task An_older_policy_without_a_role_never_shadows_a_newer_role_bound_one_and_a_role_held_only_at_another_scope_gives_nothing()
+    {
+        await StartP(); await OpenGate();
+        var plain = await Approver();
+        var holderUser = await Holder(Approvers, ScopeKind.Company, null); var holder = await SignIn(holderUser); var role = await RoleOf(holderUser.Id);
+        await Policies.CreateAsync(Admin.Id, Company.Id, new ApprovalPolicyInput("cash_voucher", "any", null, 0m, 1, "older-norole", "older-norole"));
+        await NewPolicy("cash_voucher", 100m, role, "newer-role");
+        var (id1, r1) = await Submitted("receipt", "h1-key-000005", [150m]);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(plain, id1, r1)));      // the plain approver does not pass because an older no-role policy matched first
+        // the role held ONLY for another branch (a second branch) gives no authority on the main branch; a grant for the document's own branch does
+        var second = (await Domain.CreateAsync(Admin.Id, Company.Id, new BranchInput("B3", "فرع", "Third", null, null, null, null, null, null, null, null))).Value!.Id;
+        var scoped = await Holder(Approvers, ScopeKind.Company, null); var scopedCookie = await SignIn(scoped);
+        await GrantAlso(scoped.Id, role, ScopeKind.Branch, second);
+        Assert.Equal((HttpStatusCode.Conflict, "approval_policy_role_required"), Refusal(await Approve(scopedCookie, id1, r1)));
+        await GrantAlso(scoped.Id, role, ScopeKind.Branch, Main);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(scopedCookie, id1, r1)).Status);
+        var (id2, r2) = await Submitted("receipt", "h1-key-000006", [150m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(holder, id2, r2)).Status);
+    }
+
+    /// <summary>PA-1 (D-157, owner decision D-545): the approver or reverser who holds company.journalsoftclosed.post may act into a Soft Closed period; everyone else is refused as before; Final Closed and missing periods are refused for the holder too.</summary>
+    [PostgresFact]
+    public async Task A_holder_of_the_soft_closed_permission_approves_and_reverses_into_a_soft_closed_period_a_non_holder_does_not_and_final_closed_is_refused_for_both()
+    {
+        await StartP(); await OpenGate();
+        var plain = await Approver();
+        var holder = await AsMember([.. Approvers, PermissionCatalog.Codes.JournalSoftClosedPost]);
+        async Task<long> Tagged() => await Sql<long>($"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table} WHERE {CompanySchema.BusinessAudit.Detail} LIKE '%softclosed=permitted%'");   // PA-1 review L-1: the audit shows that the permission was USED
+        var (r1, rev1) = await Submitted("receipt", "soft-key-00001", [10m], "2026-02-10");
+        var (r2, rev2) = await Submitted("receipt", "soft-key-00002", [10m], "2026-02-11");
+        var feb = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!;
+        var closed = await Fiscal.SoftCloseAsync(Admin.Id, Company.Id, feb.Id, feb.Revision);
+        Assert.True(closed.IsOk, closed.Code);
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await Approve(plain, r1, rev1)));   // without the permission: refused, nothing written
+        Assert.Equal((0L, 0L), (await Approvals(), await Entries()));
+        var ok = await Approve(holder, r1, rev1);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);                                                                     // the holder: approved, numbered, ONE pending entry in the soft-closed period
+        Assert.EndsWith("000001", ok.Json.GetProperty("approval").GetProperty("officialNumber").GetString());
+        Assert.Equal(1L, await Tagged());                                                                               // the approval audit records that the soft-closed permission was used
+        Assert.Equal((1L, 1L), (await Approvals(), await Entries($"{JE.Status} = 1")));
+        var entry = await EntryOf(r1);
+        var sub1 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, entry, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{entry}'"));
+        Assert.True(sub1.IsOk, sub1.Code);
+        var posted = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, entry, sub1.Value!.Header.Revision, true);   // the journal's own rule: posting into a soft-closed period needs the poster's permission
+        Assert.True(posted.IsOk, posted.Code);
+        // reversal dated in the soft-closed period: refused for the non-holder, accepted for the holder
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await Act(plain, r1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })));
+        Assert.Equal(0L, await Rows(VD.Table));
+        Assert.Equal(HttpStatusCode.OK, (await Act(holder, r1, "reverse", rev1, new { reason = "wrong box", reversalDate = "2026-02-12" })).Status);
+        Assert.Equal(2L, await Tagged());                                                                               // and the reversal audit too
+        var reversal = await Sql<Guid>($"SELECT {JE.Id} FROM {JE.Table} WHERE {JE.Reverses} = '{entry}'");
+        var sub2 = await Jrn.SubmitAsync(Guid.NewGuid(), Company.Id, reversal, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{reversal}'"));
+        Assert.True(sub2.IsOk, sub2.Code);
+        var rposted = await Jrn.PostAsync(Guid.NewGuid(), Company.Id, reversal, sub2.Value!.Header.Revision, true);
+        Assert.True(rposted.IsOk, rposted.Code);
+        // Final Closed is refused for the holder too (approval and reversal date), and so is a missing period
+        var fin = await Fiscal.FinalCloseAsync(Admin.Id, Company.Id, feb.Id, (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!.Revision);
+        Assert.True(fin.IsOk, fin.Code);
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await Approve(holder, r2, rev2)));
+        var (r3, rev3) = await Submitted("receipt", "soft-key-00003", [10m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(holder, r3, rev3)).Status);
+        var e3 = await EntryOf(r3);
+        await PostEntry(e3, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{e3}'"));
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await Act(holder, r3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2026-02-20" })));
+        Assert.Equal((HttpStatusCode.Conflict, "no_fiscal_period"), Refusal(await Act(holder, r3, "reverse", rev3, new { reason = "wrong box", reversalDate = "2027-06-01" })));
+        Assert.Equal(1L, await Rows(VD.Table));                                                                          // only the first reversal was written
+        Assert.Equal(2L, await Tagged());                                                                               // an approval in an OPEN period by the same holder is not tagged
     }
 
     [PostgresFact]
@@ -369,7 +579,7 @@ public class CashVoucherPostingLifecycleTests : CashVoucherPostingTestBase
         var feb = (await Fiscal.FindPeriodAsync(Company.Id, new DateOnly(2026, 2, 10)))!;
         var closed = await Fiscal.SoftCloseAsync(Admin.Id, Company.Id, feb.Id, feb.Revision);
         Assert.True(closed.IsOk, closed.Code);
-        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await Approve(approver, soft, r1)));   // fail closed: no soft-closed permission rule is built for vouchers (owner question Q-D)
+        Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_soft_closed"), Refusal(await Approve(approver, soft, r1)));   // without company.journalsoftclosed.post: refused (PA-1, D-157; the holder is covered by A_holder_of_the_soft_closed_permission...)
         var fin = await Fiscal.FinalCloseAsync(Admin.Id, Company.Id, feb.Id, closed.Value!.Revision);
         Assert.True(fin.IsOk, fin.Code);
         Assert.Equal((HttpStatusCode.Conflict, "fiscal_period_final_closed"), Refusal(await Approve(approver, soft, r1)));
