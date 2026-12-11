@@ -368,7 +368,13 @@ public class EntitlementVerifierTests
             if (prev == SubscriptionState.ReadOnlyExpired) Assert.Equal(SubscriptionState.ReadOnlyExpired, s); // without a renewal, never leaves expired
             prev = s;
         }
-        Assert.Equal(Capability.Full, SubscriptionStateMachine.CapabilityOf(SubscriptionState.ExpiryGrace));
+        var expected = new Dictionary<SubscriptionState, Capability>
+        {
+            [SubscriptionState.ReadOnlyExpired] = Capability.ReadOnly, [SubscriptionState.ReadOnlyUnverified] = Capability.ReadOnly, [SubscriptionState.Suspended] = Capability.ReadOnly,
+            [SubscriptionState.ExpiryGrace] = Capability.Full, [SubscriptionState.VerifyDue] = Capability.Full, [SubscriptionState.RenewalNotice] = Capability.Full, [SubscriptionState.Active] = Capability.Full
+        };
+        foreach (var kv in expected) Assert.Equal(kv.Value, SubscriptionStateMachine.CapabilityOf(kv.Key));
+        Assert.Equal(Enum.GetValues<SubscriptionState>().Length, expected.Count);
     }
 
     [Fact]
