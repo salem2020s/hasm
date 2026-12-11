@@ -26,3 +26,10 @@ docs-traceability, ci-guard, secret-scan, guard-selftest, errorcodes-parity, dep
 
 ## Cannot run locally
 Hosted merge-gate, 4-shard PostgreSQL runner, Windows/Tauri desktop build, picomatch artifact inspection, licensing workflow (patch in `docs/protected-diffs/licensing-tests-ci.patch` is not applied; it states 73 tests, local discovery shows 71 total: reconcile before the owner applies it).
+
+## Final local results (head recorded in the report)
+* Integration defect 4: `ApprovalRuntimeRoleTests.The_runtime_role_cannot_insert_update_delete_or_truncate_either_table` failed in the full PostgreSQL run (passes on main). Cause: hardening-2 deliberately grants the runtime role UPDATE on the execution columns of the approval table (Status, Mac, ...), so the old assertions `UPDATE ... SET Status/Mac` no longer fail. The test now asserts refusal for the decision columns (ApprovedBy, ApprovedAtUtc, Evidence, ClosedBy, RequestedBy, PayloadHash, Payload) plus insert, delete, truncate; refusals were not removed for anything still ungranted.
+* Full PostgreSQL suite (single isolated cluster, one run, 2 h 10 m): total 3105, passed 3104, 1 failed (the test above); after the fix that class was re-run alone: 2/2 passed. The complete suite was NOT re-run after the one-test fix.
+* Registry header 3049 counts the registered classes; the runner total 3105 includes the cluster/marker and other unregistered tests (not reconciled line by line here).
+* dotnet (`src/backend/Hasm.slnx`, after the hardening-2 merge): Infrastructure 3805/3805, Api 430/430, Database.IntegrationTests 72 passed + 2893 skipped (PG tests, run separately above); licensing service suite 24 passed + 47 skipped (PG-gated) = 71.
+* Frontend: typecheck and build pass; `npm test` 2846 passed, 3 timed out under machine load (errorCodes x2, journalAssistLatency) and `errorCodes.test.ts` passes alone (21/21); the latency test was not re-isolated.
