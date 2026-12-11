@@ -156,7 +156,7 @@ Not asked again: update-signing key custody (D-231), who applies a production up
 
 Next slices: WiX MSI skeleton with service registration and preservation-first uninstall (first slice that needs a Windows CI job, so an owner instruction for the workflow); program-directory switch adapter for the 4.4 apply path; E10 design review and implementation after E6. E6, E7 and E8 stay at their roadmap positions.
 
-## Tracker rows added by security-hardening-1 (D-567; audit 5.2 SA-09/SA-10)
+## Tracker rows added by security-hardening-1 (D-570; audit 5.2 SA-09/SA-10)
 | Row | Requirement | Slice |
 |---|---|---|
 | E4-SEC-1 | The API start-up guard (`ProductionConfigGuard`) is always strict in Windows Service mode and refuses `AllowedHosts` `*`/`0.0.0.0`/`[::]` or missing. `appsettings.json` ships `"AllowedHosts": "*"`, so the E4 MSI installer must write `AllowedHosts` (the configured server names plus `localhost` for the local health probe) into `%ProgramData%\HASM\config` and must not write any of the refused opt-outs. | E4 WiX MSI skeleton with service registration |
