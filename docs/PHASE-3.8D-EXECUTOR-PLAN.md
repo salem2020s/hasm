@@ -249,7 +249,7 @@ This is the binding protocol of `CompensationPlanExecutor` (slice E3). It refine
 | Item | Source | Implementing slice | Status |
 |---|---|---|---|
 | Stock-ledger document number on epoch rows: the executor's event operation carries source type `stock-posting` with the posting id (signed epoch, D-562), and storno/rebook operations carry no source; the stock ledger query (`Inventory/StockBalance.cs`) joins the document number only for `stock_document` / `stock_document_reversal`, so epoch rows show no document reference. Resolve `stock-posting` through the posting to its document. No accounting effect (reversal and later planning fail closed for epoch operations). | Review E3 L3 (`docs/review-records/3.8D-E3-review.md`) | the slice that wires execution (endpoint slice, section 7) | OPEN |
-| Tighten `A_plan_is_found_and_executed_only_in_its_own_company` further when wiring exists (done for the refusal: it now pins `NotFound plan_not_found`). | Review E3 L5 | the wiring slice | partly done |
+| Tighten `A_plan_is_found_and_executed_only_in_its_own_company` further when wiring exists (done for the refusal: it now pins the `CompanyDatabaseException` "The company database is not available."). | Review E3 L5 | the wiring slice | partly done |
 
 ## 7. T2 and the runtime INSERT grant (review M4)
 

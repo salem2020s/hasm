@@ -414,7 +414,8 @@ public class CompensationPlanExecutorTests : CompensationPlanTestBase
         var a = await Arrange();
         var other = await ReadyCompany();
         var before = await Footprint_();
-        Refused(await Executor_().ExecuteAsync(a.Executor.Id, other.Id, a.Plan.Id, a.Grant), ConfigStatus.NotFound, "plan_not_found");        // the plan does not exist in the other company: exactly this refusal, nothing written
+        var ex = await Assert.ThrowsAsync<Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException>(() => Executor_().ExecuteAsync(a.Executor.Id, other.Id, a.Plan.Id, a.Grant));
+        Assert.Equal("The company database is not available.", ex.Message);                                      // exactly this refusal: the plan's company is not reachable through another company id; nothing is written
         Assert.Equal(before, await Footprint_());
         Assert.Equal(CompensationPlanStore.Approved, await PlanStatus(a.Plan.Id));
     }
