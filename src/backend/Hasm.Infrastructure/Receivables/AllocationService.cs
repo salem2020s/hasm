@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
@@ -23,6 +24,8 @@ public static class AllocationAuditEvents
     public const short Requested = 3170;
     public const short Approved = 3171;
     public const short Unallocated = 3172;
+    /// <summary>A request to un-allocate (fully or partly); the approval is <see cref="Unallocated"/>.</summary>
+    public const short UnallocationRequested = 3173;
 }
 
 /// <summary>1 receivable (a customer side: receipt voucher, sales invoice, sales credit note), 2 payable (a supplier side). Stored as a smallint.</summary>
@@ -31,34 +34,38 @@ public enum AllocationDirection : short { Receivable = 1, Payable = 2 }
 /// <summary>1 an approved cash voucher, 2 an approved commercial document (a credit or debit note; none is registered today).</summary>
 public enum AllocationSourceKind : short { CashVoucher = 1, Document = 2 }
 
-/// <summary>The derived state of an allocation: requested (not yet approved), active (approved, counts against the open amounts), unallocated (reversed by a later row).</summary>
-public enum AllocationState { Requested = 1, Active = 2, Unallocated = 3 }
+/// <summary>The derived state of an allocation: requested (not yet approved), active (approved, counts against the open amounts), partially unallocated (some of it reversed by approved un-allocations), unallocated (all of it reversed).</summary>
+public enum AllocationState { Requested = 1, Active = 2, Unallocated = 3, PartiallyUnallocated = 4 }
 
 /// <summary>A request to allocate <see cref="Amount"/> of the source (voucher or document) to the target document. Party and currency are NEVER inputs: they are read from the sealed sources.</summary>
 public sealed record AllocationInput(AllocationDirection Direction, AllocationSourceKind SourceKind, Guid SourceId, Guid TargetDocumentId, decimal Amount, string? IdempotencyKey);
 
 public sealed record AllocationRecordView(Guid Id, short Kind, AllocationDirection Direction, AllocationSourceKind SourceKind, Guid? VoucherId, Guid? SourceDocumentId, Guid TargetDocumentId, Guid PartyId, string Currency,
-    decimal Amount, Guid? RefId, string? Reason, Guid ActorId, DateTimeOffset CreatedAtUtc, bool Replayed = false);
+    decimal Amount, Guid? RefId, Guid? AllocationId, string? Reason, Guid ActorId, DateTimeOffset CreatedAtUtc, bool Replayed = false, decimal? Remaining = null);
+
+/// <summary>The classification of a document type: the side it takes, the APPROVED basis (decision or standard paragraph) that fixes it, and whether it may be the SOURCE of an allocation (a credit-nature document such as an approved credit note; an invoice is never a source). PostgreSQL cannot know a document type, so this role is enforced by the service only. A type without an entry is refused (<c>allocation_document_type_not_classified</c>).</summary>
+public sealed record DocumentTypeClassification(AllocationDirection Direction, string Basis, bool MaySource = false);
 
 /// <summary>
-/// Which document types are allocatable and on which side. The classification of a type as a receivable or a payable document belongs to the 3.15/3.16 type registrations (NOT BUILT: Q-PT-4), so PostgreSQL cannot know it; the writing service
-/// asks this registry and refuses every type it does not classify. Production composes <see cref="NoAllocatableDocumentTypes"/>: nothing is allocatable (inert).
+/// The explicit allow-list of document types that may be allocated, with their classification (Q-R3-5): derived from the contractual right to receive (receivable, IFRS 9 3.2.3; D-202, D-322, D-537) or the obligation to pay (payable, IFRS 9 3.3.1; ROADMAP 3.15, D-201),
+/// NEVER from a name or the sign of an amount. Production composes <see cref="NoAllocatableDocumentTypes"/> (empty): the sales invoice and supplier invoice types are registrable only once they exist (3.16 S1, 3.15 S6) and their recognition policy is approved;
+/// purchase and sales returns, credit and debit notes, orders, goods receipts and deliveries stay refused (not classified; docs/PHASE-3.17-R3-QUESTIONS-CLASSIFIED.md), and a receivable is never allocated against a payable (offsetting, IAS 32.42).
 /// </summary>
 public interface IAllocatableDocumentTypes
 {
-    AllocationDirection? DirectionOf(string documentType);
+    DocumentTypeClassification? ClassificationOf(string documentType);
 }
 
 public sealed class NoAllocatableDocumentTypes : IAllocatableDocumentTypes
 {
     public static readonly NoAllocatableDocumentTypes Instance = new();
-    public AllocationDirection? DirectionOf(string documentType) => null;
+    public DocumentTypeClassification? ClassificationOf(string documentType) => null;
 }
 
-/// <summary>A fixed map of document type to direction (the test composition, or a later registration).</summary>
-public sealed class AllocatableDocumentTypes(IReadOnlyDictionary<string, AllocationDirection> map) : IAllocatableDocumentTypes
+/// <summary>A fixed allow-list (the test composition, or a later registration that cites its approved basis).</summary>
+public sealed class AllocatableDocumentTypes(IReadOnlyDictionary<string, DocumentTypeClassification> map) : IAllocatableDocumentTypes
 {
-    public AllocationDirection? DirectionOf(string documentType) => map.TryGetValue(documentType, out var d) ? d : null;
+    public DocumentTypeClassification? ClassificationOf(string documentType) => map.TryGetValue(documentType, out var c) ? c : null;
 }
 
 /// <summary>
@@ -99,13 +106,13 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
     internal static string GuardCode(string? message)
     {
         var head = (message ?? "").Split(':', 2)[0].Trim();
-        return head.StartsWith("allocation_", StringComparison.Ordinal) && head.All(ch => char.IsAsciiLetterLower(ch) || ch == '_') ? head : "invariant_violation";
+        return (head.StartsWith("allocation_", StringComparison.Ordinal) || head == FxSettlementGate.DifferenceCode) && head.All(ch => char.IsAsciiLetterLower(ch) || ch == '_') ? head : "invariant_violation";
     }
 
-    private static readonly string Select = $"SELECT {AR.Id}, {AR.Kind}, {AR.Direction}, {AR.SourceKind}, {AR.VoucherId}, {AR.SourceDocumentId}, {AR.TargetDocumentId}, {AR.PartyId}, {AR.Currency}, {AR.Amount}, {AR.RefId}, {AR.Reason}, {AR.ActorId}, {AR.CreatedAtUtc} FROM {AR.Table}";
+    private static readonly string Select = $"SELECT {AR.Id}, {AR.Kind}, {AR.Direction}, {AR.SourceKind}, {AR.VoucherId}, {AR.SourceDocumentId}, {AR.TargetDocumentId}, {AR.PartyId}, {AR.Currency}, {AR.Amount}, {AR.RefId}, {AR.Reason}, {AR.ActorId}, {AR.CreatedAtUtc}, {AR.AllocationId} FROM {AR.Table}";
 
     private static AllocationRecordView Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetInt16(1), (AllocationDirection)r.GetInt16(2), (AllocationSourceKind)r.GetInt16(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetGuid(5),
-        r.GetGuid(6), r.GetGuid(7), r.GetString(8).Trim(), r.GetDecimal(9), r.IsDBNull(10) ? null : r.GetGuid(10), r.IsDBNull(11) ? null : r.GetString(11), r.GetGuid(12), new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(13), DateTimeKind.Utc)));
+        r.GetGuid(6), r.GetGuid(7), r.GetString(8).Trim(), r.GetDecimal(9), r.IsDBNull(10) ? null : r.GetGuid(10), r.IsDBNull(14) ? null : r.GetGuid(14), r.IsDBNull(11) ? null : r.GetString(11), r.GetGuid(12), new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(13), DateTimeKind.Utc)));
 
     private static async Task<AllocationRecordView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string where, Action<NpgsqlCommand> bind, CancellationToken ct)
     {
@@ -144,38 +151,42 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
         return (baseCcy.Trim(), units is null ? throw Invalid("currency", "currency_unknown") : Convert.ToInt32(units, CultureInfo.InvariantCulture));
     }
 
-    /// <summary>Service-level checks that PostgreSQL cannot make (the type classification) or repeats only partly (rate usability): refusals are fail closed. Returns the party and currency of the allocation.</summary>
+    /// <summary>Service-level checks that PostgreSQL cannot make (the type classification and the credit-source role) or repeats only partly (rate usability): refusals are fail closed. Returns the party and currency of the allocation.</summary>
     private async Task<(Guid Party, string Currency)> CheckSidesAsync(CompanyAuditedWork work, AllocationInput input, CancellationToken ct)
     {
         var source = await SideAsync(work, input.SourceKind == AllocationSourceKind.CashVoucher, input.SourceId, "sourceId", ct);
         var target = await SideAsync(work, false, input.TargetDocumentId, "targetDocumentId", ct);
         if (source.PartyId is not { } party) throw new Abort(ConfigStatus.Conflict, "allocation_voucher_party_missing");
         if (target.PartyId != party) throw new Abort(ConfigStatus.Conflict, "allocation_party_mismatch");
-        if (source.Currency != target.Currency) throw new Abort(ConfigStatus.Conflict, "allocation_currency_mismatch");   // not supported until Phase 3.18; the rates are not compared (D-472)
-        foreach (var (side, field) in new[] { (source, "sourceId"), (target, "targetDocumentId") })
+        foreach (var (side, field, isSource) in new[] { (source, "sourceId", true), (target, "targetDocumentId", false) })
         {
             if (side.DocType is null) continue;   // a voucher side
-            if (types.DirectionOf(side.DocType) is not { } dir) throw Invalid(field, "allocation_document_type_not_allocatable");
-            if (dir != input.Direction) throw new Abort(ConfigStatus.Conflict, "allocation_direction_mismatch");
+            if (types.ClassificationOf(side.DocType) is not { } cls) throw Invalid(field, "allocation_document_type_not_classified");
+            if (cls.Direction != input.Direction) throw new Abort(ConfigStatus.Conflict, "allocation_direction_mismatch");
+            if (isSource && !cls.MaySource) throw Invalid(field, "allocation_document_type_not_a_source");     // an invoice is never the source of an allocation against another invoice
+            if (!isSource && cls.MaySource) throw Invalid(field, "allocation_document_type_not_a_target");     // a credit-source type is not settled by an allocation
         }
         var (baseCcy, minor) = await CurrencyAsync(work, target.Currency, ct);
-        foreach (var side in new[] { source, target })
-            if (side.DocType is not null && ExchangeRateValidator.CheckForCurrency(side.Currency, baseCcy, side.Rate) != ExchangeRateCheck.Ok) throw Invalid("currency", ExchangeRateValidator.InvalidCode);   // every rate in play is validated, none is compared
-        if (input.Amount != decimal.Round(input.Amount, Math.Clamp(minor, 0, 6))) throw Invalid("amount", "too_many_decimals");
+        if (!string.Equals(source.Currency, target.Currency, StringComparison.OrdinalIgnoreCase)) throw new Abort(ConfigStatus.Conflict, "allocation_currency_mismatch");   // not supported until Phase 3.18
+        // every rate in play goes through the central validator (inside the gate); a genuine exchange difference (same non-base currency at different rates, or a voucher without a rate in a foreign currency) is refused until 3.18
+        if (!FxSettlementGate.TryAllow(new FxSettlementSide(source.Currency, source.Rate), new FxSettlementSide(target.Currency, target.Rate), baseCcy, out var fxCode))
+            throw fxCode == ExchangeRateValidator.InvalidCode ? Invalid("currency", fxCode) : new Abort(ConfigStatus.Conflict, fxCode ?? FxSettlementGate.DifferenceCode);
+        if (input.Amount != decimal.Round(input.Amount, Math.Clamp(minor, 0, 6))) throw Invalid("amount", "too_many_decimals");   // currency minor units: a SERVICE-only rule (PostgreSQL bounds the scale at 6 decimals)
         return (party, target.Currency);
     }
 
     private async Task InsertAsync(CompanyAuditedWork work, Guid id, short kind, AllocationDirection direction, AllocationSourceKind sourceKind, Guid? voucherId, Guid? sourceDocId, Guid targetId, Guid party, string currency,
-        decimal amount, Guid? refId, string? reason, string? key, string? hash, Guid actor, CancellationToken ct)
+        decimal amount, Guid? refId, Guid? allocationId, string? reason, string? key, string? hash, Guid actor, CancellationToken ct)
     {
-        await using var ins = new NpgsqlCommand($"INSERT INTO {AR.Table} ({AR.Id}, {AR.Kind}, {AR.Direction}, {AR.SourceKind}, {AR.VoucherId}, {AR.SourceDocumentId}, {AR.TargetDocumentId}, {AR.PartyId}, {AR.Currency}, {AR.Amount}, {AR.RefId}, {AR.Reason}, {AR.IdempotencyKey}, {AR.PayloadHash}, {AR.ActorId}, {AR.CreatedAtUtc}) " +
-            "VALUES (@id, @k, @d, @sk, @v, @sd, @t, @p, @c, @a, @r, @re, @ik, @ph, @actor, now())", work.Connection, work.Transaction);
+        await using var ins = new NpgsqlCommand($"INSERT INTO {AR.Table} ({AR.Id}, {AR.Kind}, {AR.Direction}, {AR.SourceKind}, {AR.VoucherId}, {AR.SourceDocumentId}, {AR.TargetDocumentId}, {AR.PartyId}, {AR.Currency}, {AR.Amount}, {AR.RefId}, {AR.AllocationId}, {AR.Reason}, {AR.IdempotencyKey}, {AR.PayloadHash}, {AR.ActorId}, {AR.CreatedAtUtc}) " +
+            "VALUES (@id, @k, @d, @sk, @v, @sd, @t, @p, @c, @a, @r, @al, @re, @ik, @ph, @actor, now())", work.Connection, work.Transaction);
         ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("k", kind); ins.Parameters.AddWithValue("d", (short)direction); ins.Parameters.AddWithValue("sk", (short)sourceKind);
         ins.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Uuid) { Value = voucherId is { } v ? v : DBNull.Value });
         ins.Parameters.Add(new NpgsqlParameter("sd", NpgsqlDbType.Uuid) { Value = sourceDocId is { } sd ? sd : DBNull.Value });
         ins.Parameters.AddWithValue("t", targetId); ins.Parameters.AddWithValue("p", party); ins.Parameters.AddWithValue("c", currency);
         ins.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Numeric) { Value = amount });
         ins.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Uuid) { Value = refId is { } r ? r : DBNull.Value });
+        ins.Parameters.Add(new NpgsqlParameter("al", NpgsqlDbType.Uuid) { Value = allocationId is { } al ? al : DBNull.Value });
         ins.Parameters.Add(new NpgsqlParameter("re", NpgsqlDbType.Text) { Value = (object?)reason ?? DBNull.Value });
         ins.Parameters.Add(new NpgsqlParameter("ik", NpgsqlDbType.Varchar) { Value = (object?)key ?? DBNull.Value });
         ins.Parameters.Add(new NpgsqlParameter("ph", NpgsqlDbType.Char) { Value = (object?)hash ?? DBNull.Value });
@@ -211,7 +222,7 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
                 var rid = Guid.NewGuid();
                 var voucher = input.SourceKind == AllocationSourceKind.CashVoucher ? input.SourceId : (Guid?)null;
                 var doc = input.SourceKind == AllocationSourceKind.Document ? input.SourceId : (Guid?)null;
-                await InsertAsync(work, rid, 1, input.Direction, input.SourceKind, voucher, doc, input.TargetDocumentId, party, currency, input.Amount, null, null, key, hash, actor, ct);
+                await InsertAsync(work, rid, 1, input.Direction, input.SourceKind, voucher, doc, input.TargetDocumentId, party, currency, input.Amount, null, null, null, key, hash, actor, ct);
                 await work.AppendAuditAsync(new AuditEventData(AllocationAuditEvents.Requested, ActorUserId: actor, SubjectId: rid, Detail: $"allocation requested target={input.TargetDocumentId:N} source={input.SourceId:N} amount={input.Amount.ToString("0.######", CultureInfo.InvariantCulture)} {currency}"), ct);
                 return rid;
             }, ct);
@@ -222,15 +233,15 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
     }
 
     private sealed record Found(Guid Id, string Hash);
-    private static async Task<Found?> FindRequestAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid actor, string key, CancellationToken ct)
+    private static async Task<Found?> FindRequestAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid actor, string key, CancellationToken ct, short kind = 1)
     {
-        await using var q = new NpgsqlCommand($"SELECT {AR.Id}, {AR.PayloadHash} FROM {AR.Table} WHERE {AR.Kind} = 1 AND {AR.ActorId} = @a AND {AR.IdempotencyKey} = @k", conn, tx);
-        q.Parameters.AddWithValue("a", actor); q.Parameters.AddWithValue("k", key);
+        await using var q = new NpgsqlCommand($"SELECT {AR.Id}, {AR.PayloadHash} FROM {AR.Table} WHERE {AR.Kind} = @kind AND {AR.ActorId} = @a AND {AR.IdempotencyKey} = @k", conn, tx);
+        q.Parameters.AddWithValue("a", actor); q.Parameters.AddWithValue("k", key); q.Parameters.AddWithValue("kind", kind);
         await using var r = await q.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? new Found(r.GetGuid(0), r.GetString(1).Trim()) : null;
     }
 
-    // ================================================================================================================ approve and un-allocate
+    // ================================================================================================================ approve
 
     /// <summary>
     /// An INDEPENDENT user (not the requester) approves exactly the request: the approval row is the allocation and every rule is re-derived by PostgreSQL under the locks. Idempotent: an approved request answers with its existing approval (<c>Replayed</c>).
@@ -247,39 +258,78 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
                 var input = new AllocationInput(req.Direction, req.SourceKind, (req.VoucherId ?? req.SourceDocumentId)!.Value, req.TargetDocumentId, req.Amount, null);
                 await CheckSidesAsync(work, input, ct);   // type classification and rate usability, repeated for the approval (PostgreSQL repeats the sums, parties, currencies and states under its locks)
                 var aid = Guid.NewGuid();
-                await InsertAsync(work, aid, 2, req.Direction, req.SourceKind, req.VoucherId, req.SourceDocumentId, req.TargetDocumentId, req.PartyId, req.Currency, req.Amount, req.Id, null, null, null, approver, ct);
+                await InsertAsync(work, aid, 2, req.Direction, req.SourceKind, req.VoucherId, req.SourceDocumentId, req.TargetDocumentId, req.PartyId, req.Currency, req.Amount, req.Id, null, null, null, null, approver, ct);
                 await work.AppendAuditAsync(new AuditEventData(AllocationAuditEvents.Approved, ActorUserId: approver, SubjectId: aid, Detail: $"allocation approved request={req.Id:N} target={req.TargetDocumentId:N} amount={req.Amount.ToString("0.######", CultureInfo.InvariantCulture)} {req.Currency}"), ct);
                 return aid;
             }, ct);
-            if (!id.IsOk) return new ConfigResult<AllocationRecordView>(id.Status, id.Code, default, id.Fields, id.CurrentRevision);
-            return ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, id.Value, ct))!);
+            return await Finish(companyId, id, ct);
         }
         catch (Replay replay) { return ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, replay.Id, ct))! with { Replayed = true }); }
     }
 
+    private async Task<ConfigResult<AllocationRecordView>> Finish(Guid companyId, ConfigResult<Guid> id, CancellationToken ct) =>
+        id.IsOk ? ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, id.Value, ct))!) : new ConfigResult<AllocationRecordView>(id.Status, id.Code, default, id.Fields, id.CurrentRevision);
+
+    // ================================================================================================================ un-allocation (maker-checker, full or partial)
+
     /// <summary>
-    /// Reverses one approved allocation with a reason (a new row; the approval row is never changed). Idempotent: an already un-allocated approval answers with the existing un-allocation row (<c>Replayed</c>). No independence is required here (the approved
-    /// allocation is being withdrawn, not created); who may do it is the permission of the later wrapper. No journal entry, voucher or document is touched.
+    /// A user requests the (full or partial) un-allocation of one approved allocation: <paramref name="amount"/> null means the whole remaining amount, otherwise a positive amount up to the remaining amount. A mandatory reason and an idempotency key are required.
+    /// The request changes nothing; an INDEPENDENT user approves it (<see cref="ApproveUnallocationAsync"/>) and only that approval reduces the allocation. History is never edited: the original approval stays, the reductions are rows of their own.
     /// </summary>
-    public async Task<ConfigResult<AllocationRecordView>> UnallocateAsync(Guid actor, Guid companyId, Guid allocationId, string? reason, CancellationToken ct = default)
+    public async Task<ConfigResult<AllocationRecordView>> RequestUnallocationAsync(Guid actor, Guid companyId, Guid allocationId, decimal? amount, string? reason, string? idempotencyKey, CancellationToken ct = default)
     {
-        var text = reason?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > MaxReasonLength || text.Any(char.IsControl)) return ConfigResult<AllocationRecordView>.Invalid([new FieldError("reason", string.IsNullOrEmpty(text) ? "required" : "invalid")]);
+        var text = reason?.Trim(); var key = idempotencyKey?.Trim();
+        var errors = new List<FieldError>();
+        if (string.IsNullOrEmpty(text)) errors.Add(new("reason", "required")); else if (text.Length > MaxReasonLength || text.Any(char.IsControl)) errors.Add(new("reason", "invalid"));
+        if (amount is { } a && (a <= 0m || a > MaxAmount)) errors.Add(new("amount", "must_be_positive"));
+        if (key is null || !KeyPattern().IsMatch(key)) errors.Add(new("idempotencyKey", "invalid"));
+        if (errors.Count > 0) return ConfigResult<AllocationRecordView>.Invalid(errors);
         try
         {
             var id = await Mutate(companyId, async work =>
             {
                 var app = await LoadAsync(work.Connection, work.Transaction, $"{AR.Id} = @id AND {AR.Kind} = 2", q => q.Parameters.AddWithValue("id", allocationId), ct) ?? throw new Abort(ConfigStatus.NotFound, "allocation_not_found");
-                if (await LoadAsync(work.Connection, work.Transaction, $"{AR.RefId} = @id", q => q.Parameters.AddWithValue("id", allocationId), ct) is { } existing) throw new Replay(existing.Id);
+                var remaining = await RemainingAsync(work.Connection, work.Transaction, app, ct);
+                var take = amount ?? remaining;
+                if (take <= 0m) throw new Abort(ConfigStatus.Conflict, "allocation_unallocation_exceeds_remaining");
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', allocationId, amount?.ToString("0.######", CultureInfo.InvariantCulture) ?? "all", text)))).ToLowerInvariant();
+                if (await FindRequestAsync(work.Connection, work.Transaction, actor, key!, ct, 3) is { } e) throw e.Hash == hash ? new Replay(e.Id) : new Abort(ConfigStatus.Conflict, "idempotency_key_reused");
+                if (amount is { } given && decimal.Round(given, 6) != given) throw Invalid("amount", "too_many_decimals");
                 var uid = Guid.NewGuid();
-                await InsertAsync(work, uid, 3, app.Direction, app.SourceKind, app.VoucherId, app.SourceDocumentId, app.TargetDocumentId, app.PartyId, app.Currency, app.Amount, app.Id, text, null, null, actor, ct);
-                await work.AppendAuditAsync(new AuditEventData(AllocationAuditEvents.Unallocated, ActorUserId: actor, SubjectId: uid, Detail: $"allocation un-allocated allocation={app.Id:N} target={app.TargetDocumentId:N} amount={app.Amount.ToString("0.######", CultureInfo.InvariantCulture)} {app.Currency}"), ct);
+                await InsertAsync(work, uid, 3, app.Direction, app.SourceKind, app.VoucherId, app.SourceDocumentId, app.TargetDocumentId, app.PartyId, app.Currency, take, null, app.Id, text, key, hash, actor, ct);
+                await work.AppendAuditAsync(new AuditEventData(AllocationAuditEvents.UnallocationRequested, ActorUserId: actor, SubjectId: uid, Detail: $"un-allocation requested allocation={app.Id:N} amount={take.ToString("0.######", CultureInfo.InvariantCulture)} {app.Currency}"), ct);
                 return uid;
             }, ct);
-            if (!id.IsOk) return new ConfigResult<AllocationRecordView>(id.Status, id.Code, default, id.Fields, id.CurrentRevision);
-            return ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, id.Value, ct))!);
+            return await Finish(companyId, id, ct);
         }
         catch (Replay replay) { return ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, replay.Id, ct))! with { Replayed = true }); }
+    }
+
+    /// <summary>An INDEPENDENT user (not the requester) approves exactly that un-allocation request; PostgreSQL re-checks under the locks that the amount is still within the remaining amount (the allocated amount never goes negative). Idempotent (<c>Replayed</c>). No journal entry, voucher or document is touched.</summary>
+    public async Task<ConfigResult<AllocationRecordView>> ApproveUnallocationAsync(Guid approver, Guid companyId, Guid unallocationRequestId, CancellationToken ct = default)
+    {
+        try
+        {
+            var id = await Mutate(companyId, async work =>
+            {
+                var req = await LoadAsync(work.Connection, work.Transaction, $"{AR.Id} = @id AND {AR.Kind} = 3", q => q.Parameters.AddWithValue("id", unallocationRequestId), ct) ?? throw new Abort(ConfigStatus.NotFound, "allocation_unallocation_request_not_found");
+                if (req.ActorId == approver) throw new Abort(ConfigStatus.Conflict, "allocation_approver_not_independent");
+                if (await LoadAsync(work.Connection, work.Transaction, $"{AR.RefId} = @id", q => q.Parameters.AddWithValue("id", unallocationRequestId), ct) is { } existing) throw new Replay(existing.Id);
+                var uid = Guid.NewGuid();
+                await InsertAsync(work, uid, 4, req.Direction, req.SourceKind, req.VoucherId, req.SourceDocumentId, req.TargetDocumentId, req.PartyId, req.Currency, req.Amount, req.Id, req.AllocationId, req.Reason, null, null, approver, ct);
+                await work.AppendAuditAsync(new AuditEventData(AllocationAuditEvents.Unallocated, ActorUserId: approver, SubjectId: uid, Detail: $"allocation un-allocated request={req.Id:N} allocation={req.AllocationId:N} amount={req.Amount.ToString("0.######", CultureInfo.InvariantCulture)} {req.Currency}"), ct);
+                return uid;
+            }, ct);
+            return await Finish(companyId, id, ct);
+        }
+        catch (Replay replay) { return ConfigResult<AllocationRecordView>.Ok((await GetAsync(companyId, replay.Id, ct))! with { Replayed = true }); }
+    }
+
+    private static async Task<decimal> RemainingAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, AllocationRecordView approval, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"SELECT coalesce(sum({AR.Amount}), 0) FROM {AR.Table} WHERE {AR.AllocationId} = @a AND {AR.Kind} = 4", conn, tx);
+        q.Parameters.AddWithValue("a", approval.Id);
+        return approval.Amount - Convert.ToDecimal(await q.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     // ================================================================================================================ reads (no lock, no write)
@@ -287,34 +337,48 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
     public async Task<AllocationRecordView?> GetAsync(Guid companyId, Guid id, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        return await LoadAsync(conn, null, $"{AR.Id} = @id", q => q.Parameters.AddWithValue("id", id), ct);
+        var row = await LoadAsync(conn, null, $"{AR.Id} = @id", q => q.Parameters.AddWithValue("id", id), ct);
+        return row is { Kind: 2 } ? row with { Remaining = await RemainingAsync(conn, null, row, ct) } : row;
     }
 
-    /// <summary>The derived state of a REQUEST or an APPROVAL row (an un-allocation row has no state of its own: it is the end of the approval it answers).</summary>
+    /// <summary>The derived state of a REQUEST or an APPROVAL row (an un-allocation request or approval has no state of its own: it is part of the allocation it reduces).</summary>
     public async Task<AllocationState?> StateAsync(Guid companyId, Guid id, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var row = await LoadAsync(conn, null, $"{AR.Id} = @id", q => q.Parameters.AddWithValue("id", id), ct);
-        if (row is null || row.Kind == 3) return null;
-        var answer = await LoadAsync(conn, null, $"{AR.RefId} = @id", q => q.Parameters.AddWithValue("id", id), ct);
-        if (row.Kind == 1) return answer is null ? AllocationState.Requested : await StateAsync(companyId, answer.Id, ct);
-        return answer is null ? AllocationState.Active : AllocationState.Unallocated;
+        if (row is null || row.Kind > 2) return null;
+        if (row.Kind == 1)
+        {
+            var answer = await LoadAsync(conn, null, $"{AR.RefId} = @id", q => q.Parameters.AddWithValue("id", id), ct);
+            if (answer is null) return AllocationState.Requested;
+            row = answer;
+        }
+        var remaining = await RemainingAsync(conn, null, row, ct);
+        return remaining <= 0m ? AllocationState.Unallocated : remaining < row.Amount ? AllocationState.PartiallyUnallocated : AllocationState.Active;
     }
 
-    /// <summary>The ACTIVE allocations (approved and not un-allocated) of one document, as source or as target, oldest first.</summary>
+    /// <summary>The allocations of one document (as source or target) with a remaining amount above zero, oldest first; <see cref="AllocationRecordView.Remaining"/> is the amount still allocated.</summary>
     public async Task<IReadOnlyList<AllocationRecordView>> ActiveForDocumentAsync(Guid companyId, Guid documentId, CancellationToken ct = default)
     {
         var list = new List<AllocationRecordView>();
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var q = new NpgsqlCommand($"{Select} a WHERE a.{AR.Kind} = 2 AND (a.{AR.TargetDocumentId} = @d OR a.{AR.SourceDocumentId} = @d) AND NOT EXISTS (SELECT 1 FROM {AR.Table} u WHERE u.{AR.RefId} = a.{AR.Id}) ORDER BY a.{AR.CreatedAtUtc}, a.{AR.Id}", conn);
-        q.Parameters.AddWithValue("d", documentId);
-        await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) list.Add(Read(r));
-        return list;
+        await using (var q = new NpgsqlCommand($"{Select} a WHERE a.{AR.Kind} = 2 AND (a.{AR.TargetDocumentId} = @d OR a.{AR.SourceDocumentId} = @d) ORDER BY a.{AR.CreatedAtUtc}, a.{AR.Id}", conn))
+        {
+            q.Parameters.AddWithValue("d", documentId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) list.Add(Read(r));
+        }
+        var result = new List<AllocationRecordView>();
+        foreach (var a in list)
+        {
+            var remaining = await RemainingAsync(conn, null, a, ct);
+            if (remaining > 0m) result.Add(a with { Remaining = remaining });
+        }
+        return result;
     }
 }
 
-/// <summary>The allocated total per document that the open-item reader (R1) subtracts: the sum of the ACTIVE allocations of the document as target or as source (a document is only one of the two while an allocation is active). No lock, no write.</summary>
+/// <summary>The allocated total per document that the open-item reader (R1) subtracts: the NET of the approved allocations of the document as target or as source (approvals minus approved un-allocations; a document is only one of the two while its net is above zero). No lock, no write.</summary>
 public sealed class AllocationOpenItemAllocations(CompanyDatabaseResolver resolver) : IOpenItemAllocations
 {
     public async Task<IReadOnlyDictionary<Guid, decimal>> TotalsAsync(Guid companyId, IReadOnlyCollection<Guid> documentIds, CancellationToken ct = default)
@@ -323,8 +387,8 @@ public sealed class AllocationOpenItemAllocations(CompanyDatabaseResolver resolv
         if (documentIds.Count == 0) return totals;
         await using var conn = await resolver.OpenAsync(companyId, ct);
         await using var q = new NpgsqlCommand(
-            $"SELECT d.id, sum(a.{AR.Amount}) FROM (SELECT unnest(@ids) AS id) d JOIN {AR.Table} a ON (a.{AR.TargetDocumentId} = d.id OR a.{AR.SourceDocumentId} = d.id) " +
-            $"WHERE a.{AR.Kind} = 2 AND NOT EXISTS (SELECT 1 FROM {AR.Table} u WHERE u.{AR.RefId} = a.{AR.Id}) GROUP BY d.id", conn);
+            $"SELECT d.id, coalesce(sum(CASE a.{AR.Kind} WHEN 2 THEN a.{AR.Amount} ELSE -a.{AR.Amount} END), 0) FROM (SELECT unnest(@ids) AS id) d JOIN {AR.Table} a ON (a.{AR.TargetDocumentId} = d.id OR a.{AR.SourceDocumentId} = d.id) " +
+            $"WHERE a.{AR.Kind} IN (2, 4) GROUP BY d.id", conn);
         q.Parameters.AddWithValue("ids", documentIds.ToArray());
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) totals[r.GetGuid(0)] = r.GetDecimal(1);

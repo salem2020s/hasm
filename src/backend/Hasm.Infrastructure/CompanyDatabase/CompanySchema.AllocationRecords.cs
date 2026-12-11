@@ -19,6 +19,7 @@ public static partial class CompanySchema
         public const string Currency = "c_f0c78f35";
         public const string Amount = "c_c335d276";
         public const string RefId = "c_928d6c73";
+        public const string AllocationId = "c_621978c4";
         public const string Reason = "c_089e991d";
         public const string IdempotencyKey = "c_33ec97d7";
         public const string PayloadHash = "c_91523c59";
@@ -30,12 +31,14 @@ public static partial class CompanySchema
         public const string FkTargetDocument = "k_95f07918";
         public const string FkParty = "k_1c53c9e2";
         public const string FkRef = "k_7c913e96";
+        public const string FkAllocation = "k_cfd4f506";
         public const string CkValues = "k_faf0e982";
         public const string UqRef = "k_9a084c61";
         public const string UqIdempotency = "k_d4e23e11";
         public const string IxVoucher = "k_b8f7fb5c";
         public const string IxSourceDocument = "k_09edfa04";
         public const string IxTargetDocument = "k_e338239b";
+        public const string IxAllocation = "k_c23ec93c";
         public const string IxParty = "k_c1f67f9d";
         public const string FnInsert = "f_54e7bd11";
         public const string TrInsert = "r_a55951e2";
@@ -70,6 +73,7 @@ public static partial class CompanySchema
         ["AllocationRecord.Currency"] = AllocationRecord.Currency,
         ["AllocationRecord.Amount"] = AllocationRecord.Amount,
         ["AllocationRecord.RefId"] = AllocationRecord.RefId,
+        ["AllocationRecord.AllocationId"] = AllocationRecord.AllocationId,
         ["AllocationRecord.Reason"] = AllocationRecord.Reason,
         ["AllocationRecord.IdempotencyKey"] = AllocationRecord.IdempotencyKey,
         ["AllocationRecord.PayloadHash"] = AllocationRecord.PayloadHash,
@@ -81,12 +85,14 @@ public static partial class CompanySchema
         ["AllocationRecord.FkTargetDocument"] = AllocationRecord.FkTargetDocument,
         ["AllocationRecord.FkParty"] = AllocationRecord.FkParty,
         ["AllocationRecord.FkRef"] = AllocationRecord.FkRef,
+        ["AllocationRecord.FkAllocation"] = AllocationRecord.FkAllocation,
         ["AllocationRecord.CkValues"] = AllocationRecord.CkValues,
         ["AllocationRecord.UqRef"] = AllocationRecord.UqRef,
         ["AllocationRecord.UqIdempotency"] = AllocationRecord.UqIdempotency,
         ["AllocationRecord.IxVoucher"] = AllocationRecord.IxVoucher,
         ["AllocationRecord.IxSourceDocument"] = AllocationRecord.IxSourceDocument,
         ["AllocationRecord.IxTargetDocument"] = AllocationRecord.IxTargetDocument,
+        ["AllocationRecord.IxAllocation"] = AllocationRecord.IxAllocation,
         ["AllocationRecord.IxParty"] = AllocationRecord.IxParty,
         ["AllocationRecord.FnInsert"] = AllocationRecord.FnInsert,
         ["AllocationRecord.TrInsert"] = AllocationRecord.TrInsert,
