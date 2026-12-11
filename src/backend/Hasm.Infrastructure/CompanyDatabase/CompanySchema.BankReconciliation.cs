@@ -10,6 +10,7 @@ public static partial class CompanySchema
         public const string Id = "c_d958ac9d";
         public const string BankAccountId = "c_28cad2c9";
         public const string FileSha256 = "c_40385018";
+        public const string StatementNo = "c_dd5482ca";
         public const string LineCount = "c_6332624e";
         public const string ImportedBy = "c_f58763ea";
         public const string ImportedAtUtc = "c_063acba0";
@@ -38,20 +39,47 @@ public static partial class CompanySchema
         public const string Currency = "c_51fd83e1";
         public const string Reference = "c_005a5432";
         public const string ExternalId = "c_c3908425";
-        public const string Occurrence = "c_3a839750";
-        public const string DedupKey = "c_47e0f5fa";
+        public const string Sequence = "c_15adec0a";
+        public const string RunningBalance = "c_3f25c937";
+        public const string Disposition = "c_40a8737c";
+        public const string Basis = "c_72b53edc";
+        public const string RelatedLineId = "c_9b64db35";
         public const string Pk = "k_545642e3";
         public const string FkImport = "k_b9a74862";
         public const string UqLineNo = "k_94c42318";
-        public const string UqDedup = "k_929c45fa";
         public const string UqAccountId = "k_62d9c002";
+        public const string FkRelated = "k_68b1e64e";
         public const string CkValues = "k_e6eed21f";
+        public const string UqBankTxn = "k_8f44acb1";
+        public const string IxVisible = "k_5241c279";
         public const string FnGuard = "f_fa9d40fa";
         public const string FnRefuse = "f_a3909ceb";
         public const string TrRow = "r_334036c8";
         public const string TrUpdate = "r_28e3e37e";
         public const string TrDelete = "r_dc27c46a";
         public const string TrTruncate = "r_06de16f5";
+    }
+
+    public static class BankLineReview
+    {
+        public const string Table = "t_c8869bc2";
+        public const string Id = "c_211096ce";
+        public const string BankAccountId = "c_7247182f";
+        public const string StatementLineId = "c_ef6eb9f1";
+        public const string Decision = "c_08f5aecb";
+        public const string Note = "c_b18b26f1";
+        public const string DecidedBy = "c_e25dd391";
+        public const string DecidedAtUtc = "c_1943275c";
+        public const string Pk = "k_f35a0ac4";
+        public const string FkLine = "k_e850b921";
+        public const string UqLine = "k_a025f873";
+        public const string CkValues = "k_fbf25467";
+        public const string FnGuard = "f_f1bd8eb0";
+        public const string FnRefuse = "f_58f45acd";
+        public const string TrRow = "r_0ebac013";
+        public const string TrUpdate = "r_d7a69169";
+        public const string TrDelete = "r_ceb42f02";
+        public const string TrTruncate = "r_98f6b79d";
     }
 
     public static class BankReconciliationSession
@@ -69,9 +97,11 @@ public static partial class CompanySchema
         public const string FkAccount = "k_f1d282c3";
         public const string UqAccountId = "k_3c09aa1a";
         public const string CkValues = "k_79f634c0";
-        public const string IxAccount = "k_b6b035f1";
+        public const string UqOpen = "k_97e35b3a";
         public const string FnGuard = "f_6ade8d44";
+        public const string FnLock = "f_3b35ea9a";
         public const string FnRefuse = "f_b4602b8e";
+        public const string TrLock = "r_120e18ae";
         public const string TrRow = "r_673ce94c";
         public const string TrDelete = "r_9df33630";
         public const string TrTruncate = "r_01641a8b";
@@ -80,17 +110,18 @@ public static partial class CompanySchema
     public static class BankMatch
     {
         public const string Table = "t_834037ce";
-        public const string Id = "c_5dca1736";
+        public const string JournalLineId = "c_cce95318";
         public const string SessionId = "c_c6b278d4";
+        public const string VoidedAtUtc = "c_0a7ccc44";
+        public const string Id = "c_5dca1736";
         public const string BankAccountId = "c_2c9e6762";
         public const string StatementLineId = "c_fd5a5055";
-        public const string JournalLineId = "c_cce95318";
         public const string MatchedAmount = "c_d03bea70";
         public const string MatchedBy = "c_e8e037df";
         public const string MatchedAtUtc = "c_206168e2";
         public const string VoidedBy = "c_106f9f1f";
-        public const string VoidedAtUtc = "c_0a7ccc44";
         public const string Pk = "k_013f2120";
+        public const string UqAccountId = "k_86d4f94d";
         public const string FkSession = "k_6a64c51a";
         public const string FkStatementLine = "k_fa600054";
         public const string FkJournalLine = "k_b399de81";
@@ -105,12 +136,36 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_d8dba059";
     }
 
+    public static class BankMatchFlag
+    {
+        public const string Table = "t_bd613dea";
+        public const string MatchId = "c_c86c542f";
+        public const string Status = "c_f50f98af";
+        public const string Id = "c_47e96467";
+        public const string BankAccountId = "c_29746bf6";
+        public const string RecordedBy = "c_4a1fbc07";
+        public const string RecordedAtUtc = "c_236a4e92";
+        public const string ReviewedBy = "c_6b8d57dd";
+        public const string ReviewedAtUtc = "c_29c56a80";
+        public const string ReviewNote = "c_72399025";
+        public const string Pk = "k_251b2e2e";
+        public const string FkMatch = "k_4cf45fd8";
+        public const string UqMatch = "k_c64b8ad6";
+        public const string CkValues = "k_f900aaa0";
+        public const string FnGuard = "f_4478c33b";
+        public const string FnRefuse = "f_96b15047";
+        public const string TrRow = "r_fdec99be";
+        public const string TrDelete = "r_344c378a";
+        public const string TrTruncate = "r_53a9eb9d";
+    }
+
     private static IReadOnlyDictionary<string, string> BankReconciliationMap { get; } = new Dictionary<string, string>
     {
         ["BankStatementImport"] = BankStatementImport.Table,
         ["BankStatementImport.Id"] = BankStatementImport.Id,
         ["BankStatementImport.BankAccountId"] = BankStatementImport.BankAccountId,
         ["BankStatementImport.FileSha256"] = BankStatementImport.FileSha256,
+        ["BankStatementImport.StatementNo"] = BankStatementImport.StatementNo,
         ["BankStatementImport.LineCount"] = BankStatementImport.LineCount,
         ["BankStatementImport.ImportedBy"] = BankStatementImport.ImportedBy,
         ["BankStatementImport.ImportedAtUtc"] = BankStatementImport.ImportedAtUtc,
@@ -135,20 +190,43 @@ public static partial class CompanySchema
         ["BankStatementLine.Currency"] = BankStatementLine.Currency,
         ["BankStatementLine.Reference"] = BankStatementLine.Reference,
         ["BankStatementLine.ExternalId"] = BankStatementLine.ExternalId,
-        ["BankStatementLine.Occurrence"] = BankStatementLine.Occurrence,
-        ["BankStatementLine.DedupKey"] = BankStatementLine.DedupKey,
+        ["BankStatementLine.Sequence"] = BankStatementLine.Sequence,
+        ["BankStatementLine.RunningBalance"] = BankStatementLine.RunningBalance,
+        ["BankStatementLine.Disposition"] = BankStatementLine.Disposition,
+        ["BankStatementLine.Basis"] = BankStatementLine.Basis,
+        ["BankStatementLine.RelatedLineId"] = BankStatementLine.RelatedLineId,
         ["BankStatementLine.Pk"] = BankStatementLine.Pk,
         ["BankStatementLine.FkImport"] = BankStatementLine.FkImport,
         ["BankStatementLine.UqLineNo"] = BankStatementLine.UqLineNo,
-        ["BankStatementLine.UqDedup"] = BankStatementLine.UqDedup,
         ["BankStatementLine.UqAccountId"] = BankStatementLine.UqAccountId,
+        ["BankStatementLine.FkRelated"] = BankStatementLine.FkRelated,
         ["BankStatementLine.CkValues"] = BankStatementLine.CkValues,
+        ["BankStatementLine.UqBankTxn"] = BankStatementLine.UqBankTxn,
+        ["BankStatementLine.IxVisible"] = BankStatementLine.IxVisible,
         ["BankStatementLine.FnGuard"] = BankStatementLine.FnGuard,
         ["BankStatementLine.FnRefuse"] = BankStatementLine.FnRefuse,
         ["BankStatementLine.TrRow"] = BankStatementLine.TrRow,
         ["BankStatementLine.TrUpdate"] = BankStatementLine.TrUpdate,
         ["BankStatementLine.TrDelete"] = BankStatementLine.TrDelete,
         ["BankStatementLine.TrTruncate"] = BankStatementLine.TrTruncate,
+        ["BankLineReview"] = BankLineReview.Table,
+        ["BankLineReview.Id"] = BankLineReview.Id,
+        ["BankLineReview.BankAccountId"] = BankLineReview.BankAccountId,
+        ["BankLineReview.StatementLineId"] = BankLineReview.StatementLineId,
+        ["BankLineReview.Decision"] = BankLineReview.Decision,
+        ["BankLineReview.Note"] = BankLineReview.Note,
+        ["BankLineReview.DecidedBy"] = BankLineReview.DecidedBy,
+        ["BankLineReview.DecidedAtUtc"] = BankLineReview.DecidedAtUtc,
+        ["BankLineReview.Pk"] = BankLineReview.Pk,
+        ["BankLineReview.FkLine"] = BankLineReview.FkLine,
+        ["BankLineReview.UqLine"] = BankLineReview.UqLine,
+        ["BankLineReview.CkValues"] = BankLineReview.CkValues,
+        ["BankLineReview.FnGuard"] = BankLineReview.FnGuard,
+        ["BankLineReview.FnRefuse"] = BankLineReview.FnRefuse,
+        ["BankLineReview.TrRow"] = BankLineReview.TrRow,
+        ["BankLineReview.TrUpdate"] = BankLineReview.TrUpdate,
+        ["BankLineReview.TrDelete"] = BankLineReview.TrDelete,
+        ["BankLineReview.TrTruncate"] = BankLineReview.TrTruncate,
         ["BankReconciliationSession"] = BankReconciliationSession.Table,
         ["BankReconciliationSession.Id"] = BankReconciliationSession.Id,
         ["BankReconciliationSession.BankAccountId"] = BankReconciliationSession.BankAccountId,
@@ -162,24 +240,30 @@ public static partial class CompanySchema
         ["BankReconciliationSession.FkAccount"] = BankReconciliationSession.FkAccount,
         ["BankReconciliationSession.UqAccountId"] = BankReconciliationSession.UqAccountId,
         ["BankReconciliationSession.CkValues"] = BankReconciliationSession.CkValues,
-        ["BankReconciliationSession.IxAccount"] = BankReconciliationSession.IxAccount,
+        ["BankReconciliationSession.UqOpen"] = BankReconciliationSession.UqOpen,
         ["BankReconciliationSession.FnGuard"] = BankReconciliationSession.FnGuard,
+        ["BankMatch"] = BankMatch.Table,
+        ["BankMatch.JournalLineId"] = BankMatch.JournalLineId,
+        ["BankMatch.SessionId"] = BankMatch.SessionId,
+        ["BankMatch.VoidedAtUtc"] = BankMatch.VoidedAtUtc,
+        ["BankMatchFlag"] = BankMatchFlag.Table,
+        ["BankMatchFlag.MatchId"] = BankMatchFlag.MatchId,
+        ["BankMatch.Id"] = BankMatch.Id,
+        ["BankMatchFlag.Status"] = BankMatchFlag.Status,
+        ["BankReconciliationSession.FnLock"] = BankReconciliationSession.FnLock,
         ["BankReconciliationSession.FnRefuse"] = BankReconciliationSession.FnRefuse,
+        ["BankReconciliationSession.TrLock"] = BankReconciliationSession.TrLock,
         ["BankReconciliationSession.TrRow"] = BankReconciliationSession.TrRow,
         ["BankReconciliationSession.TrDelete"] = BankReconciliationSession.TrDelete,
         ["BankReconciliationSession.TrTruncate"] = BankReconciliationSession.TrTruncate,
-        ["BankMatch"] = BankMatch.Table,
-        ["BankMatch.Id"] = BankMatch.Id,
-        ["BankMatch.SessionId"] = BankMatch.SessionId,
         ["BankMatch.BankAccountId"] = BankMatch.BankAccountId,
         ["BankMatch.StatementLineId"] = BankMatch.StatementLineId,
-        ["BankMatch.JournalLineId"] = BankMatch.JournalLineId,
         ["BankMatch.MatchedAmount"] = BankMatch.MatchedAmount,
         ["BankMatch.MatchedBy"] = BankMatch.MatchedBy,
         ["BankMatch.MatchedAtUtc"] = BankMatch.MatchedAtUtc,
         ["BankMatch.VoidedBy"] = BankMatch.VoidedBy,
-        ["BankMatch.VoidedAtUtc"] = BankMatch.VoidedAtUtc,
         ["BankMatch.Pk"] = BankMatch.Pk,
+        ["BankMatch.UqAccountId"] = BankMatch.UqAccountId,
         ["BankMatch.FkSession"] = BankMatch.FkSession,
         ["BankMatch.FkStatementLine"] = BankMatch.FkStatementLine,
         ["BankMatch.FkJournalLine"] = BankMatch.FkJournalLine,
@@ -192,5 +276,21 @@ public static partial class CompanySchema
         ["BankMatch.TrRow"] = BankMatch.TrRow,
         ["BankMatch.TrDelete"] = BankMatch.TrDelete,
         ["BankMatch.TrTruncate"] = BankMatch.TrTruncate,
+        ["BankMatchFlag.Id"] = BankMatchFlag.Id,
+        ["BankMatchFlag.BankAccountId"] = BankMatchFlag.BankAccountId,
+        ["BankMatchFlag.RecordedBy"] = BankMatchFlag.RecordedBy,
+        ["BankMatchFlag.RecordedAtUtc"] = BankMatchFlag.RecordedAtUtc,
+        ["BankMatchFlag.ReviewedBy"] = BankMatchFlag.ReviewedBy,
+        ["BankMatchFlag.ReviewedAtUtc"] = BankMatchFlag.ReviewedAtUtc,
+        ["BankMatchFlag.ReviewNote"] = BankMatchFlag.ReviewNote,
+        ["BankMatchFlag.Pk"] = BankMatchFlag.Pk,
+        ["BankMatchFlag.FkMatch"] = BankMatchFlag.FkMatch,
+        ["BankMatchFlag.UqMatch"] = BankMatchFlag.UqMatch,
+        ["BankMatchFlag.CkValues"] = BankMatchFlag.CkValues,
+        ["BankMatchFlag.FnGuard"] = BankMatchFlag.FnGuard,
+        ["BankMatchFlag.FnRefuse"] = BankMatchFlag.FnRefuse,
+        ["BankMatchFlag.TrRow"] = BankMatchFlag.TrRow,
+        ["BankMatchFlag.TrDelete"] = BankMatchFlag.TrDelete,
+        ["BankMatchFlag.TrTruncate"] = BankMatchFlag.TrTruncate,
     };
 }

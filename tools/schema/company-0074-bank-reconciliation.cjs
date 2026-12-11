@@ -1,34 +1,40 @@
 #!/usr/bin/env node
-// Deterministic generator for the company migration of the "bank reconciliation" tables (Phase 3.20 slice (a): statement imports and lines with duplicate protection, reconciliation sessions, matches with the amount invariants;
+// Deterministic generator for the company migration of the "bank reconciliation" tables (Phase 3.20 slice (a): statement imports and lines classified by PostgreSQL with manual review of ambiguous lines, one open session per bank account, matches with the amount invariants, reversal flags;
 // pure suggestions: BankReconciliation/StatementMatcher.cs; docs/PHASE-3.20-3.22-B6-NOTES.md).
 // NOT AUTHORIZED, BRANCH ONLY: the migration exists ONLY on feature/b6-drafts-local (Class B, ODP-01 B; docs/PHASE-3.20-3.26-MIGRATION-AUTHORIZATION-PACKAGES.md). Number 0074 is PROVISIONAL (the loader refuses gaps, so this branch does
 // NOT load as a standalone company migration set; the final number is allocated by merge order in docs/INTEGRATION-STATUS.md). HASM_MIGRATION_NUMBER=00NN overrides the file number for a scratch run.
 // Usage:  node tools/schema/company-0074-bank-reconciliation.cjs --write | --check
 const { run } = require("./lib-b6-generator.cjs");
-const I = "{{BankStatementImport}}", L = "{{BankStatementLine}}", S = "{{BankReconciliationSession}}", M = "{{BankMatch}}";
-const i = (n) => `{{BankStatementImport.${n}}}`, l = (n) => `{{BankStatementLine.${n}}}`, s = (n) => `{{BankReconciliationSession.${n}}}`, m = (n) => `{{BankMatch.${n}}}`;
+const I = "{{BankStatementImport}}", L = "{{BankStatementLine}}", R = "{{BankLineReview}}", S = "{{BankReconciliationSession}}", M = "{{BankMatch}}", F = "{{BankMatchFlag}}";
+const i = (n) => `{{BankStatementImport.${n}}}`, l = (n) => `{{BankStatementLine.${n}}}`, s = (n) => `{{BankReconciliationSession.${n}}}`, m = (n) => `{{BankMatch.${n}}}`, r = (n) => `{{BankLineReview.${n}}}`, f = (n) => `{{BankMatchFlag.${n}}}`;
 const CA = "[[CashAccount.Table]]", JL = "[[JournalLine.Table]]", JE = "[[JournalEntry.Table]]";
 // NOTE: like the 0044, 0045, 0049, 0066, 0067 and 0069 functions, the guard functions are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no TEMP
 // privilege (CompanyRuntimePrivileges reports a violation otherwise). This comment is outside the SQL template.
 run({
   defaultNumber: "0074", slug: "bank_reconciliation", csName: "BankReconciliation", mapName: "BankReconciliationMap", seed: "hasm.company.bank-reconciliation.v1:",
   title: "bank reconciliation (Phase 3.20 slice a)",
-  template: (MIGRATION) => `-- Migration ${MIGRATION}: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: FOUR new tables, their guard functions and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted
--- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session and the void columns of a match; never DELETE or TRUNCATE).
+  template: (MIGRATION) => `-- Migration ${MIGRATION}: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: SIX new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted
+-- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session, the void columns of a match and the acknowledgement columns of a reversal flag; never DELETE or TRUNCATE).
 -- INERT: nothing imports a statement, opens a session or writes a match in production, and NOTHING POSTS: a match is a link between a statement line and an existing POSTED ledger line of the bank account's bound general-ledger
 -- account; differences, fees and adjustments are NOT written off here (separate approved documents are an open owner question, ARQ; tolerances and bank file formats are open as well, so none is encoded).
--- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file is never imported twice); (2) their lines, append-only, each with an occurrence index and a duplicate key that PostgreSQL RECOMPUTES
--- (sha256 of date, amount, currency, reference, external id and occurrence) and that is unique per bank account (an overlapping re-import creates no duplicate line); a line is in the currency of the bank account; (3) reconciliation sessions
--- (open, then closed, forever); (4) matches: statement line to ledger line with a positive matched amount. PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank
--- account, the ledger line is POSTED, on the account the bank account is bound to, in the statement currency and of the same direction as the statement line, the sum of the ACTIVE matches of a statement line never exceeds its amount and
--- the sum of the ACTIVE matches of a ledger line never exceeds its own amount (a line is used once and only up to its remaining amount, partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided
--- (who, when) while its session is open, which frees its amount.
+-- OWNER POLICY (2026-12-11), enforced by PostgreSQL: (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose):
+-- ACCEPTED (1), recognised DUPLICATE (2, with the earlier line it repeats) or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence
+-- of the line within it, and the running balance after the line; a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer records a durable,
+-- append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note. (2) ONE open reconciliation session per bank account (Release 1; a unique partial index). (3) A closed session and its matches NEVER change: when a
+-- matched ledger line is later reversed (journal entry status 5), a durable flag records it for acknowledgement (never an automatic void, never a silent edit); an open session cannot be closed while it holds an active match on a reversed ledger line
+-- that is neither voided nor acknowledged.
+-- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file bytes are refused loudly, no line is lost), with an optional statement number; (2) their lines, append-only, in the currency of the bank account, with an
+-- optional bank transaction identifier, statement sequence and running balance; (3) review decisions of held lines; (4) reconciliation sessions (open, then closed, forever); (5) matches: statement line to ledger line with a positive matched amount.
+-- PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank account, the statement line is accepted (or a held line accepted by review), the ledger line is POSTED,
+-- on the account the bank account is bound to, in the statement currency and of the same direction as the statement line, the sum of the ACTIVE matches of a statement line never exceeds its amount and the sum of the ACTIVE matches of a ledger line
+-- never exceeds its own amount (partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided (who, when) while its session is open, which frees its amount; (6) reversal flags.
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0074-bank-reconciliation.cjs (logical dictionary: CompanySchema.BankReconciliation.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE ${I} (
     ${i("Id")} uuid NOT NULL,
     ${i("BankAccountId")} uuid NOT NULL,
     ${i("FileSha256")} char(64) NOT NULL,
+    ${i("StatementNo")} text NULL,
     ${i("LineCount")} integer NOT NULL,
     ${i("ImportedBy")} uuid NOT NULL,
     ${i("ImportedAtUtc")} timestamptz NOT NULL,
@@ -36,7 +42,8 @@ CREATE TABLE ${I} (
     CONSTRAINT ${i("FkAccount")} FOREIGN KEY (${i("BankAccountId")}) REFERENCES ${CA} ([[CashAccount.Id]]),
     CONSTRAINT ${i("UqFile")} UNIQUE (${i("BankAccountId")}, ${i("FileSha256")}),
     CONSTRAINT ${i("UqAccountId")} UNIQUE (${i("Id")}, ${i("BankAccountId")}),
-    CONSTRAINT ${i("CkValues")} CHECK (${i("FileSha256")} ~ '^[0-9a-f]{64}$' AND ${i("LineCount")} > 0)
+    CONSTRAINT ${i("CkValues")} CHECK (${i("FileSha256")} ~ '^[0-9a-f]{64}$' AND ${i("LineCount")} > 0
+        AND (${i("StatementNo")} IS NULL OR (${i("StatementNo")} = btrim(${i("StatementNo")}) AND char_length(${i("StatementNo")}) BETWEEN 1 AND 50)))
 );
 CREATE FUNCTION ${i("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -55,6 +62,9 @@ CREATE TRIGGER ${i("TrUpdate")} BEFORE UPDATE ON ${I} FOR EACH ROW EXECUTE FUNCT
 CREATE TRIGGER ${i("TrDelete")} BEFORE DELETE ON ${I} FOR EACH ROW EXECUTE FUNCTION ${i("FnRefuse")}();
 CREATE TRIGGER ${i("TrTruncate")} BEFORE TRUNCATE ON ${I} FOR EACH STATEMENT EXECUTE FUNCTION ${i("FnRefuse")}();
 
+-- Disposition: 1 accepted, 2 recognised duplicate (RelatedLineId = the earlier line it repeats), 3 held for manual review (RelatedLineId = the line it resembles). Disposition and Basis are DERIVED BY POSTGRESQL (whatever the caller supplies is overwritten).
+-- Basis: 1 new (no candidate), 2 distinct by bank identifier, 3 distinct by running balance, 4 duplicate by bank identifier, 5 duplicate by statement position, 6 duplicate by running balance,
+--        7 review: bank identifier reused with other values, 8 review: same visible values and no decisive evidence, 9 review: position and balance evidence contradict.
 CREATE TABLE ${L} (
     ${l("Id")} uuid NOT NULL,
     ${l("ImportId")} uuid NOT NULL,
@@ -65,29 +75,80 @@ CREATE TABLE ${L} (
     ${l("Currency")} char(3) NOT NULL,
     ${l("Reference")} text NULL,
     ${l("ExternalId")} text NULL,
-    ${l("Occurrence")} integer NOT NULL,
-    ${l("DedupKey")} char(64) NOT NULL,
+    ${l("Sequence")} integer NULL,
+    ${l("RunningBalance")} numeric(20,4) NULL,
+    ${l("Disposition")} smallint NOT NULL,
+    ${l("Basis")} smallint NOT NULL,
+    ${l("RelatedLineId")} uuid NULL,
     CONSTRAINT ${l("Pk")} PRIMARY KEY (${l("Id")}),
     CONSTRAINT ${l("FkImport")} FOREIGN KEY (${l("ImportId")}, ${l("BankAccountId")}) REFERENCES ${I} (${i("Id")}, ${i("BankAccountId")}),
     CONSTRAINT ${l("UqLineNo")} UNIQUE (${l("ImportId")}, ${l("LineNo")}),
-    CONSTRAINT ${l("UqDedup")} UNIQUE (${l("BankAccountId")}, ${l("DedupKey")}),
     CONSTRAINT ${l("UqAccountId")} UNIQUE (${l("Id")}, ${l("BankAccountId")}),
-    CONSTRAINT ${l("CkValues")} CHECK (${l("LineNo")} > 0 AND ${l("Amount")} <> 0 AND ${l("Occurrence")} >= 1 AND ${l("Currency")} ~ '^[A-Z]{3}$' AND ${l("DedupKey")} ~ '^[0-9a-f]{64}$'
+    CONSTRAINT ${l("FkRelated")} FOREIGN KEY (${l("RelatedLineId")}, ${l("BankAccountId")}) REFERENCES ${L} (${l("Id")}, ${l("BankAccountId")}),
+    CONSTRAINT ${l("CkValues")} CHECK (${l("LineNo")} > 0 AND ${l("Amount")} <> 0 AND ${l("Currency")} ~ '^[A-Z]{3}$' AND (${l("Sequence")} IS NULL OR ${l("Sequence")} >= 1)
+        AND ((${l("Disposition")} = 1 AND ${l("Basis")} IN (1, 2, 3) AND ${l("RelatedLineId")} IS NULL)
+          OR (${l("Disposition")} = 2 AND ${l("Basis")} IN (4, 5, 6) AND ${l("RelatedLineId")} IS NOT NULL)
+          OR (${l("Disposition")} = 3 AND ${l("Basis")} IN (7, 8, 9) AND ${l("RelatedLineId")} IS NOT NULL))
         AND (${l("Reference")} IS NULL OR (${l("Reference")} = btrim(${l("Reference")}) AND char_length(${l("Reference")}) BETWEEN 1 AND 200))
         AND (${l("ExternalId")} IS NULL OR (${l("ExternalId")} = btrim(${l("ExternalId")}) AND char_length(${l("ExternalId")}) BETWEEN 1 AND 200)))
 );
+-- backstop of the identifier rule: one ACCEPTED line per bank transaction identifier and bank account (a held line is not accepted until a reviewer decides)
+CREATE UNIQUE INDEX ${l("UqBankTxn")} ON ${L} (${l("BankAccountId")}, ${l("ExternalId")}) WHERE ${l("ExternalId")} IS NOT NULL AND ${l("Disposition")} = 1;
+CREATE INDEX ${l("IxVisible")} ON ${L} (${l("BankAccountId")}, ${l("ValueDate")}, ${l("Amount")});
 CREATE FUNCTION ${l("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    cur text;
-    expected text;
-    parts text[];
+    v_cur text;
+    v_stmt text;
+    v_prior uuid;
+    c record;
+    v_ncand integer := 0;
+    v_pos boolean;
+    v_known boolean;
+    v_equal boolean;
+    v_dup uuid;
+    v_dup_basis smallint;
+    v_conflict uuid;
+    v_none uuid;
 BEGIN
-    SELECT btrim(a.[[CashAccount.Currency]]) INTO cur FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${l("BankAccountId")};
-    IF cur IS DISTINCT FROM btrim(NEW.${l("Currency")}) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
-    -- unambiguous encoding (permanent): every field is written as <byte length>:<value>, so no value can shift into a neighbouring field
-    parts := ARRAY[to_char(NEW.${l("ValueDate")}, 'YYYY-MM-DD'), to_char(NEW.${l("Amount")}, 'FM9999999999999990.0000'), btrim(NEW.${l("Currency")}), coalesce(NEW.${l("Reference")}, ''), coalesce(NEW.${l("ExternalId")}, ''), NEW.${l("Occurrence")}::text];
-    expected := encode(sha256(convert_to((SELECT string_agg(octet_length(convert_to(f, 'UTF8'))::text || ':' || f, '' ORDER BY ord) FROM unnest(parts) WITH ORDINALITY AS u(f, ord)), 'UTF8')), 'hex');
-    IF NEW.${l("DedupKey")} <> expected THEN RAISE EXCEPTION 'the duplicate key of a statement line is derived by the database and does not match'; END IF;
+    PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${l("BankAccountId")} FOR NO KEY UPDATE;   -- imports of one bank account are serialised: the classification below sees every earlier line
+    SELECT btrim(a.[[CashAccount.Currency]]) INTO v_cur FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${l("BankAccountId")};
+    IF v_cur IS DISTINCT FROM btrim(NEW.${l("Currency")}) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
+    SELECT x.${i("StatementNo")} INTO v_stmt FROM ${I} x WHERE x.${i("Id")} = NEW.${l("ImportId")};
+    NEW.${l("RelatedLineId")} := NULL;
+    -- 1. the stable bank transaction identifier decides first (equal identifier AND equal date, amount and currency: the same transaction; equal identifier with other values: an anomaly for a human)
+    IF NEW.${l("ExternalId")} IS NOT NULL THEN
+        SELECT x.${l("Id")} INTO v_prior FROM ${L} x JOIN ${I} i ON i.${i("Id")} = x.${l("ImportId")}
+         WHERE x.${l("BankAccountId")} = NEW.${l("BankAccountId")} AND x.${l("ExternalId")} = NEW.${l("ExternalId")} AND x.${l("ValueDate")} = NEW.${l("ValueDate")} AND x.${l("Amount")} = NEW.${l("Amount")}
+           AND btrim(x.${l("Currency")}) = btrim(NEW.${l("Currency")}) ORDER BY (x.${l("Disposition")} = 1) DESC, i.${i("ImportedAtUtc")}, x.${l("LineNo")}, x.${l("Id")} LIMIT 1;
+        IF v_prior IS NOT NULL THEN NEW.${l("Disposition")} := 2; NEW.${l("Basis")} := 4; NEW.${l("RelatedLineId")} := v_prior; RETURN NEW; END IF;
+        SELECT x.${l("Id")} INTO v_prior FROM ${L} x JOIN ${I} i ON i.${i("Id")} = x.${l("ImportId")}
+         WHERE x.${l("BankAccountId")} = NEW.${l("BankAccountId")} AND x.${l("ExternalId")} = NEW.${l("ExternalId")} ORDER BY (x.${l("Disposition")} = 1) DESC, i.${i("ImportedAtUtc")}, x.${l("LineNo")}, x.${l("Id")} LIMIT 1;
+        IF v_prior IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 7; NEW.${l("RelatedLineId")} := v_prior; RETURN NEW; END IF;
+    END IF;
+    -- 2. lines of EARLIER imports with the same visible values (two identical lines inside ONE file are two rows of that file and are both accepted); two different identifiers are different transactions
+    FOR c IN SELECT x.${l("Id")} AS id, x.${l("ExternalId")} AS ext, x.${l("Sequence")} AS seq, x.${l("RunningBalance")} AS bal, i.${i("StatementNo")} AS stmt
+               FROM ${L} x JOIN ${I} i ON i.${i("Id")} = x.${l("ImportId")}
+              WHERE x.${l("BankAccountId")} = NEW.${l("BankAccountId")} AND x.${l("ImportId")} <> NEW.${l("ImportId")} AND x.${l("Disposition")} IN (1, 3)
+                AND x.${l("ValueDate")} = NEW.${l("ValueDate")} AND x.${l("Amount")} = NEW.${l("Amount")} AND btrim(x.${l("Currency")}) = btrim(NEW.${l("Currency")}) AND x.${l("Reference")} IS NOT DISTINCT FROM NEW.${l("Reference")}
+              ORDER BY i.${i("ImportedAtUtc")}, x.${l("LineNo")}, x.${l("Id")}
+    LOOP
+        IF NEW.${l("ExternalId")} IS NOT NULL AND c.ext IS NOT NULL THEN CONTINUE; END IF;
+        v_ncand := v_ncand + 1;
+        v_pos := v_stmt IS NOT NULL AND c.stmt IS NOT NULL AND v_stmt = c.stmt AND NEW.${l("Sequence")} IS NOT NULL AND c.seq IS NOT NULL AND NEW.${l("Sequence")} = c.seq;
+        v_known := NEW.${l("RunningBalance")} IS NOT NULL AND c.bal IS NOT NULL;
+        v_equal := v_known AND NEW.${l("RunningBalance")} = c.bal;
+        IF v_equal OR (v_pos AND NOT v_known) THEN
+            IF v_dup IS NULL THEN v_dup := c.id; v_dup_basis := CASE WHEN v_pos THEN 5 ELSE 6 END; END IF;
+        ELSIF v_pos AND v_known THEN
+            IF v_conflict IS NULL THEN v_conflict := c.id; END IF;
+        ELSIF NOT v_known THEN
+            IF v_none IS NULL THEN v_none := c.id; END IF;
+        END IF;   -- known and different balances without an equal position: decisive evidence of a DIFFERENT transaction
+    END LOOP;
+    IF v_dup IS NOT NULL THEN NEW.${l("Disposition")} := 2; NEW.${l("Basis")} := v_dup_basis; NEW.${l("RelatedLineId")} := v_dup;
+    ELSIF v_conflict IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 9; NEW.${l("RelatedLineId")} := v_conflict;
+    ELSIF v_none IS NOT NULL THEN NEW.${l("Disposition")} := 3; NEW.${l("Basis")} := 8; NEW.${l("RelatedLineId")} := v_none;
+    ELSE NEW.${l("Disposition")} := 1; NEW.${l("Basis")} := CASE WHEN v_ncand > 0 THEN 3 WHEN NEW.${l("ExternalId")} IS NOT NULL THEN 2 ELSE 1 END; END IF;
     RETURN NEW;
 END;
 $$;
@@ -100,6 +161,37 @@ CREATE TRIGGER ${l("TrRow")} BEFORE INSERT ON ${L} FOR EACH ROW EXECUTE FUNCTION
 CREATE TRIGGER ${l("TrUpdate")} BEFORE UPDATE ON ${L} FOR EACH ROW EXECUTE FUNCTION ${l("FnRefuse")}();
 CREATE TRIGGER ${l("TrDelete")} BEFORE DELETE ON ${L} FOR EACH ROW EXECUTE FUNCTION ${l("FnRefuse")}();
 CREATE TRIGGER ${l("TrTruncate")} BEFORE TRUNCATE ON ${L} FOR EACH STATEMENT EXECUTE FUNCTION ${l("FnRefuse")}();
+
+-- the durable, append-only decision of a human on a line held for review (Decision 1 = a distinct transaction: it may be matched; 2 = a duplicate: it never can); one decision per line, final
+CREATE TABLE ${R} (
+    ${r("Id")} uuid NOT NULL,
+    ${r("BankAccountId")} uuid NOT NULL,
+    ${r("StatementLineId")} uuid NOT NULL,
+    ${r("Decision")} smallint NOT NULL,
+    ${r("Note")} text NOT NULL,
+    ${r("DecidedBy")} uuid NOT NULL,
+    ${r("DecidedAtUtc")} timestamptz NOT NULL,
+    CONSTRAINT ${r("Pk")} PRIMARY KEY (${r("Id")}),
+    CONSTRAINT ${r("FkLine")} FOREIGN KEY (${r("StatementLineId")}, ${r("BankAccountId")}) REFERENCES ${L} (${l("Id")}, ${l("BankAccountId")}),
+    CONSTRAINT ${r("UqLine")} UNIQUE (${r("StatementLineId")}),
+    CONSTRAINT ${r("CkValues")} CHECK (${r("Decision")} IN (1, 2) AND ${r("Note")} = btrim(${r("Note")}) AND char_length(${r("Note")}) BETWEEN 1 AND 500)
+);
+CREATE FUNCTION ${r("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ${L} x WHERE x.${l("Id")} = NEW.${r("StatementLineId")} AND x.${l("BankAccountId")} = NEW.${r("BankAccountId")} AND x.${l("Disposition")} = 3) THEN
+        RAISE EXCEPTION 'only a statement line held for review can be decided'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION ${r("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'bank line review decisions are append-only';
+END;
+$$;
+CREATE TRIGGER ${r("TrRow")} BEFORE INSERT ON ${R} FOR EACH ROW EXECUTE FUNCTION ${r("FnGuard")}();
+CREATE TRIGGER ${r("TrUpdate")} BEFORE UPDATE ON ${R} FOR EACH ROW EXECUTE FUNCTION ${r("FnRefuse")}();
+CREATE TRIGGER ${r("TrDelete")} BEFORE DELETE ON ${R} FOR EACH ROW EXECUTE FUNCTION ${r("FnRefuse")}();
+CREATE TRIGGER ${r("TrTruncate")} BEFORE TRUNCATE ON ${R} FOR EACH STATEMENT EXECUTE FUNCTION ${r("FnRefuse")}();
 
 CREATE TABLE ${S} (
     ${s("Id")} uuid NOT NULL,
@@ -116,7 +208,8 @@ CREATE TABLE ${S} (
     CONSTRAINT ${s("CkValues")} CHECK (${s("Revision")} >= 1 AND ${s("Status")} IN (1, 2) AND ((${s("Status")} = 2) = (${s("ClosedBy")} IS NOT NULL AND ${s("ClosedAtUtc")} IS NOT NULL))
         AND ((${s("ClosedBy")} IS NULL) = (${s("ClosedAtUtc")} IS NULL)))
 );
-CREATE INDEX ${s("IxAccount")} ON ${S} (${s("BankAccountId")}, ${s("Status")});
+-- Release 1: ONE open reconciliation session per bank account
+CREATE UNIQUE INDEX ${s("UqOpen")} ON ${S} (${s("BankAccountId")}) WHERE ${s("Status")} = 1;
 CREATE FUNCTION ${s("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -131,6 +224,16 @@ BEGIN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
     IF NOT (OLD.${s("Status")} = 1 AND NEW.${s("Status")} = 2 AND NEW.${s("Revision")} = OLD.${s("Revision")} + 1) THEN
         RAISE EXCEPTION 'a reconciliation session is only closed (once, revision +1); a closed session never changes'; END IF;
+    IF EXISTS (SELECT 1 FROM ${M} m JOIN ${JL} j ON j.[[JournalLine.Id]] = m.${m("JournalLineId")} JOIN ${JE} e ON e.[[JournalEntry.Id]] = j.[[JournalLine.Entry]]
+                WHERE m.${m("SessionId")} = OLD.${s("Id")} AND m.${m("VoidedAtUtc")} IS NULL AND e.[[JournalEntry.Status]] <> 4
+                  AND NOT EXISTS (SELECT 1 FROM ${F} f WHERE f.${f("MatchId")} = m.${m("Id")} AND f.${f("Status")} = 2)) THEN
+        RAISE EXCEPTION 'a session with an active match on a reversed ledger line cannot be closed until the match is voided or the reversal is acknowledged'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION ${s("FnLock")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${s("BankAccountId")} FOR NO KEY UPDATE;   -- a concurrent open waits for the first and then meets the unique index with a clear refusal
     RETURN NEW;
 END;
 $$;
@@ -139,6 +242,7 @@ BEGIN
     RAISE EXCEPTION 'bank reconciliation sessions are never deleted';
 END;
 $$;
+CREATE TRIGGER ${s("TrLock")} BEFORE INSERT ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnLock")}();
 CREATE TRIGGER ${s("TrRow")} BEFORE INSERT OR UPDATE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnGuard")}();
 CREATE TRIGGER ${s("TrDelete")} BEFORE DELETE ON ${S} FOR EACH ROW EXECUTE FUNCTION ${s("FnRefuse")}();
 CREATE TRIGGER ${s("TrTruncate")} BEFORE TRUNCATE ON ${S} FOR EACH STATEMENT EXECUTE FUNCTION ${s("FnRefuse")}();
@@ -155,6 +259,7 @@ CREATE TABLE ${M} (
     ${m("VoidedBy")} uuid NULL,
     ${m("VoidedAtUtc")} timestamptz NULL,
     CONSTRAINT ${m("Pk")} PRIMARY KEY (${m("Id")}),
+    CONSTRAINT ${m("UqAccountId")} UNIQUE (${m("Id")}, ${m("BankAccountId")}),
     CONSTRAINT ${m("FkSession")} FOREIGN KEY (${m("SessionId")}, ${m("BankAccountId")}) REFERENCES ${S} (${s("Id")}, ${s("BankAccountId")}),
     CONSTRAINT ${m("FkStatementLine")} FOREIGN KEY (${m("StatementLineId")}, ${m("BankAccountId")}) REFERENCES ${L} (${l("Id")}, ${l("BankAccountId")}),
     CONSTRAINT ${m("FkJournalLine")} FOREIGN KEY (${m("JournalLineId")}) REFERENCES ${JL} ([[JournalLine.Id]]),
@@ -169,6 +274,7 @@ DECLARE
     st smallint;
     sline numeric;
     scur text;
+    sdisp smallint;
     jacct uuid;
     jcur text;
     jsigned numeric;
@@ -192,8 +298,11 @@ BEGIN
     PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${m("BankAccountId")} FOR NO KEY UPDATE;
     SELECT x.${s("Status")} INTO st FROM ${S} x WHERE x.${s("Id")} = NEW.${m("SessionId")} AND x.${s("BankAccountId")} = NEW.${m("BankAccountId")};
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'a match belongs to an open reconciliation session of the bank account'; END IF;
-    SELECT x.${l("Amount")}, btrim(x.${l("Currency")}) INTO sline, scur FROM ${L} x WHERE x.${l("Id")} = NEW.${m("StatementLineId")} AND x.${l("BankAccountId")} = NEW.${m("BankAccountId")};
+    SELECT x.${l("Amount")}, btrim(x.${l("Currency")}), x.${l("Disposition")} INTO sline, scur, sdisp FROM ${L} x WHERE x.${l("Id")} = NEW.${m("StatementLineId")} AND x.${l("BankAccountId")} = NEW.${m("BankAccountId")};
     IF sline IS NULL THEN RAISE EXCEPTION 'the statement line belongs to the bank account of the session'; END IF;
+    IF sdisp = 2 THEN RAISE EXCEPTION 'a statement line recognised as a duplicate cannot be matched'; END IF;
+    IF sdisp = 3 AND NOT EXISTS (SELECT 1 FROM ${R} rv WHERE rv.${r("StatementLineId")} = NEW.${m("StatementLineId")} AND rv.${r("Decision")} = 1) THEN
+        RAISE EXCEPTION 'a statement line held for review cannot be matched until a reviewer accepts it as a distinct transaction'; END IF;
     SELECT a.[[CashAccount.AccountId]] INTO bound FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${m("BankAccountId")};
     SELECT j.[[JournalLine.Account]], btrim(j.[[JournalLine.Cur]]), j.[[JournalLine.Debit]] - j.[[JournalLine.Credit]], e.[[JournalEntry.Status]] INTO jacct, jcur, jsigned, jstatus
       FROM ${JL} j JOIN ${JE} e ON e.[[JournalEntry.Id]] = j.[[JournalLine.Entry]] WHERE j.[[JournalLine.Id]] = NEW.${m("JournalLineId")};
@@ -217,5 +326,48 @@ $$;
 CREATE TRIGGER ${m("TrRow")} BEFORE INSERT OR UPDATE ON ${M} FOR EACH ROW EXECUTE FUNCTION ${m("FnGuard")}();
 CREATE TRIGGER ${m("TrDelete")} BEFORE DELETE ON ${M} FOR EACH ROW EXECUTE FUNCTION ${m("FnRefuse")}();
 CREATE TRIGGER ${m("TrTruncate")} BEFORE TRUNCATE ON ${M} FOR EACH STATEMENT EXECUTE FUNCTION ${m("FnRefuse")}();
+
+-- the durable record that an ACTIVE match (of a closed or an open session) now rests on a ledger line whose journal entry was reversed (status 5). The match itself and its closed session are NEVER changed; a human acknowledges the flag once, with a note.
+CREATE TABLE ${F} (
+    ${f("Id")} uuid NOT NULL,
+    ${f("MatchId")} uuid NOT NULL,
+    ${f("BankAccountId")} uuid NOT NULL,
+    ${f("Status")} smallint NOT NULL,
+    ${f("RecordedBy")} uuid NOT NULL,
+    ${f("RecordedAtUtc")} timestamptz NOT NULL,
+    ${f("ReviewedBy")} uuid NULL,
+    ${f("ReviewedAtUtc")} timestamptz NULL,
+    ${f("ReviewNote")} text NULL,
+    CONSTRAINT ${f("Pk")} PRIMARY KEY (${f("Id")}),
+    CONSTRAINT ${f("FkMatch")} FOREIGN KEY (${f("MatchId")}, ${f("BankAccountId")}) REFERENCES ${M} (${m("Id")}, ${m("BankAccountId")}),
+    CONSTRAINT ${f("UqMatch")} UNIQUE (${f("MatchId")}),
+    CONSTRAINT ${f("CkValues")} CHECK (${f("Status")} IN (1, 2) AND ((${f("Status")} = 2) = (${f("ReviewedBy")} IS NOT NULL AND ${f("ReviewedAtUtc")} IS NOT NULL AND ${f("ReviewNote")} IS NOT NULL))
+        AND ((${f("ReviewedBy")} IS NULL) = (${f("ReviewedAtUtc")} IS NULL)) AND (${f("ReviewNote")} IS NULL OR (${f("ReviewNote")} = btrim(${f("ReviewNote")}) AND char_length(${f("ReviewNote")}) BETWEEN 1 AND 500)))
+);
+CREATE FUNCTION ${f("FnGuard")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.${f("Status")} <> 1 THEN RAISE EXCEPTION 'a reversal flag starts open'; END IF;
+        IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'reversal flags are written under READ COMMITTED only'; END IF;
+        PERFORM 1 FROM ${CA} a WHERE a.[[CashAccount.Id]] = NEW.${f("BankAccountId")} FOR NO KEY UPDATE;
+        IF NOT EXISTS (SELECT 1 FROM ${M} m JOIN ${JL} j ON j.[[JournalLine.Id]] = m.${m("JournalLineId")} JOIN ${JE} e ON e.[[JournalEntry.Id]] = j.[[JournalLine.Entry]]
+                        WHERE m.${m("Id")} = NEW.${f("MatchId")} AND m.${m("BankAccountId")} = NEW.${f("BankAccountId")} AND m.${m("VoidedAtUtc")} IS NULL AND e.[[JournalEntry.Status]] = 5) THEN
+            RAISE EXCEPTION 'a reversal flag records an active match whose ledger line was reversed'; END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.${f("Id")} <> OLD.${f("Id")} OR NEW.${f("MatchId")} <> OLD.${f("MatchId")} OR NEW.${f("BankAccountId")} <> OLD.${f("BankAccountId")} OR NEW.${f("RecordedBy")} <> OLD.${f("RecordedBy")} OR NEW.${f("RecordedAtUtc")} <> OLD.${f("RecordedAtUtc")} THEN
+        RAISE EXCEPTION 'the identity of a reversal flag never changes'; END IF;
+    IF NOT (OLD.${f("Status")} = 1 AND NEW.${f("Status")} = 2) THEN RAISE EXCEPTION 'a reversal flag is acknowledged once and never changes afterwards'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION ${f("FnRefuse")}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'bank reversal flags are never deleted';
+END;
+$$;
+CREATE TRIGGER ${f("TrRow")} BEFORE INSERT OR UPDATE ON ${F} FOR EACH ROW EXECUTE FUNCTION ${f("FnGuard")}();
+CREATE TRIGGER ${f("TrDelete")} BEFORE DELETE ON ${F} FOR EACH ROW EXECUTE FUNCTION ${f("FnRefuse")}();
+CREATE TRIGGER ${f("TrTruncate")} BEFORE TRUNCATE ON ${F} FOR EACH STATEMENT EXECUTE FUNCTION ${f("FnRefuse")}();
 `,
 });

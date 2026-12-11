@@ -1,6 +1,6 @@
 # Phase 3.20 / 3.21 / 3.26 (B6 drafts): Class B migration authorization packages (company migrations 0073, 0074, 0075 PROVISIONAL)
 
-Status: **PACKAGES FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL OF EACH MIGRATION (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/b6-drafts-local` (based on `origin/batch/inert-backend-1` `8c543851`, which holds the pure `StatementMatcher`, `RecurrenceSchedule` and `ClearingBalanceReport`). The three migration files exist ONLY on this branch; they must not be merged to `main` or applied to any database (production, development or test other than the disposable 5433 cluster) until the owner authorizes the exact diff of EACH. No PR is open. Nothing is activated: no service is registered in dependency injection, no endpoint, no permission code, no preset template, no preset code, no posting.
+Status: **PACKAGES FOR THE OWNER'S INDIVIDUAL AUTHORIZATION OF THE EXACT SQL OF EACH MIGRATION (ODP-01 B). NOT AUTHORIZED. NOT FOR MERGE.** Branch `feature/b6-drafts-local` (based on `origin/batch/inert-backend-1` `8c543851`, which holds the pure `StatementMatcher`, `RecurrenceSchedule` and `ClearingBalanceReport`). The three migration files exist ONLY on this branch; they must not be merged to `main` or applied to any database (production, development or test other than the disposable 5433 cluster) until the owner authorizes the exact diff of EACH. No PR is open. **0074 was REDESIGNED on 2026-12-11 (revision 2) under the owner policy for bank import and reconciliation; its first draft hash is void and the new hash is in Package B.1; 0073 and 0075 are unchanged.** Nothing is activated: no service is registered in dependency injection, no endpoint, no permission code, no preset template, no preset code, no posting.
 
 Package format follows `docs/PHASE-3.15-S5-MIGRATION-AUTHORIZATION-PACKAGE.md` (on `origin/feature/3.15-s5-local`). One package per migration, independent of the others (each can be authorized, renumbered or rejected on its own); they do not reference each other.
 
@@ -126,26 +126,41 @@ CREATE TRIGGER r_3981d10f BEFORE TRUNCATE ON t_b0b1603a FOR EACH STATEMENT EXECU
 
 ---
 
-# Package B: 3.20(a) bank reconciliation: statement imports, lines, sessions, matches (company migration 0074)
+# Package B: 3.20(a) bank reconciliation: statement imports, lines with evidence-based classification and manual review, one open session per account, matches, reversal flags (company migration 0074, REDESIGNED)
+
+> **REVISION 2 (2026-12-11).** The first 0074 draft (sha256 `322d484479fbb69a2b03beadceb3e6927ec020251720e483bb9eab60be80e167`) was NOT authorized and is VOID: it silently skipped a statement line whose visible values (date, amount, currency, reference, external id, occurrence) matched an earlier line, allowed several open sessions per bank account and left a closed reconciliation silently resting on a reversed ledger line. This package replaces it completely under the owner policy below. Any authorization given for the old hash does not apply. 0073 and 0075 are unchanged byte for byte (sha256 `9732882e17d7e2bbf8559babc531ab959b164f9bec484add4e129b3b3c1b8193` and `2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41`, verified with `sha256sum`).
+
+## B.0 Owner policy and where PostgreSQL enforces it
+| Owner policy (bank import and reconciliation) | Enforcement in migration 0074 (revision 2) |
+|---|---|
+| Never silently discard potentially distinct bank transactions merely because visible values match | NO line is ever skipped or dropped: the old duplicate key, `ON CONFLICT DO NOTHING`, occurrence index and skipped-line list are gone. Every supplied line is stored, append-only. Identical lines inside ONE file are both accepted (two rows of the same statement). |
+| Prefer stable bank transaction identifiers | `ExternalId` (the bank's transaction id) is judged FIRST by the line guard under the per-account lock: same id and same date, amount, currency = recognised duplicate (basis 4); same id with other values = held for review (basis 7); a new id never collides with a different id even when all visible values match (distinct, basis 2). Backstop: unique partial index on (account, ExternalId) for accepted lines. |
+| Reliable statement sequence or balance evidence | Next in order: equal statement number plus sequence (basis 5, duplicate, unless a known balance contradicts it), equal running balance (basis 6, duplicate), different known balances (basis 3, DISTINCT, decisive). Position and balance that contradict each other are held (basis 9). |
+| Ambiguous matches go to manual review with durable audit evidence | Same visible values as a line of an EARLIER import and no decisive evidence = held for review (disposition 3, basis 8). PostgreSQL derives disposition, basis and the related line (the caller cannot choose: any supplied value is overwritten). A held line cannot be matched until a reviewer records an append-only decision in `BankLineReview` (1 = distinct transaction, 2 = duplicate; one final decision per line; note 1 to 500 characters; PostgreSQL refuses a decision on a line that is not held). Durable evidence: the line row itself (disposition, basis, related line), the decision row, and one audit event per held line (2515), per recognised duplicate (2516) and per decision (2517). A recognised duplicate is kept and can never be matched. |
+| One open reconciliation session per bank account (Release 1) | Unique partial index on (bank account) where Status = open, plus the per-account row lock on insert (concurrent opens: exactly one succeeds, the others get a clear refusal `session_already_open`). Another bank account has its own open session. A new session opens only after the previous is closed. |
+| Never silently mutate closed reconciliations after reversals | A closed session, its matches and its lines stay byte for byte unchanged (existing triggers: close once, void only in an open session). When the journal entry of a matched ledger line is later reversed (status 5), `BankMatchFlag` records it durably (PostgreSQL accepts a flag only for an ACTIVE match whose ledger line was reversed; audit 2518); the flag is acknowledged once, with a note and the reviewer (audit 2519), never auto-voided and never edited into the closed session. An OPEN session cannot be closed while it holds an active match on a reversed ledger line that is neither voided nor acknowledged (guard in the session trigger). New matches on reversed lines stay refused (only status 4 can be matched). |
 
 ## B.1 Identity of the diff
 | Item | Value |
 |---|---|
-| Provisional number | **0074** (scratch run number for the evidence: 0068) |
-| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0074_company_bank_reconciliation.sql` (204 lines, 14357 bytes) |
-| sha256 of the SQL file | `322d484479fbb69a2b03beadceb3e6927ec020251720e483bb9eab60be80e167` |
-| Generator (single source, `--write` / `--check`; `--check` passes) | `tools/schema/company-0074-bank-reconciliation.cjs`, sha256 `1499ba17db6b27264855ab3e8761b4956a4bd21d082ef420eee5c859a962d61d` |
-| Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.BankReconciliation.cs`, sha256 `8273ce64dc812d078b77cd9f8072ab87213993f30d67d34220e9a826e56b65e7` |
-| Service (inert, unregistered) | `src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs`, sha256 `d2dd4f292ceda1b2468342b83f5e464ca579d527123d910a3e3fb08e02cfeb64` |
-| The diff is | purely ADDITIVE: the whole SQL file is new; no existing object is replaced, altered or read for any posting |
+| Number | **0074** (unchanged; provisional, scratch run number for the evidence: 0068) |
+| Exact SQL file | `src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0074_company_bank_reconciliation.sql` (356 lines, 26227 bytes) |
+| sha256 of the SQL file (NEW; from `sha256sum`) | `883c1b42044100ea6a655e4d8bd6b0da77042271d7ea21050e9ffa64de260f1c` |
+| Superseded, VOID (not authorized) | `322d484479fbb69a2b03beadceb3e6927ec020251720e483bb9eab60be80e167` |
+| Generator (single source, `--write` / `--check`; `--check` passes) | `tools/schema/company-0074-bank-reconciliation.cjs`, sha256 `8ddf7c53a0fa8d26452aa5e8bc69761538f4893a7451efca27c7a3c49dfac377` |
+| Shared generator engine (unchanged) | `tools/schema/lib-b6-generator.cjs`, sha256 `fe9c5a85ee89ed9fb8d0415eaa8663b4ed0845dd91969de91d395c396b01dc39` |
+| Name dictionary (generated) | `src/backend/Hasm.Infrastructure/CompanyDatabase/CompanySchema.BankReconciliation.cs`, sha256 `32dc7637f5d9a2e9836bf6b6b23905afedb77fd61749b7f732fe0e915cf212e1` |
+| Service (inert, unregistered) | `src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs`, sha256 `93e0cea1bd1e88b6ce69221111336ba0f497111606c8817cd256d373e9cdab94` |
+| The diff is | purely ADDITIVE: the whole SQL file is new; no existing object is replaced, altered or read for any posting; no trigger is added to an existing table |
 
 ## B.2 What it does (impact)
-* FOUR new tables (statement import, statement line, reconciliation session, match), their guard and refuse functions, the new indexes (partial indexes on ACTIVE matches by statement line and by ledger line) and triggers. It REFERENCES (foreign keys, reads) the existing cash account table and the journal line and journal entry tables; it modifies none of them and adds no trigger to them. Nothing is seeded, nothing posts.
-* Imports are unique by (bank account, file sha256): the same file is never imported twice. Lines are append-only, in the currency of the bank account (PostgreSQL), and carry an occurrence index and a duplicate key that PostgreSQL RECOMPUTES (sha256 of the LENGTH-PREFIXED fields date, amount, currency, reference, external id, occurrence: every field is written as <UTF-8 byte length>:<value>, so no value can shift into its neighbour; this encoding is permanent once merged) and that is unique per bank account: an overlapping re-import creates no duplicate; identical lines inside one file are legitimate (occurrence 1, 2, 3).
-* A match links a statement line to a POSTED ledger line (journal entry status 4) on the general-ledger account the bank account is bound to, in the statement currency and the same direction, with a positive amount. Under a per-bank-account row lock (the cash account row FOR NO KEY UPDATE; READ COMMITTED only, refused otherwise) PostgreSQL checks that the sum of the ACTIVE matches of a statement line never exceeds its amount and the sum of the ACTIVE matches of a ledger line never exceeds its own amount, so partial and one-to-many matches are exact, a line is used once and only up to its remaining amount, and a difference stays visible (never written off). Only status-4 (Posted) ledger lines can be matched: lines of a posted entry that was LATER REVERSED (status 5) cannot be matched, and an existing match on such a line stays active (reported by the later report slice). Several OPEN sessions per bank account are allowed (no unique index; no over-matching results because the sums are global): intended or not is owner question B-Q2. Void and close are, like an insert, accepted under READ COMMITTED only (a stale snapshot cannot see a closed session as open). A match is never deleted: it is voided (who, when) while its session is open, which frees its amount; a closed session is frozen (close takes the same row lock, so a close and a concurrent match are serialised).
-* The lock on the cash account row blocks other writers of that one account row for the duration of a match transaction (short). Lock order: match, void and close take FOR NO KEY UPDATE on the cash account row; every journal-line insert on the bound ledger account takes FOR SHARE on it (migration 0064); by inspection no deadlock cycle, but a transaction matching on two bank accounts against a two-account draft could deadlock (detected and retryable). Contention is NOT measured (NOT VERIFIED beyond the 8-way concurrent test)..
-* Not in this migration (NOT invented, owner questions): tolerances, bank file formats and parsers (the service takes already-parsed lines), separate adjustment documents for fees and differences and the approval of a reconciliation (3.20(c): its decisions are NOT answered, so nothing is implemented), separation of duties on session close. A later reversal of a matched journal entry is not blocked here (limitation, reported by the later report slice).
-* Service (not registered, no endpoint): import (validated, counted duplicates), open and close a session, match, void, and two readers that feed the pure `StatementMatcher` with the unmatched remainders; audit events 2510 to 2514.
+* SIX new tables (statement import, statement line, line review decision, reconciliation session, match, match reversal flag), their guard and refuse functions, the new indexes and triggers. It REFERENCES (foreign keys, reads) the existing cash account, journal line and journal entry tables; it modifies none of them. Nothing is seeded, nothing posts.
+* Imports are unique by (bank account, file sha256): the same file bytes are refused loudly (no line is lost: the first import already holds them). An import may carry a statement number (1 to 50 characters). Lines are append-only, in the currency of the bank account (PostgreSQL), with optional bank transaction identifier, statement sequence and running balance. PostgreSQL classifies each line under a per-bank-account row lock (the cash account row FOR NO KEY UPDATE, so concurrent imports of one account are serialised and each sees every earlier line): see B.0 and the comment block of the SQL. The classification evidence is stored with the line (`Disposition` 1 accepted / 2 recognised duplicate / 3 held; `Basis` 1 to 9; `RelatedLineId`).
+* A match links an ACCEPTED statement line (or a held line a reviewer accepted as distinct) to a POSTED ledger line (journal entry status 4) on the general-ledger account the bank account is bound to, in the statement currency and the same direction, with a positive amount, under the per-account row lock (READ COMMITTED only). Recognised duplicates and undecided or rejected held lines are refused (`statement_line_duplicate`, `statement_line_in_review`). The sum of the ACTIVE matches of a statement line never exceeds its amount and the sum of the ACTIVE matches of a ledger line never exceeds its own amount (partial and one-to-many matches exact, differences never written off). A match is never deleted: it is voided while its session is open.
+* Reversal flags (`BankMatchFlag`, one per match): see B.0. Service `RecordReversalFlagsAsync` is idempotent (a call with nothing to flag is not a mutation and writes no audit event); acknowledgement is a revision-free one-way transition (open to acknowledged) by column-limited UPDATE.
+* Lock order: match, void, close, session insert, line insert and flag insert take FOR NO KEY UPDATE on the one cash account row of the bank account; every journal-line insert on the bound ledger account takes FOR SHARE on it (migration 0064); by inspection no deadlock cycle, but a transaction matching on two bank accounts against a two-account draft could deadlock (detected and retryable). Imports hold the account row lock for the duration of the import transaction (up to 10000 lines): contention NOT measured.
+* Not in this migration (NOT invented, owner questions): tolerances, bank file formats and parsers (the service takes already-parsed lines; statement number, sequence and running balance are optional inputs a parser may supply), separate adjustment documents for fees and differences and the approval of a reconciliation (3.20(c)), separation of duties between importer, reviewer and closer. What the later slice does with a reversed original (the reversal line becomes a normal candidate of the next session) is a report slice.
+* Service (not registered, no endpoint): import (validated; every line stored; outcome per line), `DecideLineAsync`, `LinesInReviewAsync`, open and close a session, match, void, `RecordReversalFlagsAsync`, `AcknowledgeReversalAsync`, `ListFlagsAsync`, and two readers that feed the pure `StatementMatcher` (the statement reader returns only matchable lines); audit events 2510 to 2519.
 
 ## B.3 Forward-only, rollback, isolation
 * The loader refuses DROP, so the migration is **forward-only** (as 0044 to 0066). Undoing it on a company database would need a new, separately authorized migration. Before activation nothing depends on it; the only reversal is not applying it (the file is branch-only until authorized).
@@ -153,37 +168,43 @@ CREATE TRIGGER r_3981d10f BEFORE TRUNCATE ON t_b0b1603a FOR EACH STATEMENT EXECU
 * Never DELETE or TRUNCATE (privilege refused AND triggers refuse, also for the owner role).
 
 ## B.4 Runtime privileges (code change in `CompanyRuntimePrivileges.cs`, not SQL)
-* `BankStatementImport`, `BankStatementLine`: SELECT, INSERT. `BankReconciliationSession`: SELECT, INSERT; column UPDATE only on Status, ClosedBy, ClosedAtUtc, Revision. `BankMatch`: SELECT, INSERT; column UPDATE only on VoidedBy, VoidedAtUtc. No DELETE, TRUNCATE, REFERENCES or TRIGGER. The match guard locks the cash account row, which needs the UPDATE privilege the runtime role already holds on that table.
+* `BankStatementImport`, `BankStatementLine`, `BankLineReview`: SELECT, INSERT. `BankReconciliationSession`: SELECT, INSERT; column UPDATE only on Status, ClosedBy, ClosedAtUtc, Revision. `BankMatch`: SELECT, INSERT; column UPDATE only on VoidedBy, VoidedAtUtc. `BankMatchFlag`: SELECT, INSERT; column UPDATE only on Status, ReviewedBy, ReviewedAtUtc, ReviewNote. No DELETE, TRUNCATE, REFERENCES or TRIGGER. The guards lock the cash account row, which needs the UPDATE privilege the runtime role already holds on that table.
 
-## B.5 Evidence (executed vs NOT executed), isolated PostgreSQL 5433 cluster via `scripts/test-pg/run-oneshot.sh --force-shared`
+## B.5 Evidence (executed vs NOT executed), isolated PostgreSQL cluster via `scripts/test-pg/run-isolated.sh` (scratch numbers 0067 to 0069 in a throwaway worktree; the SQL body is byte-identical to the committed 0074 except the header number)
 | Check | Result |
 |---|---|
-| `--check` of `company-0074`, `company-0035-cash-bank` (skip line added) and all others | PASS |
-| Migration guard | PASS after two corrections (first draft refused: advisory lock function, TG_OP = truncate) |
-| PostgreSQL `BankReconciliationTests` (new class) | **PASS 14/14** (review round 1 found 11 plus 3 new: key collision pair and extreme amounts, cross-file identical line reported by position, REPEATABLE READ and SERIALIZABLE void/close refused): import creates lines, same file refused, overlap creates no duplicate; identical lines get occurrences and a re-import adds none; invalid statements, foreign currency, cash box, forged duplicate key, append-only and no delete/truncate; full match uses both lines up, over-match refused, void frees amounts; partial and one-to-many exact with visible remainders; posted-only, bound account, currency, direction, other account and closed session refused (every refusal wrote nothing); 8 concurrent matches of 20 on one ledger line of 100 give exactly 5 successes and a sum of 100; the pure `StatementMatcher` suggestions are accepted by PostgreSQL and leave nothing unmatched; direct SQL bypass refused (SERIALIZABLE, amount edit, delete, truncate, reopening a session); second company isolation; REAL runtime role: allowed transitions, DELETE/TRUNCATE/amount edit denied |
-| **NOT RUN** | full PostgreSQL suite; matches under load; hosted CI; independent review; mutation testing; 3.20(c) (not implemented) |
+| `--check` of `company-0074` and every `tools/schema/company-00*.cjs` | PASS |
+| PostgreSQL `BankReconciliationTests` (rewritten class) | **PASS 20/20** (first run 18/20: the idempotent flag scan wrote no audit event and the audited transaction refused it; fixed in the service by a read-only pre-check; the SQL did not change). Covers: every line stored and an overlap held for review, same file refused; identical lines inside one file accepted, re-import held; bank id rules (duplicate, id reuse with other values, distinct ids with identical values, forged accepted row overwritten by PostgreSQL); running balance rules (equal = duplicate, different = distinct, contradiction and no evidence = held); statement number plus sequence rules; held line cannot be matched, accept and reject decisions final, audited, append-only; duplicate never matched; one open session (also 5 concurrent opens: one wins); reversal after close flagged, closed session and match byte-identical before and after, acknowledgement once; open session with a reversed match cannot be closed until voided or acknowledged, flag for an unreversed match refused; invalid input, cash box, foreign currency, append-only; full, partial and one-to-many match invariants, void frees amounts; 8-way concurrency; stale-snapshot refusal; runtime role privileges; company isolation; extreme amounts. |
+| Removal mutants (author) | FIVE applied at once to the scratch SQL: open-session unique index removed, held-line decision requirement removed from the match guard, reversed-match close guard disabled, balance equality disabled, flag requirement `status = 5` inverted. Exactly the tests that cover them failed (5 of 20: held-line, balance, open-session close, reversal after close, one open session); the other 15 passed. Baseline restored afterwards. |
+| **NOT RUN** | full PostgreSQL suite; unit project (pins: see T.2, expected fallout only); hosted CI; independent review of this revision; matches and imports under load; 3.20(c) (not implemented) |
 
 ## B.6 Registry delta (NOT applied; no count edited)
-New class: `"BankReconciliationTests": 14`. Header total recomputed by script at merge time. `--check` step for `company-0074` in `backend.yml` needs the owner's workflow instruction.
+Class `"BankReconciliationTests"`: 14 becomes **20**. Header total recomputed by script at merge time. `--check` step for `company-0074` in `backend.yml` needs the owner's workflow instruction.
 
-## B.7 The exact SQL (the whole new file `0074_company_bank_reconciliation.sql`)
+## B.7 The exact SQL (the whole new file `0074_company_bank_reconciliation.sql`; sha256 above)
 ```sql
--- Migration 0074: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: FOUR new tables, their guard functions and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted
--- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session and the void columns of a match; never DELETE or TRUNCATE).
+-- Migration 0074: bank reconciliation (Phase 3.20 slice a). Forward-only and ADDITIVE: SIX new tables, their guard functions, indexes and triggers; no existing object is replaced or modified; nothing is seeded; runtime privileges are NOT granted
+-- here (CompanyRuntimePrivileges: SELECT and INSERT, plus column-level UPDATE only on the close columns of a session, the void columns of a match and the acknowledgement columns of a reversal flag; never DELETE or TRUNCATE).
 -- INERT: nothing imports a statement, opens a session or writes a match in production, and NOTHING POSTS: a match is a link between a statement line and an existing POSTED ledger line of the bank account's bound general-ledger
 -- account; differences, fees and adjustments are NOT written off here (separate approved documents are an open owner question, ARQ; tolerances and bank file formats are open as well, so none is encoded).
--- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file is never imported twice); (2) their lines, append-only, each with an occurrence index and a duplicate key that PostgreSQL RECOMPUTES
--- (sha256 of date, amount, currency, reference, external id and occurrence) and that is unique per bank account (an overlapping re-import creates no duplicate line); a line is in the currency of the bank account; (3) reconciliation sessions
--- (open, then closed, forever); (4) matches: statement line to ledger line with a positive matched amount. PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank
--- account, the ledger line is POSTED, on the account the bank account is bound to, in the statement currency and of the same direction as the statement line, the sum of the ACTIVE matches of a statement line never exceeds its amount and
--- the sum of the ACTIVE matches of a ledger line never exceeds its own amount (a line is used once and only up to its remaining amount, partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided
--- (who, when) while its session is open, which frees its amount.
+-- OWNER POLICY (2026-12-11), enforced by PostgreSQL: (1) NO statement line is ever discarded because its visible values match another line: every supplied line is stored. PostgreSQL itself classifies each new line (the caller cannot choose):
+-- ACCEPTED (1), recognised DUPLICATE (2, with the earlier line it repeats) or HELD FOR REVIEW (3, with the line it resembles) from, in order of preference, the stable bank transaction identifier (same account), the statement number plus sequence
+-- of the line within it, and the running balance after the line; a line whose visible values match an earlier line of ANOTHER import without decisive evidence is held for MANUAL REVIEW: it cannot be matched until a reviewer records a durable,
+-- append-only decision (accept as a distinct transaction, or reject as a duplicate) with a note. (2) ONE open reconciliation session per bank account (Release 1; a unique partial index). (3) A closed session and its matches NEVER change: when a
+-- matched ledger line is later reversed (journal entry status 5), a durable flag records it for acknowledgement (never an automatic void, never a silent edit); an open session cannot be closed while it holds an active match on a reversed ledger line
+-- that is neither voided nor acknowledged.
+-- WHAT IT IS: (1) statement imports of ONE bank account, unique by file hash (the same file bytes are refused loudly, no line is lost), with an optional statement number; (2) their lines, append-only, in the currency of the bank account, with an
+-- optional bank transaction identifier, statement sequence and running balance; (3) review decisions of held lines; (4) reconciliation sessions (open, then closed, forever); (5) matches: statement line to ledger line with a positive matched amount.
+-- PostgreSQL judges every match under a per-bank-account row lock (the cash account row, FOR NO KEY UPDATE; READ COMMITTED only): the session is open and belongs to the bank account, the statement line is accepted (or a held line accepted by review), the ledger line is POSTED,
+-- on the account the bank account is bound to, in the statement currency and of the same direction as the statement line, the sum of the ACTIVE matches of a statement line never exceeds its amount and the sum of the ACTIVE matches of a ledger line
+-- never exceeds its own amount (partial and one-to-many matches are therefore exact and visible). A match is never deleted: it is voided (who, when) while its session is open, which frees its amount; (6) reversal flags.
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0074-bank-reconciliation.cjs (logical dictionary: CompanySchema.BankReconciliation.cs). Do not edit by hand: re-run the generator.
 
 CREATE TABLE t_8706be74 (
     c_d958ac9d uuid NOT NULL,
     c_28cad2c9 uuid NOT NULL,
     c_40385018 char(64) NOT NULL,
+    c_dd5482ca text NULL,
     c_6332624e integer NOT NULL,
     c_f58763ea uuid NOT NULL,
     c_063acba0 timestamptz NOT NULL,
@@ -191,7 +212,8 @@ CREATE TABLE t_8706be74 (
     CONSTRAINT k_40ce0611 FOREIGN KEY (c_28cad2c9) REFERENCES t_1f78861e (c_a448c834),
     CONSTRAINT k_92895034 UNIQUE (c_28cad2c9, c_40385018),
     CONSTRAINT k_0bd84d44 UNIQUE (c_d958ac9d, c_28cad2c9),
-    CONSTRAINT k_0f30f139 CHECK (c_40385018 ~ '^[0-9a-f]{64}$' AND c_6332624e > 0)
+    CONSTRAINT k_0f30f139 CHECK (c_40385018 ~ '^[0-9a-f]{64}$' AND c_6332624e > 0
+        AND (c_dd5482ca IS NULL OR (c_dd5482ca = btrim(c_dd5482ca) AND char_length(c_dd5482ca) BETWEEN 1 AND 50)))
 );
 CREATE FUNCTION f_4082f429() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -210,6 +232,9 @@ CREATE TRIGGER r_4f354092 BEFORE UPDATE ON t_8706be74 FOR EACH ROW EXECUTE FUNCT
 CREATE TRIGGER r_a095c880 BEFORE DELETE ON t_8706be74 FOR EACH ROW EXECUTE FUNCTION f_e4d1f411();
 CREATE TRIGGER r_564590d0 BEFORE TRUNCATE ON t_8706be74 FOR EACH STATEMENT EXECUTE FUNCTION f_e4d1f411();
 
+-- Disposition: 1 accepted, 2 recognised duplicate (RelatedLineId = the earlier line it repeats), 3 held for manual review (RelatedLineId = the line it resembles). Disposition and Basis are DERIVED BY POSTGRESQL (whatever the caller supplies is overwritten).
+-- Basis: 1 new (no candidate), 2 distinct by bank identifier, 3 distinct by running balance, 4 duplicate by bank identifier, 5 duplicate by statement position, 6 duplicate by running balance,
+--        7 review: bank identifier reused with other values, 8 review: same visible values and no decisive evidence, 9 review: position and balance evidence contradict.
 CREATE TABLE t_cf25c8cf (
     c_25e8f33e uuid NOT NULL,
     c_46ed1fcf uuid NOT NULL,
@@ -220,29 +245,80 @@ CREATE TABLE t_cf25c8cf (
     c_51fd83e1 char(3) NOT NULL,
     c_005a5432 text NULL,
     c_c3908425 text NULL,
-    c_3a839750 integer NOT NULL,
-    c_47e0f5fa char(64) NOT NULL,
+    c_15adec0a integer NULL,
+    c_3f25c937 numeric(20,4) NULL,
+    c_40a8737c smallint NOT NULL,
+    c_72b53edc smallint NOT NULL,
+    c_9b64db35 uuid NULL,
     CONSTRAINT k_545642e3 PRIMARY KEY (c_25e8f33e),
     CONSTRAINT k_b9a74862 FOREIGN KEY (c_46ed1fcf, c_e0577897) REFERENCES t_8706be74 (c_d958ac9d, c_28cad2c9),
     CONSTRAINT k_94c42318 UNIQUE (c_46ed1fcf, c_3c52b00d),
-    CONSTRAINT k_929c45fa UNIQUE (c_e0577897, c_47e0f5fa),
     CONSTRAINT k_62d9c002 UNIQUE (c_25e8f33e, c_e0577897),
-    CONSTRAINT k_e6eed21f CHECK (c_3c52b00d > 0 AND c_d171e60d <> 0 AND c_3a839750 >= 1 AND c_51fd83e1 ~ '^[A-Z]{3}$' AND c_47e0f5fa ~ '^[0-9a-f]{64}$'
+    CONSTRAINT k_68b1e64e FOREIGN KEY (c_9b64db35, c_e0577897) REFERENCES t_cf25c8cf (c_25e8f33e, c_e0577897),
+    CONSTRAINT k_e6eed21f CHECK (c_3c52b00d > 0 AND c_d171e60d <> 0 AND c_51fd83e1 ~ '^[A-Z]{3}$' AND (c_15adec0a IS NULL OR c_15adec0a >= 1)
+        AND ((c_40a8737c = 1 AND c_72b53edc IN (1, 2, 3) AND c_9b64db35 IS NULL)
+          OR (c_40a8737c = 2 AND c_72b53edc IN (4, 5, 6) AND c_9b64db35 IS NOT NULL)
+          OR (c_40a8737c = 3 AND c_72b53edc IN (7, 8, 9) AND c_9b64db35 IS NOT NULL))
         AND (c_005a5432 IS NULL OR (c_005a5432 = btrim(c_005a5432) AND char_length(c_005a5432) BETWEEN 1 AND 200))
         AND (c_c3908425 IS NULL OR (c_c3908425 = btrim(c_c3908425) AND char_length(c_c3908425) BETWEEN 1 AND 200)))
 );
+-- backstop of the identifier rule: one ACCEPTED line per bank transaction identifier and bank account (a held line is not accepted until a reviewer decides)
+CREATE UNIQUE INDEX k_8f44acb1 ON t_cf25c8cf (c_e0577897, c_c3908425) WHERE c_c3908425 IS NOT NULL AND c_40a8737c = 1;
+CREATE INDEX k_5241c279 ON t_cf25c8cf (c_e0577897, c_aaaeba54, c_d171e60d);
 CREATE FUNCTION f_fa9d40fa() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    cur text;
-    expected text;
-    parts text[];
+    v_cur text;
+    v_stmt text;
+    v_prior uuid;
+    c record;
+    v_ncand integer := 0;
+    v_pos boolean;
+    v_known boolean;
+    v_equal boolean;
+    v_dup uuid;
+    v_dup_basis smallint;
+    v_conflict uuid;
+    v_none uuid;
 BEGIN
-    SELECT btrim(a.c_844ff4fc) INTO cur FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897;
-    IF cur IS DISTINCT FROM btrim(NEW.c_51fd83e1) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
-    -- unambiguous encoding (permanent): every field is written as <byte length>:<value>, so no value can shift into a neighbouring field
-    parts := ARRAY[to_char(NEW.c_aaaeba54, 'YYYY-MM-DD'), to_char(NEW.c_d171e60d, 'FM9999999999999990.0000'), btrim(NEW.c_51fd83e1), coalesce(NEW.c_005a5432, ''), coalesce(NEW.c_c3908425, ''), NEW.c_3a839750::text];
-    expected := encode(sha256(convert_to((SELECT string_agg(octet_length(convert_to(f, 'UTF8'))::text || ':' || f, '' ORDER BY ord) FROM unnest(parts) WITH ORDINALITY AS u(f, ord)), 'UTF8')), 'hex');
-    IF NEW.c_47e0f5fa <> expected THEN RAISE EXCEPTION 'the duplicate key of a statement line is derived by the database and does not match'; END IF;
+    PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897 FOR NO KEY UPDATE;   -- imports of one bank account are serialised: the classification below sees every earlier line
+    SELECT btrim(a.c_844ff4fc) INTO v_cur FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_e0577897;
+    IF v_cur IS DISTINCT FROM btrim(NEW.c_51fd83e1) THEN RAISE EXCEPTION 'a statement line is in the currency of its bank account'; END IF;
+    SELECT x.c_dd5482ca INTO v_stmt FROM t_8706be74 x WHERE x.c_d958ac9d = NEW.c_46ed1fcf;
+    NEW.c_9b64db35 := NULL;
+    -- 1. the stable bank transaction identifier decides first (equal identifier AND equal date, amount and currency: the same transaction; equal identifier with other values: an anomaly for a human)
+    IF NEW.c_c3908425 IS NOT NULL THEN
+        SELECT x.c_25e8f33e INTO v_prior FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf
+         WHERE x.c_e0577897 = NEW.c_e0577897 AND x.c_c3908425 = NEW.c_c3908425 AND x.c_aaaeba54 = NEW.c_aaaeba54 AND x.c_d171e60d = NEW.c_d171e60d
+           AND btrim(x.c_51fd83e1) = btrim(NEW.c_51fd83e1) ORDER BY (x.c_40a8737c = 1) DESC, i.c_063acba0, x.c_3c52b00d, x.c_25e8f33e LIMIT 1;
+        IF v_prior IS NOT NULL THEN NEW.c_40a8737c := 2; NEW.c_72b53edc := 4; NEW.c_9b64db35 := v_prior; RETURN NEW; END IF;
+        SELECT x.c_25e8f33e INTO v_prior FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf
+         WHERE x.c_e0577897 = NEW.c_e0577897 AND x.c_c3908425 = NEW.c_c3908425 ORDER BY (x.c_40a8737c = 1) DESC, i.c_063acba0, x.c_3c52b00d, x.c_25e8f33e LIMIT 1;
+        IF v_prior IS NOT NULL THEN NEW.c_40a8737c := 3; NEW.c_72b53edc := 7; NEW.c_9b64db35 := v_prior; RETURN NEW; END IF;
+    END IF;
+    -- 2. lines of EARLIER imports with the same visible values (two identical lines inside ONE file are two rows of that file and are both accepted); two different identifiers are different transactions
+    FOR c IN SELECT x.c_25e8f33e AS id, x.c_c3908425 AS ext, x.c_15adec0a AS seq, x.c_3f25c937 AS bal, i.c_dd5482ca AS stmt
+               FROM t_cf25c8cf x JOIN t_8706be74 i ON i.c_d958ac9d = x.c_46ed1fcf
+              WHERE x.c_e0577897 = NEW.c_e0577897 AND x.c_46ed1fcf <> NEW.c_46ed1fcf AND x.c_40a8737c IN (1, 3)
+                AND x.c_aaaeba54 = NEW.c_aaaeba54 AND x.c_d171e60d = NEW.c_d171e60d AND btrim(x.c_51fd83e1) = btrim(NEW.c_51fd83e1) AND x.c_005a5432 IS NOT DISTINCT FROM NEW.c_005a5432
+              ORDER BY i.c_063acba0, x.c_3c52b00d, x.c_25e8f33e
+    LOOP
+        IF NEW.c_c3908425 IS NOT NULL AND c.ext IS NOT NULL THEN CONTINUE; END IF;
+        v_ncand := v_ncand + 1;
+        v_pos := v_stmt IS NOT NULL AND c.stmt IS NOT NULL AND v_stmt = c.stmt AND NEW.c_15adec0a IS NOT NULL AND c.seq IS NOT NULL AND NEW.c_15adec0a = c.seq;
+        v_known := NEW.c_3f25c937 IS NOT NULL AND c.bal IS NOT NULL;
+        v_equal := v_known AND NEW.c_3f25c937 = c.bal;
+        IF v_equal OR (v_pos AND NOT v_known) THEN
+            IF v_dup IS NULL THEN v_dup := c.id; v_dup_basis := CASE WHEN v_pos THEN 5 ELSE 6 END; END IF;
+        ELSIF v_pos AND v_known THEN
+            IF v_conflict IS NULL THEN v_conflict := c.id; END IF;
+        ELSIF NOT v_known THEN
+            IF v_none IS NULL THEN v_none := c.id; END IF;
+        END IF;   -- known and different balances without an equal position: decisive evidence of a DIFFERENT transaction
+    END LOOP;
+    IF v_dup IS NOT NULL THEN NEW.c_40a8737c := 2; NEW.c_72b53edc := v_dup_basis; NEW.c_9b64db35 := v_dup;
+    ELSIF v_conflict IS NOT NULL THEN NEW.c_40a8737c := 3; NEW.c_72b53edc := 9; NEW.c_9b64db35 := v_conflict;
+    ELSIF v_none IS NOT NULL THEN NEW.c_40a8737c := 3; NEW.c_72b53edc := 8; NEW.c_9b64db35 := v_none;
+    ELSE NEW.c_40a8737c := 1; NEW.c_72b53edc := CASE WHEN v_ncand > 0 THEN 3 WHEN NEW.c_c3908425 IS NOT NULL THEN 2 ELSE 1 END; END IF;
     RETURN NEW;
 END;
 $$;
@@ -255,6 +331,37 @@ CREATE TRIGGER r_334036c8 BEFORE INSERT ON t_cf25c8cf FOR EACH ROW EXECUTE FUNCT
 CREATE TRIGGER r_28e3e37e BEFORE UPDATE ON t_cf25c8cf FOR EACH ROW EXECUTE FUNCTION f_a3909ceb();
 CREATE TRIGGER r_dc27c46a BEFORE DELETE ON t_cf25c8cf FOR EACH ROW EXECUTE FUNCTION f_a3909ceb();
 CREATE TRIGGER r_06de16f5 BEFORE TRUNCATE ON t_cf25c8cf FOR EACH STATEMENT EXECUTE FUNCTION f_a3909ceb();
+
+-- the durable, append-only decision of a human on a line held for review (Decision 1 = a distinct transaction: it may be matched; 2 = a duplicate: it never can); one decision per line, final
+CREATE TABLE t_c8869bc2 (
+    c_211096ce uuid NOT NULL,
+    c_7247182f uuid NOT NULL,
+    c_ef6eb9f1 uuid NOT NULL,
+    c_08f5aecb smallint NOT NULL,
+    c_b18b26f1 text NOT NULL,
+    c_e25dd391 uuid NOT NULL,
+    c_1943275c timestamptz NOT NULL,
+    CONSTRAINT k_f35a0ac4 PRIMARY KEY (c_211096ce),
+    CONSTRAINT k_e850b921 FOREIGN KEY (c_ef6eb9f1, c_7247182f) REFERENCES t_cf25c8cf (c_25e8f33e, c_e0577897),
+    CONSTRAINT k_a025f873 UNIQUE (c_ef6eb9f1),
+    CONSTRAINT k_fbf25467 CHECK (c_08f5aecb IN (1, 2) AND c_b18b26f1 = btrim(c_b18b26f1) AND char_length(c_b18b26f1) BETWEEN 1 AND 500)
+);
+CREATE FUNCTION f_f1bd8eb0() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM t_cf25c8cf x WHERE x.c_25e8f33e = NEW.c_ef6eb9f1 AND x.c_e0577897 = NEW.c_7247182f AND x.c_40a8737c = 3) THEN
+        RAISE EXCEPTION 'only a statement line held for review can be decided'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION f_58f45acd() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'bank line review decisions are append-only';
+END;
+$$;
+CREATE TRIGGER r_0ebac013 BEFORE INSERT ON t_c8869bc2 FOR EACH ROW EXECUTE FUNCTION f_f1bd8eb0();
+CREATE TRIGGER r_d7a69169 BEFORE UPDATE ON t_c8869bc2 FOR EACH ROW EXECUTE FUNCTION f_58f45acd();
+CREATE TRIGGER r_ceb42f02 BEFORE DELETE ON t_c8869bc2 FOR EACH ROW EXECUTE FUNCTION f_58f45acd();
+CREATE TRIGGER r_98f6b79d BEFORE TRUNCATE ON t_c8869bc2 FOR EACH STATEMENT EXECUTE FUNCTION f_58f45acd();
 
 CREATE TABLE t_06d25a7a (
     c_d3974da8 uuid NOT NULL,
@@ -271,7 +378,8 @@ CREATE TABLE t_06d25a7a (
     CONSTRAINT k_79f634c0 CHECK (c_faf95834 >= 1 AND c_e2e7a981 IN (1, 2) AND ((c_e2e7a981 = 2) = (c_6364521a IS NOT NULL AND c_b1c3b85c IS NOT NULL))
         AND ((c_6364521a IS NULL) = (c_b1c3b85c IS NULL)))
 );
-CREATE INDEX k_b6b035f1 ON t_06d25a7a (c_72417592, c_e2e7a981);
+-- Release 1: ONE open reconciliation session per bank account
+CREATE UNIQUE INDEX k_97e35b3a ON t_06d25a7a (c_72417592) WHERE c_e2e7a981 = 1;
 CREATE FUNCTION f_6ade8d44() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
@@ -286,6 +394,16 @@ BEGIN
         RAISE EXCEPTION 'the identity of a reconciliation session never changes'; END IF;
     IF NOT (OLD.c_e2e7a981 = 1 AND NEW.c_e2e7a981 = 2 AND NEW.c_faf95834 = OLD.c_faf95834 + 1) THEN
         RAISE EXCEPTION 'a reconciliation session is only closed (once, revision +1); a closed session never changes'; END IF;
+    IF EXISTS (SELECT 1 FROM t_834037ce m JOIN t_783c8d98 j ON j.c_5ffa4fb6 = m.c_cce95318 JOIN t_f3158869 e ON e.c_14f317c6 = j.c_39596059
+                WHERE m.c_c6b278d4 = OLD.c_d3974da8 AND m.c_0a7ccc44 IS NULL AND e.c_4e4c6448 <> 4
+                  AND NOT EXISTS (SELECT 1 FROM t_bd613dea f WHERE f.c_c86c542f = m.c_5dca1736 AND f.c_f50f98af = 2)) THEN
+        RAISE EXCEPTION 'a session with an active match on a reversed ledger line cannot be closed until the match is voided or the reversal is acknowledged'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION f_3b35ea9a() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_72417592 FOR NO KEY UPDATE;   -- a concurrent open waits for the first and then meets the unique index with a clear refusal
     RETURN NEW;
 END;
 $$;
@@ -294,6 +412,7 @@ BEGIN
     RAISE EXCEPTION 'bank reconciliation sessions are never deleted';
 END;
 $$;
+CREATE TRIGGER r_120e18ae BEFORE INSERT ON t_06d25a7a FOR EACH ROW EXECUTE FUNCTION f_3b35ea9a();
 CREATE TRIGGER r_673ce94c BEFORE INSERT OR UPDATE ON t_06d25a7a FOR EACH ROW EXECUTE FUNCTION f_6ade8d44();
 CREATE TRIGGER r_9df33630 BEFORE DELETE ON t_06d25a7a FOR EACH ROW EXECUTE FUNCTION f_b4602b8e();
 CREATE TRIGGER r_01641a8b BEFORE TRUNCATE ON t_06d25a7a FOR EACH STATEMENT EXECUTE FUNCTION f_b4602b8e();
@@ -310,6 +429,7 @@ CREATE TABLE t_834037ce (
     c_106f9f1f uuid NULL,
     c_0a7ccc44 timestamptz NULL,
     CONSTRAINT k_013f2120 PRIMARY KEY (c_5dca1736),
+    CONSTRAINT k_86d4f94d UNIQUE (c_5dca1736, c_2c9e6762),
     CONSTRAINT k_6a64c51a FOREIGN KEY (c_c6b278d4, c_2c9e6762) REFERENCES t_06d25a7a (c_d3974da8, c_72417592),
     CONSTRAINT k_fa600054 FOREIGN KEY (c_fd5a5055, c_2c9e6762) REFERENCES t_cf25c8cf (c_25e8f33e, c_e0577897),
     CONSTRAINT k_b399de81 FOREIGN KEY (c_cce95318) REFERENCES t_783c8d98 (c_5ffa4fb6),
@@ -324,6 +444,7 @@ DECLARE
     st smallint;
     sline numeric;
     scur text;
+    sdisp smallint;
     jacct uuid;
     jcur text;
     jsigned numeric;
@@ -347,8 +468,11 @@ BEGIN
     PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_2c9e6762 FOR NO KEY UPDATE;
     SELECT x.c_e2e7a981 INTO st FROM t_06d25a7a x WHERE x.c_d3974da8 = NEW.c_c6b278d4 AND x.c_72417592 = NEW.c_2c9e6762;
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'a match belongs to an open reconciliation session of the bank account'; END IF;
-    SELECT x.c_d171e60d, btrim(x.c_51fd83e1) INTO sline, scur FROM t_cf25c8cf x WHERE x.c_25e8f33e = NEW.c_fd5a5055 AND x.c_e0577897 = NEW.c_2c9e6762;
+    SELECT x.c_d171e60d, btrim(x.c_51fd83e1), x.c_40a8737c INTO sline, scur, sdisp FROM t_cf25c8cf x WHERE x.c_25e8f33e = NEW.c_fd5a5055 AND x.c_e0577897 = NEW.c_2c9e6762;
     IF sline IS NULL THEN RAISE EXCEPTION 'the statement line belongs to the bank account of the session'; END IF;
+    IF sdisp = 2 THEN RAISE EXCEPTION 'a statement line recognised as a duplicate cannot be matched'; END IF;
+    IF sdisp = 3 AND NOT EXISTS (SELECT 1 FROM t_c8869bc2 rv WHERE rv.c_ef6eb9f1 = NEW.c_fd5a5055 AND rv.c_08f5aecb = 1) THEN
+        RAISE EXCEPTION 'a statement line held for review cannot be matched until a reviewer accepts it as a distinct transaction'; END IF;
     SELECT a.c_320d83b3 INTO bound FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_2c9e6762;
     SELECT j.c_e6bfb072, btrim(j.c_7a2c36af), j.c_d0e33fe9 - j.c_a1befb78, e.c_4e4c6448 INTO jacct, jcur, jsigned, jstatus
       FROM t_783c8d98 j JOIN t_f3158869 e ON e.c_14f317c6 = j.c_39596059 WHERE j.c_5ffa4fb6 = NEW.c_cce95318;
@@ -372,6 +496,49 @@ $$;
 CREATE TRIGGER r_14ca4732 BEFORE INSERT OR UPDATE ON t_834037ce FOR EACH ROW EXECUTE FUNCTION f_f62cf017();
 CREATE TRIGGER r_e6a64f27 BEFORE DELETE ON t_834037ce FOR EACH ROW EXECUTE FUNCTION f_a2d09d7f();
 CREATE TRIGGER r_d8dba059 BEFORE TRUNCATE ON t_834037ce FOR EACH STATEMENT EXECUTE FUNCTION f_a2d09d7f();
+
+-- the durable record that an ACTIVE match (of a closed or an open session) now rests on a ledger line whose journal entry was reversed (status 5). The match itself and its closed session are NEVER changed; a human acknowledges the flag once, with a note.
+CREATE TABLE t_bd613dea (
+    c_47e96467 uuid NOT NULL,
+    c_c86c542f uuid NOT NULL,
+    c_29746bf6 uuid NOT NULL,
+    c_f50f98af smallint NOT NULL,
+    c_4a1fbc07 uuid NOT NULL,
+    c_236a4e92 timestamptz NOT NULL,
+    c_6b8d57dd uuid NULL,
+    c_29c56a80 timestamptz NULL,
+    c_72399025 text NULL,
+    CONSTRAINT k_251b2e2e PRIMARY KEY (c_47e96467),
+    CONSTRAINT k_4cf45fd8 FOREIGN KEY (c_c86c542f, c_29746bf6) REFERENCES t_834037ce (c_5dca1736, c_2c9e6762),
+    CONSTRAINT k_c64b8ad6 UNIQUE (c_c86c542f),
+    CONSTRAINT k_f900aaa0 CHECK (c_f50f98af IN (1, 2) AND ((c_f50f98af = 2) = (c_6b8d57dd IS NOT NULL AND c_29c56a80 IS NOT NULL AND c_72399025 IS NOT NULL))
+        AND ((c_6b8d57dd IS NULL) = (c_29c56a80 IS NULL)) AND (c_72399025 IS NULL OR (c_72399025 = btrim(c_72399025) AND char_length(c_72399025) BETWEEN 1 AND 500)))
+);
+CREATE FUNCTION f_4478c33b() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.c_f50f98af <> 1 THEN RAISE EXCEPTION 'a reversal flag starts open'; END IF;
+        IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'reversal flags are written under READ COMMITTED only'; END IF;
+        PERFORM 1 FROM t_1f78861e a WHERE a.c_a448c834 = NEW.c_29746bf6 FOR NO KEY UPDATE;
+        IF NOT EXISTS (SELECT 1 FROM t_834037ce m JOIN t_783c8d98 j ON j.c_5ffa4fb6 = m.c_cce95318 JOIN t_f3158869 e ON e.c_14f317c6 = j.c_39596059
+                        WHERE m.c_5dca1736 = NEW.c_c86c542f AND m.c_2c9e6762 = NEW.c_29746bf6 AND m.c_0a7ccc44 IS NULL AND e.c_4e4c6448 = 5) THEN
+            RAISE EXCEPTION 'a reversal flag records an active match whose ledger line was reversed'; END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.c_47e96467 <> OLD.c_47e96467 OR NEW.c_c86c542f <> OLD.c_c86c542f OR NEW.c_29746bf6 <> OLD.c_29746bf6 OR NEW.c_4a1fbc07 <> OLD.c_4a1fbc07 OR NEW.c_236a4e92 <> OLD.c_236a4e92 THEN
+        RAISE EXCEPTION 'the identity of a reversal flag never changes'; END IF;
+    IF NOT (OLD.c_f50f98af = 1 AND NEW.c_f50f98af = 2) THEN RAISE EXCEPTION 'a reversal flag is acknowledged once and never changes afterwards'; END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE FUNCTION f_96b15047() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'bank reversal flags are never deleted';
+END;
+$$;
+CREATE TRIGGER r_fdec99be BEFORE INSERT OR UPDATE ON t_bd613dea FOR EACH ROW EXECUTE FUNCTION f_4478c33b();
+CREATE TRIGGER r_344c378a BEFORE DELETE ON t_bd613dea FOR EACH ROW EXECUTE FUNCTION f_96b15047();
+CREATE TRIGGER r_53a9eb9d BEFORE TRUNCATE ON t_bd613dea FOR EACH STATEMENT EXECUTE FUNCTION f_96b15047();
 ```
 
 ---
@@ -543,7 +710,7 @@ CREATE TRIGGER r_87251aff BEFORE TRUNCATE ON t_daa494ff FOR EACH STATEMENT EXECU
 # Common: evidence summary, pins, open questions, limits
 
 ## T.1 Combined evidence (executed)
-* Head of this document's commit base: `c9fd8aa3`. PostgreSQL on the isolated 5433 cluster, scratch numbers 0067 to 0069 for the three files (byte-identical body): the three classes together **27/27 passed** after review round 1 (8 + 14 + 5; first round 24/24) (`scripts/test-pg/run-oneshot.sh --force-shared --build --filter ...`; a SUBSET run, exit 4 by design, never a verification of the full suite).
+* Head of this document's commit base: `c9fd8aa3`. PostgreSQL on the isolated 5433 cluster, scratch numbers 0067 to 0069 for the three files (byte-identical body): the three classes together **27/27 passed** after review round 1 (8 + 14 + 5; first round 24/24); 0074 was then REDESIGNED (revision 2, Package B): `BankReconciliationTests` now 20/20 on its own, so the three classes total 33 (8 + 20 + 5) (`scripts/test-pg/run-oneshot.sh --force-shared --build --filter ...`; a SUBSET run, exit 4 by design, never a verification of the full suite).
 * Unit project `Hasm.Infrastructure.Tests` with the scratch numbering: 3541 passed, **3 failed, all expected pin fallout** (see T.2). The pure-domain B6 tests (8) are inside the 3541. Review round 1 (record `docs/review-records/B6-drafts-local-review.md` on `origin/docs/review-b6`): M-1 (void under REPEATABLE READ), M-2 (key encoding), M-3 (owner question B-Q1 plus reporting), M-4 (counts), M-5 (three mutation survivors), L-1 to L-5 are addressed; the three mutation tests were run by the author as removal mutants (see T.1b).
 
 ## T.1b Removal mutations run by the author (scratch numbering, each mutant must be KILLED by a test)
@@ -552,14 +719,13 @@ See the result line appended by the author below.
 ## T.2 Pinned tests and registry that need reconciliation at merge (NOT edited on this branch, deliberately)
 The committed files are 0073 to 0075 with a gap after 0066 (loader contiguity), so this branch cannot be a green company migration set; editing pins here would only create conflicts with the other queued migration branches. At merge time, in merge order:
 1. `CompanySchemaTests.System_and_company_migration_sets_are_separate`: the expected company version list gains the three final numbers.
-2. `ConfigurationSchemaContractTests.Company_migrations_create_only_the_approved_tables_until_financial_probes_exist`: the approved table list gains 8 tables (`RecurringRun`, `BankStatementImport`, `BankStatementLine`, `BankReconciliationSession`, `BankMatch`, `PrintTemplate`, `PrintTemplateVersion`, `PrintTemplateSeal`).
-3. `TrackingLedgerSchemaDerivationTests.The_runtime_catalog_grants_the_gate_select_only_and_exactly_the_planned_column_limited_updates`: the expected number of column-limited update entries goes from 3 to 7 (four new entries).
+2. `ConfigurationSchemaContractTests.Company_migrations_create_only_the_approved_tables_until_financial_probes_exist`: the approved table list gains 10 tables (`RecurringRun`, `BankStatementImport`, `BankStatementLine`, `BankLineReview`, `BankReconciliationSession`, `BankMatch`, `BankMatchFlag`, `PrintTemplate`, `PrintTemplateVersion`, `PrintTemplateSeal`).
+3. `TrackingLedgerSchemaDerivationTests.The_runtime_catalog_grants_the_gate_select_only_and_exactly_the_planned_column_limited_updates`: the expected number of column-limited update entries goes from 3 to 8 (five new entries: run, session, match, match flag, print template).
 4. The PostgreSQL pinned journal counts (`66L` in 12 places of `BranchTests`, `ChartTests`, `CompanyConfigurationTests`, `CompanyProvisioningTests`, `CompanyRuntimeIsolationTests`, `CompanyRuntimeTests`, `FiscalTests`, `WarehouseTests`) rise by 3 plus whatever merges before.
-5. `.github/workflows/backend.yml`: registry lines for the three classes (8, 14, 5; +27 in the header total, by script) under standing authorization DP-02 after independent review, and three generator `--check` steps (workflow edit: owner instruction required).
+5. `.github/workflows/backend.yml`: registry lines for the three classes (8, 20, 5; +33 in the header total, by script) under standing authorization DP-02 after independent review, and three generator `--check` steps (workflow edit: owner instruction required).
 
 ## T.3 Open owner questions (not answered, nothing invented; affected parts stay unimplemented or fail closed)
-* **B-Q1 (deduplication across files, 3.20)**: PostgreSQL treats two lines of one account with the same date, amount, currency, reference, external id and occurrence index as ONE line, also when they come from different statement files. A genuine second transaction that is identical in all these fields and arrives in a later, non-overlapping file therefore is NOT created. Fail-safe in the draft: it is never dropped silently: the import result lists the positions of every skipped line (`SkippedLineNos`) so the caller must show them for review. Which rule is right is a business decision NOT taken here. Options: (a) dedupe within the overlapping date range only; (b) include the statement file sequence/balance in the key; (c) manual review of every skipped line (the draft's default). Until decided, the draft keeps the content key plus the reporting.
-* **B-Q2**: may a bank account have several open reconciliation sessions at the same time (the draft allows it)? Also: lines of a reversed journal entry cannot be matched (status 5) and existing matches on them stay active: report, auto-void or block?
+* **B-Q1 and B-Q2 are ANSWERED by the owner policy of 2026-12-11** (no silent discard, identifier then sequence or balance evidence, manual review with durable audit, one open session per bank account, no silent mutation of closed reconciliations): see Package B, B.0. Still open for the owner: who may decide a held line and whether the importer may decide it (separation of duties); whether a flagged reversal should also block opening the next session until acknowledged (the draft does not); the statement fields a parser must supply (statement number, sequence, running balance) and how reliable each bank format makes them (basis 5 and 6 are only as reliable as that data).
 * 3.20(c): bank file formats and parsers; matching tolerances; separate adjustment documents for fees and differences and their approval; reconciliation approval and separation of duties on close. Recorded; NOT implemented. Also: whether a match of a later reversed journal entry must be auto-voided or reported.
 * 3.21: the template model and its permissions; conditional auto approval and posting (AR-34); alerts; catch-up bound.
 * 3.22(a): the inter-branch clearing account mapping per company and its approver (AR-35) stays an owner question; nothing for it is in these packages.
@@ -569,6 +735,6 @@ The committed files are 0073 to 0075 with a gap after 0066 (loader contiguity), 
 * No independent review has been performed (this branch is local drafting; the Class B gate needs an independent full-diff review before the owner is asked).
 * Not measured under load; no mutation testing of the new tests; no frontend, Tauri or hosted-CI evidence; no full PostgreSQL suite.
 * The services have no authorization layer, no endpoint and no dependency-injection registration by design (activation is a later, separately reviewed slice that also needs permission codes and system-database role grants).
-* New audit event types 2500 to 2503, 2510 to 2514 and 2520 to 2523 were chosen as the next free ranges after 2403 in the repository; allocate or move them in the register at merge time.
+* New audit event types 2500 to 2503, 2510 to 2519 and 2520 to 2523 were chosen as the next free ranges after 2403 in the repository; allocate or move them in the register at merge time.
 
 Result (author, scratch numbers 0067 to 0069, `run-isolated.sh`): with the baseline all 27 tests pass; with FOUR removal mutants applied at once (0073 retry attempt + 1 check, 0075 version contiguity check, 0075 seal body-hash check, 0074 READ COMMITTED refusal on the void path and on session close) exactly four tests fail, one per mutant: `PostgreSQL_refuses_a_forged_row...` (retry), `Versions_are_immutable_contiguous...` (contiguity, valid hash with a gap), `A_document_is_sealed_once...` (forged seal hash), `A_match_cannot_be_voided_or_a_session_closed_from_a_stale_snapshot...` (REPEATABLE READ and SERIALIZABLE). The reviewer's other mutants (document uniqueness, ledger over-match, posted, closed-session void, direction) were killed in the review run.

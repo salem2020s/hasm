@@ -231,8 +231,10 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.RecurringRun.Table, ["SELECT", "INSERT"]),
         (CompanySchema.BankStatementImport.Table, ["SELECT", "INSERT"]),
         (CompanySchema.BankStatementLine.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankLineReview.Table, ["SELECT", "INSERT"]),
         (CompanySchema.BankReconciliationSession.Table, ["SELECT", "INSERT"]),
         (CompanySchema.BankMatch.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.BankMatchFlag.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplate.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateVersion.Table, ["SELECT", "INSERT"]),
         (CompanySchema.PrintTemplateSeal.Table, ["SELECT", "INSERT"]),
@@ -255,6 +257,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.RecurringRun.Table, [CompanySchema.RecurringRun.Status, CompanySchema.RecurringRun.DocumentType, CompanySchema.RecurringRun.DocumentId, CompanySchema.RecurringRun.FailureReason, CompanySchema.RecurringRun.Attempt, CompanySchema.RecurringRun.ClaimedBy, CompanySchema.RecurringRun.ClaimedAtUtc, CompanySchema.RecurringRun.CompletedAtUtc, CompanySchema.RecurringRun.Revision]),
         (CompanySchema.BankReconciliationSession.Table, [CompanySchema.BankReconciliationSession.Status, CompanySchema.BankReconciliationSession.ClosedBy, CompanySchema.BankReconciliationSession.ClosedAtUtc, CompanySchema.BankReconciliationSession.Revision]),
         (CompanySchema.BankMatch.Table, [CompanySchema.BankMatch.VoidedBy, CompanySchema.BankMatch.VoidedAtUtc]),
+        (CompanySchema.BankMatchFlag.Table, [CompanySchema.BankMatchFlag.Status, CompanySchema.BankMatchFlag.ReviewedBy, CompanySchema.BankMatchFlag.ReviewedAtUtc, CompanySchema.BankMatchFlag.ReviewNote]),
         (CompanySchema.PrintTemplate.Table, [CompanySchema.PrintTemplate.NameAr, CompanySchema.PrintTemplate.NameEn, CompanySchema.PrintTemplate.IsActive, CompanySchema.PrintTemplate.Revision, CompanySchema.PrintTemplate.UpdatedAtUtc]),
     ];
 
