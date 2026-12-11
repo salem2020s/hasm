@@ -3,6 +3,7 @@
 # HASM_REQUIRE_PG_TESTS=1 and HASM_REQUIRE_PG_ROLE_TESTS=1 (a closed gate fails instead of skipping), then requires 0 failed and 0 skipped/not executed from the TRX counters.
 # Usage: scripts/test-pg/run-pg-tests.sh [--build] [extra dotnet test arguments, e.g. --filter "FullyQualifiedName~PricingApiTests"]
 # Without --build the solution must already be built in Release (dotnet build src/backend/Hasm.slnx -c Release).
+# HASM_TEST_PROJECT (a project directory below tests/, default the HASM suite) lets the SEPARATE licensing service tests (tests/licensing) use the same disposable-cluster harness.
 # Any extra argument makes the run a SUBSET: it is reported as such (never as a verification of the suite) (run-oneshot.sh additionally exits 4 for a passing subset).
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 assert_safe_locations
@@ -34,7 +35,7 @@ trx_dir="${TEST_ROOT}/trx"
 rm -rf "${trx_dir}"; install -d -m 700 "${trx_dir}"
 start=$(date +%s)
 set +e
-dotnet test tests/integration/Hasm.Database.IntegrationTests --no-build -c Release --nologo \
+dotnet test "${HASM_TEST_PROJECT:-tests/integration/Hasm.Database.IntegrationTests}" --no-build -c Release --nologo \
   --logger "trx;LogFileName=pg-integration.trx" --results-directory "${trx_dir}" "$@" 9>&-
 code=$?
 set -e
