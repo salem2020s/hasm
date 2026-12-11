@@ -36,11 +36,25 @@ public class DirectSupplierInvoiceTests
     }
 
     [Theory]
-    [InlineData("5", "0")]
-    [InlineData("0", "-0.01")]
-    [InlineData("0.01", "0.01")]
-    public void Invoice_level_discount_or_rounding_is_refused(string disc, string round) =>
-        Assert.Equal(DirectInvoiceRefusal.InvoiceLevelAdjustmentNotSupported, P(I(L()) with { InvoiceLevelDiscount = decimal.Parse(disc), RoundingDifference = decimal.Parse(round) }).RefusalCode);
+    [InlineData("5", "0", DirectInvoiceRefusal.InvoiceLevelDiscountNeedsLandedCostContract)]
+    [InlineData("0", "-0.01", DirectInvoiceRefusal.InvoiceRoundingDifferenceNotSupported)]
+    [InlineData("0.01", "0.01", DirectInvoiceRefusal.InvoiceRoundingDifferenceNotSupported)]
+    public void Invoice_level_discount_or_rounding_is_refused_with_its_own_code(string disc, string round, string code) =>
+        Assert.Equal(code, P(I(L()) with { InvoiceLevelDiscount = decimal.Parse(disc), RoundingDifference = decimal.Parse(round) }).RefusalCode);
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public void A_zero_or_negative_net_is_refused_O5A(string net) =>
+        Assert.Equal(DirectInvoiceRefusal.NetNotPositive, P(I(L(net: decimal.Parse(net)))).RefusalCode);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("-1")]
+    [InlineData("0")]
+    [InlineData("0.00000000000000000001")]
+    public void A_foreign_currency_document_needs_a_rate_valid_by_the_central_validator(string? rate) =>
+        Assert.Equal(DirectInvoiceRefusal.InvalidExchangeRate, P(I(L()) with { CurrencyCode = "EUR", DocumentIsForeignCurrency = true, ExchangeRate = rate is null ? null : decimal.Parse(rate) }).RefusalCode);
 
     [Fact]
     public void Refusal_matrix()
@@ -48,14 +62,13 @@ public class DirectSupplierInvoiceTests
         Assert.Equal(DirectInvoiceRefusal.SupplierControlAccountMissing, DirectSupplierInvoicePlanner.Plan(I(L()), Taxes, null).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.NoLines, P(I()).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.NonPositiveQuantity, P(I(L(qty: 0m))).RefusalCode);
-        Assert.Equal(DirectInvoiceRefusal.NegativeAmount, P(I(L(net: -1m))).RefusalCode);
+        Assert.Equal(DirectInvoiceRefusal.NegativeAmount, P(I(L(tax: -1m))).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.AmountNotInMinorUnits, P(I(L(net: 1.005m))).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.InventoryAccountMissing, P(I(L(acc: Guid.Empty))).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, P(I(L(10m, 1m, null))).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityUndeclared, P(I(L(10m, 1m, Guid.NewGuid()))).RefusalCode);
         Assert.Equal(DirectInvoiceRefusal.TaxRecoverabilityNotSupported, P(I(L(10m, 1m, NrId))).RefusalCode);
-        Assert.Equal(DirectInvoiceRefusal.FxDifferenceNotSupported, P(I(L()) with { DocumentIsForeignCurrency = true, ExchangeRate = null }).RefusalCode);
-        Assert.Equal(2, P(I(L(), L(qty: -1m))).RefusedLine);
+                Assert.Equal(2, P(I(L(), L(qty: -1m))).RefusedLine);
     }
 
     [Fact]

@@ -13,17 +13,33 @@ public class GrniRegisterTests
         public readonly Dictionary<(Guid, int), GrniReceiptLine> Lines = new();
         public decimal LedgerGrni; // credit-positive
         public void Receive(Guid doc, int no, Guid sup, decimal qty, decimal val) { Lines[(doc, no)] = new(doc, no, sup, "USD", qty, val, 0m, 0m); LedgerGrni += val; }
-        public bool Invoice(Guid doc, int no, decimal qty)
+
+        /// <summary>The invoice net asked for is the derived series value when it can be derived; a quantity the series cannot derive is submitted with a zero net so that the MATCHER itself refuses it (no harness guard).</summary>
+        public SupplierInvoiceMatchResult Invoice(Guid doc, int no, decimal qty)
         {
             var l = Lines[(doc, no)];
-            if (l.QuantityCleared + qty > l.QuantityReceived) return false; // the matcher refuses it too (quantity_exceeds_received)
-            var v = ReceiptValuationDerivation.Derive(l.RetainedValuation, l.QuantityReceived, qty, l.QuantityCleared, l.AmountCleared, 2);
-            var facts = new ReceiptLineFacts(doc, no, l.SupplierId, "USD", null, l.QuantityReceived, l.RetainedValuation, 0m, null, l.QuantityCleared, l.AmountCleared, 0m);
-            var res = SupplierInvoiceMatcher.Match(new(l.SupplierId, "USD", null, 2, [new(doc, no, qty, v.Amount, 0m)]), [facts], new Dictionary<Guid, TaxDeclaration>(), Grni, Ctl);
-            if (!res.Accepted) return false;
+            decimal net = 0m;
+            try { net = ReceiptValuationDerivation.Derive(l.RetainedValuation, l.QuantityReceived, qty, l.QuantityCleared + l.QuantityReturned, l.AmountCleared + l.AmountReturned, 2).Amount; } catch (ArgumentOutOfRangeException) { }
+            var facts = new ReceiptLineFacts(doc, no, l.SupplierId, "USD", null, l.QuantityReceived, l.RetainedValuation, 0m, null, l.QuantityCleared, l.AmountCleared, 0m, l.QuantityReturned, l.AmountReturned, 0m);
+            var res = SupplierInvoiceMatcher.Match(new(l.SupplierId, "USD", null, 2, [new(doc, no, qty, net, 0m)]), [facts], new Dictionary<Guid, TaxDeclaration>(), Grni, Ctl, "USD");
+            if (!res.Accepted) return res;
             LedgerGrni -= res.Clearing!.Journal.Where(j => j.AccountId == Grni).Sum(j => j.Debit - j.Credit);
             Lines[(doc, no)] = l with { QuantityCleared = l.QuantityCleared + qty, AmountCleared = l.AmountCleared + res.Clearing.Lines[0].GrniDebit };
-            return true;
+            return res;
+        }
+
+        /// <summary>An uninvoiced return through the real S8 planner; the engine issue cost is the original cost by construction of the scenario.</summary>
+        public PurchaseReturnPlanResult Return(Guid doc, int no, decimal qty)
+        {
+            var l = Lines[(doc, no)];
+            decimal expected = 0m;
+            try { expected = ReceiptValuationDerivation.Derive(l.RetainedValuation, l.QuantityReceived, qty, l.QuantityCleared + l.QuantityReturned, l.AmountCleared + l.AmountReturned, 2).Amount; } catch (ArgumentOutOfRangeException) { }
+            var o = new PurchaseReturnOriginal(doc, no, l.SupplierId, "USD", null, l.QuantityReceived, l.RetainedValuation, 0m, null, true, false, l.QuantityCleared, l.AmountCleared, 0m, l.QuantityReturned, l.AmountReturned, 0m, 0m, 0m, 0m, Guid.NewGuid());
+            var res = PurchaseReturnPlanner.Plan(o, new(l.SupplierId, "USD", null, "USD", 2, true, qty, expected, true, null), new Dictionary<Guid, TaxDeclaration>(), Grni, Ctl);
+            if (!res.Accepted) return res;
+            LedgerGrni -= res.Plan!.Journal.Where(j => j.AccountId == Grni).Sum(j => j.Debit - j.Credit);
+            Lines[(doc, no)] = l with { QuantityReturned = l.QuantityReturned + qty, AmountReturned = l.AmountReturned + res.Plan.Cost };
+            return res;
         }
         public GrniReconciliation Check() => GrniRegister.Reconcile(LedgerGrni, GrniRegister.Build(Lines.Values, "USD"));
     }
@@ -37,14 +53,31 @@ public class GrniRegisterTests
         w.Receive(a, 1, Sup, 7m, 1000000.01m); Assert.True(w.Check().Holds);
         w.Receive(a, 2, Sup, 3m, 33.33m); Assert.True(w.Check().Holds);
         w.Receive(b, 1, Sup2, 10m, 99.99m); Assert.True(w.Check().Holds);
-        foreach (var q in new[] { 3m, 2m, 2m }) { Assert.True(w.Invoice(a, 1, q)); Assert.True(w.Check().Holds); }
-        Assert.True(w.Invoice(b, 1, 4m)); Assert.True(w.Check().Holds);
-        Assert.False(w.Invoice(b, 1, 7m)); // refused: more than received
+        foreach (var q in new[] { 3m, 2m, 2m }) { Assert.True(w.Invoice(a, 1, q).Accepted); Assert.True(w.Check().Holds); }
+        Assert.True(w.Invoice(b, 1, 4m).Accepted); Assert.True(w.Check().Holds);
+        Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, w.Invoice(b, 1, 7m).RefusalCode); // refused by the matcher itself
         Assert.True(w.Check().Holds);          // a refusal changes nothing
-        Assert.True(w.Invoice(b, 1, 6m)); Assert.True(w.Check().Holds);
+        Assert.True(w.Invoice(b, 1, 6m).Accepted); Assert.True(w.Check().Holds);
         var rep = GrniRegister.Build(w.Lines.Values, "USD");
         Assert.Equal(33.33m, rep.OpenValue);
         Assert.Single(rep.OpenItems);
+    }
+
+    [Fact]
+    public void M1_identity_holds_after_every_return_and_100_over_3_units_leaves_no_residue()
+    {
+        var w = new World();
+        Guid a = Guid.NewGuid();
+        w.Receive(a, 1, Sup, 3m, 100m);
+        Assert.True(w.Invoice(a, 1, 1m).Accepted); Assert.True(w.Check().Holds);          // 33.33
+        Assert.True(w.Return(a, 1, 1m).Accepted); Assert.True(w.Check().Holds);           // 33.33 uninvoiced
+        Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, w.Invoice(a, 1, 2m).RefusalCode); // returned unit cannot be invoiced
+        Assert.True(w.Check().Holds);
+        Assert.True(w.Invoice(a, 1, 1m).Accepted); Assert.True(w.Check().Holds);          // residual 33.34
+        Assert.Equal(0m, w.LedgerGrni);
+        Assert.Empty(GrniRegister.Build(w.Lines.Values, "USD").OpenItems);
+        Assert.False(w.Return(a, 1, 1m).Accepted); // nothing uninvoiced is left; an invoiced-goods return is not part of this harness and needs its own credit and cost
+        Assert.True(w.Check().Holds);
     }
 
     [Fact]

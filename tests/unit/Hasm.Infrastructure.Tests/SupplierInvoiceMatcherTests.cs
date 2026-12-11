@@ -13,7 +13,7 @@ public class SupplierInvoiceMatcherTests
         new(Rcpt, 1, sup ?? Sup, cur, rate, qty, val, tax, taxId, pq, pa, pt);
     private static SupplierInvoiceInput I(decimal qty, decimal net, decimal tax = 0m, string cur = "USD", decimal? rate = null, int minor = 2, params SupplierInvoiceLine[] more) =>
         new(Sup, cur, rate, minor, [new(Rcpt, 1, qty, net, tax), .. more]);
-    private static SupplierInvoiceMatchResult M(SupplierInvoiceInput inv, ReceiptLineFacts r) => SupplierInvoiceMatcher.Match(inv, [r], Taxes, Grni, Ctl);
+    private static SupplierInvoiceMatchResult M(SupplierInvoiceInput inv, ReceiptLineFacts r) => SupplierInvoiceMatcher.Match(inv, [r], Taxes, Grni, Ctl, "USD");
 
     [Fact]
     public void Full_invoice_clears_exactly_the_valuation_and_the_journal_balances()
@@ -65,8 +65,8 @@ public class SupplierInvoiceMatcherTests
     public void Short_closed_line_keeps_its_recorded_valuation_and_a_sub_minor_residue_difference_is_refused()
     {
         var r = R(qty: 1.5m, val: 50.000m) with { CurrencyCode = "JOD" };
-        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, M(I(1.5m, 49.999m, cur: "JOD", minor: 3), r).RefusalCode);
-        Assert.True(M(I(1.5m, 50.000m, cur: "JOD", minor: 3), r).Accepted);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, SupplierInvoiceMatcher.Match(I(1.5m, 49.999m, cur: "JOD", minor: 3), [r], Taxes, Grni, Ctl, "JOD").RefusalCode);
+        Assert.True(SupplierInvoiceMatcher.Match(I(1.5m, 50.000m, cur: "JOD", minor: 3), [r], Taxes, Grni, Ctl, "JOD").Accepted);
     }
 
     [Fact]
@@ -74,12 +74,12 @@ public class SupplierInvoiceMatcherTests
     {
         var r = R(tax: 15m, taxId: TaxId);
         Assert.Equal(SupplierInvoiceRefusal.TaxDiffersFromOrder, M(I(10m, 100m, 14.99m), r).RefusalCode);
-        Assert.Equal(SupplierInvoiceRefusal.TaxRecoverabilityUndeclared, SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration>(), Grni, Ctl).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.TaxRecoverabilityUndeclared, SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration>(), Grni, Ctl, "USD").RefusalCode);
         foreach (var rec in new[] { TaxRecoverability.NonRecoverable, TaxRecoverability.PartlyRecoverable })
             Assert.Equal(SupplierInvoiceRefusal.TaxRecoverabilityNotSupported,
-                SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(rec, TaxAcc) }, Grni, Ctl).RefusalCode);
+                SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(rec, TaxAcc) }, Grni, Ctl, "USD").RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.TaxAccountMissing,
-            SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(TaxRecoverability.FullyRecoverable, null) }, Grni, Ctl).RefusalCode);
+            SupplierInvoiceMatcher.Match(I(10m, 100m, 15m), [r], new Dictionary<Guid, TaxDeclaration> { [TaxId] = new(TaxRecoverability.FullyRecoverable, null) }, Grni, Ctl, "USD").RefusalCode);
     }
 
     [Fact]
@@ -88,9 +88,9 @@ public class SupplierInvoiceMatcherTests
         Assert.Equal(SupplierInvoiceRefusal.FxDifferenceNotSupported, M(I(10m, 100m, cur: "EUR", rate: 1.11m), R(cur: "EUR", rate: 1.10m)).RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.PartyDiffers, M(I(10m, 100m), R(sup: Guid.NewGuid())).RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.CurrencyDiffers, M(I(10m, 100m, cur: "EUR"), R()).RefusalCode);
-        Assert.Equal(SupplierInvoiceRefusal.MappingMissing, SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, null, Ctl).RefusalCode);
-        Assert.Equal(SupplierInvoiceRefusal.SupplierControlAccountMissing, SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, Grni, null).RefusalCode);
-        Assert.Equal(SupplierInvoiceRefusal.ReceiptLineNotValued, SupplierInvoiceMatcher.Match(I(10m, 100m), [], Taxes, Grni, Ctl).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.MappingMissing, SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, null, Ctl, "USD").RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.SupplierControlAccountMissing, SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, Grni, null, "USD").RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.ReceiptLineNotValued, SupplierInvoiceMatcher.Match(I(10m, 100m), [], Taxes, Grni, Ctl, "USD").RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.NonPositiveQuantity, M(I(0m, 0m), R()).RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.DuplicateReceiptLine, M(I(5m, 50m, more: new SupplierInvoiceLine(Rcpt, 1, 5m, 50m, 0m)), R()).RefusalCode);
     }
@@ -106,5 +106,39 @@ public class SupplierInvoiceMatcherTests
         Assert.Empty(t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).Where(f => !f.IsLiteral && !f.IsInitOnly));
         Assert.Empty(t.GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public).Where(p => p.CanWrite));
         Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, M(I(10m, 100.01m), R()).RefusalCode);
+    }
+
+    [Fact]
+    public void Foreign_currency_needs_valid_rates_by_the_central_validator()
+    {
+        foreach (var bad in new decimal?[] { null, -1m, 0m })
+            Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: bad), R(cur: "EUR", rate: bad)).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: null), R(cur: "EUR", rate: 1.1m)).RefusalCode);   // invoice side alone
+        Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: 1.1m), R(cur: "EUR", rate: null)).RefusalCode);   // receipt side alone
+        Assert.True(M(I(10m, 100m, cur: "EUR", rate: 1.1m), R(cur: "EUR", rate: 1.1m)).Accepted);
+    }
+
+    [Fact]
+    public void An_invoice_without_lines_is_refused() =>
+        Assert.Equal(SupplierInvoiceRefusal.NoLines, M(new(Sup, "USD", null, 2, []), R()).RefusalCode);
+
+    [Fact]
+    public void An_over_cleared_receipt_line_is_refused_with_a_code_and_never_throws()
+    {
+        Assert.Equal(SupplierInvoiceRefusal.ReceiptLineInconsistent, M(I(1m, 10m), R(pq: 1m, pa: 150m)).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.ReceiptLineInconsistent, M(I(1m, 10m), R(pq: 11m, pa: 10m)).RefusalCode);
+    }
+
+    [Fact]
+    public void Returned_units_cannot_be_invoiced_and_the_combined_series_leaves_no_residue()
+    {
+        // 100.00 over 3 units: invoice 1 (33.33), return 1 uninvoiced (33.33), the last unit carries the residual 33.34
+        var r = R(qty: 3m, val: 100m, pq: 1m, pa: 33.33m) with { QuantityReturned = 1m, AmountReturned = 33.33m };
+        Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, M(I(2m, 66.67m), r).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, M(I(1m, 33.33m), r).RefusalCode);
+        var ok = M(I(1m, 33.34m), r);
+        Assert.True(ok.Accepted);
+        Assert.True(ok.Clearing!.Lines[0].IsFinalResidual);
+        Assert.Equal(100m, 33.33m + 33.33m + ok.Clearing.Lines[0].GrniDebit);
     }
 }

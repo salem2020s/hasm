@@ -1,7 +1,7 @@
 namespace Hasm.Infrastructure.Purchasing;
 
-/// <summary>One approved receipt line as the GRNI register sees it: the retained (sealed) valuation, what has been received and what supplier invoices have cleared so far.</summary>
-public sealed record GrniReceiptLine(Guid ReceiptDocumentId, int LineNo, Guid SupplierId, string CurrencyCode, decimal QuantityReceived, decimal RetainedValuation, decimal QuantityCleared, decimal AmountCleared);
+/// <summary>One approved receipt line as the GRNI register sees it: the retained (sealed) valuation, what has been received, what supplier invoices have cleared and what UNINVOICED purchase returns (S8, Dr GRNI) have removed so far. Returns of invoiced goods never touch GRNI.</summary>
+public sealed record GrniReceiptLine(Guid ReceiptDocumentId, int LineNo, Guid SupplierId, string CurrencyCode, decimal QuantityReceived, decimal RetainedValuation, decimal QuantityCleared, decimal AmountCleared, decimal QuantityReturned = 0m, decimal AmountReturned = 0m);
 
 /// <summary>One open item of the GRNI register: a receipt line whose valuation is not yet fully cleared.</summary>
 public sealed record GrniOpenItem(Guid ReceiptDocumentId, int LineNo, Guid SupplierId, string CurrencyCode, decimal OpenQuantity, decimal OpenValue);
@@ -32,7 +32,7 @@ public sealed record GrniReconciliation(decimal LedgerBalance, decimal RegisterO
 
 /// <summary>
 /// The derived GRNI register and open-item report (Phase 3.15 S9, SRS 7.5, D-205; plan identity "GRNI balance = sum of open receipt value"). Pure read model over receipt valuations and invoice clearings: nothing is stored,
-/// no migration, no caller, INERT. Purchase returns (S8) are NOT part of it yet: they will reduce the open value when built. Base currency only (D-048 default S9-1): a foreign-currency line is reported as an
+/// no migration, no caller, INERT. Uninvoiced purchase returns (S8) reduce the open quantity and value. Base currency only (D-048 default S9-1): a foreign-currency line is reported as an
 /// inconsistency (<c>fx_difference_not_supported</c>), never converted or tracked here (cross-rate treatment waits for 3.18).
 /// </summary>
 public static class GrniRegister
@@ -46,11 +46,11 @@ public static class GrniRegister
         {
             if (!seen.Add((l.ReceiptDocumentId, l.LineNo))) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.DuplicateLine)); continue; }
             if (!string.Equals(l.CurrencyCode, baseCurrency, StringComparison.Ordinal)) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ForeignCurrencyNotSupported)); continue; }
-            if (l.QuantityReceived < 0m || l.RetainedValuation < 0m || l.QuantityCleared < 0m || l.AmountCleared < 0m) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.NegativeFigure)); continue; }
-            if (l.QuantityCleared > l.QuantityReceived) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedExceedsReceived)); continue; }
-            if (l.AmountCleared > l.RetainedValuation) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedValueExceedsValuation)); continue; }
-            var openQty = l.QuantityReceived - l.QuantityCleared;
-            var openValue = l.RetainedValuation - l.AmountCleared;
+            if (l.QuantityReceived < 0m || l.RetainedValuation < 0m || l.QuantityCleared < 0m || l.AmountCleared < 0m || l.QuantityReturned < 0m || l.AmountReturned < 0m) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.NegativeFigure)); continue; }
+            if (l.QuantityCleared + l.QuantityReturned > l.QuantityReceived) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedExceedsReceived)); continue; }
+            if (l.AmountCleared + l.AmountReturned > l.RetainedValuation) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedValueExceedsValuation)); continue; }
+            var openQty = l.QuantityReceived - l.QuantityCleared - l.QuantityReturned;
+            var openValue = l.RetainedValuation - l.AmountCleared - l.AmountReturned;
             if (openQty == 0m && openValue != 0m) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.FullyClearedWithValueLeft)); continue; }
             if (openValue == 0m && openQty == 0m) continue;
             open.Add(new(l.ReceiptDocumentId, l.LineNo, l.SupplierId, l.CurrencyCode, openQty, openValue));

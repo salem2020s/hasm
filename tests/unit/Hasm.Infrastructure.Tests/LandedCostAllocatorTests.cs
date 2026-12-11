@@ -108,4 +108,33 @@ public class LandedCostAllocatorTests
         var r = LandedCostAllocator.Allocate(C(10m), [L(1, 0m, 5m), L(2, 100m, 5m)]);
         Assert.Equal([0m, 10m], r.Shares!.Select(s => s.Share));
     }
+
+    [Fact]
+    public void M2_exact_ties_use_integer_remainders_0_44_over_10_7_1_gives_0_25_0_17_0_02()
+    {
+        var r = LandedCostAllocator.Allocate(C(0.44m), [L(1, 10m, 1m), L(2, 7m, 1m), L(3, 1m, 1m)]);
+        Assert.Equal([0.25m, 0.17m, 0.02m], r.Shares!.Select(x => x.Share));
+    }
+
+    [Fact]
+    public void Brute_force_against_exact_integer_arithmetic_floor_plus_largest_remainder_lower_line_first()
+    {
+        var rnd = new Random(20261211);
+        for (var n = 0; n < 3000; n++)
+        {
+            var count = rnd.Next(1, 7);
+            var goods = Enumerable.Range(0, count).Select(_ => rnd.Next(1, 100000) / 100m).ToArray();
+            var units = rnd.Next(1, 1000000);
+            var lines = goods.Select((g, i) => L(i + 1, g, 1m)).ToArray();
+            var res = LandedCostAllocator.Allocate(C(units / 100m) with { SourceTotal = 1e9m }, lines);
+            Assert.True(res.Accepted);
+            var bs = goods.Select(g => (long)(g * 100m)).ToArray();
+            var total = bs.Sum();
+            var floors = bs.Select(b => (long)units * b / total).ToArray();
+            var rems = bs.Select(b => (long)units * b % total).ToArray();
+            var missing = units - floors.Sum();
+            foreach (var i in Enumerable.Range(0, count).OrderByDescending(i => rems[i]).ThenBy(i => i).Take((int)missing)) floors[i]++;
+            Assert.Equal(floors.Select(f => f / 100m), res.Shares!.Select(x => x.Share));
+        }
+    }
 }

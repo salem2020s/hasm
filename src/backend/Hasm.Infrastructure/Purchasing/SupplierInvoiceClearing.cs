@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.PurchaseAccounting;
 namespace Hasm.Infrastructure.Purchasing;
 
@@ -18,10 +19,18 @@ public static class SupplierInvoiceRefusal
     public const string NonPositiveQuantity = "quantity_not_positive";
     public const string MappingMissing = "purchase_accounting_mapping_missing";
     public const string SupplierControlAccountMissing = "supplier_control_account_missing";
+    public const string InvalidExchangeRate = ExchangeRateValidator.InvalidCode;
+    public const string NoLines = "invoice_has_no_lines";
+    public const string ReceiptLineInconsistent = "receipt_line_inconsistent";
 }
 
+/// <summary>
+/// <c>QuantityReturned/AmountReturned/TaxReturned</c> are the UNINVOICED returns (S8) of the line: they consume the SAME rounding series as invoices (one coherent series per line, so no minor unit stays in GRNI), and the tax share is the virtual
+/// proportional share of the returned units (never posted). Invoiceable quantity = received - returned - cleared.
+/// </summary>
 public sealed record ReceiptLineFacts(Guid ReceiptDocumentId, int LineNo, Guid SupplierId, string CurrencyCode, decimal? ExchangeRate,
-    decimal QuantityReceived, decimal RetainedValuation, decimal ExpectedTax, Guid? TaxId, decimal QuantityAlreadyCleared, decimal AmountAlreadyCleared, decimal TaxAlreadyCleared);
+    decimal QuantityReceived, decimal RetainedValuation, decimal ExpectedTax, Guid? TaxId, decimal QuantityAlreadyCleared, decimal AmountAlreadyCleared, decimal TaxAlreadyCleared,
+    decimal QuantityReturned = 0m, decimal AmountReturned = 0m, decimal TaxReturned = 0m);
 
 /// <summary>An invoice line in BASE currency (the dated-rate conversion belongs to the commercial snapshot, never here). <c>Rate</c> is the rate the invoice was converted with; null for a base-currency document.</summary>
 public sealed record SupplierInvoiceLine(Guid ReceiptDocumentId, int ReceiptLineNo, decimal Quantity, decimal BaseNet, decimal BaseTax);
@@ -62,10 +71,11 @@ public static class InvoiceRoundingTolerance
 public static class SupplierInvoiceMatcher
 {
     public static SupplierInvoiceMatchResult Match(SupplierInvoiceInput invoice, IReadOnlyList<ReceiptLineFacts> receipts, IReadOnlyDictionary<Guid, TaxDeclaration> taxes,
-        Guid? grniAccountId, Guid? supplierControlAccountId)
+        Guid? grniAccountId, Guid? supplierControlAccountId, string baseCurrency)
     {
         if (grniAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.MappingMissing);
         if (supplierControlAccountId is null) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.SupplierControlAccountMissing);
+        if (invoice.Lines.Count == 0) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NoLines);
         var seen = new HashSet<(Guid, int)>();
         var cleared = new List<ClearedLine>();
         var inputTax = new Dictionary<Guid, decimal>();
@@ -80,15 +90,28 @@ public static class SupplierInvoiceMatcher
             if (line.Quantity <= 0m) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.NonPositiveQuantity, no);
             if (r.SupplierId != invoice.SupplierId) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.PartyDiffers, no);
             if (!string.Equals(r.CurrencyCode, invoice.CurrencyCode, StringComparison.Ordinal)) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.CurrencyDiffers, no);
+            if (!string.Equals(invoice.CurrencyCode, baseCurrency, StringComparison.Ordinal) && (!ExchangeRateValidator.IsValid(invoice.ExchangeRate) || !ExchangeRateValidator.IsValid(r.ExchangeRate)))
+                return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.InvalidExchangeRate, no);
             if (r.ExchangeRate != invoice.ExchangeRate) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.FxDifferenceNotSupported, no);
-            if (r.QuantityAlreadyCleared + line.Quantity > r.QuantityReceived) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.QuantityExceedsReceived, no);
+            var consumedQty = r.QuantityAlreadyCleared + r.QuantityReturned;
+            var consumedAmount = r.AmountAlreadyCleared + r.AmountReturned;
+            var consumedTax = r.TaxAlreadyCleared + r.TaxReturned;
+            if (r.QuantityAlreadyCleared < 0m || r.QuantityReturned < 0m || consumedQty > r.QuantityReceived || consumedAmount > r.RetainedValuation || consumedTax > r.ExpectedTax || r.AmountAlreadyCleared < 0m || r.AmountReturned < 0m || r.TaxAlreadyCleared < 0m || r.TaxReturned < 0m)
+                return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ReceiptLineInconsistent, no);
+            if (consumedQty + line.Quantity > r.QuantityReceived) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.QuantityExceedsReceived, no);
 
-            var v = ReceiptValuationDerivation.Derive(r.RetainedValuation, r.QuantityReceived, line.Quantity, r.QuantityAlreadyCleared, r.AmountAlreadyCleared, invoice.MinorUnits);
+            ReceiptValuationDerivation.Result v;
+            decimal expectedTax;
+            try
+            {
+            v = ReceiptValuationDerivation.Derive(r.RetainedValuation, r.QuantityReceived, line.Quantity, consumedQty, consumedAmount, invoice.MinorUnits);
+            expectedTax = r.ExpectedTax == 0m && r.TaxId is null ? 0m
+                : ReceiptValuationDerivation.Derive(r.ExpectedTax, r.QuantityReceived, line.Quantity, consumedQty, consumedTax, invoice.MinorUnits).Amount;
+            }
+            catch (ArgumentOutOfRangeException) { return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ReceiptLineInconsistent, no); }
             if (line.BaseNet != v.Amount && !InvoiceRoundingTolerance.Accepts(line.BaseNet, v.Amount, invoice.MinorUnits))
                 return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ValueDiffersFromReceiptValuation, no);
 
-            var expectedTax = r.ExpectedTax == 0m && r.TaxId is null ? 0m
-                : ReceiptValuationDerivation.Derive(r.ExpectedTax, r.QuantityReceived, line.Quantity, r.QuantityAlreadyCleared, r.TaxAlreadyCleared, invoice.MinorUnits).Amount;
             if (line.BaseTax != expectedTax) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.TaxDiffersFromOrder, no);
             if (expectedTax > 0m || r.TaxId is not null)
             {

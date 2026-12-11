@@ -1,10 +1,16 @@
+using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.PurchaseAccounting;
 namespace Hasm.Infrastructure.Purchasing;
 
 /// <summary>Stable refusal codes of the direct-mode supplier invoice planning (Phase 3.15 S7). Persisted nowhere yet; part of the future API contract.</summary>
 public static class DirectInvoiceRefusal
 {
-    public const string InvoiceLevelAdjustmentNotSupported = "invoice_level_adjustment_not_supported";
+    /// <summary>Q-P13 a-A (D-313) is ANSWERED: an invoice-level discount is allocated by the landed-cost split (D-218, S10). That needs an approved charge type and contract version, which do not exist yet: refused until then.</summary>
+    public const string InvoiceLevelDiscountNeedsLandedCostContract = "invoice_level_discount_requires_landed_cost_contract";
+    /// <summary>Q-P13 c-A (D-313): a rounding difference is refused, permanently.</summary>
+    public const string InvoiceRoundingDifferenceNotSupported = "invoice_rounding_difference_not_supported";
+    public const string NetNotPositive = "net_amount_not_positive";
+    public const string InvalidExchangeRate = ExchangeRateValidator.InvalidCode;
     public const string NoLines = "invoice_has_no_lines";
     public const string NonPositiveQuantity = "quantity_not_positive";
     public const string NegativeAmount = "amount_negative";
@@ -20,7 +26,7 @@ public static class DirectInvoiceRefusal
 /// <summary>A direct-mode invoice line in BASE currency (conversion at the dated rate belongs to the commercial snapshot). <c>BaseNet</c> is the line net after line discount; it is the receipt valuation of the line.</summary>
 public sealed record DirectInvoiceLine(Guid ItemId, decimal Quantity, decimal BaseNet, decimal BaseTax, Guid? TaxId, Guid InventoryAccountId);
 
-/// <summary>Invoice-level facts. <c>InvoiceLevelDiscount</c> and <c>RoundingDifference</c> are the amounts NOT already inside the line amounts (Q-P13 refuses any non-zero value).</summary>
+/// <summary>Invoice-level facts. <c>InvoiceLevelDiscount</c> and <c>RoundingDifference</c> are the amounts NOT already inside the line amounts (any non-zero value is refused, see the codes).</summary>
 public sealed record DirectInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, bool DocumentIsForeignCurrency, int MinorUnits, decimal InvoiceLevelDiscount, decimal RoundingDifference, IReadOnlyList<DirectInvoiceLine> Lines);
 
 /// <summary>One stock valuation the physical event must carry: the item, quantity and the invoice net as the receipt valuation (D-205, "receipts cost from the invoice").</summary>
@@ -36,9 +42,9 @@ public sealed record DirectInvoicePlanResult(DirectInvoicePlan? Plan, string? Re
 
 /// <summary>
 /// Pure planning of a direct-mode supplier invoice (Phase 3.15 S7): ONE physical event valued at the invoice net, journal Dr inventory (per line account), Dr input tax (FULLY recoverable only), Cr supplier control account (credit
-/// purchase only, Q-P7 A). No GRNI is involved (the goods and the invoice arrive together). INERT: no caller, no persistence, creates no stock itself. Invoice-level discount or rounding outside the line amounts is REFUSED (Q-P13
-/// default); foreign-currency documents are accepted only when the amounts are already converted at the dated rate by the commercial snapshot AND no rate difference has to be posted: a rate is never re-derived here, and any
-/// document in foreign currency without an exchange rate is refused (fx_difference_not_supported until 3.18). Amounts must already be in the base minor units (rounding is the snapshot's job, never done here).
+/// purchase only, Q-P7 A). No GRNI is involved (the goods and the invoice arrive together). INERT: no caller, no persistence, creates no stock itself. A non-positive net is refused (O5-A). Q-P13 is ANSWERED (D-313: a-A landed-cost split, c-A rounding refused): an invoice-level discount outside the line amounts is still REFUSED, with its own code, until the
+/// landed-cost contract version exists to allocate it; a rounding difference is refused. A foreign-currency document needs a valid rate by the central <c>ExchangeRateValidator</c> (D-556); the rate is never re-derived here and
+/// any rate difference waits for 3.18. Amounts must already be in the base minor units (rounding is the snapshot's job, never done here).
 /// </summary>
 public static class DirectSupplierInvoicePlanner
 {
@@ -46,8 +52,9 @@ public static class DirectSupplierInvoicePlanner
     {
         if (supplierControlAccountId is null) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.SupplierControlAccountMissing);
         if (inv.Lines.Count == 0) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NoLines);
-        if (inv.InvoiceLevelDiscount != 0m || inv.RoundingDifference != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceLevelAdjustmentNotSupported);
-        if (inv.DocumentIsForeignCurrency && inv.ExchangeRate is not > 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.FxDifferenceNotSupported);
+        if (inv.RoundingDifference != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceRoundingDifferenceNotSupported);
+        if (inv.InvoiceLevelDiscount != 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvoiceLevelDiscountNeedsLandedCostContract);
+        if (inv.DocumentIsForeignCurrency && !ExchangeRateValidator.IsValid(inv.ExchangeRate)) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InvalidExchangeRate);
         var inventory = new Dictionary<Guid, decimal>();
         var inputTax = new Dictionary<Guid, decimal>();
         var vals = new List<DirectReceiptValuation>();
@@ -56,7 +63,8 @@ public static class DirectSupplierInvoicePlanner
         {
             var l = inv.Lines[i]; var no = i + 1;
             if (l.Quantity <= 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NonPositiveQuantity, no);
-            if (l.BaseNet < 0m || l.BaseTax < 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NegativeAmount, no);
+            if (l.BaseNet <= 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NetNotPositive, no);
+            if (l.BaseTax < 0m) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.NegativeAmount, no);
             if (Math.Round(l.BaseNet, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseNet || Math.Round(l.BaseTax, inv.MinorUnits, MidpointRounding.AwayFromZero) != l.BaseTax)
                 return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.AmountNotInMinorUnits, no);
             if (l.InventoryAccountId == Guid.Empty) return DirectInvoicePlanResult.Refuse(DirectInvoiceRefusal.InventoryAccountMissing, no);
