@@ -165,6 +165,8 @@ public class AllocationRecordTests : CommercialTestBase
         Assert.Equal(AllocationState.Unallocated, await Alloc.StateAsync(Company.Id, req.Id));
         Assert.Equal(0m, await ActiveSumForVoucher(voucher)); Assert.Equal(0m, (await reader.ListAsync(Company.Id, [CommercialTestType.Name])).Single(i => i.DocumentId == inv1.Id).Allocated);
         Assert.Equal("allocation_unallocation_exceeds_remaining", Code(await Alloc.RequestUnallocationAsync(Admin.Id, Company.Id, app.Id, null, "nothing is left", "alloc-unreq-0006")));
+        var retried = Ok(await Alloc.RequestUnallocationAsync(Admin.Id, Company.Id, app.Id, null, "the rest, customer disputed the invoice", "alloc-unreq-0005"));   // a retry of the FULL request after its approval replays the original (L-5)
+        Assert.True(retried.Replayed); Assert.Equal(rest.Id, retried.Id);
         Assert.Equal(6L, await Rows());                                                                                // request, approval, 2 x (un-allocation request + approval); nothing was updated or deleted; replays wrote nothing
 
         // the capacity is free again and can be used for the other document, and the service lists the active ones

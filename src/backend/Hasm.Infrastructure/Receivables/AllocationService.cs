@@ -289,11 +289,11 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
             var id = await Mutate(companyId, async work =>
             {
                 var app = await LoadAsync(work.Connection, work.Transaction, $"{AR.Id} = @id AND {AR.Kind} = 2", q => q.Parameters.AddWithValue("id", allocationId), ct) ?? throw new Abort(ConfigStatus.NotFound, "allocation_not_found");
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', allocationId, amount?.ToString("0.######", CultureInfo.InvariantCulture) ?? "all", text)))).ToLowerInvariant();
+                if (await FindRequestAsync(work.Connection, work.Transaction, actor, key!, ct, 3) is { } e) throw e.Hash == hash ? new Replay(e.Id) : new Abort(ConfigStatus.Conflict, "idempotency_key_reused");
                 var remaining = await RemainingAsync(work.Connection, work.Transaction, app, ct);
                 var take = amount ?? remaining;
                 if (take <= 0m) throw new Abort(ConfigStatus.Conflict, "allocation_unallocation_exceeds_remaining");
-                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', allocationId, amount?.ToString("0.######", CultureInfo.InvariantCulture) ?? "all", text)))).ToLowerInvariant();
-                if (await FindRequestAsync(work.Connection, work.Transaction, actor, key!, ct, 3) is { } e) throw e.Hash == hash ? new Replay(e.Id) : new Abort(ConfigStatus.Conflict, "idempotency_key_reused");
                 if (amount is { } given && decimal.Round(given, 6) != given) throw Invalid("amount", "too_many_decimals");
                 var uid = Guid.NewGuid();
                 await InsertAsync(work, uid, 3, app.Direction, app.SourceKind, app.VoucherId, app.SourceDocumentId, app.TargetDocumentId, app.PartyId, app.Currency, take, null, app.Id, text, key, hash, actor, ct);

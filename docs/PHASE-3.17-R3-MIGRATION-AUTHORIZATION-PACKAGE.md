@@ -63,6 +63,7 @@ Each pinned migration count of 66 becomes 66 + the migrations that land before t
 * `CompanyRuntimeIsolationTests.cs:611`
 * `BranchTests.cs:79`
 * `BranchTests.cs:127`
+* range filters and journal comparisons over the embedded company scripts that end at the current highest version (review L-6): `PurchaseFoundationTests.cs:499-500`, `ExecutionIntegrityTests.cs:649-650`, `TrackingReconciliationTests.cs:581-582,638`, `TrackingReassignmentTests.cs:637-638,709`, `TrackingLedgerRuntimeAndDrillTests.cs:146-147,201`, `ReversalBeforeOriginalTests.cs:150-191`, `ExpiryCorrectionDrillTests.cs:20-21,79`, `StockPeriodGuardTests.cs:464-519` (`everyVersion`), `PhysicalNamingAcceptanceTests.cs:325`, `PlanExecutionCatalogTests.cs:27`, `NonSuperuserMigrationAccountTests.cs:116`, `MigrationAdminRefusalTests.cs:121`, `WarehouseTests.cs:73-96`, `ChartTests.cs:78-98`: each is re-read at assembly (a range ending at 66 may need no change when it intentionally stops earlier; a "latest" comparison does)
 * unit `CompanySchemaTests.cs:54` (the version list) and any other test asserting the highest company migration number; the PostgreSQL registry header in `.github/workflows/backend.yml` (protected, owner instruction); the generator `--check` step list.
 
 ## 8. The exact SQL (the whole new file, `0070_company_allocation_records.sql`)
