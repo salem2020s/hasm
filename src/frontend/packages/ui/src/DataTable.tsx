@@ -36,6 +36,8 @@ export interface DataTableProps {
   density?: "compact" | "comfortable";
   /** The header stays visible while the body scrolls inside the wrapper (default true). */
   stickyHeader?: boolean;
+  /** A responsive row layout can use CSS grid while preserving the table semantics. */
+  responsiveRows?: boolean;
   sort?: TableSort | null;
   onSortChange?: (sort: TableSort) => void;
   loading?: boolean;
@@ -47,12 +49,12 @@ export interface DataTableProps {
 
 const nextSort = (key: string, current?: TableSort | null): TableSort => ({ key, direction: current?.key === key && current.direction === "asc" ? "desc" : "asc" });
 
-export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty }: DataTableProps) {
+export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, responsiveRows = false, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty }: DataTableProps) {
   const span = columns.length;
   const wrap = ["dt-wrap", stickyHeader ? "sticky-head" : "", `dt-${density}`, wrapClassName].filter(Boolean).join(" ");
   return (
     <TableViewport className={wrap} data-tour={tour} label={label} workspaceRail={stickyHeader}>
-      <table className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined}>
+      <table role={responsiveRows ? "table" : undefined} className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined}>
         <thead>
           <tr>
             {columns.map((c) => {
@@ -72,7 +74,7 @@ export function DataTable({ columns, label, children, footer, testId, className 
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody role={responsiveRows ? "rowgroup" : undefined}>
           {loading ? <tr className="dt-state"><td colSpan={span} role="status" data-testid="dt-loading">{loadingText}</td></tr>
             : isEmpty ? <tr className="dt-state"><td colSpan={span} data-testid="dt-empty">{empty}</td></tr>
             : children}

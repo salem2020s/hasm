@@ -126,9 +126,17 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
       const sample = async (state: string) => {
-        if (vp.height !== 600) return;
-        await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
-        await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
+        if (vp.height === 600) {
+          await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+          await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
+          for (const [id, min] of [["cd-item-0", 192], ["cd-unit-0", 144]] as const) {
+            const control = page.locator(`#${id}`);
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const width = (await control.boundingBox())!.width;
+            expect(width, `${id} retains its semantic minimum (${locale} ${state})`).toBeGreaterThanOrEqual(min - 1);
+            console.log(`commercial ${locale} ${state} ${id} width=${width}`);
+          }
+        }
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -149,7 +157,11 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
       await noOverflow(page);
       // RM-7c-6 regression guard: the lines table fits its wrapper with all tools docked (no cell min-width pushes the Remove column out of reach)
-      expect(await page.evaluate(() => { const t = document.querySelector("[data-testid=line-0]")!.closest("table")!; const w = t.parentElement!; return t.getBoundingClientRect().width <= w.clientWidth + 1; }), "lines table fits without inner horizontal scroll").toBe(true);
+      const lineWidths = await page.getByTestId("line-0").evaluate((row) => {
+        const table = row.closest("table")!;
+        return { table: table.getBoundingClientRect().width, wrapper: table.parentElement!.clientWidth, cells: Array.from(row.children, (cell) => [cell.textContent, cell.getBoundingClientRect().width]) };
+      });
+      expect(lineWidths.table, `lines table fits without inner horizontal scroll: ${JSON.stringify(lineWidths)}`).toBeLessThanOrEqual(lineWidths.wrapper + 1);
       console.log(`R4-7b commercial ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "doc-header")}`);
       await page.locator("#cd-qty-0").focus();
       const r = await page.evaluate(() => {

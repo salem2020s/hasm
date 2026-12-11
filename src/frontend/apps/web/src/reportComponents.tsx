@@ -101,7 +101,7 @@ export function HideEmptyToggle({ checked, onChange, hiddenCount }: { checked: b
 export function ReportTable({ children, testId, caption, scrollLabel }: { children: ReactNode; testId?: string; caption?: string; scrollLabel?: string }) {
   const { t } = useI18n();
   return (
-    <TableViewport className="report-table-wrap" label={scrollLabel ?? caption ?? t("rd.results")} role="region">
+    <TableViewport className="report-table-wrap" label={scrollLabel ?? caption ?? t("rd.results")} role="region" focusable={scrollLabel !== undefined}>
       <table className="data-table report-table" data-testid={testId}>
         {caption && <caption className="visually-hidden">{caption}</caption>}
         {children}

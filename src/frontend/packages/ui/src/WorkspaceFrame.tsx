@@ -226,9 +226,11 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
       <div className="workspace-region-header">
         {!stripped && <h2 className="workspace-region-title">{title}</h2>}
         {name === "secondary" && !stripped && !narrow && !wideDrawer && columnWidth !== undefined && bayOn && (
-          <input type="range" className="workspace-panel-width" aria-label={t("workspace.panel_width")} title={t("workspace.panel_width")}
-            min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
-            value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
+          <label className="workspace-panel-width">
+            <span>{t("workspace.panel_width")}</span>
+            <input type="range" min={REGION_LIMITS.secondary.min} max={REGION_LIMITS.secondary.max} step={1}
+              value={st.size} onChange={(e) => actions.setSize("secondary", e.currentTarget.valueAsNumber)} />
+          </label>
         )}
         <span className="workspace-region-actions">
           {!narrow && !(name === "secondary" && columnOnly && !bayStrip) && (   /* a column holding only a tool has nothing of its own to fold: its collapse control exists only as the strip's expand */
@@ -278,7 +280,8 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
           {header(name)}
           {name === "secondary" ? (
             <div id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
-              {secVisible && <div className={bayOn ? "workspace-tabsection" : undefined} data-testid="workspace-tabsection">{specs.secondary?.content}</div>}
+              {secVisible && <div className={bayOn ? "workspace-tabsection" : undefined} data-testid="workspace-tabsection"
+                tabIndex={bayOn ? 0 : undefined} role={bayOn ? "region" : undefined} aria-label={bayOn ? specs.secondary?.title : undefined}>{specs.secondary?.content}</div>}
               {bayOn && !collapsed && (
                 <div className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
                   {tools && !focus && bayHead(tools.title, tools.onClose, "tool", tools.content)}

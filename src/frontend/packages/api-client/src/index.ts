@@ -834,11 +834,11 @@ export interface StockMovementRow {
   itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; groupId: string; groupCode: string; warehouseId: string; warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null;
   baseUnitCode: string; amounts: StockMovementAmounts;
 }
-export interface StockMovementGroup { groupId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; /** The single base unit of every contributing item, or null when they differ (a quantity is then not a meaningful sum; D-328). */ unitCode?: string | null }
+export interface StockMovementGroup { groupId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; /** The single base unit of every contributing item, or null when they differ (a quantity is then not a meaningful sum; D-328). */ unitCode: string | null }
 /** 3.8E (RR-1 remaining c): the subtotal of one warehouse / one item over every matching row (never only the page); unitCode as for a group. */
 export interface StockMovementWarehouseSubtotal { warehouseId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; unitCode?: string | null }
 export interface StockMovementItemSubtotal { itemId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; unitCode: string }
-export interface StockMovementPage { from: string; to: string; total: number; totals: StockMovementAmounts; totalsUnitCode?: string | null; rows: StockMovementRow[]; groups: StockMovementGroup[]; warehouses?: StockMovementWarehouseSubtotal[]; items?: StockMovementItemSubtotal[] }
+export interface StockMovementPage { from: string; to: string; total: number; totals: StockMovementAmounts; totalsUnitCode: string | null; rows: StockMovementRow[]; groups: StockMovementGroup[]; warehouses?: StockMovementWarehouseSubtotal[]; items?: StockMovementItemSubtotal[] }
 export interface StockMovementQuery { from: string; to: string; itemId?: string; groupId?: string; warehouseId?: string; search?: string; includeZero?: boolean; offset?: number; limit?: number }
 export interface StockBalanceItem { id: string; code: string; nameAr: string | null; nameEn: string | null }
 export interface StockReconciliationAccount { accountId: string; code: string; nameAr: string | null; nameEn: string | null; ledgerBalance: number }

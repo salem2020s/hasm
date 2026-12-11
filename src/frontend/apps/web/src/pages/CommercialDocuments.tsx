@@ -354,27 +354,32 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <DataTable label={t("commdoc.tab.lines")} density="compact" columns={[
+          <DataTable label={t("commdoc.tab.lines")} className="commercial-lines" density="compact" responsiveRows columns={[
             { key: "line", header: "#" }, { key: "item", header: t("commdoc.item") }, { key: "unit", header: t("commdoc.unit") }, { key: "quantity", header: t("commdoc.quantity") },
             ...(sealed ? [{ key: "net", header: t("commdoc.line_net"), numeric: true }] : []), { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
           ]}>
                 {form.lines.map((l, i) => (
-                  <tr key={l.key} data-testid={`line-${i}`}>
-                    <td>{i + 1}</td>
-                    <td><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
+                  <tr role="row" key={l.key} data-testid={`line-${i}`}>
+                    <td role="cell" className="commercial-line-number">{i + 1}</td>
+                    <td role="cell" className="cell-m commercial-line-item"><span className="commercial-line-label" aria-hidden="true">{t("commdoc.item")}</span><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.defaultUnitId } : r)) }))} /></td>
-                    <td>
+                    <td role="cell" className="cell-s commercial-line-unit">
+                      <span className="commercial-line-label" aria-hidden="true">{t("commdoc.unit")}</span>
                       <Field id={`cd-unit-${i}`} size="S" labelHidden label={t("commdoc.unit")} error={errors[`lines[${i}].unitId`]}>
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
-                    <td>
+                    <td role="cell" className="commercial-line-quantity">
+                      <span className="commercial-line-label" aria-hidden="true">{t("commdoc.quantity")}</span>
                       <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                       </Field>
                     </td>
-                    {sealed && <td className="num">{showAmount(doc!.lines[i]?.lineNet ?? null, doc!.currency, format, prec, "moneyDecimals", `line-net-${i}`)}</td>}
-                    <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("commdoc.remove_line")}</button>}</td>
+                    {sealed && <td role="cell" className="num commercial-line-net"><span className="commercial-line-label" aria-hidden="true">{t("commdoc.line_net")}</span>{showAmount(doc!.lines[i]?.lineNet ?? null, doc!.currency, format, prec, "moneyDecimals", `line-net-${i}`)}</td>}
+                    <td role="cell" className="commercial-line-actions">{canEdit && <button type="button" className="commercial-remove-line" aria-label={t("commdoc.remove_line")} title={t("commdoc.remove_line")}
+                      onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>
+                      <span className="commercial-remove-label">{t("commdoc.remove_line")}</span><span className="commercial-remove-icon" aria-hidden="true">×</span>
+                    </button>}</td>
                   </tr>
                 ))}
           </DataTable>

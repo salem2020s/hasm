@@ -87,6 +87,24 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     expect(combined.actionsInViewport).toBe(true);
     expect(combined.hScroll).toBe(false);
     const widthSlider = page.getByRole("slider", { name: t("workspace.panel_width") });
+    await expect(widthSlider.locator("..").getByText(t("workspace.panel_width"), { exact: true })).toBeVisible();
+    if (viewport.height === 600) {
+      await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("info.title") }).click();
+      const section = page.getByTestId("workspace-tabsection");
+      const date = page.getByTestId("info-date");
+      await expect(date).toBeVisible();
+      const bounds = (await section.boundingBox())!;
+      const dateBounds = (await date.boundingBox())!;
+      expect(dateBounds.y).toBeGreaterThanOrEqual(bounds.y);
+      expect(dateBounds.y + dateBounds.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+      await section.focus();
+      await page.keyboard.press("End");
+      await expect.poll(() => section.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("Home");
+      await expect.poll(() => section.evaluate((el) => el.scrollTop)).toBe(0);
+      await snapshot(page, locale, viewport.name, "s2-information");
+      await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("learning.title") }).click();
+    }
     await widthSlider.focus();
     await page.keyboard.press("Home");
     await expect(widthSlider).toHaveValue("240");
