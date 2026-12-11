@@ -118,10 +118,21 @@ public sealed class ClamdScanner(AttachmentScannerOptions options) : IMalwareSca
 
 public enum QuotaLevel { Ok, Warning, Critical, Exceeded }
 
-public sealed record AttachmentUsage(long UsedBytes, long ActiveBytes, long RemovedBytes, long FileCount, long QuotaBytes, double Percent, QuotaLevel Level, string ScannerMode, string ScannerPolicy, bool? ScannerReachable);
+public sealed record AttachmentUsage(long UsedBytes, long ActiveBytes, long RemovedBytes, long FileCount, long QuotaBytes, double Percent, QuotaLevel Level, string ScannerMode, string ScannerPolicy, bool? ScannerReachable, long QuarantinedBytes = 0);
 
 public sealed partial class AttachmentFileStore
 {
+    /// <summary>The bytes retained in the company's quarantine directory (files refused at upload); 0 when storage is not configured or nothing is held. They count toward the attachment quota (owner security direction).</summary>
+    public long QuarantineBytes(Guid companyId)
+    {
+        if (options.StorageDirectory is not { } root || !Path.IsPathFullyQualified(root)) return 0;
+        var dir = Path.Combine(root, "_quarantine", companyId.ToString("N"));
+        if (!System.IO.Directory.Exists(dir)) return 0;
+        long total = 0;
+        foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.quarantine")) total += f.Length;
+        return total;
+    }
+
     /// <summary>Holds the bytes of a refused file for the administrator (never attached, never read by the application): <c>_quarantine/&lt;company&gt;/&lt;utc&gt;-&lt;id&gt;.quarantine</c>, owner-only.</summary>
     public string Quarantine(Guid companyId, Guid id, DateTime utcNow, byte[] bytes)
     {

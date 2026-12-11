@@ -27,17 +27,18 @@ public sealed partial class AttachmentService
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The bytes the company's attachments occupy: ALL rows, active and removed (removed files are retained).</summary>
+    /// <summary>The bytes the company's attachments occupy: ALL rows, active and removed (removed files are retained), PLUS the retained quarantined bytes of files refused at upload (owner security direction: quarantined content occupies storage and counts toward the quota).</summary>
     internal async Task<long> UsageBytesAsync(Guid companyId, CancellationToken ct)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        return await SumAsync(conn, null, ct);
+        return await SumAsync(conn, null, ct) + store.QuarantineBytes(companyId);
     }
 
     /// <summary>Administrator view (D-223): usage against the quota, the level and the scanner status. The scanner is pinged only when the caller asks for a probe (`probe=true`), so the page does not open a connection to the scanner on every request; without a probe `ScannerReachable` is null (unknown).</summary>
     public async Task<AttachmentUsage> UsageAsync(Guid companyId, bool probeScanner = false, CancellationToken ct = default)
     {
         long used, active, count;
+        var quarantined = store.QuarantineBytes(companyId);
         await using (var conn = await resolver.OpenAsync(companyId, ct))
         {
             used = await SumAsync(conn, null, ct);
@@ -45,11 +46,13 @@ public sealed partial class AttachmentService
             await using var c = new NpgsqlCommand($"SELECT count(*) FROM {AT.Table}", conn);
             count = Convert.ToInt64(await c.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         }
+        var removed = used - active;   // attachment rows only; the quarantined bytes are reported separately and counted in the total below
+        used += quarantined;
         var quota = options.QuotaFor(companyId);
         bool? reachable = null;
         if (options.Scanner.Enabled && probeScanner) reachable = scanner is not null && await scanner.PingAsync(ct);
-        return new AttachmentUsage(used, active, used - active, count, quota, quota == 0 ? 100 : Math.Round(used * 100.0 / quota, 2), LevelOf(used, quota),
-            options.Scanner.Mode.ToString().ToLowerInvariant(), options.Scanner.OnUnavailable.ToString().ToLowerInvariant(), reachable);
+        return new AttachmentUsage(used, active, removed, count, quota, quota == 0 ? 100 : Math.Round(used * 100.0 / quota, 2), LevelOf(used, quota),
+            options.Scanner.Mode.ToString().ToLowerInvariant(), options.Scanner.OnUnavailable.ToString().ToLowerInvariant(), reachable, quarantined);
     }
 
     private async Task<ConfigResult<AttachmentView>> QuotaRefusedAsync(Guid actor, Guid companyId, CancellationToken ct)
@@ -70,14 +73,14 @@ public sealed partial class AttachmentService
             lk.Parameters.AddWithValue("k", "hasm-attachment-quota:" + companyId.ToString("N"));
             await lk.ExecuteNonQueryAsync(ct);
         }
-        var used = await SumAsync(work.Connection, work.Transaction, ct);
+        var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
         if (used + incoming > options.QuotaFor(companyId)) throw new Abort(ConfigStatus.Conflict, "quota_exceeded");
     }
 
     /// <summary>After the insert (same transaction): an upload that raised the level to warning or critical is recorded for the administrator.</summary>
     private async Task AppendQuotaLevelAsync(CompanyAuditedWork work, Guid companyId, long size, CancellationToken ct)
     {
-        var used = await SumAsync(work.Connection, work.Transaction, ct);
+        var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
         var quota = options.QuotaFor(companyId);
         var before = LevelOf(used - size, quota); var after = LevelOf(used, quota);
         if (after > before)
@@ -91,22 +94,40 @@ public sealed partial class AttachmentService
         if (result.Verdict == ScanVerdict.Clean) return new ScanOutcome("clean", null);
         var infected = result.Verdict == ScanVerdict.Infected;
         var hold = infected || options.Scanner.OnUnavailable == ScannerUnavailablePolicy.Quarantine;
-        string? file = null;
+        string? file = null, heldNote = "no";
+        byte[]? held = null;
         if (hold)
         {
             // D-031/D-032: a SENSITIVE file never reaches the disk in plaintext, not even in quarantine: it is held envelope-encrypted with the attachment key management (context bound to the company and the file);
             // when no key is available it is refused and not held at all
-            try { file = store.Quarantine(companyId, id, Now, sensitive ? encryptor.Encrypt(content, $"hasm-quarantine:{companyId:N}:{id:N}") : content); }
+            try { held = sensitive ? encryptor.Encrypt(content, $"hasm-quarantine:{companyId:N}:{id:N}") : content; }
             catch (EncryptionUnavailableException ex) { return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, ex.Code)); }
         }
         var why = infected ? $"infected signature={result.Detail}" : $"scan_unavailable reason={result.Detail} policy={options.Scanner.OnUnavailable.ToString().ToLowerInvariant()}";
         await transactions.ExecuteAsync(companyId, async work =>
         {
+            if (held is not null)
+            {
+                // owner security direction: retained quarantined bytes COUNT toward the quota. Under the same per-company lock as the upload quota check the hold is written only while it still fits, so quarantined files
+                // can never exhaust the storage; when it does not fit (or storage is not configured) nothing is retained (the refusal is audited and the bytes are discarded)
+                await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@k, 0))", work.Connection, work.Transaction))
+                {
+                    lk.Parameters.AddWithValue("k", "hasm-attachment-quota:" + companyId.ToString("N"));
+                    await lk.ExecuteNonQueryAsync(ct);
+                }
+                var used = await SumAsync(work.Connection, work.Transaction, ct) + store.QuarantineBytes(companyId);
+                if (used + held.LongLength > options.QuotaFor(companyId)) heldNote = "no_quota";
+                else
+                {
+                    try { file = store.Quarantine(companyId, id, Now, held); heldNote = "yes"; }
+                    catch (EncryptionUnavailableException) { heldNote = "no_storage"; }
+                }
+            }
             await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Quarantined, ActorUserId: actor, SubjectId: id,
-                Detail: $"attachment refused by the malware policy {why} kind={kind} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} held={(file is null ? "no" : "yes")}"), ct);
+                Detail: $"attachment refused by the malware policy {why} kind={kind} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} held={heldNote}"), ct);
             return true;
         }, ct);
-        var code = infected ? "malware_detected" : hold ? "scan_unavailable_quarantined" : "scan_unavailable";
+        var code = infected ? "malware_detected" : file is not null ? "scan_unavailable_quarantined" : "scan_unavailable";
         return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, code));
     }
 }

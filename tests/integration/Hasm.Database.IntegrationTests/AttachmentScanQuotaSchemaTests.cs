@@ -74,7 +74,8 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     private Task ToCleanState(Guid id, long rev) => Move(id, $"{SC.State} = 2, {SC.QuarantineState} = NULL, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now()", rev);
     private Task ToInfected(Guid id, long rev) => Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test'", rev);
     private Task ToUnavailable(Guid id, long rev) => Move(id, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = now()", rev);
-    private Task RequestRelease(Guid id, long rev, Guid by, string reason = "false positive") => Move(id, $"{SC.State} = 5, {SC.ReleaseRequestedBy} = '{by}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = '{reason}'", rev);
+    /// <summary>A release request of an UNAVAILABLE file: it carries a fresh SUCCESSFUL re-scan (scanner name, newer time, no signature).</summary>
+    private Task RequestRelease(Guid id, long rev, Guid by, string reason = "false positive") => Move(id, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{by}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = '{reason}'", rev);
     private Task Release(Guid id, long rev, Guid by) => Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{by}', {SC.ReleasedAtUtc} = now()", rev);
 
     // ---------------------------------------------------------------------------------------------------------------- stored limits
@@ -142,7 +143,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     }
 
     [PostgresFact]
-    public async Task Scan_transitions_fail_closed_clean_and_released_are_final_and_an_infected_file_is_never_made_clean()
+    public async Task Scan_transitions_fail_closed_clean_infected_and_released_are_final_and_an_infected_file_is_never_released()
     {
         await Prepare();
         var a = await Upload(); await Enrol(a, 1);
@@ -154,48 +155,66 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Refused(ToInfected(a, 2), "never changes again");                          // clean is final (no later result changes it)
         await Refused(Move(a, $"{SC.ReleaseReason} = 'x'", 2), "never changes again");
 
+        // owner security direction: a CONFIRMED INFECTED file is NEVER released into normal use: no request, no approval, no clean result, no re-scan state
         var b = await Upload(); await Enrol(b, 3);                                       // revision 2
         Assert.True(await Blocked(b));
-        await Refused(ToCleanState(b, 2), "not allowed");                                // infected -> clean is refused
-        await Refused(ToUnavailable(b, 2), "not allowed");
-        await Refused(Release(b, 2, userB), "not allowed");                              // infected -> released directly is refused
-        await Refused(Move(b, $"{SC.State} = 5, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x', {SC.Signature} = NULL", 2), "keeps the recorded scan result");
+        await Refused(ToCleanState(b, 2), "never changes again");
+        await Refused(ToUnavailable(b, 2), "never changes again");
+        await Refused(Move(b, $"{SC.State} = 1, {SC.QuarantineState} = NULL, {SC.ScannerName} = NULL, {SC.ScannedAtUtc} = NULL, {SC.Signature} = NULL", 2), "never changes again");
+        await Refused(RequestRelease(b, 2, userA), "never changes again");               // not even a release REQUEST
+        await Refused(Release(b, 2, userB), "never changes again");
+        await Refused(Move(b, $"{SC.State} = 5, {SC.QuarantineState} = 3, {SC.Signature} = 'Eicar-Test', {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 2), "never changes again");
         Assert.Equal((short)3, await State(b));
         Assert.True(await Blocked(b));
 
+        // a state-5 or state-6 row can only describe an UNAVAILABLE origin with a successful re-scan: the CHECK itself refuses an infected origin even when the guard trigger is disabled
+        await Sql($"ALTER TABLE {SC.Table} DISABLE TRIGGER USER");
+        await RefusedAny(Sql($"UPDATE {SC.Table} SET {SC.State} = 5, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x' WHERE {SC.AttachmentId} = '{b}'"));
+        await RefusedAny(Sql($"UPDATE {SC.Table} SET {SC.State} = 6, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x', {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now() WHERE {SC.AttachmentId} = '{b}'"));
+        await Sql($"ALTER TABLE {SC.Table} ENABLE TRIGGER USER");
+
         var c = await Upload(); await Enrol(c, 4);                                       // scanner unavailable (revision 2): blocked, never "scanned"
         Assert.True(await Blocked(c));
-        await Move(c, $"{SC.State} = 1, {SC.QuarantineState} = NULL, {SC.ScannedAtUtc} = NULL", 2);   // re-scan
+        await Refused(Move(c, $"{SC.State} = 1, {SC.QuarantineState} = NULL, {SC.ScannedAtUtc} = NULL", 2), "not allowed");   // no way back to pending
+        await Refused(ToCleanState(c, 2), "not allowed");                                // an unavailable file is NEVER made clean directly (needs the maker-checker release)
+        await ToUnavailable(c, 2);                                                       // a re-scan that is unavailable again is recorded (revision 3), newer
+        await Refused(Move(c, $"{SC.State} = 4, {SC.QuarantineState} = 4, {SC.ScannedAtUtc} = now() - interval '1 day'", 3), "newer");   // a re-scan cannot be older than the recorded result
+        await Refused(Move(c, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 3), "newer");   // a request without a NEWER successful re-scan
+        await RefusedAny(Move(c, $"{SC.State} = 5, {SC.ScannedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 3));   // a request without a scanner name
+        await RefusedAny(Move(c, $"{SC.State} = 5, {SC.ScannerName} = 'clamd', {SC.ScannedAtUtc} = now(), {SC.Signature} = 'Eicar-Test', {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'x'", 3));   // a re-scan that FOUND something is not a successful re-scan
         Assert.True(await Blocked(c));
-        await ToUnavailable(c, 3);
-        await ToCleanState(c, 4);                                                        // a later clean result ends an UNAVAILABLE (not infected) result
-        Assert.False(await Blocked(c));
+        await ToInfected(c, 3);                                                          // a re-scan that finds a signature ends as infected (final)
+        await Refused(RequestRelease(c, 4, userA), "never changes again");
+        Assert.True(await Blocked(c));
     }
 
     [PostgresFact]
-    public async Task Quarantine_release_is_a_two_person_workflow_bound_to_the_recorded_request_and_every_step_stays_in_the_history()
+    public async Task Quarantine_release_of_an_unavailable_file_needs_a_successful_rescan_and_an_independent_approver_and_every_step_stays_in_the_history()
     {
         await Prepare();
-        var id = await Upload(); await Enrol(id, 3);                                     // revision 2
+        var id = await Upload(); await Enrol(id, 4);                                     // revision 2 (events: pending, unavailable)
         await RefusedAny(RequestRelease(id, 2, userA, "  "));                           // a written reason is required
-        await RequestRelease(id, 2, userA);                                              // revision 3
+        await RequestRelease(id, 2, userA);                                              // revision 3: successful re-scan + request by A
         Assert.Equal((short)5, await State(id));
         Assert.True(await Blocked(id));                                                  // a requested release still blocks
-        await RefusedAny(Release(id, 3, userA));                                         // the requester can never release
+        await RefusedAny(Release(id, 3, userA));                                         // the requester can never approve
         await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseReason} = 'other reason'", 3), "exactly the recorded request");
         await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ReleaseRequestedBy} = '{userB}'", 3), "exactly the recorded request");
-        await Move(id, $"{SC.State} = 3, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL", 3);   // rejected (revision 4): back to quarantine
+        await Refused(Move(id, $"{SC.State} = 6, {SC.ReleasedBy} = '{userB}', {SC.ReleasedAtUtc} = now(), {SC.ScannedAtUtc} = now()", 3), "exactly the recorded request");   // the approver cannot swap the re-scan result
+        await Move(id, $"{SC.State} = 4, {SC.ReleaseRequestedBy} = NULL, {SC.ReleaseRequestedAtUtc} = NULL, {SC.ReleaseReason} = NULL", 3);   // rejected (revision 4): back to quarantine, scan result kept
+        Assert.Equal((short)4, await State(id));
         Assert.True(await Blocked(id));
-        await RequestRelease(id, 4, userA, "second try");                                // revision 5
+        await Refused(Move(id, $"{SC.State} = 5, {SC.ReleaseRequestedBy} = '{userA}', {SC.ReleaseRequestedAtUtc} = now(), {SC.ReleaseReason} = 'again'", 4), "newer");   // a new request needs a NEWER successful re-scan
+        await RequestRelease(id, 4, userA, "second try");                                // revision 5 (fresh re-scan)
         await Release(id, 5, userB);                                                     // revision 6, a different user
         Assert.Equal((short)6, await State(id));
         Assert.False(await Blocked(id));
         await Refused(Move(id, $"{SC.State} = 3, {SC.QuarantineState} = 3", 6), "never changes again");   // released is final
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SC.Table} WHERE {SC.ReleasedBy} IS DISTINCT FROM {SC.ReleaseRequestedBy}"));
 
-        // M2: the history keeps every step, including the REJECTED request (who, why, when), which the current row no longer carries
+        // M2: the history keeps every step, including the REJECTED request (who, why, when), which the current row no longer carries; nothing is ever deleted
         Assert.Equal(6L, await Sql<long>($"SELECT count(*) FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}'"));
-        Assert.Equal($"{userA}|false positive|5|3", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleaseReason} || '|' || {EV.FromState}::text || '|' || {EV.ToState}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));   // rejection 5 -> 3
+        Assert.Equal($"{userA}|false positive|5|4", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleaseReason} || '|' || {EV.FromState}::text || '|' || {EV.ToState}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));   // rejection 5 -> 4
         Assert.Equal($"{userA}|{userB}", await Sql<string>($"SELECT {EV.ReleaseRequestedBy}::text || '|' || {EV.ReleasedBy}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 6"));
         Assert.Equal($"{userB}", await Sql<string>($"SELECT {EV.ActorId}::text FROM {EV.Table} WHERE {EV.AttachmentId} = '{id}' AND {EV.Revision} = 4"));
     }
@@ -245,10 +264,10 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
             Assert.Equal("attachment_quarantined", r.Code);
         }
 
-        var req = await Upload(); await Enrol(req, 3); await RequestRelease(req, 2, userA);
+        var req = await Upload(); await Enrol(req, 4); await RequestRelease(req, 2, userA);
         Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, req, true)).Code);   // a requested release still blocks
         await Release(req, 3, userB);
-        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, req, false)).IsOk);                            // only after the second person releases
+        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, req, false)).IsOk);                            // only after the second person approves a successfully re-scanned file
 
         var clean = await Upload(); await Enrol(clean, 2);
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);

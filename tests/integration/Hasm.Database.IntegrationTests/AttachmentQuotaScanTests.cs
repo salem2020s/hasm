@@ -210,6 +210,29 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     }
 
     [PostgresFact]
+    public async Task Retained_quarantined_bytes_count_toward_the_quota_and_a_hold_that_would_exceed_it_is_not_retained()
+    {
+        var d = Daemon(); d.Reply = "stream: Eicar-Test-Signature FOUND";
+        var sc = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare(); var opts = Opts(quota: Pdf.Length * 3L, scanner: sc);
+        Store = new AttachmentFileStore(opts, new EncryptionOptions { AllowInsecureFilePermissions = true });
+        Svc = new AttachmentService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), opts, Clock, new ClamdScanner(sc));
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");
+        var usage = await Svc.UsageAsync(Company.Id);
+        Assert.Equal((Pdf.Length * 2L, Pdf.Length * 2L, 0L, 0L, 0L), (usage.UsedBytes, usage.QuarantinedBytes, usage.ActiveBytes, usage.RemovedBytes, usage.FileCount));   // held bytes occupy storage, with no attachment row
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");                                        // exactly reaching the quota is allowed
+        Assert.Equal(3, Quarantined().Length);
+        Fails(await Up(), ConfigStatus.Conflict, "malware_detected");                                        // still refused as infected, but the bytes are NOT retained: they would exceed the quota
+        Assert.Equal(3, Quarantined().Length);
+        Assert.Contains("held=no_quota", await LastDetail(AttachmentAuditEvents.Quarantined));
+        Assert.Equal(QuotaLevel.Critical, (await Svc.UsageAsync(Company.Id)).Level);
+        d.Reply = "stream: OK";
+        Fails(await Up(), ConfigStatus.Conflict, "quota_exceeded");                                          // a clean upload is refused: quarantined bytes use the quota
+        Assert.Equal((0L, 0), (await Count(Company, AT.Table), StoredFiles()));
+    }
+
+    [PostgresFact]
     public async Task An_unavailable_scanner_never_yields_a_stored_file_Reject_stores_nothing_and_Quarantine_holds_it_unattached()
     {
         var down = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 };
