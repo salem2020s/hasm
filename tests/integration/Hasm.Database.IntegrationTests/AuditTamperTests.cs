@@ -183,6 +183,7 @@ public class AuditTamperDetectionTests : AuditTestBase
     public async Task Truncating_the_whole_table_is_detected()
     {
         var (_, _, stream) = await Scenario();
+        await Exec($"ALTER TABLE {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.Table} DROP CONSTRAINT {Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice.FkAudit}");   // system migration 0047: the notice table references the event table and PostgreSQL refuses TRUNCATE of a referenced table (disposable test database only)
         await Exec($"TRUNCATE {Ev.Table}");                                                                 // not preventable by a trigger for the table owner
 
         var anchored = (await AuditCheckpoints.ReadAllAsync(stream.Key)).Checkpoints.Count;

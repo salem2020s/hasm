@@ -121,6 +121,22 @@ jobs:
         run: node tools/schema/company-0062-tracking-ack.cjs --check
       - name: Verify the company 0063 generated schema (stocktake tracking counts per lot/serial, Phase 3.8C S4a, OQ-2 option b) is current
         run: node tools/schema/company-0063-stocktake-tracking-count.cjs --check
+      - name: Verify the system 0046 (Cash Approver preset, Phase 3.14 PA-7) generated schema is current
+        run: node tools/schema/system-0046-cash-approver-preset.cjs --check
+      - name: Verify the system 0047 (security notice, Phase 4.1 S5) generated schema is current
+        run: node tools/schema/system-0047-security-notice.cjs --check
+      - name: Verify the system 0048 (emergency flag, Phase 4.1 S6) generated schema is current
+        run: node tools/schema/system-0048-emergency-flag.cjs --check
+      - name: Verify the company 0067 (receipt valuation, Phase 3.15 S5) generated schema is current
+        run: node tools/schema/company-0067-receipt-valuation.cjs --check
+      - name: Verify the company 0068 (sales foundation, Phase 3.16 S1) generated schema is current
+        run: node tools/schema/company-0068-sales-foundation.cjs --check
+      - name: Verify the company 0069 (due-date seal, Phase 3.17) generated schema is current
+        run: node tools/schema/company-0069-due-date-seal.cjs --check
+      - name: Verify the company 0070 (allocation records, Phase 3.17 R3) generated schema is current
+        run: node tools/schema/company-0070-allocation-records.cjs --check
+      - name: Verify the company 0071 (cheque register, Phase 3.19) generated schema is current
+        run: node tools/schema/company-0071-cheque-register.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -306,7 +322,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3015 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3094 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -553,6 +569,13 @@ jobs:
                 "PersonalNoteTests": 9, "PersonalNoteApiTests": 7, "PersonalNoteRuntimeRoleTests": 2,
                 # Phase 4.1 S4a (system migration 0045, D-536; registry-only edit authorized by the owner): the independent-approval framework, the real tool process, the restricted runtime role, the initial-provisioning bootstrap
                 "ApprovalFrameworkTests": 40, "ApprovalAdminToolTests": 5, "ApprovalRuntimeRoleTests": 2, "CompanyBootstrapTests": 7, "SecondAdministratorBootstrapTests": 11,
+                # Phase 4.1 S6 prerequisite (D-575, system migration 0048; registry bookkeeping under DP-02): the user-row MAC covers the emergency flag; the admin-tool emergency exclusion
+                "EmergencyFlagIntegrityTests": 5, "EmergencyExclusionAdminToolTests": 3,
+                # Batch 3 (owner-authorized migrations, system 0047/0048 and company 0067-0071; DP-02 registry-only raise, counts verified against the actual execution of an isolated run on 2026-12-11): the security notice and emergency flag drafts, receipt valuation, sales foundation and gate, due-date seal, allocation records, cheque register
+                "S5S6DraftMigrationTests": 2, "S5S6RuntimeRoleTests": 2, "ReceiptValuationTests": 11, "SalesFoundationLifecycleTests": 3, "SalesFoundationGuardTests": 2, "SalesFoundationAccessTests": 1, "SalesFoundationRuntimeRoleTests": 1,
+                "SalesGateTests": 5, "SalesSkeletonLifecycleTests": 7, "SalesCreditLimitSeamTests": 4, "DueDateSealTests": 4, "AllocationRecordTests": 11, "ChequeRegisterTests": 14,
+                # System migration 0046 (protected change A): the trigger restoration (success, failing run, edited copy) and the allowlist checksum binding
+                "CashApproverMigrationTests": 4,
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2, "PagingStabilityTests": 2,
                 # Phase 3.13 G7 sub-slice 1 (D-317; company migration 0048): the company mode policy per business flow (anchor, type flow, draft, append-only policy, guards G7a and G7b, the single lock entry), the API and its constraint-matrix probe; INERT (no document type has a flow)

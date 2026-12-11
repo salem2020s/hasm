@@ -66,6 +66,6 @@ public class CashPresetRoleTests
         Assert.Equal(PresetRoles.Definitions.Count, PresetRoles.Definitions.Keys.Distinct().Count());
         Assert.Equal("5c1b0f6e-0000-4a00-8000-00000000000a", PresetRoles.CashAccountManagerId.ToString());
         Assert.Equal("5c1b0f6e-0000-4a00-8000-00000000000b", PresetRoles.CashAccountSensitiveViewerId.ToString());
-        Assert.Equal(11, PresetRoles.Definitions.Count);   // 10 with the cash presets, 11 with the short-close preset (CommercialDocumentCloserTests)
+        Assert.Equal(12, PresetRoles.Definitions.Count);   // 10 with the cash presets, 11 with the short-close preset (CommercialDocumentCloserTests), 12 with the Cash Approver (PA-7)
     }
 }

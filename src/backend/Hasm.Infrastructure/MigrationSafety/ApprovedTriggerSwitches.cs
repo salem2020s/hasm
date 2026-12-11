@@ -80,5 +80,9 @@ public static partial class MigrationGuard
         // permission rows, so both immutability triggers are paused. If the number changes at the merge round, Version, Name and Checksum of this entry change with it, in the same reviewed change.
         new(MigrationSet.System, 41, "0041_commercial_document_closer.sql", "f9946bb7c4cad858b21afc04a6823c5e177cb082a8b28f87acec0052b2da4977",
             ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
+        // X4-PRESET-ROLE (D-254 Option A, ODP-03 C; Phase 3.14 follow-up PA-7): the Cash Approver preset. SQL individually authorized by the owner 2026-12-11 (exact file, sha256 below; docs/PHASE-3.14-PA7-MIGRATION-AUTHORIZATION-PACKAGE.md): this entry binds the file, so it is
+        // bound to that exact checksum and applies only with the owner's authorization of this protected change. Checksum = sha256 of the generated file (tools/schema/system-0046-cash-approver-preset.cjs).
+        new(MigrationSet.System, 46, "0046_cash_approver_preset.sql", "a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b",
+            ["t_359332ac/r_d3408f58", "t_3e3d4119/r_2601e368"]),
     ];
 }

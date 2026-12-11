@@ -184,7 +184,7 @@ public class IdentityMigrationTests : IdentityTestBase
         await Start();
         var expected = new Dictionary<string, string[]>
         {
-            [U.Table] = [U.Id, U.Login, U.DisplayName, U.PasswordHash, U.State, U.IsIdentityAdministrator, U.CreatedAtUtc, U.StateChangedAtUtc, U.PasswordChangedAtUtc, U.LastLoginAtUtc, M.State, M.StateChangedAtUtc, M.EnrolmentCodeHash, M.EnrolmentCodeExpiresAtUtc, M.EnrolmentCodeConsumedAtUtc, UI.SecurityRevision, UT.KeyId, UT.Tag],
+            [U.Table] = [U.Id, U.Login, U.DisplayName, U.PasswordHash, U.State, U.IsIdentityAdministrator, U.CreatedAtUtc, U.StateChangedAtUtc, U.PasswordChangedAtUtc, U.LastLoginAtUtc, M.State, M.StateChangedAtUtc, M.EnrolmentCodeHash, M.EnrolmentCodeExpiresAtUtc, M.EnrolmentCodeConsumedAtUtc, UI.SecurityRevision, UT.KeyId, UT.Tag, SystemSchema.EmergencyFlag.IsEmergency],
             [S.Table] = [S.Id, S.UserId, S.TokenHash, S.CreatedAtUtc, S.LastSeenAtUtc, S.IdleExpiresAtUtc, S.AbsoluteExpiresAtUtc, S.RevokedAtUtc, S.RevokedReason, S.ClientKind, S.SelectedCompanyId, SM.VerifiedAtUtc, SM.AuthMethods, SM.Emergency, SI.KeyId, SI.Tag, SI.UserRevisionAtIssue],
             [T.Table] = [T.Scope, T.KeyHash, T.Failures, T.WindowStartedAtUtc, T.BlockedUntilUtc],
             [A.Table] = [A.UserId, A.CompanyId, A.GrantedAtUtc, A.GrantedBy, A.RevokedAtUtc, A.RevokedBy],

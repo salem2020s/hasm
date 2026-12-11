@@ -202,13 +202,13 @@ public class CommercialDocumentCloserMigrationTests : PostgresTestBase
         Assert.Equal(All.Where(s => s.Version >= Preset.Version).Select(s => s.Version).ToList(), result.AppliedMigrations);
         Assert.Equal(Preset.Checksum, await Scalar<string>($"SELECT checksum FROM {SystemSchema.MigrationJournalTable} WHERE version = {Preset.Version}"));
 
-        // every pre-existing role, permission row, assignment and membership is byte-identical: rows were only ADDED (1 role, 2 permission rows)
+        // every pre-existing role, permission row, assignment and membership is byte-identical: rows were only ADDED (this migration: 1 role, 2 permission rows; the later system migration 0046, applied by the same upgrade: the Cash Approver, 1 role, 6 permission rows)
         var rolesAfter = await Rows(Ro.Table);
         var permissionsAfter = await Rows(Rp.Table);
-        Assert.Equal(12, rolesAfter.Count);
+        Assert.Equal(13, rolesAfter.Count);                                                                                                      // 11 + the closer + the Cash Approver of 0046
         Assert.Empty(rolesBefore.Except(rolesAfter));
         Assert.Empty(permissionsBefore.Except(permissionsAfter));
-        Assert.Equal(permissionsBefore.Count + 2, permissionsAfter.Count);
+        Assert.Equal(permissionsBefore.Count + 2 + 6, permissionsAfter.Count);                                                                  // the closer 2, the Cash Approver 6
         Assert.Equal(assignmentsBefore, await Rows(Ra.Table));
         Assert.Equal(membershipsBefore, await Rows(SystemSchema.UserCompanyAccess.Table));
 
