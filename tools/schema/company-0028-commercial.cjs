@@ -184,6 +184,7 @@ function existingNames() {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
       if (p === outSql || p === outCs) continue;
+      if (/\d{4}_company_sales_foundation\.sql$|CompanySchema\.SalesFoundation\.cs$/.test(p)) continue;   // a later migration (Phase 3.16 S1, DRAFT 0068): it REFERENCES the names of this one
       if (/\d{4}_company_receipt_valuation\.sql$|CompanySchema\.ReceiptValuation\.cs$/.test(p)) continue;   // a later migration (Phase 3.15 S5, 0067): it REFERENCES the names of this one
       if (/\d{4}_company_accounting_event_record\.sql$/.test(p)) continue;   // a later migration (0052, S4d3-5g): it REFERENCES the names of this one
       if (/\d{4}_company_revenue_recognition_record\.sql$/.test(p)) continue;   // a later migration (0053, S4d-6c): it REFERENCES the names of this one
