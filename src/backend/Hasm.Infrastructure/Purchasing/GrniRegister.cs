@@ -18,6 +18,8 @@ public static class GrniInconsistencyCodes
     public const string NegativeFigure = "negative_figure";
     public const string FullyClearedWithValueLeft = "quantity_fully_cleared_but_value_left";
     public const string DuplicateLine = "duplicate_receipt_line";
+    /// <summary>D-048 default (S9-1, docs/DECISIONS.md): a receipt valuation in a currency other than the base currency is reported, never converted or tracked, until 3.18.</summary>
+    public const string ForeignCurrencyNotSupported = "fx_difference_not_supported";
 }
 
 public sealed record GrniRegisterReport(IReadOnlyList<GrniOpenItem> OpenItems, IReadOnlyList<GrniSupplierTotal> BySupplier, decimal OpenValue, IReadOnlyList<GrniInconsistency> Inconsistencies)
@@ -30,12 +32,12 @@ public sealed record GrniReconciliation(decimal LedgerBalance, decimal RegisterO
 
 /// <summary>
 /// The derived GRNI register and open-item report (Phase 3.15 S9, SRS 7.5, D-205; plan identity "GRNI balance = sum of open receipt value"). Pure read model over receipt valuations and invoice clearings: nothing is stored,
-/// no migration, no caller, INERT. Purchase returns (S8) are NOT part of it yet: they will reduce the open value when built. Base currency only; the
-/// <c>Reconcile</c> oracle must be fed the base-currency GRNI ledger balance, and a foreign-currency line is reported but never converted here (cross-rate treatment waits for 3.18).
+/// no migration, no caller, INERT. Purchase returns (S8) are NOT part of it yet: they will reduce the open value when built. Base currency only (D-048 default S9-1): a foreign-currency line is reported as an
+/// inconsistency (<c>fx_difference_not_supported</c>), never converted or tracked here (cross-rate treatment waits for 3.18).
 /// </summary>
 public static class GrniRegister
 {
-    public static GrniRegisterReport Build(IEnumerable<GrniReceiptLine> lines)
+    public static GrniRegisterReport Build(IEnumerable<GrniReceiptLine> lines, string baseCurrency)
     {
         var open = new List<GrniOpenItem>();
         var bad = new List<GrniInconsistency>();
@@ -43,6 +45,7 @@ public static class GrniRegister
         foreach (var l in lines.OrderBy(x => x.ReceiptDocumentId).ThenBy(x => x.LineNo))
         {
             if (!seen.Add((l.ReceiptDocumentId, l.LineNo))) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.DuplicateLine)); continue; }
+            if (!string.Equals(l.CurrencyCode, baseCurrency, StringComparison.Ordinal)) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ForeignCurrencyNotSupported)); continue; }
             if (l.QuantityReceived < 0m || l.RetainedValuation < 0m || l.QuantityCleared < 0m || l.AmountCleared < 0m) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.NegativeFigure)); continue; }
             if (l.QuantityCleared > l.QuantityReceived) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedExceedsReceived)); continue; }
             if (l.AmountCleared > l.RetainedValuation) { bad.Add(new(l.ReceiptDocumentId, l.LineNo, GrniInconsistencyCodes.ClearedValueExceedsValuation)); continue; }

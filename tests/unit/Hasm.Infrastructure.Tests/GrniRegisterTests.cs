@@ -25,7 +25,7 @@ public class GrniRegisterTests
             Lines[(doc, no)] = l with { QuantityCleared = l.QuantityCleared + qty, AmountCleared = l.AmountCleared + res.Clearing.Lines[0].GrniDebit };
             return true;
         }
-        public GrniReconciliation Check() => GrniRegister.Reconcile(LedgerGrni, GrniRegister.Build(Lines.Values));
+        public GrniReconciliation Check() => GrniRegister.Reconcile(LedgerGrni, GrniRegister.Build(Lines.Values, "USD"));
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class GrniRegisterTests
         Assert.False(w.Invoice(b, 1, 7m)); // refused: more than received
         Assert.True(w.Check().Holds);          // a refusal changes nothing
         Assert.True(w.Invoice(b, 1, 6m)); Assert.True(w.Check().Holds);
-        var rep = GrniRegister.Build(w.Lines.Values);
+        var rep = GrniRegister.Build(w.Lines.Values, "USD");
         Assert.Equal(33.33m, rep.OpenValue);
         Assert.Single(rep.OpenItems);
     }
@@ -51,7 +51,7 @@ public class GrniRegisterTests
     public void Open_items_are_ordered_and_totalled_by_supplier()
     {
         Guid d = Guid.NewGuid();
-        var rep = GrniRegister.Build([new(d, 2, Sup, "USD", 2m, 20m, 0m, 0m), new(d, 1, Sup, "USD", 4m, 40m, 1m, 10m), new(d, 3, Sup2, "USD", 1m, 5m, 1m, 5m)]);
+        var rep = GrniRegister.Build([new(d, 2, Sup, "USD", 2m, 20m, 0m, 0m), new(d, 1, Sup, "USD", 4m, 40m, 1m, 10m), new(d, 3, Sup2, "USD", 1m, 5m, 1m, 5m)], "USD");
         Assert.Equal([1, 2], rep.OpenItems.Select(o => o.LineNo));
         Assert.Equal(3m, rep.OpenItems[0].OpenQuantity);
         Assert.Equal(30m, rep.OpenItems[0].OpenValue);
@@ -68,9 +68,17 @@ public class GrniRegisterTests
     public void A_broken_line_is_reported_and_the_identity_never_holds(int recv, int clq, int val, int clv, string code)
     {
         Guid d = Guid.NewGuid();
-        var rep = GrniRegister.Build([new(d, 1, Sup, "USD", recv, val, clq, clv)]);
+        var rep = GrniRegister.Build([new(d, 1, Sup, "USD", recv, val, clq, clv)], "USD");
         Assert.Equal(code, Assert.Single(rep.Inconsistencies).Code);
         Assert.False(GrniRegister.Reconcile(rep.OpenValue, rep).Holds);
+    }
+
+    [Fact]
+    public void A_foreign_currency_receipt_line_is_refused_until_3_18()
+    {
+        var rep = GrniRegister.Build([new(Guid.NewGuid(), 1, Sup, "EUR", 1m, 10m, 0m, 0m)], "USD");
+        Assert.Equal(GrniInconsistencyCodes.ForeignCurrencyNotSupported, Assert.Single(rep.Inconsistencies).Code);
+        Assert.False(GrniRegister.Reconcile(0m, rep).Holds);
     }
 
     [Fact]
@@ -78,9 +86,9 @@ public class GrniRegisterTests
     {
         Guid d = Guid.NewGuid();
         var l = new GrniReceiptLine(d, 1, Sup, "USD", 1m, 10m, 0m, 0m);
-        var rep = GrniRegister.Build([l, l]);
+        var rep = GrniRegister.Build([l, l], "USD");
         Assert.Equal(GrniInconsistencyCodes.DuplicateLine, Assert.Single(rep.Inconsistencies).Code);
-        var ok = GrniRegister.Build([l]);
+        var ok = GrniRegister.Build([l], "USD");
         var r = GrniRegister.Reconcile(10.01m, ok);
         Assert.False(r.Holds);
         Assert.Equal(0.01m, r.Difference);
