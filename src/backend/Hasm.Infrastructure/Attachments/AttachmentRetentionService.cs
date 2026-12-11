@@ -352,7 +352,7 @@ public sealed class AttachmentRetentionManagementService(AccessService access, A
     /// Approval inbox (D-576, FR-NC-1): would an approval of this policy draft by the caller pass <see cref="ApprovePolicyAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same company-wide
     /// approve permission, the draft state, the drafter rule (<see cref="Ledger.ApprovalEligibility.IsSubmitter"/>) and the effective date not yet passed; the shortening acknowledgement is asked at decision time. Reads only.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         if (!await Can(user, company, PermissionCatalog.Codes.RetentionApprove, ct)) return "forbidden";
         if ((await store.ListPoliciesAsync(company, ct)).SingleOrDefault(p => p.Id == id) is not { } cur) return "policy_not_found";

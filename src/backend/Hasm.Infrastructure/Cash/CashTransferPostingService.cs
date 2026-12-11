@@ -107,7 +107,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// Approval inbox (D-576, FR-NC-1): the checks of <see cref="ApproveAsync"/> that come before its locks, period gate and funds rule, read without a transaction: the D-214 gate, submitted and not approved yet, the independent
     /// approver (<see cref="ApprovalEligibility.IsNotIndependent"/>) and the single-step approval policy. Null = an approval would pass these checks; otherwise the refusal code. Reads only, records nothing.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid actor, Guid companyId, CashTransferView cur, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid actor, Guid companyId, CashTransferView cur, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         if (!await CashPostingGate.IsOpenAsync(conn, null, ct)) return CashVoucherPostingCodes.NotEnabled;

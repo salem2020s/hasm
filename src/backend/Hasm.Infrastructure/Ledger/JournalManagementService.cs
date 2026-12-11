@@ -178,7 +178,7 @@ public sealed class JournalManagementService(AccessService access, JournalServic
     /// Approval inbox (D-576, FR-NC-1): would a decision by the caller on this entry pass the decide path's own checks right now? Null = yes; otherwise the refusal code <see cref="DecideAsync"/> would answer.
     /// The same authorization (<c>company.journal.approve</c> covering the entry), the same stage authority and the same pure rules (<see cref="ApprovalEligibility"/>) as the decision; reads only, records nothing.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
     {
         var cur = await Authorized(userId, companyId, id, PermissionCatalog.Codes.JournalApprove, ct);
         if (!cur.IsOk) return cur.Code ?? "forbidden";

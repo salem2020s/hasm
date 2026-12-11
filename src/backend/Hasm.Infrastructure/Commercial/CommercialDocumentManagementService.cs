@@ -170,7 +170,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     /// purchasing gate, the source-visibility rule), the same stage authority on the branch and the same pure rules (<see cref="Ledger.ApprovalEligibility"/>); reads only, records nothing. The pricing, period and
     /// stock checks of the approval transaction are NOT anticipated: they answer at decision time as today.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
         if (!a.IsOk) return a.Code ?? "forbidden";

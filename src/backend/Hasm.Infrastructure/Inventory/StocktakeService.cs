@@ -802,7 +802,7 @@ public sealed class StocktakeManagementService(AccessService access, StockDocume
     /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (view and
     /// approve on the stocktake's warehouse), the submitted state and the self-approval rule (<see cref="ApprovalEligibility.IsSubmitter"/>); reads only, records nothing.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var wh = await stocktakes.WarehouseOfAsync(company, id, ct);
         if (wh is null || !await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return (await InvisibleAsync(user, company, ct)).Code;

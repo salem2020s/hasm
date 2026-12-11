@@ -82,7 +82,7 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
     /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass the approve path's own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (approve on the record's
     /// branch, 403/404 as there), a posting service at all, then the posting service's own pre-lock checks (<see cref="CashVoucherPostingService.DecisionRefusalAsync"/>). Reads only.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
     {
         if (await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, ct) is { } refusal) return refusal.Code;
         if (posting is null) return CashVoucherPostingCodes.NotEnabled;

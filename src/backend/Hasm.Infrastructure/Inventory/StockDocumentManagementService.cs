@@ -123,7 +123,7 @@ public sealed class StockDocumentManagementService(AccessService access, StockDo
     /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (view on an
     /// involved warehouse, approve on every involved warehouse), the submitted state and the self-approval rule (<see cref="Ledger.ApprovalEligibility.IsSubmitter"/>); reads only, records nothing.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var doc = await documents.GetAsync(company, id, ct);
         if (doc is null || !await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct)) return (await InvisibleAsync(user, company, ct)).Code;

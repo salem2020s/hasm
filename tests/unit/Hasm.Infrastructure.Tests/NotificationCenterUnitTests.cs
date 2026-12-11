@@ -97,10 +97,10 @@ public class NotificationCenterUnitTests
         var cut = new FakeSource("cut", _ => Task.FromResult(new InboxSourceResult<InboxItem>([Item("pending", DateTimeOffset.UtcNow)], true)));
         var broken = new FakeSource("broken", _ => throw new InvalidOperationException("database down"));
         var slow = new FakeSource("slow", async ct => { await Task.Delay(TimeSpan.FromSeconds(30), ct); return InboxSourceResult<InboxItem>.Empty; });
-        var deaf = new FakeSource("deaf", _ => { Thread.Sleep(3000); return Task.FromResult(InboxSourceResult<InboxItem>.Empty); });   // ignores its token
+        var deaf = new FakeSource("deaf", _ => { Thread.Sleep(15000); return Task.FromResult(InboxSourceResult<InboxItem>.Empty); });   // ignores its token
         var started = DateTime.UtcNow;
         var r = await InboxService.FanOutAsync<FakeSource, InboxItem>([ok, cut, broken, slow, deaf], s => s.Key, (s, ct) => s.Run(ct), TimeSpan.FromMilliseconds(300), null, default);
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(2.5), "the fan-out waited for a source beyond its bound");
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10), "the fan-out waited for a source beyond its bound");   // generous: the deaf source alone would take 15 s
         Assert.Equal(2, r.Items.Count);
         Assert.Equal(["broken", "deaf", "slow"], r.Unavailable.Order(StringComparer.Ordinal));
         Assert.Equal(["cut"], r.Truncated);

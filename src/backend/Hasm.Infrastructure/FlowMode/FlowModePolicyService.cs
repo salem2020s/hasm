@@ -342,7 +342,7 @@ public sealed class FlowModePolicyManagementService(AccessService access, FlowMo
     /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same company-wide approve permission, the
     /// submitted state and the independence rule (<see cref="Ledger.ApprovalEligibility.IsNotIndependent"/>); the reconciliation-evidence check runs at decision time as today. Reads only.
     /// </summary>
-    public async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         if (!await Can(user, company, PermissionCatalog.Codes.FlowModeApprove, ct)) return "forbidden";
         if (await service.GetDraftAsync(company, id, ct) is not { } d) return "flow_mode_draft_not_found";
