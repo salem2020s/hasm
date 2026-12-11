@@ -11,7 +11,9 @@ Status: **DRAFT FOR REVIEW. NOT AUTHORIZED. NOT FOR MERGE. NOT FOR APPLICATION T
 | File | Lines | Bytes | sha256 |
 |---|---|---|---|
 | `docs/drafts/0049_system_licence_state.sql.draft` | 83 | 5848 | `0c3bf1bbd9d6e193d96323f3e3b36ddbc19c284285a9fb2d220eb0bc475d47ee` |
-| `docs/drafts/0076_company_trial_counter.sql.draft` | 120 | 9091 | `9b65830fc263c1ffb79c04f398b74a191320d335835f26a2013d7790463df1c1` |
+| `docs/drafts/0076_company_trial_counter.sql.draft` | 122 | 9483 | `dd3dbaea69f87bae49acd932db86dd0e873a374aa04bdb365e677d456c5d2d85` |
+
+Superseded draft hash (never authorize): 0076 `9b65830f...df1c1` (before owner decision D-577; only the statement-sequence comment changed: step (2a), the target-existence check of a linked correction). The 0049 draft is unchanged.
 
 Both diffs are purely additive (new tables, functions, triggers); nothing existing is dropped, altered, disabled or seeded.
 
@@ -27,10 +29,10 @@ Both diffs are purely additive (new tables, functions, triggers); nothing existi
 All on the isolated disposable PostgreSQL 5433 cluster (fresh cluster per run, private network namespace), drafts at the hashes above:
 | Check | Command | Result |
 |---|---|---|
-| Licensing suite incl. `L4aDraftSchemaTests` (3 PostgreSQL tests applying both drafts to a throwaway database + 1 catalogue convergence test) | `HASM_TEST_PROJECT=tests/licensing/Hasm.Licensing.Service.Tests scripts/test-pg/run-isolated.sh <worktree> --build` | 77 passed, 0 failed, 0 skipped (the four L4a tests listed as Passed in the TRX); reported by the runner as SUBSET (alternative project, never a verification of the HASM suite) |
+| Licensing suite incl. `L4aDraftSchemaTests` (3 PostgreSQL tests applying both drafts to a throwaway database + 1 catalogue convergence test) | `HASM_TEST_PROJECT=tests/licensing/Hasm.Licensing.Service.Tests scripts/test-pg/run-isolated.sh <worktree> --build` | 77 passed, 0 failed, 0 skipped, run again on the D-577 tree with the current hashes (includes the PostgreSQL mirror of AT-L4A-Q7-01/03); reported by the runner as SUBSET (alternative project, never a verification of the HASM suite) |
 | What the PostgreSQL tests prove | | both files apply cleanly; every guard refuses with SQLSTATE 23514 (serial/high-water/lineage/n never back, activation id fixed, same serial other bytes, no delete/truncate, events append-only, deferred consistency); exactly 100 counted with retries and a repeated chain root; 60 parallel postings at the boundary count exactly the 9 remaining; a restore floor of 90 continues at 91; the SQL chain verifies with the C# `TrialChain.Verify` byte for byte; the unsafe `ON CONFLICT DO NOTHING` form fails at commit |
-| App-side pure suite | `dotnet test tests/unit/Hasm.Infrastructure.Tests` | 3799 passed, 0 failed (59 in `LicenceStateTests`) |
-| Mutations | 19 own mutations of the pure rules | 18 killed, 1 equivalent (notes section 6) |
+| App-side pure suite | `dotnet test tests/unit/Hasm.Infrastructure.Tests` | 3808 passed, 0 failed on the D-577 tree (68 in `LicenceStateTests`) |
+| Mutations | 19 own mutations of the pure rules + 7 on the D-577 rules | 25 killed, 1 equivalent (notes section 6) |
 | NOT RUN | | the HASM PostgreSQL integration suite (no HASM migration, loader or registry is touched); hosted CI (no PR); the independent security/accounting review (requested by the lead) |
 
 ## 5. Residuals (stated)
