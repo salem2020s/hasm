@@ -601,8 +601,8 @@ See "Next tasks" in the cloud-team handoff section above (one slice at a time, e
 | feature/3.16-sales-local | c30280e921 | company 0068 sales foundation | none recorded: NOT VERIFIED | DRAFT, unreviewed |
 | feature/3.17-pfx | 359134b724 | company 0069 due-date seal | fit per feature-3.17-r3-local-review | DRAFT |
 | feature/3.17-r3-local | 79f4d785b2 | company 0070 allocation records | feature-3.17-r3-local-review (H-1, H-2 High, M-1 open then) | DRAFT, not fit until findings closed |
-| feature/3.19-register-local | 218b1a5543 | company 0071 cheque register | BRANCH-3.19-register-review (request changes, M-1; reviewed 123e6b34) | DRAFT; delta confirmation NOT VERIFIED |
-| feature/3.12-remainder-local | 4da6e4184a | company 0072 attachment scan quota | BRANCH-3.12-remainder-0072-review (reviewed 5f490206) | DRAFT; later head NOT re-reviewed |
+| feature/3.19-register-local | 218b1a5543 | company 0071 cheque register | BRANCH-3.19-register-review (round 1 request changes M-1; delta at 218b1a55: approve for presentation, sha256 8a70d4ea) | DRAFT, awaits exact-SQL authorization |
+| feature/3.12-remainder-local | 4da6e4184a | company 0072 attachment scan quota | BRANCH-3.12-remainder-0072-review (round 2 at 4da6e418: request changes, open Medium M4 event forgery, L7) | DRAFT, not fit until M4 fixed |
 | feature/b6-drafts-local | c9fd8aa36f | company 0073 recurring ledger, 0074 bank reconciliation, 0075 print templates | B6-drafts-local-review (request changes) | DRAFT |
 | feature/4.1-s5-s6-local | 0b1f4394c8 | system 0046 cash approver preset, 0047 security notice, 0048 emergency flag | BRANCH-4.1-s5-s6-local-review (approve) | DRAFT, awaits S9 authorization |
 | feature/4.1-s7-local | 7c2f423d6f | no migration file (S7 DR token verifier, ECDSA P-256) | S7-dr-token-verifier-review (approve) | DRAFT |
@@ -610,3 +610,5 @@ See "Next tasks" in the cloud-team handoff section above (one slice at a time, e
 | feature/3.13-s4d8-r2 | 1220cb574f | S4d-8 recovery R2 | see PR 740 records | merged via PR 740 |
 
 Migration numbers are provisional per branch (company 0067-0075, system 0046-0048); final numbers follow merge order and are allocated here. Review records of DRAFT-migration branches may reference branches that are not merged. Docs-only; registry and test counts unaffected.
+
+**PR 734 (feature/3.15-s5-design @8b142023, legacy Draft, ancestor of feature/3.15-s5-local) and PR 738 (docs/handover-2026-12-10 @9fd68e8f, legacy handover) are superseded by batch 2 and may be closed unmerged:** the design `docs/PHASE-3.15-S5-RECEIPT-VALUATION-DESIGN.md` (version of s5-local) is on this batch; its two superseded drafts are archived in `docs/archive/pr734-drafts/`; the 734 allocation row text (no number reserved; Class B, ODP-01 B, exact-diff authorization, PA-3 draft numbering rule) is represented by the Batch 2 table; the full PR 738 handover is archived at `docs/archive/RESTART-HANDOFF-2026-12-10-pr738.md`.

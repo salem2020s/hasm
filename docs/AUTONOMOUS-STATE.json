@@ -5,7 +5,13 @@
     "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
     "head": "5cb22548",
     "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
-    "latestVerifiedGreenBackend": "NOT VERIFIED"
+    "latestVerifiedGreenBackend": "NOT VERIFIED",
+    "previous": {
+      "updatedAt": "2026-12-09",
+      "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+      "head": "c9cfdc37",
+      "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+    }
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
