@@ -40,7 +40,8 @@ public class MigrationTriggerSwitchAllowlistTests
         "0030_attachment_retention_access.sql",
         "0034_company_mfa_policy.sql",
         "0036_cash_account_presets.sql",   // X4-PRESET-ROLE: the first approved NEW use
-        "0041_commercial_document_closer.sql"   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
+        "0041_commercial_document_closer.sql",   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
+        "0046_cash_approver_preset.sql"   // PA-7 DRAFT (branch-only, NOT authorized): the Cash Approver preset
     ];
 
     private static IReadOnlyList<MigrationScript> System_ => MigrationScript.LoadEmbedded();
@@ -64,7 +65,7 @@ public class MigrationTriggerSwitchAllowlistTests
     public void The_allowlist_is_exactly_the_embedded_migrations_that_use_the_pattern_with_their_real_checksums_and_triggers()
     {
         var allowed = MigrationGuard.ApprovedTriggerSwitches;
-        Assert.Equal(28, allowed.Count);
+        Assert.Equal(29, allowed.Count);
         Assert.All(allowed, a => Assert.Equal(MigrationSet.System, a.Set));
         Assert.Equal(Pinned.Order(StringComparer.Ordinal), allowed.Select(a => a.Name).Order(StringComparer.Ordinal));
         Assert.Contains("0034_company_mfa_policy.sql", Pinned);
