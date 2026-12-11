@@ -163,14 +163,15 @@ public sealed class LicenceAdminService(NpgsqlDataSource db, IPepperProvider pep
     /// Explicit admin decision that a lost/revoked/released installation key may activate again: the old activation becomes <c>superseded</c> (no longer blocks) and the decision is audited.
     /// The key still needs a valid code and a free slot.
     /// </summary>
-    public async Task ReauthorizeInstallationAsync(Guid activationId, string actor, string reason)
+    public async Task ReauthorizeInstallationAsync(Guid activationId, string actor, string approver, string reason)
     {
+        if (string.IsNullOrWhiteSpace(approver) || approver == actor) throw new LicensingException(ErrorCodes.TwoPersonRule);   // two-person rule: a SECOND person approves (verified principals arrive with L7)
         await using var c = await db.OpenConnectionAsync();
         await using var tx = await c.BeginTransactionAsync();
         var licId = await c.Scalar(tx, "SELECT licence_id FROM activation WHERE id = $1", activationId) as Guid? ?? throw new LicensingException(ErrorCodes.NotFound, 404);
         await LicenceRow.LoadAsync(c, tx, licId, forUpdate: true);
         if (await c.Exec(tx, "UPDATE activation SET state = 'superseded', state_changed_at = $2 WHERE id = $1 AND state IN ('lost','revoked','released')", activationId, Now) != 1) throw new LicensingException(ErrorCodes.InvalidState);
-        await Audit.Append(c, tx, Now, actor, "activation.reauthorize", activationId.ToString(), JsonSerializer.Serialize(new { reason = reason.Length > 200 ? reason[..200] : reason }));
+        await Audit.Append(c, tx, Now, actor, "activation.reauthorize", activationId.ToString(), JsonSerializer.Serialize(new { approver, reason = reason.Length > 200 ? reason[..200] : reason }));
         await tx.CommitAsync();
     }
 

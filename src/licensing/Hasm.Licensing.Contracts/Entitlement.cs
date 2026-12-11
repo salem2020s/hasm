@@ -96,7 +96,7 @@ public sealed record EntitlementPayload(
         if (t.Serial < 1 || t.Seats is < 1 or > LimitSeats || t.Companies is < 1 or > LimitCompanies) return "bounds";
         if (!FeaturesOk(Features)) return "features";
         if (Model == "perpetual")
-            return t.Major is >= 1 and <= LimitMajor && t.Paid is null && t.Eg is null && t.Vi is null && t.Og is null && t.Rn is null ? null : "perpetual_fields";
+            return t.Major is >= 1 and <= LimitMajor && t.Updates is not null && t.Support is not null && t.Paid is null && t.Eg is null && t.Vi is null && t.Og is null && t.Rn is null ? null : "perpetual_fields";
         return t.Major == 0 && t.Updates is null && t.Support is null && t.Paid is not null
             && t.Eg is >= 0 and <= LimitDays && t.Vi is >= 1 and <= LimitDays && t.Og is >= 0 and <= LimitDays && t.Rn is >= 0 and <= LimitDays ? null : "subscription_fields";
     }

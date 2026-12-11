@@ -158,10 +158,41 @@ public static class Audit
 public static class ServiceSchema
 {
     private static readonly Regex Drop = new(@"\bDROP\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex Comments = new(@"--[^\r\n]*|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Singleline);
+    /// <summary>
+    /// True when the SQL contains the word DROP in CODE: anywhere outside comments (line, nested block) and outside plain single-quoted string literals; dollar-quoted bodies (function bodies) and quoted identifiers count as code.
+    /// A literal such as <c>'--'</c> therefore cannot hide a following DROP, and a comment cannot hide one either. Forward-only: also catches ALTER ... DROP COLUMN/CONSTRAINT.
+    /// </summary>
+    internal static bool ContainsDrop(string sql) => Drop.IsMatch(StripCommentsAndLiterals(sql));
 
-    /// <summary>True when the SQL contains the word DROP anywhere outside comments (also mid-line and inside ALTER ... DROP COLUMN/CONSTRAINT): the loader is forward-only.</summary>
-    internal static bool ContainsDrop(string sql) => Drop.IsMatch(Comments.Replace(sql, " "));
+    internal static string StripCommentsAndLiterals(string sql)
+    {
+        var o = new StringBuilder(sql.Length);
+        var i = 0;
+        while (i < sql.Length)
+        {
+            var c = sql[i];
+            if (c == '-' && i + 1 < sql.Length && sql[i + 1] == '-') { while (i < sql.Length && sql[i] != '\n') i++; o.Append(' '); continue; }
+            if (c == '/' && i + 1 < sql.Length && sql[i + 1] == '*')
+            {
+                var depth = 1; i += 2;
+                while (i < sql.Length && depth > 0)
+                {
+                    if (sql[i] == '/' && i + 1 < sql.Length && sql[i + 1] == '*') { depth++; i += 2; }
+                    else if (sql[i] == '*' && i + 1 < sql.Length && sql[i + 1] == '/') { depth--; i += 2; }
+                    else i++;
+                }
+                o.Append(' '); continue;
+            }
+            if (c == '\'')
+            {
+                i++;
+                while (i < sql.Length) { if (sql[i] == '\'') { if (i + 1 < sql.Length && sql[i + 1] == '\'') { i += 2; continue; } break; } i++; }
+                i++; o.Append("''"); continue;
+            }
+            o.Append(c); i++;
+        }
+        return o.ToString();
+    }
 
     public static IReadOnlyList<(int Number, string Name, string Sql)> Load()
     {

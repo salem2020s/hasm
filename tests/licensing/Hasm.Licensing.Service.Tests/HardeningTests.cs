@@ -112,8 +112,10 @@ public class HardeningTests
         Assert.Equal(0, await h.ScalarAsync<int>("SELECT active_count FROM licence"));
         Assert.True(await h.ScalarAsync<long>("SELECT count(*) FROM abuse_signal") >= 1);
         // explicit, audited re-authorization (not possible for an active activation)
-        await Assert.ThrowsAsync<LicensingException>(() => h.Admin.ReauthorizeInstallationAsync(Guid.NewGuid(), "admin1", "x"));
-        await h.Admin.ReauthorizeInstallationAsync(aid, "admin1", "customer verified by phone");
+        await Assert.ThrowsAsync<LicensingException>(() => h.Admin.ReauthorizeInstallationAsync(Guid.NewGuid(), "admin1", "admin2", "x"));
+        Assert.Equal(ErrorCodes.TwoPersonRule, await ActivationTests.Code(() => h.Admin.ReauthorizeInstallationAsync(aid, "admin1", "admin1", "self-approval")));
+        Assert.Equal(ErrorCodes.TwoPersonRule, await ActivationTests.Code(() => h.Admin.ReauthorizeInstallationAsync(aid, "admin1", " ", "no approver")));
+        await h.Admin.ReauthorizeInstallationAsync(aid, "admin1", "admin2", "customer verified by phone");
         Assert.NotNull(await h.Activation.ActivateAsync(await h.SignedActivationAsync(inst, code), RequestSource.Local));
         Assert.Equal(1L, await h.ScalarAsync<long>("SELECT count(*) FROM audit_log WHERE action = 'activation.reauthorize'"));
         // released (transfer) keys are blocked the same way
@@ -204,7 +206,7 @@ public class HardeningTests
                 "UPDATE licence SET max_activations = 9999", "UPDATE licence SET status = 'active'", "UPDATE licence SET permanent_major = 99", "INSERT INTO licence (id) VALUES (gen_random_uuid())",
                 "UPDATE signing_key SET state = 'compromised'", "INSERT INTO signing_key (key_id, public_key_spki, state, created_at, state_changed_at) VALUES ('x', '\\x00', 'retired', now(), now())",
                 "UPDATE activation_code SET state = 'invalidated', invalidated_at = now()", "INSERT INTO activation_code (id, licence_id, code_hash, pepper_id, created_at) SELECT gen_random_uuid(), id, '\\x00', 'p1', now() FROM licence",
-                "UPDATE transfer_case SET approved_by = 'anyone'", "INSERT INTO transfer_case (id, licence_id, opened_by, created_at) SELECT gen_random_uuid(), id, 'x', now() FROM licence",
+                "UPDATE transfer_case SET approved_by = 'anyone'", "UPDATE transfer_case SET opened_by = 'someone'", "UPDATE transfer_case SET state = 'approved'", "UPDATE activation SET state = 'active'", "UPDATE licence SET active_count = active_count + 1", "INSERT INTO transfer_case (id, licence_id, opened_by, created_at) SELECT gen_random_uuid(), id, 'x', now() FROM licence",
                 "DELETE FROM activation", "DELETE FROM audit_log", "UPDATE audit_log SET actor = 'x'", "TRUNCATE audit_log", "UPDATE entitlement_issue SET key_id = 'x'", "ALTER TABLE audit_log DISABLE TRIGGER ALL",
                 "CREATE TABLE evil (id int)", "UPDATE activation SET key_thumbprint = '\\x00'", "UPDATE activation SET licence_id = licence_id",
             }) await Refused(rtDs, sql);
@@ -212,7 +214,10 @@ public class HardeningTests
             await adminSvc.UpgradeAsync(lic, new LicenceUpgrade(MaxActivations: 3), "admin1");
             foreach (var sql in new[] { "DELETE FROM audit_log", "UPDATE audit_log SET actor = 'x'", "TRUNCATE audit_log", "UPDATE entitlement_issue SET key_id = 'x'", "DELETE FROM licence", "DELETE FROM activation", "UPDATE activation SET key_thumbprint = '\\x00'" })
                 await Refused(adDs, sql);
-            // a transfer case only moves forward even for an admin
+            // activation states only move forward even for a role that may write them (checked on the released row), and the slot counter must equal the active activations at commit
+        await Refused(adDs, $"UPDATE activation SET state = 'active' WHERE id = '{aid}'");
+        await Refused(adDs, "UPDATE licence SET active_count = active_count + 1");
+        // a transfer case only moves forward even for an admin
             await Refused(adDs, $"UPDATE transfer_case SET state = 'open', approved_by = NULL WHERE id = '{c}'");
             Assert.Null(await Audit.FirstBrokenLinkAsync(h.Db));
         }
@@ -304,6 +309,13 @@ public class HardeningTests
         Assert.True(ServiceSchema.ContainsDrop("DROP TABLE a;"));
         Assert.False(ServiceSchema.ContainsDrop("-- we never DROP anything\nSELECT 1; /* DROP */ SELECT 2;"));
         Assert.False(ServiceSchema.ContainsDrop("CREATE TABLE dropped_items (id int);"));
+        // string literals cannot hide a DROP, comments and literals cannot fake one
+        Assert.True(ServiceSchema.ContainsDrop("SELECT '--'; DROP TABLE x;"));
+        Assert.True(ServiceSchema.ContainsDrop("SELECT 'it''s'; drop table x;"));
+        Assert.True(ServiceSchema.ContainsDrop("CREATE FUNCTION f() RETURNS void AS $$ BEGIN DROP TABLE x; END $$ LANGUAGE plpgsql;"));
+        Assert.True(ServiceSchema.ContainsDrop("/* a */ DROP TABLE x;"));
+        Assert.False(ServiceSchema.ContainsDrop("SELECT 'DROP TABLE x';"));
+        Assert.False(ServiceSchema.ContainsDrop("/* outer /* nested */ DROP */ SELECT 1;"));
         Assert.False(ServiceSchema.ContainsDrop(string.Join("\n", ServiceSchema.Load().Select(m => m.Sql))));
     }
 

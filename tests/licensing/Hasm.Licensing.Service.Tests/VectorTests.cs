@@ -119,7 +119,14 @@ public class VectorTests
         Add("perpetual_major_leading_zero", S(Perp() with { PermanentMajor = "01" }), "license_malformed");
         Add("perpetual_with_paid_through", S(Perp() with { PaidThrough = "2028-03-01T00:00:00Z" }), "license_malformed");
         Add("perpetual_with_grace_days", S(Perp() with { ExpiryGraceDays = "30" }), "license_malformed");
-        Add("perpetual_missing_dates_ok_shape", S(Perp() with { UpdatesUntil = "" }), "license_valid");
+        Add("perpetual_missing_updates_until", S(Perp() with { UpdatesUntil = "" }), "license_malformed");
+        Add("perpetual_missing_support_until", S(Perp() with { SupportUntil = "" }), "license_malformed");
+        Add("serial_leading_space", S(Perp() with { Serial = " 2" }), "license_malformed");
+        Add("serial_beyond_int32_is_valid", S(Perp() with { Serial = "4294967296" }), "license_valid");
+        Add("serial_beyond_int64", S(Perp() with { Serial = "9223372036854775808" }), "license_malformed");
+        Add("key_id_64_chars_unknown", S(Perp(), id: new string('k', 64)), "license_unknown_key");
+        Add("key_id_65_chars", S(Perp(), id: new string('k', 65)), "license_malformed");
+        Add("verify_interval_zero_subscription", S(Sub() with { VerifyIntervalDays = "0" }), "license_malformed");
         Add("subscription_with_updates_until", S(Sub() with { UpdatesUntil = "2028-01-01T00:00:00Z" }), "license_malformed");
         Add("subscription_with_support_until", S(Sub() with { SupportUntil = "2029-01-01T00:00:00Z" }), "license_malformed");
         Add("subscription_major_nonzero", S(Sub() with { PermanentMajor = "1" }), "license_malformed");

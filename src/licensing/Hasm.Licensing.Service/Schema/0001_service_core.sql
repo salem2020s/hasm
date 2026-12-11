@@ -189,3 +189,26 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER transfer_case_guard_update BEFORE UPDATE ON transfer_case FOR EACH ROW EXECUTE FUNCTION transfer_case_guard();
+
+-- Activation states only move forward: active -> released|lost|revoked|superseded, and an admin re-authorization lost|revoked|released -> superseded. Never back to active (a revoked key cannot be re-enabled by a write).
+CREATE FUNCTION activation_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.state = OLD.state THEN RETURN NEW; END IF;
+  IF OLD.state = 'active' AND NEW.state IN ('released','lost','revoked','superseded') THEN RETURN NEW; END IF;
+  IF OLD.state IN ('released','lost','revoked') AND NEW.state = 'superseded' THEN RETURN NEW; END IF;
+  RAISE EXCEPTION 'activation state transition % -> % refused', OLD.state, NEW.state;
+END $$;
+CREATE TRIGGER activation_state_guard_update BEFORE UPDATE OF state ON activation FOR EACH ROW EXECUTE FUNCTION activation_state_guard();
+
+-- The slot counter always equals the number of ACTIVE activations of the licence (checked at commit, so the protocol may change both in one transaction); a direct write that lowers or raises it alone is refused.
+CREATE FUNCTION licence_slot_consistency() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE lic uuid; cnt integer; actual bigint;
+BEGIN
+  IF TG_TABLE_NAME = 'licence' THEN lic := NEW.id; ELSE lic := NEW.licence_id; END IF;
+  SELECT active_count INTO cnt FROM licence WHERE id = lic;
+  SELECT count(*) INTO actual FROM activation WHERE licence_id = lic AND state = 'active';
+  IF cnt IS DISTINCT FROM actual THEN RAISE EXCEPTION 'licence slot counter % differs from % active activations', cnt, actual; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER licence_slot_consistency_licence AFTER UPDATE OF active_count ON licence DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION licence_slot_consistency();
+CREATE CONSTRAINT TRIGGER licence_slot_consistency_activation AFTER INSERT OR UPDATE OF state, licence_id ON activation DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION licence_slot_consistency();
