@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Sales;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Purchasing;
@@ -38,6 +39,8 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         if (!await CoversAsync(user, company, code, view.BranchId, ct)) return Denied<CommercialDocumentView>();
         // Phase 3.15 S2: a purchase document additionally needs the purchasing permission of its branch (view to read, the privileged update for every change), so activating the type changes nothing for a caller who holds no purchasing code
         if (PurchaseDocumentTypes.IsPurchaseType(view.DocType) && !await CoversAsync(user, company, PurchaseGate.RequiredCode(code), view.BranchId, ct)) return Denied<CommercialDocumentView>();
+        // Phase 3.16 S2b: the same for a sales document (the sales view to read, the privileged sales update for every change)
+        if (SalesDocumentTypes.IsSalesType(view.DocType) && !await CoversAsync(user, company, SalesGate.RequiredCode(code), view.BranchId, ct)) return Denied<CommercialDocumentView>();
         return ConfigResult<CommercialDocumentView>.Ok(view);
     }
 
@@ -82,7 +85,11 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         IReadOnlyList<Guid>? purchaseBranches = null;
         if (!eff.Has(PermissionCatalog.Codes.PurchasingView, ScopeTarget.Company))
             purchaseBranches = [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.PurchasingView)).Select(g => g.ScopeId!.Value).Distinct()];
-        return ConfigResult<CommercialDocumentPage>.Ok(await documents.ListPageAsync(company, filter with { AllowedBranches = allowed, AllowedPurchaseBranches = purchaseBranches }, ct));
+        // Phase 3.16 S2b: sales documents are listed only on the branches where the caller also holds the sales view permission
+        IReadOnlyList<Guid>? salesBranches = null;
+        if (!eff.Has(PermissionCatalog.Codes.SalesView, ScopeTarget.Company))
+            salesBranches = [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.SalesView)).Select(g => g.ScopeId!.Value).Distinct()];
+        return ConfigResult<CommercialDocumentPage>.Ok(await documents.ListPageAsync(company, filter with { AllowedBranches = allowed, AllowedPurchaseBranches = purchaseBranches, AllowedSalesBranches = salesBranches }, ct));
     }
 
     public async Task<ConfigResult<CommercialDocumentView>> CreateAsync(Guid user, Guid company, CommercialDocumentInput? input, CancellationToken ct = default)
@@ -92,16 +99,22 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
             var eff = await access.GetEffectivePermissionsAsync(user, company, ct);
             if (input?.BranchId is { } pb ? !(eff.Has(PermissionCatalog.Codes.PurchasingUpdate, ScopeTarget.Company) || eff.Has(PermissionCatalog.Codes.PurchasingUpdate, ScopeTarget.Branch(pb))) : !HoldsAnywhere(eff, PermissionCatalog.Codes.PurchasingUpdate)) return Denied<CommercialDocumentView>();
         }
+        if (SalesDocumentTypes.IsSalesType(input?.DocType?.Trim()))   // Phase 3.16 S2b: creating a sales document needs the privileged sales update on the branch (anywhere when no branch is given)
+        {
+            var eff = await access.GetEffectivePermissionsAsync(user, company, ct);
+            if (input?.BranchId is { } sbr ? !(eff.Has(PermissionCatalog.Codes.SalesUpdate, ScopeTarget.Company) || eff.Has(PermissionCatalog.Codes.SalesUpdate, ScopeTarget.Branch(sbr))) : !HoldsAnywhere(eff, PermissionCatalog.Codes.SalesUpdate)) return Denied<CommercialDocumentView>();
+        }
         if (input?.BranchId is { } branch)
         {
             if (!await CoversAsync(user, company, PermissionCatalog.Codes.CommercialCreate, branch, ct)) return Denied<CommercialDocumentView>();
         }
         else if (!HoldsAnywhere(await access.GetEffectivePermissionsAsync(user, company, ct), PermissionCatalog.Codes.CommercialCreate)) return Denied<CommercialDocumentView>();
-        if (HasSources(input) && input?.BranchId is { } sb && !await MaySeeSourcesAsync(user, company, sb, PurchaseDocumentTypes.IsPurchaseType(input.DocType?.Trim()), ct)) return Denied<CommercialDocumentView>();   // L-1 (PR 332 review)
+        if (HasSources(input) && input?.BranchId is { } sb && !await MaySeeSourcesAsync(user, company, sb, input.DocType?.Trim(), ct)) return Denied<CommercialDocumentView>();   // L-1 (PR 332 review)
         var created = await documents.CreateAsync(user, company, input, ct);   // a missing branch is then a validation error for a caller who may create somewhere
         // a REPLAY returns the current state of the document: a caller who may create but not view it receives ONLY the document id and the replayed flag (decided in S1b; nothing else of the document is disclosed)
         if (created.IsOk && created.Value!.Replayed && (!await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, created.Value.BranchId, ct)
-            || (PurchaseDocumentTypes.IsPurchaseType(created.Value.DocType) && !await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingView, created.Value.BranchId, ct))))
+            || (PurchaseDocumentTypes.IsPurchaseType(created.Value.DocType) && !await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingView, created.Value.BranchId, ct))
+            || (SalesDocumentTypes.IsSalesType(created.Value.DocType) && !await CoversAsync(user, company, PermissionCatalog.Codes.SalesView, created.Value.BranchId, ct))))
             return ConfigResult<CommercialDocumentView>.Ok(Redacted(created.Value));
         return created;
     }
@@ -109,7 +122,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     public async Task<ConfigResult<CommercialDocumentView>> UpdateAsync(Guid user, Guid company, Guid id, long? revision, CommercialDocumentInput? input, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialUpdate, ct);
-        if (a.IsOk && HasSources(input) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, PurchaseDocumentTypes.IsPurchaseType(a.Value.DocType), ct)) return Denied<CommercialDocumentView>();   // L-1 (PR 332 review)
+        if (a.IsOk && HasSources(input) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, a.Value.DocType, ct)) return Denied<CommercialDocumentView>();   // L-1 (PR 332 review)
         return a.IsOk ? await documents.UpdateAsync(user, company, id, revision, input, ct) : a;
     }
 
@@ -121,13 +134,15 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     /// L-1 (PR 332 review): naming a source document makes the validation answer with its status, party and currency checks, so a caller who may create or update but may not VIEW documents of the branch (commercialdocs.view, and purchasing.view for a
     /// purchase type) would learn those facts about a same-branch document whose id they know. Such a caller is refused as a whole, before the company database answers anything about the sources.
     /// </summary>
-    private async Task<bool> MaySeeSourcesAsync(Guid user, Guid company, Guid branchId, bool purchaseType, CancellationToken ct) =>
-        await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, branchId, ct) && (!purchaseType || await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingView, branchId, ct));
+    private async Task<bool> MaySeeSourcesAsync(Guid user, Guid company, Guid branchId, string? docType, CancellationToken ct) =>
+        await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, branchId, ct)
+        && (!PurchaseDocumentTypes.IsPurchaseType(docType) || await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingView, branchId, ct))
+        && (!SalesDocumentTypes.IsSalesType(docType) || await CoversAsync(user, company, PermissionCatalog.Codes.SalesView, branchId, ct));   // Phase 3.16 S2b: and the sales view for a sales type
 
     public async Task<ConfigResult<CommercialDocumentView>> SubmitAsync(Guid user, Guid company, Guid id, long? revision, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialSubmit, ct);
-        if (a.IsOk && StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, PurchaseDocumentTypes.IsPurchaseType(a.Value.DocType), ct)) return Denied<CommercialDocumentView>();   // the re-validation answers about the sources (PR 340 review L-3)
+        if (a.IsOk && StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, a.Value.DocType, ct)) return Denied<CommercialDocumentView>();   // the re-validation answers about the sources (PR 340 review L-3)
         return a.IsOk ? await documents.SubmitAsync(user, company, id, revision, ct) : a;
     }
 
@@ -147,7 +162,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
         if (!a.IsOk) return a;
-        if (StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, PurchaseDocumentTypes.IsPurchaseType(a.Value.DocType), ct)) return Denied<CommercialDocumentView>();   // the approval re-validation answers about the sources (PR 340 review L-3)
+        if (StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, a.Value.DocType, ct)) return Denied<CommercialDocumentView>();   // the approval re-validation answers about the sources (PR 340 review L-3)
         // a policy stage bound to a role takes decisions only from holders of that role FOR THE DOCUMENT'S BRANCH: the roles are read from the authorization store on this very call (S5a)
         var roles = StageRolesOnBranch(await access.GetEffectivePermissionsAsync(user, company, ct), a.Value!.BranchId);
         return await documents.ApproveAsync(user, company, id, revision, ct, roles);

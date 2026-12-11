@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryGroup, type InventorySettings, type ValuationMethodCode } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -76,7 +76,7 @@ export function InventoryGroupsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       {settings && <DefaultValuation settings={settings} canEdit={caps.settingsConfigure} onSaved={(m) => { setNotice(m); void load(); }} />}
       <Card title={t("inv.groups.list")}>
-        <div className="table-wrap">
+        <TableViewport label={t("inv.groups.list")}>
           <table className="data-table">
             <caption className="visually-hidden">{t("inv.groups.list")}</caption>
             <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th><th scope="col">{t("inv.groups.valuation")}</th><th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
@@ -95,7 +95,7 @@ export function InventoryGroupsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </Card>
       {editor && <GroupForm key={editor.mode === "edit" ? editor.group.id : "new"} editor={editor} groups={groups} canEdit={editor.mode === "new" ? caps.groupsCreate : caps.groupsUpdate}
         onClose={() => guard(() => setEditor(null))} onSaved={(m) => { setEditor(null); setNotice(m); void load(); }} />}
@@ -125,7 +125,7 @@ function DefaultValuation({ settings, canEdit, onSaved }: { settings: InventoryS
     <Card title={t("inv.settings.title")} hint={t("inv.settings.hint")}>
       {error && <Banner kind="error" testId="settings-error">{error}</Banner>}
       <form onSubmit={save} noValidate className="form-grid">
-        <Field id="s-valuation" label={t("inv.settings.default_valuation")} hint={settings.defaultValuation === null ? t("inv.settings.undecided_hint") : undefined}>
+        <Field id="s-valuation" size="L" label={t("inv.settings.default_valuation")} hint={settings.defaultValuation === null ? t("inv.settings.undecided_hint") : undefined}>
           {(aria) => (
             <select {...aria} value={value} onChange={(e) => setValue(e.target.value)} disabled={!canEdit}>
               <option value="">{t("inv.valuation.undecided")}</option>

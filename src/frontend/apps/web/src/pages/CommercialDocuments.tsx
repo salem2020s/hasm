@@ -1,7 +1,7 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
@@ -354,27 +354,32 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <DataTable label={t("commdoc.tab.lines")} density="compact" columns={[
+          <DataTable label={t("commdoc.tab.lines")} className="commercial-lines" density="compact" responsiveRows columns={[
             { key: "line", header: "#" }, { key: "item", header: t("commdoc.item") }, { key: "unit", header: t("commdoc.unit") }, { key: "quantity", header: t("commdoc.quantity") },
             ...(sealed ? [{ key: "net", header: t("commdoc.line_net"), numeric: true }] : []), { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
           ]}>
                 {form.lines.map((l, i) => (
-                  <tr key={l.key} data-testid={`line-${i}`}>
-                    <td>{i + 1}</td>
-                    <td><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
+                  <tr role="row" key={l.key} data-testid={`line-${i}`}>
+                    <td role="cell" className="commercial-line-number">{i + 1}</td>
+                    <td role="cell" className="cell-m commercial-line-item"><span className="commercial-line-label" aria-hidden="true">{t("commdoc.item")}</span><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.defaultUnitId } : r)) }))} /></td>
-                    <td>
+                    <td role="cell" className="cell-s commercial-line-unit">
+                      <span className="commercial-line-label" aria-hidden="true">{t("commdoc.unit")}</span>
                       <Field id={`cd-unit-${i}`} size="S" labelHidden label={t("commdoc.unit")} error={errors[`lines[${i}].unitId`]}>
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
-                    <td>
+                    <td role="cell" className="commercial-line-quantity">
+                      <span className="commercial-line-label" aria-hidden="true">{t("commdoc.quantity")}</span>
                       <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                       </Field>
                     </td>
-                    {sealed && <td className="num">{showAmount(doc!.lines[i]?.lineNet ?? null, doc!.currency, format, prec, "moneyDecimals", `line-net-${i}`)}</td>}
-                    <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("commdoc.remove_line")}</button>}</td>
+                    {sealed && <td role="cell" className="num commercial-line-net"><span className="commercial-line-label" aria-hidden="true">{t("commdoc.line_net")}</span>{showAmount(doc!.lines[i]?.lineNet ?? null, doc!.currency, format, prec, "moneyDecimals", `line-net-${i}`)}</td>}
+                    <td role="cell" className="commercial-line-actions">{canEdit && <button type="button" className="commercial-remove-line" aria-label={t("commdoc.remove_line")} title={t("commdoc.remove_line")}
+                      onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>
+                      <span className="commercial-remove-label">{t("commdoc.remove_line")}</span><span className="commercial-remove-icon" aria-hidden="true">×</span>
+                    </button>}</td>
                   </tr>
                 ))}
           </DataTable>
@@ -392,13 +397,13 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
         {doc.status === 2 && approvals && <ApprovalPanel approvals={approvals} myId={auth.user?.id} />}
-        <div className="table-wrap">
+        <TableViewport label={t("commdoc.tab.history")}>
           <table className="data-table" data-testid="history">
             <caption className="visually-hidden">{t("commdoc.tab.history")}</caption>
             <thead><tr><th scope="col">{t("commdoc.event")}</th><th scope="col">{t("commdoc.event_status")}</th><th scope="col">{t("commdoc.event_at")}</th><th scope="col">{t("commdoc.event_actor")}</th><th scope="col">{t("commdoc.event_reason")}</th></tr></thead>
             <tbody>{doc.events.map((e, i) => <tr key={`${e.revision}-${e.kind}-${i}`}><td>{t(`commdoc.event.${e.kind}`)}</td><td>{t(`commdoc.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi dir="ltr">{shortId(e.actorUserId)}</bdi></td><td><bdi>{e.reason ?? ""}</bdi></td></tr>)}</tbody>
           </table>
-        </div>
+        </TableViewport>
         </div>
       ),
     } as TabItem] : []),
@@ -406,9 +411,10 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   // The mode is an irreversible choice until the first approval: its consequence hint stays VISIBLE while it can still be chosen (D-400) and becomes on-demand help once the number locks it.
   const modeLocked = !!doc && doc.officialNumber !== null;
   const branchName = form.branchId ? branchLabel(branches.find((b) => b.id === form.branchId), form.branchId, locale) : "";
-  const headerSummary = [form.docType, branchName, form.party?.name, form.currency, form.date, t(`commdoc.mode.${form.mode}`)].filter((x) => !!x).join(" · ");
+  const identity = [form.docType, branchName, form.party?.name, form.currency, form.date, t(`commdoc.mode.${form.mode}`)].filter(Boolean);
+  const headerSummary = identity.map((value, i) => <Fragment key={i}>{i > 0 && " · "}<bdi>{value}</bdi></Fragment>);
   const header = (
-    <RecordHead label={t("commdoc.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} testId="doc-header">
+    <RecordHead label={t("commdoc.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} compactInitialHeader={sealed && modeLocked} testId="doc-header">
       <div className="field-row">
         <Field id="cd-doctype" size="M" label={t("commdoc.type")} error={errors.docType} required>
           {(aria) => isNew
@@ -594,7 +600,7 @@ function ApprovalPanel({ approvals, myId }: { approvals: CommercialApprovals; my
   return (
     <Card title={t("commdoc.approval.title")} hint={approvals.plan.length === 0 ? undefined : t("commdoc.approval.hint")}>
       {approvals.plan.length === 0 ? <p data-testid="approval-no-plan">{t("commdoc.approval.no_plan")}</p> : (
-        <div className="table-wrap">
+        <TableViewport label={t("commdoc.approval.title")}>
           <table className="data-table" data-testid="approval-plan">
             <caption className="visually-hidden">{t("commdoc.approval.title")}</caption>
             <thead><tr><th scope="col">{t("commdoc.approval.stage")}</th><th scope="col">{t("commdoc.approval.role")}</th><th scope="col">{t("commdoc.approval.progress")}</th><th scope="col">{t("commdoc.approval.state")}</th></tr></thead>
@@ -608,16 +614,16 @@ function ApprovalPanel({ approvals, myId }: { approvals: CommercialApprovals; my
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       )}
       {approvals.decisions.length > 0 && (
-        <div className="table-wrap">
+        <TableViewport label={t("commdoc.approval.decisions")}>
           <table className="data-table" data-testid="approval-decisions">
             <caption className="visually-hidden">{t("commdoc.approval.decisions")}</caption>
             <thead><tr><th scope="col">{t("commdoc.approval.stage")}</th><th scope="col">{t("commdoc.approval.by")}</th><th scope="col">{t("commdoc.event_at")}</th></tr></thead>
             <tbody>{approvals.decisions.map((d) => <tr key={d.id}><td>{d.stage}</td><td><bdi dir="ltr">{d.approver === myId ? t("commdoc.approval.you") : d.approver.slice(0, 8)}</bdi></td><td><bdi dir="ltr">{d.decidedAtUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
           </table>
-        </div>
+        </TableViewport>
       )}
     </Card>
   );
@@ -735,18 +741,18 @@ function LinksPanel({ doc, canLink, canClose }: { doc: CommercialDocument; canLi
       {!approved && <Banner kind="info" testId="links-not-approved">{t("commdoc.links.not_approved")}</Banner>}
       {approved && (
         <Card title={t("commdoc.links.quantities")}>
-          <div className="table-wrap">
+          <TableViewport label={t("commdoc.links.quantities")}>
             <table className="data-table" data-testid="line-quantities">
               <caption className="visually-hidden">{t("commdoc.links.quantities")}</caption>
               <thead><tr><th scope="col">#</th><th scope="col">{t("commdoc.links.ordered")}</th><th scope="col">{t("commdoc.links.fulfilled")}</th><th scope="col">{t("commdoc.links.invoiced")}</th><th scope="col">{t("commdoc.links.returned")}</th><th scope="col">{t("commdoc.links.remaining")}</th></tr></thead>
               <tbody>{quantities.map((q) => <tr key={q.lineNo} data-testid={`qty-${q.lineNo}`}><td>{q.lineNo}</td><td className="num"><bdi dir="ltr">{q.ordered}</bdi></td><td className="num"><bdi dir="ltr">{q.fulfilled}</bdi></td><td className="num"><bdi dir="ltr">{q.invoiced}</bdi></td><td className="num"><bdi dir="ltr">{q.returned}</bdi></td><td className="num"><bdi dir="ltr">{q.remainingToFulfil}</bdi></td></tr>)}</tbody>
             </table>
-          </div>
+          </TableViewport>
         </Card>
       )}
       {approved && <ShortClosePanel doc={doc} quantities={quantities} canClose={canClose} onClosed={reload} />}
       <Card title={t("commdoc.links.list")}>
-        <div className="table-wrap">
+        <TableViewport label={t("commdoc.links.list")}>
           <table className="data-table" data-testid="links-table">
             <caption className="visually-hidden">{t("commdoc.links.list")}</caption>
             <thead><tr><th scope="col">{t("commdoc.links.direction")}</th><th scope="col">{t("commdoc.links.other")}</th><th scope="col">{t("commdoc.links.line")}</th><th scope="col">{t("commdoc.links.kind")}</th><th scope="col">{t("commdoc.links.quantity")}</th><th scope="col">{t("commdoc.links.at")}</th></tr></thead>
@@ -764,7 +770,7 @@ function LinksPanel({ doc, canLink, canClose }: { doc: CommercialDocument; canLi
               })}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </Card>
       {approved && canLink && pairs !== null && targetPairs.length === 0 && <Banner kind="info" testId="no-link-pairs">{t("commdoc.links.no_pairs")}</Banner>}
       {approved && canLink && targetPairs.length > 0 && (
@@ -855,14 +861,14 @@ function ShortClosePanel({ doc, quantities, canClose, onClosed }: { doc: Commerc
       <div data-testid="short-close-panel">
         {notice && <Banner kind="success" testId="short-close-done">{notice}</Banner>}
         {error && <Banner kind="error" testId="short-close-error">{error}</Banner>}
-        <div className="table-wrap">
+        <TableViewport label={t("commdoc.close.title")}>
           <table className="data-table" data-testid="short-close-quantities">
             <caption className="visually-hidden">{t("commdoc.close.title")}</caption>
             <thead><tr><th scope="col">#</th><th scope="col">{t("commdoc.close.closed")}</th><th scope="col">{t("commdoc.close.open")}</th></tr></thead>
             <tbody>{quantities.map((q) => <tr key={q.lineNo} data-testid={`open-${q.lineNo}`}><td>{q.lineNo}</td><td className="num"><bdi dir="ltr">{q.shortClosed ?? 0}</bdi></td><td className="num"><bdi dir="ltr">{q.open ?? 0}</bdi></td></tr>)}</tbody>
           </table>
-        </div>
-        <div className="table-wrap">
+        </TableViewport>
+        <TableViewport label={t("commdoc.close.list")}>
           <table className="data-table" data-testid="short-closes">
             <caption className="visually-hidden">{t("commdoc.close.list")}</caption>
             <thead><tr><th scope="col">{t("commdoc.close.at")}</th><th scope="col">{t("commdoc.close.by")}</th><th scope="col">{t("commdoc.reason")}</th><th scope="col">{t("commdoc.close.lines")}</th></tr></thead>
@@ -876,7 +882,7 @@ function ShortClosePanel({ doc, quantities, canClose, onClosed }: { doc: Commerc
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
         {canClose && types !== null && !closable && <Banner kind="info" testId="short-close-no-type">{t("commdoc.close.no_type")}</Banner>}
         {canClose && closable && !partlyFulfilled && <Banner kind="info" testId="short-close-not-partial">{t("commdoc.close.not_partial")}</Banner>}
         {canClose && closable && partlyFulfilled && open <= 0 && <Banner kind="info" testId="short-close-nothing">{t("commdoc.close.nothing")}</Banner>}

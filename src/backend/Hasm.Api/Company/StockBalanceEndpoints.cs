@@ -88,9 +88,9 @@ public static class StockBalanceEndpoints
         return CompanyConfigurationEndpoints.Map(await svc.MovementAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
             p => new
             {
-                from = p.From, to = p.To, total = p.Total, offset, limit, totals = A(p.Totals),
+                from = p.From, to = p.To, total = p.Total, offset, limit, totals = A(p.Totals), totalsUnitCode = p.TotalsUnitCode,
                 rows = p.Rows.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, groupCode = r.GroupCode, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, amounts = A(r.Amounts) }),
-                groups = p.Groups.Select(x => new { groupId = x.GroupId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals) }),
+                groups = p.Groups.Select(x => new { groupId = x.GroupId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals), unitCode = x.UnitCode }),
                 warehouses = (p.Warehouses ?? []).Select(x => new { warehouseId = x.WarehouseId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals), unitCode = x.UnitCode }),
                 items = (p.Items ?? []).Select(x => new { itemId = x.ItemId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals), unitCode = x.UnitCode }),
             });

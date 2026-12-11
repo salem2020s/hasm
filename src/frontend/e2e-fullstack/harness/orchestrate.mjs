@@ -19,6 +19,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { request } from "node:https";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,6 +137,7 @@ function expectStatus(r, status, what) {
 // ================================================================ main
 let exitCode = 1;
 let webServerRef = null;
+let approvalBroker = null;   // the loopback approval broker of the fixture stage (audit 5.2 SA-01), closed after the specs
 // SIGINT/SIGTERM/SIGHUP (run.sh forwards them): stop the API, the static server, Playwright and the browser (each in its own process group), then exit; run.sh then releases
 // the capacity token and removes the cluster and the run directory. An interrupted run is never reported as passed.
 let interrupting = false;
@@ -145,6 +147,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) 
     interrupting = true;
     console.error(`[e2e] ${sig} received: stopping every child process`);
     try { webServerRef?.close(); } catch { /* ignore */ }
+    try { approvalBroker?.close(); } catch { /* ignore */ }
     stopChildren().finally(() => process.exit(code));
   });
 }
@@ -357,6 +360,34 @@ try {
     };
     await grantImportApprover(S.approverLogin);
     await grantImportApprover(S.dualLogin);
+    // Audit 5.2 SA-01 (D-574): a PRIVILEGED access change through the API (a role with a privileged permission, a privileged role assignment, ...) consumes an Approved request. A spec cannot run the
+    // administrative tool (its environment carries no administrative credential, see the playwright stage self-check), so the harness offers a loopback-only APPROVAL BROKER: the spec names the change
+    // (approval-request-access arguments, company A only), the broker files it as the first identity administrator and approves it as the SECOND (both prove their own TOTP), and returns the request id.
+    // Nothing is approved that the spec did not name; the spec then performs exactly that change through the API with approvalRequestId. The token is per run and redacted.
+    const brokerToken = secret(hex(24));
+    const brokerKinds = new Set(["role-create", "role-permissions", "membership", "role-assignment", "mfa-policy-downgrade"]);
+    let brokerQueue = Promise.resolve();
+    const approveAccess = async (args) => {
+      const filed = tool(["approval-request-access", ...args, "--operator", S.adminLogin], { HASM_OPERATOR_MFA_CODE: await nextCode(totpSecret, TOTP_FILE) });
+      const requestId = /Approval request ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(filed)?.[1];
+      if (!requestId) throw new Error("approval-request-access printed no request id");
+      tool(["approval-approve", requestId, "--operator", S.admin2Login], { HASM_OPERATOR_MFA_CODE: await nextCode(admin2Totp, admin2File) });
+      return requestId;
+    };
+    approvalBroker = createServer((req, res) => {
+      const answer = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+      if (req.method !== "POST" || req.url !== "/approve" || req.headers["x-broker-token"] !== brokerToken) return answer(403, { error: "forbidden" });
+      let raw = "";
+      req.on("data", (d) => { raw += d; if (raw.length > 8192) req.destroy(); });
+      req.on("end", () => {
+        let args;
+        try { args = JSON.parse(raw).args; } catch { return answer(400, { error: "invalid_json" }); }
+        if (!Array.isArray(args) || args.length < 4 || args.length > 20 || !args.every((a) => typeof a === "string" && a.length > 0 && a.length <= 600)
+          || !brokerKinds.has(args[0]) || args[1] !== companies.a || args.includes("--operator")) return answer(400, { error: "invalid_request" });
+        brokerQueue = brokerQueue.then(() => approveAccess(args)).then((id) => answer(200, { id }), (e) => answer(500, { error: redact(e?.message ?? e) }));
+      });
+    });
+    await new Promise((ok) => approvalBroker.listen(0, HOST, ok));
     const enrol = async (login, password, file) => {
       const l = expectStatus(await http("POST", "/api/v1/auth/login", { body: { login, password, client: "web" } }), 200, `${login} login`);
       let c = sessionCookie(l);
@@ -380,6 +411,7 @@ try {
       companyB: { id: companies.b },
       seededAccountCount: Array.isArray(accounts?.accounts) ? accounts.accounts.length : null,
       template: "generic",
+      approvalBroker: { url: `http://${HOST}:${approvalBroker.address().port}`, token: brokerToken },
     };
     writeFileSync(STATE_FILE, JSON.stringify(st), { mode: 0o600 });
     return st;
@@ -400,6 +432,7 @@ try {
     pw.on("close", (code) => ok(code ?? 1));
   }));
   webServer.close();
+  approvalBroker?.close();
 } catch (e) {
   const stageName = e instanceof StageError ? e.stage : "unexpected";
   console.error(`[e2e] FAILED in stage "${stageName}": ${redact(e?.message ?? e)}`);
@@ -407,6 +440,7 @@ try {
   if (existsSync(join(LOGS, "api.log")) && stageName !== "api") console.error(`[e2e] last lines of the API log:\n${tail(join(LOGS, "api.log"), 15)}`);
   exitCode = 1;
 } finally {
+  try { approvalBroker?.close(); } catch { /* ignore */ }
   await stopChildren();
   if (exitCode !== 0) {
     // failure artifacts only: redacted copies of the logs (the API log is written by the child process, so it is redacted here)

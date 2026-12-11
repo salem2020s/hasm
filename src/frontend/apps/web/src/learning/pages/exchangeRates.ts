@@ -9,8 +9,8 @@ export const exchangeRatesAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.2A.md", "D-285"],
   what: {
-    ar: "أسعار الصرف: سعر كل عملة أجنبية مفعّلة مقابل العملة الأساسية، مع تاريخ السريان وسجل كامل بالأسعار المُدخلة.",
-    en: "Exchange rates: the rate of each enabled foreign currency against the base currency, with its effective date and a full history of entered rates.",
+    ar: "يُسجّل جدول أسعار الصرف سعر كل عملة أجنبية مفعّلة مقابل العملة الأساسية وتاريخ سريانه، ويحتفظ بسجل الأسعار السابقة.",
+    en: "The exchange-rate register records the effective rate for each enabled foreign currency against the base currency and keeps the history of earlier rates.",
   },
   why: {
     ar: "يحتاج القيد بعملة أجنبية إلى سعر صرف لتحويل مبالغه إلى العملة الأساسية. والقيود المرحّلة تحتفظ بالسعر الذي طُبّق عليها.",

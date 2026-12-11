@@ -38,7 +38,7 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
   const restore = useRef(true);
   const read = useRef(readContext);
   read.current = readContext;
-  const presented = useRef<{ companyId: string | null; epoch: number } | null>(null);
+  const presented = useRef<{ companyId: string | null; epoch: number; route: string } | null>(null);
   const title = useId();
   const listId = useId();
   const status = useId();
@@ -49,7 +49,7 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
     restore.current = true;
     setQuery(""); setActive(0);
     const ctx = read.current();
-    presented.current = { companyId: ctx.company.id, epoch: ctx.session.epoch };
+    presented.current = { companyId: ctx.company.id, epoch: ctx.session.epoch, route: ctx.screen.route };
     // The page behind a modal dialog is inert (no focus, pointer or keyboard); it is not remounted and its input and selection stay.
     const shell = document.querySelector<HTMLElement>(".app-shell");
     shell?.setAttribute("inert", "");
@@ -77,8 +77,8 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
 
   const choose = (id: string) => {
     const result = executeCommand(registry, id, read.current(), ports, { presentedFor: presented.current ?? undefined, recheck: () => read.current(), onDeferred: onResult });
-    // A command that ran or is waiting on the unsaved-changes question moves focus itself; a refusal leaves the user where they were.
-    restore.current = result.kind !== "executed" && result.kind !== "refused-guard";
+    // Refresh stays on the current list, so the palette restores its opener.
+    restore.current = id === "view.refresh" || (result.kind !== "executed" && result.kind !== "refused-guard");
     if (result.kind !== "executed" && result.kind !== "refused-guard") onResult(result);
     onClose();
   };

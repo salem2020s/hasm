@@ -135,6 +135,15 @@ describe("ReportTable rows and hide-empty (QA-19)", () => {
     expect(screen.getByTestId("tt")).toHaveTextContent("−40.00");
   });
 
+  it("only opts into a separate named focus stop when given a scroll label", () => {
+    setup("en", <>
+      <ReportTable testId="plain" caption="Plain result"><tbody /></ReportTable>
+      <ReportTable testId="wide" scrollLabel="Wide result"><tbody /></ReportTable>
+    </>);
+    expect(screen.getByTestId("plain").parentElement).not.toHaveAttribute("tabindex");
+    expect(screen.getByRole("region", { name: "Wide result" })).toHaveAttribute("tabindex", "0");
+  });
+
   const L = (kind: string, key: string, current = "0.0000", comparative: string | null = null) => ({ kind, key, current, comparative, change: null as string | null });
   const lines = [
     L("header", "assets"), L("account", "assets", "0.0000"), L("account", "assets", "-5.0000"), L("subtotal", "total_assets", "-5.0000"),

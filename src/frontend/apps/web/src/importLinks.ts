@@ -13,3 +13,16 @@ export function requestedAdapter(search: URLSearchParams): ImportAdapterCode | n
   const v = search.get("adapter");
   return (IMPORT_ADAPTERS as readonly string[]).includes(v ?? "") ? (v as ImportAdapterCode) : null;
 }
+
+/** Saved batches can be resumed from a bookmark. The server authorizes the batch in the current company. */
+export function importBatchPath(id: string | null, adapter: ImportAdapterCode | null): string {
+  const params = new URLSearchParams();
+  if (adapter) params.set("adapter", adapter);
+  if (id) params.set("batch", id);
+  return `/company/imports${params.size ? `?${params}` : ""}`;
+}
+
+export function requestedImportBatch(search: URLSearchParams): string | null {
+  const id = search.get("batch");
+  return id && /^[a-z0-9-]{1,64}$/i.test(id) ? id : null;
+}

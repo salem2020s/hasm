@@ -31,12 +31,11 @@ async function effects(api: import("@playwright/test").APIRequestContext) {
 async function accountCodes(api: import("@playwright/test").APIRequestContext) {
   return ((await bodyOf(await api.get(apiUrl("/api/v1/company/accounts")))).accounts as { code: string }[]).map((a) => a.code);
 }
-/** Upload through the UI and drive the batch to "submitted" (the signed-in user must be allowed to create and submit). Returns the batch id read from the API. */
-async function submitThroughUi(page: Page, who: string, tag: string): Promise<string> {
+async function validateThroughUi(page: Page, fileName: string, contents: string) {
   await openEnglish(page);
   await go(page, "#/company/imports");
   await expect(page.getByRole("heading", { name: E("imp.title"), level: 1 })).toBeVisible();
-  await page.getByLabel(new RegExp(`^${E("imp.file")}`)).and(page.locator("input[type=file]")).setInputFiles({ name: `${tag}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv(tag)) });
+  await page.getByLabel(new RegExp(`^${E("imp.file")}`)).and(page.locator("input[type=file]")).setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(contents) });
   await page.getByRole("button", { name: E("imp.upload"), exact: true }).click();
   await expect(st(page)).toHaveText(E("imp.status.uploaded"));
   await page.getByTestId("imp-stage").click();
@@ -46,6 +45,11 @@ async function submitThroughUi(page: Page, who: string, tag: string): Promise<st
   await expect(st(page)).toHaveText(E("imp.status.mapped"));
   await page.getByRole("button", { name: E("imp.validate_button") }).click();
   await expect(st(page)).toHaveText(E("imp.status.validated"));
+}
+
+/** Drive the batch to "submitted" and return its id from the API. */
+async function submitThroughUi(page: Page, who: string, tag: string): Promise<string> {
+  await validateThroughUi(page, `${tag}.csv`, csv(tag));
   await expect(page.getByTestId("imp-summary-operations")).toHaveText("2");                       // two accounts will be created: nothing invalid, nothing in conflict
   await page.getByTestId("imp-submit").click();
   await expect(st(page)).toHaveText(E("imp.status.submitted"));
@@ -194,4 +198,25 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   expect(codes).toContain("E2EA1");
   expect(codes).toContain("E2EA2");
   expect(await effects(context.request)).toEqual(shared.before);
+});
+
+test("E2E-005d the data error report shows a real validation issue and changes no business data", async ({ page, context }) => {
+  await signedInContext(context);
+  const before = await effects(context.request);
+  await validateThroughUi(page, "E2E-ERROR.csv", "Code,English name,Type\n,Missing account code,asset\nE2EERR2,Valid row beside the issue,liability\n");
+  await expect(page.getByTestId("imp-summary-invalid")).toHaveText("1");
+  const rows = page.getByRole("tab", { name: E("imp.rows_title") });
+  const queried = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.match(/^\/api\/v1\/company\/imports\/[^/]+\/rows$/) !== null && url.searchParams.get("status") === "3";
+  });
+  await rows.press("ArrowRight");
+  expect((await queried).status()).toBe(200);
+  const report = page.getByRole("tabpanel", { name: E("imp.error_report") });
+  await expect(report.getByTestId("imp-rows").locator("tbody tr")).toHaveCount(1);
+  await expect(report.getByText(E("imp.issue.required"))).toBeVisible();
+  await expect(report.getByText("Valid row beside the issue")).toHaveCount(0);
+  await expect(report.getByTestId("imp-decide")).toHaveCount(0);
+  expect(await accountCodes(context.request)).not.toContain("E2EERR2");
+  expect(await effects(context.request)).toEqual(before);
 });

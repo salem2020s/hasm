@@ -110,8 +110,8 @@ export interface CommandPorts {
 }
 
 interface ExecuteOptionsBase {
-  /** The company and shell instance the command was presented under; a different current company or epoch refuses as stale. Defaults to the company and epoch of the invoking context. */
-  readonly presentedFor?: { readonly companyId: string | null; readonly epoch: number };
+  /** Company and shell instance at presentation. Contextual refresh also checks the route when supplied. */
+  readonly presentedFor?: { readonly companyId: string | null; readonly epoch: number; readonly route?: string };
 }
 /**
  * Without `recheck` a deferred guard decision (Stay/Discard question) cannot be validated, so the late action fails closed: it refuses as `context-changed`

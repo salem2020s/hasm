@@ -90,9 +90,21 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^DataMigration\//, /^Licensing\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|ApprovalService|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationTemplates)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\//, /^Sales\/SalesDocument(Management)?Service\.cs$/, /^DataMigration\//, /^Licensing\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AllocationService|AgeingReport|SalesDocumentService|SalesDocumentManagementService|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationTemplates)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  ...Object.fromEntries([
+    "accounts_not_distinct", "cheque_not_found", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
+  ].map((c) => [c, "cheque register / policy services (Cheques/, Phase 3.19, company 0071): no Hasm.Api endpoint exists yet (inert, policy disabled); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
+  ...Object.fromEntries([
+    "ageing_buckets_invalid", "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
+    "allocation_not_found", "allocation_party_mismatch", "allocation_request_not_found", "allocation_unallocation_exceeds_remaining",
+    "allocation_unallocation_request_not_found", "allocation_voucher_party_missing", "currency_unknown",
+   
+  ].map((c) => [c, "receivables allocation and ageing services (Receivables/, Phase 3.17, company 0070): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
+  ...Object.fromEntries([
+    "sales_document_not_found", "sales_type_not_registered", "representative_inactive_or_unknown",
+  ].map((c) => [c, "sales document services (Sales/SalesDocument*Service, Phase 3.16, company 0068): not wired to any Hasm.Api endpoint and no sales type is registered in production (inert); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
     "plan_on_epoch_position", "plan_payload_invalid", "revision_mismatch",
@@ -117,8 +129,27 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered"
   ].map((c) => [c, "purchase-document services (Purchasing/PurchaseDocument*Service): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   ...Object.fromEntries([
-    "approval_key_unavailable", "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
-  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): consumed only by the administrative tool and the services; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
+    "approval_payload_hash_mismatch", "approver_not_eligible", "dr_verifier_unavailable", "eligible_approver_exists", "emergency_account_refused", "invalid_evidence", "invalid_token",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): filing, approval and bootstrap operations used by the administrative tool; the access routes (hardening 2, D-574) relay ONLY the claim refusals, which are translated (error.* texts), so these codes never reach a client; translate any of them when a route relays it"])),
+  ...Object.fromEntries([
+    "compensation_not_integrated", "epoch_event_posting_mismatch", "epoch_verification_failed", 
+    "execution_retry", "executor_not_independent", "grant_does_not_match_the_execution", "grant_required", "plan_not_approved", "replan_isolation_unsupported",
+  ].map((c) => [c, "compensation-plan executor (Costing/CompensationPlanExecutor, slice E3): no caller and no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "dr_token_before_restore_epoch", "dr_token_duplicate_signer", "dr_token_expired", "dr_token_key_invalid", "dr_token_malformed", "dr_token_not_yet_valid",
+    "dr_token_operation_not_allowed", "dr_token_replayed", "dr_token_signature_invalid", "dr_token_threshold_not_met", "dr_token_unknown_key", "dr_token_verification_error",
+    "dr_token_window_invalid", "dr_token_wrong_installation", "dr_token_wrong_operation", "dr_token_wrong_restore_epoch", "dr_token_wrong_target",
+  ].map((c) => [c, "DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7, owner decision P9): verdict codes of an inert verifier nothing registers or wires; no Hasm.Api endpoint exists yet; translate when the restore procedure is wired"])),
+  ...Object.fromEntries([
+    "license_downgraded", "license_expectation_invalid", "license_key_invalid", "license_key_revoked", "license_malformed", "license_not_yet_valid", "license_signature_invalid",
+    "license_unknown_key", "license_verification_error", "license_window_invalid",
+    "license_wrong_activation", "license_wrong_deployment", "license_wrong_edition", "license_wrong_installation", "license_wrong_key_binding", "license_wrong_product",
+  ].map((c) => [c, "entitlement verifier (Licensing/EntitlementVerifier, Phase 4.2): verdict codes of an inert verifier nothing registers or wires; no Hasm.Api endpoint exists yet; translate when licensing is wired"])),
+  ...Object.fromEntries([
+    "challenge_invalid", "proof_invalid", 
+    
+    
+  ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet; translate when licensing is wired"])),
   ...Object.fromEntries([
     "column_type_unsupported", "cutover_not_period_start", "cutover_period_unknown", "date_invalid", "text_invalid_character", "text_too_long", "whitespace_ambiguous",
   ].map((c) => [c, "data-migration engine (DataMigration/, Phase 3.27 M1, D-578): inert, no Hasm.Api endpoint and no caller exists yet; translate when the migration endpoint is added"])),
@@ -138,7 +169,24 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries(["before_issue_date", "duplicate_cheque", "allocation_document_not_found", "allocation_document_type_not_a_source", "allocation_document_type_not_a_target", "allocation_document_type_not_classified", "allocation_source_not_found", "nothing_open", "customer_reference_invalid", "representative_invalid"].map((c) => [c, "refusal literals of the inert cheque register, allocation and sales document services (Cheques/, Receivables/, Sales/SalesDocumentService; Phase 3.16, 3.17, 3.19): no Hasm.Api endpoint reaches them yet; translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
+    "epoch_differs_from_the_signed_epoch", "execution_refused_by_database",
+  ].map((c) => [c, "compensation-plan executor (Costing/CompensationPlanExecutor, slice E3): internal verdict or detail literal of an inert component with no Hasm.Api endpoint; translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "dr_token_accepted",
+  ].map((c) => [c, "DR token verifier (Approvals/DrTokenVerifier, Phase 4.1 S7): the success verdict of an inert verifier nothing wires; not a refusal"])),
+  ...Object.fromEntries([
+    "license_valid", "license_subscription_read_only", "license_version_not_entitled",
+  ].map((c) => [c, "entitlement verifier (Licensing/EntitlementVerifier, Phase 4.2): evaluation verdict of an inert verifier nothing wires; translate when licensing is wired"])),
+  ...Object.fromEntries([
+    "proof_message_invalid", "key_store_corrupt", "key_store_invalid_purpose", "key_store_no_wrap_source", "key_store_permissions", "key_store_unavailable",
+    "key_store_unsupported_platform", "key_store_weak_wrap_source", "key_store_wrap_source_unavailable", "state_lock_permissions", "state_lock_timeout", "state_lock_unavailable",
+  ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; translate when licensing is wired"])),
+  ...Object.fromEntries([
+    "approver_is_target", "cooling_off_exceeds_expiry", "evidence_required", "first_grant_not_available",
+    "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_not_wired", "unknown_operation",
+  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of the filing, approval and bootstrap operations used by the administrative tool and the tests; the access routes relay only the claim refusals, which are translated; translate any of these when a route relays it"])),
     "account_code", "actor_invalid", "amount_base", "amount_fc", "amount_not_positive", "amount_precision_exceeds_currency", "amount_scale_exceeded", "apply_not_authorized", "base_currency_amount_mismatch", "branch_code", "control_account_code", "control_balance_mismatch", "control_kind_mismatch", "cutover_period_not_open", "document_date", "document_on_or_after_cutover", "document_ref", "due_before_document", "due_date", "duplicate_balance_key", "duplicate_source_ref", "duty_profile_changed", "duty_profile_invalid", "duty_profile_needs_more_users", "duty_profile_unknown", "duty_separation_fallback_not_approved", "duty_separation_violation", "evidence_changed_since_approval", "evidence_digest_missing", "extra_cell", "invalid_transition", "inventory_account_code", "inventory_control_foreign_currency", "item_code", "layer_date", "layer_on_or_after_cutover", "missing_column", "multi_currency_not_entitled", "not_stage_preparer", "opening_already_applied", "opening_data_immutable", "opening_payables", "opening_receivables", "opening_stock", "opening_trial_balance", "party_code", "permission_denied", "plan_changed_since_approval", "plan_hash_missing", "post_apply_reconciliation_failed", "profile_change_during_migration", "profile_change_self_approval", "profile_unchanged", "quantity_invalid", "quantity_not_positive", "quantity_scale_exceeded", "reconciliation_failed", "recovery_not_rehearsed", "side_invalid", "source_ref", "stage_not_editable", "stale_revision", "subledger_account_not_control", "template_unknown", "template_version_unsupported", "timezone_unknown", "trial_balance_not_balanced", "unit_code", "unknown_column", "value_base", "value_required", "warehouse_code", "xlsx_cell_not_text", "xlsx_hidden_worksheet", "xlsx_multiple_worksheets",
   ].map((c) => [c, "data-migration engine (DataMigration/, Phase 3.27 M1, D-578): column names, template ids and stage-machine refusal tokens of an inert engine with no Hasm.Api endpoint; translate the refusals when the endpoint is added"])),
   ...Object.fromEntries([
@@ -147,10 +195,6 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries([
     "backup_not_verified",
   ].map((c) => [c, "shared token of the inert data-migration engine (DataMigration/) and licence enforcement (Licensing/): no Hasm.Api endpoint exists yet; translate when an endpoint is added"])),
-  ...Object.fromEntries([
-    "already_executed", "approval_integrity_failed", "approver_is_target", "approver_no_longer_eligible", "cooling_off", "cooling_off_exceeds_expiry", "epoch_mismatch", "evidence_required", "first_grant_not_available",
-    "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_mismatch", "operation_not_wired", "payload_mismatch", "unknown_operation",
-  ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of a service reached only by the administrative tool and the tests; no Hasm.Api endpoint exists yet (slice S4b); translate when an endpoint is added"])),
   ...Object.fromEntries([
     "login_invalid", "not_exactly_one_administrator", "operator_is_target", "operator_mfa_invalid", "operator_mfa_throttled", "operator_mfa_unavailable", "operator_not_enrolled_administrator",
     "target_already_administrator", "target_changed", "target_mfa_state_not_none", "target_not_active", "target_not_found",
@@ -197,7 +241,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   supplier_document_number_invalid: "purchase-document service (Purchasing/PurchaseDocumentService): no Hasm.Api endpoint exists yet; the tripwire enforces it",
   no_applicable_rule: "pricing trace entry (explanation data, not a refusal)",
   ...Object.fromEntries([
-    "approval_fingerprint_mismatch", "approval_not_found", "plan_exists_for_document", "plan_not_open", "plan_not_proposed", "classification_history_too_large",
+    "approval_fingerprint_mismatch", "plan_exists_for_document", "plan_not_open", "plan_not_proposed", "classification_history_too_large",
     "classification_inconsistent", "classification_query_budget_unavailable", "open_decision", "impact_query_budget_unavailable",
   ].map((c) => [c, "compensation/classification/cost-flow engine (Costing/): not referenced by Hasm.Api; the infrastructure tripwire enforces it"])),
 };
@@ -280,6 +324,23 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     const stale = Object.keys(INTERNAL_SERVICE_CODES).filter((c) => c !== "unchanged" && (!byCode.has(c) || covered(c) || !byCode.get(c)!.every((f) => INTERNAL_AREAS.some((r) => r.test(f)))));
     expect(stale).toEqual([]);
     expect(byCode.has("unchanged") && !covered("unchanged")).toBe(true);
+  });
+
+  it("pins who may reference ApprovalService: only the access routes that relay its claim refusals, whose codes are translated (audit 5.2 SA-01/SA-03, D-574)", () => {
+    const rel = (root: string, f: string) => relative(root, f).replaceAll("\\", "/");
+    const named = (f: string) => /\bApprovalService\b/.test(readFileSync(f, "utf8"));
+    expect(sources(apiDir).filter(named).map((f) => rel(apiDir, f))).toEqual(["Access/AccessEndpoints.cs"]);
+    expect(sources(infraDir).filter((f) => !/^Approvals\//.test(rel(infraDir, f)) && named(f)).map((f) => rel(infraDir, f)).sort())
+      .toEqual(["Access/AccessService.cs", "Identity/MfaPolicyService.cs", "SystemDatabase/SystemRuntimePrivileges.cs"]);
+    // every code ClaimAsync can relay through those routes has an Arabic and English text
+    for (const c of ["approval_required", "approval_unavailable", "approval_refused", "approval_payload_too_large", "approver_is_beneficiary", "approval_not_found", "not_approved", "expired", "already_executed", "payload_mismatch", "operation_mismatch", "epoch_mismatch", "approver_no_longer_eligible", "approval_integrity_failed", "approval_key_unavailable", "cooling_off", "conflict", "executor_is_approver", "executor_is_target"])
+      expect(covered(c), c).toBe(true);
+    // the MFA-policy screen (own key prefix) shows the approval text for a refused downgrade, never "you do not have permission" (review M-1)
+    for (const lang of ["ar", "en"] as const) {
+      const t = (k: string) => catalog[lang][k] ?? k;
+      for (const c of ["approval_required", "approval_not_found", "expired", "already_executed", "payload_mismatch", "conflict"])
+        expect(errorText(t, new ApiError(403, c, {}), "mfapolicy.error."), `${lang} ${c}`).toBe(catalog[lang][`error.${c}`]);
+    }
   });
 
   it("keeps the internal areas unreferenced by Hasm.Api (wiring one of them requires translating its codes)", () => {

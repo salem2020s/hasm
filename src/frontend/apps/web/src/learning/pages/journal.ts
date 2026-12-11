@@ -10,8 +10,8 @@ export const journalAssistance: PageAssistance = {
   sources: ["SRS section 5", "docs/PHASE-3.2B.md (items 5, 6 and S5)", "docs/PHASE-3.1D.md", "D-285", "D-371"],
   review: { status: "UNREVIEWED", accountingReviewer: "", editorialReviewer: "", reviewedOn: "" },
   what: {
-    ar: "شاشة قيود اليومية: تسجّل فيها العمليات المحاسبية كقيود مدينة ودائنة وتتابع حالتها حتى الترحيل.",
-    en: "The journal entries screen: you record accounting transactions as debit and credit lines and follow their status through to posting.",
+    ar: "تُستخدم قيود اليومية لتسجيل العمليات المحاسبية في سطور مدينة ودائنة ومتابعة حالة القيد حتى الترحيل.",
+    en: "Use journal entries to record accounting transactions as debit and credit lines and track their status through posting.",
   },
   why: {
     ar: "تُسجَّل هنا القيود اليدوية بقيد مزدوج متوازن، وتُبنى دفاتر الأستاذ والتقارير من القيود المرحَّلة. بعض العمليات لها شاشاتها الخاصة، مثل سندات النقدية.",

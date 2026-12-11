@@ -39,20 +39,26 @@ public class AccessModelTests
             Assert.All(permissions, code => Assert.True(PermissionCatalog.Default.TryGet(code, out _), code));
         // Segregation of duties: the APPROVAL of exceptional fiscal reopenings, of journal entries and of commercial documents is in the catalog but never in the Company Administrator preset; only Fiscal Approver / Journal Approver hold them.
         string[] approval = [PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove,
-            PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove /* Phase 3.8D step 5: no preset holds the plan codes until owner decision X4 */];
+            PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute /* Phase 3.8D step 5 and E3: no preset holds the plan codes until owner decision X4 */];
         // The cash and bank account codes (Phase 3.14 S1) are in the catalog but not yet in the preset: the grant is a system migration that waits for the owner's answer on the preset pattern; remove this exclusion with that migration.
         string[] pendingPresetGrant = [PermissionCatalog.Codes.CashAccountsView, PermissionCatalog.Codes.CashAccountsCreate, PermissionCatalog.Codes.CashAccountsUpdate, PermissionCatalog.Codes.CashAccountsActivate, PermissionCatalog.Codes.CashAccountsSensitiveView];
         // The short-close code (D-201) is held by the dedicated preset Commercial Document Closer only (X4-PRESET-ROLE, D-254): Company Administrator is not widened.
         string[] dedicatedPreset = [PermissionCatalog.Codes.CommercialClose];
         // The cash voucher codes (Phase 3.14 S2a) are in the catalog and in NO preset role: Company Administrator is not widened, and a dedicated preset is a system migration with its own review (D-254).
-        string[] noPreset = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
+        string[] noPreset = [PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
+        // PA-7 (system migration 0046): approve, reverse and view of vouchers and transfers are held by the dedicated Cash Approver preset ONLY; Company Administrator is not widened and no create, update, submit or cancel code is in any preset.
+        string[] cashApproverOnly = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersApprove, PermissionCatalog.Codes.CashVouchersReverse, PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersApprove, PermissionCatalog.Codes.CashTransfersReverse];
+        Assert.All(cashApproverOnly, code => Assert.Equal(PresetRoles.CashApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)).Key));
         Assert.All(noPreset, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         // The cash transfer codes (Phase 3.14 S3a) are likewise in the catalog and in NO preset role (fail-closed, D-254).
-        string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
+        string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
         Assert.All(noPresetTransfers, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         // The purchasing codes (Phase 3.15 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, D-280).
         string[] noPresetPurchasing = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
         Assert.All(noPresetPurchasing, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        // The sales codes (Phase 3.16 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, the D-268 pattern).
+        string[] noPresetSales = [PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.SalesUpdate];
+        Assert.All(noPresetSales, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         // The company mode policy codes (Phase 3.13 G7, D-317) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetFlowMode = [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
         Assert.All(noPresetFlowMode, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
@@ -66,7 +72,7 @@ public class AccessModelTests
         Assert.All(noPresetCommercialAccounting, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
-        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetFlowMode).Except(noPresetPurchaseMappings).Except(noPresetReconciliation).Except([PermissionCatalog.Codes.StockBalanceExport, PermissionCatalog.Codes.StockExpiryCorrect /* Phase 3.8C S3b, D-483: in no preset */, PermissionCatalog.Codes.StockTrackingView, PermissionCatalog.Codes.StockTrackingConfigure /* Phase 3.8C S3a, D-486: in no preset */, PermissionCatalog.Codes.StockReassignmentView, PermissionCatalog.Codes.StockReassignmentCreate, PermissionCatalog.Codes.StockReassignmentSubmit, PermissionCatalog.Codes.StockReassignmentApprove /* Phase 3.8C S4b, D-485: in no preset */]).Except(noPresetCommercialAccounting).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
+        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(cashApproverOnly).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetSales).Except(noPresetFlowMode).Except(noPresetPurchaseMappings).Except(noPresetReconciliation).Except([PermissionCatalog.Codes.StockBalanceExport, PermissionCatalog.Codes.StockExpiryCorrect /* Phase 3.8C S3b, D-483: in no preset */, PermissionCatalog.Codes.StockTrackingView, PermissionCatalog.Codes.StockTrackingConfigure /* Phase 3.8C S3a, D-486: in no preset */, PermissionCatalog.Codes.StockReassignmentView, PermissionCatalog.Codes.StockReassignmentCreate, PermissionCatalog.Codes.StockReassignmentSubmit, PermissionCatalog.Codes.StockReassignmentApprove /* Phase 3.8C S4b, D-485: in no preset */]).Except(noPresetCommercialAccounting).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
         Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
         Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
     }
@@ -75,7 +81,7 @@ public class AccessModelTests
     public void Migration_seed_equals_the_code_defined_preset_roles()
     {
         // The preset roles are seeded by migration 0004 and extended by the versioned migrations 0006 (company administration), 0007 (branches) 0008 (warehouses) and 0009 (fiscal calendar), 0010 (chart) and 0011 (general ledger foundation).
-        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41).Select(s => s.Sql));
+        var sql = string.Join('\n', MigrationScript.LoadEmbedded().Where(s => s.Version is 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 or 29 or 30 or 34 or 36 or 41 or 46).Select(s => s.Sql));
         var seeded = Regex.Matches(sql, @"^\s*\('(?<id>5c1b0f6e-[0-9a-f-]+)', '(?<perm>[a-z.]+)'\)", RegexOptions.Multiline)
             .GroupBy(m => Guid.Parse(m.Groups["id"].Value))
             .ToDictionary(g => g.Key, g => g.Select(m => m.Groups["perm"].Value).Order().ToArray());

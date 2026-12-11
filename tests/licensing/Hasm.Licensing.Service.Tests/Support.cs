@@ -17,6 +17,7 @@ namespace Hasm.Licensing.Service.Tests
     public static class Gate
     {
         public static bool Required => Environment.GetEnvironmentVariable("HASM_REQUIRE_PG_TESTS") == "1";
+        public static string NotRunText(string reason) => "PostgreSQL test not run: " + reason;
 
         public static string? Evaluate()
         {
@@ -31,12 +32,12 @@ namespace Hasm.Licensing.Service.Tests
 
     public sealed class PgFactAttribute : FactAttribute
     {
-        public PgFactAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = $"PostgreSQL test not run: {r}"; }
+        public PgFactAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = Gate.NotRunText(r); }
     }
 
     public sealed class PgTheoryAttribute : TheoryAttribute
     {
-        public PgTheoryAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = $"PostgreSQL test not run: {r}"; }
+        public PgTheoryAttribute() { var r = Gate.Evaluate(); if (r is not null && !Gate.Required) Skip = Gate.NotRunText(r); }
     }
 
     public sealed class TestClock : TimeProvider

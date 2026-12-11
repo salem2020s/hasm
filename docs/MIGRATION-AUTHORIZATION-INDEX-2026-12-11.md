@@ -86,8 +86,22 @@ Copy-ready lines (one per migration; reply with the numbers you authorize and an
 - AUTHORIZE 0075_company_print_templates.sql, SHA-256 2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41, commit fc10da3594c62d310e46846073bada1b3078e2b1.
 Separate protected lines (each only if intended): "AUTHORIZE the ApprovedTriggerSwitches entry for 0046"; "AUTHORIZE the MigrationGuardTests pin for 0048"; "AUTHORIZE the backend.yml --check steps for generators X" (with the `ci-change-approved` label applied by the owner).
 
+## 9. Owner authorization record (recorded 2026-12-11 on batch/3-migrations; source: the owner's direct session message of 2026-12-11, relayed by the lead; recorded once)
+The owner individually AUTHORIZED, on 2026-12-11, exactly these 10 SQL files (file, full SHA-256, commit), each at the number shown (renumbering or any change of the SQL body voids the authorization):
+- 0046_cash_approver_preset.sql, a92baf0b0f7c271afe555cf9c35d2f9d8eca425152fa88fe4f74e0f93c2d8a6b, commit 8358db2e1146e9b4c8228d686a8ee4487d06aca4.
+- 0047_security_notice.sql, 4641a08a07aeedc156ca850238d34cf1a5dd8e23dca67fff0eb7473d19e60a55, commit 0b1f4394c850a39dd1b5e4547acf1e1ba5e46a00.
+- 0048_emergency_flag.sql, 8f62eb0fb326bb2bfcfa5e2c7439f7ea1305587e0b3c5808c2ce6cb393d957b2, commit 0b1f4394c850a39dd1b5e4547acf1e1ba5e46a00.
+- 0067_company_receipt_valuation.sql, 19274410c97a3f90fd2fbb68fe698d8b3e24d156c552e869c29758fc18edbc04, commit f310483e0b213ab5f463d8996f1a494e86f0049f.
+- 0068_company_sales_foundation.sql, a45738af9b4c624a1b759b637790021b26fee3bc2021a93244e61b01ba6610bb, commit 84ae721f0244b7202bf125b940d39bbac9315bfc.
+- 0069_company_due_date_seal.sql, 44105895739f072ad79adf8e4973b76852a6e92a695cabed5a09b50b4ceb0a36, commit f790919b7e2658e46de31c08aa0905a543330ec7.
+- 0070_company_allocation_records.sql, c8254d53bf53503593fd1cad82b50d72755266c3ec676b5def937c56954344ba, commit f790919b7e2658e46de31c08aa0905a543330ec7.
+- 0071_company_cheque_register.sql, 8a70d4ea6e5ae998b55fbefa4307888c6dac707451a3cf04e039d22788bae62d, commit a34d62e3aa71d28018c2524f51f5ff013fa75b46.
+- 0073_company_recurring_run_ledger.sql, 9732882e17d7e2bbf8559babc531ab959b164f9bec484add4e129b3b3c1b8193, commit fc10da3594c62d310e46846073bada1b3078e2b1 (cannot integrate until 0072 exists).
+- 0075_company_print_templates.sql, 2b39056267cc32b2a2d323f88aa5c9087336f63eb6a84aa893c5044a1e899b41, commit fc10da3594c62d310e46846073bada1b3078e2b1 (cannot integrate until 0072 and 0074 exist).
+NOT authorized: 0072 and 0074 (revised under new policies, new hashes, a separate authorization is pending); the numbers 0072 and 0074 stay reserved for them. The protected patches A (0046 ApprovedTriggerSwitches entry, bound to a92baf0b...8a6b and the two listed triggers) and B (0048 MigrationGuardTests pin) are authorized by the owner's direct message of 2026-12-11 (`origin/docs/protected-diffs-batch3` @ 961b8a21). Patch C: the reduced 8-step subset of the owner-authorized Patch C (generator `--check` steps for system 0046-0048 and company 0067-0071, `docs/protected-diffs/generator-check-steps-batch3-8.patch`) IS APPLIED to `.github/workflows/backend.yml` (additive steps only); the owner-applied `ci-change-approved` label on the batch PR covers exactly this reduced subset (the 0073/0075 steps go with their own batch). D-214 stays closed; nothing is activated.
 
-## Update 2026-12-11 (owner direct messages)
-- INDIVIDUALLY AUTHORIZED exact SQL (hashes verified from git by the lead): system 0046 a92baf0b…8a6b @8358db2e; 0047 4641a08a…0a55 and 0048 8f62eb0f…57b2 @0b1f4394; company 0067 19274410…bc04 @f310483e; 0068 a45738af…10bb @84ae721f; 0069 44105895…0a36 and 0070 c8254d53…44ba @f790919b; 0071 8a70d4ea…e62d @a34d62e3; 0073 9732882e…8193 and 0075 2b390562…9b41 @fc10da35. Authorized does not mean merged; merge needs the batch gates and protected patches A/B/C (owner-authorized; label required).
-- NOT authorized: 0072 (redesign rev7 pending independent review; all earlier hashes VOID, see docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md), 0074 (rev4 755eaf11…5af9 under independent review; earlier hashes VOID), 4.2 service schema (draft), 4.2 L4a persistence (draft).
-- Numbering: company 0072 and 0074 are reserved for those redesigns; 0073/0075 cannot integrate until both are authorized (the loader refuses gaps).
+
+## 10. Pending candidates (2026-12-11 evening; NOT authorized; all older hashes VOID, see docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md)
+- 0072_company_attachment_scan_quota.sql rev8, SHA-256 0c14d6908ae5ef3211a63479cdcc421f58d4a1cda0f903cbe0c0e0a563c3d94c, commit d1108298a5e4d02489d657e7ae6a93198eb1afe5 (independently approved; open owner question Q3 scanner OFF does not change the hash).
+- 0074_company_bank_reconciliation.sql rev5, SHA-256 730038594d183887be69fd7d2a216613ec7b50bed8d9ad2555e48dc305479c5b, commit 3bf5513e1e0853e3033fe3dffb1c3f52cc2bd19e (independently approved; binding activation conditions B.8).
+- 4.2 L4a drafts (system 0049 rev3 4f6aa31c549947d09041a06d661bc25b062302341665ff3a054c8324d874f221, company 0076 rev3 0417e8097bcea25524f9735de5aa3cdb4d6cd4adeaba65e575b6ae8da218cb5b) are design-stage hashes only; no authorization requested.

@@ -13,6 +13,9 @@ var serviceMode = WindowsServiceHost.IsServiceMode();
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = serviceMode ? WindowsServiceHost.ServiceArgs(args) : args, ContentRootPath = serviceMode ? AppContext.BaseDirectory : null });
 if (serviceMode) WindowsServiceHost.Configure(builder);
 
+// Production composition: refuse weakening opt-outs and a wildcard host filter (strict in service mode; see ProductionConfigGuard).
+ProductionConfigGuard.Enforce(builder.Configuration, serviceMode);
+
 // Forwarded client-address headers are trusted only from explicitly configured proxies (Hasm:ReverseProxy); invalid or unsafe
 // settings stop the process at startup.
 var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);

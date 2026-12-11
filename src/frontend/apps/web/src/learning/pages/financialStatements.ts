@@ -9,8 +9,8 @@ export const financialStatementsAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["SRS section 5", "docs/PHASE-3.3.md (S3)", "D-285"],
   what: {
-    ar: "القوائم المالية: الأرباح والخسائر، والميزانية العمومية، وحساب المتاجرة وتكلفة المبيعات، من القيود المرحَّلة وبحسب تصنيف الشركة للحسابات.",
-    en: "Financial statements: profit and loss, balance sheet and trading account / cost of sales, from posted entries and the company's classification of accounts.",
+    ar: "تعرض القوائم المالية الأرباح والخسائر والميزانية العمومية وحساب المتاجرة وتكلفة المبيعات بناءً على القيود المرحّلة وتصنيف حسابات الشركة.",
+    en: "The financial statements show profit and loss, the balance sheet, and the trading account and cost of sales using posted entries and the company’s account classifications.",
   },
   why: {
     ar: "تلخّص نتيجة النشاط في فترة والمركز المالي في تاريخ محدد، وتُظهر فحوص مطابقة مع ميزان المراجعة.",

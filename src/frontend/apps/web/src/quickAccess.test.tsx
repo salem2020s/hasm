@@ -26,6 +26,11 @@ const options = () => within(screen.getByTestId("command-palette-list")).getAllB
 describe("pinned commands (R5-4a)", () => {
   it("default pins come first and are marked; an unauthorized pin is absent, not disabled (AR)", async () => {
     await boot(["company.accounts.view", "company.items.view"]);
+    await userEvent.click(screen.getByTestId("quick-access-button"));
+    expect(screen.getByTestId("quick-access-go-accounts")).toBeVisible();
+    expect(screen.queryByTestId("quick-access-go-journal")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("quick-access-button")).toHaveFocus();
     await openPalette();
     expect(options()[0]).toBe("palette-go.accounts");                                 // journal is pinned but not permitted: absent
     expect(screen.getByTestId("palette-go.accounts")).toHaveTextContent(L("ar", "qa.pinned_in").replace("{group}", L("ar", "cmd.menu.go")));
