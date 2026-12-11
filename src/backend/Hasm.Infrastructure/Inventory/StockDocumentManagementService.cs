@@ -119,6 +119,22 @@ public sealed class StockDocumentManagementService(AccessService access, StockDo
     public Task<ConfigResult<StockDocumentView>> RejectAsync(Guid user, Guid company, Guid id, long? rev, string? note, CancellationToken ct = default) =>
         OnAsync(user, company, id, PermissionCatalog.Codes.StockDocsApprove, () => documents.RejectAsync(user, company, id, rev, note, ct), ct);
 
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (view on an
+    /// involved warehouse, approve on every involved warehouse), the submitted state and the self-approval rule (<see cref="Ledger.ApprovalEligibility.IsSubmitter"/>); reads only, records nothing.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) => (await DecisionCheckAsync(user, company, id, ct)).Refusal;
+
+    /// <summary>The same check, also answering the document it loaded (when the caller may decide it) so the inbox needs no second read (review M-2).</summary>
+    internal async Task<(string? Refusal, StockDocumentView? View)> DecisionCheckAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    {
+        var doc = await documents.GetAsync(company, id, ct);
+        if (doc is null || !await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct)) return ((await InvisibleAsync(user, company, ct)).Code ?? "forbidden", null);
+        if (!await AllAsync(user, company, PermissionCatalog.Codes.StockDocsApprove, Involved(doc), ct)) return ("forbidden", null);
+        if (doc.Status != (int)StockDocStatus.Submitted) return ("invalid_status", null);
+        return Ledger.ApprovalEligibility.IsSubmitter(user, doc.SubmittedBy) ? ("self_approval_not_allowed", null) : (null, doc);
+    }
+
     public Task<ConfigResult<StockDocumentView>> CancelAsync(Guid user, Guid company, Guid id, long? rev, string? reason, CancellationToken ct = default) =>
         OnAsync(user, company, id, PermissionCatalog.Codes.StockDocsCancel, () => documents.CancelAsync(user, company, id, rev, reason, ct), ct);
 }

@@ -12,7 +12,7 @@ public class UserPreferenceRegistryTests
     [Fact]
     public void The_registry_lists_exactly_the_approved_keys_with_their_scope_rules()
     {
-        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "learningFieldHelp", "learningFirstVisit", "learningGuided", "learningMode", "pageSize", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "learningFieldHelp", "learningFirstVisit", "learningGuided", "learningMode", "notificationsMute", "notificationsSeen", "pageSize", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
         foreach (var d in UserPreferenceRegistry.All)
         {
             Assert.Matches("^[a-z][A-Za-z0-9]{0,63}$", d.Key);                       // the table's CHECK

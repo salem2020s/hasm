@@ -106,6 +106,20 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
     /// Approves a SUBMITTED voucher bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the voucher's ONE journal entry (a pending draft, source key <c>cashvoucher:&lt;id&gt;</c>) in the same
     /// transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
     /// </summary>
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): the checks of <see cref="ApproveAsync"/> that come before its locks, period gate and funds rule, read without a transaction: the D-214 gate, submitted and not approved yet, the independent
+    /// approver (<see cref="ApprovalEligibility.IsNotIndependent"/>) and the single-step approval policy. Null = an approval would pass these checks; otherwise the refusal code. Reads only, records nothing.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid actor, Guid companyId, CashVoucherView cur, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        if (!await CashPostingGate.IsOpenAsync(conn, null, ct)) return CashVoucherPostingCodes.NotEnabled;
+        if (cur.Approval is not null) return CashVoucherPostingCodes.AlreadyApproved;
+        if (cur.Status != CashVoucherStatus.Submitted) return CashVoucherPostingCodes.NotSubmitted;
+        if (cur.SubmittedBy is null || ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.UpdatedBy, cur.SubmittedBy)) return CashVoucherPostingCodes.ApproverNotIndependent;
+        return await CashApprovalPolicy.CheckAsync(conn, null, DocumentTypes.CashVoucher, cur.BranchId, cur.Total, approverGrants, ct);
+    }
+
     public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, IReadOnlyList<GrantedRole>? approverGrants = null, bool allowSoftClosed = false, CancellationToken ct = default) =>
         Run(companyId, id, expectedRevision, async (work, cur) =>
         {
@@ -115,7 +129,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.AlreadyApproved);
             }
             if (cur.Status != CashVoucherStatus.Submitted) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.NotSubmitted);
-            if (cur.SubmittedBy is null || actor == cur.CreatedBy || actor == cur.UpdatedBy || actor == cur.SubmittedBy) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.ApproverNotIndependent);
+            if (cur.SubmittedBy is null || ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.UpdatedBy, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.ApproverNotIndependent);
 
             // the cash account row is locked FIRST (before the share lock the validation takes on it): approvals and payments of one account run one after the other, which is what makes the no-negative rule race-free (D-213)
             Guid gl;

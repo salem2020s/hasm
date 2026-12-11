@@ -206,7 +206,7 @@ public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, Comp
             var cur = await LoadDraft(work.Connection, work.Transaction, id, true, ct) ?? throw new Abort(ConfigStatus.NotFound, "flow_mode_draft_not_found");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             if (cur.Status != FlowModeDraftStatus.Submitted) throw new Abort(ConfigStatus.Conflict, "flow_mode_draft_not_submitted");
-            if (actor == cur.CreatedBy || actor == cur.LastEditedBy || actor == cur.SubmittedBy) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
+            if (Ledger.ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.LastEditedBy, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
             await RequireEvidenceAsync(work, flow, cur.AllowDirect, cur.AllowSeparate, ct);   // after the lock and the independence check, before any write
             int version;
             await using (var q = new NpgsqlCommand($"SELECT COALESCE(max(p.{P.Version}), 0) + 1 FROM {P.Table} p WHERE p.{P.Flow} = @f", work.Connection, work.Transaction))
@@ -337,6 +337,18 @@ public sealed class FlowModePolicyManagementService(AccessService access, FlowMo
 
     public async Task<ConfigResult<FlowModePolicyView>> ApproveAsync(Guid user, Guid company, Guid id, long? revision, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.FlowModeApprove, ct) ? await service.ApproveAsync(user, company, id, revision, ct) : Denied<FlowModePolicyView>();
+
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same company-wide approve permission, the
+    /// submitted state and the independence rule (<see cref="Ledger.ApprovalEligibility.IsNotIndependent"/>); the reconciliation-evidence check runs at decision time as today. Reads only.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    {
+        if (!await Can(user, company, PermissionCatalog.Codes.FlowModeApprove, ct)) return "forbidden";
+        if (await service.GetDraftAsync(company, id, ct) is not { } d) return "flow_mode_draft_not_found";
+        if (d.Status != FlowModeDraftStatus.Submitted) return "flow_mode_draft_not_submitted";
+        return Ledger.ApprovalEligibility.IsNotIndependent(user, d.CreatedBy, d.LastEditedBy, d.SubmittedBy) ? "approver_not_independent" : null;
+    }
 
     public async Task<ConfigResult<FlowModeDraftView>> RejectAsync(Guid user, Guid company, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.FlowModeApprove, ct) ? await service.RejectAsync(user, company, id, revision, reason, ct) : Denied<FlowModeDraftView>();

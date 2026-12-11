@@ -68,6 +68,20 @@ public sealed class FiscalCalendarManagementService(AccessService access, Fiscal
         return await calendar.ApproveRequestAsync(userId, companyId, requestId, revision, requesterStillAuthorized, ct);
     }
 
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveRequestAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same company-wide approve permission,
+    /// the pending state, the requester rule (<see cref="Ledger.ApprovalEligibility.IsSubmitter"/>) and the requester's still-held request permission; the period/year staleness is checked at decision time as today.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid userId, Guid companyId, Guid requestId, CancellationToken ct = default)
+    {
+        if (!await Allowed(userId, companyId, PermissionCatalog.Codes.FiscalReopenApprove, ct)) return "forbidden";
+        var request = await calendar.GetRequestAsync(companyId, requestId, ct);
+        if (request is null) return "reopen_request_not_found";
+        if (request.Status != FiscalReopenStatus.Pending) return "request_not_pending";
+        if (Ledger.ApprovalEligibility.IsSubmitter(userId, request.RequestedBy)) return "self_approval_forbidden";
+        return await Allowed(request.RequestedBy, companyId, PermissionCatalog.Codes.FiscalReopenRequest, ct) ? null : "request_requester_not_authorized";
+    }
+
     public async Task<ConfigResult<FiscalReopenRequestView>> DenyRequestAsync(Guid userId, Guid companyId, Guid requestId, long? revision, string? note, CancellationToken ct = default) =>
         await Allowed(userId, companyId, PermissionCatalog.Codes.FiscalReopenApprove, ct) ? await calendar.DenyRequestAsync(userId, companyId, requestId, revision, note, ct) : Denied<FiscalReopenRequestView>();
 

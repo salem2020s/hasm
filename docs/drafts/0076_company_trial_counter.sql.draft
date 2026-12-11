@@ -1,0 +1,153 @@
+-- DRAFT company migration (Phase 4.2 slice L4a design for L4c; docs/PHASE-4.2-L4A-MIGRATION-AUTHORIZATION-PACKAGE.md). NOT AUTHORIZED, branch-only, never loaded by any migration loader
+-- (it lives under docs/drafts with a .draft suffix). Number 0076 is PROVISIONAL (company numbering follows the owner's authorization order; 0072 and 0074 are not yet authorized and the loader refuses gaps).
+-- LOGICAL names: before authorization the final file is generated with opaque D-029 names by the schema generator, which changes the bytes and therefore the hash.
+--
+-- WHAT THIS IS: the Trial transaction counter of ONE company (design 7.6; owner decisions D-036, D-215, D-577; directive 2026-12-11 R-2..R-4). trial_counted_event holds one row per counted BUSINESS EVENT
+-- (kind from a closed catalogue, source id = server-derived persisted document id ':' posting occurrence; a re-post after cancellation is a new occurrence = a new event; the effects of one posting share
+-- its key; the commercial-chain reading D-273/O-4 is OPEN for the owner); UNIQUE(kind, source_id) makes retries and replays of the same posting occurrence idempotent.
+-- Revision 2 (review M5, L1): the commit-time consistency check uses primary-key lookups only (no count(*) over the history), the counter row lock is taken as the LAST step of the posting
+-- transaction, and per-event rows are kept for licensed installations too (idempotency of retries needs the key ledger; O(log n) per insert). The full chain is verified periodically OUTSIDE the
+-- posting path (TrialChain.Verify over the rows), never per commit.
+-- Revision 3 (delta review): closed kind CHECK; GRANTS section (runtime role is never the table owner); the periodic full chain verification is REQUIRED for L4c (see the end of this file). trial_counter is the single
+-- row with the monotone count n (never decreases; cancellation never refunds), the company lineage id (created with the company, survives backup/restore; the system database keeps a high-water per lineage),
+-- and the head of an append-only SHA-256 chain over the events (tamper EVIDENCE; mirrored by Hasm.Infrastructure.Licensing.State.TrialChain, encoding pinned by a unit test).
+-- Forward-only and additive; nothing existing is touched; the single counter row is created by the company provisioning code of the wiring slice, not seeded here. NO SHADOWING: relations are public.<table>.
+
+CREATE TABLE trial_counter (
+    singleton boolean NOT NULL DEFAULT true,
+    lineage_id uuid NOT NULL,
+    n bigint NOT NULL DEFAULT 0,
+    events bigint NOT NULL DEFAULT 0,
+    head_hash bytea NOT NULL DEFAULT '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea,
+    CONSTRAINT trial_counter_pk PRIMARY KEY (singleton),
+    CONSTRAINT trial_counter_singleton CHECK (singleton),
+    CONSTRAINT trial_counter_shape CHECK (n >= 0 AND events >= 0 AND octet_length(head_hash) = 32)
+);
+
+CREATE TABLE trial_counted_event (
+    seq bigint NOT NULL,
+    kind varchar(40) NOT NULL,
+    source_id varchar(100) NOT NULL,
+    counted_at timestamptz NOT NULL,
+    prev_hash bytea NOT NULL,
+    hash bytea NOT NULL,
+    CONSTRAINT trial_counted_event_pk PRIMARY KEY (seq),
+    CONSTRAINT trial_counted_event_key UNIQUE (kind, source_id),
+    -- kind: the CLOSED catalogue of TrialEventKind (revision 3, delta review); adding a kind needs a new authorized migration together with its call-site slice
+    CONSTRAINT trial_counted_event_kind CHECK (kind IN ('journal_manual', 'stock_document', 'stock_adjustment', 'cash_voucher', 'cash_transfer', 'commercial_document', 'opening_balance', 'journal_reversal', 'stock_reversal', 'stock_adjustment_reversal', 'cash_voucher_reversal', 'cash_transfer_reversal', 'commercial_reversal', 'system_entry', 'master_data_import')),
+    CONSTRAINT trial_counted_event_shape CHECK (seq >= 1 AND source_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,8}$'
+        AND octet_length(prev_hash) = 32 AND octet_length(hash) = 32)
+);
+
+-- The chain: seq, counted_at (whole seconds, UTC), prev_hash and hash are ALWAYS computed here (caller values are overwritten), under the row lock of the counter.
+-- hash = sha256(prev_hash || UTF-8('HASM-TRIAL-EVENT-v1|' || lineage || '|' || seq || '|' || kind || '|' || source_id || '|' || yyyy-MM-ddTHH:mm:ssZ)), identical to TrialChain.Hash.
+CREATE FUNCTION trial_counted_event_chain() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    c public.trial_counter%ROWTYPE;
+    t timestamptz := date_trunc('second', now());
+BEGIN
+    SELECT * INTO c FROM public.trial_counter WHERE singleton FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'trial_counter row missing' USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.seq := c.events + 1;
+    NEW.counted_at := t;
+    NEW.prev_hash := c.head_hash;
+    NEW.hash := sha256(c.head_hash || convert_to('HASM-TRIAL-EVENT-v1|' || c.lineage_id::text || '|' || NEW.seq::text || '|' || NEW.kind || '|' || NEW.source_id || '|'
+        || to_char(t AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'UTF8'));
+    UPDATE public.trial_counter SET events = NEW.seq, head_hash = NEW.hash WHERE singleton;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trial_counted_event_chain BEFORE INSERT ON public.trial_counted_event FOR EACH ROW EXECUTE FUNCTION trial_counted_event_chain();
+
+CREATE FUNCTION trial_counted_event_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'trial_counted_event is append-only' USING ERRCODE = 'check_violation';
+END $$;
+
+CREATE TRIGGER trial_counted_event_no_update BEFORE UPDATE ON public.trial_counted_event FOR EACH ROW EXECUTE FUNCTION trial_counted_event_append_only();
+CREATE TRIGGER trial_counted_event_no_delete BEFORE DELETE ON public.trial_counted_event FOR EACH ROW EXECUTE FUNCTION trial_counted_event_append_only();
+CREATE TRIGGER trial_counted_event_no_truncate BEFORE TRUNCATE ON public.trial_counted_event FOR EACH STATEMENT EXECUTE FUNCTION trial_counted_event_append_only();
+
+-- The counter row: n never decreases, the lineage never changes, events and head_hash move only together with an appended event (the chain trigger is the only legitimate writer of
+-- those two: events may only grow by exactly one per statement and only when that event row exists, checked at commit by the deferred constraint trigger below).
+CREATE FUNCTION trial_counter_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'trial_counter is never deleted' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.lineage_id <> OLD.lineage_id THEN
+        RAISE EXCEPTION 'trial_counter.lineage_id never changes' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.n < OLD.n THEN
+        RAISE EXCEPTION 'trial_counter.n never decreases' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.events < OLD.events OR NEW.events > OLD.events + 1 OR (NEW.events = OLD.events AND NEW.head_hash <> OLD.head_hash) THEN
+        RAISE EXCEPTION 'trial_counter.events/head_hash move only with an appended event' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trial_counter_guard_update BEFORE UPDATE ON public.trial_counter FOR EACH ROW EXECUTE FUNCTION trial_counter_guard();
+CREATE TRIGGER trial_counter_guard_delete BEFORE DELETE ON public.trial_counter FOR EACH ROW EXECUTE FUNCTION trial_counter_guard();
+CREATE TRIGGER trial_counter_guard_truncate BEFORE TRUNCATE ON public.trial_counter FOR EACH STATEMENT EXECUTE FUNCTION trial_counter_guard();
+
+-- At commit: n >= events and the head is the hash of the last event, with PRIMARY-KEY LOOKUPS ONLY (review M5): the row seq = events must exist and carry head_hash, and no row with seq > events may
+-- exist. Rows are never deleted or updated and seq is assigned events + 1 under the counter row lock, so these two lookups prove "events = number of rows" without scanning the history.
+CREATE FUNCTION trial_counter_consistency() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    c public.trial_counter%ROWTYPE;
+    last_hash bytea;
+BEGIN
+    SELECT * INTO c FROM public.trial_counter WHERE singleton;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF c.n < c.events THEN
+        RAISE EXCEPTION 'trial counter inconsistent (n % below events %)', c.n, c.events USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.trial_counted_event e WHERE e.seq > c.events) THEN
+        RAISE EXCEPTION 'trial counter inconsistent (an event beyond events %)', c.events USING ERRCODE = 'check_violation';
+    END IF;
+    IF c.events > 0 THEN
+        SELECT e.hash INTO last_hash FROM public.trial_counted_event e WHERE e.seq = c.events;
+        IF last_hash IS NULL OR last_hash <> c.head_hash THEN
+            RAISE EXCEPTION 'trial counter inconsistent (head of events %)', c.events USING ERRCODE = 'check_violation';
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER trial_counter_consistency_counter AFTER INSERT OR UPDATE ON public.trial_counter DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trial_counter_consistency();
+CREATE CONSTRAINT TRIGGER trial_counter_consistency_event AFTER INSERT ON public.trial_counted_event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trial_counter_consistency();
+
+-- The posting transaction (service code of the wiring slice, at the domain posting chokepoint of each counted document type, inside the posting transaction; mirrored by TrialCounterModel.Apply).
+-- LOCK ORDER (review M5): the business posting writes first; the counting statements below are the LAST statements before COMMIT, so the counter row lock is held only for these few
+-- primary-key statements and the commit, and every posting takes the business locks before the counter lock (one consistent order, no deadlock between postings).
+--   (1) UPDATE public.trial_counter SET n = GREATEST(n, $floor) WHERE singleton;                       -- floor = max(system trial_high_water for this lineage, protected local state file)
+--       (1) also takes the counter row lock, so every counting transaction of the company is serialised from here to commit.
+--   (2a) linked correction or reversal only (owner decision D-577 / Q-7): SELECT 1 FROM public.trial_counted_event WHERE kind = $target_kind AND source_id = $target_source;
+--       found: a genuine correction of an already counted transaction: nothing is counted, nothing refunded, done. Not found (unknown, not counted, or lost by a restore): it counts like a new posting (steps 2 and 3).
+--   (2) SELECT 1 FROM public.trial_counted_event WHERE kind = $kind AND source_id = $source;              -- found: already counted (retry, replay, same chain root): proceed, nothing more
+--       else INSERT INTO public.trial_counted_event (seq, kind, source_id, counted_at, prev_hash, hash) VALUES (0, $kind, $source, now(), ''::bytea, ''::bytea);   -- trigger fills the chain
+--       NOT "INSERT ... ON CONFLICT DO NOTHING": a BEFORE INSERT trigger fires before the conflict check, so the chain trigger would advance the counter for a skipped row (the deferred
+--       consistency trigger would then fail the commit). The UNIQUE(kind, source_id) constraint stays as the backstop.
+--   (3) if (2) inserted: UPDATE public.trial_counter SET n = n + 1 WHERE singleton AND n < $limit RETURNING n;   -- $limit = 100 under Trial rules, 9223372036854775807 when licensed
+--       no row returned -> raise trial_limit_reached -> the WHOLE posting transaction (the business posting, (1) and (2)) rolls back.
+--   after commit: raise the system trial_high_water for the lineage and the local state file (they only raise floors; SRS 17: no cross-database atomicity).
+
+-- REQUIRED FOR L4c (not optional): a periodic full verification of the chain OUTSIDE the posting path (TrialChain.Verify over trial_counter and every trial_counted_event row, for example at
+-- startup and on a schedule, plus before any licence or Trial status is reported as consistent). A failure sets UsageSnapshot.TrialEvidenceConsistent = false (Trial: counted postings refused) and is
+-- audited. The commit-time check above only protects the newest row and the counter; it does not re-hash history.
+--
+-- GRANTS (revision 3). Like every HASM migration the statements are applied by the reviewed loader code, not by this file, with the real role names; they are listed here so the authorization covers
+-- them. OWNER/ROLE SPLIT: the tables, functions and triggers are owned by the migration (owner) role ONLY. The runtime role must NEVER own them, because a table owner can ALTER TABLE ... DISABLE TRIGGER
+-- and so switch off every guard above. The runtime role gets no DELETE, TRUNCATE, REFERENCES or TRIGGER privilege. UPDATE(events, head_hash) is needed because the chain trigger runs with the rights of
+-- the writing session (no SECURITY DEFINER, house rule); the guard and the deferred check still allow those two columns to move only together with an appended event.
+-- Lines starting with "--G " are the exact statements (":runtime" = the runtime role); a PostgreSQL test applies them to a throwaway role.
+--G REVOKE ALL ON public.trial_counter, public.trial_counted_event FROM PUBLIC;
+--G GRANT SELECT ON public.trial_counter, public.trial_counted_event TO :runtime;
+--G GRANT INSERT (lineage_id) ON public.trial_counter TO :runtime;
+--G GRANT UPDATE (n, events, head_hash) ON public.trial_counter TO :runtime;
+--G GRANT INSERT (seq, kind, source_id, counted_at, prev_hash, hash) ON public.trial_counted_event TO :runtime;

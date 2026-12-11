@@ -103,6 +103,20 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     /// Approves a SUBMITTED transfer bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the transfer's ONE two-sided journal entry (a pending draft, source key <c>cashtransfer:&lt;id&gt;</c>) in
     /// the same transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
     /// </summary>
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): the checks of <see cref="ApproveAsync"/> that come before its locks, period gate and funds rule, read without a transaction: the D-214 gate, submitted and not approved yet, the independent
+    /// approver (<see cref="ApprovalEligibility.IsNotIndependent"/>) and the single-step approval policy. Null = an approval would pass these checks; otherwise the refusal code. Reads only, records nothing.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid actor, Guid companyId, CashTransferView cur, IReadOnlyList<GrantedRole>? approverGrants, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        if (!await CashPostingGate.IsOpenAsync(conn, null, ct)) return CashVoucherPostingCodes.NotEnabled;
+        if (cur.Approval is not null) return CashTransferPostingCodes.AlreadyApproved;
+        if (cur.Status != CashTransferStatus.Submitted) return CashTransferPostingCodes.NotSubmitted;
+        if (cur.SubmittedBy is null || ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.UpdatedBy, cur.SubmittedBy)) return CashTransferPostingCodes.ApproverNotIndependent;
+        return await CashApprovalPolicy.CheckAsync(conn, null, DocumentTypes.CashTransfer, cur.BranchId, cur.Amount, approverGrants, ct);
+    }
+
     public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, IReadOnlyList<GrantedRole>? approverGrants = null, bool allowSoftClosed = false, CancellationToken ct = default) =>
         Run(companyId, id, expectedRevision, async (work, cur) =>
         {
@@ -112,7 +126,7 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
                 throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.AlreadyApproved);
             }
             if (cur.Status != CashTransferStatus.Submitted) throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.NotSubmitted);
-            if (cur.SubmittedBy is null || actor == cur.CreatedBy || actor == cur.UpdatedBy || actor == cur.SubmittedBy) throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.ApproverNotIndependent);
+            if (cur.SubmittedBy is null || ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.UpdatedBy, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, CashTransferPostingCodes.ApproverNotIndependent);
 
             // both cash account rows are locked FIRST, in id order (before the share locks the validation takes on them): approvals, payments and transfers on either account run one after the other, which is what makes the no-negative rule race-free (D-213)
             var (fromGl, toGl) = await LockAccountsAsync(work, cur, ct);
