@@ -92,6 +92,13 @@ public sealed record ApprovalClaim(ApprovalService Service, Guid RequestId, stri
     /// <summary>The stable refusal code of the last claim attempt (set by the consumer when <see cref="ApprovalService.ClaimAsync"/> refused); null when none.</summary>
     public string? RefusalCode { get; set; }
 
+    /// <summary>The user who executes the operation when it is a signed-in user (the API, audit 5.2 SA-01): the claim refuses <c>executor_is_approver</c> and <c>executor_is_target</c>. Null for the administrative tool, whose executor is an OS account.</summary>
+    public Guid? ExecutorUserId { get; init; }
+
+    /// <summary>Set by a SUCCESSFUL claim: who approved and who requested the consumed request (the consumer may apply further independence rules in the same transaction, e.g. the approver must not hold the role being widened).</summary>
+    public Guid? ApprovedBy { get; set; }
+    public Guid? RequestedBy { get; set; }
+
     /// <summary>The executor text of an administrative-tool run: <c>admin-tool:&lt;os-user&gt;@&lt;host&gt;</c> (D-099), bounded and reduced to a safe character set.</summary>
     public static string AdminToolExecutor()
     {

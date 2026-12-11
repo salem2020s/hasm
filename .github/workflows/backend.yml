@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3034 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3049 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -336,9 +336,9 @@ jobs:
                 "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 28,
                 "AccessMigrationTests": 4, "MembershipTests": 8, "RoleTests": 5, "AssignmentAndScopeTests": 8,
                 "AccessRevocationTests": 5, "AccessAuditTests": 2, "OfflineAdministrationTests": 3,
-                "ConcurrentAccessChangeTests": 5, "AccessApiTests": 18,
+                "ConcurrentAccessChangeTests": 5, "AccessApiTests": 19,
                 "LastAdministratorTests": 7, "AccountEnumerationTests": 2, "ScopeFailClosedTests": 3,
-                "LoginAbuseProtectionTests": 10, "AdministratorContinuityTests": 16, "SecurityHardeningApiTests": 10,
+                "LoginAbuseProtectionTests": 11, "AdministratorContinuityTests": 16, "SecurityHardeningApiTests": 10,
                 # Phase 2.3C-2 cryptographic audit integrity
                 "AuditMigrationTests": 4, "AuditChainTests": 6, "AuditTouchedScopeTests": 2, "MfaStoreTests": 14, "MfaChallengeStoreTests": 6, "MfaLoginTests": 9, "MfaEnrolmentTests": 9, "MfaApiTests": 3, "MfaStepUpTests": 7, "MfaStepUpApiTests": 4, "MfaRequirementTests": 6, "MfaPolicyTests": 12, "MfaPolicyApiTests": 12, "AuditTamperDetectionTests": 18, "AuditAtomicityTests": 9,
                 "AuditConcurrencyTests": 4, "AuditKeyRotationTests": 4, "AuditFileEvidenceTests": 8, "AuditApiTests": 3,
@@ -427,7 +427,7 @@ jobs:
                 "TaxConfigTests": 12,
                 "TaxApiTests": 4,
                 # Owner decision D-235 (M2-TOTP): least-privilege system runtime account for the TOTP secret store, with a real restricted login role, the gate, the grant routine and the real API (no migration yet).
-                "SystemRuntimeLeastPrivilegeTests": 19,
+                "SystemRuntimeLeastPrivilegeTests": 20,
                 # Audit head integrity slice 1 (docs/AUDIT-HEAD-INTEGRITY-PLAN.md option (a); system migration 0042 and company migration 0042): the link guard on the system and business audit tables.
                 "AuditHeadLinkTests": 5, "CompanyAuditHeadLinkTests": 2, "AuditHeadLinkRuntimeRoleTests": 1,
                 # Release 1 acceptance, cross-module accounting scenarios: company isolation over HTTP across every read family, the fiscal life cycle to year end, inventory valuation = inventory ledger.
@@ -589,5 +589,7 @@ jobs:
                 "PurchaseAccountingServiceTests": 10, "PurchaseAccountingSchemaTests": 8, "PurchaseAccountingRuntimeRoleTests": 1, "PurchaseJournalBuilderTests": 10,
                 # Batch 1 (no migration; counts verified against discovery and execution on the isolated 5433 cluster): 3.23 dimension summary and tax report, 4.4 live-facts reader, 3.13 S4d-8 R2 recovery recheck and sealed quote reader (D-555).
                 "DimensionSummaryTests": 3, "TaxReportTests": 3, "UpdateLiveFactsReaderTests": 3, "RecoveryRecheckTests": 13, "RecoveryRecheckSeparateEffectsTests": 3, "ExportGateEndpointTests": 3,
+                # Security hardening 2 (audit 5.2 SA-01/SA-03/SA-07, owner option A, D-574; no migration; DP-02 registry bookkeeping, counts verified against discovery and execution on the isolated 5433 cluster): approved access changes.
+                "AccessChangeApprovalTests": 12,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

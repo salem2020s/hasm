@@ -59,9 +59,12 @@ public static class SystemRuntimePrivileges
         new("UserPreference", SystemSchema.UserPreference.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.UserPreference.Value, SystemSchema.UserPreference.Revision, SystemSchema.UserPreference.UpdatedAtUtc]),
         // W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes. PersonalNoteService reads, inserts, replaces the title, body, revision and time and deletes the caller's own rows; owner, company and creation time never change.
         new("PersonalNote", SystemSchema.PersonalNote.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.PersonalNote.Title, SystemSchema.PersonalNote.Body, SystemSchema.PersonalNote.Revision, SystemSchema.PersonalNote.UpdatedAtUtc]),
-        // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval tables. In S4a NOTHING that runs under the API runtime account writes them (the request, approval and claim operations are used by the administrative tool, which
-        // uses the owner account, and there is no approval endpoint yet), so the runtime account may only READ them (review L-2, least privilege). Slice S4b adds exactly the INSERT and the transition-column UPDATE its endpoints need, with the test of the real role.
-        new("Approval", SystemSchema.Approval.Table, Read),
+        // Phase 4.1 S4 (system migration 0045, docs/PHASE-4.1-S4-PLAN.md): the independent-approval tables. Filing and approving are used by the administrative tool only (owner account; there is no approval endpoint yet),
+        // so the runtime account never INSERTs (review L-2, least privilege); a later approval endpoint adds exactly the INSERT and the decision-column UPDATE it needs, with the test of the real role.
+        // Audit 5.2 SA-01/SA-03 (D-574): the API now CONSUMES Approved requests (ApprovalService.ClaimAsync, the Approved to Executed transition, SELECT ... FOR UPDATE): UPDATE of exactly the execution columns
+        // (ApprovalService.ExecuteColumns). It can never write a decision column (approver, approval time, evidence, closure), never INSERT (filing stays with the administrative tool) and never DELETE; the
+        // database state machine refuses every other transition and the MAC (audit key, never in the database) authenticates every row.
+        new("Approval", SystemSchema.Approval.Table, Read, [SystemSchema.Approval.Status, SystemSchema.Approval.ExecutedAtUtc, SystemSchema.Approval.ExecutedBy, SystemSchema.Approval.Revision, SystemSchema.Approval.MacKeyId, SystemSchema.Approval.Mac]),
         new("RestoreMarker", SystemSchema.RestoreMarker.Table, Read),
         new("CompanyBootstrap", SystemSchema.CompanyBootstrap.Table, Read),                    // D-536: the permanent initial-provisioning marker is written by the administrative tool (owner account) only
         new("AdminBootstrap", SystemSchema.AdminBootstrap.Table, Read),                        // OQ-9 option A: the permanent one-time marker of the second identity administrator is written by the administrative tool (owner account) only

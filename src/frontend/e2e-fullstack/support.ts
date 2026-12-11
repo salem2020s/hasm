@@ -15,6 +15,7 @@ export interface RunState {
   companyA: { id: string; nameEn: string; nameAr: string };
   companyB: { id: string };
   seededAccountCount: number | null; template: string;
+  approvalBroker: { url: string; token: string };                                     // audit 5.2 SA-01: loopback broker of the harness (files and approves a named access change)
 }
 export const state: RunState = JSON.parse(readFileSync(process.env.HASM_E2E_STATE_FILE ?? "", "utf8"));
 
@@ -115,4 +116,20 @@ export async function createNextFiscalYear(admin: APIRequestContext, name: strin
   const created = await admin.post(url("/api/v1/company/fiscal-years"), { headers: H, data: { name, startDate: start, periodType: "monthly" } });
   expect(created.status(), `create fiscal year ${name} from ${start}: ${await created.text()}`).toBe(201);
   return (await created.json()) as { id: string; startDate: string; periods: { id: string; number: number; status: string; revision: number }[] };
+}
+
+/**
+ * Audit 5.2 SA-01 (D-574): an Approved request for ONE privileged access change through the API, filed by the first and approved by the second identity administrator through the harness broker (the spec never
+ * holds an administrative credential). `args` are the `approval-request-access` arguments after the command (kind, company A id, --executor, ...); the API call that follows must perform exactly that change with
+ * `approvalRequestId`. Each approval needs two fresh TOTP steps, so a spec that uses it allows for up to a minute per call.
+ */
+export async function approvedAccessChange(args: string[]): Promise<string> {
+  const api = await pwRequest.newContext();
+  try {
+    const r = await api.post(`${state.approvalBroker.url}/approve`, { headers: { "x-broker-token": state.approvalBroker.token }, data: { args }, timeout: 150_000 });
+    expect(r.status(), `approval broker: ${await r.text()}`).toBe(200);
+    return (await r.json()).id as string;
+  } finally {
+    await api.dispose();
+  }
 }

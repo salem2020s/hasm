@@ -246,7 +246,7 @@ public class CashPresetRolesMigrationTests : PostgresTestBase
             ins.Parameters.AddWithValue("i", company); ins.Parameters.AddWithValue("n", Hasm.Infrastructure.Naming.PhysicalIdentifier.GenerateDatabaseName()); ins.Parameters.AddWithValue("s", (short)ProvisioningState.Ready);
             await ins.ExecuteNonQueryAsync();
         }
-        await using var access = new AccessService(connection, clock, PermissionCatalog.Default, audit, keys: TestIdentityKeys.Instance);
+        await using var access = new AccessService(connection, clock, PermissionCatalog.Default, audit, keys: TestIdentityKeys.Instance) { UnapprovedPrivilegedChangesForTests = true };
         // the system database is at the migration BEFORE the presets, so the users are written by plain SQL: the current user writer also fills the tag columns of a later migration
         async Task<UserRecord> LegacyUser(string login)
         {

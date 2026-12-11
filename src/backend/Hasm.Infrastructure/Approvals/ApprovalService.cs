@@ -14,12 +14,30 @@ namespace Hasm.Infrastructure.Approvals;
 /// column but the tag), the payload hash is recomputed on every use, and every decision re-reads the row under <c>FOR UPDATE</c>, so concurrent decisions and executions serialize and a decided request can never be decided again.
 /// Fail closed throughout: an unavailable key, a row that does not verify, an unknown operation or an operation with no consumer refuses with a stable code and never acts.
 /// </summary>
-public sealed class ApprovalService(string connectionString, TimeProvider clock, AuditTrail audit, AuditKeyRing keys, IdentityKeys identityKeys, TimeSpan? mfaFreshness = null) : IAsyncDisposable
+public sealed class ApprovalService(Func<string> connectionStringFactory, TimeProvider clock, AuditTrail audit, AuditKeyRing keys, IdentityKeys identityKeys, TimeSpan? mfaFreshness = null) : IAsyncDisposable
 {
     public const string MacDomain = "hasm.approval.v1";
     public const int MaxEvidenceLength = 2000;
 
-    private readonly Lazy<NpgsqlDataSource> dataSource = new(() => NpgsqlDataSource.Create(connectionString));
+    public ApprovalService(string connectionString, TimeProvider clock, AuditTrail audit, AuditKeyRing keys, IdentityKeys identityKeys, TimeSpan? mfaFreshness = null)
+        : this(() => connectionString, clock, audit, keys, identityKeys, mfaFreshness) { }
+
+    /// <summary>
+    /// The API's instance (audit 5.2 SA-01, D-574): the runtime (least-privilege) connection, built lazily, and the audit key ring of <paramref name="audit"/> itself (resolved on first use, so an unconfigured audit
+    /// trail fails closed exactly where every audited mutation does). The API only CLAIMS requests (the four privilege-granting access routes and the MFA-policy downgrade); filing and approving stay with the
+    /// administrative tool until an approval endpoint exists.
+    /// </summary>
+    public static ApprovalService ForRuntime(Func<string> connectionStringFactory, TimeProvider clock, AuditTrail audit, IdentityKeys identityKeys) =>
+        new(connectionStringFactory, clock, audit, new TrailKeyRing(audit), identityKeys);
+
+    /// <summary>The key ring of an <see cref="AuditTrail"/>, resolved per call (the trail validates its configuration lazily).</summary>
+    private sealed class TrailKeyRing(AuditTrail audit) : AuditKeyRing
+    {
+        public override AuditKeyHandle GetActive() => audit.Services.Keys.GetActive();
+        public override AuditKeyHandle? Find(string keyId) => audit.Services.Keys.Find(keyId);
+    }
+
+    private readonly Lazy<NpgsqlDataSource> dataSource = new(() => NpgsqlDataSource.Create(connectionStringFactory()));
     private readonly TimeSpan freshness = mfaFreshness ?? TimeSpan.FromMinutes(15);
 
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
@@ -102,6 +120,25 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         cmd.Parameters.AddWithValue("ev", (object?)after.Evidence ?? DBNull.Value);
         cmd.Parameters.Add(new NpgsqlParameter("eh", NpgsqlTypes.NpgsqlDbType.Bytea) { Value = (object?)after.EnrolmentCodeHash ?? DBNull.Value });
         cmd.Parameters.AddWithValue("cb", (object?)after.ClosedBy ?? DBNull.Value); cmd.Parameters.AddWithValue("ca", (object?)after.ClosedAt ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("xa", (object?)after.ExecutedAt ?? DBNull.Value); cmd.Parameters.AddWithValue("xb", (object?)after.ExecutedBy ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("rev", after.Revision); cmd.Parameters.AddWithValue("k", after.MacKeyId); cmd.Parameters.AddWithValue("m", after.Mac);
+        cmd.Parameters.AddWithValue("id", before.Id); cmd.Parameters.AddWithValue("old", before.Revision); cmd.Parameters.AddWithValue("olds", before.Status);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    /// <summary>
+    /// The single-use transition Approved to Executed, writing ONLY the columns that transition changes (status, execution time and executor, revision, key id, tag) under the compare-and-swap of the old revision and status.
+    /// The API runtime account holds UPDATE on exactly these columns (<c>SystemRuntimePrivileges</c>), so it can never write a decision column (approver, approval time, evidence, closure); the database state machine
+    /// additionally refuses every other transition. False when nothing matched.
+    /// </summary>
+    internal static readonly string[] ExecuteColumns = [A.Status, A.ExecutedAtUtc, A.ExecutedBy, A.Revision, A.MacKeyId, A.Mac];
+
+    private static async Task<bool> MarkExecutedAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Row before, Row after, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"UPDATE {A.Table} SET {A.Status} = @s, {A.ExecutedAtUtc} = @xa, {A.ExecutedBy} = @xb, {A.Revision} = @rev, {A.MacKeyId} = @k, {A.Mac} = @m " +
+            $"WHERE {A.Id} = @id AND {A.Revision} = @old AND {A.Status} = @olds", conn, tx);
+        cmd.Parameters.AddWithValue("s", after.Status);
         cmd.Parameters.AddWithValue("xa", (object?)after.ExecutedAt ?? DBNull.Value); cmd.Parameters.AddWithValue("xb", (object?)after.ExecutedBy ?? DBNull.Value);
         cmd.Parameters.AddWithValue("rev", after.Revision); cmd.Parameters.AddWithValue("k", after.MacKeyId); cmd.Parameters.AddWithValue("m", after.Mac);
         cmd.Parameters.AddWithValue("id", before.Id); cmd.Parameters.AddWithValue("old", before.Revision); cmd.Parameters.AddWithValue("olds", before.Status);
@@ -298,9 +335,18 @@ public sealed class ApprovalService(string connectionString, TimeProvider clock,
         if (!CryptographicOperations.FixedTimeEquals(row.PayloadHash, HashOf(expected)) || row.TargetRef != expected.TargetRef) return ApprovalResult<AuditReceipt>.Fail("payload_mismatch");
         if (row.ApprovedBy is not { } approver || !await EligibleAsync(conn, tx, approver, ct)) return ApprovalResult<AuditReceipt>.Fail("approver_no_longer_eligible");
 
+        // audit 5.2 SA-01 (D-574): independence of the person who EXECUTES. When the consumer names the executing user, that user may be neither the approver (nobody approves their own change) nor the target of the change.
+        if (claim.ExecutorUserId is { } executor)
+        {
+            if (executor == approver) return ApprovalResult<AuditReceipt>.Fail("executor_is_approver");
+            if (Guid.TryParse(row.TargetRef, out var targetUser) && targetUser == executor) return ApprovalResult<AuditReceipt>.Fail("executor_is_target");
+        }
+
         var after = Sign(row with { Status = (short)ApprovalStatus.Executed, ExecutedAt = now, ExecutedBy = claim.ExecutedBy, Revision = row.Revision + 1 }, keys.GetActive());
-        if (!await UpdateAsync(conn, tx, row, after, ct)) return ApprovalResult<AuditReceipt>.Fail("conflict");
+        if (!await MarkExecutedAsync(conn, tx, row, after, ct)) return ApprovalResult<AuditReceipt>.Fail("conflict");
         var receipt = await AppendAsync(conn, tx, ApprovalAuditEvents.Executed, now, null, after, Detail(after, "executor: " + claim.ExecutedBy), ct);
+        claim.ApprovedBy = approver;
+        claim.RequestedBy = row.RequestedBy;
         return ApprovalResult<AuditReceipt>.Ok(receipt);
     }
 
