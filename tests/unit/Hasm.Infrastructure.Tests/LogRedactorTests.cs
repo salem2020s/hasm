@@ -115,6 +115,26 @@ public class LogRedactorTests
         Assert.Equal(4096, LogRedactor.MaxTextLength);
     }
 
+    private sealed class SlowClock : TimeProvider
+    {
+        public long Ticks; public int Calls;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() { Calls++; return Ticks += 300; } // 300 ms per reading
+    }
+
+    [Fact]
+    public void The_total_budget_is_enforced_deterministically_with_an_injectable_clock()
+    {
+        var slow = new SlowClock();
+        Assert.Equal(LogRedactor.Unsafe, LogRedactor.RedactText("Host=db;Password=" + PwdCanary, slow)); // budget exceeded at the second reading: never raw text
+        Assert.True(slow.Calls >= 2);
+        var fast = new SlowClock(); // frequency makes each reading 0.3 s apart; with a generous frequency the same call succeeds
+        var ok = LogRedactor.RedactText("Host=db;Password=" + PwdCanary, new FastClock());
+        Assert.DoesNotContain(PwdCanary, ok); Assert.NotEqual(LogRedactor.Unsafe, ok);
+    }
+
+    private sealed class FastClock : TimeProvider { public long T; public override long TimestampFrequency => 1_000_000_000; public override long GetTimestamp() => T += 1000; }
+
     [Fact]
     public void Log_forging_cr_lf_and_control_characters_are_neutralised()
     {

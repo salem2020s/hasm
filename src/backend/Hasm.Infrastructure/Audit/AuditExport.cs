@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Hasm.Infrastructure.Audit;
 
-// Phase 4.6 slice S3 (docs/PHASE-4.6.md, D-567): audit EXPORT file format and its offline chain verification. PURE and READ-ONLY: it takes records already read elsewhere and a string, touches no database, file, key store or chain,
+// Phase 4.6 slice S3 (docs/PHASE-4.6.md, D-568): audit EXPORT file format and its offline chain verification. PURE and READ-ONLY: it takes records already read elsewhere and a string, touches no database, file, key store or chain,
 // never deletes or repairs anything. INERT: no command, endpoint or service calls it yet (the `Hasm.Admin audit-export`/`audit-verify` wiring and the destination copy are the next step, S3b/S4).
 //
 // File (UTF-8, '\n' separated, canonical JSON, fixed property order, hex for byte arrays):

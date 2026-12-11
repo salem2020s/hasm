@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Diagnostics;
 
 /// <summary>
-/// Phase 4.6 slice S1 (docs/PHASE-4.6.md, D-567): the ONE central redaction component for logs, health output and the support bundle. PURE (no I/O, no state, no logger dependency), so it can be used by every sink.
+/// Phase 4.6 slice S1 (docs/PHASE-4.6.md, D-568): the ONE central redaction component for logs, health output and the support bundle. PURE (no I/O, no state, no logger dependency), so it can be used by every sink.
 /// Two layers, both fail closed: (1) structured fields go through an ALLOW-LIST (unknown fields are dropped, never logged raw); (2) every free text value goes through a DENY-PATTERN scanner (credentials in key=value or JSON form,
 /// connection strings, bearer/basic tokens, JWTs, cookies and auth headers, URL user-info and sensitive query parameters, PEM blocks, TOTP URIs, HASM licence and DR tokens, long token-like blobs) plus log-forging neutralisation (CR/LF and control characters).
 /// A regex timeout or any internal error yields <see cref="Unsafe"/>, never the raw text. LIMIT (documented): a secret typed as free prose with no key name, pattern or structured field cannot be recognised by any scanner; the allow-list for structured fields is the protection for those.
@@ -47,13 +47,16 @@ public static class LogRedactor
     private static readonly Regex PercentEscape = new(@"%[0-9A-Fa-f]{2}", O, Timeout);
 
     /// <summary>Scrubs one free text value. Never throws; never returns the input unchanged when it matches a deny pattern; never returns text containing CR, LF or other control characters.</summary>
-    public static string RedactText(string? text)
+    public static string RedactText(string? text) => RedactText(text, TimeProvider.System);
+
+    /// <summary>As <see cref="RedactText(string?)"/> with an injectable clock for the total budget (tests).</summary>
+    public static string RedactText(string? text, TimeProvider clock)
     {
         if (string.IsNullOrEmpty(text)) return "";
         try
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            void Budget() { if (sw.Elapsed > TotalBudget) throw new RegexMatchTimeoutException(); }
+            var started = clock.GetTimestamp();
+            void Budget() { if (clock.GetElapsedTime(started) > TotalBudget) throw new RegexMatchTimeoutException(); }
             var s = text.Length > MaxTextLength ? text[..MaxTextLength] + "...[TRUNCATED]" : text;
             s = StripFormatChars(s);
             s = Decode(s);
