@@ -41,3 +41,26 @@ Draft SQL (NOT authorized, never loaded): `docs/drafts/0049_system_licence_state
 
 ## 5. Tests (executed; see the authorization package for the PostgreSQL evidence)
 `tests/unit/Hasm.Infrastructure.Tests/LicenceStateTests.cs` (pure: catalogue, derivation tables, service with in-memory store/fake binding/manual clock, monotone persistence, enforcement matrix, gate seam, classification, counter model incl. 400 parallel postings, floors, chain tamper cases, pinned chain encoding, wiring/reflection scans) and the existing licensing scans in `EntitlementVerifierTests` (folder allow-list extended to the `State` folder, nothing weakened). `tests/licensing/Hasm.Licensing.Service.Tests/L4aDraftSchemaTests.cs`: edition catalogue convergence (pure) and three PostgreSQL tests applying both drafts to a throwaway database of the disposable 5433 cluster.
+
+## 6. Mutation results (own mutations; each applied alone to the working tree, `LicenceStateTests` rerun, then reverted; script output kept outside the repository)
+| # | Mutation | Result (killing test) |
+|---|---|---|
+| M1 | perpetual Full ignores the build rule | KILLED (`Perpetual_capability_is_full_only_when_...`) |
+| M2 | Trial over-limit already at 100 | KILLED (`Trial_limits_...`, `Trial_state_follows_...`) |
+| M3 | read-only check removed from the policy | SURVIVED: EQUIVALENT (the consistency check also refuses every ReadOnly snapshot; M3b removes both) |
+| M3b | read-only check removed AND read-only treated as consistent | KILLED (`Read_only_states_allow_...`) |
+| M4 | master-data write always allowed | KILLED (`Read_only_states_allow_...`, `The_always_allowed_set_...`) |
+| M5 | a self-targeting correction not counted | KILLED (`Classification_follows_d215_...`) |
+| M6 | opening exclusion ignores an earlier counted transaction | KILLED (`Opening_data_is_excluded_only_when_...`) |
+| M7 | external floor ignored | KILLED (`A_floor_from_a_restore_...`) |
+| M8 | limit off by one (101 allowed) | KILLED (`Retries_corrections_...`, `Exactly_one_hundred_...`) |
+| M9 | same serial with different bytes accepted | KILLED (`Refused_imports_never_change_stored_state`) |
+| M10 | import skips proof of possession | KILLED (`A_copied_file_without_the_installation_key_...`) |
+| M11 | edition taken from the build without the catalogue | KILLED (`An_uncatalogued_build_edition_...`) |
+| M12 | cache trusts a backwards clock | KILLED (`The_cache_lasts_at_most_sixty_seconds_...`) |
+| M13 | chain accepts n below the event count | KILLED (`The_chain_detects_...`) |
+| M14 | gated feature allowed for Trial | KILLED (`Feature_gating_...`) |
+| M15 | high-water can go back | KILLED (`Persisted_state_only_moves_forward`) |
+| M16 | imported business transaction not counted | KILLED (`A_commercial_chain_counts_once_and_imports_count`, `Classification_...`) |
+| M17 | store failure cached | KILLED (`Store_and_binding_failures_...`) |
+| M18 | subscription capability trusted from the evaluator without the state | KILLED (`Subscription_capability_depends_only_on_the_state_...`) |

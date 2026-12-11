@@ -157,7 +157,7 @@ public sealed class TrialCounterModel
     /// <summary>
     /// Apply a posting. <paramref name="limit"/> = 100 under Trial rules, null when a licence lifts the limit (the counter keeps counting so usage stays known if the licence is later lost).
     /// <paramref name="floor"/> = the external high-water (system DB, local state file): N is first RAISED to it, so a restored old database continues from the floor, never from its own lower N.
-    /// Statements mirrored: (1) UPDATE trial_counter SET n = GREATEST(n, floor); (2) INSERT trial_counted_event ON CONFLICT DO NOTHING; (3) if inserted: UPDATE trial_counter SET n = n + 1 WHERE n &lt; limit, no row -> raise (rollback).
+    /// Statements mirrored: (1) UPDATE trial_counter SET n = GREATEST(n, floor); (2) existence check, else INSERT trial_counted_event (never ON CONFLICT DO NOTHING: the BEFORE INSERT chain trigger fires before the conflict check); (3) if inserted: UPDATE trial_counter SET n = n + 1 WHERE n &lt; limit, no row -> raise (rollback).
     /// </summary>
     public TrialCountResult Apply(PostingFact fact, DateTimeOffset at, long? limit, long floor = 0)
     {
