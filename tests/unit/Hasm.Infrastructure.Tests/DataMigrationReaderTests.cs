@@ -138,6 +138,8 @@ public sealed class DataMigrationReaderTests
         Assert.Contains("text_too_long", Codes(Tb(TbHeader + $"\nTB-1,{new string('9', 101)},,SYP,debit,1,1\n")));
         Assert.Contains("text_invalid_character", Codes(Tb(TbHeader + "\nTB-1,\"11\t00\",,SYP,debit,1,1\n")));
         Assert.Contains("whitespace_ambiguous", Codes(Tb(TbHeader + "\nTB-1 ,1100,,SYP,debit,1,1\n")));
+        Assert.Contains("text_invalid_character", Codes(Tb(TbHeader + "\nTB-\u202E1,1100,,SYP,debit,1,1\n")));
+        Assert.Contains("text_invalid_character", Codes(Tb(TbHeader + "\nTB-1,11\u200F00,,SYP,debit,1,1\n")));
     }
 
     [Fact]

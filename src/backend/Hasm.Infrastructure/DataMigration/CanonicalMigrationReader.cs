@@ -133,7 +133,7 @@ public static class CanonicalMigrationReader
     {
         value = null;
         if (cell.Length > 0 && (char.IsWhiteSpace(cell[0]) || char.IsWhiteSpace(cell[^1]))) return "whitespace_ambiguous";
-        if (cell.Any(char.IsControl)) return "text_invalid_character";
+        if (cell.Any(ch => char.IsControl(ch) || IsBidiControl(ch))) return "text_invalid_character";     // bidi overrides could make two identities look alike
         switch (type)
         {
             case MigrationColumnType.Code or MigrationColumnType.Text:
@@ -163,6 +163,8 @@ public static class CanonicalMigrationReader
                 return "column_type_unsupported";
         }
     }
+
+    private static bool IsBidiControl(char ch) => ch is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u061C';
 
     /// <summary>Plain non-negative decimal text: digits with at most one point between digits. No sign, separator, exponent or symbol. Scale and digit counts ignore trailing fractional zeros.</summary>
     internal static bool TryPlainDecimal(string s, out decimal value, out int scale, out int integerDigits, out int significantDigits)
