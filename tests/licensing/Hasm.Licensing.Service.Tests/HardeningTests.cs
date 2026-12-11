@@ -364,17 +364,32 @@ public class HardeningTests
 
     // ---- no database needed
     [Fact]
+    public void Edition_licence_model_and_deployment_model_are_separate_concepts()
+    {
+        // an edition carries no model or deployment (no such member on the definition) and the catalogue offers no model-dependent question
+        Assert.Equal(["Code"], typeof(EditionDefinition).GetProperties().Select(p => p.Name).Where(n => n != "EqualityContract").ToArray());
+        Assert.DoesNotContain(typeof(EditionCatalogue).GetMethods().Select(m => m.Name), n => n.Contains("Model", StringComparison.Ordinal) || n.Contains("Deployment", StringComparison.Ordinal) || n == "Allows");
+        // three disjoint vocabularies: the signed fields edition (catalogue), model and deployment can never be confused
+        Assert.Empty(EditionCatalogue.Release1.Codes.Intersect(new[] { "perpetual", "subscription", "standalone", "server" }));
+        Assert.True(LicenceModels.IsKnown("perpetual") && LicenceModels.IsKnown("subscription") && !LicenceModels.IsKnown("standalone") && !LicenceModels.IsKnown("standard"));
+        Assert.True(DeploymentModels.IsKnown("standalone") && DeploymentModels.IsKnown("server") && !DeploymentModels.IsKnown("perpetual") && !DeploymentModels.IsKnown("standard"));
+        // the same edition is valid in every model/deployment combination of the payload (they vary independently)
+        foreach (var model in new[] { "perpetual", "subscription" }) foreach (var dep in new[] { "standalone", "server" })
+            Assert.True(LicenceAdminService.TermsError((model == "perpetual" ? Harness.Perpetual() : Harness.Subscription()) with { Deployment = dep }) is null, $"{model}/{dep}");
+    }
+
+    [Fact]
     public void Edition_catalogue_is_explicit_and_the_expected_edition_comes_only_from_the_trusted_build_config()
     {
         var c = EditionCatalogue.Release1;
         Assert.True(c.IsKnown("standard")); Assert.False(c.IsKnown("Standard")); Assert.False(c.IsKnown("")); Assert.False(c.IsKnown(null)); Assert.False(c.IsKnown("enterprise"));
-        Assert.True(c.Allows("standard", "perpetual")); Assert.True(c.Allows("standard", "subscription")); Assert.False(c.Allows("standard", "lifetime"));
+        Assert.Equal(["standard"], c.Codes);   // owner decision: the only Release 1 edition identifier
         Assert.Equal("standard", c.ExpectedEdition(new TrustedBuildConfig("HASM", "standard")));
         Assert.Null(c.ExpectedEdition(new TrustedBuildConfig("HASM", "enterprise")));   // an uncatalogued build edition expects nothing: every file is refused (fail closed)
-        var sub = new EditionCatalogue([new EditionDefinition("pro", Perpetual: false, Subscription: true)]);
-        Assert.False(sub.Allows("pro", "perpetual")); Assert.True(sub.Allows("pro", "subscription"));
-        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("a", true, true), new EditionDefinition("a", true, true)]));
-        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("Bad Code", true, true)]));
+        var ext = new EditionCatalogue([new EditionDefinition("standard"), new EditionDefinition("pro")]);   // extensible without touching models or deployments
+        Assert.True(ext.IsKnown("pro")); Assert.False(c.IsKnown("pro"));
+        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("a"), new EditionDefinition("a")]));
+        Assert.Throws<ArgumentException>(() => new EditionCatalogue([new EditionDefinition("Bad Code")]));
         // no commercial value anywhere in the catalogue types
         Assert.DoesNotContain(typeof(EditionDefinition).GetProperties(), p => p.Name.Contains("Price", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Cost", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Currency", StringComparison.OrdinalIgnoreCase));
     }
