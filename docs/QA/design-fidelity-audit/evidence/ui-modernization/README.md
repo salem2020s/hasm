@@ -49,6 +49,7 @@ The images contain production CSS in Chromium with synthetic records. The journa
 | Cash movement table, scoped scrolling and amounts | [1920×1080](comparisons/cash-movement-ar-1920x1080.jpg) · [1366×768](comparisons/cash-movement-ar-1366x768.jpg) · [960×600](comparisons/cash-movement-ar-960x600.jpg) | [1920×1080](comparisons/cash-movement-en-1920x1080.jpg) · [1366×768](comparisons/cash-movement-en-1366x768.jpg) · [960×600](comparisons/cash-movement-en-960x600.jpg) |
 | Tracking panel, populated stocktake | [960×600](comparisons/stocktake-tracking-ar-960x600.jpg) | [960×600](comparisons/stocktake-tracking-en-960x600.jpg) |
 | Guided import and mapping | [1366×768](comparisons/import-mapping-ar-1366x768.jpg) | [1366×768](comparisons/import-mapping-en-1366x768.jpg) |
+| New import data error report, production view | [960×600](comparisons/import-error-report-ar-960x600.jpg) | [960×600](comparisons/import-error-report-en-960x600.jpg) |
 
 ### Measurements collected
 
@@ -59,5 +60,7 @@ The images contain production CSS in Chromium with synthetic records. The journa
 | Sealed document at 960×600 | First line ended at y=463 AR and y=470 EN, with actions starting at y=545 and the page at scroll y=0. The complete first row and Save fit with tools closed, Calculator alone, and all three tools. The prior combined fixture put the first row under the action bar. |
 | Scoped report scrolling and axe | Eight cash movement cases passed at the three requested sizes plus the phone size, both directions. The assertion checks all three amount columns before horizontal scrolling on desktop and both keyboard endpoints where the table overflows. Chromium rounding at the endpoint uses the same one-CSS-pixel tolerance as the shared scroll test. Zero serious or critical axe violations on these report fixtures. |
 | Stock tracking | Twelve gate-on/off capture cases passed on the candidate production bundle. Captures exercised stock documents, stocktake, balance and trace in both directions and all three sizes. The permission and adapter contracts were represented by synthetic API responses. |
+| Phone menus | The first complete mocked smoke run passed 336/339. The journal and accounts header regressions under wide text were corrected and the 18-case phone matrix passed. The obsolete journal help assertion was updated and passed in the rebuilt Learning panel tests. |
+| Import center and contextual commands | 46/46 against the `33bf9e2c` production bundle. Import filters, mapping, the dedicated error report and contextual refresh passed in both directions at 1920×1080, 1366×768, 960×600 and 390×844. Import history also exercised its keyboard retry from 960×600 through 2560×1440. |
 
 Historical calculator review lows remain tracked under PR 645, including overlap with secondary journal columns during some automatic floats, explicit overlap after user choice, overflow of details in the smallest floating window and partially visible lower information-panel content. The primary-field assertions remain in place. The independent Claude review should evaluate these alongside the approved size and dock decisions.

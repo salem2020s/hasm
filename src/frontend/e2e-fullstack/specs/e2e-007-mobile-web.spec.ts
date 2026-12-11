@@ -89,6 +89,9 @@ test("E2E-007c phone, Arabic RTL: wrong password, company screen and the drawer 
 
   await page.getByLabel(A("login.password")).fill(state.nobody.password);                    // a company member with no role: no second factor is required
   await page.getByRole("button", { name: A("login.submit") }).click();
+  await expect(page.getByTestId("company-name")).toBeVisible();
+  // An earlier scenario can have saved English for this user. Sign-in applies the saved language before drawing the shell.
+  if ((await page.locator("html").getAttribute("lang")) !== "ar") await page.getByRole("button", { name: "العربية", exact: true }).click();
   await expect(page.getByTestId("company-name")).toContainText(state.companyA.nameAr);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.getByTestId("drawer-toggle").click();

@@ -45,6 +45,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar View + Go + Help, language, user group) stay on ONE row at every size, closed and combined.
       const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.app-menu-bar), .app-menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
       expect(await rows(), "header tools on one row (closed)").toBe(1);
+      expect((await bar.locator(".fav-star").boundingBox())!.width).toBeGreaterThanOrEqual(24);
       await shot("shell-height", "closed");
       // R5-1b: the menu bar (View, Go, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
       await page.getByTestId("go-menu-button").click();
