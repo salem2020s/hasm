@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
@@ -58,6 +61,7 @@ function fieldText(t: (k: string) => string, code: string) {
 }
 
 export function StocktakesPage() {
+  const linked = useDocumentRoute();
   const { t, locale } = useI18n();
   const auth = useAuth();
   const errText = useErrorText();
@@ -79,7 +83,7 @@ export function StocktakesPage() {
   const pager = usePagination([status, warehouse, from, to, search], PAGE);
   const { offset, limit } = pager;
   const beginList = useLatestRequest();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(() => linked ? { mode: "edit", id: linked.id } : null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadRefs = useCallback(async () => {
@@ -111,7 +115,7 @@ export function StocktakesPage() {
   if (editor) {
     return (
       <StocktakeEditor key={editor.mode === "edit" ? editor.id : "new"} editor={editor} caps={caps} warehouses={warehouses}
-        onClose={() => guard(() => { setEditor(null); void loadList(); })} onChanged={(m) => { setNotice(m); void loadList(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
+        onClose={() => guard(() => { if (linked) { navigate(linked.base); return; } setEditor(null); void loadList(); })} onChanged={(m) => { setNotice(m); void loadList(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
     );
   }
   const canCreate = caps.create.length > 0;
@@ -191,6 +195,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const auth = useAuth();
   const errText = useErrorText();
   const isNew = editor.mode === "new";
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [doc, setDoc] = useState<Stocktake | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [warehouseId, setWarehouseId] = useState("");
@@ -223,8 +229,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       const d = await auth.api.getStocktake(editor.id);
       const f = formOf(d, known);
       setDoc(d); setWarehouseId(d.warehouseId); setForm(f); setBase(snap(f)); setNoteOpen((o) => o || f.notes !== ""); setErrors({}); setConflict(false); setLoading(false);
-    } catch (e) { if (!auth.handleError(e)) { setError(errText(e)); setLoading(false); } }
-  }, [auth.api, auth.handleError, editor, errText, known]);
+    } catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setError(errText(e)); setLoading(false); } }
+  }, [auth.api, auth.handleError, linked, editor, errText, known]);
   useEffect(() => { void load(); }, [load]);
 
   const dirty = snap(form) !== base;
@@ -398,10 +404,12 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     </RecordHead>
   );
 
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   return (
     <section aria-labelledby="page-title" data-testid="stk-editor">
       <PageHeader title={doc ? (doc.number ?? t("stk.unnumbered")) : t("stk.new")} description={doc ? `${whName(warehouses.find((w) => w.id === doc.warehouseId), locale)} — ${doc.countDate}` : t("stk.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="stk-status">{t(`stk.status.${status}`)}</span>} />
+      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {!doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
       {doc?.stale && status <= 3 && <Banner kind="warning" testId="stk-stale">{t("stk.stale")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}

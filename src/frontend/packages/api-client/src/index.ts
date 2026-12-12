@@ -1,3 +1,6 @@
+import type { ActivitySource, ApprovalItem, DocumentActivity, InboxAlert, InboxCompany, InboxPage, InboxQuery, InboxSummary, InboxSummaryResponse, NotificationPreferences } from "./notifications";
+export type * from "./notifications";
+
 export interface HealthResponse {
   status: string;
   service: string;
@@ -1050,9 +1053,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
   const kind: ClientKind = options.client ?? "web";
   let bearer: string | null = null;
 
-  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean } = {}): Promise<T> {
+  const inboxListeners = new Set<() => void>();
+  const inboxDecision = /^\/api\/v1\/company\/(?:journal\/[^/]+\/decision|(?:commercial-documents|stock-documents|stocktakes|cash-vouchers|cash-transfers|imports|flow-mode\/drafts|commercial-accounting\/drafts|attachment-retention\/policies)\/[^/]+\/(?:approve|reject)|fiscal-reopen-requests\/[^/]+\/(?:approve|deny))$/;
+
+  async function request<T>(method: string, path: string, opts: { body?: unknown; ifMatch?: number; anonymous?: boolean; keepSessionOn?: readonly string[]; stepUpDone?: boolean; signal?: AbortSignal; etag?: string; conditional?: (response: Response) => T | Promise<T> } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     const scope = options.requestScope?.();                 // read BEFORE the call is sent: the selection may change while it is in flight
+    if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (method !== "GET") headers["X-Hasm-Request"] = "1"; // anti-CSRF header required by the API on every state-changing call
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     if (opts.ifMatch !== undefined) headers["If-Match"] = `"${opts.ifMatch}"`;
@@ -1063,7 +1070,9 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       credentials: kind === "web" ? "include" : "omit",
       cache: "no-store",
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     });
+    if (opts.conditional && (response.ok || response.status === 304)) return opts.conditional(response);
     if (!response.ok) {
       let payload: { error?: string; fields?: { field: string; code: string }[]; currentRevision?: number; problems?: unknown } = {};
       try {
@@ -1090,6 +1099,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
         retryAfterSeconds: Number.isFinite(retry) && retry > 0 ? retry : undefined,
       });
     }
+    if (method === "POST" && inboxDecision.test(path)) inboxListeners.forEach((notify) => notify());
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
@@ -1185,6 +1195,30 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
      * Per-user preferences (W1-S6, D-297). Background calls: they never end the session (a 401 is left to the next real call), never raise the second-factor prompt
      * (a step-up or enrolment refusal is simply an error and the caller stays device-local) and the user is always the session's, never a parameter.
      */
+    inboxSummary: (etag?: string, signal?: AbortSignal) =>
+      request<InboxSummaryResponse>("GET", "/api/v1/company/inbox/summary", {
+        etag, signal, stepUpDone: true,
+        conditional: async (response) => response.status === 304 ? { status: 304 } : {
+          status: 200, summary: await response.json() as InboxSummary, etag: response.headers.get("ETag"),
+        },
+      }),
+    inboxApprovals: (category: "approvals" | "myRequests", query: InboxQuery, signal?: AbortSignal) =>
+      request<InboxPage<ApprovalItem>>("GET", `/api/v1/company/inbox${category === "myRequests" ? "/my-requests" : ""}${cashDocQuery(query)}`, { signal }),
+    inboxAlerts: (query: InboxQuery, signal?: AbortSignal) =>
+      request<InboxPage<InboxAlert> & { digest: string }>("GET", `/api/v1/company/inbox/alerts${cashDocQuery(query)}`, { signal }),
+    inboxCompanies: (signal?: AbortSignal) =>
+      request<{ companies: InboxCompany[] }>("GET", "/api/v1/me/inbox/companies", { signal }),
+    documentActivity: (source: ActivitySource, id: string, signal?: AbortSignal) =>
+      request<DocumentActivity>("GET", `/api/v1/company/documents/${enc(source)}/${enc(id)}/activity`, { signal }),
+    getNotificationPreference: (key: keyof NotificationPreferences, companyId: string, signal?: AbortSignal) =>
+      request<UserPreference>("GET", `/api/v1/me/preferences/${enc(key)}?companyId=${enc(companyId)}`, { signal }),
+    putNotificationPreference: <K extends keyof NotificationPreferences>(key: K, companyId: string, value: NotificationPreferences[K], revision: number, signal?: AbortSignal) =>
+      request<UserPreference>("PUT", `/api/v1/me/preferences/${enc(key)}?companyId=${enc(companyId)}`, { body: { value }, ifMatch: revision, signal }),
+    subscribeInboxDecisions: (notify: () => void) => {
+      inboxListeners.add(notify);
+      return () => { inboxListeners.delete(notify); };
+    },
+
     listPreferences: async () => (await request<{ preferences: UserPreference[] }>("GET", "/api/v1/me/preferences", { anonymous: true, stepUpDone: true })).preferences,
     getPreference: (key: string, screen?: string) => request<UserPreference>("GET", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { anonymous: true, stepUpDone: true }),
     putPreference: (key: string, screen: string | undefined, value: unknown, revision: number) =>

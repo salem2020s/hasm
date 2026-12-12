@@ -38,6 +38,7 @@ export interface AuthValue {
   phase: Phase;
   user: SessionUser | null;
   companies: CompanySummary[];
+  loadCompanyInboxCounts: (signal: AbortSignal) => ReturnType<ApiClient["inboxCompanies"]>;
   companyId: string | null;
   notice: Notice;
   /**
@@ -157,6 +158,11 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   const setCompany = useCallback((id: string | null) => { companyRef.current = id; setCompanyId(id); }, []);
 
   // The latest values for the listeners that outlive a render (the 401 bridge, the cross-tab channel).
+  // The chooser has a valid session but no selected company: only this session-level endpoint goes through the raw client here.
+  const loadCompanyInboxCounts = useCallback((signal: AbortSignal) => {
+    if (live.current.phase !== "needCompany") return Promise.reject(new ApiError(401, "session_locked"));
+    return api.inboxCompanies(signal);
+  }, [api]);
   const live = useRef({ phase, user, companyId });
   live.current = { phase, user, companyId };
 
@@ -574,14 +580,14 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   }, [handleError, loadCompanies]);
 
   const value = useMemo<AuthValue>(() => ({
-    phase, user, companies, companyId, notice, api: gated, locked, discardLocked, shellEpoch, attachUnsaved, login, mfa, submitMfaCode, beginEnrolment, confirmEnrolment, cancelMfa, adoptEnrolledSession, logout, chooseCompany, changeCompany, refreshCompanies, handleError,
+    phase, user, companies, companyId, loadCompanyInboxCounts, notice, api: gated, locked, discardLocked, shellEpoch, attachUnsaved, login, mfa, submitMfaCode, beginEnrolment, confirmEnrolment, cancelMfa, adoptEnrolledSession, logout, chooseCompany, changeCompany, refreshCompanies, handleError,
     can: (p) => permissions.has(p),
     canAny: (p) => anyPermissions.has(p),
     canOnBranch: (p, branchId) => permissions.has(p) || (branchPermissions.get(branchId)?.has(p) ?? false),
     hasRoleOnBranch: (r, branchId) => roleGrants.some((g) => g.roleId === r && (g.scope === "company" || (g.scope === "branch" && g.scopeId === branchId))),
     hasRoleOnCostCenter: (r) => roleGrants.some((g) => g.roleId === r && g.scope === "costcenter"),
     companyName: displayCompanyName(companies.find((c) => c.id === companyId), locale),
-  }), [phase, user, companies, companyId, notice, gated, locked, discardLocked, shellEpoch, attachUnsaved, login, mfa, submitMfaCode, beginEnrolment, confirmEnrolment, cancelMfa, adoptEnrolledSession, logout, chooseCompany, changeCompany, refreshCompanies, handleError, permissions, anyPermissions, branchPermissions, roleGrants, locale]);
+  }), [phase, user, companies, companyId, loadCompanyInboxCounts, notice, gated, locked, discardLocked, shellEpoch, attachUnsaved, login, mfa, submitMfaCode, beginEnrolment, confirmEnrolment, cancelMfa, adoptEnrolledSession, logout, chooseCompany, changeCompany, refreshCompanies, handleError, permissions, anyPermissions, branchPermissions, roleGrants, locale]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

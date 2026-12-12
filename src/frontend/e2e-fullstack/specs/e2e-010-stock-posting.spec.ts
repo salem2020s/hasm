@@ -1,4 +1,4 @@
-import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state, approvedAccessChange } from "../support";
+import { expect, test, signedInContext, API_HEADERS, apiUrl, apiContext, state, approvedAccessChange, openEnglish, go, E } from "../support";
 import type { APIRequestContext } from "@playwright/test";
 
 /**
@@ -21,7 +21,7 @@ async function ok(r: Awaited<ReturnType<APIRequestContext["get"]>>, what: string
   return r;
 }
 
-test("E2E-010 a receipt is posted and read back; an issue above the stock is refused (insufficient_stock) with nothing changed; the receipt posting is reversed", async ({ context }) => {
+test("E2E-010 a receipt is posted and read back; an issue above the stock is refused (insufficient_stock) with nothing changed; the receipt posting is reversed", async ({ context, browser }) => {
   test.setTimeout(300_000);   // two approvals of the independent-approval framework (audit 5.2 SA-01) each wait for fresh TOTP steps of two administrators
   await signedInContext(context);
   const admin = context.request;
@@ -112,6 +112,25 @@ test("E2E-010 a receipt is posted and read back; an issue above the stock is ref
   const rowAfterReceipt = (await (await ok(await op.get(apiUrl(`/api/v1/company/stock-balances?warehouseId=${warehouseId}&itemId=${itemId}`)), "balance")).json()).balances[0];
   expect(rowAfterReceipt).toMatchObject({ itemId, warehouseId });
   expect([Number(rowAfterReceipt.quantity), Number(rowAfterReceipt.value)]).toEqual([10, 100]);
+
+  // The same warehouse-scoped session can render server subtotals on the existing Movement report.
+  const movement = await (await ok(await op.get(apiUrl(`/api/v1/company/stock-balances/movement?from=${DAY}&to=${DAY}`)), "movement")).json();
+  const subtotal = { code: expect.any(String), unitCode: "E2E10U", totals: expect.objectContaining({ closingQuantity: 10, closingValue: 100 }) };
+  expect(movement.warehouses).toEqual([expect.objectContaining({ warehouseId, ...subtotal })]);
+  expect(movement.items).toEqual([expect.objectContaining({ itemId, ...subtotal })]);
+  const stockContext = await browser.newContext({ storageState: await op.storageState() });
+  const stockPage = await stockContext.newPage();
+  await openEnglish(stockPage);
+  await go(stockPage, "#/inventory/stock-balances");
+  await stockPage.getByRole("tab", { name: E("stockbal.tab.movement") }).click();
+  await stockPage.locator("#mv-from").fill(DAY);
+  await stockPage.locator("#mv-to").fill(DAY);
+  await stockPage.getByRole("button", { name: E("stockbal.mv.run") }).click();
+  await stockPage.getByRole("tab", { name: E("stockbal.mv.scope.warehouses") }).click();
+  await expect(stockPage.getByTestId("mv-warehouse-E2E10W")).toContainText(/10(?:\.0+)? E2E10U/);
+  await stockPage.getByRole("tab", { name: E("stockbal.mv.scope.items") }).click();
+  await expect(stockPage.getByTestId("mv-item-E2E10I")).toContainText(/10(?:\.0+)? E2E10U/);
+  await stockContext.close();
 
   // ---- (2) an issue of 15 against 10: refused with the documented code, nothing changes
   const issue = await document(2, 15, "E2E-010 issue");

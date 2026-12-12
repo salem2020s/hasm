@@ -95,8 +95,12 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     const r = await screen.findByTestId("mv-APPLE-W1");
     expect(r).toHaveTextContent("10 PCS"); expect(r).toHaveTextContent("150"); expect(r).toHaveTextContent("12 PCS"); expect(r).toHaveTextContent("8 PCS"); expect(r).toHaveTextContent("120");
     expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
-    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("8 PCS / 120");
-    await userEvent.click(within(r).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! }));
+    await userEvent.click(screen.getByRole("tab", { name: catalog.ar["stockbal.mv.scope.groups"]! }));
+    const group = within(screen.getByTestId("mv-group-FRUIT")).getAllByRole("cell");
+    expect(group[6]).toHaveTextContent("8 PCS");
+    expect(group[7]).toHaveTextContent("120");
+    await userEvent.click(screen.getByRole("tab", { name: catalog.ar["stockbal.mv.scope.detail"]! }));
+    await userEvent.click(within(screen.getByTestId("mv-APPLE-W1")).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! }));
     await waitFor(() => expect(client.getStockLedger).toHaveBeenCalledWith(expect.objectContaining({ itemId: "i1", warehouseId: "w1", from: "2026-03-01", to: "2026-03-31" })));
     expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
   });
@@ -111,15 +115,46 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
     await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
     await screen.findByTestId("mv-APPLE-W1");
-    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("— / 120");
-    expect(screen.getByTestId("mv-group-FRUIT")).not.toHaveTextContent("PCS");
     expect(screen.getByTestId("mv-total")).toHaveTextContent("—"); expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
     expect(screen.getByTestId("mv-APPLE-W1")).toHaveTextContent("8 PCS");                                  // a single row keeps its own unit
     const key = unit === null ? "stockbal.mv.mixed_hint" : "stockbal.mv.unit_unavailable";
     expect(screen.getByTestId(hint)).toBeVisible();
     expect(screen.getByTestId(hint)).toHaveTextContent(catalog.ar[key]!);
     expect(catalog.en[key]).toBeTruthy();
-    expect(screen.getByTestId("mv-group-FRUIT")).not.toHaveTextContent("undefined");
+    await userEvent.click(screen.getByRole("tab", { name: catalog.ar["stockbal.mv.scope.groups"]! }));
+    const group = screen.getByTestId("mv-group-FRUIT");
+    const cells = within(group).getAllByRole("cell");
+    expect(cells[6]).toHaveTextContent("—");
+    expect(cells[7]).toHaveTextContent("120");
+    expect(group).not.toHaveTextContent("PCS");
+    expect(group).not.toHaveTextContent("undefined");
+    expect(screen.getByTestId(hint)).toHaveTextContent(catalog.ar[key]!);
+  });
+
+  it("keeps report-wide warehouse subtotals while item membership follows the shared detail page", async () => {
+    const warehouses = [{ warehouseId: "w1", code: "W1", nameAr: "المستودع الأول", nameEn: "First", totals: { ...amounts, closingValue: 420 }, unitCode: null }];
+    const item = (code: string) => ({ itemId: code, code, nameAr: null, nameEn: null, totals: { ...amounts, closingValue: 240 }, unitCode: "PCS" });
+    const getStockMovement = vi.fn().mockResolvedValueOnce({ ...movement, total: 26, warehouses, items: [item("APPLE")] })
+      .mockResolvedValueOnce({ ...movement, total: 26, warehouses, items: [item("PEAR")] });
+    setup({ getStockMovement });
+    await go("#/inventory/stock-balances");
+    const select = (name: string) => userEvent.click(screen.getByRole("tab", { name: catalog.ar[name]! }));
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await screen.findByTestId("movement-table");
+    await select("stockbal.mv.scope.warehouses");
+    expect(screen.getByTestId("mv-warehouse-W1")).toHaveTextContent("420");
+    expect(screen.getByTestId("mv-warehouse-W1")).not.toHaveTextContent("PCS");
+    await select("stockbal.mv.scope.items");
+    expect(screen.getByTestId("mv-item-APPLE")).toHaveTextContent("240");
+    await userEvent.click(within(screen.getByTestId("mv-paging")).getByRole("button", { name: catalog.ar["inv.items.next"]! }));
+    expect(await screen.findByTestId("mv-item-PEAR")).toHaveTextContent("240");
+    expect(screen.queryByTestId("mv-item-APPLE")).toBeNull();
+    expect(getStockMovement.mock.calls[1]?.[0]).toMatchObject({ offset: 25 });
+    await select("stockbal.mv.scope.warehouses");
+    expect(screen.getByTestId("mv-warehouse-W1")).toHaveTextContent("420");
+    expect(screen.queryByTestId("mv-paging")).toBeNull();
+    expect(getStockMovement).toHaveBeenCalledTimes(2);
   });
 
   it("pages with the filters of the report on screen, not with filters edited afterwards, and drops a slower older response", async () => {

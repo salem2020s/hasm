@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
@@ -44,6 +47,7 @@ const DOC_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "typ
 const DOC_COLUMN_LABEL: Record<string, string> = { number: "stock.number", type: "stock.type", date: "stock.date", warehouse: "stock.warehouse", reference: "stock.reference", lines: "stock.lines_count", status: "stock.status" };
 
 export function StockDocumentsPage() {
+  const linked = useDocumentRoute();
   const { t, locale } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
@@ -65,7 +69,7 @@ export function StockDocumentsPage() {
   const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
   const pager = usePagination([search, type, status, warehouse, from, to]);
   const begin = useLatestRequest();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(() => linked ? { mode: "edit", id: linked.id } : null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadRefs = useCallback(async () => {
@@ -101,7 +105,7 @@ export function StockDocumentsPage() {
   if (editor) {
     return (
       <DocumentEditor key={editor.mode === "edit" ? editor.id : `new-${editor.docType}`} editor={editor} caps={caps} warehouses={warehouses}
-        onClose={() => guard(() => { setEditor(null); void loadDocs(); })} onChanged={(m) => { setNotice(m); void loadDocs(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
+        onClose={() => guard(() => { if (linked) { navigate(linked.base); return; } setEditor(null); void loadDocs(); })} onChanged={(m) => { setNotice(m); void loadDocs(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
     );
   }
   const canCreate = caps.create.length > 0;
@@ -188,6 +192,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const { format } = useDisplayFormat();
   const auth = useAuth();
   const isNew = editor.mode === "new";
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [doc, setDoc] = useState<StockDocument | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [form, setForm] = useState<Form>(() => emptyForm(editor.mode === "new" ? editor.docType : 1));
@@ -228,8 +234,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       if (d.status === 3) { try { p = await auth.api.getStockPosting(d.id); } catch (err) { if (auth.handleError(err)) return; p = null; } }
       setPosting(p);
       setDoc(d); setForm(f); setBase(snapshot(f)); setNoteOpen((o) => o || f.notes !== ""); setErrors({}); setConflict(false); setLoading(false);
-    } catch (e) { if (!auth.handleError(e)) { setError(errorText(t, e, "stock.error.")); setLoading(false); } }
-  }, [auth.api, auth.handleError, editor, t]);
+    } catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setError(errorText(t, e, "stock.error.")); setLoading(false); } }
+  }, [auth.api, auth.handleError, linked, editor, t]);
   useEffect(() => { void load(); }, [load]);
 
   const dirty = snapshot(form) !== base;
@@ -493,10 +499,12 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   );
   const rev = doc?.revision ?? 0;
 
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   return (
     <section aria-labelledby="page-title" data-testid="stock-editor">
       <PageHeader title={doc ? (doc.number ?? t("stock.unnumbered")) : t(`stock.new.${form.docType}`)} description={doc ? `${t(`stock.type.${doc.docType}`)} — ${doc.documentDate}` : t("stock.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="doc-status">{t(`stock.status.${status}`)}</span>} />
+      {doc && <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} />}
       {isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
