@@ -1,3 +1,69 @@
+# HANDOVER LIVING (Cloud -> local CLI), last updated 2026-12-12 12:15 Vienna; trust GitHub over this text
+
+Procedure: `docs/SESSION-ROTATION.md` section 21 (mandatory). State only; no decision is created here. Update this section after every completed task, review, push and merge.
+
+## 1. Main and CI
+- `origin/main` = `9c9b876dea0bdb1d5526d0c8fbc41c7511b5bb6b` (merge of PR 753, 2026-12-12 10:52 UTC). Post-merge push run: 19 success, 14 skipped, 0 failed AFTER `rerun-failed-jobs` (first run: e2e-smoke `workspace-regions.spec.ts:72` flaky, NOT VERIFIED root cause; stabilization item for the UI track). Earlier: `c8e69ec0` (PR 752) and `d9f526ae` (PR 750) 19 success / 14 skipped.
+- Merged on 2026-12-12: PR 748 (docs), 749 (batch: NC S1-S3 etc.), 750 (3.15 S6-S10 pure), 752 (3.20(c) parsers inert, 4.6 S2/S5/S7 partly, NC follow-ups, CORS ETag, approvalRequestId contract), 753 (UI consolidation: NC-S5/S6 UI, D1, import wizard, header). PR 751 closed as superseded (branch kept). Open PRs: NONE.
+- Phase classes (55 fixed): F 24, P 10, MI 17, RU 1 (3.26), B 0, U 3 = 55; phase completion 24/55 = 43.6% (unchanged since 2026-11-20). Code completeness is NOT activation: licensing (D-569), D-214, migrations 0072/0074 and others stay gated.
+
+## 2. Active branches and latest pushed SHAs (all on origin; none has an open PR)
+| Branch | SHA | State | Next |
+|---|---|---|---|
+| batch/8-local | 1bb61b11 | assembled (S8 4.1 runbook+tests, S5 notice read, 3.17/3.19 read, 3.8E/NC/3.15-S6/naming docs), `wip(batch8)`, full local PG + backend-build on final head NOT yet run (disk was full earlier; agent resumed) | finish validation, independent Opus full-diff review, PR, exact-head CI, merge. Registry header expected 3158 (check against discovery). Does NOT yet contain the later 5.2 H-1, 4.2, 3.27, 4.4 branches |
+| feature/5.2-h1-approve-show-local | 6f7b9dad | H-1 fix (approval-show + confirm-hash); review (docs/review-5.2-h1-fix ea4e6632) REQUESTS CHANGES: High H-A (e2e harness orchestrate.mjs lacks --confirm-hash: would break required e2e-fullstack), Medium M-1 (mfa-downgrade payload lacks role ids), Lows; fixes IN PROGRESS by an agent | push fixes, confirmation review, then batch |
+| feature/4.2-l4bc-local | 43bba811 | HSTS2 status-token verifier + activation-response acceptance (inert, unwired; D-580); fixes for review 1 pushed; confirmation Opus review IN PROGRESS | review verdict, batch |
+| feature/3.27-m2-local | fcee7ce4 | M2a analyzer + M3 templates (inert); review fixes pushed (L1 glossary, A2 timezone, Lows); confirmation covered by batch review | batch |
+| feature/4.3-4.8-eligible-local | b5ff6800 | 4.4 preflight evaluators (checks 5-db, 6, 7); agent continuing with fact readers (needs own PG cluster) | batch |
+| feature/3.17-3.19-read-local | 8418ec08 | cheque + receivables read surfaces, 5 PG tests (in batch/8-local) | batch 8 |
+| feature/4.1-s8-local | b896be5b | S8 runbook + 5 PG regression tests (in batch/8-local) | batch 8 |
+| feature/4.1-s5-read-local | 39296fbc | notice read service (mark-read BLOCKED: needs runtime GRANT, Class B owner item) (in batch/8-local) | batch 8 |
+| feature/3.15-s6-register-draft | 38d7697b | S6 clearing-register SQL draft rev5 + package; independent review 5 APPROVE (Lows L-H, L-I, L-J recorded); NOT authorized | owner Q-S6-1, Q-S6-2, Q-S6-7 first (docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md section 7b); generated opaque-name file needs its own hash |
+| docs/batch-naming | 0e1077c5 | SESSION-ROTATION sections 20 (four-agent rule), naming rule in PROGRESS-REPORTING-PROCEDURE section 6 | merged into this handover branch |
+| docs/progress-history-752-753 | d90484fb | progress history/report/roadmap for PR 750/752/753 | merged into this handover branch |
+| docs/handover-cloud-to-cli | (this branch) | this document + SESSION-ROTATION section 21 | docs PR |
+| docs/3.8e-readiness fba08c5e, docs/3.18-readiness 24817689, docs/3.13-readiness b93e619e, feature/4.7-5x-local a2326121 (SA-04/SA-05 protected diffs prepared, NOT applied), feature/nc-s4-s7-local 299db59f | | readiness/blocker documents | batch 8 contains 3.8E/NC/3.15; others to a docs batch |
+| codex/nc-d1-frontend 66da210a, codex/ui-modernization-followups e1287bd3 | | Codex branches (contents are in main via PR 753); untouched; Codex workspace-only changes not on remote | Codex reconciles after reset (see section 6) |
+| claude/ui-consolidated-takeover 97c40c74 | | merged (PR 753) | none |
+Review records live on `docs/review-*` branches (list: `git branch -r | grep docs/review`); batch PRs copy them into `docs/review-records/`.
+
+## 3. Findings and blockers (exact)
+- Independent reviews: 3.20(c) APPROVE (11588dbf); Batch 7 APPROVE; UI consolidation APPROVE; 5.2 security review of MERGED code (docs/review-5.2-security 77eee2dc): H-1 (fix in progress), M-1 widening approval does not bind role holders, M-2 reactivation revives privileged grants without approval, M-3 MFA downgrade via role substitution (M-1..M-3 need an OWNER decision: recommendation in docs/SECURITY-5.2-FOLLOWUPS-2026-12-12.md on feature/5.2-h1-approve-show-local), L-1..L-3.
+- Pending migration/SQL authorizations (NONE granted today): 0072 rev8 sha256 `0c14d6908ae5ef3211a63479cdcc421f58d4a1cda0f903cbe0c0e0a563c3d94c` (feature/3.12-remainder-local d1108298); 0074 rev5 sha256 `730038594d183887be69fd7d2a216613ec7b50bed8d9ad2555e48dc305479c5b` (feature/b6-drafts-local 3bf5513e); 0073/0075 authorized but contiguity-blocked; 3.15 S6 register draft rev5 sha256 `ca307d1892c3fdfc6b034ae7e5082fd2749977259822bc707e739c3c61c400fa` (design package only; real file will have a different hash); L4a drafts 0049 rev3 `4f6aa31c…f221`, 0076 rev3 `0417e809…cb5b` (draft hashes only). Protected patches prepared NOT applied: licensing CI patch, SA-04 `docs/protected-diffs/sa04-pin-actions-to-sha.patch`, SA-05 `docs/protected-diffs/sa05-rust-audit-and-dependabot.patch` (need explicit owner instruction + label `ci-change-approved`).
+- Owner questions open: Q-S6-1/2/3/4/5/6/7 (Q-S6-8 settled D-579); S5 mark-read runtime GRANT (Class B) and notice-code numbering 1-7; 5.2 M-1..M-3; 0072 Q3; L4a M4 licensed-over-limit; D-109 retention periods; 3.27 PENDING-EVIDENCE items (OR-22); A3/A4 3.27 design questions; Arabic glossary: «تاريخ الانتقال»; 3.13 slices (5k OQ-A, S5b Q-S5b-1/OR-12/Q-S5b-7, 5i accounting review, S4d-7 tax point); 3.18 Q-FX-1..3; 4.7-Q1; CLAUDE.md pointers for the new rules (protected; needs owner instruction). Licensing activation BLOCKED (D-569, compromised-key allow-list vulnerability).
+- Decision numbers: main up to D-578; D-579 (S6 key name) on feature/3.15-s6-register-draft; D-580 (HSTS2 choices) on feature/4.2-l4bc-local. Next free D-581: ALWAYS re-scan all origin branches before use.
+
+## 4. Agent assignments at this update (up to four; one writer per worktree and branch)
+batch/8 validation (worktree hasm-wt-batch8); 5.2 H-1 fixes (hasm-wt... worktree of feature/5.2-h1-approve-show-local); 4.2 confirmation review (read-only); 4.4 fact readers (hasm-wt-4348). Cloud worktrees are EPHEMERAL: only pushed branches count.
+
+## 5. Next executable tasks (priority)
+1. Finish batch/8-local validation (backend-build-test, full isolated PG suite, picomatch policy; hosted-only list), merge the 5.2 H-1/M-1 fix, 4.2, 3.27, 4.4 branches into the next batch(es), independent Opus full-diff review, PR, exact-head CI (`verify-head`), merge; after each merge check post-merge main CI.
+2. Present to owner ONE consolidated package: 5.2 M-1..M-3 options, S5 mark-read GRANT, S6 questions, 0072/0074 hashes, SA-04/SA-05 protected diffs.
+3. Codex: D9/D10 approvalRequestId UI (contract on main), cheques/receivables read UI (contract docs/api-contracts/cheques-receivables-read.md after batch 8), flaky `workspace-regions.spec.ts:72` stabilization.
+4. Per-phase eligibility (readiness docs exist for 3.8E, 3.13, 3.18, 4.7/5.x, 4.3-4.8): remaining eligible work is small; do not invent; blockers are owner decisions and SQL authorizations.
+
+## 6. Codex coordination and file reservations
+Issue 741 is the channel. Codex was out of usage until about 12:14 Vienna on 2026-12-12; its workspace-only changes (73/73 mobile-header, 22/22 error-code, wizard layout, notification-to-import test) are NOT on GitHub; Claude re-applied only what the review records required (PR 753). D9/D10 UI authorized for Codex on a new branch off main. Reservations: see `docs/COORDINATION.md` (NC-S1..S3 rows are stale: merged). Claude files reserved while their branches are open: Hasm.Admin/**, AccessChangeApprovals, orchestrate.mjs (5.2 H-1), Licensing/** (4.2), DataMigration** (3.27), Updates/** (4.4).
+
+# LOCAL CLI TAKEOVER (Windows, Claude Code CLI)
+Prerequisites (NOT VERIFIED on the owner machine; verify first): Git for Windows (includes Git Bash: the ops scripts are bash), GitHub CLI `gh` authenticated (REST only: GraphQL is blocked by policy in Cloud; locally it works but keep REST for parity), .NET SDK 10, Node.js LTS + npm, Rust stable `x86_64-pc-windows-msvc` + VS Build Tools C++ + WebView2 (Tauri), PostgreSQL 16 binaries for the disposable test cluster, Claude Code CLI. Read `docs/DEVELOPMENT.md` (section 'Disposable local test cluster') and `docs/LOCAL-CI-PARITY.md`.
+Cloud vs Windows differences: Cloud ran Linux/root with `scripts/test-pg/run-isolated.sh` (private network namespaces via `unshare --net`): NOT available on Windows. On Windows use the PowerShell twin: `scripts/test-pg/new-test-cluster.ps1` (once) then `start-test-cluster.ps1`, dot-source `C:\HasmTest\secrets\test-env.ps1`, one PG run at a time, port 5433 only, never 5432. `local-ci.sh` and `session-lock.sh` need Git Bash. The Cloud proxy blocked the Playwright browser download and Tauri GTK deps: on Windows `npx playwright install chromium` works normally, so ui-geometry/e2e-smoke/desktop-build become locally reproducible (report them separately). Cloud disk was a fixed allowance (disk-full incident 2026-12-12); locally keep worktrees small and remove finished ones. The Cloud session lock, containers, monitors and crons do NOT survive.
+Exact resume commands (single-line PowerShell; run in Git Bash where noted):
+1. `git clone https://github.com/salem2020s/hasm.git C:\dev\hasm; cd C:\dev\hasm; git fetch origin --prune; git checkout main; git pull --ff-only`
+2. `git log -1 --format=%H origin/main; gh api repos/salem2020s/hasm/pulls --jq '.[] | "\(.number) \(.head.ref) \(.head.sha)"'; gh api "repos/salem2020s/hasm/actions/runs?branch=main&event=push&per_page=5" --jq '.workflow_runs[] | "\(.name) \(.head_sha[0:8]) \(.conclusion)"'`
+3. Read this file, `CLAUDE.md`, `docs/SESSION-ROTATION.md` (sections 17-21), then `node scripts/ops/hasm-query.js ready`.
+4. Session lock (Git Bash only, AFTER the Cloud session printed HANDOVER_READY): `bash scripts/session/session-lock.sh status` then `bash scripts/session/session-lock.sh acquire --session <your-session-id>`; result must be ACQUIRED. On WAIT: do not start; the Cloud owner is still active. Verify before assign/finish: `bash scripts/session/session-lock.sh verify-owner --session <id> --for assign` (or `--for finish`); heartbeat about every 30 minutes: `bash scripts/session/session-lock.sh heartbeat --session <id>`.
+5. Worktrees (one writer each; never reuse a Cloud agent's branch with a second writer): `git fetch origin <branch>; git worktree add C:\dev\wt\<name> -b <branch> origin/<branch>` (resume existing work) or `git worktree add C:\dev\wt\<name> -b <new> origin/main` (new work). Remove finished worktrees: `git worktree remove C:\dev\wt\<name>`.
+6. Agent watchdog (Git Bash), one per subagent, 5-minute interval, read-only: `bash scripts/ops/agent-watchdog.sh <agent-id> C:/dev/wt/<name>` under the CLI's Monitor facility; a STALL means investigate, never kill by process name.
+7. Test cluster (PowerShell): `.\scripts\test-pg\new-test-cluster.ps1; .\scripts\test-pg\start-test-cluster.ps1; . C:\HasmTest\secrets\test-env.ps1; dotnet test tests\integration\Hasm.Database.IntegrationTests` (one PG run at a time; registry check per `.github/workflows/backend.yml` PostgreSQL expected-count registry; DP-02 bookkeeping rules in `docs/CLAUDE-OPERATIONS-REFERENCE.md` section 7).
+8. Local CI (Git Bash): `bash scripts/ops/local-ci.sh --full` (see `docs/LOCAL-CI-PARITY.md` for hosted-only checks) or `--only backend-build-test,errorcodes-parity,frontend-build-test,docs-traceability,secret-scan`.
+Resume without repeating work: for every branch in section 2 run `git log origin/main..origin/<branch> --oneline` and read its review record on `docs/review-*`; completed items are only those on origin/main (ancestry check `git merge-base --is-ancestor <sha> origin/main`); never redo a merged slice; never force-push or rewrite remote history; unfinished work is `wip(...)`.
+First actions for the local CLI session: (1) steps 1-4; (2) read the Cloud final state at the bottom of this section ('HANDOVER FINAL', written at release); (3) check post-merge main CI of the newest main commit; (4) continue section 5 tasks; (5) answer no owner decision on your own.
+
+(HANDOVER FINAL: NOT YET WRITTEN: the Cloud session writes it at controlled handover with the exact released main SHA, branch heads, lock state and attest string.)
+
+---
+
 # Restart handoff (lead): HANDOVER 2026-12-11 evening (session 6c46f296); older sections below are HISTORY
 
 State only; trust GitHub over this text (`gh api` REST only; `git fetch`, `gh api repos/salem2020s/hasm/pulls`). Owner decisions: `docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md` (all rows, void SQL hash list), `docs/INTEGRATION-STATUS.md` register, `docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md`. Reporting baseline: `docs/ROADMAP-BASELINE-55.md` (55 phases; 31 not merged at start of day).
