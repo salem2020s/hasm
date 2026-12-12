@@ -40,11 +40,12 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
     /// <summary>Open items (approved documents with an open amount above zero) of one kind, due date first (no due date last), then number, then id.</summary>
     public async Task<ConfigResult<OpenItemPage>> OpenItemsAsync(Guid userId, Guid companyId, string? kind, Guid? partyId, Guid? branchId, int offset, int limit, CancellationToken ct = default)
     {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView)) return Denied<OpenItemPage>();
+        // permission first: a caller without it is refused 403 before any input validation (EndpointReadPermissionMatrixTests)
         if (TypesOf(kind) is not { } docTypes) return ConfigResult<OpenItemPage>.Invalid([new FieldError("kind", "invalid")]);
         if (offset < 0 || offset > MaxOffset) return ConfigResult<OpenItemPage>.Invalid([new FieldError("offset", "out_of_range")]);
         if (limit < 1 || limit > MaxLimit) return ConfigResult<OpenItemPage>.Invalid([new FieldError("limit", "out_of_range")]);
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
-        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView)) return Denied<OpenItemPage>();
         try
         {
             var all = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct)).Where(i => i.OpenAmount > 0m).ToList();
@@ -56,11 +57,11 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
     /// <summary>The ageing report of one kind as of a date (default: today UTC supplied by the caller), over the branches the caller holds. <paramref name="bounds"/> null = 30, 60, 90.</summary>
     public async Task<ConfigResult<AgeingResult>> AgeingAsync(Guid userId, Guid companyId, string? kind, DateOnly asOf, IReadOnlyList<int>? bounds, Guid? partyId, Guid? branchId, CancellationToken ct = default)
     {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView)) return Denied<AgeingResult>();
         if (TypesOf(kind) is not { } docTypes) return ConfigResult<AgeingResult>.Invalid([new FieldError("kind", "invalid")]);
         var config = bounds is null ? AgeingBuckets.Default : new AgeingBuckets(bounds);
         if (config.Validate() is { } bad) return ConfigResult<AgeingResult>.Invalid([new FieldError("buckets", bad)]);
-        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
-        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView)) return Denied<AgeingResult>();
         try
         {
             var items = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct));
