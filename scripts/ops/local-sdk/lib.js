@@ -110,7 +110,10 @@ const BUILTIN_FORBIDDEN = [
   'docs/DECISIONS.md', 'docs/ROADMAP.md', 'docs/AUTONOMOUS-*', 'docs/LOCAL-SDK*', 'docs/local-sdk/**',
   'scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk/**', 'scripts/session/**', 'scripts/test-pg/**',
   '**/migrations/**', '**/Migrations/**', '**/DataMigration/**', '**/*.sql',
-  '**/.git*', '**/.git*/**', '**/.husky/**', '**/.env', '**/.env.*',
+  '**/.git*', '**/.git*/**', '**/.husky/**', '**/.env*',
+  // agent-instruction and tool-config analogues (N2) and the verifier's own test (N7)
+  '**/CLAUDE.local.md', '**/AGENTS.override.md', '**/.mcp.json', '**/*.local.md',
+  'scripts/ops/tests/local-sdk-verify.test.js',
 ];
 const GLOB_CHARS = /^[A-Za-z0-9._/*?@+-]+$/;
 function validGlob(g, isAllowed) {
@@ -215,7 +218,8 @@ function enforcementFacts(facts, cloudLogin) {
 }
 
 // ---------------------------------------------------------------- claim
-const rangeOverlap = (a, b) => { const lit = (g) => g.split(/[*?]/)[0]; const pa = lit(a); const pb = lit(b); return pa.startsWith(pb) || pb.startsWith(pa); };
+const TERMINAL_STATUS = ['AVAILABLE', 'DONE', 'CANCELLED', 'CANCELED', 'EXPIRED', 'RELEASED', 'MERGED', 'CLOSED', 'ABANDONED'];
+const rangeOverlap = (a, b) => { const lit = (g) => g.split(/[*?]/)[0].toLowerCase(); const pa = lit(a); const pb = lit(b); return pa.startsWith(pb) || pb.startsWith(pa); };
 function checkClaim(rsv, claim, facts, now) {
   const out = [];
   if (!claim || typeof claim !== 'object') return [R('MISSING_FACTS', 'claim acknowledgement absent')];
@@ -235,8 +239,9 @@ function checkClaim(rsv, claim, facts, now) {
     for (const o of act) {
       if (!o || typeof o !== 'object' || typeof o.reservation_id !== 'string' || typeof o.branch !== 'string' || !Array.isArray(o.allowed_files)) { out.push(R('MISSING_FACTS', 'malformed active_reservations entry')); continue; }
       if (o.reservation_id === rsv.reservation_id) continue;
-      if (o.status !== undefined && !['RESERVED', 'IN_PROGRESS'].includes(o.status)) continue;
-      if (o.branch === rsv.branch) out.push(R('RESERVATION_OVERLAP', `branch ${rsv.branch} held by ${o.reservation_id}`));
+      // N4: every non-terminal status (PAUSED, STALE, REVIEW_REQUIRED, unknown, any case) still holds its branch and files.
+      if (o.status !== undefined && (typeof o.status !== 'string' || TERMINAL_STATUS.includes(o.status.trim().toUpperCase()))) continue;
+      if (o.branch.toLowerCase() === rsv.branch.toLowerCase()) out.push(R('RESERVATION_OVERLAP', `branch ${rsv.branch} held by ${o.reservation_id}`));
       else if (o.allowed_files.some((g) => typeof g === 'string' && rsv.allowed_files.some((h) => rangeOverlap(g, h)))) out.push(R('RESERVATION_OVERLAP', `allowed_files overlap with ${o.reservation_id}`));
     }
   }
@@ -303,6 +308,7 @@ function checkDiff(rsv, git) {
       if (m === '120000') out.push(R('SYMLINK_OR_SUBMODULE', `${e.path}: symlink`));
       if (m === '160000') out.push(R('SYMLINK_OR_SUBMODULE', `${e.path}: submodule`));
     }
+    if (!['A', 'M', 'D', 'R', 'C', 'T', 'U', 'X'].includes(st)) { out.push(R('TYPE_CHANGE', `${e.path}: unknown diff status ${JSON.stringify(st)}`)); continue; }
     if (st === 'T') out.push(R('TYPE_CHANGE', e.path));
     else if (st === 'U' || st === 'X') out.push(R('TYPE_CHANGE', `${e.path}: unmerged/unknown status ${st}`));
     else if (st === 'M' && e.mode_old !== e.mode_new) out.push(R('MODE_VIOLATION', `${e.path}: ${e.mode_old}->${e.mode_new}`));
@@ -366,7 +372,8 @@ function checkFence(rsv, facts, currentToken) {
   }
   for (const c of comments) {
     if (!c || typeof c.body !== 'string') { out.push(R('MISSING_FACTS', 'malformed comment fact')); continue; }
-    if (!/^\s*\[LOCAL-SYNC\]/i.test(c.body)) continue; // only protocol comments are fenced
+    // N5: strip markdown quote/emphasis/list prefixes; a protocol marker at the start of ANY line is fenced
+    if (!c.body.split(/\r?\n/).some((l) => /^[\s>*_`~#+-]*\[LOCAL-SYNC\]/i.test(l))) continue;
     out.push(...fenceCheck(rsv, `comment ${c.id === undefined ? '?' : c.id}`, c.body, current, maxIssued));
   }
   if (current > rsv.fencing_token) out.push(R('STALE_WORKER', `reservation token ${rsv.fencing_token} < live token ${current}: reservation superseded`));

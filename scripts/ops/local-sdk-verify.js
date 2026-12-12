@@ -3,6 +3,7 @@
 // Local SDK delegation verifier (docs/LOCAL-SDK-VERIFIER-CONTRACT.md). Runs unprivileged, Node built-ins only.
 // Decision logic is pure (scripts/ops/local-sdk/lib.js); this file only reads explicit inputs and prints one JSON verdict.
 const fs = require('fs');
+const path = require('path');
 const { execFileSync } = require('child_process');
 const L = require('./local-sdk/lib');
 
@@ -51,14 +52,19 @@ function collectGit(repo, base, head) {
   // no replace objects, no signature/fsmonitor/external-diff/textconv/pager programs, no system or global config, scrubbed environment.
   const env = {
     PATH: process.env.PATH || '/usr/bin:/bin', HOME: '/nonexistent', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0',
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0',
   };
   const pre = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', 'diff.external=', '-c', 'core.pager=cat',
-    '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-C', repo];
+    '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.commitGraph=false', '-c', 'diff.ignoreSubmodules=none', '-c', 'status.submoduleSummary=false', '-C', repo];
   const gitRaw = (args, opts) => execFileSync('git', [...pre, ...args], { maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', env, ...opts });
+  // N1: refuse repositories carrying history overrides (grafts, shallow, replace refs, alternates) instead of trusting neutralisation alone.
+  const gitDirs = [gitRaw(['rev-parse', '--git-dir']).trim(), gitRaw(['rev-parse', '--git-common-dir']).trim()].map((x) => path.resolve(repo, x));
+  const hasPath = (x) => gitDirs.some((g) => fs.existsSync(path.join(g, x)));
+  for (const x of ['info/grafts', 'shallow', 'objects/info/alternates']) if (hasPath(x)) throw new L.InputError(`repository has ${x} (history override): refused`);
+  if (gitRaw(['for-each-ref', '--count=1', 'refs/replace']).trim()) throw new L.InputError('repository has replace refs: refused');
   let anc = true;
   try { gitRaw(['merge-base', '--is-ancestor', base, head], { stdio: 'ignore' }); } catch (e) { anc = false; }
-  const entries = L.parseRawDiffZ(gitRaw(['diff', '--raw', '-z', '-M', '-C', '--no-abbrev', '--no-ext-diff', '--no-textconv', base, head]));
+  const entries = L.parseRawDiffZ(gitRaw(['diff', '--raw', '-z', '-M', '-C', '--no-abbrev', '--ignore-submodules=none', '--no-ext-diff', '--no-textconv', base, head]));
   const log = gitRaw(['log', '--no-show-signature', '--no-notes', '--format=%H%x00%B%x01', `${base}..${head}`]);
   const commits = log.split('\x01').map((x) => x.replace(/^\n/, '')).filter((x) => x.trim()).map((x) => { const i = x.indexOf('\0'); return { sha: x.slice(0, i), message: x.slice(i + 1) }; });
   return { git: { base_sha: base, head_sha: head, base_is_ancestor: anc, entries }, commits };
@@ -104,7 +110,7 @@ function run(argv, stdinCache = {}) {
   if (a['current-token'] !== undefined && !/^[0-9]{1,7}$/.test(a['current-token'])) throw new UsageError('--current-token must be a positive integer');
 
   const needActive = ['claim', 'check-diff', 'check-checkpoint', 'check-fence', 'verify-push'].includes(command);
-  if (needActive) reasons.push(...L.activeStatus(rsv, command === 'claim' ? ['RESERVED'] : ['IN_PROGRESS', 'RESERVED']));
+  if (needActive) reasons.push(...L.activeStatus(rsv, command === 'claim' ? ['RESERVED'] : command === 'verify-push' ? ['IN_PROGRESS'] : ['IN_PROGRESS', 'RESERVED']));
   const sub = {
     lock: () => reasons.push(...L.checkLock(rsv, facts.lock)),
     claim: () => reasons.push(...L.checkClaim(rsv, facts.claim, facts, now)),

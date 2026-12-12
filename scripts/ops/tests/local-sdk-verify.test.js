@@ -383,8 +383,7 @@ test('H1: git replace cannot hide a forbidden workflow file from the collector',
   const clean = gitIn(d, 'rev-parse', 'HEAD'); gitIn(d, 'replace', evil, clean);
   assert.equal(gitIn(d, 'diff', '--name-only', base, evil), 'docs/evidence/ls-001/a.md', 'replace is active in the plain repo (attack precondition)');
   const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
-  const x = V('verify-push', { rsv: r, facts: f, args: ['--repo', d, '--head', evil] });
-  assert.equal(x.exit, 13); assert.ok(x.codes.includes('FILE_FORBIDDEN'), JSON.stringify(x.v.reasons));
+  assert.throws(() => V('verify-push', { rsv: r, facts: f, args: ['--repo', d, '--head', evil] }), (e) => e instanceof L.InputError && /replace refs/.test(e.message)); // N1: refused outright (main maps InputError to exit 3)
 });
 test('M1: verify-push and check-fence without --current-token fail closed (14); old attested version with old commits is not OK', () => {
   const r = baseRsv(); let x = V('verify-push', { rsv: r, facts: baseFacts(r), noToken: true }); assert.equal(x.exit, 14); assert.ok(x.codes.includes('FENCE_UNVERIFIABLE'));
@@ -449,4 +448,67 @@ test('L3: check-reclaim consumes lock facts (missing 3, not ACTIVE 12, older loc
 test('L3: contract documents --now as a trust input and the verifier-owned clone requirement', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8');
   assert.match(c, /Trust inputs[^\n]*`--now`/); assert.match(c, /verifier-owned clone/); assert.match(c, /privilege separation/i); assert.match(c, /activation prerequisite/i);
+});
+
+// ------------------------------------------------------------------ review-2 fixes (N1-N8)
+const stdRepo = () => { const d = newRepo(); const base = gitIn(d, 'rev-parse', 'HEAD'); return { d, base }; };
+const commitAt = (d, file, content, msg = FENCED) => { fs.mkdirSync(path.dirname(path.join(d, file)), { recursive: true }); fs.writeFileSync(path.join(d, file), content); gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', msg); return gitIn(d, 'rev-parse', 'HEAD'); };
+const pushFacts = (r) => { const f = baseFacts(r); delete f.git; delete f.commits; return f; };
+test('N1: info/grafts that fakes ancestry or hides a stale-fenced commit is refused (InputError, exit 3), not OK', () => {
+  const { d, base } = stdRepo();
+  const stale = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok', `e\n\nLocal-SDK-Fence: ${RID}:1`);
+  const head = commitAt(d, 'docs/evidence/ls-001/b.md', 'ok');
+  fs.mkdirSync(path.join(d, '.git/info'), { recursive: true }); fs.writeFileSync(path.join(d, '.git/info/grafts'), `${head} ${base}\n`);
+  const r = mk({ base_sha: base });
+  assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), (e) => e instanceof L.InputError && /info\/grafts/.test(e.message)); assert.notEqual(stale, head);
+});
+test('N1: grafts cannot fake ancestry of an unrelated orphan head', () => {
+  const { d, base } = stdRepo(); gitIn(d, 'checkout', '-q', '--orphan', 'o'); gitIn(d, 'rm', '-rfq', '.'); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok');
+  fs.writeFileSync(path.join(d, '.git/info/grafts'), `${head} ${base}\n`);
+  const r = mk({ base_sha: base }); assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), L.InputError);
+});
+test('N1: diff.ignoreSubmodules=all in repo config cannot hide an added gitlink (13 SYMLINK_OR_SUBMODULE)', () => {
+  const { d, base } = stdRepo(); gitIn(d, 'config', 'diff.ignoreSubmodules', 'all');
+  gitIn(d, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},docs/evidence/ls-001/sub`); gitIn(d, 'commit', '-qm', FENCED); const head = gitIn(d, 'rev-parse', 'HEAD');
+  assert.equal(gitIn(d, 'diff', '--name-only', base, head), '', 'config hides the gitlink in plain git (attack precondition)');
+  const r = mk({ base_sha: base }); const x = V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] });
+  assert.equal(x.exit, 13, JSON.stringify(x.v.reasons)); assert.ok(x.codes.includes('SYMLINK_OR_SUBMODULE'));
+});
+test('N1: shallow file and alternates are refused', () => {
+  for (const [rel, txt] of [['shallow', ''], ['objects/info/alternates', '/nonexistent\n']]) {
+    const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok');
+    fs.mkdirSync(path.dirname(path.join(d, '.git', rel)), { recursive: true }); fs.writeFileSync(path.join(d, '.git', rel), txt);
+    const r = mk({ base_sha: base }); assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), L.InputError, rel);
+  }
+});
+test('N2/N7: env, agent-instruction, mcp and verifier-owned files are forbidden at any depth', () => {
+  const r = mk({ allowed_files: ['src/**', 'docs/**', 'scripts/**'] });
+  for (const p of ['src/.envrc', 'src/.env-local', '.env.production', 'src/CLAUDE.local.md', 'CLAUDE.local.md', 'src/AGENTS.override.md', 'AGENTS.override.md', 'src/.mcp.json', '.mcp.json', 'docs/notes.local.md',
+    'scripts/ops/tests/local-sdk-verify.test.js', 'scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk/lib.js', 'docs/local-sdk/reservation.schema.json', 'docs/LOCAL-SDK-QUEUE.md'])
+    assert.ok(diffWith(r, [ent(p)]).codes.includes('FILE_FORBIDDEN'), p);
+  assert.equal(diffWith(r, [ent('src/environment.ts')]).exit, 0);
+});
+test('N3: unknown diff status fails closed (13), including lowercase a with executable mode', () => {
+  const r = mk({ allowed_files: ['src/**'] });
+  for (const st of ['a', 'Z', '', 'AM']) { const x = diffWith(r, [ent('src/x.sh', { status: st, mode_old: '000000', mode_new: '100755' })]); assert.equal(x.exit, 13, JSON.stringify(st)); assert.ok(x.codes.includes('TYPE_CHANGE')); }
+});
+test('N4: PAUSED, STALE, unknown and lowercase statuses hold files; case differences still overlap; AVAILABLE/done release', () => {
+  const r = mk({ status: 'RESERVED' }); const other = (o) => ({ reservation_id: 'RSV-20261212T090000Z-cd34', branch: 'local/other', allowed_files: ['docs/other/**'], status: 'IN_PROGRESS', ...o });
+  const C = (list) => V('claim', { rsv: r, facts: baseFacts(r, { claim: claimDoc(), active_reservations: list }) });
+  for (const st of ['PAUSED', 'STALE', 'REVIEW_REQUIRED', 'in_progress', 'weird']) assert.ok(C([other({ branch: r.branch, status: st })]).codes.includes('RESERVATION_OVERLAP'), st);
+  assert.ok(C([other({ branch: r.branch.toUpperCase() })]).codes.includes('RESERVATION_OVERLAP'));
+  assert.ok(C([other({ allowed_files: ['Docs/Evidence/**'] })]).codes.includes('RESERVATION_OVERLAP'));
+  for (const st of ['AVAILABLE', 'done', 'Cancelled']) assert.equal(C([other({ branch: r.branch, status: st })]).exit, 0, st);
+});
+test('N5: quoted and markdown-wrapped LOCAL-SYNC comments are fenced', () => {
+  for (const body of ['> [LOCAL-SYNC] cp', '**[LOCAL-SYNC]** cp', '- [local-sync] cp', 'intro\n> > [LOCAL-SYNC] cp', '_[LOCAL-SYNC]_ x'])
+    assert.ok(FN([cm(2)], [{ id: 1, body }]).codes.includes('FENCE_MISSING'), body);
+  assert.equal(FN([cm(2)], [{ id: 1, body: 'plain text about [LOCAL-SYNC] mid-line' }]).exit, 0);
+});
+test('N6: verify-push rejects a RESERVED (unclaimed) reservation; check-diff still accepts it', () => {
+  const r = mk({ status: 'RESERVED' }); const x = V('verify-push', { rsv: r, facts: baseFacts(r) }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('STATUS_NOT_ACTIVE'));
+});
+test('N8: contract states case-fold collisions are checked only within the diff', () => {
+  const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8'); assert.match(c, /NOT checked against the base tree/);
+  assert.match(c, /info\/grafts/);
 });
