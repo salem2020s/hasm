@@ -31,7 +31,8 @@ async function main() {
   const bdir = area ? path.join(area, 'broker') : path.join(work, 'broker'); fs.mkdirSync(bdir, { recursive: true, mode: 0o755 });
   const ctx = F.mkBroker({ dir: bdir, clk });
   const worker = F.spawnSleeper();
-  const wt = path.join(work, 'wt'); git(work, 'clone', '-q', repo, wt);
+  const wbase = area ? path.join(area, 'workers') : work; fs.mkdirSync(wbase, { recursive: true, mode: 0o755 });
+  const wt = path.join(wbase, 'wt'); git(work, 'clone', '-q', repo, wt);
   const mkRsv = (n, over) => { const r = F.rsvAt(clk.t + n * 1000, { base_sha: BASE, worktree: wt, expected_tests: ['pg-all'], ...over }); return { r, text: JSON.stringify(r) }; };
   const LOCK = { state: 'ACTIVE', owner: 'session_X', lock_seq: 17 };
   try {
@@ -48,7 +49,8 @@ async function main() {
       const cfgU = { user: 'lsdktest', uid: 59871, gid: 59871 };
       const pins = path.join(area, 'pins'); fs.mkdirSync(pins, { mode: 0o755 }); fs.mkdirSync(path.join(area, 'work'), { mode: 0o755 });
       B.prepareBase({ repo, baseSha: BASE, pinRoot: pins });
-      const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: cfgU, pin_root: pins, work_root: path.join(area, 'work'), worker_root: work, results_root: path.join(area, 'results'), broker_state_dir: path.join(bdir, 'state'), dry_run: true, self_dir_check: false };
+      fs.mkdirSync(path.join(area, 'results'), { mode: 0o755 }); fs.writeFileSync(path.join(area, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); B.ensureUnprivUser({ unpriv: cfgU });
+      const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: cfgU, pin_root: pins, work_root: path.join(area, 'work'), worker_root: wbase, results_root: path.join(area, 'results'), broker_state_dir: path.join(bdir, 'state'), broker_config: path.join(area, 'broker.json'), test_mode: true, dry_run: true, self_dir_check: false };
       const cf = path.join(area, 'b.json'); fs.writeFileSync(cf, JSON.stringify(cfg));
       const r = B.execute(cf, ['--reservation-id', rid, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
       rec('pg boundary dry run (pins verified, plan built, nothing executed)', r.exit === 0 && r.summary.dry_run === true, JSON.stringify(r.summary).slice(0, 200));
@@ -58,11 +60,11 @@ async function main() {
     fs.mkdirSync(path.join(wt, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(wt, 'docs/evidence/ls-001/result.md'), 'ok\n');
     git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', `evidence\n\nLocal-SDK-Fence: ${rid}:2`); const head = git(wt, 'rev-parse', 'HEAD').stdout.trim();
     const entries = L.parseRawDiffZ(git(wt, 'diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', BASE, head).stdout);
-    const d = L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: head, base_is_ancestor: true, entries });
+    const d = L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: head, base_is_ancestor: true, entries }, R1.r.branch);
     rec('verifier library: diff within allowed files', d.length === 0, d.map((x) => x.code).join(','));
     fs.writeFileSync(path.join(wt, 'CLAUDE.md'), 'x'); git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', `bad\n\nLocal-SDK-Fence: ${rid}:2`); const bad = git(wt, 'rev-parse', 'HEAD').stdout.trim();
     const e2 = L.parseRawDiffZ(git(wt, 'diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', BASE, bad).stdout);
-    rec('verifier library: protected file outside scope rejected', L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: bad, base_is_ancestor: true, entries: e2 }).length > 0);
+    rec('verifier library: protected file outside scope rejected', L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: bad, base_is_ancestor: true, entries: e2 }, R1.r.branch).length > 0);
     git(wt, 'reset', '-q', '--hard', head);
     // 5 checkpoint
     const cp = (tok = 2) => ({ reservation_id: rid, checkpoint: { head, time: F.iso(clk.t), tests: 'dry run', cost: { tokens: 10, usd: 0.01 }, resources: { cpu_share: 1, ram_gib: 1, disk_gib: 1, pg_workers: 2, heavy_build_slot: false } }, remote_head: head, facts: { commits: [{ sha: head, message: `x\n\nLocal-SDK-Fence: ${rid}:${tok}` }], comments: [] } });
