@@ -35,7 +35,6 @@ public static class StatusTokenVerifier
     public const int MaxLength = EntitlementCodec.MaxFileLength;
     private static readonly byte[] Domain = Encoding.ASCII.GetBytes("HASM-STATUS-v2\0");
     private static readonly string[] Names = ["format", "licenceId", "activationId", "installationKey", "status", "serverTime", "paidThrough", "checkAfter", "offlineUntil"];
-    private static readonly string[] Statuses = ["good", "suspended", "cancelled"];
     private const string P256Oid = "1.2.840.10045.3.1.7";
 
     public static byte[] SigningInput(byte[] payload) { var b = new byte[Domain.Length + payload.Length]; Domain.CopyTo(b, 0); payload.CopyTo(b, Domain.Length); return b; }
