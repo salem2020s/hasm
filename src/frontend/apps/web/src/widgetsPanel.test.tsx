@@ -119,6 +119,15 @@ const widget = (api: unknown, owner: string, onError?: (e: unknown) => void) =>
 describe("low-stock widget isolation (W2-S6)", () => {
   beforeEach(() => localStorage.setItem("hasm.locale", "en"));
 
+  it("the scroll group carries the only accessible name; the inner table is not named a second time", async () => {
+    const listLowStock = vi.fn().mockResolvedValue(page([row()]));
+    render(widget({ listLowStock }, "userA:c1"));
+    const table = await screen.findByTestId("widget-lowstock-table");
+    expect(table).not.toHaveAttribute("aria-label");
+    expect(screen.getAllByLabelText(catalog.en["widgets.lowstock.title"]!)).toHaveLength(1);
+    expect(screen.getByRole("group", { name: catalog.en["widgets.lowstock.title"]! })).toBeInTheDocument();
+  });
+
   it("a late answer of the previous user is dropped and never shown to the next user (token check after the await)", async () => {
     const a = deferred<LowStockPage>();
     const b = deferred<LowStockPage>();
