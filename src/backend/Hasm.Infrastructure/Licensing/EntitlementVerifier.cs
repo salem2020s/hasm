@@ -129,8 +129,9 @@ public enum Capability { TrialRules, Full, ReadOnly }
 /// <summary>The subscription state table of D-566 section 3.3, evaluated in order (first match).</summary>
 public enum SubscriptionState { ReadOnlyExpired, ReadOnlyUnverified, Suspended, ExpiryGrace, VerifyDue, RenewalNotice, Active }
 
-/// <summary>The fields of an already VERIFIED status token (HSTS2 verification itself is a later slice). Status: good | suspended | cancelled; any other value fails closed to read-only.</summary>
-public sealed record StatusTokenInfo(DateTimeOffset ServerTime, DateTimeOffset PaidThrough, DateTimeOffset CheckAfter, DateTimeOffset OfflineUntil, string Status);
+/// <summary>The fields of an already VERIFIED status token (see <see cref="StatusTokenVerifier"/>). Status: good | suspended | cancelled; any other value fails closed to Suspended (read-only, design 3.3 as reconciled by D-569). The binding fields (licence, activation, installation key) are set by the verifier; a token without them (or with ones that differ from the verified entitlement) is IGNORED by <see cref="EntitlementEvaluator"/>, so a new entitlement can never inherit an old or foreign token.</summary>
+public sealed record StatusTokenInfo(DateTimeOffset ServerTime, DateTimeOffset PaidThrough, DateTimeOffset CheckAfter, DateTimeOffset OfflineUntil, string Status,
+    string? LicenceId = null, string? ActivationId = null, string? InstallationKey = null);
 
 /// <summary>
 /// Result of evaluating a file. <see cref="Capability"/> is the ONLY field a caller may use to grant rights: a subscription is Full only in the Active, RenewalNotice, VerifyDue and ExpiryGrace states and a perpetual entitlement only for an entitled build;
@@ -188,6 +189,7 @@ public static class EntitlementEvaluator
         var v = EntitlementVerifier.Verify(file, expectation, keys, now, allowList, reservedKeyFingerprints, audit);
         if (!v.Valid || v.Entitlement is null || build is null) return new(EntitlementBasis.Trial, v.Valid ? "license_verification_error" : v.Code, null, null, v.EffectiveTime);
         var e = v.Entitlement;
+        if (token is not null && (token.LicenceId != e.LicenceId || token.ActivationId != e.ActivationId || token.InstallationKey != e.InstallationKey)) token = null; // unbound or foreign token: never applies (fail closed to the entitlement's own timers)
         if (e.Model == "perpetual")
         {
             var entitled = VersionRule.IsBuildEntitled(e, build) == true;

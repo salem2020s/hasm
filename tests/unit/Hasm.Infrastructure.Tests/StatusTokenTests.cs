@@ -58,7 +58,7 @@ public class StatusTokenTests
     private static StatusTokenPayload Tp(string status = "good", DateTimeOffset? server = null, DateTimeOffset? paid = null) =>
         new(Lic, Act, Thumb, status, server ?? Now, paid ?? Now.AddDays(300), (server ?? Now).AddDays(30), (server ?? Now).AddDays(90));
 
-    private static StatusTokenVerdict V(Rig r, string? t, EntitlementPayload? e = null, DateTimeOffset? now = null, DateTimeOffset? prev = null, DateTimeOffset? hw = null, IReadOnlyList<EntitlementPublicKey>? keys = null, IReadOnlyCollection<string>? reserved = null)
+    private static StatusTokenVerdict V(Rig r, string? t, EntitlementPayload? e = null, DateTimeOffset? now = null, StatusTokenInfo? prev = null, DateTimeOffset? hw = null, IReadOnlyList<EntitlementPublicKey>? keys = null, IReadOnlyCollection<string>? reserved = null)
         => StatusTokenVerifier.Verify(t, e ?? Sub(), keys ?? r.Keys, now ?? Now, prev, hw, reserved);
 
     [Fact]
@@ -66,7 +66,7 @@ public class StatusTokenTests
     {
         var r = new Rig(); var v = V(r, r.Tok(Tp("suspended")));
         Assert.True(v.Valid); Assert.Equal("status_token_valid", v.Code);
-        Assert.Equal(new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended"), v.Info);
+        Assert.Equal(new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended", Lic, Act, Thumb), v.Info);
         foreach (var s in new[] { "good", "cancelled" }) Assert.True(V(r, r.Tok(Tp(s))).Valid);
     }
 
@@ -88,15 +88,31 @@ public class StatusTokenTests
     }
 
     [Fact]
-    public void Signed_tokens_with_unknown_status_or_bad_ids_are_refused_after_authenticity()
+    public void An_authentic_bound_token_with_an_unknown_status_fails_closed_to_suspended()
     {
         var r = new Rig();
-        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp("revoked"))).Code);
-        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp("GOOD"))).Code);
+        foreach (var st in new[] { "revoked", "GOOD", "Good", "g\u043eod" /* Cyrillic o */, "good\u0301" /* combining mark */, "good ", "active" })
+        {
+            var v = V(r, r.Tok(Tp(st)));
+            Assert.True(v.Valid, st); Assert.Equal(st, v.Info!.Status);
+            Assert.Equal(SubscriptionState.Suspended, SubscriptionStateMachine.Evaluate(Sub(), v.Info, Now)); // read-only, never Full
+        }
+        var (rr, svc) = Imported(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        Assert.True(svc.ImportStatusToken(rr.Tok(Tp("revoked"))).Accepted);
+        Assert.Equal(SubscriptionState.Suspended, svc.Current(u).SubscriptionState);
+        rr.C.T = Now.AddMinutes(1);
+        Assert.True(svc.ImportStatusToken(rr.Tok(Tp("good", Now.AddMinutes(1)))).Accepted);
+        Assert.Equal(Capability.Full, svc.Current(u).Capability);
+    }
+
+    [Fact]
+    public void Signed_tokens_with_empty_status_or_bad_ids_are_refused_after_authenticity()
+    {
+        var r = new Rig();
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp(""))).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp(new string('x', 33)))).Code);
         Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { LicenceId = "short" })).Code);
         Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { InstallationKey = new string('A', 64) })).Code);
-        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { Status = "gоod" })).Code); // Cyrillic o
-        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { Status = "good́" })).Code); // combining mark
     }
 
     [Fact]
@@ -176,16 +192,43 @@ public class StatusTokenTests
     }
 
     [Fact]
-    public void Replay_of_an_older_token_is_refused_the_same_time_is_idempotent_and_clock_rollback_gains_nothing()
+    public void Replay_of_an_older_token_is_refused_equal_time_only_when_identical_and_clock_rollback_gains_nothing()
     {
         var r = new Rig(); var older = r.Tok(Tp("good", Now.AddDays(-5)));
-        Assert.Equal("status_token_stale", V(r, older, prev: Now).Code);
-        Assert.True(V(r, r.Tok(Tp("good", Now)), prev: Now).Valid);
-        // a clock moved far back: the token is still verified (signed times, no clock refusal) and t_eff never drops below the high-water
-        var v = V(r, r.Tok(Tp("good", Now)), now: Now.AddYears(-3), hw: Now.AddDays(10));
-        Assert.True(v.Valid); Assert.Equal(Now.AddDays(10), v.EffectiveTime);
-        // a token with a signed server time ahead of the clock raises t_eff
-        Assert.Equal(Now.AddDays(2), V(r, r.Tok(Tp("good", Now.AddDays(2)))).EffectiveTime);
+        var stored = V(r, r.Tok(Tp("suspended", Now))).Info!;
+        Assert.Equal("status_token_stale", V(r, older, prev: stored).Code);
+        // same signed second: identical content is an idempotent re-import; different content (a "good" over a "suspended") is refused
+        Assert.True(V(r, r.Tok(Tp("suspended", Now)), prev: stored).Valid);
+        Assert.Equal("status_token_stale", V(r, r.Tok(Tp("good", Now)), prev: stored).Code);
+        Assert.Equal("status_token_stale", V(r, r.Tok(Tp("suspended", Now, Now.AddDays(301))), prev: stored).Code);
+        Assert.True(V(r, r.Tok(Tp("good", Now.AddSeconds(1))), prev: stored, now: Now.AddSeconds(1)).Valid);
+        // a clock moved far back: still verified (signed times; no clock refusal) and t_eff never drops below the high-water
+        var v = V(r, r.Tok(Tp("good", Now)), now: Now.AddYears(-3), hw: Now.AddMinutes(10));
+        Assert.True(v.Valid); Assert.Equal(Now.AddMinutes(10), v.EffectiveTime);
+        Assert.Equal(Now.AddMinutes(30), V(r, r.Tok(Tp("good", Now.AddMinutes(30)))).EffectiveTime);
+    }
+
+    [Fact]
+    public void Server_time_window_and_future_bound_are_enforced_at_the_boundaries()
+    {
+        var r = new Rig(); var e = Sub(); // issuedAt = Now - 10 days
+        var skew = StatusTokenVerifier.ServerTimeSkew;
+        Assert.Equal(TimeSpan.FromHours(1), skew);
+        Assert.True(V(r, r.Tok(Tp("good", Now + skew))).Valid);
+        Assert.Equal("status_token_not_yet_valid", V(r, r.Tok(Tp("good", Now + skew + TimeSpan.FromSeconds(1)))).Code);
+        Assert.Equal("status_token_not_yet_valid", V(r, r.Tok(Tp("good", Now.AddYears(50)))).Code);
+        Assert.Equal("status_token_not_yet_valid", V(r, r.Tok(Tp("good", Now.AddYears(50)) with { CheckAfter = Now.AddYears(50), OfflineUntil = Now.AddYears(51) })).Code);
+        Assert.True(V(r, r.Tok(Tp("good", Now.AddDays(3))), hw: Now.AddDays(3)).Valid);
+        Assert.Equal("status_token_not_yet_valid", V(r, r.Tok(Tp("good", Now.AddDays(3))), now: Now.AddYears(-2)).Code);
+        Assert.True(V(r, r.Tok(Tp("good", e.IssuedAt))).Valid);
+        Assert.Equal("status_token_window_invalid", V(r, r.Tok(Tp("good", e.IssuedAt.AddSeconds(-1)))).Code);
+        Assert.Equal("status_token_window_invalid", V(r, r.Tok(Tp("good", e.IssuedAt.AddDays(-400)))).Code);
+        var t = Tp();
+        Assert.True(V(r, r.Tok(t with { CheckAfter = t.ServerTime })).Valid);
+        Assert.True(V(r, r.Tok(t with { OfflineUntil = t.CheckAfter })).Valid);
+        Assert.Equal("status_token_window_invalid", V(r, r.Tok(t with { CheckAfter = t.ServerTime.AddSeconds(-1) })).Code);
+        Assert.Equal("status_token_window_invalid", V(r, r.Tok(t with { OfflineUntil = t.CheckAfter.AddSeconds(-1) })).Code);
+        Assert.Equal("status_token_window_invalid", V(r, r.Tok(t with { ServerTime = t.OfflineUntil.AddSeconds(1) })).Code);
     }
 
     [Fact]
@@ -239,7 +282,7 @@ public class StatusTokenTests
         Assert.Null(r.St.Value);
         Assert.True(s.Import(r.Ent(Sub())).Accepted);
         var snapshot = r.St.Value; var saves = r.St.Saves;
-        foreach (var bad in new string?[] { null, "", "garbage", r.Tok(Tp() with { ActivationId = "act-99999999-0000" }), r.Tok(Tp(), "lic-x"), r.Tok(Tp("revoked")) })
+        foreach (var bad in new string?[] { null, "", "garbage", r.Tok(Tp() with { ActivationId = "act-99999999-0000" }), r.Tok(Tp(), "lic-x"), r.Tok(Tp("")) })
             Assert.False(s.ImportStatusToken(bad).Accepted);
         Assert.Equal(snapshot, r.St.Value); Assert.Equal(saves, r.St.Saves);
         // perpetual: a token is never applicable
@@ -250,7 +293,7 @@ public class StatusTokenTests
     [Fact]
     public void Token_server_time_raises_the_high_water_and_never_lowers_it()
     {
-        var (r, s) = Imported(); r.C.T = Now.AddDays(1);
+        var (r, s) = Imported(); r.C.T = Now.AddDays(5);
         Assert.True(s.ImportStatusToken(r.Tok(Tp("good", Now.AddDays(5)))).Accepted);
         Assert.Equal(Now.AddDays(5), r.St.Value!.HighWater);
         // the clock now rolls back: t_eff stays at the token's time
@@ -263,6 +306,8 @@ public class StatusTokenTests
     {
         var info = new StatusTokenInfo(Now, Now, Now, Now, "good");
         Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, info));
+        Assert.Null(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, info), info with { Status = "suspended" })); // equal time, different content
+        Assert.NotNull(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, info), info));                             // identical re-import
         Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, null!));
         var st = new PersistedLicenceState("HLIC2.x", Act, 1, Now.AddDays(10), info);
         Assert.Null(PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddSeconds(-1) }));
@@ -288,7 +333,7 @@ public class StatusTokenTests
         foreach (var bad in new ActivationResponseData?[]
         {
             null, new(Act, Lic, null, null), new("act-other-0000", Lic, ent, null), new(Act, "lic-other-1", ent, null), new(null, null, ent, null),
-            new(Act, Lic, ent, "HSTS2.garbage"), new(Act, Lic, ent, r.Tok(Tp("revoked"))), new(Act, Lic, ent, r.Tok(Tp() with { ActivationId = "act-99999999-0000" })),
+            new(Act, Lic, ent, "HSTS2.garbage"), new(Act, Lic, ent, r.Tok(Tp(""))), new(Act, Lic, ent, r.Tok(Tp() with { ActivationId = "act-99999999-0000" })),
             new(Act, Lic, ent.Replace("HLIC2.", "HLIC1."), null), new(Act, Lic, ent[..^3], null),
         })
         {
@@ -326,10 +371,74 @@ public class StatusTokenTests
     public void Evaluator_t_eff_includes_a_verified_token_server_time_only_upwards()
     {
         var r = new Rig(); var e = r.Ent(Sub()); var exp = new EntitlementExpectation("HASM", "standard", "standalone", Install, Thumb, Act, 0, null);
-        var future = new StatusTokenInfo(Now.AddDays(3), Now.AddDays(300), Now.AddDays(33), Now.AddDays(93), "good");
+        var future = new StatusTokenInfo(Now.AddDays(3), Now.AddDays(300), Now.AddDays(33), Now.AddDays(93), "good", Lic, Act, Thumb);
         Assert.Equal(Now.AddDays(3), EntitlementEvaluator.Evaluate(e, exp, new BuildInfo(1, Now), r.Keys, Now, token: future).NewHighWater);
         var past = future with { ServerTime = Now.AddDays(-30) };
         Assert.Equal(Now, EntitlementEvaluator.Evaluate(e, exp, new BuildInfo(1, Now), r.Keys, Now, token: past).NewHighWater);
+    }
+
+    [Fact]
+    public void The_stored_token_is_bound_and_a_foreign_or_unbound_token_never_applies()
+    {
+        var r = new Rig(); var e = Sub(); var exp = new EntitlementExpectation("HASM", "standard", "standalone", Install, Thumb, Act, 0, null);
+        var file = r.Ent(e);
+        StatusTokenInfo Info(string st = "suspended", string? lic = Lic, string? act = Act, string? key = null) => new(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), st, lic, act, key ?? Thumb);
+        Assert.Equal(SubscriptionState.Suspended, EntitlementEvaluator.Evaluate(file, exp, new BuildInfo(1, Now), r.Keys, Now, token: Info()).State);
+        foreach (var foreign in new[] { Info(lic: "lic-other-1"), Info(act: "act-99999999-0000"), Info(key: new string('b', 64)), Info(lic: null), Info(act: null), new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended") })
+            Assert.Equal(SubscriptionState.Active, EntitlementEvaluator.Evaluate(file, exp, new BuildInfo(1, Now), r.Keys, Now, token: foreign).State);
+        // the verifier fills the binding from the signed payload
+        var v = V(r, r.Tok(Tp("good")));
+        Assert.Equal((Lic, Act, Thumb), (v.Info!.LicenceId, v.Info.ActivationId, v.Info.InstallationKey));
+        // a stored token of another licence (hand-edited row) is ignored on read: the service shows the entitlement's own state, not Suspended
+        var (rr, s) = Imported(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        rr.St.Value = rr.St.Value! with { VerifiedToken = new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended", "lic-other-1", Act, Thumb) };
+        s.Invalidate();
+        Assert.Equal(SubscriptionState.Active, s.Current(u).SubscriptionState);
+    }
+
+    [Fact]
+    public void The_subscription_state_uses_the_token_raised_effective_time()
+    {
+        var r = new Rig(); var e = Sub(5, Now.AddDays(300)); var exp = new EntitlementExpectation("HASM", "standard", "standalone", Install, Thumb, Act, 0, null);
+        // the clock says Now; the signed server time is 1 hour later; a checkAfter that lies between the two decides the state (VerifyDue only with the raised t_eff)
+        var tok = new StatusTokenInfo(Now.AddHours(1), Now.AddDays(300), Now.AddMinutes(30), Now.AddDays(90), "good", Lic, Act, Thumb);
+        var ev = EntitlementEvaluator.Evaluate(r.Ent(e), exp, new BuildInfo(1, Now), r.Keys, Now, token: tok);
+        Assert.Equal(SubscriptionState.VerifyDue, ev.State); Assert.Equal(Now.AddHours(1), ev.NewHighWater);
+        Assert.Equal(SubscriptionState.Active, EntitlementEvaluator.Evaluate(r.Ent(e), exp, new BuildInfo(1, Now), r.Keys, Now, token: tok with { ServerTime = Now.AddMinutes(-5), CheckAfter = Now.AddMinutes(30) }).State);
+    }
+
+    [Fact]
+    public void Import_without_proof_of_key_possession_is_refused_and_changes_nothing()
+    {
+        var r = new Rig(); var good = r.Svc(); Assert.True(good.Import(r.Ent(Sub())).Accepted);
+        var lost = new LicenceStateService(Build1, AppEditionCatalogue.Release1, r.Keys, new NoProof(), r.St, r.C);
+        var saves = r.St.Saves; var before = r.St.Value;
+        var res = lost.ImportStatusToken(r.Tok(Tp()));
+        Assert.False(res.Accepted); Assert.Equal("license_wrong_installation", res.Code);
+        Assert.Equal(saves, r.St.Saves); Assert.Equal(before, r.St.Value);
+    }
+
+    private sealed class NoProof : IInstallationBinding
+    {
+        public string InstallationId => Install; public string KeyThumbprint => Thumb;
+        public bool ProvesPossessionOf(string t) => false;
+    }
+
+    private sealed class RacingStore(Store inner) : ILicenceStateStore
+    {
+        public PersistedLicenceState? Load() => inner.Load();
+        public bool TrySave(PersistedLicenceState? expected, PersistedLicenceState next) => false; // another writer won the compare-and-set
+    }
+
+    [Fact]
+    public void A_compare_and_set_conflict_is_reported_and_nothing_is_saved()
+    {
+        var r = new Rig(); Assert.True(r.Svc().Import(r.Ent(Sub())).Accepted);
+        var svc = new LicenceStateService(Build1, AppEditionCatalogue.Release1, r.Keys, new Binding(), new RacingStore(r.St), r.C);
+        var saves = r.St.Saves; var before = r.St.Value;
+        Assert.Equal("license_state_conflict", svc.ImportStatusToken(r.Tok(Tp())).Code);
+        Assert.Equal("license_state_conflict", svc.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub(6)), r.Tok(Tp()))).Code);
+        Assert.Equal(saves, r.St.Saves); Assert.Equal(before, r.St.Value);
     }
 
     [Fact]

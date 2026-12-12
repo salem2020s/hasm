@@ -24,6 +24,13 @@ public sealed record StatusTokenVerdict(bool Valid, string Code, StatusTokenInfo
 
 public static class StatusTokenVerifier
 {
+    /// <summary>
+    /// Upper bound by which a signed server time may exceed t_eff (D-580). The entitlement verifier refuses an issuedAt later than t_eff with no skew and notBefore with 60 s; a status token is fetched at the moment of use from the
+    /// central service, so a modest allowance covers ordinary clock offset between the service and the installation while a token signed far ahead (a central clock fault or a stolen key) cannot push the persisted high-water
+    /// (which only ever rises) into the future and lock every subscription of the installation read-only.
+    /// </summary>
+    public static readonly TimeSpan ServerTimeSkew = TimeSpan.FromHours(1);
+
     public const string Prefix = "HSTS2.";
     public const int MaxLength = EntitlementCodec.MaxFileLength;
     private static readonly byte[] Domain = Encoding.ASCII.GetBytes("HASM-STATUS-v2\0");
@@ -73,9 +80,9 @@ public static class StatusTokenVerifier
     }
 
     /// <param name="entitlement">The ALREADY VERIFIED subscription entitlement the token must belong to (a perpetual entitlement never has a token).</param>
-    /// <param name="previousServerTime">The signed server time of the stored token (null when none): an OLDER token is refused <c>status_token_stale</c> (replay of a former "good" token after a "suspended" one); the same time is accepted (idempotent re-import).</param>
+    /// <param name="previous">The stored verified token (null when none): an OLDER token is refused <c>status_token_stale</c> (replay of a former "good" token after a "suspended" one); the same signed time is accepted ONLY for identical content (idempotent re-import), never to replace a different token signed in the same second.</param>
     /// <param name="highWater">The persisted t_eff high-water.</param>
-    public static StatusTokenVerdict Verify(string? token, EntitlementPayload? entitlement, IReadOnlyList<EntitlementPublicKey> keys, DateTimeOffset now, DateTimeOffset? previousServerTime = null,
+    public static StatusTokenVerdict Verify(string? token, EntitlementPayload? entitlement, IReadOnlyList<EntitlementPublicKey> keys, DateTimeOffset now, StatusTokenInfo? previous = null,
         DateTimeOffset? highWater = null, IReadOnlyCollection<string>? reservedKeyFingerprints = null)
     {
         var tEff = EffectiveTimeSafe(now, highWater);
@@ -102,18 +109,27 @@ public static class StatusTokenVerifier
             if (reg.Compromised) return Refuse("status_token_key_revoked");
 
             // semantic checks only after authenticity; every binding compares a SIGNED field with the verified entitlement
-            if (!Statuses.Contains(p.Status)) return Refuse("status_token_malformed");
+            // an AUTHENTIC, bound token with an unknown status (a future server status) is NOT ignored: it fails closed to Suspended through the state machine (design 3.3 / D-569); only an empty or overlong value is malformed
+            if (p.Status.Length is 0 or > 32) return Refuse("status_token_malformed");
             if (!IsId(p.LicenceId) || !IsId(p.ActivationId) || !IsThumbprint(p.InstallationKey)) return Refuse("status_token_malformed");
             if (p.LicenceId != entitlement.LicenceId) return Refuse("status_token_wrong_licence");
             if (p.ActivationId != entitlement.ActivationId) return Refuse("status_token_wrong_activation");
             if (p.InstallationKey != entitlement.InstallationKey) return Refuse("status_token_wrong_key_binding");
-            if (previousServerTime is { } prev && p.ServerTime < prev) return Refuse("status_token_stale");
+            // the real issuer always produces issuedAt <= serverTime <= checkAfter <= offlineUntil (L3a IssueStatusTokenAsync); anything else is refused, and a future server time beyond the skew never reaches the high-water (D-580)
+            if (!(p.ServerTime <= p.CheckAfter && p.CheckAfter <= p.OfflineUntil && p.ServerTime >= entitlement.IssuedAt)) return Refuse("status_token_window_invalid");
+            if (p.ServerTime > tEff + ServerTimeSkew) return Refuse("status_token_not_yet_valid");
+            var info = new StatusTokenInfo(p.ServerTime, p.PaidThrough, p.CheckAfter, p.OfflineUntil, p.Status, p.LicenceId, p.ActivationId, p.InstallationKey);
+            if (previous is not null && !PersistedOrderOk(previous, info)) return Refuse("status_token_stale");
             // t_eff includes the latest SIGNED server time (design 3): a verified token can raise it, never lower it
             var eff = p.ServerTime > tEff ? p.ServerTime : tEff;
-            return new StatusTokenVerdict(true, "status_token_valid", new StatusTokenInfo(p.ServerTime, p.PaidThrough, p.CheckAfter, p.OfflineUntil, p.Status), eff);
+            return new StatusTokenVerdict(true, "status_token_valid", info, eff);
         }
         catch (Exception) { return Refuse("status_token_verification_error"); }
     }
+
+    /// <summary>A candidate may replace the stored token only when its signed time is later, or equal with identical content (D-580).</summary>
+    public static bool PersistedOrderOk(StatusTokenInfo stored, StatusTokenInfo candidate) =>
+        candidate.ServerTime > stored.ServerTime || (candidate.ServerTime == stored.ServerTime && candidate == stored);
 
     private static DateTimeOffset EffectiveTimeSafe(DateTimeOffset now, DateTimeOffset? hw) => EffectiveTime.Compute(now, hw);
 

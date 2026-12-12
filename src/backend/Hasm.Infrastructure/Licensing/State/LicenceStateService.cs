@@ -186,7 +186,7 @@ public sealed class LicenceStateService
             var v = EntitlementVerifier.Verify(stored.EntitlementFile, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), keys, now, allowList, reserved);
             if (!v.Valid || v.Entitlement is null) return new(false, v.Code);
             if (!Possesses(v.Entitlement)) return new(false, "license_wrong_installation");
-            var t = StatusTokenVerifier.Verify(token, v.Entitlement, keys, now, stored.VerifiedToken?.ServerTime, stored.HighWater, reserved);
+            var t = StatusTokenVerifier.Verify(token, v.Entitlement, keys, now, stored.VerifiedToken, stored.HighWater, reserved);
             if (!t.Valid || t.Info is null) return new(false, t.Code);
             var next = PersistedLicenceState.WithToken(stored, t.Info);
             if (next is null) return new(false, "status_token_stale");
@@ -219,7 +219,7 @@ public sealed class LicenceStateService
             if (next is null) return new(false, "license_downgraded");
             if (response.StatusToken is not null)
             {
-                var t = StatusTokenVerifier.Verify(EntitlementCodec.TrimFileEnding(response.StatusToken), e, keys, now, stored.VerifiedToken?.ServerTime, next.HighWater, reserved);
+                var t = StatusTokenVerifier.Verify(EntitlementCodec.TrimFileEnding(response.StatusToken), e, keys, now, stored.VerifiedToken, next.HighWater, reserved);
                 if (!t.Valid || t.Info is null) return new(false, t.Code);
                 next = PersistedLicenceState.WithToken(next, t.Info);
                 if (next is null) return new(false, "status_token_stale");

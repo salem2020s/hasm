@@ -109,7 +109,7 @@ public sealed record PersistedLicenceState(string? EntitlementFile, string? Acti
     public static PersistedLicenceState? WithToken(PersistedLicenceState current, StatusTokenInfo token)
     {
         if (token is null || current.EntitlementFile is null) return null;
-        if (current.VerifiedToken is { } t && token.ServerTime < t.ServerTime) return null;
+        if (current.VerifiedToken is { } t && !StatusTokenVerifier.PersistedOrderOk(t, token)) return null;
         var hw = current.HighWater is { } h && h > token.ServerTime ? h : token.ServerTime;
         return current with { VerifiedToken = token, HighWater = hw };
     }
