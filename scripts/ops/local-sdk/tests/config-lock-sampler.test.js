@@ -10,7 +10,7 @@ const S = require(path.join(F.BROKER_DIR, 'sampler.js'));
 
 const HELPER = path.join(__dirname, 'helpers', 'fake-mutex-helper.js');
 const SAMPLER = path.join(__dirname, 'helpers', 'fake-sampler-helper.js');
-const base = () => ({ state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/x.lock' }, sampler: { provider: 'static' } });
+const base = () => ({ test_mode: true, state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/x.lock' }, sampler: { provider: 'static' } });
 const bad = (over, re) => assert.throws(() => normalizeConfig({ ...base(), ...over }), re || /invalid broker config/);
 
 // ------------------------------------------------------------- config
@@ -19,7 +19,7 @@ test('config: defaults are the owner policy and workers are disabled', () => {
   assert.equal(c.policy.local_workers_enabled, false); assert.equal(c.policy.local_agent_limit, 2); assert.equal(c.policy.owner_ceiling_approved, false);
   assert.deepEqual([c.policy.pg_workers_idle, c.policy.pg_workers_default, c.policy.pg_workers_max], [0, 2, 3]);
   assert.deepEqual([c.policy.cpu_admit_below_pct, c.policy.cpu_stop_above_pct, c.policy.ram_min_gib], [65, 85, 4]);
-  assert.equal(c.lock.name, DEFAULT_MUTEX); assert.equal(DEFAULT_MUTEX, 'Global\\HASM-AgentSDK-BuildLock');
+  assert.equal(c.lock.name, DEFAULT_MUTEX); assert.equal(DEFAULT_MUTEX, 'Global\\HASM-BuildLock-v1');
   assert.equal(c.sampler.samples, 2); assert.equal(c.sampler.interval_s, 30);
 });
 test('config: agent limit above 2 needs owner_ceiling_approved', () => {
@@ -51,7 +51,7 @@ test('lock: test-flock provider is refused unless HASM_SDK_ENV=test (production 
 });
 test('lock: command provider factory builds from config', () => {
   const c = normalizeConfig({ ...base(), lock: { provider: 'command', command: ['node', HELPER] } });
-  assert.ok(createLockProvider(c, { HASM_SDK_ENV: 'production' }) instanceof CommandLockProvider);
+  assert.ok(createLockProvider(c, { HASM_SDK_ENV: 'test' }) instanceof CommandLockProvider);
 });
 const mk = (dir) => new CommandLockProvider({ command: ['node', HELPER], name: 'Global\\T-' + path.basename(dir), env: { PATH: process.env.PATH, FAKE_MUTEX_DIR: dir } });
 test('lock: acquire, contention (busy), release, reacquire', async () => {

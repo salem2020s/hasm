@@ -36,6 +36,7 @@ function spawnSleeper() {
   return { child: c, pid: c.pid, start: procStart(c.pid), kill: () => { try { c.kill('SIGKILL'); } catch (e) { /* gone */ } } };
 }
 const cfgOf = (dir, policy = {}, extra = {}) => normalizeConfig({
+  test_mode: true,
   state_dir: path.join(dir, 'state'),
   lock: { provider: 'test-flock', flock_path: path.join(dir, 'build.lock'), timeout_ms: 1500, heavy_timeout_ms: 1500 },
   sampler: { provider: 'static', samples: 2, interval_s: 30, max_age_s: 120 },

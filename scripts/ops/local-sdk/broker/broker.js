@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const L = require('../lib.js');
-const { BrokerError, atomicWriteJson, procStart, identityAlive, sleep, iso } = require('./util');
+const { BrokerError, atomicWriteJson, procStart, identityAlive, sleep, iso, procUid, signalIdentity } = require('./util');
 const { Journal } = require('./journal');
 const { assess } = require('./sampler');
 
@@ -14,12 +14,12 @@ const emptyState = () => ({ schema: STATE_SCHEMA, epoch: 0, fencing_token: 1, ag
 const verdictOf = (command, reasons, facts) => L.finish(command, reasons, facts || {});
 
 function defaultKiller(pid, start) {
-  // Only a process whose identity (PID + start time) still matches the recorded one is signalled; never by name.
+  // Only a process whose identity (PID + start time) still matches the recorded one is signalled, verified at kill time through a pidfd; never by name.
   if (!identityAlive(pid, start)) return { killed: false, reason: 'identity not alive' };
-  try { process.kill(pid, 'SIGTERM'); } catch (e) { return { killed: false, reason: e.code }; }
+  if (!signalIdentity(pid, start, 15)) return { killed: false, reason: 'identity changed or gone' };
   const t0 = Date.now();
   while (Date.now() - t0 < 2000 && identityAlive(pid, start)) { const a = new Int32Array(new SharedArrayBuffer(4)); Atomics.wait(a, 0, 0, 50); }
-  if (identityAlive(pid, start)) { try { process.kill(pid, 'SIGKILL'); } catch (e) { /* gone */ } }
+  if (identityAlive(pid, start)) signalIdentity(pid, start, 9);
   return { killed: true };
 }
 
@@ -56,14 +56,17 @@ class Broker {
 
   // Runs fn(state) under the authoritative lock. Re-entrant inside a heavy-build session (the same process already holds the mutex).
   async withLock(fn, { timeoutMs, recover = true } = {}) {
-    if (this._held) { const s = this._load(); const r = await fn(s); this._save(s); return r; }
+    if (this._held) { this._assertHeld(); const s = this._load(); const r = await fn(s); this._assertHeld(); this._save(s); return r; }
     const a = await this.lock.acquire(timeoutMs === undefined ? this.cfg.lock.timeout_ms : timeoutMs, `broker-${process.pid}`);
     if (a.busy) throw new BrokerError(18, 'LOCK_BUSY: the authoritative lock is held by another holder');
     this._held = a.handle;
     try {
       const s = this._load();
       if (recover) this._recover(s);
+      this._abandonedMutex(s, a.handle);
+      this._assertHeld();
       const r = await fn(s);
+      this._assertHeld();                      // review M3: never write state after the helper (and so the mutex) was lost
       this._save(s);
       return r;
     } finally {
@@ -72,9 +75,20 @@ class Broker {
     }
   }
 
+  _assertHeld() { if (!this._held || this._held.lost) throw new BrokerError(18, 'LOCK_LOST: the lock helper died, the mutex is no longer held; nothing is written (fail closed)'); }
+  // A mutex that the OS reports as ABANDONED was held by a holder that died: a recovery event; the fencing token is bumped whatever the journal says.
+  _abandonedMutex(s, handle) {
+    if (!handle || handle.abandoned !== true) return;
+    s.fencing_token += 1;
+    s.last_recovery = [...(s.last_recovery || []), { kind: 'mutex_abandoned', note: 'the previous holder died while holding the mutex' }];
+    this.journal.append({ event: 'mutex_abandoned', fencing_token: s.fencing_token });
+    this.journal.append({ event: 'fence_bump', fencing_token: s.fencing_token, reason: 'abandoned_mutex' });
+  }
   // ------------------------------------------------------------- crash recovery (the mutex is the truth: we hold it, so no live holder exists)
   _recover(s) {
     const report = [];
+    const jr = this.journal.read();
+    if (jr.corrupt.length) report.push({ kind: 'journal_corrupt', first_broken_line: jr.corrupt[0], note: 'entries after the first break are untrusted and were not used for cleanup' });
     const open = this.journal.openLeases();
     for (const lease of open) {
       const heavy = lease.kind === 'heavy';
@@ -191,7 +205,10 @@ class Broker {
       if (s.heavy_holder) throw new BrokerError(17, 'a heavy build holds the slot');
       if (!as.admit) throw new BrokerError(17, `ADMISSION_DENIED: ${as.reasons.join(',')}${as.stop ? ' (stop-admitting)' : ''}`, { reasons: as.reasons, stop: as.stop });
       if (at < this.now() - this.cfg.sampler.max_age_s * 1000 - this.cfg.sampler.interval_s * this.cfg.sampler.samples * 1000) throw new BrokerError(17, 'ADMISSION_DENIED: samples too old');
-      const job = { job_id, kind: 'pg', agent_id, reservation_id, pg_workers: want, pid: a.pid, start: a.start, processes, admitted_at: iso(this.now()), fencing_token: s.fencing_token };
+      // review L6: a caller-supplied process list is accepted only for live processes (PID + start time) owned by the same uid as the registered agent
+      const agentUid = procUid(a.pid);
+      if (!Array.isArray(processes) || processes.length > 64 || processes.some((p) => !p || !Number.isInteger(p.pid) || p.pid <= 1 || procUid(p.pid) === null || procUid(p.pid) !== agentUid || !this.identity.alive(p.pid, p.start))) throw new BrokerError(17, 'processes must be live processes owned by the registering agent (at most 64)');
+      const job = { job_id, kind: 'pg', agent_id, reservation_id, pg_workers: want, pid: a.pid, start: a.start, processes: processes.map((p) => ({ pid: p.pid, start: String(p.start) })), admitted_at: iso(this.now()), fencing_token: s.fencing_token };
       s.jobs[job_id] = job;
       this.journal.append({ event: 'lease_start', kind: 'pg', job_id, holder_id: agent_id, pid: a.pid, start: a.start, resources: { pg_workers: want, processes }, reservation_id, fencing_token: s.fencing_token });
       return { admitted: true, job_id, pg_workers: want, active_pg_workers: used + want, fencing_token: s.fencing_token, samples: as.samples.length };
@@ -200,7 +217,9 @@ class Broker {
   async recordProcesses(job_id, processes) {
     return this.withLock(async (s) => {
       const j = s.jobs[job_id]; if (!j) throw new BrokerError(17, 'unknown job');
-      j.processes = processes;
+      const agentUid = procUid(j.pid);
+      if (!Array.isArray(processes) || processes.length > 64 || processes.some((p) => !p || !Number.isInteger(p.pid) || p.pid <= 1 || procUid(p.pid) === null || procUid(p.pid) !== agentUid || !this.identity.alive(p.pid, p.start))) throw new BrokerError(17, 'processes must be live processes owned by the registering agent (at most 64)');
+      j.processes = processes.map((p) => ({ pid: p.pid, start: String(p.start) }));
       this.journal.append({ event: 'lease_update', job_id, resources: { pg_workers: j.pg_workers, processes }, fencing_token: s.fencing_token });
       return { job_id };
     });
@@ -218,10 +237,12 @@ class Broker {
     const a = await this.lock.acquire(this.cfg.lock.heavy_timeout_ms, `heavy-${process.pid}`);
     if (a.busy) throw new BrokerError(18, 'LOCK_BUSY: the heavy-build slot is taken');
     this._held = a.handle;
-    let result;
+    let result; let watcher = null;
     try {
       const s = this._load();
       this._recover(s);
+      this._abandonedMutex(s, a.handle);
+      this._assertHeld();
       this._reapAgents(s);
       const ag = s.agents[agent_id]; const r = s.reservations[reservation_id];
       if (!ag) throw new BrokerError(17, `AGENT_UNKNOWN: ${agent_id}`);
@@ -232,12 +253,19 @@ class Broker {
       s.heavy_holder = { job_id, agent_id, reservation_id, pid: process.pid, start: this.identity.start(process.pid), since: iso(this.now()) };
       this.journal.append({ event: 'lease_start', kind: 'heavy', job_id, holder_id: agent_id, pid: process.pid, start: s.heavy_holder.start, resources: { heavy_build_slot: true }, reservation_id, fencing_token: s.fencing_token });
       this._save(s);
-      try { result = await fn(); } finally {
-        const s2 = this._load(); s2.heavy_holder = null;
-        this.journal.append({ event: 'lease_end', job_id, reason: 'released', fencing_token: s2.fencing_token });
-        this._save(s2);
-      }
+      // review M3: a lost helper (= lost mutex) aborts the build through the AbortSignal and the slot is reported lost; nothing is written without the lock
+      const ac = new AbortController(); const h = a.handle;
+      watcher = setInterval(() => { if (h.lost && !ac.signal.aborted) ac.abort(); }, 100);
+      let lostDuring = false; let fnErr = null;
+      try { result = await fn({ signal: ac.signal }); } catch (e) { fnErr = e; } finally { lostDuring = h.lost === true; }
+      if (lostDuring) throw new BrokerError(18, 'LOCK_LOST: the mutex was lost during the heavy build; the build was aborted and the slot is released (the next acquirer recovers the orphan lease)');
+      const s2 = this._load(); s2.heavy_holder = null;
+      this.journal.append({ event: 'lease_end', job_id, reason: fnErr ? 'build_failed' : 'released', fencing_token: s2.fencing_token });
+      this._assertHeld();
+      this._save(s2);
+      if (fnErr) throw fnErr;
     } finally {
+      if (watcher) clearInterval(watcher);
       const h = this._held; this._held = null;
       await this.lock.release(h);
     }

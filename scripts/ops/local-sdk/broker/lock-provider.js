@@ -10,6 +10,8 @@
 // stdin EOF while holding = release and exit. Anything else (bad JSON, wrong v, unknown status, oversized line, early exit) = error, fail closed.
 const { spawn } = require('child_process');
 const { BrokerError } = require('./util');
+const { DEFAULT_MUTEX } = require('./config');
+const { adapterCommand } = require('./adapter');
 
 const MAX_LINE = 4096;
 const HOLD_STATES = new Set(['acquired', 'busy', 'error', 'released', 'free', 'info', 'unsupported']);
@@ -58,7 +60,7 @@ class LockProvider {
 class CommandLockProvider extends LockProvider {
   constructor({ command, name, env, graceMs = 5000 }) { super(); this.command = command; this.name = name; this.env = env; this.graceMs = graceMs; }
   async _one(req, waitMs) {
-    const c = new Conn(this.command, this.env);
+    const c = new Conn(typeof this.command === 'function' ? this.command() : this.command, this.env);   // re-verified before every spawn when a factory (adapter) is used
     c.send(req);
     const m = await c.next(waitMs);
     return { c, m };
@@ -73,7 +75,7 @@ class CommandLockProvider extends LockProvider {
     if (r.status === 'busy') { c.send({ v: 1, op: 'release' }); c.kill(); await c.waitClosed(2000); return { busy: true }; }
     if (r.status === 'error') return fail(`lock helper error: ${String(r.error).slice(0, 200)}`);
     if (r.status !== 'acquired') return fail(`unexpected helper status ${r.status}`);
-    const handle = { conn: c, lost: false, owner_pid: r.owner_pid };
+    const handle = { conn: c, lost: false, owner_pid: r.owner_pid, abandoned: r.abandoned === true };
     c.child.once('close', () => { handle.lost = true; });
     return { handle };
   }
@@ -140,11 +142,20 @@ class TestFlockProvider extends LockProvider {
 
 function createLockProvider(cfg, env = process.env) {
   const l = cfg.lock;
+  const refuse = (m) => new BrokerError(17, m);
+  if (/probe/i.test(String(l.name))) throw refuse('the Probe mutex is a dry-run probe, never a lock: refused');
   if (l.provider === 'test-flock') {
-    if (env.HASM_SDK_ENV !== 'test') throw new BrokerError(17, 'the test-flock lock provider is refused unless HASM_SDK_ENV=test (it is never allowed in production)');
+    // two independent conditions: the environment AND the explicit root-owned config flag (review L7); both are refused on every non-test path.
+    if (env.HASM_SDK_ENV !== 'test') throw refuse('the test-flock lock provider is refused unless HASM_SDK_ENV=test (it is never allowed in production)');
+    if (cfg.test_mode !== true) throw refuse('the test-flock lock provider needs the root-owned config flag test_mode: true');
     return new TestFlockProvider({ path: l.flock_path });
   }
-  if (l.provider === 'command') return new CommandLockProvider({ command: l.command, name: l.name, env: { PATH: process.env.PATH, HASM_SDK_ENV: env.HASM_SDK_ENV } });
+  if (l.provider === 'command') {
+    // production (and unset) environment: exactly ONE authoritative mutex name
+    if (env.HASM_SDK_ENV !== 'test' && l.name !== DEFAULT_MUTEX) throw refuse(`production requires the mutex ${DEFAULT_MUTEX}`);
+    if (env.HASM_SDK_ENV !== 'test' && !l.adapter) throw refuse('production requires lock.adapter (hash-verified release copy); an arbitrary lock.command is refused');
+    return new CommandLockProvider({ command: l.adapter ? () => adapterCommand(l.adapter, env) : l.command, name: l.name, env: { PATH: process.env.PATH, HASM_SDK_ENV: env.HASM_SDK_ENV } });
+  }
   throw new BrokerError(3, `unknown lock provider ${l.provider}`);
 }
 module.exports = { LockProvider, CommandLockProvider, TestFlockProvider, createLockProvider, parseLine, Conn, MAX_LINE };

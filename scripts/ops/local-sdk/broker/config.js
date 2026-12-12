@@ -2,14 +2,17 @@
 // Broker configuration: strict allow-list, defaults from docs/LOCAL-SDK-QUEUE.md section 10, fail closed on anything unknown.
 const fs = require('fs');
 const path = require('path');
-const { BrokerError } = require('./util');
+const { BrokerError, assertRootOwnedPath } = require('./util');
 
-const DEFAULT_MUTEX = 'Global\\HASM-AgentSDK-BuildLock';
+// ONE authoritative production mutex (distinct from the dry-run Probe of the owner's kit, which is never a lock).
+const DEFAULT_MUTEX = 'Global\\HASM-BuildLock-v1';
+const PROBE_MUTEX = 'Global\\HASM-BuildLock-v1-Probe';
 const DEFAULTS = {
   schema: 'hasm-local-sdk-broker-config/1',
   state_dir: null,
-  lock: { provider: 'command', name: DEFAULT_MUTEX, command: [], timeout_ms: 5000, heavy_timeout_ms: 600000, flock_path: null },
-  sampler: { provider: 'command', command: [], max_age_s: 120, samples: 2, interval_s: 30 },
+  test_mode: false,   // root-owned flag that alone allows the test-flock provider (together with HASM_SDK_ENV=test); never true in production
+  lock: { provider: 'command', name: DEFAULT_MUTEX, command: [], timeout_ms: 5000, heavy_timeout_ms: 600000, flock_path: null, adapter: null },
+  sampler: { provider: 'command', command: [], max_age_s: 120, samples: 2, interval_s: 30, low_window_s: null, high_window_s: null, adapter: null },
   policy: {
     local_workers_enabled: false,
     local_agent_limit: 2, owner_ceiling_approved: false,
@@ -53,21 +56,38 @@ function normalizeConfig(raw) {
   if (!num(p.ram_min_gib, 0, 1024) || !num(p.host_ram_min_gib, 0, 1024) || !num(p.host_disk_min_gib, 0, 1e6) || !num(p.host_cpu_below_pct, 1, 100)) errs.push('resource thresholds invalid');
   if (!int(p.heartbeat_interval_s, 1, 3600) || !int(p.stale_heartbeats, 1, 100) || !int(p.resume_claim_window_min, 1, 120)) errs.push('heartbeat or resume settings invalid');
   const l = c.lock;
+  if (typeof c.test_mode !== 'boolean') errs.push('test_mode must be boolean');
+  if (l.provider === 'test-flock' && c.test_mode !== true) errs.push('lock.provider test-flock needs the root-owned flag test_mode: true');
+  if (/probe/i.test(String(l.name))) errs.push('lock.name must not be the Probe mutex (the probe is a dry-run, never a lock)');
   if (!['command', 'test-flock'].includes(l.provider)) errs.push('lock.provider must be command or test-flock');
   if (typeof l.name !== 'string' || !/^Global\\[A-Za-z0-9._-]{1,100}$/.test(l.name)) errs.push('lock.name must look like Global\\<name>');
-  if (l.provider === 'command' && !(Array.isArray(l.command) && l.command.length >= 1 && l.command.every((x) => typeof x === 'string' && x.length > 0))) errs.push('lock.command must be a non-empty string array for the command provider');
+  const adOk = (a, at) => { if (a === null) return false; if (!a || typeof a !== 'object' || Array.isArray(a) || Object.keys(a).some((k) => !['file', 'sha256', 'interpreter'].includes(k)) || typeof a.file !== 'string' || !path.isAbsolute(a.file) || !/^[0-9a-f]{64}$/.test(String(a.sha256)) || (a.interpreter !== undefined && !(c.test_mode === true && Array.isArray(a.interpreter) && a.interpreter.every((x) => typeof x === 'string')))) errs.push(`${at}.adapter needs {file (absolute), sha256 (64 hex)}; interpreter only with test_mode`); return true; };
+  const lockAd = adOk(l.adapter, 'lock');
+  if (l.provider === 'command' && !lockAd && !(Array.isArray(l.command) && l.command.length >= 1 && l.command.every((x) => typeof x === 'string' && x.length > 0))) errs.push('lock.command (test) or lock.adapter must be set for the command provider');
+  if (l.provider === 'command' && lockAd && l.command.length) errs.push('lock.command must be empty when lock.adapter is set');
   if (l.provider === 'test-flock' && (typeof l.flock_path !== 'string' || !path.isAbsolute(l.flock_path))) errs.push('lock.flock_path must be absolute for test-flock');
   if (!int(l.timeout_ms, 0, 600000) || !int(l.heavy_timeout_ms, 0, 7200000)) errs.push('lock timeouts invalid');
   const s = c.sampler;
-  if (!['command', 'static'].includes(s.provider)) errs.push('sampler.provider must be command or static');
-  if (s.provider === 'command' && !(Array.isArray(s.command) && s.command.length >= 1)) errs.push('sampler.command must be a non-empty array');
-  if (!int(s.samples, 2, 10) || !int(s.interval_s, 0, 600) || !int(s.max_age_s, 1, 3600)) errs.push('sampler settings invalid (samples >= 2)');
+  if (!['command', 'wsl-host', 'static'].includes(s.provider)) errs.push('sampler.provider must be command, wsl-host or static');
+  const smpAd = adOk(s.adapter, 'sampler');
+  if (['command', 'wsl-host'].includes(s.provider) && !smpAd && !(Array.isArray(s.command) && s.command.length >= 1)) errs.push('sampler.command (test) or sampler.adapter must be set');
+  if (smpAd && s.command.length) errs.push('sampler.command must be empty when sampler.adapter is set');
+  if (s.low_window_s !== null || s.high_window_s !== null) {
+    // window semantics (owner kit): samples every interval_s; admit only if CPU stayed below the admit threshold for the whole low window; stop admitting when CPU stayed above the stop threshold for the whole high window
+    if (!int(s.low_window_s, 1, 600) || !int(s.high_window_s, 1, 600) || !int(s.interval_s, 1, 600) || s.interval_s > s.high_window_s || s.interval_s > s.low_window_s) errs.push('sampler windows invalid (need integer interval_s, low_window_s, high_window_s with interval_s <= both windows)');
+    else { s.samples = Math.floor(Math.max(s.low_window_s, s.high_window_s) / s.interval_s) + 1; if (s.samples > 50) errs.push('sampler windows need more than 50 samples'); }
+  }
+  if (!int(s.samples, 2, 50) || !int(s.interval_s, 0, 600) || !int(s.max_age_s, 1, 3600)) errs.push('sampler settings invalid (samples >= 2)');
   if (errs.length) throw new BrokerError(3, `invalid broker config: ${errs.join('; ')}`, { errors: errs });
   return c;
 }
-function loadConfig(file) {
+function loadConfig(file, env = process.env) {
+  // Outside the test environment the config must be root-owned with root-owned parents and no group/other write (the broker policy is root's, not a worker's).
+  if (env.HASM_SDK_ENV !== 'test') assertRootOwnedPath(file);
   let raw;
   try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new BrokerError(3, `cannot read config ${file}: ${e.message}`); }
-  return normalizeConfig(raw);
+  const c = normalizeConfig(raw);
+  if (c.test_mode && env.HASM_SDK_ENV !== 'test') throw new BrokerError(17, 'test_mode is refused outside HASM_SDK_ENV=test');
+  return c;
 }
-module.exports = { DEFAULTS, DEFAULT_MUTEX, normalizeConfig, loadConfig };
+module.exports = { DEFAULTS, DEFAULT_MUTEX, PROBE_MUTEX, normalizeConfig, loadConfig };

@@ -5,10 +5,11 @@
 // Output: one JSON line. Exit codes: 0 ok; 2 usage; 3 input/internal (fail closed); 14 stale fence; 17 policy/resource refusal; 18 lock busy; 19 workers disabled;
 // lifecycle verdict commands pass the verifier exit codes (10-17) through.
 const fs = require('fs');
-const { spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 const { loadConfig } = require('./config');
 const { createLockProvider } = require('./lock-provider');
-const { CommandSampler } = require('./sampler');
+const { CommandSampler, WslHostSampler } = require('./sampler');
+const { adapterCommand } = require('./adapter');
 const { Broker } = require('./broker');
 const { BrokerError } = require('./util');
 
@@ -26,15 +27,19 @@ const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) {
 const intArg = (v, name) => { if (v === undefined) return undefined; if (!/^[0-9]{1,9}$/.test(String(v))) throw new BrokerError(2, `${name} must be an integer`); return Number(v); };
 
 function buildBroker(cfg, env) {
-  if (cfg.sampler.provider !== 'command') throw new BrokerError(3, 'the CLI supports only the command sampler provider');
-  return new Broker(cfg, { lock: createLockProvider(cfg, env), sampler: new CommandSampler({ command: cfg.sampler.command }) });
+  const sm = cfg.sampler;
+  if (!['command', 'wsl-host'].includes(sm.provider)) throw new BrokerError(3, 'the CLI supports only the command and wsl-host sampler providers');
+  if (env.HASM_SDK_ENV !== 'test' && !sm.adapter) throw new BrokerError(17, 'production requires sampler.adapter (hash-verified release copy)');
+  const command = sm.adapter ? () => adapterCommand(sm.adapter, env) : sm.command;
+  const sampler = sm.provider === 'wsl-host' ? new WslHostSampler({ command }) : new CommandSampler({ command });
+  return new Broker(cfg, { lock: createLockProvider(cfg, env), sampler });
 }
 
 async function run(argv, env = process.env) {
   const a = parseArgs(argv);
   const cmd = a._[0];
   if (!a.config || !cmd || a._.length !== 1) throw new BrokerError(2, 'usage: local-sdk-broker --config <file> <command> [options]');
-  const cfg = loadConfig(a.config);
+  const cfg = loadConfig(a.config, env);
   const b = buildBroker(cfg, env);
   const need = (k) => { if (a[k] === undefined || a[k] === true) throw new BrokerError(2, `--${k} is required`); return a[k]; };
   const verdict = (v) => ({ out: v.verdict, exit: v.exit });
@@ -48,7 +53,7 @@ async function run(argv, env = process.env) {
     case 'release': return { out: await b.release(need('job')), exit: 0 };
     case 'heavy': {
       if (!a.rest || !a.rest.length) throw new BrokerError(2, 'heavy needs -- <command...>');
-      const code = await b.runHeavy({ agent_id: need('agent'), reservation_id: need('reservation-id'), fencing_token: intArg(need('fencing-token'), 'fencing-token'), job_id: need('job') }, async () => spawnSync(a.rest[0], a.rest.slice(1), { stdio: 'inherit' }).status);
+      const code = await b.runHeavy({ agent_id: need('agent'), reservation_id: need('reservation-id'), fencing_token: intArg(need('fencing-token'), 'fencing-token'), job_id: need('job') }, ({ signal }) => new Promise((res) => { const c = spawn(a.rest[0], a.rest.slice(1), { stdio: 'inherit' }); const stop = () => { try { c.kill('SIGKILL'); } catch (e) { /* gone */ } }; signal.addEventListener('abort', stop); c.on('close', (code) => res(code === null ? 1 : code)); c.on('error', () => res(127)); }));
       return { out: { heavy_exit: code }, exit: code === 0 ? 0 : 1 };
     }
     case 'reserve': return verdict(await b.reserve({ text: readText(need('reservation')), facts: a.facts ? readJson(a.facts) : {}, authoring: a.authoring === true }));

@@ -49,7 +49,37 @@ function identityAlive(pid, start) {
   const p = procInfo(pid);
   return !!p && p.state !== 'Z' && p.state !== 'X' && String(p.start) === String(start);
 }
+const procUid = (pid) => { try { return fs.statSync(`/proc/${pid}`).uid; } catch (e) { return null; } };
+// Signals a process only after re-verifying PID + start time AT KILL TIME through a pidfd (review L6): the pidfd pins the process, the start time is read after it
+// was opened, the signal goes through the pidfd, so a reused PID can never be hit. Falls back to check-then-kill when python3 (3.9+) is unavailable.
+const PIDFD_PY = 'import os,signal,sys\npid=int(sys.argv[1]);start=sys.argv[2];sig=int(sys.argv[3])\ntry:\n fd=os.pidfd_open(pid)\nexcept OSError:\n print("gone");sys.exit(0)\ns=open("/proc/%d/stat"%pid).read();f=s[s.rindex(")")+2:].split(" ")\nif f[19]!=start or f[0] in "ZX":\n print("identity");sys.exit(0)\nsignal.pidfd_send_signal(fd,sig);print("sent")';
+function signalIdentity(pid, start, sig) {
+  const { spawnSync } = require('child_process');
+  const py = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x));
+  if (py) { const r = spawnSync(py, ['-I', '-c', PIDFD_PY, String(pid), String(start), String(sig)], { encoding: 'utf8' }); if (r.status === 0) return r.stdout.trim() === 'sent'; }
+  if (!identityAlive(pid, start)) return false;
+  try { process.kill(pid, sig); return true; } catch (e) { return false; }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 
-module.exports = { BrokerError, EXIT, sha256, sha256File, fsyncDir, atomicWriteJson, appendLineSync, procInfo, procStart, identityAlive, sleep, iso };
+// Every component of the (real) path must be a non-symlink, root-owned, not group/other writable directory (the leaf may be a file). Refusal = exit 17.
+function assertRootOwnedPath(p) {
+  const refuse = (m) => new BrokerError(17, m);
+  if (typeof p !== 'string' || !path.isAbsolute(p)) throw refuse(`not an absolute path: ${p}`);
+  let real;
+  try { real = fs.realpathSync(p); } catch (e) { throw refuse(`path ${p} is not usable (${e.code})`); }
+  if (real !== path.resolve(p)) throw refuse(`path ${p} resolves elsewhere (${real}): symlink in the path`);
+  const chk = (q) => {
+    const st = fs.lstatSync(q);
+    if (st.isSymbolicLink()) throw refuse(`${q} is a symbolic link`);
+    if (st.uid !== 0) throw refuse(`${q} is not root-owned (uid ${st.uid})`);
+    if (st.mode & 0o022) throw refuse(`${q} is group/other writable`);
+  };
+  chk('/');
+  let cur = '/';
+  for (const part of real.split('/').filter(Boolean)) { cur = path.join(cur, part); chk(cur); }
+  return real;
+}
+
+module.exports = { procUid, signalIdentity, assertRootOwnedPath, BrokerError, EXIT, sha256, sha256File, fsyncDir, atomicWriteJson, appendLineSync, procInfo, procStart, identityAlive, sleep, iso };

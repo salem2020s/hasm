@@ -22,7 +22,7 @@ test('workers disabled: register, admit, claim and heavy all refuse (exit 19)', 
   await rejectsCode(ctx.b.claim({ reservation_id: F.RID, claim: {} }), 19);
   await rejectsCode(ctx.b.runHeavy({ agent_id: 'local-sdk-1', reservation_id: F.RID, fencing_token: 2, job_id: 'h' }, async () => 1), 19);
 });
-test('workers disabled by default config value', () => { assert.equal(F.normalizeConfig({ state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/l' }, sampler: { provider: 'static' } }).policy.local_workers_enabled, false); });
+test('workers disabled by default config value', () => { assert.equal(F.normalizeConfig({ test_mode: true, state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/l' }, sampler: { provider: 'static' } }).policy.local_workers_enabled, false); });
 
 // ------------------------------------------------------------- agents
 test('agents: register, heartbeat, deregister', async () => {
