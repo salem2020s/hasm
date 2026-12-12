@@ -1023,6 +1023,14 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
 .workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
 .workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
+/* L3-CLIP (UI Wave 2 slice 2): the section keeps its approved 28vh cap (RG-4) and scrolls; a line cut at the cap is the visible cue, so a scroll shadow (tokens only; `local` layers cover it at the scroll ends) marks the edge that still has content and the cut reads as scrolling, not as a defect. No geometry change. */
+.workspace-tabsection {
+  background:
+    linear-gradient(var(--color-card) 30%, transparent) center top / 100% 1rem no-repeat local,
+    linear-gradient(transparent, var(--color-card) 70%) center bottom / 100% 1rem no-repeat local,
+    linear-gradient(to bottom, var(--color-border), transparent) center top / 100% 0.5rem no-repeat scroll,
+    linear-gradient(to top, var(--color-border), transparent) center bottom / 100% 0.5rem no-repeat scroll;
+}
 .workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
 .workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
 .workspace-toolbay-tool { min-inline-size: 0; }
