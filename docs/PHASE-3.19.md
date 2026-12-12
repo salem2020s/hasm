@@ -46,3 +46,9 @@ Open questions (owner or accounting/legal, none answered by this branch):
 * Q-CHQ-4: permission codes and the management wrapper (RBAC and branch scope) are not defined; the services carry no authorization by design.
 * Q-CHQ-5: does a policy version need the maker-checker approval used by the other mappings (D-206)? Only append-only versions with an actor are built.
 * R-01 / D-550: legal evidence for endorsement, "receipt equals settlement" and the deferred-cheque treatment is PENDING-EVIDENCE: endorsement stays refused and the policy cannot be enabled.
+
+## Read surface (branch `feature/3.17-3.19-read-local`, migration-free)
+
+Added: `ChequeReadService` (list, due-soon, detail; `company.cheques.view`, branch-scoped, catalog only, in no preset) and the routes `GET /api/v1/company/cheques`, `/due-soon`, `/{id}`. No change to `ChequeRegisterService`, no write route, no posting. Contract: `docs/api-contracts/cheques-receivables-read.md`. Tests: `ChequeReceivablesReadTests` (PostgreSQL, 5 tests) and `ChequeReceivablesReadUnitTests`.
+
+Open choice for the independent reviewer: the ordinary-versus-privileged classification of the new view permission(s) (`PrivilegedAccess.cs`, pinned in `PrivilegedAccessTests`) is a TEAM decision, not settled by this phase document.
