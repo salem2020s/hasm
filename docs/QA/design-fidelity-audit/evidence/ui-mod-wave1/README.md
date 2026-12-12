@@ -15,6 +15,18 @@ Claude confirmed main `9c9b876dea0bdb1d5526d0c8fbc41c7511b5bb6b` as the base. Th
 | C1–C4 | Stock and stocktake tracking remain outside the Lines scrollports. Reverify the gate-on/off fixtures and the authorized tracking UI with synthetic data. [Prior S5 render evidence](../s5-tracking-ui/README.md) |
 | Deferred | D1 awaits Claude's contract confirmation. D2–D8/D10 and owner-controlled decisions remain in the batch tracker. Cheque register, open items and ageing remain design-only. Geometry pins require the existing protected-file process. |
 
+## Combined journal tools at all three window sizes
+
+The comparisons pair the reviewed D-497 implementation with the Wave 1 production bundle. The journal action bar stays in the viewport and an editable line remains visible at 960×600 in Arabic and English.
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1920×1080 | [Comparison](journal-combined-ar-1920x1080.jpg) | [Comparison](journal-combined-en-1920x1080.jpg) |
+| 1366×768 | [Comparison](journal-combined-ar-1366x768.jpg) | [Comparison](journal-combined-en-1366x768.jpg) |
+| 960×600 | [Comparison](journal-combined-ar-960x600.jpg) | [Comparison](journal-combined-en-960x600.jpg) |
+
+The [raw measurements](journal-tool-geometry.jsonl) cover the unmodified workspace, docked calculator, combined tools, floating calculator and automatic fallback.
+
 ## Cash voucher geometry at 960×600
 
 In the candidate the entire first row fits with no tools, Calculator, or Calculator plus Learning Mode and Information Panel. The row ends at y=486 in Arabic and y=474 in English. The Save bar starts at y=545 in both locales. That leaves 59 px and 71 px respectively. All ten reduced-layout cases passed. [Arabic comparison](cash-voucher-ar-960x600.jpg) · [English comparison](cash-voucher-en-960x600.jpg)
