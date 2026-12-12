@@ -1,4 +1,4 @@
-# HANDOVER LIVING (Cloud -> local CLI), last updated 2026-12-12 12:15 Vienna; trust GitHub over this text
+# HANDOVER LIVING (Cloud -> local CLI), last updated 2026-12-12 13:20 Vienna; trust GitHub over this text
 
 Procedure: `docs/SESSION-ROTATION.md` section 21 (mandatory). State only; no decision is created here. Update this section after every completed task, review, push and merge.
 
@@ -11,9 +11,9 @@ Procedure: `docs/SESSION-ROTATION.md` section 21 (mandatory). State only; no dec
 | Branch | SHA | State | Next |
 |---|---|---|---|
 | batch/8-local | 1bb61b11 | assembled (S8 4.1 runbook+tests, S5 notice read, 3.17/3.19 read, 3.8E/NC/3.15-S6/naming docs), `wip(batch8)`, full local PG + backend-build on final head NOT yet run (disk was full earlier; agent resumed) | finish validation, independent Opus full-diff review, PR, exact-head CI, merge. Registry header expected 3158 (check against discovery). Does NOT yet contain the later 5.2 H-1, 4.2, 3.27, 4.4 branches |
-| feature/5.2-h1-approve-show-local | 6f7b9dad | H-1 fix (approval-show + confirm-hash); review (docs/review-5.2-h1-fix ea4e6632) REQUESTS CHANGES: High H-A (e2e harness orchestrate.mjs lacks --confirm-hash: would break required e2e-fullstack), Medium M-1 (mfa-downgrade payload lacks role ids), Lows; fixes IN PROGRESS by an agent | push fixes, confirmation review, then batch |
-| feature/4.2-l4bc-local | 43bba811 | HSTS2 status-token verifier + activation-response acceptance (inert, unwired; D-580); fixes for review 1 pushed; confirmation Opus review IN PROGRESS | review verdict, batch |
-| feature/3.27-m2-local | fcee7ce4 | M2a analyzer + M3 templates (inert); review fixes pushed (L1 glossary, A2 timezone, Lows); confirmation covered by batch review | batch |
+| feature/5.2-h1-approve-show-local | 586727ec | H-1 fix (approval-show + confirm-hash 16 hex); review 1 (docs/review-5.2-h1-fix ea4e6632) requested changes (High H-A e2e harness, Medium M-1 mfa-downgrade role ids, Lows); fixes pushed at 586727ec (PG subset 84/84, e2e-fullstack NOT RUN); confirmation Opus review 2 IN PROGRESS (branch docs/review-5.2-h1-fix-2) | review verdict, then batch; registry header 3149 raise-only |
+| feature/4.2-l4bc-local | dddcbb53 | HSTS2 status-token verifier + activation-response acceptance (inert, unwired; D-580); independent Opus review 2 APPROVE at 43bba811 (record docs/review-4.2-hsts2-2 31521d0e), new Lows N1-N3 closed at dddcbb53 (docs/dead code only); 15 commits behind main | merge main, next batch; activation BLOCKED (D-569) |
+| feature/3.27-m2-local | fcee7ce4 | M2a analyzer + M3 templates (inert); review 1 (docs/review-3.27-m2 e21dd3cf) fixes pushed (L1 glossary, A2 timezone, Lows); no separate confirmation: covered by the batch full-diff review | batch |
 | feature/4.3-4.8-eligible-local | b5ff6800 | 4.4 preflight evaluators (checks 5-db, 6, 7); agent continuing with fact readers (needs own PG cluster) | batch |
 | feature/3.17-3.19-read-local | 8418ec08 | cheque + receivables read surfaces, 5 PG tests (in batch/8-local) | batch 8 |
 | feature/4.1-s8-local | b896be5b | S8 runbook + 5 PG regression tests (in batch/8-local) | batch 8 |
