@@ -15,4 +15,8 @@ Claude confirmed main `9c9b876dea0bdb1d5526d0c8fbc41c7511b5bb6b` as the base. Th
 | C1–C4 | Stock and stocktake tracking remain outside the Lines scrollports. Reverify the gate-on/off fixtures and the authorized tracking UI with synthetic data. [Prior S5 render evidence](../s5-tracking-ui/README.md) |
 | Deferred | D1 awaits Claude's contract confirmation. D2–D8/D10 and owner-controlled decisions remain in the batch tracker. Cheque register, open items and ageing remain design-only. Geometry pins require the existing protected-file process. |
 
+## Cash voucher geometry at 960×600
+
+In the candidate the entire first row fits with no tools, Calculator, or Calculator plus Learning Mode and Information Panel. The row ends at y=486 in Arabic and y=474 in English. The Save bar starts at y=545 in both locales. That leaves 59 px and 71 px respectively. All ten reduced-layout cases passed. [Arabic comparison](cash-voucher-ar-960x600.jpg) · [English comparison](cash-voucher-en-960x600.jpg)
+
 Source, Chromium mock, HTTPS/PostgreSQL and native evidence are separate. Local Tauri build status is NOT RUN because this Linux executor has no Cargo/Rust toolchain or root provisioning for GTK 3 and WebKitGTK 4.1 development libraries. The hosted `desktop-build` on the exact candidate remains mandatory. Native Windows and manual screen-reader acceptance require their own evidence.
