@@ -206,3 +206,5 @@ Branch `feature/3.17-r3-local` (on `feature/3.17-pfx`, with `origin/feature/fx-r
 ## Read surface (branch `feature/3.17-3.19-read-local`, migration-free)
 
 Added: `ReceivablesReadService` over `OpenItemReader` and `AgeingCalculator` (`company.receivables.view`, branch-scoped, catalog only, in no preset; ordinary classification pinned as a TEAM decision) and the routes `GET /api/v1/company/receivables/open-items` and `/ageing`. Production composes `NoReceivableDocumentTypes`, so every response is empty until the 3.15/3.16 type registrations name receivable and payable types. No change to the reader, the ageing calculator or the allocation service; no write route, no posting. Contract: `docs/api-contracts/cheques-receivables-read.md`.
+
+Open choice for the independent reviewer: the ordinary-versus-privileged classification of the new view permission(s) (`PrivilegedAccess.cs`, pinned in `PrivilegedAccessTests`) is a TEAM decision, not settled by this phase document.

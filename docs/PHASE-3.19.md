@@ -50,3 +50,5 @@ Open questions (owner or accounting/legal, none answered by this branch):
 ## Read surface (branch `feature/3.17-3.19-read-local`, migration-free)
 
 Added: `ChequeReadService` (list, due-soon, detail; `company.cheques.view`, branch-scoped, catalog only, in no preset) and the routes `GET /api/v1/company/cheques`, `/due-soon`, `/{id}`. No change to `ChequeRegisterService`, no write route, no posting. Contract: `docs/api-contracts/cheques-receivables-read.md`. Tests: `ChequeReceivablesReadTests` (PostgreSQL, 5 tests) and `ChequeReceivablesReadUnitTests`.
+
+Open choice for the independent reviewer: the ordinary-versus-privileged classification of the new view permission(s) (`PrivilegedAccess.cs`, pinned in `PrivilegedAccessTests`) is a TEAM decision, not settled by this phase document.

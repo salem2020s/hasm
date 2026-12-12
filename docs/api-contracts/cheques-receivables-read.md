@@ -16,7 +16,7 @@ Status: implemented on `feature/3.17-3.19-read-local` (migration-free, catalog-o
 | `company.cheques.view` | branch | list, due-soon and detail of the cheque register |
 | `company.receivables.view` | branch | open items and ageing |
 
-TEAM decision under D-048 (classification pin): both are ORDINARY, like the view of cash vouchers and commercial documents; no write action exists on either resource. A reviewer who prefers "when in doubt, privileged" changes one line in `PrivilegedAccess.cs` and the pinned test.
+TEAM decision under D-048 (classification pin): both are ORDINARY, like the view of cash vouchers and commercial documents; no write action exists on either resource. OPEN CHOICE FOR THE INDEPENDENT REVIEWER: the ordinary-versus-privileged classification of both permissions is not settled by the phase docs. A reviewer who prefers "when in doubt, privileged" changes one line in `PrivilegedAccess.cs` and the pinned test.
 
 ## Cheques
 
@@ -65,4 +65,4 @@ Query: `kind` (required), `asOf` (default today UTC), `buckets` (comma list of s
 
 ## Not covered
 
-No write route (allocation, transition and registration have no authorized wrapper yet: Q-CHQ-4, R3 approval permissions). No party statement route (the statement needs a signed-amount convention per document type, Q-R1). No `company.receivables` or `company.cheques` preset role: a preset is a system migration and needs the owner. OPEN follow-up for the UI track: `cheque_not_found` and `ageing_buckets_invalid` are still on the "internal, no route" list of `src/frontend/apps/web/src/errorCodes.test.ts` (the Cheques/ and Receivables/ areas); now that routes exist they need AR/EN texts and removal from that list (the clients show the generic status message until then). This slice did not edit the frontend or that test. The other codes used are existing shared ones.
+No write route (allocation, transition and registration have no authorized wrapper yet: Q-CHQ-4, R3 approval permissions). No party statement route (the statement needs a signed-amount convention per document type, Q-R1). No `company.receivables` or `company.cheques` preset role: a preset is a system migration and needs the owner. `cheque_not_found` and `ageing_buckets_invalid` now have AR/EN texts (`cr.error.*` in `messages.chequesreceivables.ts`, SRS terms "الشيك" and "أعمار الديون") and are removed from the internal list of `errorCodes.test.ts`. The other codes used are existing shared ones.

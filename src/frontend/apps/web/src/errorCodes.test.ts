@@ -94,10 +94,10 @@ const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^P
 const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AllocationService|AgeingReport|SalesDocumentService|SalesDocumentManagementService|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationTemplates|SupportBundle\w*)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
-    "accounts_not_distinct", "cheque_not_found", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
+    "accounts_not_distinct", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
   ].map((c) => [c, "cheque register / policy services (Cheques/, Phase 3.19, company 0071): no Hasm.Api endpoint exists yet (inert, policy disabled); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
-    "ageing_buckets_invalid", "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
+    "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
     "allocation_not_found", "allocation_party_mismatch", "allocation_request_not_found", "allocation_unallocation_exceeds_remaining",
     "allocation_unallocation_request_not_found", "allocation_voucher_party_missing", "currency_unknown",
    
