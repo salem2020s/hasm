@@ -47,6 +47,7 @@ public sealed record SecurityNoticeView(Guid Id, DateTimeOffset CreatedAtUtc, sh
 /// Notices carry no company: they are installation-level, so there is no company dimension to leak; a company role or company permission never widens the audience. Fail closed: an empty or unknown caller id yields Forbidden, a
 /// database error is not turned into an empty list by this class. Read-only: marking a notice read needs INSERT on the read-receipt table and UPDATE on the notice table, which the runtime role does not hold (the privilege change belongs to the
 /// owner-authorized S5 write slice), so this class has no mark-read method.
+/// <para>WIRING GATE (review of batch 8, M-1; D-575): the audience query reads is_identity_administrator and is_emergency from the RAW user row. Before this service is registered in any host the audience must come from a verified row (UserRow.LoadAsync + TrustedEmergency(identityKeys), fail closed: a row that does not verify is neither an administrator nor an emergency recipient), as every other user-row decision point does. UnreadCountAsync counts at most MaxPageSize (200) notices.</para>
 /// </summary>
 public sealed class SecurityNoticeService(Func<string> connectionStringFactory) : IAsyncDisposable
 {

@@ -1,6 +1,6 @@
 # Batch 8 integration notes (2026-12-12 delivery 3)
 
-Status: WIP, local validation INCOMPLETE (disk exhausted). Not verified.
+Status (updated 2026-12-12 evening, local lead): head 2aca4dbe plus review-fix commits. Real evidence below; hosted CI pending; local PostgreSQL suite NOT completed on this batch (see NOT RUN).
 
 ## Merged heads (true merges into batch/8-local, from origin/main c8e69ec0)
 - feature/4.1-s8-local b896be5b (runbook, AccessApprovalRegressionTests 5)
@@ -10,10 +10,10 @@ Status: WIP, local validation INCOMPLETE (disk exhausted). Not verified.
 - feature/3.17-3.19-read-local 8418ec08 (ChequeReceivablesReadTests 5)
 
 ## Registry (.github/workflows/backend.yml, DP-02)
-Header recomputed by script from the registry lines: 543 -> 544 classes, sum 3158 (3145+5+3+5). Only the header, the SecurityNoticeReadTests, AccessApprovalRegressionTests and ChequeReceivablesReadTests entries differ from main. Verification against actual test discovery NOT done locally.
+Header recomputed by script from the registry lines: 541 -> 544 classes (script sum, independent review confirmed), sum 3158 (3145+5+3+5). Only the header, the SecurityNoticeReadTests, AccessApprovalRegressionTests and ChequeReceivablesReadTests entries differ from main. Verification against actual test discovery NOT done locally.
 
 ## Local results (scripts/ops/local-ci.sh --full)
 PASS: docs-traceability, ci-guard, secret-scan, dependency-scan, guard-selftest, errorcodes-parity, frontend-build-test, e2e-smoke; roadmap generate --check OK.
 FAIL (environment): ui-geometry (Playwright browser download blocked by proxy), desktop-build (Tauri deps gdk-3.0.pc missing).
-NOT RUN / INVALID: backend-build-test passed on the pre-3.17 merge (278s) but the rerun on the final head failed with the disk at 100%; postgres-integration not executed on any head (disk); picomatch-policy-validation FAIL in the same disk-full run (not analysed).
+EVIDENCE: pg-shard discover equals the registry plus SafetyGateTests (3074 tests listed, exit 0); WSL real-clone Hasm.Infrastructure.Tests 4329/4329 and Hasm.Api.Tests 435/435 at 2aca4dbe (the earlier Windows/archive failures came from a git-archive checkout); local-ci docs-traceability and secret-scan PASS. NOT RUN / INVALID: PostgreSQL integration suite (a Windows-host run against WSL Docker hung with connection errors and was stopped; a native-WSL run is pending); hosted-only checks (merge-gate, picomatch); the old disk-full results are void.
 Hosted-only: e2e-fullstack, picomatch-artifact-inspection, merge-gate, ui-geometry, desktop-build.

@@ -51,7 +51,7 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
             var all = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct)).Where(i => i.OpenAmount > 0m).ToList();
             return ConfigResult<OpenItemPage>.Ok(new OpenItemPage(kind!, [.. all.Skip(offset).Take(limit)], all.Count, offset, limit));
         }
-        catch (OpenItemException ex) { return ConfigResult<OpenItemPage>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
+        catch (OpenItemException) { return ConfigResult<OpenItemPage>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
     }
 
     /// <summary>The ageing report of one kind as of a date (default: today UTC supplied by the caller), over the branches the caller holds. <paramref name="bounds"/> null = 30, 60, 90.</summary>
@@ -67,7 +67,7 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
             var items = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct));
             return ConfigResult<AgeingResult>.Ok(new AgeingResult(kind!, AgeingCalculator.Build(items, asOf, config)));
         }
-        catch (OpenItemException ex) { return ConfigResult<AgeingResult>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
+        catch (OpenItemException) { return ConfigResult<AgeingResult>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
     }
 
     private static IEnumerable<OpenItem> Visible(EffectivePermissions eff, IEnumerable<OpenItem> items) =>
