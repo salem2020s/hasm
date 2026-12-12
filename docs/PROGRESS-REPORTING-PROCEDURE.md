@@ -43,3 +43,16 @@ Definitions of the milestones: code completeness = every Release 1 slice coded, 
 ```
 ## 5. Maintenance
 `tools/roadmap/phases.js` states are updated in the same pull request as the report (regenerate with `node tools/roadmap/generate.js`; `--check` must pass). The next free column or metric is added here first, then to PROGRESS-HISTORY.
+
+## 6. Naming: delivery batch versus phase (owner request 2026-12-12)
+A batch is a delivery container (one consolidated pull request), NOT a phase and not a unit of progress. The batch number is a sequence counter only. From 2026-12-12 every batch is reported by date and content, e.g. `2026-12-12 delivery 2: statement parsers, 4.6 support bundle, NC follow-ups (PR 752)`, always followed by the phases and slices it touches and their effect on the phase classes. Progress is stated only through phase classes (M1/M2), never through batch or PR counts. Older reports keep their historical "Batch N" labels; the mapping below is authoritative.
+
+| Historical label | Merged | PR | Content (phases touched) |
+|---|---|---|---|
+| Batch 1-2 | 2026-12-11 | 740, 742 | foundations, docs/tooling |
+| Batch 3 | 2026-12-11 | 745 | system 0046-0048, company 0067-0071, protected patches |
+| Batch 4 | 2026-12-11 | 746 | licensing inert, DR token, hardening 1+2 |
+| Batch 5 | 2026-12-11 | 749 | Notification Center S1-S3, 3.27 drafts, L4a licensing (inert), DataMigration |
+| Batch 6 | 2026-12-12 | 750 | 3.15 S6-S10 pure components |
+| Batch 7 | pending (PR 752) | 752 | 3.20(c) parsers, 4.6 S2/S5/S7, NC follow-ups, CORS ETag |
+| UI consolidation | pending (PR 753) | 753 | NC-S5/S6 UI, D1, routine import wizard, workspace header |
