@@ -39,7 +39,7 @@ const inst = (P, extra = []) => { if (!fs.existsSync(path.join(P, 'kit', 'hasm_r
 const lastJson = (r) => JSON.parse(r.stdout.trim().split('\n').pop());
 const rt = IS_ROOT ? test : (n) => test(n, { skip: 'NOT VERIFIED: needs root' });
 // a throwaway unprivileged worker account for the sandbox installs (the installer refuses uid < 1000 and adds the worker to the hasm-sdk group)
-if (IS_ROOT) { spawnSync('/usr/sbin/groupadd', ['-g', '59892', 'lsinstw']); spawnSync('/usr/sbin/useradd', ['-u', '59892', '-g', '59892', '-M', '-N', '-s', '/usr/sbin/nologin', 'lsinstw']); test.after(() => { spawnSync('/usr/sbin/userdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['hasm-sdk']); }); }
+if (IS_ROOT) { spawnSync('/usr/sbin/groupadd', ['-g', '59892', 'lsinstw']); spawnSync('/usr/sbin/useradd', ['-u', '59892', '-g', '59892', '-M', '-N', '-s', '/usr/sbin/nologin', 'lsinstw']); test.after(() => { spawnSync('/usr/sbin/userdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['hasm-sdk']); spawnSync('/usr/sbin/userdel', ['hasm-broker']); spawnSync('/usr/sbin/groupdel', ['hasm-broker']); }); }
 rt('install-wsl: fresh install creates root-owned pinned release, configs with workers disabled', () => {
   const P = tmp(); mkKit(P); const r = inst(P); assert.equal(r.status, 0, r.stderr); const j = lastJson(r); assert.equal(j.workers_enabled, false);
   const root = path.join(P, 'root'); const rel = path.join(root, 'opt/hasm-sdk/releases', j.release);
