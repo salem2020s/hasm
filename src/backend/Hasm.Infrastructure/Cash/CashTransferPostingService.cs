@@ -100,10 +100,6 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
     // ================================================================================================================ approve
 
     /// <summary>
-    /// Approves a SUBMITTED transfer bound to <paramref name="expectedRevision"/> (If-Match): allocates the official number and creates the transfer's ONE two-sided journal entry (a pending draft, source key <c>cashtransfer:&lt;id&gt;</c>) in
-    /// the same transaction. Refused while the D-214 gate is closed. A retry by the same approver of the same revision returns the existing approval (no second number, no second entry).
-    /// </summary>
-    /// <summary>
     /// Approval inbox (D-576, FR-NC-1): the checks of <see cref="ApproveAsync"/> that come before its locks, period gate and funds rule, read without a transaction: the D-214 gate, submitted and not approved yet, the independent
     /// approver (<see cref="ApprovalEligibility.IsNotIndependent"/>) and the single-step approval policy. Null = an approval would pass these checks; otherwise the refusal code. Reads only, records nothing.
     /// </summary>
@@ -114,7 +110,14 @@ public sealed partial class CashTransferPostingService(CompanyDatabaseResolver r
         if (cur.Approval is not null) return CashTransferPostingCodes.AlreadyApproved;
         if (cur.Status != CashTransferStatus.Submitted) return CashTransferPostingCodes.NotSubmitted;
         if (cur.SubmittedBy is null || ApprovalEligibility.IsNotIndependent(actor, cur.CreatedBy, cur.UpdatedBy, cur.SubmittedBy)) return CashTransferPostingCodes.ApproverNotIndependent;
-        return await CashApprovalPolicy.CheckAsync(conn, null, DocumentTypes.CashTransfer, cur.BranchId, cur.Amount, approverGrants, ct);
+        // L-2: the branch ApproveAsync uses is the one of the cash account as it is NOW (RequireValidAsync), not the one stored at creation: read it the same way (an unknown account falls back to the stored branch; the decide path re-checks)
+        var branchId = cur.BranchId;
+        await using (var q = new NpgsqlCommand($"SELECT {CA.BranchId} FROM {CA.Table} WHERE {CA.Id} = @a", conn))
+        {
+            q.Parameters.AddWithValue("a", cur.FromAccountId);
+            if (await q.ExecuteScalarAsync(ct) is Guid current) branchId = current;
+        }
+        return await CashApprovalPolicy.CheckAsync(conn, null, DocumentTypes.CashTransfer, branchId, cur.Amount, approverGrants, ct);
     }
 
     public Task<ConfigResult<CashTransferView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, IReadOnlyList<GrantedRole>? approverGrants = null, bool allowSoftClosed = false, CancellationToken ct = default) =>
