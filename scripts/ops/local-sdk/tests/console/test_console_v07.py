@@ -5,7 +5,7 @@ HERE = Path(__file__).resolve().parent
 LS = HERE.parent.parent                       # scripts/ops/local-sdk
 V07 = LS / 'console' / 'hasm_console_v07.py'
 V06 = LS / 'console' / 'baseline' / 'hasm_console_v06.py'
-SECRET = 'sk-ant-SECRETKEY-0123456789'
+SECRET = 'FAKE-TEST-KEY-0123456789-not-a-credential'
 
 # ---------------------------------------------------------------- fake SDK and terminal
 class AssistantMessage:
