@@ -193,8 +193,10 @@ public static class EntitlementEvaluator
             var entitled = VersionRule.IsBuildEntitled(e, build) == true;
             return new(EntitlementBasis.Perpetual, entitled ? "license_valid" : "license_version_not_entitled", e, entitled, v.EffectiveTime, entitled ? Capability.Full : Capability.ReadOnly);
         }
-        var state = SubscriptionStateMachine.Evaluate(e, token, v.EffectiveTime);
+        // design 3: t_eff also includes the latest SIGNED server time (the verified token's); only ever raises it
+        var tEff = token is not null && token.ServerTime > v.EffectiveTime ? token.ServerTime : v.EffectiveTime;
+        var state = SubscriptionStateMachine.Evaluate(e, token, tEff);
         var cap = SubscriptionStateMachine.CapabilityOf(state);
-        return new(EntitlementBasis.Subscription, cap == Capability.Full ? "license_valid" : "license_subscription_read_only", e, null, v.EffectiveTime, cap, state);
+        return new(EntitlementBasis.Subscription, cap == Capability.Full ? "license_valid" : "license_subscription_read_only", e, null, tEff, cap, state);
     }
 }

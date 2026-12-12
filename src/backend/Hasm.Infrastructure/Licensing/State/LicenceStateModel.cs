@@ -88,7 +88,7 @@ public sealed record LicenceSnapshot(LicenceStateKind Kind, Capability Capabilit
 /// <summary>
 /// What the persistence slice stores (system database row of the DRAFT migration and the protected local state file of L2). Every field moves only forward (<see cref="Advance"/>):
 /// the t_eff high-water and the highest accepted serial never decrease, and the activation id never changes once set (a transfer/release is a later, separately authorized flow).
-/// <see cref="VerifiedToken"/> may only be written by the HSTS2 verifier, which is NOT implemented: nothing in this slice sets it.
+/// <see cref="VerifiedToken"/> may only be written from a token accepted by <see cref="StatusTokenVerifier"/> (see <see cref="WithToken"/>); its signed server time never decreases.
 /// </summary>
 public sealed record PersistedLicenceState(string? EntitlementFile, string? ActivationId, long HighestSerial, DateTimeOffset? HighWater, StatusTokenInfo? VerifiedToken = null)
 {
@@ -102,6 +102,17 @@ public sealed record PersistedLicenceState(string? EntitlementFile, string? Acti
     /// <summary>The monotone successor of <paramref name="current"/>: only raises the high-water. Never lowers anything.</summary>
     public static PersistedLicenceState RaiseHighWater(PersistedLicenceState current, DateTimeOffset tEff) =>
         current.HighWater is { } h && h >= tEff ? current : current with { HighWater = tEff };
+
+    /// <summary>
+    /// The monotone successor after a VERIFIED status token: refused (null) when no entitlement is stored, or the token's signed server time is older than the stored token's (replay). Raises the high-water to the token's signed server time.
+    /// </summary>
+    public static PersistedLicenceState? WithToken(PersistedLicenceState current, StatusTokenInfo token)
+    {
+        if (token is null || current.EntitlementFile is null) return null;
+        if (current.VerifiedToken is { } t && token.ServerTime < t.ServerTime) return null;
+        var hw = current.HighWater is { } h && h > token.ServerTime ? h : token.ServerTime;
+        return current with { VerifiedToken = token, HighWater = hw };
+    }
 
     /// <summary>
     /// The monotone successor after a VERIFIED import of <paramref name="file"/> (activation <paramref name="activationId"/>, serial <paramref name="serial"/>). Returns null when the import would move

@@ -54,6 +54,12 @@ public static class LicenceStateDerivation
 public sealed record LicenceImportResult(bool Accepted, string Code);
 
 /// <summary>
+/// The client-side view of a central activation response (design 6.6 <c>ActivationResponse</c>). ONLY <see cref="Entitlement"/> and <see cref="StatusToken"/> are signed; the identifiers are cross-checks and the response's
+/// <c>serverTime</c> is deliberately NOT modelled: it is unsigned and never trusted (a forged value must not move t_eff).
+/// </summary>
+public sealed record ActivationResponseData(string? ActivationId, string? LicenceId, string? Entitlement, string? StatusToken);
+
+/// <summary>
 /// The app-side licence state service (design 7 "one ILicenceState service"; slice L4a). Holds the VERIFIED entitlement state: every read re-verifies the stored file with the L1 verifier against the
 /// trusted build (product, catalogued edition, deployment), the installation binding (id, key thumbprint, proof of possession) and the stored anti-downgrade serial and t_eff high-water.
 /// INERT: no host registers or constructs it; activation is blocked under D-569. Thread-safe cache: one immutable <see cref="CacheEntry"/> published and read with Volatile (review L2: no torn reads).
@@ -159,6 +165,68 @@ public sealed class LicenceStateService
             if (!store.TrySave(stored, next)) return new(false, "license_state_conflict");
             cache = null;
             return new(true, "license_imported");
+        }
+        catch (Exception) { return new(false, "license_verification_error"); }
+    }
+
+    /// <summary>
+    /// Import an <c>HSTS2</c> status token for the stored subscription entitlement (design 6.3). Accepted only when the stored entitlement still verifies and the installation proves possession, the token verifies against the embedded
+    /// key set and is bound to that entitlement (licence, activation, key), its signed server time is not older than the stored token's (replay), and the state can advance monotonically. Refusals never change stored state.
+    /// </summary>
+    public LicenceImportResult ImportStatusToken(string? token)
+    {
+        try
+        {
+            if (token is null) return new(false, "status_token_malformed");
+            token = EntitlementCodec.TrimFileEnding(token);
+            var now = clock.GetUtcNow();
+            var stored = store.Load() ?? PersistedLicenceState.Empty;
+            if (!stored.IsWellFormed) return new(false, "license_state_invalid");
+            if (stored.EntitlementFile is null) return new(false, "license_absent");
+            var v = EntitlementVerifier.Verify(stored.EntitlementFile, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), keys, now, allowList, reserved);
+            if (!v.Valid || v.Entitlement is null) return new(false, v.Code);
+            if (!Possesses(v.Entitlement)) return new(false, "license_wrong_installation");
+            var t = StatusTokenVerifier.Verify(token, v.Entitlement, keys, now, stored.VerifiedToken?.ServerTime, stored.HighWater, reserved);
+            if (!t.Valid || t.Info is null) return new(false, t.Code);
+            var next = PersistedLicenceState.WithToken(stored, t.Info);
+            if (next is null) return new(false, "status_token_stale");
+            if (!store.TrySave(stored, next)) return new(false, "license_state_conflict");
+            cache = null;
+            return new(true, "status_token_imported");
+        }
+        catch (Exception) { return new(false, "license_verification_error"); }
+    }
+
+    /// <summary>
+    /// Accept an online activation or refresh response (design 6.2/6.6) ATOMICALLY: the entitlement is verified exactly like <see cref="Import"/>, the response identifiers must equal the SIGNED ones, a subscription may carry a status
+    /// token (verified and bound as in <see cref="ImportStatusToken"/>) and a perpetual entitlement never may; both are saved in ONE compare-and-set. Any refusal changes nothing (a good entitlement with a bad token is refused whole).
+    /// </summary>
+    public LicenceImportResult AcceptActivationResponse(ActivationResponseData? response)
+    {
+        try
+        {
+            if (response is null || response.Entitlement is null) return new(false, "license_malformed");
+            var file = EntitlementCodec.TrimFileEnding(response.Entitlement);
+            var now = clock.GetUtcNow();
+            var stored = store.Load() ?? PersistedLicenceState.Empty;
+            if (!stored.IsWellFormed) return new(false, "license_state_invalid");
+            var eval = EntitlementEvaluator.Evaluate(file, Expectation(stored.ActivationId, stored.HighestSerial, stored.HighWater), build.Build, keys, now, allowList, reserved, null, stored.VerifiedToken);
+            if (eval.Basis == EntitlementBasis.Trial || eval.Entitlement is null) return new(false, eval.Code);
+            var e = eval.Entitlement;
+            if (!Possesses(e)) return new(false, "license_wrong_installation");
+            if (!string.Equals(response.ActivationId, e.ActivationId, StringComparison.Ordinal) || !string.Equals(response.LicenceId, e.LicenceId, StringComparison.Ordinal)) return new(false, "activation_response_mismatch");
+            var next = PersistedLicenceState.Advance(stored, file, e.ActivationId, e.Serial, eval.NewHighWater);
+            if (next is null) return new(false, "license_downgraded");
+            if (response.StatusToken is not null)
+            {
+                var t = StatusTokenVerifier.Verify(EntitlementCodec.TrimFileEnding(response.StatusToken), e, keys, now, stored.VerifiedToken?.ServerTime, next.HighWater, reserved);
+                if (!t.Valid || t.Info is null) return new(false, t.Code);
+                next = PersistedLicenceState.WithToken(next, t.Info);
+                if (next is null) return new(false, "status_token_stale");
+            }
+            if (!store.TrySave(stored, next)) return new(false, "license_state_conflict");
+            cache = null;
+            return new(true, "activation_response_accepted");
         }
         catch (Exception) { return new(false, "license_verification_error"); }
     }

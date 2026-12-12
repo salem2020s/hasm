@@ -1,0 +1,343 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Hasm.Infrastructure.Licensing;
+using Hasm.Infrastructure.Licensing.State;
+
+namespace Hasm.Infrastructure.Tests;
+
+/// <summary>Phase 4.2 L1 remainder + L6 client acceptance (inert, migration-free): HSTS2 status token verifier and its import into the licence state. Throwaway keys only.</summary>
+public class StatusTokenTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    private const string Install = "HI-0123456789ABCDEF0123456789ABCDEF";
+    private const string Act = "act-11111111-2222";
+    private const string Lic = "lic-aaaa-bbbb";
+    private static readonly string Thumb = new('a', 64);
+    private static readonly TrustedBuild Build1 = new("HASM", "standard", "standalone", 1, Now.AddDays(-500));
+
+    private sealed class Clock(DateTimeOffset t) : TimeProvider { public DateTimeOffset T = t; public override DateTimeOffset GetUtcNow() => T; }
+    private sealed class Binding : IInstallationBinding
+    {
+        public string InstallationId => Install; public string KeyThumbprint => Thumb;
+        public bool ProvesPossessionOf(string t) => t == Thumb;
+    }
+    private sealed class Store : ILicenceStateStore
+    {
+        public PersistedLicenceState? Value; public int Saves;
+        public PersistedLicenceState? Load() => Value;
+        public bool TrySave(PersistedLicenceState? expected, PersistedLicenceState next)
+        {
+            if (!Equals(expected ?? PersistedLicenceState.Empty, Value ?? PersistedLicenceState.Empty)) return false;
+            Saves++; Value = next; return true;
+        }
+    }
+
+    private sealed class Rig
+    {
+        public readonly ECDsa Key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        public readonly Store St = new(); public readonly Clock C = new(Now);
+        public IReadOnlyList<EntitlementPublicKey> Keys => [new("lic-2026-1", Key.ExportSubjectPublicKeyInfo())];
+        public LicenceStateService Svc() => new(Build1, AppEditionCatalogue.Release1, Keys, new Binding(), St, C);
+        public string Ent(EntitlementPayload p)
+        {
+            var b = EntitlementCodec.Encode(p);
+            while (true) { var s = Key.SignData(EntitlementCodec.SigningInput(b), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation); if (EntitlementCodec.IsLowS(s)) return EntitlementCodec.Assemble(b, "lic-2026-1", s); }
+        }
+        public string Tok(StatusTokenPayload p, string keyId = "lic-2026-1", ECDsa? k = null) => Tok(StatusTokenVerifier.Encode(p), keyId, k);
+        public string Tok(byte[] payload, string keyId = "lic-2026-1", ECDsa? k = null)
+        {
+            while (true) { var s = (k ?? Key).SignData(StatusTokenVerifier.SigningInput(payload), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation); if (EntitlementCodec.IsLowS(s)) return StatusTokenVerifier.Assemble(payload, keyId, s); }
+        }
+    }
+
+    private static EntitlementPayload Sub(long serial = 5, DateTimeOffset? paid = null) =>
+        new("HASM", Lic, Act, serial, "subscription", "standalone", Install, Thumb, "standard", "", 2, "concurrent", 5, "none", 0, null, null, paid ?? Now.AddDays(300), 30, 30, 60, 30, Now.AddDays(-10), Now.AddDays(-10));
+    private static EntitlementPayload Perp() =>
+        new("HASM", Lic, Act, 5, "perpetual", "standalone", Install, Thumb, "standard", "", 2, "concurrent", 5, "none", 1, Now.AddDays(-30), Now.AddDays(300), null, null, null, null, null, Now.AddDays(-400), Now.AddDays(-400));
+    private static StatusTokenPayload Tp(string status = "good", DateTimeOffset? server = null, DateTimeOffset? paid = null) =>
+        new(Lic, Act, Thumb, status, server ?? Now, paid ?? Now.AddDays(300), (server ?? Now).AddDays(30), (server ?? Now).AddDays(90));
+
+    private static StatusTokenVerdict V(Rig r, string? t, EntitlementPayload? e = null, DateTimeOffset? now = null, DateTimeOffset? prev = null, DateTimeOffset? hw = null, IReadOnlyList<EntitlementPublicKey>? keys = null, IReadOnlyCollection<string>? reserved = null)
+        => StatusTokenVerifier.Verify(t, e ?? Sub(), keys ?? r.Keys, now ?? Now, prev, hw, reserved);
+
+    [Fact]
+    public void A_valid_token_is_accepted_with_exact_fields()
+    {
+        var r = new Rig(); var v = V(r, r.Tok(Tp("suspended")));
+        Assert.True(v.Valid); Assert.Equal("status_token_valid", v.Code);
+        Assert.Equal(new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended"), v.Info);
+        foreach (var s in new[] { "good", "cancelled" }) Assert.True(V(r, r.Tok(Tp(s))).Valid);
+    }
+
+    public static IEnumerable<object[]> Fields() => new[] { "format", "licenceId", "activationId", "installationKey", "status", "serverTime", "paidThrough", "checkAfter", "offlineUntil" }.Select(n => new object[] { n });
+
+    [Theory, MemberData(nameof(Fields))]
+    public void Tampering_any_signed_field_is_refused(string field)
+    {
+        var r = new Rig(); var b = StatusTokenVerifier.Encode(Tp()); var sigged = r.Tok(b);
+        var text = Encoding.UTF8.GetString(b);
+        var m = Regex.Match(text, "\"" + field + "\":\"([^\"]*)\"");
+        var val = m.Groups[1].Value; var repl = val[..^1] + (val[^1] == '1' ? "2" : "1");
+        var tampered = Encoding.UTF8.GetBytes(text.Replace(m.Value, "\"" + field + "\":\"" + repl + "\""));
+        var parts = sigged[StatusTokenVerifier.Prefix.Length..].Split('.');
+        var file = StatusTokenVerifier.Prefix + EntitlementCodec.Base64UrlEncode(tampered) + "." + parts[1];
+        var v = V(r, file);
+        Assert.False(v.Valid); Assert.Null(v.Info);
+        Assert.Contains(v.Code, new[] { "status_token_signature_invalid", "status_token_malformed" });
+    }
+
+    [Fact]
+    public void Signed_tokens_with_unknown_status_or_bad_ids_are_refused_after_authenticity()
+    {
+        var r = new Rig();
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp("revoked"))).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp("GOOD"))).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { LicenceId = "short" })).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { InstallationKey = new string('A', 64) })).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { Status = "gоod" })).Code); // Cyrillic o
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Tp() with { Status = "good́" })).Code); // combining mark
+    }
+
+    [Fact]
+    public void Bindings_to_the_verified_entitlement_are_enforced()
+    {
+        var r = new Rig();
+        Assert.Equal("status_token_wrong_licence", V(r, r.Tok(Tp() with { LicenceId = "lic-other-1" })).Code);
+        Assert.Equal("status_token_wrong_activation", V(r, r.Tok(Tp() with { ActivationId = "act-99999999-0000" })).Code);
+        Assert.Equal("status_token_wrong_key_binding", V(r, r.Tok(Tp() with { InstallationKey = new string('b', 64) })).Code);
+        Assert.Equal("status_token_not_applicable", V(r, r.Tok(Tp()), Perp()).Code);
+        Assert.Equal("status_token_verification_error", StatusTokenVerifier.Verify(r.Tok(Tp()), null, r.Keys, Now).Code);
+    }
+
+    [Fact]
+    public void Key_confusion_unknown_wrong_compromised_reserved_and_domain_separation()
+    {
+        var r = new Rig();
+        Assert.Equal("status_token_unknown_key", V(r, r.Tok(Tp(), "lic-2026-2")).Code);
+        Assert.Equal("status_token_signature_invalid", V(r, r.Tok(Tp(), "lic-2026-1", ECDsa.Create(ECCurve.NamedCurves.nistP256))).Code); // other key under the known id
+        var comp = new[] { new EntitlementPublicKey("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo(), true) };
+        Assert.Equal("status_token_key_revoked", V(r, r.Tok(Tp()), keys: comp).Code);
+        var fp = EntitlementCodec.PublicKeyFingerprint(r.Key);
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), reserved: [fp]).Code);
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [.. r.Keys, .. r.Keys]).Code); // duplicate id
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("bad.id", r.Key.ExportSubjectPublicKeyInfo())]).Code);
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", [1, 2, 3])]).Code);
+        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        Assert.Equal("status_token_key_invalid", V(r, r.Tok(Tp()), keys: [new("lic-2026-1", p384.ExportSubjectPublicKeyInfo())]).Code);
+        // an ENTITLEMENT signature (entitlement domain) over the token payload never verifies a token
+        var b = StatusTokenVerifier.Encode(Tp());
+        var es = r.Key.SignData(EntitlementCodec.SigningInput(b), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        while (!EntitlementCodec.IsLowS(es)) es = r.Key.SignData(EntitlementCodec.SigningInput(b), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        Assert.Equal("status_token_signature_invalid", V(r, StatusTokenVerifier.Assemble(b, "lic-2026-1", es)).Code);
+        // and a token is never accepted as an entitlement
+        var asEnt = r.Tok(Tp()).Replace("HSTS2.", "HLIC2.");
+        Assert.False(EntitlementVerifier.Verify(asEnt, new("HASM", "standard", "standalone", Install, Thumb, Act, 0, null), r.Keys, Now).Valid);
+    }
+
+    [Fact]
+    public void High_s_twin_signature_is_refused()
+    {
+        var r = new Rig(); var b = StatusTokenVerifier.Encode(Tp());
+        var s = r.Key.SignData(StatusTokenVerifier.SigningInput(b), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        var n = new System.Numerics.BigInteger(Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551"), true, true);
+        var sv = new System.Numerics.BigInteger(s.AsSpan(32), true, true);
+        var other = n - sv; var ob = other.ToByteArray(true, true); var twin = new byte[64]; s.AsSpan(0, 32).CopyTo(twin); ob.CopyTo(twin, 64 - ob.Length);
+        var low = EntitlementCodec.IsLowS(s) ? s : twin; var high = EntitlementCodec.IsLowS(s) ? twin : s;
+        Assert.True(V(r, StatusTokenVerifier.Assemble(b, "lic-2026-1", low)).Valid);
+        Assert.Equal("status_token_signature_invalid", V(r, StatusTokenVerifier.Assemble(b, "lic-2026-1", high)).Code);
+    }
+
+    [Fact]
+    public void Truncation_oversize_whitespace_and_framing_are_refused_at_every_prefix()
+    {
+        var r = new Rig(); var t = r.Tok(Tp());
+        for (var i = 0; i < t.Length; i++) Assert.False(V(r, t[..i]).Valid, "prefix " + i);
+        Assert.False(V(r, t + "x").Valid); Assert.False(V(r, t + "\n").Valid); Assert.False(V(r, " " + t).Valid); Assert.False(V(r, t.ToLowerInvariant()).Valid);
+        Assert.False(V(r, null).Valid); Assert.False(V(r, "").Valid);
+        Assert.Equal("status_token_malformed", V(r, "HSTS2." + new string('A', 9000)).Code);
+        Assert.Equal("status_token_malformed", V(r, t.Replace("HSTS2.", "HSTS1.")).Code);
+        Assert.Equal("status_token_malformed", V(r, t + ".extra").Code);
+        Assert.Equal("status_token_malformed", V(r, t.Replace(':', ';')).Code);
+        Assert.Equal("status_token_malformed", V(r, t.Replace("=", "")+"=").Code);
+        Assert.Equal("status_token_malformed", V(r, "HSTS2.éم." + "x:y").Code); // non-ASCII
+    }
+
+    [Fact]
+    public void Non_canonical_payloads_are_refused_even_when_signed()
+    {
+        var r = new Rig(); var good = Encoding.UTF8.GetString(StatusTokenVerifier.Encode(Tp()));
+        foreach (var bad in new[] { " " + good, good.Replace("{\"format\":\"2\",", "{ \"format\":\"2\","), good.Replace("\"status\":\"good\"", "\"status\":\"go\\u006fd\""),
+            good.TrimEnd('}') + ",\"extra\":\"1\"}", good.Replace("\"format\":\"2\"", "\"format\":\"3\""), good.Replace("\"serverTime\":\"", "\"serverTime\":\"x"),
+            good.Replace("{\"format\":\"2\",\"licenceId\"", "{\"licenceId\"").Replace("\"activationId\"", "\"format\":\"2\",\"activationId\""), "[]", "null", "{}" })
+            Assert.Equal("status_token_malformed", V(r, r.Tok(Encoding.UTF8.GetBytes(bad))).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok([0xFF, 0xFE, 0x00])).Code);
+        Assert.Equal("status_token_malformed", V(r, r.Tok(Encoding.UTF8.GetBytes(good.Replace("2026-12-11T12:00:00Z", "2026-12-11T12:00:00+00:00")))).Code);
+    }
+
+    [Fact]
+    public void Replay_of_an_older_token_is_refused_the_same_time_is_idempotent_and_clock_rollback_gains_nothing()
+    {
+        var r = new Rig(); var older = r.Tok(Tp("good", Now.AddDays(-5)));
+        Assert.Equal("status_token_stale", V(r, older, prev: Now).Code);
+        Assert.True(V(r, r.Tok(Tp("good", Now)), prev: Now).Valid);
+        // a clock moved far back: the token is still verified (signed times, no clock refusal) and t_eff never drops below the high-water
+        var v = V(r, r.Tok(Tp("good", Now)), now: Now.AddYears(-3), hw: Now.AddDays(10));
+        Assert.True(v.Valid); Assert.Equal(Now.AddDays(10), v.EffectiveTime);
+        // a token with a signed server time ahead of the clock raises t_eff
+        Assert.Equal(Now.AddDays(2), V(r, r.Tok(Tp("good", Now.AddDays(2)))).EffectiveTime);
+    }
+
+    [Fact]
+    public void Verifier_never_throws_on_hostile_input()
+    {
+        var r = new Rig();
+        foreach (var s in new[] { "HSTS2..", "HSTS2.:.", "HSTS2.AA.:", "HSTS2.AA.a:AA", "HSTS2." + new string('.', 50), new string('\0', 20), "HSTS2.\ud800.x:y" })
+            Assert.False(Record.Exception(() => V(r, s)) is not null || V(r, s).Valid);
+        Assert.Equal("status_token_verification_error", StatusTokenVerifier.Verify(r.Tok(Tp()), Sub(), null!, Now).Code);
+    }
+
+    // ------------------------------------------------------------------ service integration
+    private static (Rig, LicenceStateService) Imported(EntitlementPayload? e = null)
+    {
+        var r = new Rig(); var s = r.Svc(); Assert.True(s.Import(r.Ent(e ?? Sub())).Accepted); return (r, s);
+    }
+
+    [Fact]
+    public void Service_imports_a_token_stores_it_and_it_drives_the_state()
+    {
+        var (r, s) = Imported(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        Assert.Equal(Capability.Full, s.Current(u).Capability);
+        var res = s.ImportStatusToken(r.Tok(Tp("suspended")) + "\n");
+        Assert.True(res.Accepted, res.Code); Assert.Equal("status_token_imported", res.Code);
+        var snap = s.Current(u);
+        Assert.Equal(Capability.ReadOnly, snap.Capability); Assert.Equal(SubscriptionState.Suspended, snap.SubscriptionState);
+        // a later good token lifts it
+        r.C.T = Now.AddDays(1);
+        Assert.True(s.ImportStatusToken(r.Tok(Tp("good", Now.AddDays(1)))).Accepted);
+        Assert.Equal(Capability.Full, s.Current(u).Capability);
+    }
+
+    [Fact]
+    public void Service_refuses_replay_of_an_old_good_token_after_a_suspension()
+    {
+        var (r, s) = Imported(); var good = r.Tok(Tp("good", Now.AddDays(-1)));
+        r.C.T = Now.AddDays(1);
+        Assert.True(s.ImportStatusToken(r.Tok(Tp("suspended", Now.AddDays(1)))).Accepted);
+        var before = r.St.Value; var saves = r.St.Saves;
+        var res = s.ImportStatusToken(good);
+        Assert.False(res.Accepted); Assert.Equal("status_token_stale", res.Code);
+        Assert.Equal(before, r.St.Value); Assert.Equal(saves, r.St.Saves);
+        Assert.Equal(Capability.ReadOnly, s.Current(new UsageSnapshot(1, 1, 1, 1, 0, true)).Capability);
+    }
+
+    [Fact]
+    public void Service_refusals_never_change_stored_state()
+    {
+        var r = new Rig(); var s = r.Svc();
+        Assert.Equal("license_absent", s.ImportStatusToken(r.Tok(Tp())).Code); // no entitlement
+        Assert.Null(r.St.Value);
+        Assert.True(s.Import(r.Ent(Sub())).Accepted);
+        var snapshot = r.St.Value; var saves = r.St.Saves;
+        foreach (var bad in new string?[] { null, "", "garbage", r.Tok(Tp() with { ActivationId = "act-99999999-0000" }), r.Tok(Tp(), "lic-x"), r.Tok(Tp("revoked")) })
+            Assert.False(s.ImportStatusToken(bad).Accepted);
+        Assert.Equal(snapshot, r.St.Value); Assert.Equal(saves, r.St.Saves);
+        // perpetual: a token is never applicable
+        var (r2, s2) = Imported(Perp());
+        Assert.Equal("status_token_not_applicable", s2.ImportStatusToken(r2.Tok(Tp())).Code);
+    }
+
+    [Fact]
+    public void Token_server_time_raises_the_high_water_and_never_lowers_it()
+    {
+        var (r, s) = Imported(); r.C.T = Now.AddDays(1);
+        Assert.True(s.ImportStatusToken(r.Tok(Tp("good", Now.AddDays(5)))).Accepted);
+        Assert.Equal(Now.AddDays(5), r.St.Value!.HighWater);
+        // the clock now rolls back: t_eff stays at the token's time
+        r.C.T = Now.AddYears(-2); s.Invalidate();
+        Assert.Equal(Now.AddDays(5), s.Current(new UsageSnapshot(1, 1, 1, 1, 0, true)).EffectiveTime);
+    }
+
+    [Fact]
+    public void WithToken_is_monotone()
+    {
+        var info = new StatusTokenInfo(Now, Now, Now, Now, "good");
+        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, info));
+        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, null!));
+        var st = new PersistedLicenceState("HLIC2.x", Act, 1, Now.AddDays(10), info);
+        Assert.Null(PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddSeconds(-1) }));
+        var n = PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddDays(1) })!;
+        Assert.Equal(Now.AddDays(10), n.HighWater);
+        Assert.Equal(Now.AddDays(20), PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddDays(20) })!.HighWater);
+    }
+
+    [Fact]
+    public void Activation_response_is_accepted_atomically_with_entitlement_and_token()
+    {
+        var r = new Rig(); var s = r.Svc();
+        var res = s.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub()), r.Tok(Tp("good"))));
+        Assert.True(res.Accepted, res.Code); Assert.Equal(1, r.St.Saves);
+        Assert.NotNull(r.St.Value!.VerifiedToken); Assert.Equal(Act, r.St.Value.ActivationId);
+        Assert.Equal(Capability.Full, s.Current(new UsageSnapshot(1, 1, 1, 1, 0, true)).Capability);
+    }
+
+    [Fact]
+    public void Activation_response_with_one_bad_part_changes_nothing()
+    {
+        var r = new Rig(); var s = r.Svc(); var ent = r.Ent(Sub());
+        foreach (var bad in new ActivationResponseData?[]
+        {
+            null, new(Act, Lic, null, null), new("act-other-0000", Lic, ent, null), new(Act, "lic-other-1", ent, null), new(null, null, ent, null),
+            new(Act, Lic, ent, "HSTS2.garbage"), new(Act, Lic, ent, r.Tok(Tp("revoked"))), new(Act, Lic, ent, r.Tok(Tp() with { ActivationId = "act-99999999-0000" })),
+            new(Act, Lic, ent.Replace("HLIC2.", "HLIC1."), null), new(Act, Lic, ent[..^3], null),
+        })
+        {
+            var res = s.AcceptActivationResponse(bad);
+            Assert.False(res.Accepted, res.Code);
+        }
+        Assert.Null(r.St.Value); Assert.Equal(0, r.St.Saves);
+        // a perpetual entitlement with a token is refused whole
+        Assert.Equal("status_token_not_applicable", s.AcceptActivationResponse(new(Act, Lic, r.Ent(Perp()), r.Tok(Tp()))).Code);
+        Assert.Null(r.St.Value);
+        // a perpetual entitlement without a token is fine
+        Assert.True(s.AcceptActivationResponse(new(Act, Lic, r.Ent(Perp()), null)).Accepted);
+    }
+
+    [Fact]
+    public void Activation_response_refresh_cannot_downgrade_or_replay_a_token()
+    {
+        var r = new Rig(); var s = r.Svc();
+        Assert.True(s.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub(6)), r.Tok(Tp("good", Now)))).Accepted);
+        Assert.Equal("license_downgraded", s.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub(5)), null)).Code);
+        Assert.Equal("status_token_stale", s.AcceptActivationResponse(new ActivationResponseData(Act, Lic, r.Ent(Sub(7)), r.Tok(Tp("good", Now.AddDays(-1))))).Code);
+        Assert.Equal(6, r.St.Value!.HighestSerial);
+    }
+
+    [Fact]
+    public void An_unsigned_response_server_time_has_no_field_and_cannot_move_t_eff()
+    {
+        Assert.DoesNotContain(typeof(ActivationResponseData).GetProperties(), p => p.Name.Contains("Time", StringComparison.OrdinalIgnoreCase));
+        var r = new Rig(); var s = r.Svc();
+        Assert.True(s.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub()), null)).Accepted);
+        Assert.True(r.St.Value!.HighWater <= Now);
+    }
+
+    [Fact]
+    public void Evaluator_t_eff_includes_a_verified_token_server_time_only_upwards()
+    {
+        var r = new Rig(); var e = r.Ent(Sub()); var exp = new EntitlementExpectation("HASM", "standard", "standalone", Install, Thumb, Act, 0, null);
+        var future = new StatusTokenInfo(Now.AddDays(3), Now.AddDays(300), Now.AddDays(33), Now.AddDays(93), "good");
+        Assert.Equal(Now.AddDays(3), EntitlementEvaluator.Evaluate(e, exp, new BuildInfo(1, Now), r.Keys, Now, token: future).NewHighWater);
+        var past = future with { ServerTime = Now.AddDays(-30) };
+        Assert.Equal(Now, EntitlementEvaluator.Evaluate(e, exp, new BuildInfo(1, Now), r.Keys, Now, token: past).NewHighWater);
+    }
+
+    [Fact]
+    public void Source_has_no_secrets_or_io()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "backend", "Hasm.slnx"))) root = Path.GetDirectoryName(root);
+        var code = Regex.Replace(File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Licensing", "StatusTokenVerifier.cs")), @"//[^\n]*", "");
+        foreach (var banned in new[] { "PRIVATE KEY", "ExportPkcs8", "ExportECPrivateKey", "File.", "Directory.", "HttpClient", "Npgsql", "Microsoft.Extensions", "Environment." }) Assert.DoesNotContain(banned, code);
+    }
+}
