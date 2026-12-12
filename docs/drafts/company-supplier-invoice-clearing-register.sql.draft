@@ -1,17 +1,22 @@
--- DRAFT company migration, UNNUMBERED (Phase 3.15 slice S6: append-only supplier invoice clearing register; package docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md).
+-- DRAFT company migration, UNNUMBERED (Phase 3.15 slice S6: append-only supplier invoice clearing register; package docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md). REVISION 2 (after the independent review docs/review-records/3.15-S6-draft-review.md).
 -- NOT AUTHORIZED, NOT A MIGRATION FILE, never loaded by any migration loader (it lives under docs/drafts with a .draft suffix). No number is reserved: the number is the next free company number
--- in the owner's authorization order (docs/INTEGRATION-STATUS.md); the loader refuses gaps. LOGICAL names only: after the owner authorizes the design, the real file is produced by a generator
+-- in the owner's authorization order (docs/INTEGRATION-STATUS.md); the loader refuses gaps. After the owner authorizes the design, the real file is produced by a generator
 -- tools/schema/company-NNNN-supplier-invoice-clearing.cjs (seed "hasm.company.supplier-invoice-clearing.v1:", opaque D-029 names = prefix + first 8 hex digits of SHA-256(seed + logical token),
 -- names contain NO number so a renumber changes only the file name and the generator constant) and the byte-different generated file needs its own exact-SQL presentation (new SHA-256).
--- Names written receipt_valuation(...), commercial_document(...), journal_entry(...) etc. are LOGICAL references to EXISTING objects (resolved from the committed CompanySchema dictionaries by the generator).
+-- NAMING: objects of THIS draft use readable logical names (supplier_invoice_clearing, supplier_invoice_clearing_*). References to EXISTING objects are written as double-bracket Entity.Name tokens in the generator's token syntax
+-- (the committed CompanySchema dictionaries, e.g. the Status column of CommercialDocument); the generator resolves them exactly like tools/schema/company-0067-receipt-valuation.cjs.
+-- CODES used (real smallint codes of the existing schema): commercial document Status 3 = approved, 5 = cancelled; Mode 2 = separate; DocType text 'supplier_invoice' / 'goods_receipt'; document link Kind 2 = invoices;
+-- journal entry Status 4 = posted, 5 = reversed, Type 1 = normal, Source 2 = automatic.
 --
--- WHAT IT IS: one row per cleared receipt line per supplier invoice (the matched output of SupplierInvoiceMatcher: Dr GRNI for the matched receipt valuation, Dr input tax, Cr supplier control account),
+-- WHAT IT IS: one row per cleared receipt line per supplier invoice line (the matched output of SupplierInvoiceMatcher: Dr GRNI for the matched receipt valuation, Dr input tax, Cr supplier control account),
 -- the persistent state that the pure matcher (SupplierInvoiceClearing.cs) and the derived GRNI register (GrniRegister.cs) read as QuantityAlreadyCleared / AmountAlreadyCleared / TaxAlreadyCleared.
 -- It makes no double clearing possible: per receipt line the cleared quantity never exceeds the received quantity and the cleared GRNI value never exceeds the retained receipt valuation.
+-- Every row is BOUND to the sealed invoice line (quantity, item, unit, sealed net) and to a Kind 2 document link; every invoice is BOUND to exactly one posted automatic journal entry of its own.
 -- Forward-only and ADDITIVE: one new table, its functions and triggers; no existing object, row or privilege is touched; nothing is seeded; no GRANT here (runtime role: SELECT, INSERT via
 -- CompanyRuntimePrivileges, repository convention). Company isolation = one physical database per company (the objects read only their own database); there is NO row-level security in company databases
 -- and none is claimed. No DROP, no ALTER of an existing object. INERT until a later, separately reviewed wiring slice registers supplier_invoice in production and writes rows.
--- Not covered (see the package, open owner questions): uninvoiced purchase returns (S8) and foreign-currency invoices (fx_difference_not_supported until 3.18).
+-- Not covered (see the package, open owner questions): uninvoiced purchase returns (S8), foreign-currency invoices (fx_difference_not_supported until 3.18), invoice lines not tied to a receipt line (Q-S6-7), reversal of an invoice (Q-S6-5: refused).
+-- Like 0066/0067 the functions are not SECURITY DEFINER and set no search_path; unqualified names are safe only because the runtime role holds no CREATE and no TEMP privilege.
 
 CREATE TABLE supplier_invoice_clearing (
     invoice_document_id uuid NOT NULL,
@@ -29,12 +34,13 @@ CREATE TABLE supplier_invoice_clearing (
     content_hash char(64) NOT NULL,
     CONSTRAINT supplier_invoice_clearing_pk PRIMARY KEY (invoice_document_id, invoice_line_no),
     CONSTRAINT supplier_invoice_clearing_uq_receipt_line UNIQUE (invoice_document_id, receipt_document_id, receipt_line_no),
-    CONSTRAINT supplier_invoice_clearing_fk_invoice_line FOREIGN KEY (invoice_document_id, invoice_line_no) REFERENCES commercial_document_line (document_id, line_no),
-    CONSTRAINT supplier_invoice_clearing_fk_receipt_valuation FOREIGN KEY (receipt_document_id, receipt_line_no) REFERENCES receipt_valuation (document_id, line_no),
-    CONSTRAINT supplier_invoice_clearing_fk_journal FOREIGN KEY (journal_entry_id) REFERENCES journal_entry (id),
+    CONSTRAINT supplier_invoice_clearing_fk_invoice_line FOREIGN KEY (invoice_document_id, invoice_line_no) REFERENCES [[CommercialDocumentLine.Table]] ([[CommercialDocumentLine.DocumentId]], [[CommercialDocumentLine.LineNo]]),
+    CONSTRAINT supplier_invoice_clearing_fk_receipt_valuation FOREIGN KEY (receipt_document_id, receipt_line_no) REFERENCES [[ReceiptValuation.Table]] ([[ReceiptValuation.DocumentId]], [[ReceiptValuation.LineNo]]),
+    CONSTRAINT supplier_invoice_clearing_fk_journal FOREIGN KEY (journal_entry_id) REFERENCES [[JournalEntry.Table]] ([[JournalEntry.Id]]),
+    -- minor_units <= 4: the journal line base amounts are numeric(20,4), so a base currency with more minor units can never equal the register (such a company stays unsupported, fail closed)
     CONSTRAINT supplier_invoice_clearing_ck_values CHECK (
         invoice_line_no >= 1 AND receipt_line_no >= 1 AND quantity > 0 AND grni_debit > 0 AND tax_debit >= 0
-        AND minor_units BETWEEN 0 AND 6 AND tx_id > 0 AND content_hash ~ '^[0-9a-f]{64}$')
+        AND minor_units BETWEEN 0 AND 4 AND tx_id > 0 AND content_hash ~ '^[0-9a-f]{64}$')
 );
 CREATE INDEX supplier_invoice_clearing_ix_receipt_line ON supplier_invoice_clearing (receipt_document_id, receipt_line_no);
 CREATE INDEX supplier_invoice_clearing_ix_journal ON supplier_invoice_clearing (journal_entry_id);
@@ -45,48 +51,90 @@ CREATE FUNCTION supplier_invoice_clearing_hash(r supplier_invoice_clearing) RETU
         r.quantity::text, r.grni_debit::text, r.tax_debit::text, coalesce(r.tax_id::text, ''), r.is_final_residual::text, r.minor_units, r.journal_entry_id, r.tx_id), 'UTF8')), 'hex')
 $$;
 
--- INSERT GUARD (BEFORE INSERT). Reads everything from sealed sources, trusts nothing but the identifying keys of the row; refuses with a stable message otherwise.
+-- EXACT proportional share, half away from zero, in integer arithmetic: round(amount * qty / received, minor). PostgreSQL numeric division keeps only a limited scale (about 16 significant digits), so a quotient a hair
+-- below a .5 boundary could round up with the plain expression; here the numerator is exact (numeric multiplication is exact), the quotient is the truncated integer div() and the remainder decides. Amount and quantities are positive.
+CREATE FUNCTION supplier_invoice_clearing_share(p_amount numeric, p_qty numeric, p_received numeric, p_minor integer) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$
+    SELECT (div(n.v, p_received) + CASE WHEN 2 * (n.v - div(n.v, p_received) * p_received) >= p_received THEN 1 ELSE 0 END) / (10::numeric ^ p_minor)
+      FROM (SELECT p_amount * p_qty * (10::numeric ^ p_minor) AS v) n
+$$;
+
+-- INSERT GUARD (BEFORE INSERT). Reads everything from sealed sources and DERIVES the row from them; refuses with a stable message otherwise.
+-- LOCK ORDER (one global order, deadlock free across invoices and with 0030/0067): invoice document FOR SHARE; then, for this row, the receipt document FOR SHARE and the receipt line FOR NO KEY UPDATE; the rows of ONE invoice are
+-- written in ASCENDING (receipt document, receipt line) order (refused otherwise, as 0067 refuses a descending line order), so every clearing transaction takes receipt lines in ascending order; finally the journal entry FOR NO KEY UPDATE
+-- (an entry the transaction itself created is already owned; it is the LAST lock, so no cycle). All locks come BEFORE any sum is read; stock position and account locks (the posting) come after, never before.
 CREATE FUNCTION supplier_invoice_clearing_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    inv commercial_document%ROWTYPE;
-    rcpt commercial_document%ROWTYPE;
-    rline commercial_document_line%ROWTYPE;
-    val receipt_valuation%ROWTYPE;
-    base_minor smallint;
-    prior_qty numeric(28,10);
-    prior_amount numeric(28,6);
-    prior_tax numeric(28,6);
-    expected numeric(28,6);
-    final_now boolean;
+    inv_type text; inv_status smallint; inv_mode smallint; inv_cur char(3); inv_party uuid;
+    rc_type text; rc_status smallint; rc_cur char(3); rc_party uuid;
+    il_id uuid; il_qty numeric; il_item uuid; il_unit uuid; il_net numeric;
+    rl_id uuid; rl_qty numeric; rl_item uuid; rl_unit uuid;
+    base_cur char(3); base_minor smallint;
+    val_amount numeric;
+    prior_qty numeric; prior_amount numeric; expected numeric; final_now boolean;
+    e_status smallint; e_type smallint; e_source smallint; e_key text; e_cur char(3);
 BEGIN
+    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'supplier_invoice_clearing is append-only'; END IF;
     IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'supplier invoice clearing requires READ COMMITTED'; END IF;
-    -- Lock order (same as 0030 and receipt_valuation): invoice document FOR SHARE, then the receipt line FOR NO KEY UPDATE; the caller already holds these from the approval transaction, the guard repeats them
-    -- BEFORE it reads any sum, so two invoices against one receipt line serialize here and cannot both compute the same residual. The stock position locks and account locks come after, never before.
-    SELECT * INTO inv FROM commercial_document WHERE id = NEW.invoice_document_id FOR SHARE;
-    IF NOT FOUND OR inv.type <> 'supplier_invoice' OR inv.status <> 'approved' OR inv.mode <> 'separate' THEN
-        RAISE EXCEPTION 'a clearing row needs an approved separate-mode supplier invoice'; END IF;
-    SELECT * INTO rline FROM commercial_document_line WHERE document_id = NEW.receipt_document_id AND line_no = NEW.receipt_line_no FOR NO KEY UPDATE;
-    SELECT * INTO rcpt FROM commercial_document WHERE id = NEW.receipt_document_id;
-    IF NOT FOUND OR rcpt.type <> 'goods_receipt' OR rcpt.status <> 'approved' THEN RAISE EXCEPTION 'the cleared line must belong to an approved goods receipt'; END IF;
-    IF rcpt.party_id IS DISTINCT FROM inv.party_id THEN RAISE EXCEPTION 'party_differs_from_receipt'; END IF;
-    SELECT minor_units INTO base_minor FROM currency WHERE code = (SELECT base_currency FROM company_settings);
-    IF inv.currency_code <> (SELECT base_currency FROM company_settings) OR rcpt.currency_code <> inv.currency_code THEN RAISE EXCEPTION 'fx_difference_not_supported'; END IF;
-    IF NEW.minor_units <> base_minor THEN RAISE EXCEPTION 'the stored minor units differ from the base currency'; END IF;
-    SELECT * INTO val FROM receipt_valuation WHERE document_id = NEW.receipt_document_id AND line_no = NEW.receipt_line_no;
+    IF NEW.tx_id <> txid_current() THEN RAISE EXCEPTION 'a clearing row is written in the transaction that records it'; END IF;
+    -- the invoice
+    PERFORM 1 FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.invoice_document_id FOR SHARE;
+    SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Mode]], d.[[CommercialDocument.Currency]], d.[[CommercialDocument.PartyId]]
+      INTO inv_type, inv_status, inv_mode, inv_cur, inv_party FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.invoice_document_id;
+    IF NOT FOUND OR inv_type <> 'supplier_invoice' OR inv_status <> 3 OR inv_mode <> 2 THEN RAISE EXCEPTION 'a clearing row needs an approved separate-mode supplier invoice'; END IF;
+    -- ascending write order within one invoice (the lock order promise above)
+    IF EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.invoice_document_id = NEW.invoice_document_id
+                  AND (c.receipt_document_id, c.receipt_line_no) > (NEW.receipt_document_id, NEW.receipt_line_no)) THEN
+        RAISE EXCEPTION 'the clearing rows of one invoice are written in ascending receipt line order'; END IF;
+    -- the receipt: document share lock, then the line lock; the receipt line is looked up, never taken from the row
+    PERFORM 1 FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.receipt_document_id FOR SHARE;
+    SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Currency]], d.[[CommercialDocument.PartyId]]
+      INTO rc_type, rc_status, rc_cur, rc_party FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = NEW.receipt_document_id;
+    IF NOT FOUND OR rc_type <> 'goods_receipt' OR rc_status <> 3 THEN RAISE EXCEPTION 'the cleared line must belong to an approved goods receipt'; END IF;
+    SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]]
+      INTO rl_id, rl_qty, rl_item, rl_unit FROM [[CommercialDocumentLine.Table]] l
+     WHERE l.[[CommercialDocumentLine.DocumentId]] = NEW.receipt_document_id AND l.[[CommercialDocumentLine.LineNo]] = NEW.receipt_line_no FOR NO KEY UPDATE;
+    IF rl_id IS NULL THEN RAISE EXCEPTION 'the receipt line does not exist'; END IF;
+    IF rc_party IS DISTINCT FROM inv_party THEN RAISE EXCEPTION 'party_differs_from_receipt'; END IF;
+    -- base currency only (D-565; Q-S6-6)
+    SELECT btrim(cc.[[CompanyCurrency.Code]]::text) INTO base_cur FROM [[CompanyCurrency.Table]] cc WHERE cc.[[CompanyCurrency.IsBase]];
+    IF base_cur IS NULL OR btrim(inv_cur::text) <> base_cur OR btrim(rc_cur::text) <> base_cur THEN RAISE EXCEPTION 'fx_difference_not_supported'; END IF;
+    SELECT k.[[Currency.MinorUnits]] INTO base_minor FROM [[Currency.Table]] k WHERE k.[[Currency.Code]] = base_cur;
+    IF base_minor IS NULL OR NEW.minor_units <> base_minor THEN RAISE EXCEPTION 'the stored minor units differ from the base currency'; END IF;
+    -- H-1: the SEALED invoice line (commercial line + purchase line of 0046): quantity, item, unit and net come from it and must equal the row and the receipt line
+    SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]], p.[[PurchaseDocumentLine.LineNet]]
+      INTO il_id, il_qty, il_item, il_unit, il_net
+      FROM [[CommercialDocumentLine.Table]] l LEFT JOIN [[PurchaseDocumentLine.Table]] p
+        ON p.[[PurchaseDocumentLine.DocumentId]] = l.[[CommercialDocumentLine.DocumentId]] AND p.[[PurchaseDocumentLine.LineNo]] = l.[[CommercialDocumentLine.LineNo]]
+     WHERE l.[[CommercialDocumentLine.DocumentId]] = NEW.invoice_document_id AND l.[[CommercialDocumentLine.LineNo]] = NEW.invoice_line_no;
+    IF il_id IS NULL THEN RAISE EXCEPTION 'the invoice line does not exist'; END IF;
+    IF il_net IS NULL THEN RAISE EXCEPTION 'the invoice line has no sealed amount'; END IF;
+    IF il_item IS DISTINCT FROM rl_item OR il_unit IS DISTINCT FROM rl_unit THEN RAISE EXCEPTION 'the invoice line and the receipt line must have the same item and unit'; END IF;
+    IF NEW.quantity <> il_qty THEN RAISE EXCEPTION 'the cleared quantity differs from the invoice line quantity'; END IF;
+    IF NEW.grni_debit <> il_net THEN RAISE EXCEPTION 'the cleared value differs from the sealed invoice line net'; END IF;
+    SELECT v.[[ReceiptValuation.Amount]] INTO val_amount FROM [[ReceiptValuation.Table]] v
+     WHERE v.[[ReceiptValuation.DocumentId]] = NEW.receipt_document_id AND v.[[ReceiptValuation.LineNo]] = NEW.receipt_line_no;
     IF NOT FOUND THEN RAISE EXCEPTION 'receipt_line_not_valued'; END IF;
-
-    SELECT coalesce(sum(quantity), 0), coalesce(sum(grni_debit), 0), coalesce(sum(tax_debit), 0) INTO prior_qty, prior_amount, prior_tax
-      FROM supplier_invoice_clearing WHERE receipt_document_id = NEW.receipt_document_id AND receipt_line_no = NEW.receipt_line_no;
-    IF prior_qty + NEW.quantity > rline.quantity THEN RAISE EXCEPTION 'quantity_exceeds_received'; END IF;
-    final_now := (prior_qty + NEW.quantity = rline.quantity);
-    IF final_now THEN expected := val.amount - prior_amount;                                   -- D-204: the final invoice of the line carries the residual
-    ELSE expected := round(val.amount * NEW.quantity / rline.quantity, base_minor);            -- PostgreSQL round() is half away from zero, equal to Math.Round(..., AwayFromZero)
+    SELECT coalesce(sum(c.quantity), 0), coalesce(sum(c.grni_debit), 0) INTO prior_qty, prior_amount
+      FROM supplier_invoice_clearing c WHERE c.receipt_document_id = NEW.receipt_document_id AND c.receipt_line_no = NEW.receipt_line_no;
+    IF prior_qty + NEW.quantity > rl_qty THEN RAISE EXCEPTION 'quantity_exceeds_received'; END IF;
+    final_now := (prior_qty + NEW.quantity = rl_qty);
+    IF final_now THEN expected := val_amount - prior_amount;                                   -- D-204: the final invoice of the line carries the residual
+    ELSE expected := supplier_invoice_clearing_share(val_amount, NEW.quantity, rl_qty, base_minor);   -- half away from zero, exact (equal to Math.Round(..., AwayFromZero))
     END IF;
     IF expected <= 0 OR NEW.grni_debit <> expected THEN RAISE EXCEPTION 'value_differs_from_receipt_valuation'; END IF;
-    IF prior_amount + NEW.grni_debit > val.amount THEN RAISE EXCEPTION 'cleared value exceeds the retained valuation'; END IF;
+    IF prior_amount + NEW.grni_debit > val_amount THEN RAISE EXCEPTION 'cleared value exceeds the retained valuation'; END IF;
     IF NEW.is_final_residual IS DISTINCT FROM final_now THEN RAISE EXCEPTION 'the residual flag differs from the derivation'; END IF;
     -- NOTE (owner question Q-S6-2): tax_debit is NOT re-derived here: the receipt valuation record holds no tax and no approved source of the expected tax per receipt line is recorded.
-    NEW.tx_id := txid_current();
+    -- H-2: the journal entry, locked LAST; it must be this invoice's own posted automatic entry and no other invoice may already use it
+    SELECT e.[[JournalEntry.Status]], e.[[JournalEntry.Type]], e.[[JournalEntry.Source]], e.[[JournalEntry.SourceKey]], e.[[JournalEntry.BaseCur]]
+      INTO e_status, e_type, e_source, e_key, e_cur FROM [[JournalEntry.Table]] e WHERE e.[[JournalEntry.Id]] = NEW.journal_entry_id FOR NO KEY UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'the journal entry does not exist'; END IF;
+    IF e_status <> 4 OR e_type <> 1 OR e_source <> 2 OR e_key IS DISTINCT FROM ('supplier-invoice:' || NEW.invoice_document_id::text) OR btrim(e_cur::text) <> base_cur THEN
+        RAISE EXCEPTION 'the journal entry must be the posted automatic base-currency entry of this invoice'; END IF;
+    IF EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.journal_entry_id = NEW.journal_entry_id AND c.invoice_document_id <> NEW.invoice_document_id) THEN
+        RAISE EXCEPTION 'a journal entry belongs to exactly one invoice'; END IF;
+    IF EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.invoice_document_id = NEW.invoice_document_id AND c.journal_entry_id <> NEW.journal_entry_id) THEN
+        RAISE EXCEPTION 'one invoice posts exactly one journal entry'; END IF;
     IF NEW.content_hash <> supplier_invoice_clearing_hash(NEW) THEN RAISE EXCEPTION 'the content hash does not match the row'; END IF;
     RETURN NEW;
 END $$;
@@ -98,39 +146,82 @@ BEGIN RAISE EXCEPTION 'supplier_invoice_clearing is append-only'; END $$;
 CREATE TRIGGER supplier_invoice_clearing_tr_no_change BEFORE UPDATE OR DELETE ON supplier_invoice_clearing FOR EACH ROW EXECUTE FUNCTION supplier_invoice_clearing_append_only();
 CREATE TRIGGER supplier_invoice_clearing_tr_no_truncate BEFORE TRUNCATE ON supplier_invoice_clearing FOR EACH STATEMENT EXECUTE FUNCTION supplier_invoice_clearing_append_only();
 
--- COMMIT CHECK (fail closed, DEFERRED). For one approved separate-mode supplier invoice: it has at least one row (NoLines), every row hash still matches, every receipt line it touches is within its caps
--- over ALL invoices (quantity <= received, GRNI value <= retained valuation), all rows share ONE journal entry, and that journal is balanced and equals the register: total debits = sum(grni_debit) + sum(tax_debit),
--- total credits = the same amount on exactly one credit line. (Which accounts those lines use is checked by the application against the pinned mapping and the validated supplier control account; the account
--- identity is NOT a database rule here: owner question Q-S6-4.)
+-- COMMIT CHECK (fail closed, DEFERRED), for one separate-mode supplier invoice.
+--  * NOT approved (cancelled 3->5, re-approval 3->1, anything else) while register rows exist: REFUSED (H-3; the register has no release row; Q-S6-5 "no reversal" is enforced, as 0067 refuses valuation rows of a receipt that is not approved).
+--  * approved: at least one row; every row hash re-verified; each row still equals the sealed invoice line (quantity, item, unit, net) and has its Kind 2 document link (receipt line -> invoice line, quantity = row quantity);
+--    every receipt line it touches is within its caps over ALL invoices (quantity <= received, GRNI value <= retained valuation); all rows share ONE journal entry that is this invoice's posted, non-reversed automatic base entry,
+--    used by no other invoice; and the journal covers the register in base amounts: base debits >= sum(grni_debit + tax_debit) and base credits >= the same sum (balance itself is the ledger's own deferred rule).
+--    LOWER BOUND ONLY, by design (owner question Q-S6-7): extra journal lines (freight, services, discounts, withholding) are not forbidden by this SQL because no approved rule says how they post; a journal that records LESS than the
+--    register is refused, a journal that records MORE is caught by the S9 GRNI identity. Account identity is not a database rule here (Q-S6-4).
 CREATE FUNCTION supplier_invoice_clearing_check(p_invoice uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     r supplier_invoice_clearing%ROWTYPE;
-    inv commercial_document%ROWTYPE;
-    total numeric(28,6);
-    n integer;
-    j_debit numeric(28,6);
-    j_credit numeric(28,6);
-    j_credit_lines integer;
+    inv_type text; inv_status smallint; inv_mode smallint;
+    total numeric; n integer; j_debit numeric; j_credit numeric; jid uuid;
+    il_qty numeric; il_item uuid; il_unit uuid; il_net numeric; rl_item uuid; rl_unit uuid; il_id uuid; rl_id uuid;
+    e_status smallint; e_type smallint; e_source smallint; e_key text;
 BEGIN
-    SELECT * INTO inv FROM commercial_document WHERE id = p_invoice;
-    IF NOT FOUND OR inv.type <> 'supplier_invoice' OR inv.mode <> 'separate' OR inv.status <> 'approved' THEN RETURN; END IF;
+    SELECT d.[[CommercialDocument.DocType]], d.[[CommercialDocument.Status]], d.[[CommercialDocument.Mode]] INTO inv_type, inv_status, inv_mode
+      FROM [[CommercialDocument.Table]] d WHERE d.[[CommercialDocument.Id]] = p_invoice;
+    IF NOT FOUND OR inv_type <> 'supplier_invoice' OR inv_mode <> 2 THEN RETURN; END IF;
     SELECT count(*), coalesce(sum(grni_debit + tax_debit), 0) INTO n, total FROM supplier_invoice_clearing WHERE invoice_document_id = p_invoice;
+    IF inv_status <> 3 THEN
+        IF n > 0 THEN RAISE EXCEPTION 'clearing rows exist for a supplier invoice that is not approved (an invoice with clearing rows is never cancelled or re-approved)'; END IF;
+        RETURN;
+    END IF;
     IF n = 0 THEN RAISE EXCEPTION 'invoice_has_no_lines: an approved separate-mode supplier invoice needs clearing rows'; END IF;
     IF (SELECT count(DISTINCT journal_entry_id) FROM supplier_invoice_clearing WHERE invoice_document_id = p_invoice) <> 1 THEN RAISE EXCEPTION 'one invoice posts exactly one journal entry'; END IF;
     FOR r IN SELECT * FROM supplier_invoice_clearing WHERE invoice_document_id = p_invoice ORDER BY invoice_line_no LOOP
         IF r.content_hash <> supplier_invoice_clearing_hash(r) THEN RAISE EXCEPTION 'clearing row hash mismatch'; END IF;
+        SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.Quantity]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]], p.[[PurchaseDocumentLine.LineNet]]
+          INTO il_id, il_qty, il_item, il_unit, il_net
+          FROM [[CommercialDocumentLine.Table]] l LEFT JOIN [[PurchaseDocumentLine.Table]] p
+            ON p.[[PurchaseDocumentLine.DocumentId]] = l.[[CommercialDocumentLine.DocumentId]] AND p.[[PurchaseDocumentLine.LineNo]] = l.[[CommercialDocumentLine.LineNo]]
+         WHERE l.[[CommercialDocumentLine.DocumentId]] = r.invoice_document_id AND l.[[CommercialDocumentLine.LineNo]] = r.invoice_line_no;
+        SELECT l.[[CommercialDocumentLine.Id]], l.[[CommercialDocumentLine.ItemId]], l.[[CommercialDocumentLine.UnitId]] INTO rl_id, rl_item, rl_unit
+          FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.DocumentId]] = r.receipt_document_id AND l.[[CommercialDocumentLine.LineNo]] = r.receipt_line_no;
+        IF il_id IS NULL OR rl_id IS NULL OR il_net IS NULL OR il_qty <> r.quantity OR il_net <> r.grni_debit OR il_item IS DISTINCT FROM rl_item OR il_unit IS DISTINCT FROM rl_unit THEN
+            RAISE EXCEPTION 'a clearing row differs from its sealed invoice line'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM [[DocumentLink.Table]] k WHERE k.[[DocumentLink.FromLineId]] = rl_id AND k.[[DocumentLink.ToLineId]] = il_id
+                          AND k.[[DocumentLink.Kind]] = 2 AND k.[[DocumentLink.Quantity]] = r.quantity) THEN
+            RAISE EXCEPTION 'a clearing row needs its invoice document link (receipt line to invoice line, same quantity)'; END IF;
         IF (SELECT sum(quantity) FROM supplier_invoice_clearing WHERE receipt_document_id = r.receipt_document_id AND receipt_line_no = r.receipt_line_no)
-             > (SELECT quantity FROM commercial_document_line WHERE document_id = r.receipt_document_id AND line_no = r.receipt_line_no) THEN RAISE EXCEPTION 'quantity_exceeds_received'; END IF;
+             > (SELECT l.[[CommercialDocumentLine.Quantity]] FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = rl_id) THEN RAISE EXCEPTION 'quantity_exceeds_received'; END IF;
         IF (SELECT sum(grni_debit) FROM supplier_invoice_clearing WHERE receipt_document_id = r.receipt_document_id AND receipt_line_no = r.receipt_line_no)
-             > (SELECT amount FROM receipt_valuation WHERE document_id = r.receipt_document_id AND line_no = r.receipt_line_no) THEN RAISE EXCEPTION 'cleared value exceeds the retained valuation'; END IF;
+             > (SELECT v.[[ReceiptValuation.Amount]] FROM [[ReceiptValuation.Table]] v WHERE v.[[ReceiptValuation.DocumentId]] = r.receipt_document_id AND v.[[ReceiptValuation.LineNo]] = r.receipt_line_no) THEN
+            RAISE EXCEPTION 'cleared value exceeds the retained valuation'; END IF;
     END LOOP;
-    SELECT coalesce(sum(debit), 0), coalesce(sum(credit), 0), count(*) FILTER (WHERE credit > 0) INTO j_debit, j_credit, j_credit_lines
-      FROM journal_line WHERE entry_id = (SELECT DISTINCT journal_entry_id FROM supplier_invoice_clearing WHERE invoice_document_id = p_invoice);
-    IF j_debit <> total OR j_credit <> total OR j_credit_lines <> 1 THEN RAISE EXCEPTION 'the journal entry does not equal the clearing register'; END IF;
+    SELECT DISTINCT journal_entry_id INTO jid FROM supplier_invoice_clearing WHERE invoice_document_id = p_invoice;
+    SELECT e.[[JournalEntry.Status]], e.[[JournalEntry.Type]], e.[[JournalEntry.Source]], e.[[JournalEntry.SourceKey]] INTO e_status, e_type, e_source, e_key
+      FROM [[JournalEntry.Table]] e WHERE e.[[JournalEntry.Id]] = jid;
+    IF NOT FOUND OR e_status <> 4 OR e_type <> 1 OR e_source <> 2 OR e_key IS DISTINCT FROM ('supplier-invoice:' || p_invoice::text) THEN
+        RAISE EXCEPTION 'the journal entry must be the posted automatic entry of this invoice'; END IF;
+    IF EXISTS (SELECT 1 FROM [[JournalEntry.Table]] x WHERE x.[[JournalEntry.Reverses]] = jid) THEN RAISE EXCEPTION 'the journal entry of a clearing register is reversed'; END IF;
+    IF EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.journal_entry_id = jid AND c.invoice_document_id <> p_invoice) THEN RAISE EXCEPTION 'a journal entry belongs to exactly one invoice'; END IF;
+    SELECT coalesce(sum(l.[[JournalLine.BaseDebit]]), 0), coalesce(sum(l.[[JournalLine.BaseCredit]]), 0) INTO j_debit, j_credit
+      FROM [[JournalLine.Table]] l WHERE l.[[JournalLine.Entry]] = jid;
+    IF j_debit < total OR j_credit < total THEN RAISE EXCEPTION 'the journal entry does not cover the clearing register'; END IF;
 END $$;
-CREATE FUNCTION supplier_invoice_clearing_check_trigger() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN PERFORM supplier_invoice_clearing_check(CASE TG_TABLE_NAME WHEN 'supplier_invoice_clearing' THEN NEW.invoice_document_id ELSE NEW.id END); RETURN NULL; END $$;
--- Fired DEFERRED from the register insert and from the invoice document reaching approved (so an approved separate-mode invoice without rows is refused at commit, never "compare if present").
-CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_row AFTER INSERT ON supplier_invoice_clearing DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION supplier_invoice_clearing_check_trigger();
-CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_document AFTER INSERT OR UPDATE ON commercial_document DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-    WHEN (NEW.type = 'supplier_invoice' AND NEW.mode = 'separate' AND NEW.status = 'approved') EXECUTE FUNCTION supplier_invoice_clearing_check_trigger();
+-- Two trigger functions (the two firing tables have different row types; no CASE on a table name).
+CREATE FUNCTION supplier_invoice_clearing_check_row() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM supplier_invoice_clearing_check(NEW.invoice_document_id); RETURN NULL; END $$;
+CREATE FUNCTION supplier_invoice_clearing_check_document() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM supplier_invoice_clearing_check(NEW.[[CommercialDocument.Id]]); RETURN NULL; END $$;
+-- Fired DEFERRED from the register insert and from ANY write of a separate-mode supplier invoice document (so an approved invoice without rows is refused at commit, never "compare if present", AND an invoice that has
+-- rows cannot leave approved: the status is not part of the WHEN clause).
+CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_row AFTER INSERT ON supplier_invoice_clearing DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION supplier_invoice_clearing_check_row();
+CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_document AFTER INSERT OR UPDATE ON [[CommercialDocument.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (NEW.[[CommercialDocument.DocType]] = 'supplier_invoice' AND NEW.[[CommercialDocument.Mode]] = 2) EXECUTE FUNCTION supplier_invoice_clearing_check_document();
+
+-- H-2 / H-3 (journal side): a journal entry that the register depends on is never reversed or left the posted status afterwards (Q-S6-5, "no reversal": the register has no release row). Immediate, new trigger on the EXISTING
+-- journal entry table, restricted by WHEN to reversal entries and to entries not in the posted status, so ordinary postings never reach it (an entry is posted BEFORE its register rows exist: the insert guard requires status 4).
+CREATE FUNCTION supplier_invoice_clearing_journal_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.[[JournalEntry.Reverses]] IS NOT NULL AND EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.journal_entry_id = NEW.[[JournalEntry.Reverses]]) THEN
+        RAISE EXCEPTION 'a journal entry of the supplier invoice clearing register is never reversed'; END IF;
+    IF NEW.[[JournalEntry.Status]] <> 4 AND EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.journal_entry_id = NEW.[[JournalEntry.Id]]) THEN
+        RAISE EXCEPTION 'a journal entry of the supplier invoice clearing register stays posted'; END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER supplier_invoice_clearing_tr_journal AFTER INSERT OR UPDATE ON [[JournalEntry.Table]] FOR EACH ROW
+    WHEN (NEW.[[JournalEntry.Reverses]] IS NOT NULL OR NEW.[[JournalEntry.Status]] <> 4) EXECUTE FUNCTION supplier_invoice_clearing_journal_guard();
