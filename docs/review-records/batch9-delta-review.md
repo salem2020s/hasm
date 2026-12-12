@@ -17,3 +17,9 @@
 * **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable
 * **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source only (errorCodes vitest 22 passed); browser, real backend and native NOT VERIFIED and not required for unrendered strings
 * **Design verdict:** functional-only (references not inspected; no screen is changed, the strings get their design review when a screen renders them)
+
+## Delta confirmation 563cc696..9cca62a1
+- Reviewer: independent (not the author), Sonnet 5.5; prompt: confirm M-A (symlink path resolution in UpdateLivePreflightReader.ResolveRealExistingPath) and L-A (errorCodes tripwire names) fixed; mutation-check the new test.
+- Delta read in full (3 files). M-A CLOSED: the remaining path components after a symlink are now re-appended to the final link target before recursion (`Path.Combine([target.FullName, .. parts[(i + 1)..]])`), so existing folders below the link are kept. L-A CLOSED: tripwire gained MigrationAnalyzer, MigrationAnalysisResult, MigrationReferenceValidator, ApprovalDescriber.
+- Run: dotnet test UpdateAdminCli + UpdateInstallVolume + UpdateLivePreflightChecks: 23 passed, 0 failed. vitest errorCodes.test.ts: 22 passed. Mutation: source file reverted to 563cc696 with the new test kept, A_symlink_component_keeps_the_existing_folders_below_the_link FAILS (resolves to .../real instead of .../real/sub/deeper); restored, tree clean.
+- New findings: none. Symlink test silently returns where symlink creation is unsupported (acceptable on Linux CI; NOT VERIFIED on Windows without symlink privilege). Verdict: approve delta; head 9cca62a183be592aeb58530f2315550073a0e92d.
