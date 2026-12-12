@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
+import { expectFirstLineAboveBar } from "./workbookHeader";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
 
 /**
@@ -79,6 +80,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const bar = (await box("totals"))!, actions = (await box("commercial-actions"))!;
       console.log(`R4-2 ${locale} ${vp.name} summary-height=${Math.round(bar.height)} actions-bottom=${Math.round(actions.y + actions.height)} window=${vp.height}`);
       expect(actions.y + actions.height).toBeLessThanOrEqual(vp.height);
+      // A4 (RM-7c-7): at first paint (scroll 0) a COMPLETE first line row sits above the action bar at every size incl. 960x600, with the sealed summary still shown in full.
+      expect(await page.evaluate(() => window.scrollY), "scroll 0").toBe(0);
+      await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `sealed ${locale} ${vp.name}`);
       await settle(page, api);
       mkdirSync(OUT_DIR, { recursive: true });
       await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}.png`), animations: "disabled", caret: "hide" });

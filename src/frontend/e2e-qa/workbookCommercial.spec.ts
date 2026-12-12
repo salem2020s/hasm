@@ -116,7 +116,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
         await shot(page, api, `saved-${id}`);
       }
       await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
-      if (vp.height >= 768) await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${vp.name}`);   // F9: a COMPLETE first line row, not a partial overlap
+      // A4 (RM-7c-7): asserted at every size incl. 960x600. At 960x600 the header opens collapsed (existing RecordHead behaviour); the loop above expanded it on purpose, so collapse it again (a user choice, nothing is lost: the body stays mounted).
+      if (vp.height === 600) { await headerToggle.focus(); await page.keyboard.press("Enter"); await expect(headerToggle).toHaveAttribute("aria-expanded", "false"); await page.evaluate(() => window.scrollTo(0, 0)); }
+      await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${vp.name}`);   // F9: a COMPLETE first line row, not a partial overlap: a COMPLETE first line row, not a partial overlap
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
       expect(writes, "tab switches send nothing").toEqual([]);
     });
