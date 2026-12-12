@@ -74,8 +74,9 @@ public sealed class UpdateLivePreflightChecksTests
     {
         Assert.Equal(["space_facts_invalid:space"], Codes(UpdateSpaceCheck.Evaluate(null)));
         Assert.False(UpdateSpaceCheck.Evaluate(Space(payload: -1)).Ok);
-        Assert.False(UpdateSpaceCheck.Evaluate(Space(install: -1)).Ok);
-        Assert.False(UpdateSpaceCheck.Evaluate(Space(host: -1)).Ok);
+        // A negative free-space fact is invalid input, not an ordinary shortfall (the code must say so).
+        Assert.Equal(["space_facts_invalid:space"], Codes(UpdateSpaceCheck.Evaluate(Space(install: -1))));
+        Assert.Equal(["space_facts_invalid:space"], Codes(UpdateSpaceCheck.Evaluate(Space(host: -1))));
         Assert.False(UpdateSpaceCheck.Evaluate(Space(dbs: [("a", -1)])).Ok);
         Assert.False(UpdateSpaceCheck.Evaluate(Space(dbs: [("a", 1), ("a", 1)])).Ok);
         Assert.False(UpdateSpaceCheck.Evaluate(Space(dbs: [(" ", 1)])).Ok);
