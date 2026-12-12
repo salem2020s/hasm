@@ -73,7 +73,7 @@ public static class ApprovalDescriber
         if (S("name") is { } roleName) lines.Add($"New role name:     {roleName}");
         if (G("role") is { } roleId && G("company") is { } roleCompany)
         {
-            var (name, current) = await RoleAsync(conn, roleId, ct);
+            var (name, current) = await RoleAsync(conn, roleId, roleCompany, ct);
             lines.Add($"Role:              {name ?? "(role not found)"} [{roleId}]{(roleId == PresetRoles.CompanyAdministratorId ? " (Company Administrator preset: PRIVILEGED)" : "")}");
             if (kind == AccessChangeApprovals.KindRolePermissions && current is not null)
             {
@@ -141,12 +141,12 @@ public static class ApprovalDescriber
         return await cmd.ExecuteScalarAsync(ct) as string;
     }
 
-    private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, CancellationToken ct)
+    private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)
     {
         string? name;
-        await using (var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i", conn))
+        await using (var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND {R.CompanyId} = @c", conn))
         {
-            cmd.Parameters.AddWithValue("i", roleId);
+            cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
             name = await cmd.ExecuteScalarAsync(ct) as string;
         }
         if (name is null) return (null, null);

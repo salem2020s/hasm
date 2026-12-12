@@ -27,7 +27,7 @@ using Npgsql;
 //   Hasm.Admin approval-request <login> <company-id> --role <key> --operator <administrator-login>  (Phase 4.1 S4a, D-099: files a role.grant.sensitive request as the NAMED identity administrator, whose TOTP the operator supplies in HASM_OPERATOR_MFA_CODE or a hidden prompt; prints the request id)
 //   Hasm.Admin approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login>  (audit 5.2 SA-01/SA-03, D-574: files a request for a PRIVILEGED API access change; the named executor then performs exactly that change through the API with approvalRequestId; options: AccessApprovalRequestSpec)
 //   Hasm.Admin approval-show <request-id>  (read-only: prints the request in readable form with its payload hash; changes nothing)
-//   Hasm.Admin approval-approve <request-id> --operator <administrator-login> [--confirm-hash <payload hash or prefix of 12+ hex characters>]  (shows the request first and requires the approver to re-type its payload hash, review H-1; approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
+//   Hasm.Admin approval-approve <request-id> --operator <administrator-login> [--confirm-hash <payload hash or prefix of 16+ hex characters>]  (shows the request first and requires the approver to re-type its payload hash, review H-1; approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
 //   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
@@ -127,7 +127,7 @@ var validUsage = command switch
     "approval-request" => args.Length == 7 && args[3] == "--role" && ApprovalRouting.RoutedCommands.Contains("grant-" + args[4]) && args[5] == "--operator" && !string.IsNullOrWhiteSpace(args[1]) && !string.IsNullOrWhiteSpace(args[6])
         && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "approval-request-access" => (accessRequest = AccessApprovalRequestSpec.TryParse(args)) is not null,
-    // audit 5.2 review H-1: the approver sees the request and confirms its payload hash (typed at the prompt or --confirm-hash <hash or prefix of at least 12 hex characters>)
+    // audit 5.2 review H-1: the approver sees the request and confirms its payload hash (typed at the prompt or --confirm-hash <hash or prefix of at least 16 hex characters>)
     "approval-approve" => (args.Length == 4 || (args.Length == 6 && args[4] == "--confirm-hash" && !string.IsNullOrWhiteSpace(args[5]) && (approvalConfirmHash = args[5]) is not null)) && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out var approveGuid) && approveGuid != Guid.Empty && (approvalRequestId = approveGuid) is not null,
     "approval-show" => args.Length == 2 && Guid.TryParse(args[1], out var showGuid) && showGuid != Guid.Empty && (approvalRequestId = showGuid) is not null,
     "identity-tag" => args.Length is 1 or 2,
@@ -537,7 +537,7 @@ try
                     var confirmation = approvalConfirmHash;
                     if (confirmation is null)
                     {
-                        if (Console.IsInputRedirected) { Console.Error.WriteLine("Review the request above, then supply --confirm-hash <payload hash or a prefix of at least 12 hex characters>; nothing was changed."); return Usage; }
+                        if (Console.IsInputRedirected) { Console.Error.WriteLine("Review the request above, then supply --confirm-hash <payload hash or a prefix of at least 16 hex characters>; nothing was changed."); return Usage; }
                         Console.Write($"Re-type the payload SHA-256 (or its first {ApprovalDescriber.MinConfirmHexLength}+ hex characters) to approve exactly this request: ");
                         confirmation = Console.ReadLine();
                     }

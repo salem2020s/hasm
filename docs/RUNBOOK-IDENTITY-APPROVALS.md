@@ -29,7 +29,14 @@ The tool prints the request id. The request is signed, audited, bound to the exa
 
 ## 4. Approving (administrator B, a DIFFERENT person)
 
-`Hasm.Admin approval-approve <request-id> --operator <admin-B-login>` with B's own TOTP code. Refused: the requester (`self_approval`), the grant target (`approver_is_target`), a person who is not an eligible administrator (`approver_not_eligible`), a stale second factor (`mfa_not_fresh`), a request already decided, expired or from before a restore (`not_pending`, `expired`, `epoch_mismatch`). Approving is a decision once; a rejected or cancelled request is closed for good.
+An approver never approves blind (audit 5.2 review H-1):
+
+1. `Hasm.Admin approval-show <request-id>` prints the request: company, requester and executor logins, kind, role names, target user login, scope, every privileged permission bound by the request, MFA policy before and after, expiry and the payload SHA-256. It is read-only, needs no second factor and never changes state. A row that fails the integrity check is marked and the command exits 1.
+2. Compare the CONTENT (people, company, role, permissions, MFA roles), not only the hash: a hash or a ready-made `--confirm-hash` command from the requester proves nothing. Compare what is shown with what the requester told you out of band. If anything differs (a different user, role, company or permission), do not approve; ask the requester to cancel and file again.
+3. `Hasm.Admin approval-approve <request-id> --operator <admin-B-login>` prints the same view, then asks you to re-type the payload hash (the full SHA-256 or its first 16 or more hex characters). Non-interactively pass `--confirm-hash <hash>`; without it, and without a terminal, the tool exits with Usage and changes nothing. A missing or wrong hash is refused before your authenticator code is requested. Then enter B's own TOTP code.
+4. Refusals (nothing is changed): `approval_not_found`; `approval_integrity_failed` (the stored row fails its MAC check; do not act on it, escalate); `approval_not_pending` (already decided); `confirmation_hash_mismatch` (the typed hash differs from the shown payload hash); `confirmed_hash_mismatch` (the stored hash changed between showing and approving; start again from step 1); the requester (`self_approval`), the grant target (`approver_is_target`), a person who is not an eligible administrator (`approver_not_eligible`), a stale second factor (`mfa_not_fresh`), a request expired or from before a restore (`not_pending`, `expired`, `epoch_mismatch`). Approving is a decision once; a rejected or cancelled request is closed for good. The executor named in the request, not B, then performs the change through the API.
+
+Details and limits: `docs/security/SA-01-03-APPROVED-ACCESS-CHANGES.md`.
 
 ## 5. Consuming it (the executor)
 

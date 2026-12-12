@@ -107,7 +107,7 @@ public sealed class ChequeReadService(AccessService access, CompanyDatabaseResol
                 if (await rd.ReadAsync(ct)) cheque = Read(rd);
             }
             if (cheque is null || !eff.Has(PermissionCatalog.Codes.ChequesView, ScopeTarget.Branch(cheque.BranchId))) return ConfigResult<ChequeDetail>.Fail(ConfigStatus.NotFound, "cheque_not_found");
-            await using var tq = new NpgsqlCommand($"SELECT {T.Id}, {T.ChequeId}, {T.FromState}, {T.ToState}, {T.ActorId}, {T.OccurredAtUtc}, {T.Note} FROM {T.Table} WHERE {T.ChequeId} = @id ORDER BY {T.OccurredAtUtc}, {T.FromState}", conn);
+            await using var tq = new NpgsqlCommand($"SELECT {T.Id}, {T.ChequeId}, {T.FromState}, {T.ToState}, {T.ActorId}, {T.OccurredAtUtc}, {T.Note} FROM {T.Table} WHERE {T.ChequeId} = @id ORDER BY {T.OccurredAtUtc}, {T.FromState}, {T.Id}", conn);
             tq.Parameters.AddWithValue("id", id);
             await using var tr = await tq.ExecuteReaderAsync(ct);
             while (await tr.ReadAsync(ct))

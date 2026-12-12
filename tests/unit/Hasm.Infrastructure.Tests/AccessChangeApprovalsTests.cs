@@ -123,7 +123,7 @@ public class AccessChangeApprovalsTests
     }
 
     [Fact]
-    public void A_confirmation_must_be_the_payload_hash_or_a_prefix_of_at_least_twelve_hex_characters()
+    public void A_confirmation_must_be_the_payload_hash_or_a_prefix_of_at_least_sixteen_hex_characters()
     {
         var payload = AccessChangeApprovals.Membership(Company, Executor, User);
         var view = new ApprovalRequestView(Guid.NewGuid(), ApprovalOperation.RoleGrantSensitive, payload.TargetRef, payload.Json, payload.Hash, Executor, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
