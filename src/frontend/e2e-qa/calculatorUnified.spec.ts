@@ -118,9 +118,10 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       await page.getByTestId("secondary-tabs").getByRole("tab", { name: t("learning.title") }).click();
     }
     await widthSlider.focus();
-    await page.keyboard.press("Home");
+    await expect(widthSlider).toBeFocused();
+    await widthSlider.press("Home");
     await expect(widthSlider).toHaveValue("240");
-    await page.keyboard.press("End");
+    await widthSlider.press("End");
     await expect(widthSlider).toHaveValue("640");
     await widthSlider.fill("320");
     await expect(widthSlider).toHaveValue("320");

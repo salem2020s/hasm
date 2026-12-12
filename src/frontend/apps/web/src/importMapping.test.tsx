@@ -122,6 +122,18 @@ describe("mapping aids (R5-B7)", () => {
     await waitFor(() => expect(client.setImportMapping).toHaveBeenCalledWith("b1", { fields: { code: { column: 0, default: null } }, options: suggested.options }, 3));
   });
 
+  it("saves the mapping draft with its revision and closes to the same batch list", async () => {
+    const client = render();
+    await open();
+    await userEvent.selectOptions(screen.getByTestId("imp-map-name").querySelector("select")!, "");
+    await userEvent.click(screen.getByRole("button", { name: L("ar", "imp.stage.save_close") }));
+    await waitFor(() => expect(client.setImportMapping).toHaveBeenCalledWith(
+      "b1", { fields: { code: { column: 0, default: null } }, options: suggested.options }, 3,
+    ));
+    await waitFor(() => expect(screen.queryByTestId("imp-wizard")).toBeNull());
+    expect(screen.getByTestId("imp-row-b1")).toBeInTheDocument();
+  });
+
   it("both locales carry every new key", () => {
     const keys = Object.keys(catalog.en).filter((k) => k.startsWith("imp.mapx."));
     expect(keys.length).toBeGreaterThan(15);

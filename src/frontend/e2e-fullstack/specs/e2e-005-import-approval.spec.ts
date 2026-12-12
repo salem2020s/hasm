@@ -35,6 +35,8 @@ async function validateThroughUi(page: Page, fileName: string, contents: string)
   await openEnglish(page);
   await go(page, "#/company/imports");
   await expect(page.getByRole("heading", { name: E("imp.title"), level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: E("imp.new_title") }).click();
+  await page.getByRole("button", { name: E("imp.stage.continue"), exact: true }).click();
   await page.getByLabel(new RegExp(`^${E("imp.file")}`)).and(page.locator("input[type=file]")).setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(contents) });
   await page.getByRole("button", { name: E("imp.upload"), exact: true }).click();
   await expect(st(page)).toHaveText(E("imp.status.uploaded"));
@@ -51,6 +53,7 @@ async function validateThroughUi(page: Page, fileName: string, contents: string)
 async function submitThroughUi(page: Page, who: string, tag: string): Promise<string> {
   await validateThroughUi(page, `${tag}.csv`, csv(tag));
   await expect(page.getByTestId("imp-summary-operations")).toHaveText("2");                       // two accounts will be created: nothing invalid, nothing in conflict
+  await page.getByRole("button", { name: E("imp.stage.continue"), exact: true }).click();
   await page.getByTestId("imp-submit").click();
   await expect(st(page)).toHaveText(E("imp.status.submitted"));
   const list = await bodyOf(await page.context().request.get(apiUrl("/api/v1/company/imports")));
@@ -192,7 +195,7 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   await go(page, "#/company/imports");
   await page.getByTestId(`imp-row-${id}`).getByRole("button", { name: E("imp.open") }).click();
   await page.getByTestId("imp-apply").click();
-  await page.getByRole("dialog").getByRole("button", { name: E("imp.apply") }).click();
+  await page.getByTestId("imp-wizard").getByRole("dialog").getByRole("button", { name: E("imp.apply") }).click();
   await expect(st(page)).toHaveText(E("imp.status.applied"));
   const codes = await accountCodes(context.request);
   expect(codes).toContain("E2EA1");

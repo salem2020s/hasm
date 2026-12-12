@@ -39,13 +39,18 @@ function render(current: ImportBatch | null, over: Record<string, unknown> = {},
   return client;
 }
 
+async function newImport(locale: "ar" | "en" = "ar") {
+  await userEvent.click(await screen.findByRole("button", { name: catalog[locale]["imp.new_title"]! }));
+  await userEvent.click(screen.getByRole("button", { name: catalog[locale]["imp.stage.continue"]! }));
+}
+
 describe("imports screen", () => {
   it("resumes a bookmarked batch through the authorized read and returns to the contextual adapter", async () => {
     const client = render(batch("uploaded"));
     await go("#/company/imports?adapter=chart-of-accounts&batch=b1");
     await screen.findByTestId("imp-stage");
     expect(client.getImport).toHaveBeenCalledWith("b1");
-    await userEvent.click(screen.getByRole("button", { name: A("imp.back") }));
+    await userEvent.click(screen.getByRole("button", { name: A("imp.stage.save_close") }));
     await screen.findByTestId("imp-list");
     expect(window.location.hash).toBe("#/company/imports?adapter=chart-of-accounts");
   });
@@ -56,6 +61,7 @@ describe("imports screen", () => {
     expect(await screen.findByRole("heading", { name: A("imp.title"), level: 1 })).toBeInTheDocument();
     expect(await screen.findByTestId("imp-row-b1")).toHaveTextContent("<b>accounts</b>.csv");
     expect(document.querySelector("b")).toBeNull();                                  // never interpreted as markup
+    await newImport();
     expect(screen.getByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" })).toBeInTheDocument();
   });
 
@@ -66,6 +72,8 @@ describe("imports screen", () => {
     const client = render(batch("validated", { plan }), { importEvents });
     await go("#/company/imports");
     await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.stage.previous") }));
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.stage.previous") }));
     const historyError = await screen.findByTestId("imp-events-error");
     expect(historyError).toHaveTextContent(A("imp.events_error"));
     await userEvent.click(screen.getByRole("button", { name: A("retry") }));
@@ -81,6 +89,8 @@ describe("imports screen", () => {
     render(batch("validated", { plan }));
     await go("#/company/imports");
     await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.stage.previous") }));
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.stage.previous") }));
     expect(await screen.findByText(A("imp.events_empty"))).toHaveAttribute("role", "status");
     expect(screen.queryByTestId("imp-events-error")).toBeNull();
   });
@@ -129,6 +139,7 @@ describe("imports screen", () => {
     const uploadImport = vi.fn().mockResolvedValue(batch("uploaded"));
     const client = render(null, { uploadImport, getImport: vi.fn().mockResolvedValue(batch("uploaded")) });
     await go("#/company/imports");
+    await newImport();
     const file = new File(["code,name\n1,a"], "a.csv", { type: "text/csv" });
     await userEvent.upload(await screen.findByLabelText(new RegExp(A("imp.file")), { selector: "input[type=file]" }), file);
     await userEvent.click(screen.getByRole("button", { name: A("imp.upload") }));
@@ -196,6 +207,7 @@ describe("imports screen", () => {
     expect(screen.getByTestId("imp-recon")).toBeInTheDocument();
     expect(screen.getByTestId("imp-can-apply")).toHaveTextContent(A("imp.cannot_apply"));
     expect(screen.queryByTestId("imp-submit")).toBeNull();
+    expect(screen.getByRole("button", { name: A("imp.stage.continue") })).toBeDisabled();
   });
 
   it("saves a conflict decision with the allowed resolutions only", async () => {
@@ -235,6 +247,7 @@ describe("import field sizing", () => {
     render(batch("validated", { plan }));
     await go("#/company/imports");
     await screen.findByTestId("imp-row-b1");
+    await newImport(locale as "ar" | "en");
     await waitFor(() => {
       for (const [id, size] of Object.entries({ "imp-filter": "m", "imp-filter-adapter": "m", "imp-adapter": "l", "imp-file": "fluid" })) {
         expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);

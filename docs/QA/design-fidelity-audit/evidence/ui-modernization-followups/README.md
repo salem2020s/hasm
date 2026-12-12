@@ -5,14 +5,14 @@ Based on merged main `e3b76290`. UI changes use existing endpoints and are pendi
 | Requirement | Implementation or design | Evidence |
 |---|---|---|
 | L7 workspace tool header | The workspace title and header buttons sit above the labelled width slider. Logical layout follows the app direction. | Single-line title and width label, distinct rows, slider Home/End, and combined tool geometry exercised in both languages. |
-| R5-B4 routine flow | Source, File, Mapping, Validation, Approval, Execution and Result are individually named stages with permission-aware Back/Continue navigation. Navigation moves focus to the next available section. The production implementation stays in the resumable Import workspace page. The lab reference uses a modal. | Existing upload, validation, approval, application, error report and history assertions plus keyboard Back/Continue tests. |
+| R5-B4 routine flow | Source, File, Mapping, Validation, Approval, Execution and Result open one stage at a time in the resumable modal. The header shows progress and Back/Continue moves focus to the active stage. The footer keeps Save and close and Cancel operation together. | Existing upload, validation, approval, application, error report and history assertions plus keyboard Back/Continue tests. |
 | R5-B7 mapping | A source-first table presents a sample, editable target and transformation preview. Advanced field assignments retain defaults and multiple mappings from the same column. Actual transformed values and field issues appear only after opt-in and only for the current saved mapping with dry-run results. Pending preview displays the expected reading rule. | Arabic and English source-first table and stale-preview regression, horizontal containment down to phone, and axe checks at 960×600. |
 | D1 stock movement | Warehouse subtotals cover the whole report. Items are those on the current detail page, with each subtotal calculated across all matching warehouses. | [Contract review and layout](stock-movement.md) |
 | NC-S5/S6 | Bilingual notification shell, panel, source navigation and activity design. Implementation awaits the backend merge. | [Design and acceptance criteria](notification-center.md) |
 
 ## Rendered comparisons
 
-The routine-import lab shows example records in a modal. The production image uses the same mapping stage in its resumable workspace, with synthetic records. The workspace header strips show the previous and current production positions at their original CSS pixel scale.
+The [PR #751 review evidence](review-751/README.md) compares the lab and the full rendered production modal at all three sizes. The comparisons below record the earlier checkpoint. The workspace header strips show the previous and current production positions at their original CSS pixel scale.
 
 | Comparison | Arabic RTL | English LTR |
 |---|---|---|
