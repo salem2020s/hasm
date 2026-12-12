@@ -13,85 +13,70 @@ const { normalizeConfig } = require('../broker/config.js');
 const IS_ROOT = process.getuid && process.getuid() === 0;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lsinst-'));
 
-// ------------------------------------------------------------- kit config reading
-test('kit: defaults when the kit directory is absent or empty', () => {
-  const r = I.readKitConfig('/nonexistent/kit'); assert.equal(r.found, false); assert.equal(r.mutex_name, 'Global\\HASM-AgentSDK-BuildLock'); assert.equal(r.mutex_name_source, 'default');
-  assert.equal(I.readKitConfig(tmp()).found, false);
-});
-test('kit: mutex name, helper and sampler are read from the owner config (case-insensitive, nested)', () => {
-  const d = tmp(); fs.writeFileSync(path.join(d, 'kit.json'), JSON.stringify({ Lock: { MutexName: 'Global\\Owner-Mutex', MutexHelper: 'C:\\HASM\\AgentSDK\\mutex.ps1' }, Preflight: 'C:\\HASM\\AgentSDK\\preflight.ps1' }));
-  const r = I.readKitConfig(d); assert.equal(r.mutex_name, 'Global\\Owner-Mutex'); assert.equal(r.mutex_name_source, 'kit.json'); assert.equal(r.helper, 'C:\\HASM\\AgentSDK\\mutex.ps1'); assert.equal(r.sampler, 'C:\\HASM\\AgentSDK\\preflight.ps1');
-});
-test('kit: an invalid mutex name (not Global\\...) is ignored, garbage and oversized json are skipped', () => {
-  const d = tmp(); fs.writeFileSync(path.join(d, 'a.json'), JSON.stringify({ mutexName: 'Local\\x;rm' })); fs.writeFileSync(path.join(d, 'b.json'), '{bad'); fs.writeFileSync(path.join(d, 'c.json'), ' '.repeat(2 * 1024 * 1024));
-  const r = I.readKitConfig(d); assert.equal(r.mutex_name, 'Global\\HASM-AgentSDK-BuildLock');
-});
-test('kit: prototype pollution keys are ignored', () => {
-  const d = tmp(); fs.writeFileSync(path.join(d, 'a.json'), '{"__proto__":{"mutexName":"Global\\\\Evil"}}'); assert.equal(I.readKitConfig(d).mutex_name, 'Global\\HASM-AgentSDK-BuildLock'); assert.equal({}.mutexName, undefined);
-});
-test('kit: the kit directory is only read (no file is modified)', () => {
-  const d = tmp(); const f = path.join(d, 'k.json'); fs.writeFileSync(f, '{"mutexName":"Global\\\\X"}'); const m = fs.statSync(f).mtimeMs; I.readKitConfig(d); assert.equal(fs.statSync(f).mtimeMs, m);
-});
-
-// ------------------------------------------------------------- generated config
-test('config: generated broker config is valid, workers disabled, policy defaults exact', () => {
-  const c = I.buildConfig({ kit: I.readKitConfig('/nonexistent'), stateDir: '/var/lib/hasm-sdk/state', adapterDirWin: 'C:\\HASM\\AgentSDK\\adapters' });
+// ------------------------------------------------------------- generated config (policy mapping itself is tested in kit.test.js)
+const OWNER = { wsl_distribution: 'Ubuntu-24.04', sample_interval_seconds: 5, low_cpu_window_seconds: 30, high_cpu_window_seconds: 15, scale_out_cpu_below_percent: 65, pause_cpu_above_percent: 85, minimum_wsl_available_gib: 4,
+  minimum_windows_available_gib: 4, minimum_windows_disk_free_gib: 20, windows_workspace: 'C:\\HASM\\Repository', default_pg_capacity: 2, maximum_pg_capacity: 3, idle_pg_workers: 0, maximum_heavy_builds: 1, maximum_local_agents: 2 };
+const mkKit = (P, over = {}) => { fs.mkdirSync(path.join(P, 'kit'), { recursive: true }); fs.writeFileSync(path.join(P, 'kit', 'hasm_resource_policy.json'), JSON.stringify({ ...OWNER, ...over })); };
+test('config: generated broker config is valid, workers disabled, owner policy mapped, production mutex, hash-pinned adapters', () => {
+  const d = tmp(); mkKit(d); const k = I.readKit(path.join(d, 'kit')); const man = I.adapterManifest(path.join(INST, 'adapters'));
+  const c = I.buildConfig({ kitPolicy: k.policy, stateDir: '/var/lib/hasm-sdk/state', releaseAdapterDir: '/opt/hasm-sdk/current/scripts/ops/local-sdk/install/adapters', manifest: man, socketPath: '/var/lib/hasm-sdk/sock/admission.sock' });
   const n = normalizeConfig(c); assert.equal(n.policy.local_workers_enabled, false);
   assert.deepEqual([n.policy.pg_workers_idle, n.policy.pg_workers_default, n.policy.pg_workers_max, n.policy.cpu_admit_below_pct, n.policy.cpu_stop_above_pct, n.policy.ram_min_gib, n.policy.local_agent_limit], [0, 2, 3, 65, 85, 4, 2]);
-  assert.equal(n.lock.provider, 'command'); assert.equal(n.lock.name, 'Global\\HASM-AgentSDK-BuildLock'); assert.ok(n.lock.command.join(' ').includes('hasm-mutex-adapter.ps1'));
-});
-test('config: the kit mutex name flows into the config; a kit sampler is passed to the adapter', () => {
-  const kit = { mutex_name: 'Global\\Owner', sampler: 'C:\\k\\pre.ps1' }; const c = I.buildConfig({ kit, stateDir: '/s', adapterDirWin: 'C:\\a' });
-  assert.equal(c.lock.name, 'Global\\Owner'); assert.ok(c.sampler.command.includes('-KitSampler') && c.sampler.command.includes('C:\\k\\pre.ps1'));
+  assert.equal(n.lock.provider, 'command'); assert.equal(n.lock.name, 'Global\\HASM-BuildLock-v1'); assert.deepEqual(n.lock.command, []); assert.match(n.lock.adapter.sha256, /^[0-9a-f]{64}$/); assert.equal(n.lock.adapter.sha256, man.files['hasm-mutex-adapter.ps1']);
+  assert.equal(n.sampler.provider, 'wsl-host'); assert.equal(n.sampler.adapter.sha256, man.files['hasm-sampler-adapter.ps1']); assert.equal(n.test_mode, false); assert.deepEqual(n.admission.allowed_uids, [1000]);
 });
 test('merge: an existing config is never replaced; differences are only reported', () => {
-  const fresh = I.buildConfig({ kit: I.readKitConfig('/x'), stateDir: '/s', adapterDirWin: 'C:\\a' }); const ex = JSON.parse(JSON.stringify(fresh)); ex.policy.local_agent_limit = 1; ex.policy.cpu_admit_below_pct = 50; ex.custom = true;
-  const d = I.mergeDecision(ex, fresh); assert.equal(d.action, 'keep'); assert.equal(d.config.policy.cpu_admit_below_pct, 50); assert.ok(d.tuned.some((t) => t.key === 'policy.local_agent_limit'));
+  const d = tmp(); mkKit(d); const k = I.readKit(path.join(d, 'kit')); const man = I.adapterManifest(path.join(INST, 'adapters'));
+  const fresh = I.buildConfig({ kitPolicy: k.policy, stateDir: '/s', releaseAdapterDir: '/a', manifest: man, socketPath: '/s/a.sock' }); const ex = JSON.parse(JSON.stringify(fresh)); ex.policy.local_agent_limit = 1; ex.policy.cpu_admit_below_pct = 50; ex.custom = true;
+  const m = I.mergeDecision(ex, fresh); assert.equal(m.action, 'keep'); assert.equal(m.config.policy.cpu_admit_below_pct, 50); assert.ok(m.tuned.some((t) => t.key === 'policy.local_agent_limit'));
   assert.equal(I.mergeDecision(null, fresh).action, 'create'); assert.equal(I.mergeDecision(fresh, fresh).tuned.length, 0);
-});
-test('merge: keys missing from an old config are reported, not injected', () => {
-  const fresh = I.buildConfig({ kit: I.readKitConfig('/x'), stateDir: '/s', adapterDirWin: 'C:\\a' }); const ex = JSON.parse(JSON.stringify(fresh)); delete ex.policy.ram_min_gib;
-  const d = I.mergeDecision(ex, fresh); assert.equal('ram_min_gib' in d.config.policy, false); assert.ok(d.tuned.some((t) => t.key === 'policy.ram_min_gib'));
+  const ex2 = JSON.parse(JSON.stringify(fresh)); delete ex2.policy.ram_min_gib; const m2 = I.mergeDecision(ex2, fresh); assert.equal('ram_min_gib' in m2.config.policy, false); assert.ok(m2.tuned.some((t) => t.key === 'policy.ram_min_gib'));
 });
 test('paths: Windows to WSL conversion', () => { assert.equal(I.winToWsl('C:\\HASM\\AgentSDK'), '/mnt/c/HASM/AgentSDK'); assert.throws(() => I.winToWsl('/x')); });
 
 // ------------------------------------------------------------- bash installer in a sandbox prefix
-const inst = (P, extra = []) => spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', ...extra], { encoding: 'utf8' });
+const inst = (P, extra = []) => { if (!fs.existsSync(path.join(P, 'kit', 'hasm_resource_policy.json'))) mkKit(P); return spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', 'lsinstw', ...extra], { encoding: 'utf8' }); };
 const lastJson = (r) => JSON.parse(r.stdout.trim().split('\n').pop());
 const rt = IS_ROOT ? test : (n) => test(n, { skip: 'NOT VERIFIED: needs root' });
+// a throwaway unprivileged worker account for the sandbox installs (the installer refuses uid < 1000 and adds the worker to the hasm-sdk group)
+if (IS_ROOT) { spawnSync('/usr/sbin/groupadd', ['-g', '59892', 'lsinstw']); spawnSync('/usr/sbin/useradd', ['-u', '59892', '-g', '59892', '-M', '-N', '-s', '/usr/sbin/nologin', 'lsinstw']); test.after(() => { spawnSync('/usr/sbin/userdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['hasm-sdk']); }); }
 rt('install-wsl: fresh install creates root-owned pinned release, configs with workers disabled', () => {
-  const P = tmp(); fs.mkdirSync(path.join(P, 'kit')); const r = inst(P); assert.equal(r.status, 0, r.stderr); const j = lastJson(r); assert.equal(j.workers_enabled, false);
+  const P = tmp(); mkKit(P); const r = inst(P); assert.equal(r.status, 0, r.stderr); const j = lastJson(r); assert.equal(j.workers_enabled, false);
   const root = path.join(P, 'root'); const rel = path.join(root, 'opt/hasm-sdk/releases', j.release);
   assert.ok(fs.existsSync(path.join(rel, 'SHA256SUMS'))); assert.equal(spawnSync('sha256sum', ['--quiet', '-c', 'SHA256SUMS'], { cwd: rel }).status, 0);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [path.join(d, e.name), ...walk(path.join(d, e.name))] : [path.join(d, e.name)]));
   for (const f of [rel, ...walk(rel)]) { const s = fs.statSync(f); assert.equal(s.uid, 0, f); assert.equal(s.mode & 0o022, 0, f); }
-  const cfg = JSON.parse(fs.readFileSync(path.join(root, 'etc/hasm-sdk/broker.json'), 'utf8')); assert.equal(cfg.policy.local_workers_enabled, false); normalizeConfig(cfg);
+  const cfg = JSON.parse(fs.readFileSync(path.join(root, 'etc/hasm-sdk/broker.json'), 'utf8')); assert.equal(cfg.policy.local_workers_enabled, false); normalizeConfig(cfg); assert.equal(cfg.lock.name, 'Global\\HASM-BuildLock-v1'); assert.equal(JSON.parse(fs.readFileSync(path.join(rel, 'adapters.manifest.json'), 'utf8')).files['hasm-mutex-adapter.ps1'], cfg.lock.adapter.sha256);
+  assert.ok(fs.existsSync(path.join(rel, 'scripts/ops/local-sdk/task/local-sdk-task.js')) && fs.existsSync(path.join(rel, 'scripts/ops/local-sdk/console/hasm_console_v07.py')) && !fs.existsSync(path.join(rel, 'scripts/ops/local-sdk/console/baseline')), 'task CLI and console v07 are installed, the v06 fixture is not');
   assert.equal(fs.readlinkSync(path.join(root, 'opt/hasm-sdk/current')), rel);
   assert.ok(!fs.existsSync(path.join(rel, 'scripts/ops/local-sdk/tests')), 'tests are not installed');
   fs.rmSync(P, { recursive: true, force: true });
 });
 rt('install-wsl: idempotent (second run changes nothing) and an owner-tuned config is never overwritten (backup + .new)', () => {
-  const P = tmp(); fs.mkdirSync(path.join(P, 'kit')); const a = lastJson(inst(P)); const b = inst(P); assert.equal(b.status, 0, b.stderr); assert.equal(lastJson(b).release, a.release); assert.match(b.stdout, /unchanged/);
+  const P = tmp(); mkKit(P); const a = lastJson(inst(P)); const b = inst(P); assert.equal(b.status, 0, b.stderr); assert.equal(lastJson(b).release, a.release); assert.match(b.stdout, /unchanged/);
   const cf = path.join(P, 'root/etc/hasm-sdk/broker.json'); const c = JSON.parse(fs.readFileSync(cf, 'utf8')); c.policy.cpu_admit_below_pct = 50; fs.writeFileSync(cf, JSON.stringify(c)); const before = fs.readFileSync(cf, 'utf8');
   const r = inst(P); assert.equal(r.status, 0, r.stderr); assert.equal(fs.readFileSync(cf, 'utf8'), before); assert.ok(fs.existsSync(cf + '.new')); assert.match(r.stdout, /owner-tuned values preserved/);
-  const bk = fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).filter((x) => /^\d{8}T/.test(x)); assert.ok(bk.length >= 1); assert.equal(JSON.parse(fs.readFileSync(path.join(P, 'root/var/backups/hasm-sdk', bk[0], 'broker.json'), 'utf8')).policy.cpu_admit_below_pct, 50);
+  const bk = fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).filter((x) => /^\d{8}T/.test(x) && fs.existsSync(path.join(P, 'root/var/backups/hasm-sdk', x, 'broker.json'))); assert.ok(bk.length >= 1); assert.equal(JSON.parse(fs.readFileSync(path.join(P, 'root/var/backups/hasm-sdk', bk[0], 'broker.json'), 'utf8')).policy.cpu_admit_below_pct, 50);
   fs.rmSync(P, { recursive: true, force: true });
 });
-rt('install-wsl: the mutex name of the owner kit is used; the source checkout is not modified', () => {
-  const P = tmp(); fs.mkdirSync(path.join(P, 'kit')); fs.writeFileSync(path.join(P, 'kit/cfg.json'), JSON.stringify({ mutexName: 'Global\\Owner-Kit-Lock' }));
+rt('install-wsl: the owner policy is mapped, backed up (never modified), a bad policy fails closed, the source checkout is not modified', () => {
+  const P = tmp(); mkKit(P, { default_pg_capacity: 1, maximum_pg_capacity: 2, scale_out_cpu_below_percent: 60 }); const pf = path.join(P, 'kit', 'hasm_resource_policy.json'); const orig = fs.readFileSync(pf);
   const before = spawnSync('git', ['-C', REPO, 'status', '--porcelain'], { encoding: 'utf8' }).stdout; const r = inst(P); assert.equal(r.status, 0, r.stderr);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(P, 'root/etc/hasm-sdk/broker.json'), 'utf8')).lock.name, 'Global\\Owner-Kit-Lock');
+  const cfg = JSON.parse(fs.readFileSync(path.join(P, 'root/etc/hasm-sdk/broker.json'), 'utf8')); assert.equal(cfg.policy.pg_workers_default, 1); assert.equal(cfg.policy.pg_workers_max, 2); assert.equal(cfg.policy.cpu_admit_below_pct, 60);
+  assert.ok(fs.readFileSync(pf).equals(orig), 'the owner file is untouched'); const bk = fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).filter((x) => /^\d{8}T/.test(x)); assert.ok(bk.some((x) => fs.existsSync(path.join(P, 'root/var/backups/hasm-sdk', x, 'hasm_resource_policy.json'))));
   assert.equal(spawnSync('git', ['-C', REPO, 'status', '--porcelain'], { encoding: 'utf8' }).stdout, before); fs.rmSync(P, { recursive: true, force: true });
+  const Q = tmp(); mkKit(Q, { mutexName: 'Global\\X' }); const r2 = inst(Q); assert.notEqual(r2.status, 0); assert.match(r2.stderr + r2.stdout, /not part of the owner policy/); assert.ok(!fs.existsSync(path.join(Q, 'root/etc/hasm-sdk/broker.json')));
+  const Z = tmp(); fs.mkdirSync(path.join(Z, 'kit')); assert.notEqual(spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(Z, 'kit'), '--prefix', path.join(Z, 'root'), '--skip-user', '--worker-user', 'lsinstw'], { encoding: 'utf8' }).status, 0, 'no policy file = refused');
 });
 rt('install-wsl: a changed source creates a new release and keeps the previous one (rollback)', () => {
-  const P = tmp(); fs.mkdirSync(path.join(P, 'kit')); const S = path.join(P, 'src'); fs.cpSync(path.join(REPO, 'scripts/ops/local-sdk'), path.join(S, 'scripts/ops/local-sdk'), { recursive: true }); fs.cpSync(path.join(REPO, 'docs/local-sdk'), path.join(S, 'docs/local-sdk'), { recursive: true });
-  const run = () => spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', S, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user'], { encoding: 'utf8' });
+  const P = tmp(); mkKit(P); const S = path.join(P, 'src'); fs.cpSync(path.join(REPO, 'scripts/ops/local-sdk'), path.join(S, 'scripts/ops/local-sdk'), { recursive: true }); fs.cpSync(path.join(REPO, 'docs/local-sdk'), path.join(S, 'docs/local-sdk'), { recursive: true });
+  const run = () => spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', S, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', 'lsinstw'], { encoding: 'utf8' });
   const a = lastJson(run()); fs.appendFileSync(path.join(S, 'scripts/ops/local-sdk/broker/util.js'), '\n// change\n'); const b = lastJson(run());
   assert.notEqual(a.release, b.release); assert.ok(fs.existsSync(path.join(P, 'root/opt/hasm-sdk/releases', a.release))); assert.ok(fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).some((x) => x.startsWith('previous-release-')));
   fs.rmSync(P, { recursive: true, force: true });
 });
 rt('install-wsl: refuses bad arguments, a non-checkout source, a symlinked source file and an install dir inside the source', () => {
-  const P = tmp(); fs.mkdirSync(path.join(P, 'kit'));
+  const P = tmp(); mkKit(P);
   assert.notEqual(spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--bogus'], { encoding: 'utf8' }).status, 0);
   assert.notEqual(spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', P, '--prefix', P + '/r', '--skip-user'], { encoding: 'utf8' }).status, 0);
   assert.notEqual(inst(P, ['--uid', '0']).status, 0); assert.notEqual(inst(P, ['--user', 'Bad User']).status, 0);
@@ -106,30 +91,42 @@ test('install-wsl: bash syntax is valid and the script never writes to protected
 
 // ------------------------------------------------------------- PowerShell static checks (cannot be executed here: NOT VERIFIED on Windows)
 const ps = (f) => fs.readFileSync(path.join(INST, f), 'utf8');
-test('powershell: Install and Validate exist with the documented parameters and defaults', () => {
-  const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\$Target = 'C:\\HASM\\AgentSDK'/); assert.match(i, /SupportsShouldProcess/); assert.match(i, /install-wsl\.sh/); assert.match(i, /-u root/);
-  const v = ps('Validate-HasmLocalSdk.ps1'); assert.match(v, /local-sdk-validate\.sh/); assert.match(v, /--profile windows-wsl-kit/); assert.match(v, /exit 1/);
+const PS_FILES = ['HasmSdkCommon.ps1', 'Install-HasmLocalSdk.ps1', 'Validate-HasmLocalSdk.ps1', 'Activate-HasmLocalSdk.ps1', 'Deactivate-HasmLocalSdk.ps1', 'Start-HasmLocalSdk.ps1', 'Status-HasmLocalSdk.ps1', 'Pause-HasmLocalSdk.ps1', 'Resume-HasmLocalSdk.ps1', 'Shutdown-HasmLocalSdk.ps1', 'Test-HasmLocalSdkWindows.ps1', 'adapters/hasm-mutex-adapter.ps1', 'adapters/hasm-sampler-adapter.ps1'];
+const stripPs = (t) => t.replace(/<#[\s\S]*?#>/g, '').replace(/#.*$/gm, '').replace(/'[^']*'/g, "''");
+test('powershell: every entry point exists with the documented parameters and defaults', () => {
+  for (const f of PS_FILES) assert.ok(fs.existsSync(path.join(INST, f)), f);
+  const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\$Target = 'C:\\HASM\\AgentSDK'/); assert.match(i, /SupportsShouldProcess/); assert.match(i, /install-wsl\.sh/); assert.match(i, /'root'/); assert.match(i, /hasm_console_v06\.py\.bak-/); assert.match(i, /Set-OwnerOnlyAcl/);
+  const v = ps('Validate-HasmLocalSdk.ps1'); assert.match(v, /local-sdk-validate\.sh/); assert.match(v, /windows-wsl-kit/); assert.match(v, /exit 1/); assert.match(v, /Assert-AdapterHashes/);
+  assert.match(ps('Activate-HasmLocalSdk.ps1'), /\[switch\]\$ConfirmActivation/); assert.match(ps('Activate-HasmLocalSdk.ps1'), /exit 17/); assert.match(ps('Activate-HasmLocalSdk.ps1'), /'activate', '--confirm-activation'/);
+  assert.match(ps('Start-HasmLocalSdk.ps1'), /workers_enabled\\?":true/); assert.match(ps('Start-HasmLocalSdk.ps1'), /hasm_console_v07\.py/);
 });
-test('powershell: balanced braces/parentheses/quotes and no destructive commands or privilege grants', () => {
-  for (const f of ['Install-HasmLocalSdk.ps1', 'Validate-HasmLocalSdk.ps1', 'adapters/hasm-mutex-adapter.ps1', 'adapters/hasm-sampler-adapter.ps1']) {
-    const t = ps(f).replace(/<#[\s\S]*?#>/g, '').replace(/#.*$/gm, '').replace(/'[^']*'/g, "''"); const cnt = (c) => (t.match(new RegExp(`\\${c}`, 'g')) || []).length;
+test('powershell: WSL is ALWAYS called with --exec and argument arrays (no shell, no -- <command line>), review L2', () => {
+  assert.match(ps('HasmSdkCommon.ps1'), /'--exec'/);
+  for (const f of PS_FILES.filter((x) => x.endsWith('.ps1') && !x.startsWith('adapters'))) { const t = stripPs(ps(f)); assert.ok(!/wsl(\.exe)?\s+[^\n]*\s--\s/.test(t), `${f}: wsl ... -- <command>`); assert.ok(!/bash\s+-c|sh\s+-c|Invoke-Expression|iex\s/.test(t), `${f}: shell string`); }
+  assert.match(ps('Start-HasmLocalSdk.ps1'), /'--exec'/);
+});
+test('powershell: balanced braces/parentheses and no destructive commands or privilege grants; ACL only RESTRICTS', () => {
+  for (const f of PS_FILES) {
+    const t = stripPs(ps(f)); const cnt = (c) => (t.match(new RegExp(`\\${c}`, 'g')) || []).length;
     assert.equal(cnt('{'), cnt('}'), f + ' braces'); assert.equal(cnt('('), cnt(')'), f + ' parens');
-    assert.ok(!/Remove-Item|Set-ExecutionPolicy|Start-Process\s+.*-Verb\s+RunAs|net\s+user|Add-LocalGroupMember|icacls.*\/grant/i.test(t), f + ' destructive/privilege command');
+    assert.ok(!/Remove-Item|Set-ExecutionPolicy|Start-Process\s+.*-Verb\s+RunAs|net\s+user|Add-LocalGroupMember|icacls|Everyone|BUILTIN\\Users|Authenticated Users/i.test(t), f + ' destructive/privilege command');
     assert.ok(!/CLAUDE\.md|\.github|tools[\\/]verify/.test(t), f + ' mentions protected paths');
   }
+  assert.match(ps('HasmSdkCommon.ps1'), /SetAccessRuleProtection\(\$true, \$false\)/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-18/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-32-544/);
 });
-test('powershell: install never overwrites an owner-modified file (the .new rule) and backs up first', () => {
+test('powershell: install never overwrites an owner-modified file (.new), backs up first, never touches v06 beyond a copy, verifies adapter hashes', () => {
   const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\.new/); assert.ok(i.indexOf('Copy-Item -LiteralPath $dst -Destination (Join-Path $backupDir') < i.indexOf('Copy-Item -LiteralPath $f.FullName -Destination $dst -Force'));
+  assert.match(i, /Copy-Item -LiteralPath \$v06 -Destination "\$v06\.bak-\$stamp"/); assert.ok(!/Set-Content[^\n]*\$v06|Move-Item[^\n]*\$v06|Out-File[^\n]*\$v06/.test(i)); assert.match(i, /does not match the release manifest/);
 });
-test('powershell: the mutex adapter speaks protocol v1 ops and holds the mutex until release or EOF', () => {
-  const m = ps('adapters/hasm-mutex-adapter.ps1'); for (const op of ["'acquire'", "'release'", "'probe'", "'info'"]) assert.ok(m.includes(op), op); assert.match(m, /AbandonedMutexException/); assert.match(m, /System\.Threading\.Mutex/); assert.match(m, /Global\\\\/);
+test('powershell: the mutex adapter speaks protocol v1 ops, holds the mutex until release or EOF, accepts only the production name', () => {
+  const m = ps('adapters/hasm-mutex-adapter.ps1'); for (const op of ["'acquire'", "'release'", "'probe'", "'info'"]) assert.ok(m.includes(op), op); assert.match(m, /AbandonedMutexException/); assert.match(m, /System\.Threading\.Mutex/); assert.match(m, /Global\\HASM-BuildLock-v1/);
 });
-test('powershell: the sampler adapter fails closed and reuses the kit sampler when given', () => {
-  const s = ps('adapters/hasm-sampler-adapter.ps1'); assert.match(s, /\$KitSampler/); assert.match(s, /status = 'error'/); assert.match(s, /exit 3/);
+test('powershell: the sampler adapter fails closed, takes no path and executes nothing', () => {
+  const s = ps('adapters/hasm-sampler-adapter.ps1'); assert.ok(!/KitSampler|param\(/.test(s)); assert.match(s, /status = 'error'/); assert.match(s, /exit 3/);
 });
 const PWSH = spawnSync('sh', ['-c', 'command -v pwsh']).stdout.toString().trim();
-test('powershell: parser check with pwsh when available', { skip: PWSH ? false : 'NOT VERIFIED: pwsh not installed here' }, () => {
-  for (const f of ['Install-HasmLocalSdk.ps1', 'Validate-HasmLocalSdk.ps1', 'adapters/hasm-mutex-adapter.ps1', 'adapters/hasm-sampler-adapter.ps1']) {
+test('powershell: parser check with pwsh when available (NOT VERIFIED when pwsh is absent)', { skip: PWSH ? false : 'NOT VERIFIED: pwsh not installed here' }, () => {
+  for (const f of PS_FILES) {
     const r = spawnSync(PWSH, ['-NoProfile', '-Command', `$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${path.join(INST, f)}',[ref]$null,[ref]$e)|Out-Null;if($e){$e|%{$_.Message};exit 1}`], { encoding: 'utf8' }); assert.equal(r.status, 0, f + r.stdout);
   }
 });

@@ -134,26 +134,27 @@ test('windows sampler: WSL facts come from /proc, host facts from the adapter; a
   const d = F.tmp(); fs.mkdirSync(path.join(d, 'pressure')); let n = 0;
   fs.writeFileSync(path.join(d, 'meminfo'), 'MemTotal: 16000000 kB\nMemAvailable: 8388608 kB\n'); fs.writeFileSync(path.join(d, 'pressure', 'memory'), 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n');
   const stat = () => { n += 1; fs.writeFileSync(path.join(d, 'stat'), `cpu ${100 * n} 0 ${100 * n} ${800 * n} 0 0 0 0 0 0\n`); };
-  const w = await S.wslFacts(d, async () => stat(), 1); stat();
+  stat(); const w = await S.wslFacts(d, async () => stat(), 1);
   const w2 = await (async () => { stat(); return S.wslFacts(d, async () => stat(), 1); })(); assert.equal(w2.ram_available_gib, 8); assert.equal(w2.pressure, false); assert.ok(w2.cpu_pct > 0 && w2.cpu_pct < 50); assert.equal(typeof w.cpu_pct, 'number');
   fs.writeFileSync(path.join(d, 'pressure', 'memory'), 'some avg10=40.00 avg60=0 avg300=0 total=0\n'); assert.equal((await S.wslFacts(d, async () => stat(), 1)).pressure, true);
   fs.writeFileSync(path.join(d, 'meminfo'), 'MemTotal: 1 kB\n'); await assert.rejects(() => S.wslFacts(d, async () => stat(), 1), /MemAvailable/);
   const helper = path.join(d, 'h.js'); fs.writeFileSync(helper, 'process.stdin.once("data",()=>process.stdout.write(JSON.stringify({v:1,status:"ok",ts:new Date().toISOString(),host:{cpu_pct:10,ram_free_gib:9,disk_free_gib:99}})+"\\n"))');
-  fs.writeFileSync(path.join(d, 'meminfo'), 'MemAvailable: 8388608 kB\n'); const smp = new S.WslHostSampler({ command: [process.execPath, helper], procRoot: d, sleepFn: async () => stat(), windowMs: 1 });
+  fs.writeFileSync(path.join(d, 'meminfo'), 'MemAvailable: 8388608 kB\n'); stat(); const smp = new S.WslHostSampler({ command: [process.execPath, helper], procRoot: d, sleepFn: async () => stat(), windowMs: 1 });
   const s = await smp.sample(); assert.equal(s.host.disk_free_gib, 99); assert.equal(s.ram_available_gib, 8);
   fs.writeFileSync(helper, 'process.stdin.once("data",()=>process.stdout.write(JSON.stringify({v:1,status:"ok",ts:new Date().toISOString(),host:{cpu_pct:10}})+"\\n"))'); await assert.rejects(() => smp.sample(), /invalid/);
 });
 
 // ------------------------------------------------------------- M3 lock loss, abandoned mutex, pause/shutdown, L1 journal, L6 identity
 const { TestFlockProvider } = F;
+const loseLock = (h) => { h.child.kill('SIGKILL'); h.lost = true; };   // the lock holder died: the OS released the lock and the provider reports it lost
 test('M3: a lost lock aborts before any state write (withLock) and a heavy build is aborted and reported', async () => {
   const ctx = F.mkBroker(); const real = ctx.b.lock; let lostHandle;
   ctx.b.lock = { acquire: async (...a) => { const r = await real.acquire(...a); lostHandle = r.handle; return r; }, release: (h) => real.release(h), probe: () => real.probe() };
-  await assert.rejects(() => ctx.b.withLock(async (s) => { s.fencing_token = 999; lostHandle.lost = true; }), /LOCK_LOST/);
+  await assert.rejects(() => ctx.b.withLock(async (s) => { s.fencing_token = 999; loseLock(lostHandle); }), /LOCK_LOST/);
   assert.notEqual(ctx.b.readState().fencing_token, 999, 'nothing was written');
   const w = await F.activeWorker(ctx);
   let aborted = false;
-  await assert.rejects(() => ctx.b.runHeavy({ agent_id: w.id, reservation_id: w.rsv.reservation_id, fencing_token: 2, job_id: 'hv' }, async ({ signal }) => { signal.addEventListener('abort', () => { aborted = true; }); lostHandle.lost = true; await new Promise((r) => setTimeout(r, 400)); }), /LOCK_LOST/);
+  await assert.rejects(() => ctx.b.runHeavy({ agent_id: w.id, reservation_id: w.rsv.reservation_id, fencing_token: 2, job_id: 'hv' }, async ({ signal }) => { signal.addEventListener('abort', () => { aborted = true; }); loseLock(lostHandle); await new Promise((r) => setTimeout(r, 400)); }), /LOCK_LOST/);
   assert.equal(aborted, true); w.sl.kill();
 });
 test('abandoned mutex: reported as a recovery event, fencing token bumped, journaled', async () => {

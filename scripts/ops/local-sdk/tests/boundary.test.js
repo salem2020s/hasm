@@ -444,3 +444,14 @@ rt('M4: the root wrapper reads local_workers_enabled from the root-owned broker 
     const cfgBad = writeCfg(mkCfg({ broker_config: path.join(WRITABLE, 'b.json') })); fs.writeFileSync(path.join(WRITABLE, 'b.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); assert.equal(B.execute(cfgBad, a, { HASM_SDK_ENV: 'test' }).exit, 17, 'a broker config in a writable place is refused');
   } finally { setWorkers(true); }
 });
+
+// ------------------------------------------------------------- owner self-check of the boundary (trivial dotnet --version as the unprivileged uid inside the namespace)
+rt('selfcheck: dotnet --version runs as the dedicated uid inside the private namespace with no_new_privs and no capabilities; refuses outside an installed release', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const cf = writeCfg(cfg); const SC = path.join(BOUNDARY_DIR, 'selfcheck.js');
+  const r = spawnSync(process.execPath, [SC, cf], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); const j = JSON.parse(r.stdout.trim().split('\n').pop());
+  const dotnet = fs.existsSync('/usr/bin/dotnet'); if (!dotnet) assert.equal(j.checks.find((c) => c.id === 'dotnet_version').ok, false, 'a missing dotnet is reported, not hidden');
+  else { assert.equal(j.ok, true, JSON.stringify(j)); assert.equal(r.status, 0); }
+  for (const id of ['runs_as_unprivileged_uid', 'no_new_privs_and_no_capabilities', 'private_network_namespace', 'own_pid_namespace', 'namespace_supervisor_ran']) assert.ok(j.checks.find((c) => c.id === id && c.ok), id);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')).filter((n) => n.startsWith('selfcheck-')), [], 'the run directory is removed');
+  const r2 = spawnSync(process.execPath, [SC], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } }); assert.equal(r2.status, 1); assert.match(r2.stdout, /not an installed release/);
+});

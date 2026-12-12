@@ -61,7 +61,7 @@ getent group hasm-sdk >/dev/null 2>&1 || groupadd -r hasm-sdk
 getent group "${BROKER_UID}" >/dev/null 2>&1 || groupadd -g "${BROKER_UID}" "${BROKER_USER}"
 getent passwd "${BROKER_UID}" >/dev/null 2>&1 || useradd -u "${BROKER_UID}" -g "${BROKER_UID}" -G hasm-sdk -M -N -s /usr/sbin/nologin "${BROKER_USER}"
 if [[ -z "${WORKER_USER}" ]]; then WORKER_USER="$(getent passwd 1000 | cut -d: -f1 || true)"; fi
-if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then usermod -aG hasm-sdk "${WORKER_USER}"; WORKER_UID_N="$(id -u "${WORKER_USER}")"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of hasm-sdk (log in again for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
+if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then WORKER_UID_N="$(id -u "${WORKER_USER}")"; [[ "${WORKER_UID_N}" -ge 1000 ]] || die "the worker user must be an unprivileged account (uid >= 1000), not ${WORKER_USER} (uid ${WORKER_UID_N})."; usermod -aG hasm-sdk "${WORKER_USER}"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of hasm-sdk (log in again for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
 install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/pins" "${STATE}/work" "${STATE}/results"
 install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/state" "${STATE}/state/inbox" "${STATE}/state/pg-queue"
 install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/sock"

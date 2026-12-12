@@ -8,7 +8,7 @@ function Get-Sha256([string]$Path) { (Get-FileHash -Algorithm SHA256 -LiteralPat
 
 function Read-KitPolicy([string]$Target) {
   $f = Join-Path $Target 'hasm_resource_policy.json'
-  if (-not (Test-Path -LiteralPath $f)) { throw "The owner's policy file was not found: $f" }
+  if (-not (Test-Path -LiteralPath $f)) { throw "The owner policy file was not found: $f" }
   $p = Get-Content -Raw -LiteralPath $f | ConvertFrom-Json
   foreach ($k in 'wsl_distribution', 'windows_workspace', 'maximum_local_agents') { if (-not ($p.PSObject.Properties.Name -ccontains $k)) { throw "hasm_resource_policy.json lacks the required key '$k' (snake_case, case-sensitive)" } }
   return $p

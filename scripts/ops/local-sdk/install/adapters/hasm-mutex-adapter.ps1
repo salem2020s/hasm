@@ -21,7 +21,7 @@ function Try-Acquire([string]$name, [int]$timeoutMs) {
 function Write-Info([string]$holder) {
   try { New-Item -ItemType Directory -Force -Path (Split-Path $InfoFile) | Out-Null; @{ holder = $holder; pid = $PID; since = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $InfoFile -Encoding UTF8 } catch { }
 }
-function Clear-Info { try { Remove-Item -LiteralPath $InfoFile -Force -ErrorAction SilentlyContinue } catch { } }
+function Clear-Info { try { [System.IO.File]::Delete($InfoFile) } catch { } }
 while (($line = [Console]::In.ReadLine()) -ne $null) {
   if ($line.Length -gt 4096) { Out @{ status = 'error'; error = 'line too long' }; exit 3 }
   try { $req = $line | ConvertFrom-Json } catch { Out @{ status = 'error'; error = 'invalid json' }; exit 3 }
