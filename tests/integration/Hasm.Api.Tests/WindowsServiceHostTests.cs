@@ -226,6 +226,25 @@ public class WindowsServiceHostTests
     private static string TempDir() { var d = Path.Combine(Path.GetTempPath(), "hasm-svc-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d); return d; }
 
     [Fact]
+    public void Daily_file_logger_redacts_planted_secrets_in_messages_before_they_reach_the_file()
+    {
+        var dir = TempDir();
+        try
+        {
+            using (var provider = new DailyFileLoggerProvider(dir))
+            {
+                var log = provider.CreateLogger("T");
+                log.LogError("db failed Host=db;Password=Cnry-Pwd-7f3a91c2d8; auth Bearer Cnry-Tok-b81e44a9f0 {Q}", "?api_key=Cnry-Key-0d52c7e6aa");
+                log.LogInformation("{Body}", "{\"password\":\"Cnry-Pwd-7f3a91c2d8\"}\r\nFAKE line");
+            }
+            var text = File.ReadAllText(Directory.GetFiles(dir, "hasm-*.log").Single());
+            foreach (var c in new[] { "Cnry-Pwd-7f3a91c2d8", "Cnry-Tok-b81e44a9f0", "Cnry-Key-0d52c7e6aa" }) Assert.DoesNotContain(c, text);
+            Assert.Equal(2, text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Daily_file_logger_writes_information_and_above_with_exception_type_only_and_neutralises_line_breaks()
     {
         var dir = TempDir();
@@ -238,7 +257,7 @@ public class WindowsServiceHostTests
                 log.LogError(new InvalidOperationException("password=abc"), "visible\r\nFORGED line");
             }
             var text = File.ReadAllText(Directory.GetFiles(dir, "hasm-*.log").Single());
-            Assert.Contains("visible__FORGED", text);
+            Assert.Contains("visible\\r\\nFORGED line", text);   // S2: the central redactor escapes CR/LF visibly (still one physical line, asserted below)
             Assert.Single(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
             Assert.DoesNotContain("hidden", text);
             Assert.DoesNotContain("password=abc", text);
