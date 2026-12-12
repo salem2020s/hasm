@@ -50,7 +50,13 @@ function render(current: ImportBatch, over: Record<string, unknown> = {}) {
 const open = async () => {
   await go("#/company/imports");
   await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
-  return within(await screen.findByTestId("imp-templates"));
+  await screen.findByTestId("imp-templates");
+  const wizard = within(screen.getByTestId("imp-wizard"));
+  if (!wizard.queryByRole("heading", { name: A("imp.step.map") })) {
+    await userEvent.click(wizard.getByRole("button", { name: A("imp.stage.previous") }));
+  }
+  expect(wizard.getByRole("heading", { name: A("imp.step.map") })).toBeVisible();
+  return within(screen.getByTestId("imp-templates"));
 };
 
 describe("import mapping templates", () => {
@@ -118,12 +124,12 @@ describe("import mapping templates", () => {
     expect(box.getByTestId("imp-tpl-retire")).toBeDisabled();                          // nothing selected
     await userEvent.selectOptions(box.getByLabelText(A("imp.tpl.apply_label")), "Sheet");
     await userEvent.click(box.getByTestId("imp-tpl-retire"));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = within(await within(screen.getByTestId("imp-wizard")).findByRole("dialog"));
     expect(retire).not.toHaveBeenCalled();                                             // the dialog alone changes nothing
     await userEvent.click(dialog.getByRole("button", { name: A("cancel") }));
     expect(retire).not.toHaveBeenCalled();
     await userEvent.click(box.getByTestId("imp-tpl-retire"));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
+    await userEvent.click(within(await within(screen.getByTestId("imp-wizard")).findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
     await waitFor(() => expect(retire).toHaveBeenCalledWith("chart-of-accounts", "Sheet", 2));
     expect(await screen.findByTestId("imp-tpl-note")).toHaveTextContent(A("imp.tpl.retired"));
     await waitFor(() => expect(client.listImportTemplates).toHaveBeenCalledTimes(2));
@@ -135,7 +141,7 @@ describe("import mapping templates", () => {
     const box = await open();
     await userEvent.selectOptions(box.getByLabelText(A("imp.tpl.apply_label")), "Sheet");
     await userEvent.click(box.getByTestId("imp-tpl-retire"));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
+    await userEvent.click(within(await within(screen.getByTestId("imp-wizard")).findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
     await waitFor(() => expect(retire).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(client.listImportTemplates).toHaveBeenCalledTimes(2));
   });
@@ -151,7 +157,7 @@ describe("import mapping templates", () => {
     await userEvent.click(box.getByTestId("imp-tpl-save"));
     await waitFor(() => expect(client.listImportTemplates).toHaveBeenCalledTimes(2));
     await userEvent.click(box.getByTestId("imp-tpl-retire"));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
+    await userEvent.click(within(await within(screen.getByTestId("imp-wizard")).findByRole("dialog")).getByRole("button", { name: A("imp.tpl.retire") }));
     expect(await screen.findByText(A("imp.tpl.retire_missing"))).toBeInTheDocument();
     expect(retire).not.toHaveBeenCalled();                                            // never version 0
     await waitFor(() => expect(client.listImportTemplates).toHaveBeenCalledTimes(3));
