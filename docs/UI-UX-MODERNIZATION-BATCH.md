@@ -66,6 +66,14 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 
 Count: 14 (A) + 2 (B) + 4 (C) + 11 (D) = 31 batch items. Wave-1 dependency-ready (no new API): A1-A9, A11-A14, B1, B2, C1-C4 (19). D1 partly; D2-D10 deferred or blocked per the rows.
 
+### Wave 1 review follow-ups (independent review `codex-ui-mod-wave1-review-1`, 2026-12-12)
+| ID | Follow-up | Owner slice | Status |
+|---|---|---|---|
+| A14-HDR | HTTP `Content-Security-Policy` with `frame-ancestors 'none'` and `X-Frame-Options: DENY` for the hosted Web client: deferred from A14 (meta CSP delivered); tracker row E4-SEC-3 in `docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md`; condition: delivered by the E4 installer/hosting slice and verified on the installed host | E4 installer/hosting | DEFERRED |
+| L1-ACT | Document activity placement: only the cash voucher shows it in the History tab; Journal, Cash transfers, Commercial, Stock documents and Stocktakes keep it above the tabs. Decide one placement for all document screens | next UI wave | OPEN |
+| L3-CLIP | Pre-existing on main: in the Workspace tools panel the Panel width slider row pushes the Information Panel so its last line is clipped at the section divider (journal 1366x768 EN, chart 960x600 EN); G5 no-clipping to be tracked and fixed | next UI wave | OPEN |
+| CV-REF | No approved standalone cash voucher editor artwork exists (rm-8a-4 README); Wave 1 cash voucher evidence at 1366x768 and 1920x1080 is production-only, reference not available | owner or design track to supply a reference | OPEN |
+
 ## 2. API CONTRACTS (agreed BEFORE work; Claude owns backend/API, Codex owns frontend)
 Rule: the frontend mirrors DTO shapes and refusal codes only and never re-implements a rule; a new or changed contract is recorded in `docs/COORDINATION.md` (sections (i), (j) pattern) plus an `api-contract` issue BEFORE Codex builds against it. Paths read from `src/backend/Hasm.Api/**` on the base commit; DTO field detail is in the cited COORDINATION section or the endpoint file, not re-copied here.
 | Item | Endpoints on main (read) | Planned / missing | Contract record |

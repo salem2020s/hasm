@@ -54,7 +54,7 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
         : (
           <>
             <TableViewport label={t("widgets.lowstock.title")} workspaceRail={false}>
-              <table className="data-table" data-testid="widget-lowstock-table" aria-label={t("widgets.lowstock.title")}>
+              <table className="data-table" data-testid="widget-lowstock-table">
                 <thead><tr>
                   <th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("widgets.lowstock.min")}</th>
                   <th scope="col">{t("widgets.lowstock.on_hand")}</th><th scope="col">{t("widgets.lowstock.available")}</th><th scope="col">{t("widgets.lowstock.shortfall")}</th>
