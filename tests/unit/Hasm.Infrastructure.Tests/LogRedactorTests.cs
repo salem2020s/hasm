@@ -256,7 +256,7 @@ public class LogRedactorTests
     }
 
     [Fact]
-    public void Nothing_in_production_uses_the_redactor_yet_inert_until_slice_S2()
+    public void Only_the_adopting_sinks_use_the_redactor_S2_S5()
     {
         var root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "src", "backend", "Hasm.slnx"))) root = Path.GetDirectoryName(root);
@@ -266,6 +266,23 @@ public class LogRedactorTests
         var hits = Directory.EnumerateFiles(Path.Combine(root!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep) && !p.EndsWith("LogRedactor.cs"))
             .Where(p => re.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName).ToList();
-        Assert.Empty(hits);
+        // S2 adoption (file log sink) and S5 (support bundle); Admin Program.cs references SupportBundle only. A new user must be added here deliberately after review.
+        Assert.Equal(new[] { "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Pgpass_lines_and_fullwidth_separators_are_redacted()
+    {
+        var pg = LogRedactor.RedactText("db.internal:5432:hasm:hasm_app:Cnry-Pgp-71aa90bb");
+        Assert.DoesNotContain("Cnry-Pgp", pg); Assert.Contains("db.internal:5432:hasm:hasm_app:", pg);
+        Assert.DoesNotContain("Cnry-Pgp", LogRedactor.RedactText("*:*:*:postgres:Cnry-Pgp-71aa90bb"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1A Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1D Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password%EF%BC%9A Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password%EF%BC%9D Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\u2236 Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uA789 Cnry-Fw-1a2b3c4d"));
+        // ordinary timestamps and prose are not pgpass lines
+        Assert.Equal("2026-12-12 10:30:15 started", LogRedactor.RedactText("2026-12-12 10:30:15 started"));
     }
 }

@@ -43,7 +43,7 @@ builder.Services.AddCors(options =>
         if (allowedOrigins.Length > 0)
         {
             // Credentials are allowed only for the explicitly configured origins (Web cookie sessions).
-            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithExposedHeaders("Retry-After");
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithExposedHeaders("Retry-After", "ETag");
         }
     }));
 
