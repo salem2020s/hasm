@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
@@ -58,6 +61,7 @@ function fieldText(t: (k: string) => string, code: string) {
 }
 
 export function StocktakesPage() {
+  const linked = useDocumentRoute();
   const { t, locale } = useI18n();
   const auth = useAuth();
   const errText = useErrorText();
@@ -79,7 +83,7 @@ export function StocktakesPage() {
   const pager = usePagination([status, warehouse, from, to, search], PAGE);
   const { offset, limit } = pager;
   const beginList = useLatestRequest();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(() => linked ? { mode: "edit", id: linked.id } : null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadRefs = useCallback(async () => {
@@ -111,7 +115,7 @@ export function StocktakesPage() {
   if (editor) {
     return (
       <StocktakeEditor key={editor.mode === "edit" ? editor.id : "new"} editor={editor} caps={caps} warehouses={warehouses}
-        onClose={() => guard(() => { setEditor(null); void loadList(); })} onChanged={(m) => { setNotice(m); void loadList(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
+        onClose={() => guard(() => { if (linked) { navigate(linked.base); return; } setEditor(null); void loadList(); })} onChanged={(m) => { setNotice(m); void loadList(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
     );
   }
   const canCreate = caps.create.length > 0;
@@ -191,6 +195,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const auth = useAuth();
   const errText = useErrorText();
   const isNew = editor.mode === "new";
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [doc, setDoc] = useState<Stocktake | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [warehouseId, setWarehouseId] = useState("");
@@ -223,8 +229,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       const d = await auth.api.getStocktake(editor.id);
       const f = formOf(d, known);
       setDoc(d); setWarehouseId(d.warehouseId); setForm(f); setBase(snap(f)); setNoteOpen((o) => o || f.notes !== ""); setErrors({}); setConflict(false); setLoading(false);
-    } catch (e) { if (!auth.handleError(e)) { setError(errText(e)); setLoading(false); } }
-  }, [auth.api, auth.handleError, editor, errText, known]);
+    } catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setError(errText(e)); setLoading(false); } }
+  }, [auth.api, auth.handleError, linked, editor, errText, known]);
   useEffect(() => { void load(); }, [load]);
 
   const dirty = snap(form) !== base;
@@ -398,6 +404,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     </RecordHead>
   );
 
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   return (
     <section aria-labelledby="page-title" data-testid="stk-editor">
       <PageHeader title={doc ? (doc.number ?? t("stk.unnumbered")) : t("stk.new")} description={doc ? `${whName(warehouses.find((w) => w.id === doc.warehouseId), locale)} — ${doc.countDate}` : t("stk.new_subtitle")}
@@ -424,6 +431,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         {doc && status === 2 && mine && on(caps.approve) && <p className="hint" data-testid="stk-self-approval">{t("stk.self_approval")}</p>}
         {doc?.adjustmentId && on(caps.cancel) && <p className="hint" data-testid="stk-cancel-blocked">{t("stk.adj.cancel_blocked")}</p>}
       </form>
+      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {dialog === "adjust" && doc && <ConfirmDialog title={t("stk.adjust")} message={t("stk.adjust_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.generateStockAdjustment(doc.id, rev), t("stk.adjusted")).then(() => setTab("adjustment"))} />}
       {dialog === "submit" && doc && <ConfirmDialog title={t("stk.submit")} message={t("stk.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.submitStocktake(doc.id, rev), t("stk.submitted"))} />}
       {(dialog === "reject" || dialog === "cancel") && doc && (

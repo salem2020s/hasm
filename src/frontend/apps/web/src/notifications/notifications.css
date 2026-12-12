@@ -1,0 +1,27 @@
+.nc-trigger { display: inline-flex; align-items: center; gap: var(--space-1); }
+.nc-trigger svg { inline-size: 1.25rem; block-size: 1.25rem; flex: none; }
+.nc-dialog { box-sizing: border-box; position: fixed; inset: var(--space-3); inset-inline-start: auto; margin: 0; inline-size: min(42rem, calc(100% - 2 * var(--space-3))); max-inline-size: 100%; max-block-size: calc(100% - 2 * var(--space-3)); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); }
+.nc-dialog[open] { display: flex; flex-direction: column; }
+.nc-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.nc-header, .nc-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); }
+.nc-header { border-block-end: 1px solid var(--color-border); }
+.nc-header h2 { margin: 0; }
+.nc-body { padding: var(--space-3); overflow: auto; min-block-size: 0; }
+.nc-footer { border-block-start: 1px solid var(--color-border); flex-wrap: wrap; }
+.nc-footer button { margin-inline-start: auto; }
+.nc-source { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
+.nc-preferences { margin-block-start: var(--space-3); }
+.nc-preferences summary { cursor: pointer; }
+.nc-preferences .check { display: flex; margin-block: var(--space-2); }
+.nc-activity ol { padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+@media (max-width: 60rem) {
+  .nc-dialog { inline-size: calc(100% - 2 * var(--space-3)); }
+}
+/* Phones: the shell header row is full, so the bell sits in the first row (the company-name row has free room at its inline end) and takes no width from the menu row: the header does not grow (mobile-header spec).
+   The unread count is a small badge on the icon corner, not inline width. */
+@media (max-width: 48rem) {
+  .app-topbar .header-tools { position: relative; }
+  .app-topbar .header-tools .company-name { padding-inline-end: 3rem; }
+  .app-topbar .header-tools .nc-trigger { position: absolute; inset-block-start: 0; inset-inline-end: 0; gap: 0; padding-inline: 0; min-inline-size: 2.75rem; justify-content: center; }
+  .app-topbar .header-tools .nc-trigger > span[aria-hidden="true"] { position: absolute; inset-block-start: 0.25rem; inset-inline-end: 0.25rem; padding-inline: 0.125rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font-size: var(--text-2xs); line-height: 1.1; }
+}

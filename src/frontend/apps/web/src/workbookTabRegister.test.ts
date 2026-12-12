@@ -32,7 +32,8 @@ const REGISTER: Record<string, readonly Row[]> = {
   LedgerReports: [["tb", ""], ["gl", ""]],
   InventoryAccounting: [["accounts", ""], ["groups", ""], ["versions", ""]],
   // S5 (#628): additive tracking read view, gated by company-wide tracking permission.
-  StockBalances: [["balances", ""], ["movement", ""], ["ledger", ""], ["reconciliation", ""], ["tracking", `auth.can("company.stocktracking.view")`]],
+  // D1: the movement tab carries its own scope tabs (detail, subtotals by group, warehouse and item), always shown.
+  StockBalances: [["balances", ""], ["movement", ""], ["detail", ""], ["groups", ""], ["warehouses", ""], ["items", ""], ["ledger", ""], ["reconciliation", ""], ["tracking", `auth.can("company.stocktracking.view")`]],
   NegativeStock: [["settings", "canSettings"], ["items", "canSettings"], ["obligations", ""], ["close", "canReport"]],
   InventoryItems: [["general", ""], ["units", ""], ["tracking", "goods"], ["tax", `item && auth.can("company.tax.view")`], ["attachments", `item && auth.can("company.attachments.view")`], ["barcodes", "item"]],
   Parties: [["details", ""], ["identity", ""], ["tax", `doc && auth.can("company.tax.view")`], ["attachments", `doc && auth.can("company.attachments.view")`], ["requests", "doc"]],
@@ -82,12 +83,12 @@ describe("R4-7e workbook tab register guard", () => {
     expect(src).toMatch(/tabs=\{KINDS\.map\(/);
   });
 
-  it("the register totals 60 tabs: 59 original retained tabs plus the S5 tracking tab", () => {
+  it("the register totals 64 tabs: 59 original retained tabs plus the S5 tracking tab and the four D1 movement scope tabs", () => {
     const retained = Object.values(REGISTER).reduce((n, rows) => n + rows.length, 0) + STATEMENT_KINDS.length;
-    expect(retained).toBe(60);
+    expect(retained).toBe(64);
     expect(Object.keys(REGISTER)).toHaveLength(17);
     expect(["CommercialDocuments", "StockDocuments", "Stocktakes", "CashVouchers"].reduce((n, k) => n + REGISTER[k].length, 0)).toBe(11); // merged screens: 11 retained tabs, the 4 Details/General rows are headers
-    expect(retained - 1 - 11 + 4 + 11).toBe(63); // original workbook rows, excluding the additive S5 tab
+    expect(retained - 1 - 4 - 11 + 4 + 11).toBe(63); // original workbook rows, excluding the additive S5 tab and the four D1 scope tabs
   });
 
   it("Merge screens keep their own strip test ids and a header above them", () => {

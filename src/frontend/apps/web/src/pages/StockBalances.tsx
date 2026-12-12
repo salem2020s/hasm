@@ -31,6 +31,42 @@ function MvCells({ a, unit, mixed }: { a: StockMovementAmounts; unit?: string; m
   return <>{q(a.openingQuantity)}{v(a.openingValue)}{q(a.inQuantity)}{v(a.inValue)}{q(a.outQuantity)}{v(a.outValue)}{q(a.closingQuantity)}{v(a.closingValue)}</>;
 }
 
+function MovementMeasures({ group = false }: { group?: boolean }) {
+  const { t } = useI18n();
+  return group
+    ? <>{["opening", "in", "out", "closing"].map((key) => <th key={key} scope="colgroup" colSpan={2}>{t(`stockbal.${key}`)}</th>)}</>
+    : <>{[0, 1, 2, 3].map((i) => <Fragment key={i}><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th></Fragment>)}</>;
+}
+
+function MovementSubtotals({ kind, rows }: { kind: "groups" | "warehouses" | "items"; rows?: Array<{
+  groupId?: string; warehouseId?: string; itemId?: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts; unitCode?: string | null;
+}> }) {
+  const { t, locale } = useI18n();
+  const label = t(`stockbal.mv.scope.${kind}`);
+  if (rows === undefined) return <p role="status">{t("stockbal.mv.subtotals_unavailable")}</p>;
+  return <>
+    {rows.some((row) => row.unitCode === undefined) && <p className="hint" data-testid="mv-unit-unavailable">{t("stockbal.mv.unit_unavailable")}</p>}
+    {rows.some((row) => row.unitCode === null) && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
+    {kind === "items" && <p className="hint">{t("stockbal.mv.item_scope")}</p>}
+    <TableViewport label={label} role="region">
+      <table className="data-table" data-testid={`movement-${kind}`}>
+        <caption className="visually-hidden">{label}</caption>
+        <thead>
+          <tr><th scope="col" rowSpan={2}>{t(kind === "groups" ? "stockbal.mv.group" : kind === "warehouses" ? "stock.warehouse" : "stock.item")}</th><MovementMeasures group /></tr>
+          <tr><MovementMeasures /></tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colSpan={9}>{t("stockbal.mv.none")}</td></tr>}
+          {rows.map((row) => <tr key={row.groupId ?? row.warehouseId ?? row.itemId} data-testid={`mv-${kind === "groups" ? "group" : kind === "warehouses" ? "warehouse" : "item"}-${row.code}`}>
+            <th scope="row"><bdi dir="ltr">{row.code}</bdi> — <bdi>{invName(row, locale)}</bdi></th>
+            <MvCells a={row.totals} unit={row.unitCode ?? undefined} mixed={row.unitCode == null} />
+          </tr>)}
+        </tbody>
+      </table>
+    </TableViewport>
+  </>;
+}
+
 export function StockBalancesPage() {
   const { t, locale } = useI18n();
   const { format } = useDisplayFormat();
@@ -55,6 +91,7 @@ export function StockBalancesPage() {
   const [mvWh, setMvWh] = useState("");
   const [mvSearch, setMvSearch] = useState("");
   const [mvZero, setMvZero] = useState(false);
+  const [mvScope, setMvScope] = useState("detail");
   const [mvOffset, setMvOffset] = useState(0);
   const [mv, setMv] = useState<StockMovementPage | null>(null);
   const [mvError, setMvError] = useState<string | null>(null);
@@ -145,6 +182,13 @@ export function StockBalancesPage() {
   if (loadError) return <ErrorState title={t("stockbal.title")} message={loadError} {...retry} />;
   if (!warehouses) return <Loading />;
 
+  const mvPager = mv && (
+    <div className="toolbar" data-testid="mv-paging">
+      <button type="button" disabled={mvLoading || mvOffset === 0} onClick={() => void runMovement(Math.max(0, mvOffset - PAGE), false)}>{t("inv.items.previous")}</button>
+      <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
+      <button type="button" disabled={mvLoading || mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
+    </div>
+  );
   const filterSummary = [search.trim(), warehouse ? (() => { const w = warehouses.find((x) => x.id === warehouse); return w ? `${w.code} — ${invName(w, locale)}` : ""; })() : "", asOf ? `${t("stockbal.as_of")} ${asOf}` : "", zero ? t("stockbal.include_zero") : ""].filter(Boolean).join(" · ") || t("inv.filter_all");
   const tabs: TabItem[] = [
     {
@@ -201,15 +245,15 @@ export function StockBalancesPage() {
       content: (
         <div>
           <p className="hint">{t("stockbal.mv.hint")}</p>
+          <div className="field-row">
+            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
+              {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+            </Field>
+            <Field id="mv-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
+          </div>
           <div className="toolbar">
-            <div className="field-row">
-              <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
-              <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
-              <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
-                {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
-              </Field>
-              <Field id="mv-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
-            </div>
             <label className="check"><input type="checkbox" checked={mvZero} onChange={(e) => setMvZero(e.target.checked)} /> {t("stockbal.mv.include_zero")}</label>
             <button type="button" className="primary" onClick={() => void runMovement(0, true)}>{t("stockbal.mv.run")}</button>
           </div>
@@ -221,15 +265,17 @@ export function StockBalancesPage() {
                   {(["csv", "xlsx", "pdf"] as const).map((ext) => <button key={ext} type="button" disabled={exporting || mvLoading} data-testid={`mv-export-${ext}`} onClick={() => void exportMovement(ext)}>{t(`stockbal.mv.export_${ext}`)}</button>)}
                 </div>
               )}
+              <Tabs value={mvScope} onChange={setMvScope} label={t("stockbal.mv.result_scope")} tabs={[
+                { id: "detail", label: t("stockbal.mv.scope.detail"), content: mvScope === "detail" && <>
               <TableViewport label={t("stockbal.tab.movement")}>
                 <table className="data-table" data-testid="movement-table">
                   <caption className="visually-hidden">{t("stockbal.tab.movement")}</caption>
                   <thead>
                     <tr>
                       <th scope="col" rowSpan={2}>{t("stock.item")}</th><th scope="col" rowSpan={2}>{t("stock.warehouse")}</th>
-                      <th scope="colgroup" colSpan={2}>{t("stockbal.opening")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.in")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.out")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.closing")}</th><th scope="col" rowSpan={2}><span className="visually-hidden">{t("stockbal.open_ledger")}</span></th>
+                      <MovementMeasures group /><th scope="col" rowSpan={2}><span className="visually-hidden">{t("stockbal.open_ledger")}</span></th>
                     </tr>
-                    <tr>{[0, 1, 2, 3].map((i) => <Fragment key={i}><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th></Fragment>)}</tr>
+                    <tr><MovementMeasures /></tr>
                   </thead>
                   <tbody>
                     {mv.rows.length === 0 && <tr><td colSpan={10}>{t("stockbal.mv.none")}</td></tr>}
@@ -245,32 +291,14 @@ export function StockBalancesPage() {
                   <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode == null && mv.total > 0} /><td /></tr></tfoot>
                 </table>
               </TableViewport>
-              <div className="toolbar" data-testid="mv-paging">
-                <button type="button" disabled={mvOffset === 0} onClick={() => void runMovement(Math.max(0, mvOffset - PAGE), false)}>{t("inv.items.previous")}</button>
-                <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
-                <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
-              </div>
-              {(mv.groups.some((g) => g.unitCode === undefined) || (mv.total > 0 && mv.totalsUnitCode === undefined)) && <p className="hint" data-testid="mv-unit-unavailable">{t("stockbal.mv.unit_unavailable")}</p>}
-              {(mv.groups.some((g) => g.unitCode === null) || (mv.total > 0 && mv.totalsUnitCode === null)) && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
-              {mv.groups.length > 0 && (
-                <TableViewport label={t("stockbal.mv.group_subtotals")}>
-                  <table className="data-table" data-testid="movement-groups">
-                    <caption>{t("stockbal.mv.group_subtotals")}</caption>
-                    <thead><tr><th scope="col">{t("stockbal.mv.group")}</th><th scope="col">{t("stockbal.opening")}</th><th scope="col">{t("stockbal.in")}</th><th scope="col">{t("stockbal.out")}</th><th scope="col">{t("stockbal.closing")}</th></tr></thead>
-                    <tbody>
-                      {mv.groups.map((g) => (
-                        <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
-                          <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode == null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TableViewport>
-              )}
+                  {mv.total > 0 && mv.totalsUnitCode === undefined && <p className="hint" data-testid="mv-unit-unavailable">{t("stockbal.mv.unit_unavailable")}</p>}
+                  {mv.total > 0 && mv.totalsUnitCode === null && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
+                </> },
+                { id: "groups", label: t("stockbal.mv.scope.groups"), content: mvScope === "groups" && <MovementSubtotals kind="groups" rows={mv.groups} /> },
+                { id: "warehouses", label: t("stockbal.mv.scope.warehouses"), content: mvScope === "warehouses" && <MovementSubtotals kind="warehouses" rows={mv.warehouses} /> },
+                { id: "items", label: t("stockbal.mv.scope.items"), content: mvScope === "items" && <MovementSubtotals kind="items" rows={mv.items} /> },
+              ]} />
+              {(mvScope === "detail" || mvScope === "items") && mvPager}
             </>
           )}
         </div>

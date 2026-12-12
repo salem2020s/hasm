@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
@@ -89,6 +92,7 @@ const CD_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "type
 const CD_COLUMN_LABEL: Record<string, string> = { number: "commdoc.number", type: "commdoc.type", date: "commdoc.date", branch: "commdoc.branch", party: "commdoc.party", total: "commdoc.total_gross", status: "commdoc.status" };
 
 export function CommercialDocumentsPage() {
+  const linked = useDocumentRoute();
   const { t, locale } = useI18n();
   const { format } = useDisplayFormat();
   const prec = usePrecision();
@@ -113,7 +117,7 @@ export function CommercialDocumentsPage() {
   const begin = useLatestRequest();
   const pager = usePagination([type, status, branch]);
   const cols = useColumnVisibility("commdocs", CD_COLUMNS);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(() => linked ? { mode: "edit", id: linked.id } : null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadRefs = useCallback(async () => {
@@ -148,7 +152,7 @@ export function CommercialDocumentsPage() {
   if (editor) {
     return (
       <DocumentEditor key={editor.mode === "edit" ? editor.id : `new-${editor.docType}`} editor={editor} types={types} branches={branches} prec={prec}
-        onClose={() => guard(() => { setEditor(null); void loadDocs(); })} onChanged={(m) => { setNotice(m); void loadDocs(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
+        onClose={() => guard(() => { if (linked) { navigate(linked.base); return; } setEditor(null); void loadDocs(); })} onChanged={(m) => { setNotice(m); void loadDocs(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
     );
   }
   const canCreate = types.length > 0 && can("company.commercialdocs.create");
@@ -223,6 +227,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   const auth = useAuth();
   const can = useCan();
   const isNew = editor.mode === "new";
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [doc, setDoc] = useState<CommercialDocument | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [form, setForm] = useState<Form>(() => emptyForm(editor.mode === "new" ? editor.docType : ""));
@@ -261,8 +267,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       if (d.status === 2) { try { progress = await auth.api.getCommercialApprovals(d.id); } catch (e) { if (auth.handleError(e)) return; } }   // a refusal only hides the progress; the actions stay server-authorized
       setApprovals(progress);
       setDoc(d); setForm(f); setBase(snapshot(f)); setErrors({}); setConflict(false); setLoading(false);
-    } catch (e) { if (!auth.handleError(e)) { setError(errorText(t, e, "commdoc.error.")); setLoading(false); } }
-  }, [auth.api, auth.handleError, editor, t]);
+    } catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setError(errorText(t, e, "commdoc.error.")); setLoading(false); } }
+  }, [auth.api, auth.handleError, linked, editor, t]);
   useEffect(() => { void load(); }, [load]);
   const noteError = errors.note;
   useEffect(() => { if (noteError) setNoteOpen(true); }, [noteError]);   // an error on the Note opens its disclosure so the summary link can focus it
@@ -452,6 +458,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   );
   const activeTab = tabs.some((x) => x.id === tab) ? tab : "lines";
 
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   return (
     <section aria-labelledby="page-title" data-testid="commercial-editor">
       <PageHeader title={doc ? (doc.officialNumber ?? t("commdoc.unnumbered")) : t("commdoc.new")}
@@ -488,6 +495,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         {doc && status === 2 && mine && canDecide && <p className="hint" data-testid="self-approval-note">{t("commdoc.self_approval")}</p>}
         {doc && status === 2 && !mine && canDecide && notEligible && <p className="hint" data-testid="approve-not-eligible">{t(`commdoc.approval.not_eligible.${notEligible}`)}</p>}
       </form>
+      {doc && <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("commdoc.submit")} message={t("commdoc.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitCommercialDocument(doc.id, rev), t("commdoc.submitted"))} />}
       {dialog && doc && (
         <ConfirmDialog title={dialog === "reject" ? t("commdoc.reject") : t("commdoc.cancel_document")} message={dialog === "reject" ? t("commdoc.reject_message") : t("commdoc.cancel_message")} confirmLabel={t("form.confirm")}

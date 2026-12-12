@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
 import { useScreenRefresh } from "../screenRefresh";
 import { TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
@@ -122,6 +125,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const base = lookups.baseCurrency;
   /** Display of an exact amount text in the currency's own decimals (central policy: docs/NUMBER-FORMATTING-POLICY.md); the value itself is never changed. */
   const money = (v: string, currency: string | null | undefined) => formatMoneyText(v, format, { code: currency, minorUnits: currency ? lookups.minorUnits[currency] : null });
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [entry, setEntry] = useState<JournalEntry | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const defaultBranch = lookups.branches.find((b) => b.isMain)?.id ?? lookups.branches[0]?.id ?? "";
@@ -141,8 +146,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const load = useCallback(async () => {
     if (!id) return;
     try { apply(await auth.api.getJournalEntry(id)); setLoadError(null); }
-    catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "jrn.error.")); }
-  }, [auth.api, auth.handleError, id, apply]); // eslint-disable-line react-hooks/exhaustive-deps
+    catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setLoadError(errorText(tRef.current, e, "jrn.error.")); } }
+  }, [auth.api, auth.handleError, id, apply, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("jrn.error.", load);
   // The sticky action bar's height is added to the document's scroll padding while it is shown (see app.css), so keyboard focus never lands under it.
@@ -214,6 +219,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); apply(r); return r; }, message);
 
   const retry = useLoadRetry(load, (!id || !!entry) && !loadError);
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   if (loadError) return <ErrorState title={t("jrn.entry")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (id && !entry) return <Loading title={t("jrn.entry")} />;
   const h = entry?.entry;
@@ -363,6 +369,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}
       {prompt === "reject" && entry && <Prompt title={t("jrn.reject")} label={t("jrn.reject_reason")} confirm={t("jrn.reject")} required kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, false, v, e.entry.revision), t("jrn.decision_recorded")); }} />}
+      {h && <DocumentActivity source="journal" id={h.id} revision={h.revision} />}
       {entry && entry.approvals.length > 0 && (
         <Card title={t("jrn.approvals")}>
           <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
@@ -386,6 +393,7 @@ const LIST_COLUMN_LABEL: Record<string, string> = { number: "jrn.number", date: 
 type JournalFilters = { status: "" | JournalStatus; from: string; to: string; text: string };
 const EMPTY_FILTERS: JournalFilters = { status: "", from: "", to: "", text: "" };
 export function JournalPage() {
+  const linked = useDocumentRoute();
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
@@ -401,6 +409,7 @@ export function JournalPage() {
   const begin = useLatestRequest();
   const cols = useColumnVisibility("journal.list", LIST_COLUMNS);
   const [screen, setScreen] = useState<{ kind: "list" } | { kind: "entry"; id: string | null; adjustsId: string | null }>(() => {
+    if (linked) return { kind: "entry", id: linked.id, adjustsId: null };
     // a drill-down from a report opens its entry straight away (the server still decides whether the caller may see it)
     try { const id = sessionStorage.getItem(OPEN_JOURNAL_KEY); if (id) { sessionStorage.removeItem(OPEN_JOURNAL_KEY); return { kind: "entry", id, adjustsId: null }; } } catch { /* list */ }
     return { kind: "list" };
@@ -434,7 +443,7 @@ export function JournalPage() {
 
   if (screen.kind === "entry") {
     return <EntryScreen key={`${screen.id}-${screen.adjustsId}`} id={screen.id} adjustsId={screen.adjustsId} lookups={lookups} can={list.can}
-      onBack={() => guard(() => { setScreen({ kind: "list" }); void load(); })}
+      onBack={() => guard(() => { if (linked) navigate(linked.base); else { setScreen({ kind: "list" }); void load(); } })}
       onOpen={(id) => { void load(); setScreen(id.startsWith("adjust:") ? { kind: "entry", id: null, adjustsId: id.slice(7) } : { kind: "entry", id, adjustsId: null }); }} />;
   }
   const nameOf = (h: JournalHeader) => h.description ?? "";

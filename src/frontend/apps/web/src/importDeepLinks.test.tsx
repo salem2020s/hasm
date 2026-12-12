@@ -39,6 +39,7 @@ const party = { id: "p1", code: "NR-1", displayName: "النور", isActive: tru
 const partyCaps = (create: boolean) => ({ view: true, create, update: create, submit: false, configure: false });
 const selected = async () => (await screen.findByLabelText(new RegExp(catalog.ar["imp.adapter"]!))) as HTMLSelectElement;
 const selectedEn = async () => (await screen.findByLabelText(new RegExp(catalog.en["imp.adapter"]!))) as HTMLSelectElement;
+const newImport = async (locale: "ar" | "en" = "ar") => userEvent.click(await screen.findByRole("button", { name: catalog[locale]["imp.new_title"]! }));   // the upload stage lives in the New import wizard
 const run = (over: Record<string, unknown>, perms: string[], locale?: "en") => {
   if (locale) localStorage.setItem("hasm.locale", locale);
   renderApp(signedIn({ ...importApi(), ...over }, [...ALL_PERMISSIONS, ...perms]));
@@ -81,6 +82,7 @@ describe("R5-B1 import deep links and contextual actions", () => {
   it("without a link, or with an unknown adapter, keeps the first usable adapter (no error, nothing reflected)", async () => {
     run({}, IMPORTS);
     await go("#/company/imports?adapter=general-ledger%3Cb%3E");
+    await newImport();
     expect((await selected()).value).toBe("chart-of-accounts");
     expect(document.body.innerHTML).not.toContain("general-ledger");
   });
@@ -98,6 +100,7 @@ describe("R5-B1 import deep links and contextual actions", () => {
     run(api, IMPORTS);
     await go("#/company/imports?adapter=parties");
     await selected();
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["imp.stage.continue"]! }));   // the upload button belongs to the file stage
     expect(api.uploadImport).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: catalog.ar["imp.upload"]! })).toBeDisabled();
   });

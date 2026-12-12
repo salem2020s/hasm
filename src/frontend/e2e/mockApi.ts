@@ -299,6 +299,11 @@ export class MockApi {
     if (path === "/api/v1/access/me") return company ? this.json(route, 200, { companyId: company.id, grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: [...company.permissions, ...this.extraPermissions] }] }) : this.json(route, 409, { error: "company_not_selected" });
     if (!company) return this.json(route, 409, { error: "company_not_selected" });
 
+    if (path === "/api/v1/company/inbox/summary" && method === "GET") {
+      const empty = { total: 0, unread: 0 };
+      return this.json(route, 200, { companyId: company.id, approvals: empty, myRequests: empty, alerts: empty,
+        unread: 0, alertsDigest: "0".repeat(32), seenAtUtc: null, muted: [], unavailable: [], truncated: [] });
+    }
     const can = (p: string) => company.permissions.includes(p) || this.extraPermissions.includes(p);
     if (path === "/api/v1/access/roles" && method === "GET") return this.json(route, 200, { roles: [{ id: "00000000-0000-0000-0000-0000000000a1", name: "Accountant", preset: false, presetKey: null, active: true, permissions: [] }] });
     if (path === "/api/v1/access/mfa-policy" && method === "GET") {

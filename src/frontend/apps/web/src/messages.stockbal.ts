@@ -1,5 +1,12 @@
 // Stock balances, item ledger and reconciliation (Phase 3.8A). Arabic and English; merged into the catalog by messages.ts.
 export const stockbalAr: Record<string, string> = {
+  "stockbal.mv.result_scope": "عرض نتيجة الحركة",
+  "stockbal.mv.scope.detail": "التفاصيل",
+  "stockbal.mv.scope.groups": "حسب المجموعة",
+  "stockbal.mv.scope.warehouses": "حسب المستودع",
+  "stockbal.mv.scope.items": "مواد هذه الصفحة",
+  "stockbal.mv.item_scope": "المواد الظاهرة في صفحة التفاصيل الحالية. يشمل كل مجموع فرعي جميع المستودعات المطابقة.",
+  "stockbal.mv.subtotals_unavailable": "المجاميع الفرعية غير متاحة.",
   "nav.stock_balances": "أرصدة المخزون",
   "stockbal.title": "أرصدة المخزون", "stockbal.subtitle": "الكميات والقيم الحالية وبطاقة المادة والمطابقة مع دفتر الأستاذ العام (قراءة فقط).",
   "stockbal.tabs_label": "أقسام أرصدة المخزون", "stockbal.tab.balances": "الأرصدة", "stockbal.tab.ledger": "بطاقة المادة", "stockbal.tab.reconciliation": "المطابقة مع دفتر الأستاذ العام",
@@ -21,6 +28,13 @@ export const stockbalAr: Record<string, string> = {
   "stockbal.mv.export_csv": "تصدير CSV", "stockbal.mv.export_xlsx": "تصدير جدول بيانات (XLSX)", "stockbal.mv.export_pdf": "تصدير PDF", "stockbal.error.export_too_large": "عدد الصفوف يتجاوز الحد المسموح للتصدير؛ ضيّق المرشحات. لم يُنشأ أي ملف.", "stockbal.error.export_unavailable": "تعذّر إنشاء ملف التصدير الآن.", "stockbal.mv.range_invalid": "حدّد تاريخ بداية ونهاية صالحين، على ألا يسبق تاريخ النهاية تاريخ البداية.", "stockbal.error.validation_failed": "المدخلات غير صالحة؛ راجع المدة الزمنية والمرشحات.",  "stockbal.error.invalid_request": "الطلب غير صالح؛ راجع رقم الصفحة وحجمها.",
 };
 export const stockbalEn: Record<string, string> = {
+  "stockbal.mv.result_scope": "Movement result view",
+  "stockbal.mv.scope.detail": "Detail",
+  "stockbal.mv.scope.groups": "By group",
+  "stockbal.mv.scope.warehouses": "By warehouse",
+  "stockbal.mv.scope.items": "Items on this page",
+  "stockbal.mv.item_scope": "Items on this detail page. Each subtotal covers all matching warehouses.",
+  "stockbal.mv.subtotals_unavailable": "Subtotals are unavailable.",
   "nav.stock_balances": "Stock balances",
   "stockbal.title": "Stock balances", "stockbal.subtitle": "Current quantities and values, the item ledger and the reconciliation with the General Ledger (read-only).",
   "stockbal.tabs_label": "Stock balance sections", "stockbal.tab.balances": "Balances", "stockbal.tab.ledger": "Item ledger", "stockbal.tab.reconciliation": "Ledger reconciliation",

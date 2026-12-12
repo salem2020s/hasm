@@ -11,7 +11,8 @@ const routes = readRoutes();
 const appSource = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
 /** The real gate of App.tsx (the expression between `: ` and ` ? <Banner kind="error" testId="forbidden">`), pinned and executed, not retyped. */
 const PINNED_GATE = '(def.permission && !auth.can(def.permission)) || (def.anyOf && !def.anyOf.some((p) => auth.can(p))) || (def.anyScope && !auth.canAny(def.anyScope)) || (def.centralAdmin && !auth.user?.isIdentityAdministrator)';
-const gateLine = /^\s*: (\(def\.permission.*?) \? <Banner kind="error" testId="forbidden">/m.exec(appSource)?.[1];
+// The gate is followed either by the plain forbidden banner or, for a document opened through a Notification Center link (NC-S5), by the neutral unavailable page of that link first.
+const gateLine = /^\s*: (\(def\.permission.*?) \? (?:\(linked \? <LinkedDocumentUnavailable base=\{linked\.base\} \/> : )?<Banner kind="error" testId="forbidden">/m.exec(appSource)?.[1];
 const appGate = new Function("def", "auth", `return !!(${gateLine});`) as (def: object, auth: object) => boolean;
 const ARABIC = /[؀-ۿ]/;
 

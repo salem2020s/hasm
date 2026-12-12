@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
@@ -31,6 +34,7 @@ function creatableAccounts(lookups: CashLookups, canOnBranch: (p: string, b: str
 }
 
 export function CashTransfersPage() {
+  const linked = useDocumentRoute();
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
@@ -46,6 +50,20 @@ export function CashTransfersPage() {
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<unknown>(null);
+  const [linkAttempt, retryLink] = useState(0);
+  const [linkLoaded, setLinkLoaded] = useState(false);
+  useEffect(() => {
+    if (!linked) return;
+    let active = true;
+    void auth.api.getCashTransfer(linked.id).then((transfer) => {
+      if (active) { setLinkError(null); setEditor({ mode: "open", transfer }); setLinkLoaded(true); }
+    }).catch((error: unknown) => {
+      if (active && !auth.handleError(error)) setLinkError(error);
+    });
+    return () => { active = false; };
+  }, [auth.api, auth.handleError, linked, linkAttempt]);
+
 
   const begin = useLatestRequest();
   const pager = usePagination([status, account]);
@@ -66,6 +84,9 @@ export function CashTransfersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
+  if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
+  if (linked && !linkLoaded) return <Loading />;
   if (loadError && !items) return <ErrorState title={t("cashx.title")} message={loadError} {...retry} />;
   if (!items || !lookups) return <Loading />;
 
@@ -137,7 +158,7 @@ export function CashTransfersPage() {
           key={editor.mode === "open" ? editor.transfer.id : "new"}
           initial={editor.mode === "open" ? editor.transfer : null}
           lookups={lookups}
-          onClose={() => guard(() => setEditor(null))}
+          onClose={() => guard(() => { if (linked) navigate(linked.base); else setEditor(null); })}
           onChanged={changed}
           onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", transfer: v }); }}
           onNotice={setNotice}
@@ -253,6 +274,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
 
   return (
     <Card title={isNew ? t("cashx.form_new") : t("cashx.form_edit")}>
+      {current && <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} />}
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}

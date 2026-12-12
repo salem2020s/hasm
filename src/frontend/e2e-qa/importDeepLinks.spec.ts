@@ -62,6 +62,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
     }
     test("an unknown adapter in the link is ignored", async ({ page }) => {
       const api = await enter(page, locale, t, "#/company/imports?adapter=not-an-adapter");
+      await page.getByRole("button", { name: t("imp.new_title") }).click();
       const select = page.getByLabel(t("imp.adapter"));
       await expect(select).toHaveValue("chart-of-accounts");
       await recorder(page, api, locale, vp)("import-deep-link", "unknown-adapter-ignored", { evidence: [select] });

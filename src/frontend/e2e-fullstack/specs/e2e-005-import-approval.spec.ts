@@ -35,6 +35,8 @@ async function validateThroughUi(page: Page, fileName: string, contents: string)
   await openEnglish(page);
   await go(page, "#/company/imports");
   await expect(page.getByRole("heading", { name: E("imp.title"), level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: E("imp.new_title") }).click();
+  await page.getByRole("button", { name: E("imp.stage.continue"), exact: true }).click();
   await page.getByLabel(new RegExp(`^${E("imp.file")}`)).and(page.locator("input[type=file]")).setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(contents) });
   await page.getByRole("button", { name: E("imp.upload"), exact: true }).click();
   await expect(st(page)).toHaveText(E("imp.status.uploaded"));
@@ -51,6 +53,7 @@ async function validateThroughUi(page: Page, fileName: string, contents: string)
 async function submitThroughUi(page: Page, who: string, tag: string): Promise<string> {
   await validateThroughUi(page, `${tag}.csv`, csv(tag));
   await expect(page.getByTestId("imp-summary-operations")).toHaveText("2");                       // two accounts will be created: nothing invalid, nothing in conflict
+  await page.getByRole("button", { name: E("imp.stage.continue"), exact: true }).click();
   await page.getByTestId("imp-submit").click();
   await expect(st(page)).toHaveText(E("imp.status.submitted"));
   const list = await bodyOf(await page.context().request.get(apiUrl("/api/v1/company/imports")));
@@ -153,13 +156,27 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   const apPage = await ap.newPage();
   await signedInContext(ap, "approver");
   await openEnglish(apPage);
-  await go(apPage, "#/company/imports");
-  await apPage.getByTestId(`imp-row-${id}`).getByRole("button", { name: E("imp.open") }).click();
+  const inbox = await ap.request.get(apiUrl("/api/v1/company/inbox?source=import"));
+  expect(inbox.status()).toBe(200);
+  expect((await inbox.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id, source: "import", state: "pending" })]));
+  await apPage.getByTestId("nc-trigger").click();
+  const panel = apPage.getByTestId("nc-dialog");
+  await panel.getByLabel(E("nc.source")).selectOption("import");
+  await panel.getByTestId(`nc-approval-import-${id}`).getByRole("button", { name: E("nc.open") }).click();
+  await expect(apPage).toHaveURL(new RegExp(`/company/imports/${id}$`));
   await expect(st(apPage)).toHaveText(E("imp.status.submitted"));
   await expect(apPage.getByTestId("imp-sod")).toHaveCount(0);
   await apPage.getByTestId("imp-approve").click();
   await expect(st(apPage)).toHaveText(E("imp.status.approved"));
   await expect(apPage.getByTestId("imp-decisions")).toContainText(E("imp.decision.approved"));
+  // the import wizard is a modal dialog and inert-blocks the page behind it: the user closes it (header Close) before using the Notification Center
+  await apPage.getByTestId("imp-wizard").getByRole("button", { name: E("common.close"), exact: true }).click();
+  await expect(apPage.getByTestId("imp-wizard")).toHaveCount(0);
+  await apPage.getByTestId("nc-trigger").click();
+  await panel.getByLabel(E("nc.source")).selectOption("import");
+  await expect(panel.getByTestId("nc-list")).not.toHaveAttribute("aria-busy", "true");
+  await expect(panel.getByTestId(`nc-approval-import-${id}`)).toHaveCount(0);
+  await panel.getByRole("button", { name: E("common.close") }).click();
 
   await signedInContext(context);
   const batch = await bodyOf(await context.request.get(apiUrl(`/api/v1/company/imports/${id}`)));
@@ -192,7 +209,7 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   await go(page, "#/company/imports");
   await page.getByTestId(`imp-row-${id}`).getByRole("button", { name: E("imp.open") }).click();
   await page.getByTestId("imp-apply").click();
-  await page.getByRole("dialog").getByRole("button", { name: E("imp.apply") }).click();
+  await page.getByTestId("imp-wizard").getByRole("dialog").getByRole("button", { name: E("imp.apply") }).click();
   await expect(st(page)).toHaveText(E("imp.status.applied"));
   const codes = await accountCodes(context.request);
   expect(codes).toContain("E2EA1");

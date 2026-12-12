@@ -24,6 +24,10 @@ export function unmappedRequired(cols: Record<string, string>, defaults: Record<
   return fields.filter((f) => f.required && (cols[f.key] ?? "") === "" && (defaults[f.key] ?? "").trim() === "").map((f) => f.key);
 }
 
+export function sampleText(value: string): string {
+  return value.length > SAMPLE_CELL_MAX ? `${value.slice(0, SAMPLE_CELL_MAX)}…` : value;
+}
+
 /** Sample values of one source column: non-empty cells, truncated, as plain text (the caller renders them as text, never as markup or a formula). */
 export function sampleCells(rows: { cells: (string | null)[] }[], column: string): string[] {
   if (column === "") return [];
@@ -32,7 +36,7 @@ export function sampleCells(rows: { cells: (string | null)[] }[], column: string
   for (const r of rows) {
     const v = r.cells[i];
     if (v === null || v === undefined || v.trim() === "") continue;
-    out.push(v.length > SAMPLE_CELL_MAX ? `${v.slice(0, SAMPLE_CELL_MAX)}…` : v);
+    out.push(sampleText(v));
   }
   return out;
 }
