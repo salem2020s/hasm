@@ -1,0 +1,51 @@
+# Cloud PostgreSQL validation (sharded, at most two isolated workers)
+
+Status: operational procedure for the Cloud VM (4 vCPU, 16 GB, no swap). Uses only the existing harness: `scripts/test-pg/run-isolated.sh` (private network namespace and private cluster per run, `--build` never used), `tools/verify/pg-shard.js` (`filter`, `check-shard`, `verify`) and `tools/verify/pg-shard-weights.json`. No protected file is changed. Wrapper: `scripts/test-pg/cloud-validate.sh`; tests: `scripts/test-pg/test-cloud-validate.sh`.
+
+## The command
+
+```
+scripts/test-pg/cloud-validate.sh --sha <FULL-40-HEX-COMMIT> [--shards 8] [--workers 2] [--run-id POSITIVE-INTEGER] [--attempt 1]
+```
+
+Run it as root from any checkout of this repository that contains the commit (fetch first). It prints exactly one verdict line:
+
+* `FULL SUITE PASS (N/N shards, check-shard and aggregate verify)`: every shard ran, each shard passed `check-shard` (exact per-class counts, `SafetyGateTests` in shard 1, zero failed or skipped), and `verify` re-derived the whole suite from the raw `shard-N.trx` files. Only this line may be reported as a full-suite pass.
+* `SUBSET PASS (shards ...; NOT a full-suite result)`: printed when `--only-shards` was used. Never report it as a full-suite pass.
+* `FAIL: ...`: anything else (also exit code 1). Exit 3 means admission refused ("not quiet"), 2 means a refused argument.
+
+Evidence is kept under `/root/hasm-cloud-validate/<run-id> (default: epoch seconds)/`: `results/shard-N.trx` and `shard-N.json` (feed to `verify`), `raw/shard-N/<run>/run.log|postgres.log|pg-integration.trx`, `build<N>.log`, `check-N.out`, `verify.out`, `isolation.tsv`. A run directory is never reused (new `--run-id` or attempt); artifacts of different commits, builds or attempts are never mixed.
+
+## What it does
+
+1. Trust check: the 40-hex commit must be contained in a remote-tracking branch of this repository. The harness runs the worktree's scripts and test code as root, so unreviewed or agent-writable code is refused. A network namespace is not a privilege sandbox. Children run under `env -i` (no tokens, no inherited `PG*`/`HASM_*`), only `HASM_PG_BIN`, `HASM_ISO_WORKERS`, `HASM_REQUIRE_PG_TESTS=1`, `HASM_REQUIRE_PG_ROLE_TESTS=1`, `HASM_ISO_RESULTS` are passed.
+2. Atomic admission: one `flock`-protected check-and-reserve (`/tmp/hasm-cloud-admission.lock`). Admit only with CPU utilisation at most 65 percent (65 to 85 percent: one worker, no scale-out; above 85 percent: wait), no PSI `some avg10` of cpu, memory or io of 10 or more, `MemAvailable` of 4 GiB or more (plus 1 GiB per worker reserved by another run), 20 GiB or more free disk, and at most two workers reserved machine-wide. Waits up to `--admission-wait` seconds (default 900), then exits 3 "not quiet". Admission is re-checked before every shard dispatch. Running tests are never killed because of pressure.
+3. One detached worktree of the exact commit per worker (never shared writable `bin/obj`), built serially with `flock /tmp/hasm-cloud-heavy-build.lock dotnet build .../src/backend/Hasm.slnx -c Release --nologo -v q --disable-build-servers`. One heavy build at a time, machine-wide. `run-isolated.sh` is always called WITHOUT `--build`.
+4. A queue runs the shards, at most the admitted number at once, each through `run-isolated.sh` (its own cluster, `/tmp/hasm-iso-capacity` tokens; a cluster exists only inside a run, so there are no idle clusters). Each shard's filter comes from its own checked step and an empty or foreign filter is refused. After each shard: exactly one fresh TRX is required (missing, stale or duplicate is a failure), the worker's `run.log` must prove a private namespace different from the host's with loopback up and no listener before cluster creation, then `check-shard` runs. A failed shard stops the dispatch of new shards (running ones finish) and the run fails. Concurrent shards must have had different namespaces.
+5. Without `--only-shards`: `verify --dir results --of N` over all raw TRX, then the verdict.
+6. Cleanup removes only what the run created: its own worktrees (`git worktree remove`, never forced; a dirty one is left and reported) and its admission reservation. Nothing is pruned or killed by name; on INT/TERM only its own child processes are signalled and `run-isolated.sh` cleans its own cluster.
+
+## Shard count and workers
+
+Default 8 shards (the weights file sums to about 2490 s for the whole suite, about 310 s per shard). The weights are only a balancing hint and under-estimate real time here: shards 28 and 29 of 32 (weight about 40 s each) ran 89 and 107 tests in 2 m 33 s and 2 m 32 s concurrently, so the real wall time of a full run must be measured, not computed. More shards balance a queue better and cost one cluster start each (a few seconds); 4 also works (`--shards 4`). `--workers 1` is the conservative setting; the default 2 is limited by admission.
+
+## Measured on the Cloud VM (commit 865a7f4d5bf27e404287d19dc53b9df6436c5b84, harness identical to `main`)
+
+Workload: classes of `AccessMigrationTests` (4 tests) and the 26-test pair groups of the owner's WSL benchmark (13 plus 13), all passed, zero failed or skipped. Same machine quiet before each run (load below 2, CPU PSI avg10 below 10).
+
+| Workload | One worker, sequential | Two workers, concurrent | Speedup |
+|---|---|---|---|
+| 2 x AccessMigrationTests (8 executions) | 14.3 s | 7.8 s | 1.83x |
+| 26 tests (Membership+Role / AssignmentAndScope+AccessRevocation) | 26.6 s | 16.6 s | 1.60x |
+
+Two workers: user+sys CPU about the same (25.4 s sequential vs 24.8 s concurrent, as expected for the same work), peak RSS of one process 273 MB, minimum MemAvailable 14.7 GB, peak CPU PSI avg10 29.75 percent (26 tests) with load 2.3, IO PSI below 1 percent, context switches equal (649k sequential vs 640k concurrent). Build is 73 to 78 s per worktree (serial). Cluster start and teardown per run is about 5 s. Earlier on the same commit one worker ran 111 tests (shard 1 and 2 of 32 together) in 364 s wall, 279 s CPU. Isolation: the two concurrent runs had different network namespaces, each both on `127.0.0.1:5433` inside its own namespace, different cluster fingerprints; the host had no listener on 5432 or 5433 before or after; no `/tmp/hasm-pgw-*` directory was left.
+
+Extrapolation (not measured): two workers divide the test time of a balanced queue by roughly 1.6x to 1.8x (the two measured ratios) at the cost of one additional serial build of 73 to 78 s; the absolute full-suite time is not known (the weights under-estimate, see above) and was deliberately not benchmarked. Not benchmarked: three workers (the CPU PSI at two workers already reached 30 percent on 4 vCPU, so a third is not expected to help) and the full suite itself.
+
+## Tests
+
+`scripts/test-pg/test-cloud-validate.sh` (no PostgreSQL; fake `/proc`, fake harness in a temporary git repository): admission thresholds, atomic reservation and dead-PID pruning, empty or foreign filter refusal, missing, stale and duplicate TRX, namespace identity and overlap, verdict labelling (SUBSET never a full pass), cleanup ownership (never removes a worktree it did not create, never forces), failed-worker handling (no new shard after a failure), refusal of unpushed or short commits, and no reuse of a result directory.
+
+## Real-harness validation of the wrapper
+
+On `origin/main` 81ce2f66 (same harness): `--shards 32 --only-shards 28,29` on two workers ran 89 + 107 tests, all passed; a first attempt exposed that `check-shard` requires a positive-integer `--run-id` (now enforced, default epoch seconds); then `--only-shards 28 --workers 1 --run-id 8002` printed `SUBSET PASS (shards 28 of 32; NOT a full-suite result ...)` with `check-shard` passing on the real TRX. Worktrees were removed by the run; no cluster directory was left.
