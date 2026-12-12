@@ -362,7 +362,7 @@ public static class DocumentApprovals
     /// </summary>
     public static async Task<ApprovalRecordResult> RecordAsync(CompanyAuditedWork work, ApprovalDecisionRequest request, DateTime nowUtc, CancellationToken ct)
     {
-        if (request.ApproverId == request.CreatorId || (request.SubmitterId is { } s && request.ApproverId == s)) return new(ApprovalRecordStatus.SeparationOfDuties, null);
+        if (ApprovalEligibility.IsCreatorOrSubmitter(request.ApproverId, request.CreatorId, request.SubmitterId)) return new(ApprovalRecordStatus.SeparationOfDuties, null);
         var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
         if (comment is { Length: > 500 }) throw new ArgumentException("comment too long", nameof(request));
         if (!request.Approve && comment is null) return new(ApprovalRecordStatus.CommentRequired, null);

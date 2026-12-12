@@ -356,6 +356,17 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
         return new ResolvedInventoryAccounts(cfg.Version.VersionNo, cfg.Version.Id, account, cfg.ReceiptCounterAccountId, cfg.IssueCounterAccountId, cfg.AdjustmentCounterAccountId, cfg.ObligationAccountId, cfg.VarianceAccountId);
     }
 
+    /// <summary>The single posting-time rule for one inventory (or counter) account, shared with the purchasing planners (S7-1 option B: the stock engine's mapping stays the one authority, no second rule). Pure; null when usable.</summary>
+    internal static string? CheckPostingAccount(AccountRow? a, bool inventory, string? baseCurrency)
+    {
+        if (a is null) return "inventory_account_not_found";
+        if (a.IsGroup) return "inventory_account_not_postable";
+        if (!a.IsActive) return "inventory_account_inactive";
+        if (inventory && a.Type != (int)AccountType.Asset) return "inventory_account_must_be_asset";
+        if (a.Policy == (int)AccountCurrencyPolicy.Specific && !string.Equals(a.Currency, baseCurrency, StringComparison.Ordinal)) return "inventory_account_currency_not_base";
+        return null;
+    }
+
     /// <summary>
     /// Re-validates, at POSTING time and inside the caller's transaction, the accounts a posting is about to use against the live chart (the chart may have changed since the configuration was saved): inventory accounts must
     /// exist, be postable and active ASSET accounts, the counter account must exist, be postable and active, and none may be limited to a foreign currency. Returns the first refusal code, or null when all are usable.
@@ -366,15 +377,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
         await using (var bq = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCurrency = (await bq.ExecuteScalarAsync(ct))?.ToString()?.Trim();
         var ids = inventoryAccounts.Concat(counterAccount is { } c ? [c] : []).ToList();
         var accounts = await AccountsAsync(work.Connection, work.Transaction, ids, ct);
-        string? Check(Guid id, bool inventory)
-        {
-            if (!accounts.TryGetValue(id, out var a)) return "inventory_account_not_found";
-            if (a.IsGroup) return "inventory_account_not_postable";
-            if (!a.IsActive) return "inventory_account_inactive";
-            if (inventory && a.Type != (int)AccountType.Asset) return "inventory_account_must_be_asset";
-            if (a.Policy == (int)AccountCurrencyPolicy.Specific && !string.Equals(a.Currency, baseCurrency, StringComparison.Ordinal)) return "inventory_account_currency_not_base";
-            return null;
-        }
+        string? Check(Guid id, bool inventory) => CheckPostingAccount(accounts.TryGetValue(id, out var a) ? a : null, inventory, baseCurrency);
         foreach (var id in inventoryAccounts) if (Check(id, true) is { } e) return e;
         if (counterAccount is { } ca)
         {

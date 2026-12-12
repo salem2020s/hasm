@@ -650,7 +650,7 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
     public Task<ConfigResult<StocktakeView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
         Transition(companyId, id, expectedRevision, StocktakeStatus.Submitted, async (work, cur) =>
         {
-            if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
+            if (ApprovalEligibility.IsSubmitter(actor, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
             var (_, branchCode) = await ResolveWarehouse(work, cur.WarehouseId, ct);
             var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, DateOf(cur), false, ct);
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
@@ -675,7 +675,7 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
         if (n.Length > 500) return Task.FromResult(ConfigResult<StocktakeView>.Invalid([new("note", "too_long")]));
         return Transition(companyId, id, expectedRevision, StocktakeStatus.Submitted, async (work, cur) =>
         {
-            if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
+            if (ApprovalEligibility.IsSubmitter(actor, cur.SubmittedBy)) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
             await SetStatus(work, id, StocktakeStatus.Rejected, Now, $"{S.DecidedBy} = @who, {S.DecidedAtUtc} = @now, {S.DecisionNote} = @note", c => { c.Parameters.AddWithValue("who", actor); c.Parameters.AddWithValue("note", n); }, ct);
             await RecordAsync(work, StocktakeEventKind.Rejected, actor, id, StocktakeStatus.Submitted, StocktakeStatus.Rejected, n, "stocktake rejected", ct);
         }, ct);
@@ -797,6 +797,24 @@ public sealed class StocktakeManagementService(AccessService access, StockDocume
 
     public Task<ConfigResult<StocktakeView>> WithdrawAsync(Guid user, Guid company, Guid id, long? rev, CancellationToken ct = default) =>
         OnAsync(user, company, id, PermissionCatalog.Codes.StocktakeUpdate, () => stocktakes.WithdrawAsync(user, company, id, rev, ct), ct);
+
+    /// <summary>
+    /// Approval inbox (D-576, FR-NC-1): would an approval by the caller pass <see cref="ApproveAsync"/>'s own checks right now? Null = yes; otherwise the refusal code. The same authorization as the decision (view and
+    /// approve on the stocktake's warehouse), the submitted state and the self-approval rule (<see cref="ApprovalEligibility.IsSubmitter"/>); reads only, records nothing.
+    /// </summary>
+    internal async Task<string?> DecisionRefusalAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) => (await DecisionCheckAsync(user, company, id, ct)).Refusal;
+
+    /// <summary>The same check, also answering the stocktake it loaded (when the caller may decide it) so the inbox needs no second read (review M-2).</summary>
+    internal async Task<(string? Refusal, StocktakeView? View)> DecisionCheckAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
+    {
+        var wh = await stocktakes.WarehouseOfAsync(company, id, ct);
+        if (wh is null || !await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return ((await InvisibleAsync(user, company, ct)).Code ?? "forbidden", null);
+        if (!await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeApprove, wh.Value, ct)) return ("forbidden", null);
+        var v = await stocktakes.GetAsync(company, id, ct);
+        if (v is null) return ("stocktake_not_found", null);
+        if (v.Status != (int)StocktakeStatus.Submitted) return ("invalid_status", null);
+        return ApprovalEligibility.IsSubmitter(user, v.SubmittedBy) ? ("self_approval_not_allowed", null) : (null, v);
+    }
 
     public Task<ConfigResult<StocktakeView>> ApproveAsync(Guid user, Guid company, Guid id, long? rev, CancellationToken ct = default) =>
         OnAsync(user, company, id, PermissionCatalog.Codes.StocktakeApprove, () => stocktakes.ApproveAsync(user, company, id, rev, ct), ct);

@@ -39,6 +39,8 @@ TEAM implementation of the owner's request for a permanent, automated daily sess
 
 Correctness wins over the clock: a late shutdown just delays the next start (section 4).
 
+**Mandatory progress report at shutdown (2026-12-11):** before `ready`, the lead follows `docs/PROGRESS-REPORTING-PROCEDURE.md` (fixed metric definitions M1-M10, template, sources): refresh the dated progress report, append one row to `docs/PROGRESS-HISTORY.md`, and reference both in the handover. Verified GitHub state only; unmeasured items are written NOT MEASURED.
+
 Permanent rule (owner, 2026-11-29): development runs normally until 20:45; 20:45 only stops assigning new SUBSTANTIAL tasks (lock stays `ACTIVE`); `drain` is run at 21:00, never earlier unless the owner explicitly instructs it or a genuine safety or technical blocker requires it; time is not sacrificed to prepare for the rotation; work that needs more time after 21:00 is finished safely first. **One-time exception:** on 2026-11-29 the first session shut down early (DRAINING from 19:11Z = 20:11 Vienna) to set up and verify the rotation; the owner accepted this once.
 
 ## 4. Delayed handover at 21:30
