@@ -786,7 +786,7 @@ function LinksPanel({ doc, canLink, canClose }: { doc: CommercialDocument; canLi
           {notice && <Banner kind="success" testId="link-created">{notice}</Banner>}
           {error && <Banner kind="error" testId="link-error">{error}</Banner>}
           <div className="fields">
-            <div className={`field${errors.fromDocumentId ? " field-invalid" : ""}`} data-testid="cl-source-picker">
+            <div className={`field${errors.fromDocumentId ? " field-invalid" : ""}`} data-testid="cl-source-picker" {...fieldSizeAttrs("M")}>
               <label htmlFor="cl-source-list">{t("commdoc.links.source")}<span aria-hidden="true" className="required"> *</span></label>
               <SearchPicker id="cl-source-list" label={t("commdoc.links.source")} value={sourceId} onChange={(id) => void chooseSource(id)} load={loadSources} getId={(c: CommercialDocument) => c.id}
                 getLabel={(c) => `\u2068${c.officialNumber ?? shortId(c.id)}\u2069 — \u2068${c.docType}\u2069`} noneLabel={t("form.select")} reloadKey={kind} disabled={!kind} invalid={!!errors.fromDocumentId} required />
