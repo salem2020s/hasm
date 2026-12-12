@@ -185,7 +185,10 @@ describe("api client", () => {
       .mockResolvedValueOnce(json({ error: "mfa_step_up_required" }, { status: 401 }))
       .mockResolvedValueOnce(json({ policy: "all", roleIds: [], updatedAtUtc: null, revision: 5 }));
     const stepUp = vi.fn().mockResolvedValue(true);
-    const saved = await createApiClient("https://x", stepped as unknown as typeof fetch, { stepUp }).putMfaPolicy({ policy: "all" }, 4);
+    const approvalRequestId = "215b2fa9-9379-44f6-8a09-7262aa457b28";
+    const saved = await createApiClient("https://x", stepped as unknown as typeof fetch, { stepUp })
+      .putMfaPolicy({ policy: "all", approvalRequestId }, 4);
+    expect(JSON.parse(call(stepped, 0).init.body as string)).toEqual({ policy: "all", approvalRequestId });
     expect(saved.revision).toBe(5);
     expect(stepUp).toHaveBeenCalledTimes(1);
     expect(stepped).toHaveBeenCalledTimes(2);
