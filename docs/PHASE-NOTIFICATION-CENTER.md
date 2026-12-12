@@ -70,7 +70,7 @@ Core = S1, S2, S3, S5, S6 (all migration-free); target one productive day for ba
 | Task | Track | State | Base | Branch | Reserved files | Depends on |
 |---|---|---|---|---|---|---|
 | NC-S1..S3 backend | Claude | ASSIGNED (proposed) | origin/main | `feature/3.13-nc-local` | `src/backend/Hasm.Api/Inbox/**`, `src/backend/Hasm.Infrastructure/Inbox/**`, adapter hooks in each source service, `UserPreferenceRegistry.cs` | none |
-| NC-S4 | Claude | BLOCKED on 4.1 S5 merge | | `feature/4.1-s5-s6-local` | as 4.1 S5 | 0047 integration |
+| NC-S4 | Claude | BLOCKED on 4.1 S5 read/mark-read service (0047 is on main) | | `feature/4.1-s5-s6-local` | as 4.1 S5 | 0047 integration |
 | NC-S5, NC-S6 UI | Codex | ASSIGNED after contract (`api-contract` issue) | | `codex/ui-modernization` (UI-MOD E1-E3) | `src/frontend/**` per UI-MOD | S1 contract published |
 
 ## 6. Acceptance criteria and test ids
@@ -127,4 +127,4 @@ Core = S1, S2, S3, S5, S6 (all migration-free); target one productive day for ba
 ## 11. Follow-ups record (branch `feature/nc-followups-local`, migration-free, no contract change)
 
 - Batch-5 review Lows fixed: L-1 (`ApproveAsync` doc comments restored in `CashTransferPostingService` and `CashVoucherPostingService`), L-2 (the cash inbox `DecisionRefusalAsync` evaluates `CashApprovalPolicy` with the cash account's CURRENT branch, as `ApproveAsync` does through `RequireValidAsync`; falls back to the stored branch), L-3 (journal and commercial per-row detail reads use `CollectDetailedAsync`, 50-row bound, rejected rows pre-filtered).
-- Not implemented (blocked): S4 (needs system 0047 from `feature/4.1-s5-s6-local`, not on main); S5/S6 are Codex frontend; S7 alert adapters: cheques (3.19, migration 0071 is on main but no cheque list service, permission or endpoint exists to adapt), due dates (3.17) and recurring failures (3.21, 0073 not on main) need their phases' read surfaces first. Open follow-ups (same pattern, not S4/S7): negative-stock exceptions and tracking reassignments adapters.
+- Not implemented (blocked): S4 (system 0047 IS on main with its schema constants and runtime READ privileges, but no service reads or writes security notices: no notice producer, no audience/read-receipt read service, and mark-read needs INSERT on the read-receipt table, which the runtime account does not hold until 4.1 S5; the NC adapter needs that read surface first); S5/S6 are Codex frontend; S7 alert adapters: cheques (3.19, migration 0071 is on main but no cheque list service, permission or endpoint exists to adapt), due dates (3.17) and recurring failures (3.21, 0073 not on main) need their phases' read surfaces first. Open follow-ups (same pattern, not S4/S7): negative-stock exceptions and tracking reassignments adapters.
