@@ -28,6 +28,7 @@ public static class SupplierInvoiceRefusal
     /// <summary>Review M-K (3.15-S6 accounting review 6): the cumulative cleared value of a receipt line (cleared plus uninvoiced returns plus this share) may never exceed the retained valuation rounded to the base minor units; mirrors the
     /// post-addition cap of the clearing register draft. A non-final share that would cross it is refused (fail closed); no rounding rule, tolerance or write-off is introduced.</summary>
     public const string ClearedValueExceedsRetainedValuation = "cleared_value_exceeds_retained_valuation";
+    public const string ClearedTaxExceedsExpectedTax = "cleared_tax_exceeds_expected_tax";
 }
 
 /// <summary>
@@ -38,10 +39,10 @@ public sealed record ReceiptLineFacts(Guid ReceiptDocumentId, int LineNo, Guid S
     decimal QuantityReceived, decimal RetainedValuation, decimal ExpectedTax, Guid? TaxId, decimal QuantityAlreadyCleared, decimal AmountAlreadyCleared, decimal TaxAlreadyCleared,
     decimal QuantityReturned = 0m, decimal AmountReturned = 0m, decimal TaxReturned = 0m);
 
-/// <summary>An invoice line in BASE currency (the dated-rate conversion belongs to the commercial snapshot, never here). <c>Rate</c> is the rate the invoice was converted with; null for a base-currency document.</summary>
+/// <summary>An invoice line in BASE currency (any dated-rate conversion belongs to the commercial snapshot, never here). The matcher is base-currency only: a document or receipt in any other currency is refused.</summary>
 public sealed record SupplierInvoiceLine(Guid ReceiptDocumentId, int ReceiptLineNo, decimal Quantity, decimal BaseNet, decimal BaseTax);
 
-/// <summary><c>BaseMinorUnits</c> are the minor units of the BASE currency (all amounts here are base amounts, also for a foreign-currency document; never the document currency's units).</summary>
+/// <summary><c>BaseMinorUnits</c> are the minor units of the BASE currency (all amounts here are base amounts; the matcher refuses every non-base-currency document).</summary>
 public sealed record SupplierInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, int BaseMinorUnits, IReadOnlyList<SupplierInvoiceLine> Lines);
 
 public sealed record TaxDeclaration(int Recoverability, Guid? InputTaxAccountId);
@@ -128,6 +129,9 @@ public static class SupplierInvoiceMatcher
                 return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ClearedValueExceedsRetainedValuation, no);
 
             if (line.BaseTax != expectedTax) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.TaxDiffersFromOrder, no);
+            // Review M-1: tax counterpart of the value cap (post-addition, same rounding to the base minor units); per-share rounding drift never over-clears the expected tax
+            if (consumedTax + expectedTax > Math.Round(r.ExpectedTax, invoice.BaseMinorUnits, MidpointRounding.AwayFromZero))
+                return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.ClearedTaxExceedsExpectedTax, no);
             if (expectedTax > 0m || r.TaxId is not null)
             {
                 if (r.TaxId is null || !taxes.TryGetValue(r.TaxId.Value, out var d)) return SupplierInvoiceMatchResult.Refuse(SupplierInvoiceRefusal.TaxRecoverabilityUndeclared, no);

@@ -188,6 +188,27 @@ public class SupplierInvoiceMatcherTests
         Assert.Equal(SupplierInvoiceRefusal.NetNotPositive, M(I(5m, 0.01m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa)).RefusalCode);   // any offered net: the derived final share is 0
     }
 
+    /// <summary>Review M-1 worked example: 10 units, valuation 1.00, ExpectedTax 0.05 (fully recoverable); one-unit invoices net 0.10 tax 0.01. Five shares clear 0.05 of tax; the sixth would over-clear (0.06 &gt; 0.05) and is refused; (the final residual share then carries tax 0).</summary>
+    [Fact]
+    public void Worked_example_tax_over_clear_by_rounding_drift_is_refused_by_the_cumulative_tax_cap()
+    {
+        decimal pq = 0m, pa = 0m, pt = 0m;
+        for (var k = 1; k <= 5; k++)
+        {
+            var ok = M(I(1m, 0.10m, 0.01m), R(qty: 10m, val: 1.00m, tax: 0.05m, taxId: TaxId, pq: pq, pa: pa, pt: pt));
+            Assert.True(ok.Accepted, $"invoice {k}");
+            pq += 1m; pa += 0.10m; pt += 0.01m;
+        }
+        Assert.Equal(0.05m, pt);
+        var sixth = M(I(1m, 0.10m, 0.01m), R(qty: 10m, val: 1.00m, tax: 0.05m, taxId: TaxId, pq: pq, pa: pa, pt: pt));
+        Assert.False(sixth.Accepted);
+        Assert.Equal(SupplierInvoiceRefusal.ClearedTaxExceedsExpectedTax, sixth.RefusalCode);
+        Assert.Equal(1, sixth.RefusedLine);
+        var rest = M(I(5m, 0.50m, 0m), R(qty: 10m, val: 1.00m, tax: 0.05m, taxId: TaxId, pq: pq, pa: pa, pt: pt));
+        Assert.True(rest.Accepted);   // the final residual share carries tax 0.05 - 0.05 = 0 (and net 0.50): no over-clear, tax total stays 0.05
+        Assert.Equal(0m, rest.Clearing!.Lines[0].TaxDebit);
+    }
+
     [Fact]
     public void The_cumulative_cap_counts_uninvoiced_returns_in_the_same_series()
     {
