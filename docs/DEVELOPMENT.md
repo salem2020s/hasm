@@ -29,7 +29,7 @@ Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 
 X-Frame-Options: DENY
 ```
 
-The production Web build also emits a CSP meta tag in the generated HTML for static hosts with limited configuration. Framing protection requires the HTTP headers. The Web CSP allows inline styles for the shared layout controls and loads scripts from its own origin. Tauri builds apply the policy from the desktop configuration. Installation-time header configuration belongs to the E4 installer slice.
+The Web build writes the same policy (plus `X-Frame-Options: DENY`) to the sidecar `src/frontend/apps/web/dist-hosting/content-security-policy.txt` (outside `dist/`, not an embedded asset) and `vite preview` sends it as HTTP headers. No CSP `<meta>` is added to `index.html`: the Web build and the Tauri rebuild must stay byte-identical (one shared frontend; `tools/verify/inspect-production-artifacts.cjs`). The Web CSP allows inline styles for the shared layout controls and loads scripts from its own origin. Tauri builds apply the policy from the desktop configuration. Installation-time header configuration belongs to the E4 installer slice.
 
 ## Run locally
 One-time: `dotnet dev-certs https --trust` (the dev certificate must be trusted; certificate validation is never bypassed).

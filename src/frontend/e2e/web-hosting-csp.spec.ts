@@ -5,10 +5,14 @@ import { API, MockApi, PASSWORD } from "./mockApi";
 test("the Web CSP blocks inline scripts and permits the configured API", async ({ page }) => {
   const mock = new MockApi("web");
   await mock.install(page);
-  await page.goto("/");
-  const meta = page.locator('meta[http-equiv="Content-Security-Policy"]');
-  await expect(meta).toHaveAttribute("content", /(?:^|; )default-src 'self'(?:;|$)/);
-  expect((await meta.getAttribute("content"))?.split("; ")).toContain(`connect-src 'self' ${API}`);
+  const response = await page.goto("/");
+  // SEC-SA-08: the policy is an HTTP header (index.html stays identical to the Tauri build, so no <meta>).
+  await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(0);
+  const policy = response?.headers()["content-security-policy"] ?? "";
+  expect(policy).toMatch(/(?:^|; )default-src 'self'(?:;|$)/);
+  expect(policy.split("; ")).toContain("frame-ancestors 'none'");
+  expect(policy.split("; ")).toContain(`connect-src 'self' ${API}`);
+  expect(response?.headers()["x-frame-options"]).toBe("DENY");
 
   const blocked = await page.evaluate(() => new Promise<string>((resolve) => {
     document.addEventListener("securitypolicyviolation", (event) => resolve(event.blockedURI), { once: true });
