@@ -2,6 +2,7 @@
 // Driver of scripts/ops/local-sdk-validate.sh. No network. Runs: verifier tests, broker tests, install tests, boundary tests, end-to-end dry run, mutation spot checks and,
 // for the windows-wsl-kit profile, the install check and the helper protocol conformance tests against the REAL helpers configured in the broker config.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -13,25 +14,44 @@ const profile = get('--profile', 'linux-ci');
 if (!['linux-ci', 'windows-wsl-kit'].includes(profile)) { console.error('ERROR: --profile must be linux-ci or windows-wsl-kit'); process.exit(2); }
 const KIT = profile === 'windows-wsl-kit';
 const configPath = get('--config', '/etc/hasm-sdk/broker.json');
+const kitDir = get('--kit-dir', '/mnt/c/HASM/AgentSDK');
+const summaryOut = get('--summary-out', null);
 const skipMutation = args.includes('--skip-mutation');
 const IS_ROOT = process.getuid && process.getuid() === 0;
 
 const gates = {};
 const set = (name, status, detail = {}) => { gates[name] = { status, ...detail }; };
 const parseTap = (out) => { const n = (k) => { const m = new RegExp(`^# ${k} (\\d+)`, 'm').exec(out); return m ? Number(m[1]) : 0; }; return { pass: n('pass'), fail: n('fail'), skipped: n('skipped'), tests: n('tests') }; };
+// Review M5: a suite with ANY skipped test is never PASS. Skipped = NOT_VERIFIED (FAIL in the kit profile, where nothing may be skipped); no pass at all = FAIL.
+function verdict(c, exitOk) {
+  if (!exitOk || c.fail > 0 || c.pass === 0) return 'FAIL';
+  if (c.skipped > 0) return KIT ? 'FAIL' : 'NOT_VERIFIED';
+  return 'PASS';
+}
 function nodeTests(name, files) {
-  const r = spawnSync(process.execPath, ['--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 900000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
-  const c = parseTap(r.stdout || '');
   const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
   if (missing.length) return set(name, 'FAIL', { detail: `missing: ${missing.join(',')}` });
-  set(name, r.status === 0 && c.fail === 0 && c.pass > 0 ? (c.skipped > 0 && c.pass === 0 ? 'NOT_VERIFIED' : 'PASS') : 'FAIL', { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) skipped (NOT VERIFIED: usually need root or a tool that is absent)` : undefined });
+  const r = spawnSync(process.execPath, ['--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 900000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  const c = parseTap(r.stdout || '');
+  set(name, verdict(c, r.status === 0), { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) SKIPPED (NOT VERIFIED: usually need root, pwsh or a tool that is absent)` : undefined });
+}
+function pythonTests(name, dir, mod) {
+  const py = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x));
+  if (!py) return set(name, 'NOT_VERIFIED', { detail: 'python3 not found' });
+  const r = spawnSync(py, ['-W', 'ignore', '-m', 'unittest', mod], { cwd: dir, encoding: 'utf8', timeout: 600000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  const m = /Ran (\d+) tests?/.exec(r.stderr || ''); const n = m ? Number(m[1]) : 0; const sk = /skipped=(\d+)/.exec(r.stderr || '');
+  const c = { pass: /^OK/m.test(r.stderr || '') ? n - (sk ? Number(sk[1]) : 0) : 0, fail: /FAILED/.test(r.stderr || '') ? 1 : 0, skipped: sk ? Number(sk[1]) : 0, tests: n };
+  set(name, verdict(c, r.status === 0), c);
 }
 
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js']);
-if (IS_ROOT) nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
-else { nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']); gates.boundary_tests.root_required_tests = 'NOT VERIFIED: not running as root; root-required boundary tests were skipped'; if (gates.boundary_tests.status === 'PASS') gates.boundary_tests.status = 'NOT_VERIFIED'; }
+nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js']);
+nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
+nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
+pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');
+if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g].root_required_tests = 'NOT VERIFIED: not running as root; the root-required tests were skipped'; if (gates[g].status === 'PASS') gates[g].status = 'NOT_VERIFIED'; } }
 
 {
   const r = spawnSync(process.execPath, [path.join(T, 'e2e-dry-run.js')], { encoding: 'utf8', timeout: 600000 });
@@ -40,39 +60,54 @@ else { nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.j
 }
 if (skipMutation) set('mutation_spot_checks', 'SKIPPED', { detail: '--skip-mutation' });
 else {
-  const r = spawnSync(process.execPath, [path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 900000 });
+  const r = spawnSync(process.execPath, [path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 1800000 });
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   set('mutation_spot_checks', j ? j.status : 'FAIL', j ? { killed: j.results.map((x) => `${x.id}:${x.status}`) } : { detail: 'no summary' });
 }
 
-// ---- kit profile: the owner's real Windows side. Everything here runs against the configured helpers; without them it is NOT_VERIFIED, never PASS.
+// ---- kit profile: the owner's real machine. Everything runs against the INSTALLED configuration and release; without it the gate is FAIL (kit) or NOT_VERIFIED (CI), never PASS.
+const KIT_GATES = ['kit_install', 'kit_policy', 'kit_lock_conformance', 'kit_sampler_conformance'];
+let installedCfg = null;
 function kitGates() {
-  let cfg = null;
-  try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) { /* reported below */ }
-  if (!cfg) { for (const g of ['kit_install', 'kit_lock_conformance', 'kit_sampler_conformance']) set(g, 'FAIL', { detail: `cannot read ${configPath} (run Install-HasmLocalSdk.ps1 first)` }); return; }
-  const problems = [];
-  if (cfg.policy && cfg.policy.local_workers_enabled !== false) problems.push('local_workers_enabled is not false');
-  if (!cfg.lock || cfg.lock.provider !== 'command') problems.push('lock provider is not command');
+  const { readKitPolicy, mapToBroker } = require(path.join(REPO, 'scripts/ops/local-sdk/broker/kit-policy.js'));
+  try { installedCfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) { /* reported below */ }
+  if (!installedCfg) { for (const g of KIT_GATES) set(g, 'FAIL', { detail: `cannot read ${configPath} (run Install-HasmLocalSdk.ps1 first)` }); return; }
+  const cfg = installedCfg; const problems = [];
+  if (!cfg.policy || cfg.policy.local_workers_enabled !== false) problems.push('local_workers_enabled is not false at validation time (deactivate, validate, then activate)');
+  if (!cfg.lock || cfg.lock.provider !== 'command' || !cfg.lock.adapter || cfg.lock.name !== 'Global\\HASM-BuildLock-v1') problems.push('the lock is not the production mutex through a pinned adapter');
+  if (cfg.test_mode) problems.push('test_mode is set');
   const cur = path.resolve(path.dirname(configPath), '..', '..', 'opt', 'hasm-sdk', 'current');
-  const sums = [fs.existsSync(path.join(cur, 'SHA256SUMS')) ? path.join(cur, 'SHA256SUMS') : '/opt/hasm-sdk/current/SHA256SUMS'].find((f) => fs.existsSync(f));
+  const sums = [path.join(cur, 'SHA256SUMS'), '/opt/hasm-sdk/current/SHA256SUMS'].find((f) => fs.existsSync(f));
   if (!sums) problems.push('release SHA256SUMS not found');
   else if (spawnSync('sha256sum', ['--quiet', '-c', 'SHA256SUMS'], { cwd: path.dirname(sums) }).status !== 0) problems.push('installed release hash check failed');
   if (!IS_ROOT) problems.push('not running as root (the wrapper and the root-owned release need root)');
   set('kit_install', problems.length ? 'FAIL' : 'PASS', { problems });
-  const conf = (flag, cmd, id) => {
-    if (!cmd || !cmd.length) return set(id, 'NOT_VERIFIED', { detail: 'no helper configured' });
-    const a = [path.join(REPO, 'scripts/ops/local-sdk/broker/conformance.js'), flag, cmd[0]];
-    for (const x of cmd.slice(1)) a.push(flag === '--lock-helper' ? '--lock-arg' : '--sampler-arg', x);
-    if (flag === '--lock-helper') a.push('--name', cfg.lock.name);
-    const r = spawnSync(process.execPath, a, { encoding: 'utf8', timeout: 300000 });
+  // the owner's real policy file must be valid and agree with the installed configuration
+  try {
+    const k = readKitPolicy(path.join(kitDir, 'hasm_resource_policy.json')); const m = mapToBroker(k.policy); const diff = [];
+    for (const [key, v] of Object.entries(m.policy)) if (key !== 'local_workers_enabled' && JSON.stringify(cfg.policy[key]) !== JSON.stringify(v)) diff.push(`policy.${key}: config ${JSON.stringify(cfg.policy[key])} != kit ${JSON.stringify(v)}`);
+    for (const [key, v] of Object.entries(m.sampler)) if (key !== 'max_age_s' && cfg.sampler[key] !== v) diff.push(`sampler.${key}: config ${cfg.sampler[key]} != kit ${v}`);
+    set('kit_policy', diff.length ? 'FAIL' : 'PASS', { ignored_keys: k.ignored_keys, differences: diff });
+  } catch (e) { set('kit_policy', 'FAIL', { detail: e.message }); }
+  const conf = (only, id) => {
+    const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/ops/local-sdk/broker/conformance.js'), '--config', configPath, '--only', only], { encoding: 'utf8', timeout: 300000, env: { ...process.env, HASM_SDK_ENV: 'production' } });
     let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
     set(id, j && j.status === 'PASS' ? 'PASS' : (j && j.status === 'NOT_VERIFIED' ? 'NOT_VERIFIED' : 'FAIL'), j ? { failed_checks: (j.checks || []).filter((c) => !c.ok).map((c) => c.id) } : { detail: (r.stderr || '').slice(0, 200) });
   };
-  conf('--lock-helper', cfg.lock && cfg.lock.command, 'kit_lock_conformance');
-  conf('--sampler-helper', cfg.sampler && cfg.sampler.command, 'kit_sampler_conformance');
+  conf('lock', 'kit_lock_conformance'); conf('sampler', 'kit_sampler_conformance');
 }
 if (KIT) kitGates();
-else for (const g of ['kit_install', 'kit_lock_conformance', 'kit_sampler_conformance']) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
+else for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
+// The v06 console is the owner's file; v07 is a minimal copy. Parity with v06 behaviour is verified only by the tests against the baseline fixture and by the owner on Windows.
+set('console_v06_parity_on_windows', 'NOT_VERIFIED', { detail: 'the console runs on the owner Windows machine; only the fake-SDK tests and the diff against the baseline fixture were run (docs/LOCAL-SDK-CONSOLE-CHANGES.md)' });
+// Evidence step (never a gate): the kit's own preflight, only if present, only run and recorded.
+const evidence = {};
+{
+  const pf = path.join(kitDir, 'hasm_local_validate.py'); const py = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x));
+  if (!fs.existsSync(pf)) evidence.kit_hasm_local_validate = { status: 'ABSENT' };
+  else if (!KIT || !py) evidence.kit_hasm_local_validate = { status: 'NOT_RUN', detail: KIT ? 'python3 not found' : 'only in the kit profile' };
+  else { const r = spawnSync(py, ['-I', pf], { cwd: os.tmpdir(), encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH } }); evidence.kit_hasm_local_validate = { status: 'EVIDENCE_ONLY', exit: r.status, stdout_tail: String(r.stdout || '').slice(-400), note: 'recorded, never a gate: it cannot make anything pass' }; }
+}
 
 // Activation gates: never true here. They are recorded by the owner (docs/LOCAL-SDK-QUEUE.md section 12), not derived from this run.
 const nv = (what) => ({ verified: false, status: 'NOT_VERIFIED', needs: what });
@@ -83,13 +118,18 @@ const activation_gates = {
   real_postgresql_through_wrapper: nv('owner machine: a filtered PostgreSQL run through the wrapper (not run here)'),
   owner_activation: nv('the owner records activation; local_workers_enabled stays false until then'),
 };
-// Non-activation gates that decide the exit code. In the CI profile NOT_VERIFIED kit gates are expected and do not fail; in the kit profile every gate must be PASS.
-const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' || (KIT && g.status !== 'PASS' && !(n === 'mutation_spot_checks' && g.status === 'SKIPPED')) || (!KIT && g.status === 'SKIPPED' && n !== 'mutation_spot_checks' && false));
-const overall = failing.length === 0 ? 'PASS' : 'FAIL';
-const summary = { schema: 'hasm-local-sdk-validation/1', profile, root: !!IS_ROOT, node: process.version, gates, activation_gates, overall, failing: failing.map(([n]) => n), note: 'Activation gates are never derived from this run. Windows PowerShell parts are NOT VERIFIED unless the windows-wsl-kit profile ran on the owner machine.' };
-process.stderr.write(`\n${'GATE'.padEnd(26)} STATUS\n`);
-for (const [n, g] of Object.entries(gates)) process.stderr.write(`${n.padEnd(26)} ${g.status}${g.pass !== undefined ? `  (pass ${g.pass}, fail ${g.fail}, skipped ${g.skipped})` : ''}\n`);
-for (const [n, g] of Object.entries(activation_gates)) process.stderr.write(`${('activation: ' + n).padEnd(26)} ${g.status}\n`);
-process.stderr.write(`OVERALL (non-activation gates): ${overall}\n`);
+// Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
+const REQUIRED = KIT ? Object.keys(gates).filter((n) => n !== 'console_v06_parity_on_windows') : Object.keys(gates).filter((n) => !KIT_GATES.includes(n) && n !== 'console_v06_parity_on_windows');
+const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !KIT_GATES.includes(n))).map(([n]) => n);
+const unverified = REQUIRED.filter((n) => gates[n].status !== 'PASS' && gates[n].status !== 'FAIL');
+const overall = failing.length ? 'FAIL' : (unverified.length ? 'NOT_VERIFIED' : 'PASS');
+let release = null; try { release = fs.readlinkSync('/opt/hasm-sdk/current').split('/').pop(); } catch (e) { /* not installed */ }
+const summary = { schema: 'hasm-local-sdk-validation/1', profile, generated_at: new Date().toISOString(), root: !!IS_ROOT, node: process.version, release, local_workers_enabled_at_validation: installedCfg ? !!(installedCfg.policy && installedCfg.policy.local_workers_enabled) : null,
+  gates, evidence, activation_gates, overall, failing, unverified, note: 'Activation gates are never derived from this run. Windows PowerShell parts and the v06 console parity are NOT VERIFIED unless the owner ran the Windows self-check and the parity review.' };
+process.stderr.write(`\n${'GATE'.padEnd(30)} STATUS\n`);
+for (const [n, g] of Object.entries(gates)) process.stderr.write(`${n.padEnd(30)} ${g.status}${g.pass !== undefined ? `  (pass ${g.pass}, fail ${g.fail}, skipped ${g.skipped})` : ''}\n`);
+for (const [n, g] of Object.entries(activation_gates)) process.stderr.write(`${('activation: ' + n).padEnd(30)} ${g.status}\n`);
+process.stderr.write(`OVERALL: ${overall}${unverified.length ? ` (not PASS: ${unverified.join(', ')})` : ''}\n`);
+if (summaryOut && KIT && IS_ROOT) { try { fs.mkdirSync(path.dirname(summaryOut), { recursive: true }); fs.writeFileSync(summaryOut, JSON.stringify(summary), { mode: 0o644 }); } catch (e) { process.stderr.write(`could not store the summary: ${e.message}\n`); } }
 process.stdout.write(JSON.stringify(summary) + '\n');
-process.exitCode = overall === 'PASS' ? 0 : 1;
+process.exitCode = overall === 'PASS' ? 0 : (overall === 'FAIL' ? 1 : 4);

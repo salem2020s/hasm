@@ -19,6 +19,7 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); handle(JSON.parse(l)); } });
 process.stdin.on('end', () => { if (held) held.stdin.end('\n'); setTimeout(() => process.exit(0), 100); });
 function handle(r) {
+  if (/probe/i.test(String(r.name || ''))) { out({ status: 'error', error: 'only the production mutex name is accepted' }); process.exit(0); }   // like the production adapter
   if (r.op === 'acquire') tryLock(r.name, r.timeout_ms, (c) => { if (c) { held = c; out({ status: 'acquired', owner_pid: process.pid }); } else { out({ status: 'busy' }); process.exit(0); } });
   else if (r.op === 'release') { if (held) { const h = held; held = null; h.on('close', () => { out({ status: 'released' }); process.exit(0); }); h.stdin.end('\n'); } else { out({ status: 'released' }); process.exit(0); } }
   else if (r.op === 'probe') tryLock(r.name, 0, (c) => { if (c) { c.on('close', () => { out({ status: 'free' }); process.exit(0); }); c.stdin.end('\n'); } else { out({ status: 'busy' }); process.exit(0); } });

@@ -18,7 +18,7 @@ const REL = /^(.*)\/opt\/hasm-sdk\/releases\/([0-9a-f]{16})\/scripts\/ops\/local
 const PREFIX = REL ? (REL[1] || '') : null;
 const parse = (argv) => { const a = { _: [] }; for (let i = 0; i < argv.length; i++) { const t = argv[i]; if (t.startsWith('--')) { const n = argv[i + 1]; if (n === undefined || n.startsWith('--')) a[t.slice(2)] = true; else { a[t.slice(2)] = n; i++; } } else a._.push(t); } return a; };
 const MAX_AGE_MS = 24 * 3600 * 1000;
-const NON_ACTIVATION_REQUIRED = ['verifier_tests', 'broker_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'task_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'kit_install', 'kit_policy', 'kit_lock_conformance', 'kit_sampler_conformance'];
+const NON_ACTIVATION_REQUIRED = ['verifier_tests', 'broker_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'kit_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'kit_install', 'kit_policy', 'kit_lock_conformance', 'kit_sampler_conformance'];
 
 function paths(a, env) {
   const test = env.HASM_SDK_ENV === 'test';
