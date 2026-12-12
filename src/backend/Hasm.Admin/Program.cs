@@ -6,6 +6,7 @@ using Hasm.Infrastructure.Backup;
 using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Configuration;
+using Hasm.Infrastructure.Diagnostics;
 using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Installer;
@@ -101,6 +102,7 @@ var replicateNewestFirst = false;
 var verifyAll = false;
 var keepLast = 0;
 string? updateTrustFile = null;
+string? bundleOutDir = null, bundleLogDir = null; bool bundlePassStdin = false;
 string? layoutRoot = null, layoutProgramRoot = null, layoutServiceAccount = null, layoutAclJson = null, layoutServiceSid = null;
 var layoutServiceName = "HASM";
 var updateEnv = new UpdateEnvironment();
@@ -148,6 +150,7 @@ var validUsage = command switch
     "update-verify" => ParseUpdateVerifyArgs(),
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
+    "support-bundle" => ParseSupportBundleArgs(),
     "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
@@ -175,7 +178,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login> | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-approve <request-id> --operator <administrator-login> | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -217,6 +220,32 @@ if (command == "update-verify")
     catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
     catch (Exception) { Console.Error.WriteLine("Refused: package_malformed. Nothing was changed."); return Failed; } // fail closed, no stack trace
+}
+
+if (command == "support-bundle")
+{
+    // Phase 4.6 S5: READ-ONLY with respect to HASM (no database, no company data). Writes ONE new encrypted file with a generated name; the passphrase comes from stdin or a hidden prompt, never an argument.
+    try
+    {
+        string? pass;
+        if (bundlePassStdin) pass = Console.IsInputRedirected ? Console.In.ReadLine() : ReadHidden("Bundle passphrase (hidden): ");   // never echoed on a terminal
+        else if (Console.IsInputRedirected) { Console.Error.WriteLine("Run interactively to be prompted, or pass --passphrase-stdin."); return Usage; }
+        else { pass = ReadHidden("Bundle passphrase: "); var again = ReadHidden("Bundle passphrase (again): "); if (pass != again) { Console.Error.WriteLine("The passphrases did not match; nothing was written."); return Failed; } }
+        var now = DateTimeOffset.UtcNow;
+        var entries = new List<SupportBundleEntry>
+        {
+            new("environment.txt", $"hasm-admin-version={typeof(SupportBundle).Assembly.GetName().Version?.ToString(3)}\nos={System.Runtime.InteropServices.RuntimeInformation.OSDescription}\nruntime={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\n"),
+            new("configuration.txt", SupportBundle.RenderConfiguration(Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+                .Where(e => e.Key is string k && k.StartsWith("Hasm__", StringComparison.Ordinal)).Select(e => new KeyValuePair<string, string?>((string)e.Key, e.Value as string)))),
+        };
+        if (bundleLogDir is not null) entries.AddRange(SupportBundle.ReadLogTails(bundleLogDir));
+        var enc = SupportBundle.Encrypt(SupportBundle.BuildPlain(entries, now), pass ?? "");
+        var name = SupportBundle.WriteToDirectory(bundleOutDir!, enc, now);
+        Console.WriteLine($"Support bundle written: {name} ({enc.Length} bytes, encrypted; secrets redacted; no company data). Send it only together with the passphrase through a separate channel.");
+        return Ok;
+    }
+    catch (SupportBundleException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. No bundle was written (a partial file is removed); nothing else was changed."); return Failed; }
+    catch (Exception) { Console.Error.WriteLine("Refused: support_bundle_failed. No bundle was written (a partial file is removed); nothing else was changed."); return Failed; } // fail closed, no stack trace
 }
 
 if (command == "layout-check")
@@ -1326,6 +1355,21 @@ static async Task<int> BackupKeyCommandAsync(string command, string[] args, Hasm
 }
 
 // layout-check --root <data root> plus optional --program-root, --service-name, --service-account, --acl-json; each option at most once. Windows paths are validated by the layout rules, not by the host's path parser.
+bool ParseSupportBundleArgs()
+{
+    // support-bundle --out <abs dir> [--log-dir <abs dir>] [--passphrase-stdin]
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (var i = 1; i < args.Length;)
+    {
+        if (!seen.Add(args[i])) return false;
+        if (args[i] == "--passphrase-stdin") { bundlePassStdin = true; i++; continue; }
+        if (i + 1 >= args.Length || !Path.IsPathFullyQualified(args[i + 1])) return false;
+        switch (args[i]) { case "--out": bundleOutDir = args[i + 1]; break; case "--log-dir": bundleLogDir = args[i + 1]; break; default: return false; }
+        i += 2;
+    }
+    return bundleOutDir is not null;
+}
+
 bool ParseLayoutCheckArgs()
 {
     var seen = new HashSet<string>(StringComparer.Ordinal);

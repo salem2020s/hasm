@@ -49,6 +49,18 @@ public class CorsOriginTests(WebApplicationFactory<Program> factory) : IClassFix
         Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
     }
 
+    [Fact]
+    public async Task Allowed_origin_exposes_exactly_Retry_After_and_ETag_to_scripts()
+    {
+        // NC-S5/S6 polling reads the ETag of /me/inbox/summary cross-origin (Tauri, split-origin Web). Only these two non-sensitive headers are exposed; credentials and the origin allow-list are unchanged.
+        var get = new HttpRequestMessage(HttpMethod.Get, "/api/v1/health");
+        get.Headers.Add("Origin", Tauri);
+        var response = await Client(Tauri).SendAsync(get);
+        var exposed = string.Join(",", response.Headers.GetValues("Access-Control-Expose-Headers")).Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(new[] { "ETag", "Retry-After" }, exposed);
+        Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
+    }
+
     [Theory]
     [InlineData("https://evil.example")]
     [InlineData("https://tauri.localhost")]      // the other Tauri scheme is NOT allowed unless configured

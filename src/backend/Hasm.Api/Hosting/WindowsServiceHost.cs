@@ -348,7 +348,8 @@ public sealed class DailyFileLoggerProvider(string directory, long maxFileBytes 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel)) return;
-            var line = $"{owner._time.GetUtcNow():O} {logLevel} {Neutralise(category)}: {Neutralise(formatter(state, exception))}";
+            // Phase 4.6 S2: every message goes through the central redactor (secrets, tokens, connection strings, log forging) before the file; a redactor failure yields a fixed marker, never the raw text.
+            var line = $"{owner._time.GetUtcNow():O} {logLevel} {Neutralise(category)}: {Neutralise(Infrastructure.Diagnostics.LogRedactor.RedactText(formatter(state, exception)))}";
             if (exception is not null) line += $" | {Neutralise(exception.GetType().FullName)}";   // type only; messages may carry values
             owner.Write(line);
         }

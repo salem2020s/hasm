@@ -67,6 +67,7 @@ public static class ApprovalRouting
         ["tracking-precheck"] = Ok("read-only"), ["acknowledge-tracking-quantity-only"] = Ok("company setting, no user privilege"), ["activate-tracking"] = Ok("company setting, no user privilege"),
         ["audit-keygen"] = Ok("key generation"), ["encryption-keygen"] = Ok("key generation"), ["audit-verify"] = Ok("read-only"), ["audit-readiness"] = Ok("read-only"), ["audit-anchor"] = Ok("audit anchoring"),
         ["layout-check"] = Ok("read-only installer layout validation (Phase 4.5 E4 S1)"),
+        ["support-bundle"] = Ok("writes one NEW encrypted diagnostics file; no database, no company data, no privilege (Phase 4.6 S5; audit of bundle creation and the 4.1 independent approval are NOT delivered, tracked as TR-4.6-BUNDLE-AUDIT-APPROVAL in docs/PHASE-4.6.md)"),
         ["update-verify"] = Ok("read-only verifier"), ["update-preflight"] = Ok("read-only: verifies the package, then only reads the live migration journals; changes nothing"), ["postgres-preflight"] = Ok("read-only"),
         ["backup-company"] = Ok("backup"), ["trial-restore-company"] = Ok("trial restore into a disposable database"), ["backup-recovery-test"] = Ok("backup verification"), ["drop-trial-restore"] = Ok("removes a disposable database"),
         ["backup-recovery-keygen"] = Ok("key generation"), ["backup-run"] = Ok("backup"), ["backup-replicate"] = Ok("backup copy"), ["backup-replica-verify"] = Ok("backup verification"),

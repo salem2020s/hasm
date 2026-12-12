@@ -78,7 +78,7 @@ public sealed class JournalInboxSource(JournalManagementService journal) : IAppr
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.JournalApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.JournalView)) return InboxSourceResult<InboxItem>.Empty;
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, JournalStatus.PendingApproval, ct), async h =>
+        return await InboxAdapter.CollectDetailedAsync(await ListAsync(userId, companyId, JournalStatus.PendingApproval, ct), async h =>
         {
             var (refusal, v) = await journal.DecisionCheckAsync(userId, companyId, h.Id, ct);   // the entry the check loaded is reused (no second read)
             if (refusal is not null || v is null) return null;
@@ -96,7 +96,8 @@ public sealed class JournalInboxSource(JournalManagementService journal) : IAppr
         var approved = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, JournalStatus.Approved, ct),
             h => Task.FromResult(Mine(h, userId) && h.UpdatedAtUtc >= since ? Item(h, "approved", h.UpdatedAtUtc, null, null) : null));
         // a rejection returns the entry to Draft (with a new revision) and records the comment as the Rejected event: the caller's recent drafts are checked for it
-        var rejected = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, JournalStatus.Draft, ct), async h =>
+        // L-3: the per-row detail read is bounded (DetailReadsPerList) and only rows that can still qualify are read
+        var rejected = await InboxAdapter.CollectDetailedAsync(InboxAdapter.Filter(await ListAsync(userId, companyId, JournalStatus.Draft, ct), h => h.CreatedBy == userId && h.UpdatedAtUtc >= since), async h =>
         {
             if (h.CreatedBy != userId || h.UpdatedAtUtc < since) return null;
             var v = await journal.GetAsync(userId, companyId, h.Id, ct);
@@ -126,7 +127,7 @@ public sealed class CommercialInboxSource(CommercialDocumentManagementService do
     public async Task<InboxSourceResult<InboxItem>> WaitingForAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         if (!InboxAdapter.HoldsAnywhere(eff, Codes.CommercialApprove) || !InboxAdapter.HoldsAnywhere(eff, Codes.CommercialView)) return InboxSourceResult<InboxItem>.Empty;
-        return await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, CommercialStatus.Submitted, ct), async d =>
+        return await InboxAdapter.CollectDetailedAsync(await ListAsync(userId, companyId, CommercialStatus.Submitted, ct), async d =>
         {
             var (refusal, v, stage) = await documents.DecisionCheckAsync(userId, companyId, d.Id, ct);   // the document and its open stage as the check loaded them (no second read)
             return refusal is null && v is not null ? Item(v, "pending", v.UpdatedAtUtc, stage, null) : null;
@@ -141,7 +142,7 @@ public sealed class CommercialInboxSource(CommercialDocumentManagementService do
             d => Task.FromResult(Mine(d, userId) ? Item(d, "pending", d.UpdatedAtUtc, null, null) : null));
         var approved = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, CommercialStatus.Approved, ct),
             d => Task.FromResult(Mine(d, userId) && (d.ApprovedAtUtc ?? d.UpdatedAtUtc) >= since ? Item(d, "approved", d.ApprovedAtUtc ?? d.UpdatedAtUtc, null, null) : null));
-        var rejected = await InboxAdapter.CollectAsync(await ListAsync(userId, companyId, CommercialStatus.Rejected, ct), async d =>
+        var rejected = await InboxAdapter.CollectDetailedAsync(InboxAdapter.Filter(await ListAsync(userId, companyId, CommercialStatus.Rejected, ct), d => Mine(d, userId) && d.UpdatedAtUtc >= since), async d =>
         {
             if (!Mine(d, userId) || d.UpdatedAtUtc < since) return null;
             var full = await documents.GetAsync(userId, companyId, d.Id, ct);
