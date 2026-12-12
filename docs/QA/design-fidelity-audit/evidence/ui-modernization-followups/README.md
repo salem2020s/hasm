@@ -20,7 +20,7 @@ The [PR #751 review evidence](review-751/README.md) compares the lab and the ful
 | Workspace tools at 960×600 | [Arabic](tool-header-ar-960x600.jpg) | [English](tool-header-en-960x600.jpg) |
 | Workspace tools at 1366×768 | [Arabic](tool-header-ar-1366x768.jpg) | [English](tool-header-en-1366x768.jpg) |
 
-[Approved R5 design package](../../../design-enhancement/revision-5/HASM-Revision-5.zip) · [R3 workspace references](../ui-rec-1/reference/) · [PR #744 review comparisons](../ui-modernization/review-744/README.md)
+Approved R5 design package (NOTE: `docs/design-enhancement/revision-5/HASM-Revision-5.zip` is not present in the repository tree, so this link is dangling; the lab was verified only from the lab halves of the review-751 comparison images and no other path is assumed) · [R3 workspace references](../ui-rec-1/reference/) · [PR #744 review comparisons](../ui-modernization/review-744/README.md)
 
 ## Local verification
 
@@ -31,3 +31,6 @@ The [PR #751 review evidence](review-751/README.md) compares the lab and the ful
 - The geometry executed-run check passed all 24 cases without skips or retries.
 - All four full-stack import cases passed against the production bundle, HTTPS API and disposable PostgreSQL 16, including separation of duties and apply after independent approval.
 - The evidence uses Chromium on Linux. Native Windows/Tauri rendering and manual screen-reader testing were outside this follow-up.
+
+
+Note on the red `Cancel operation` footer button of the import modal: it is a deliberate danger-styled button (it cancels the whole import operation, a destructive action), whereas the approved lab uses a neutral button; the emphasis is accepted by the takeover review as a documented deviation, to be confirmed by the independent design reviewer.
