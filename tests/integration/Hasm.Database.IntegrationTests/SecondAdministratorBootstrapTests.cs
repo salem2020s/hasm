@@ -333,12 +333,57 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         // not yet approved: the grant refuses; the second administrator approves; the grant then works exactly once
         Assert.Equal(9, (await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString())).Exit);
         env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real);
-        var approved = await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login);
+        // audit 5.2 review H-1: the approver sees the request first. approval-show is read-only and prints the logins, the role and the payload hash; approve needs the hash confirmed
+        var apTable = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table;
+        var snapshotSql = $"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Status}::bigint * 1000000 + {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Revision} FROM {apTable}";
+        var snapshot0 = await Scalar<long>(snapshotSql);
+        Assert.Equal(0L, snapshot0 / 1000000);                                                                    // Pending
+        var auditBefore = await Scalar<long>($"SELECT count(*) FROM {Ev.Table}");
+        var shown = await AdminTool.RunWith(Options, env, "approval-show", request.ToString());
+        Assert.True(shown.Exit == 0, shown.All);
+        Assert.Contains(member.Login, shown.Out);
+        Assert.Contains(first.Login, shown.Out);
+        Assert.Contains("role-grant", shown.Out);
+        Assert.Equal(snapshot0, await Scalar<long>(snapshotSql));                                                  // showing changed nothing
+        Assert.Equal(auditBefore, await Scalar<long>($"SELECT count(*) FROM {Ev.Table}"));
+        var hash = System.Text.RegularExpressions.Regex.Match(shown.Out, "Payload SHA-256:\\s+([0-9a-f]{64})").Groups[1].Value;
+        Assert.Equal(64, hash.Length);
+        var wrong = (hash[0] == 'a' ? "b" : "a") + hash[1..];
+        Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login)).Exit);                                  // non-interactive without the hash: refused
+        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", wrong)).Exit);      // mismatch: refused
+        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..11])).Exit); // prefix too short: refused
+        Assert.Equal(snapshot0, await Scalar<long>(snapshotSql));                                                  // none of the refusals approved anything
+        var approved = await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..12].ToUpperInvariant());
         Assert.True(approved.Exit == 0, approved.All);
+        Assert.Contains(hash, approved.Out);
         var granted = await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString());
         Assert.True(granted.Exit == 0, granted.All);
         Assert.Equal(1L, await RoleCount(member.Id, company, PresetRoles.ImportApproverId));
         Assert.Equal(AuditVerdict.Verified, (await FileVerifier().VerifyAsync(AuditStream.System)).Verdict);
+    }
+
+    [PostgresFact]
+    public async Task Approval_show_lists_every_privileged_permission_of_a_large_role_request_and_names_the_people()
+    {
+        await Setup();
+        var company = await NewCompany();
+        var executor = await MemberAsync(company, "executor");
+        var (first, secret1) = await EnrolledAdmin();
+        var env = ToolEnv();
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, Totp.StepFor(DateTimeOffset.UtcNow));
+        var all = PermissionCatalog.Default.All.Select(x => x.Code).ToList();
+        var privileged = AccessChangeApprovals.PrivilegedOf(all);
+        Assert.True(privileged.Count > 50);
+        var filed = await AdminTool.RunWith(Options, env, "approval-request-access", "role-create", company.ToString(), "--executor", executor.Login, "--name", new string('n', AccessService.MaxRoleNameLength), "--permissions", string.Join(",", all), "--operator", first.Login);
+        Assert.True(filed.Exit == 0, filed.All);
+        var request = Guid.Parse(System.Text.RegularExpressions.Regex.Match(filed.Out, "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").Value);
+        var shown = await AdminTool.RunWith(Options, env, "approval-show", request.ToString());
+        Assert.True(shown.Exit == 0, shown.All);
+        foreach (var code in privileged) Assert.Contains("  - " + code + "\n", shown.Out.Replace("\r\n", "\n"));   // every privileged permission, listed in full
+        Assert.Contains(executor.Login, shown.Out);
+        Assert.Contains(first.Login, shown.Out);
+        Assert.Contains("role-create", shown.Out);
+        Assert.DoesNotContain("NO list", shown.Out);
     }
 
     [PostgresFact]

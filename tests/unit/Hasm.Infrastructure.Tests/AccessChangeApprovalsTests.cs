@@ -110,6 +110,36 @@ public class AccessChangeApprovalsTests
         Assert.NotEqual(p.Json, AccessChangeApprovals.RoleCreate(Company, Executor, new string('n', AccessService.MaxRoleNameLength), all.Skip(1)).Json);
     }
 
+    [Fact]
+    public void The_privileged_list_is_never_replaced_by_null_and_an_oversized_list_is_refused()
+    {
+        var all = PermissionCatalog.Default.All.Select(x => x.Code).ToList();
+        using var doc = JsonDocument.Parse(AccessChangeApprovals.RoleCreate(Company, Executor, new string('n', AccessService.MaxRoleNameLength), all).Json);
+        Assert.Equal(JsonValueKind.Array, doc.RootElement.GetProperty("privileged").ValueKind);
+        Assert.Equal(AccessChangeApprovals.PrivilegedOf(all), doc.RootElement.GetProperty("privileged").EnumerateArray().Select(e => e.GetString()));
+        // a list that cannot fit the payload is refused (fail closed), never shown to the approver as null
+        var unknown = Enumerable.Range(0, 400).Select(i => $"unknown.permission{i:D4}.view");
+        Assert.Throws<ArgumentException>(() => AccessChangeApprovals.RoleCreate(Company, Executor, "x", unknown));
+    }
+
+    [Fact]
+    public void A_confirmation_must_be_the_payload_hash_or_a_prefix_of_at_least_twelve_hex_characters()
+    {
+        var payload = AccessChangeApprovals.Membership(Company, Executor, User);
+        var view = new ApprovalRequestView(Guid.NewGuid(), ApprovalOperation.RoleGrantSensitive, payload.TargetRef, payload.Json, payload.Hash, Executor, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+            ApprovalStatus.Pending, null, null, null, null, null, null, null, null, 0, Guid.Empty, 0, "k", true);
+        var hash = ApprovalDescriber.HashHex(view);
+        Assert.Equal(64, hash.Length);
+        Assert.True(ApprovalDescriber.ConfirmationMatches(hash, view));
+        Assert.True(ApprovalDescriber.ConfirmationMatches("  " + hash[..12].ToUpperInvariant() + " ", view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches(hash[..11], view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches((hash[0] == 'a' ? "b" : "a") + hash[1..], view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches(hash + "0", view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches("zzzzzzzzzzzz", view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches(null, view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches("", view));
+    }
+
     // ------------------------------------------------------------------ the command line
 
     private static AccessApprovalRequestSpec? Parse(params string[] args) => AccessApprovalRequestSpec.TryParse(["approval-request-access", .. args]);
