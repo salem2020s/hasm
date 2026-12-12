@@ -191,7 +191,7 @@ export function MfaPolicyPage() {
           confirmLabel={t("mfapolicy.confirm")} confirmDisabled={invalidApprovalId} onCancel={() => { setConfirming(false); saveButton.current?.focus(); }} onConfirm={() => void save()}>
           <Field id="mfapolicy-approval-request" size="XL" label={t("mfapolicy.approval.label")} hint={t("mfapolicy.approval.hint")}
             error={invalidApprovalId ? t("mfapolicy.approval.format") : undefined}>
-            {(aria) => <input {...aria} type="password" dir="ltr" autoComplete="off" spellCheck={false}
+            {(aria) => <input {...aria} type="text" dir="ltr" autoComplete="off" spellCheck={false}
               value={approvalInput} onChange={(event) => setApprovalInput(event.target.value)} />}
           </Field>
         </ConfirmDialog>

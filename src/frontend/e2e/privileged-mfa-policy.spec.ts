@@ -28,6 +28,7 @@ for (const locale of ["ar", "en"] as const) for (const width of [390, 960]) {
     await expect(confirm).toBeInViewport();
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
     await expect(id).toHaveAttribute("dir", "ltr");
+    await expect(id).toHaveAttribute("autocomplete", "off");
     await id.fill("invalid");
     await expect(id).toHaveAttribute("aria-invalid", "true");
     await expect(confirm).toBeDisabled();

@@ -127,7 +127,9 @@ describe("company MFA policy screen", () => {
     const dialog = within(await screen.findByRole("dialog"));
     const input = dialog.getByLabelText(text("mfapolicy.approval.label"));
     const confirm = dialog.getByRole("button", { name: text("mfapolicy.confirm") });
-    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAttribute("autocomplete", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
     expect(input).toHaveAttribute("dir", "ltr");
     await userEvent.type(input, "bad format");
     expect(confirm).toBeDisabled();

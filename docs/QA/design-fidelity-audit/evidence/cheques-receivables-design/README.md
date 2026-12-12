@@ -1,6 +1,6 @@
 # Cheques, open items and ageing · الشيكات والبنود المفتوحة وأعمار الديون
 
-Review draft for Web and Tauri. The diagrams specify the reading order. Place the first control or column at inline start, on the right in Arabic and the left in English. Use shared PageHeader, Tabs, semantic fields, TableViewport, DataTable and Pagination. Implementation requires a merged API and Claude’s readiness confirmation. [Reviewed contract snapshot](https://github.com/salem2020s/hasm/blob/1bb61b11f897ba9dc3649a01f5ecc73c3a0c2160/docs/api-contracts/cheques-receivables-read.md)
+Review draft for Web and Tauri. The diagrams specify the reading order. Place the first control or column at inline start, on the right in Arabic and the left in English. Use shared PageHeader, Tabs, semantic fields, TableViewport, DataTable and Pagination. Implementation requires a merged API and Claude’s readiness confirmation. [Batch 8 contract snapshot](https://github.com/salem2020s/hasm/blob/1bb61b11f897ba9dc3649a01f5ecc73c3a0c2160/docs/api-contracts/cheques-receivables-read.md)
 
 ## Cheque register · سجل الشيكات
 
@@ -51,3 +51,5 @@ Use explicit filter submission with submitted values kept during loading and rec
 | Read failed | The report could not be loaded. Try again. | تعذّر تحميل التقرير. حاول مجددًا. |
 
 Read-only treatment applies throughout. Lists, counts and totals use the returned branch-scoped data. Use authorized picker data for labels. Any party or document drill-through requires an independently confirmed route and source permission. Test actual AR/EN layouts, keyboard/focus, pagination and loading/refusal paths once the backend is ready.
+
+The contract’s path on main resolves after Batch 8 merges. The pinned Batch 8 snapshot remains the design reference.
