@@ -38,6 +38,8 @@ public static class LogRedactor
     private static readonly Regex HeaderLine = new(@"\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token|X-Csrf-Token|X-Xsrf-Token)\s*:[^\r\n]*", O | RegexOptions.IgnoreCase, Timeout);
     // name (optionally quoted) then = or : then a quoted value, or an unquoted value running to ; & or end of line (connection strings, query strings, config dumps).
     private static readonly Regex KeyValue = new(@"(?<q>[""']?)(?<name>[\w.\-]{0,40}(?:" + SensitiveWords + @")[\w.\-]{0,40})\k<q>\s*(?::|=|=>)\s*(?:""(?:[^""\\]|\\.|"""")*""|'(?:[^'\\]|\\.|'')*'|[^;&\r\n]*)", O | RegexOptions.IgnoreCase, Timeout);
+    // pgpass line "host:port:database:user:password" (review L-5): the whole password field (to the end of the line) is replaced; the port must be digits or "*" and the line must start with the host, so timestamps and prose are not touched.
+    private static readonly Regex PgPass = new(@"^(?<pre>[ \t]*[^\s:]{1,255}:(?:\d{1,5}|\*):[^:\s]*:[^:\s]*:)[^\r\n]+$", O | RegexOptions.Multiline, Timeout);
     private static readonly Regex TokenBlob = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{32,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
     private static readonly Regex HexBlob = new(@"(?<![A-Za-z0-9])(?:[0-9a-fA-F]{2}){20,}(?![A-Za-z0-9])", O, Timeout);
     // "Login failed for user 'x'" style messages: the quoted principal after user/login/username.
@@ -59,6 +61,7 @@ public static class LogRedactor
             void Budget() { if (clock.GetElapsedTime(started) > TotalBudget) throw new RegexMatchTimeoutException(); }
             var s = text.Length > MaxTextLength ? text[..MaxTextLength] + "...[TRUNCATED]" : text;
             s = StripFormatChars(s);
+            s = s.Replace('\uFF1A', ':').Replace('\uFE55', ':').Replace('\uFF1D', '=').Replace('\uFE66', '=');   // fullwidth/small colon and equals sign must not hide a separator (review L-5)
             s = Decode(s);
             Budget();
             s = Pem.Replace(s, Redacted);
@@ -73,6 +76,7 @@ public static class LogRedactor
             s = AuthScheme.Replace(s, m => m.Value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0] + " " + Redacted);
             s = QuotedPrincipal.Replace(s, m => m.Value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0] + " " + Redacted);
             Budget();
+            s = PgPass.Replace(s, m => m.Groups["pre"].Value + Redacted);
             s = KeyValue.Replace(s, m => m.Groups["q"].Value + m.Groups["name"].Value + m.Groups["q"].Value + "=" + Redacted);
             Budget();
             s = TokenBlob.Replace(s, m => LooksLikeSecret(m.Value) && !Guid.TryParseExact(m.Value, "D", out _) ? Redacted : m.Value);

@@ -269,4 +269,16 @@ public class LogRedactorTests
         // S2 adoption (file log sink) and S5 (support bundle); Admin Program.cs references SupportBundle only. A new user must be added here deliberately after review.
         Assert.Equal(new[] { "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
     }
+
+    [Fact]
+    public void Pgpass_lines_and_fullwidth_separators_are_redacted()
+    {
+        var pg = LogRedactor.RedactText("db.internal:5432:hasm:hasm_app:Cnry-Pgp-71aa90bb");
+        Assert.DoesNotContain("Cnry-Pgp", pg); Assert.Contains("db.internal:5432:hasm:hasm_app:", pg);
+        Assert.DoesNotContain("Cnry-Pgp", LogRedactor.RedactText("*:*:*:postgres:Cnry-Pgp-71aa90bb"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1A Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1D Cnry-Fw-1a2b3c4d"));
+        // ordinary timestamps and prose are not pgpass lines
+        Assert.Equal("2026-12-12 10:30:15 started", LogRedactor.RedactText("2026-12-12 10:30:15 started"));
+    }
 }

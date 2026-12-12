@@ -22,8 +22,12 @@ public static class SupportBundle
     public const int MaxEntryChars = 256 * 1024;
     public const int MaxTotalChars = 4 * 1024 * 1024;
     public const int MinPassphraseLength = 12;
-    public const int Pbkdf2Iterations = 210_000;
-    private static readonly byte[] Magic = "HSB1"u8.ToArray();
+    /// <summary>OWASP figure for PBKDF2-HMAC-SHA256 (review L-1). The count is stored in the authenticated header of format HSB2.</summary>
+    public const int Pbkdf2Iterations = 600_000;
+    private const int MinAcceptedIterations = 100_000, MaxAcceptedIterations = 10_000_000;
+    private const int MinDistinctPassphraseChars = 4;
+    private static readonly byte[] MagicV1 = "HSB1"u8.ToArray();   // legacy header (fixed 210 000 iterations), decrypt only
+    private static readonly byte[] Magic = "HSB2"u8.ToArray();
 
     /// <summary>Entry-name rule: letters, digits, dot, dash, underscore, at most 64 chars, no leading dot, no ".." (no path separators possible).</summary>
     public static bool IsSafeName(string? name)
@@ -55,7 +59,7 @@ public static class SupportBundle
             if (!IsSafeName(e.Name) || !seen.Add(e.Name)) throw new SupportBundleException("bundle_entry_name_invalid");
             if (list.Count >= MaxEntries) { truncated = true; break; }
             var text = e.Content ?? "";
-            if (text.Length > MaxEntryChars) { text = text[^MaxEntryChars..]; truncated = true; }   // keep the tail (newest log lines)
+            if (text.Length > MaxEntryChars) { text = DropPartialFirstLine(text[^MaxEntryChars..]); truncated = true; }   // keep the tail (newest log lines); the cut line is dropped (review M-1)
             text = StripMultiLineBlocks(text);   // multi-line secrets (PEM) cannot be recognised line by line
             var lines = text.Split('\n').Select(l => LogRedactor.RedactText(l.TrimEnd('\r')));
             var redacted = string.Join("\n", lines);
@@ -67,6 +71,13 @@ public static class SupportBundle
         return JsonSerializer.SerializeToUtf8Bytes(doc);
     }
 
+    /// <summary>After a tail cut the first line may have lost its key name (so its value would no longer be recognised): drop everything up to and including the first newline; no newline left means nothing is kept.</summary>
+    internal static string DropPartialFirstLine(string text)
+    {
+        var i = text.IndexOf('\n');
+        return i < 0 ? "" : text[(i + 1)..];
+    }
+
     private static readonly System.Text.RegularExpressions.Regex PemBlock = new(@"-----BEGIN [A-Z0-9 ]+-----.*?(-----END [A-Z0-9 ]+-----|\z)", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>Replaces PEM blocks (terminated or not, to the end of the text) before the per-line scan; on timeout the whole text is dropped.</summary>
@@ -76,48 +87,95 @@ public static class SupportBundle
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return LogRedactor.Unsafe; }
     }
 
+    private const int HeaderV2 = 4 + 4 + 16 + 12 + 16;
+
+    private static byte[] DeriveKey(string passphrase, byte[] salt, int iterations)
+    {
+        var pb = Encoding.UTF8.GetBytes(passphrase);
+        try { return Rfc2898DeriveBytes.Pbkdf2(pb, salt, iterations, HashAlgorithmName.SHA256, 32); }
+        finally { CryptographicOperations.ZeroMemory(pb); }   // best effort; the managed string itself cannot be zeroed
+    }
+
     public static byte[] Encrypt(byte[] plain, string passphrase)
     {
         if (passphrase is null || passphrase.Length < MinPassphraseLength) throw new SupportBundleException("bundle_passphrase_too_short");
+        if (passphrase.Distinct().Count() < MinDistinctPassphraseChars) throw new SupportBundleException("bundle_passphrase_weak");
         var salt = RandomNumberGenerator.GetBytes(16); var nonce = RandomNumberGenerator.GetBytes(12);
-        var key = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(passphrase), salt, Pbkdf2Iterations, HashAlgorithmName.SHA256, 32);
+        var head = new byte[8]; Magic.CopyTo(head, 0); System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(4), Pbkdf2Iterations);
+        var key = DeriveKey(passphrase, salt, Pbkdf2Iterations);
         var cipher = new byte[plain.Length]; var tag = new byte[16];
-        using (var gcm = new AesGcm(key, 16)) gcm.Encrypt(nonce, plain, cipher, tag, Magic);
-        CryptographicOperations.ZeroMemory(key);
-        return [.. Magic, .. salt, .. nonce, .. tag, .. cipher];
+        try { using var gcm = new AesGcm(key, 16); gcm.Encrypt(nonce, plain, cipher, tag, head); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+        return [.. head, .. salt, .. nonce, .. tag, .. cipher];
     }
 
-    /// <summary>Decrypts (used by the recipient tooling and the tests). Wrong passphrase or any alteration fails with a stable code.</summary>
+    /// <summary>Decrypts (used by the recipient tooling and the tests). Wrong passphrase or any alteration fails with a stable code. HSB2 carries the iteration count in the authenticated header; legacy HSB1 uses 210 000.</summary>
     public static byte[] Decrypt(byte[] bundle, string passphrase)
     {
-        if (bundle.Length < 4 + 16 + 12 + 16 || !bundle.AsSpan(0, 4).SequenceEqual(Magic)) throw new SupportBundleException("bundle_malformed");
-        var salt = bundle.AsSpan(4, 16).ToArray(); var nonce = bundle.AsSpan(20, 12).ToArray(); var tag = bundle.AsSpan(32, 16).ToArray(); var cipher = bundle.AsSpan(48).ToArray();
-        var key = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(passphrase ?? ""), salt, Pbkdf2Iterations, HashAlgorithmName.SHA256, 32);
-        try { var plain = new byte[cipher.Length]; using var gcm = new AesGcm(key, 16); gcm.Decrypt(nonce, cipher, tag, plain, Magic); return plain; }
+        byte[] aad; int iterations, off;
+        if (bundle.Length >= HeaderV2 && bundle.AsSpan(0, 4).SequenceEqual(Magic))
+        {
+            iterations = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bundle.AsSpan(4, 4));
+            if (iterations < MinAcceptedIterations || iterations > MaxAcceptedIterations) throw new SupportBundleException("bundle_malformed");
+            aad = bundle.AsSpan(0, 8).ToArray(); off = 8;
+        }
+        else if (bundle.Length >= 4 + 16 + 12 + 16 && bundle.AsSpan(0, 4).SequenceEqual(MagicV1)) { iterations = 210_000; aad = MagicV1; off = 4; }
+        else throw new SupportBundleException("bundle_malformed");
+        var salt = bundle.AsSpan(off, 16).ToArray(); var nonce = bundle.AsSpan(off + 16, 12).ToArray(); var tag = bundle.AsSpan(off + 28, 16).ToArray(); var cipher = bundle.AsSpan(off + 44).ToArray();
+        var key = DeriveKey(passphrase ?? "", salt, iterations);
+        try { var plain = new byte[cipher.Length]; using var gcm = new AesGcm(key, 16); gcm.Decrypt(nonce, cipher, tag, plain, aad); return plain; }
         catch (CryptographicException) { throw new SupportBundleException("bundle_decrypt_failed"); }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    /// <summary>Writes the encrypted bundle to a GENERATED file name inside an existing absolute directory (no ".." segment, not a link). Returns the file name only.</summary>
+    /// <summary>Test seam: the legacy HSB1 encoding (210 000 iterations) so the compatibility path of <see cref="Decrypt"/> stays tested.</summary>
+    internal static byte[] EncryptLegacyV1ForTest(byte[] plain, string passphrase)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16); var nonce = RandomNumberGenerator.GetBytes(12);
+        var key = DeriveKey(passphrase, salt, 210_000);
+        var cipher = new byte[plain.Length]; var tag = new byte[16];
+        try { using var gcm = new AesGcm(key, 16); gcm.Encrypt(nonce, plain, cipher, tag, MagicV1); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+        return [.. MagicV1, .. salt, .. nonce, .. tag, .. cipher];
+    }
+
+    private static bool HasLinkInPath(DirectoryInfo dir)
+    {
+        for (var d = dir; d is not null; d = d.Parent)
+            if (d.Exists && (d.Attributes.HasFlag(FileAttributes.ReparsePoint) || d.LinkTarget is not null)) return true;
+        return false;
+    }
+
+    /// <summary>Writes the encrypted bundle to a GENERATED file name inside an existing absolute directory (no ".." segment, not a link). The directory and every parent must not be a link. The file is created owner-only (0600) where the OS supports it and a partial file is deleted on failure. Returns the file name only.</summary>
     public static string WriteToDirectory(string directory, byte[] encrypted, DateTimeOffset nowUtc)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || directory.Split('/', '\\').Contains("..")) throw new SupportBundleException("bundle_destination_invalid");
         var dir = new DirectoryInfo(directory);
-        if (!dir.Exists || dir.Attributes.HasFlag(FileAttributes.ReparsePoint) || dir.LinkTarget is not null) throw new SupportBundleException("bundle_destination_invalid");
+        if (!dir.Exists || HasLinkInPath(dir)) throw new SupportBundleException("bundle_destination_invalid");
         var name = $"hasm-support-bundle-{nowUtc.UtcDateTime:yyyyMMddTHHmmssZ}.hsb";
         var full = Path.Combine(dir.FullName, name);
-        try { using var fs = new FileStream(full, FileMode.CreateNew, FileAccess.Write, FileShare.None); fs.Write(encrypted); fs.Flush(true); }
-        catch (IOException) { throw new SupportBundleException("bundle_write_failed"); }
-        catch (UnauthorizedAccessException) { throw new SupportBundleException("bundle_write_failed"); }
+        var created = false;
+        try
+        {
+            using var fs = new FileStream(full, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            created = true; fs.Write(encrypted); fs.Flush(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (created) { try { File.Delete(full); } catch (Exception) { } }   // never leave a partial bundle; a pre-existing file (CreateNew refused) is not ours and is not deleted
+            throw new SupportBundleException("bundle_write_failed");
+        }
         return name;
     }
 
-    /// <summary>Reads the NEWEST day logs "hasm-yyyyMMdd.log" (exact pattern, no links, bounded tail) from a log directory as entries. Other files are ignored.</summary>
+    /// <summary>Reads the NEWEST day logs "hasm-yyyyMMdd.log" (exact pattern, no links, bounded tail) from a log directory as entries. Other files are ignored. A missing, relative or linked log directory (or a linked parent) is an error, not an empty result; a cut tail loses its partial first line.</summary>
     public static IReadOnlyList<SupportBundleEntry> ReadLogTails(string logDirectory, int maxFiles = 3)
     {
         var result = new List<SupportBundleEntry>();
-        if (string.IsNullOrWhiteSpace(logDirectory) || !Path.IsPathFullyQualified(logDirectory) || !Directory.Exists(logDirectory)) return result;
-        var files = new DirectoryInfo(logDirectory).EnumerateFiles("hasm-????????.log").Where(f => f.LinkTarget is null && !f.Attributes.HasFlag(FileAttributes.ReparsePoint) && IsSafeName(f.Name)
+        if (string.IsNullOrWhiteSpace(logDirectory) || !Path.IsPathFullyQualified(logDirectory) || logDirectory.Split('/', '\\').Contains("..")) throw new SupportBundleException("bundle_log_dir_invalid");
+        var logDir = new DirectoryInfo(logDirectory);
+        if (!logDir.Exists || HasLinkInPath(logDir)) throw new SupportBundleException("bundle_log_dir_invalid");
+        var files = logDir.EnumerateFiles("hasm-????????.log").Where(f => f.LinkTarget is null && !f.Attributes.HasFlag(FileAttributes.ReparsePoint) && IsSafeName(f.Name)
             && f.Name.Length == 17 && f.Name[5..13].All(char.IsAsciiDigit)).OrderByDescending(f => f.Name, StringComparer.Ordinal).Take(maxFiles);
         foreach (var f in files)
         {
@@ -127,7 +185,9 @@ public static class SupportBundle
                 var take = (int)Math.Min(fs.Length, MaxEntryChars);
                 fs.Seek(-take, SeekOrigin.End);
                 var buf = new byte[take]; var read = fs.Read(buf, 0, take);
-                result.Add(new SupportBundleEntry("log-" + f.Name[5..13] + ".txt", Encoding.UTF8.GetString(buf, 0, read)));
+                var text = Encoding.UTF8.GetString(buf, 0, read);
+                if (take < fs.Length) text = DropPartialFirstLine(text);   // the cut may sit between a key and its value (review M-1)
+                result.Add(new SupportBundleEntry("log-" + f.Name[5..13] + ".txt", text));
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
         }

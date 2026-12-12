@@ -228,7 +228,7 @@ if (command == "support-bundle")
     try
     {
         string? pass;
-        if (bundlePassStdin) pass = Console.In.ReadLine();
+        if (bundlePassStdin) pass = Console.IsInputRedirected ? Console.In.ReadLine() : ReadHidden("Bundle passphrase (hidden): ");   // never echoed on a terminal
         else if (Console.IsInputRedirected) { Console.Error.WriteLine("Run interactively to be prompted, or pass --passphrase-stdin."); return Usage; }
         else { pass = ReadHidden("Bundle passphrase: "); var again = ReadHidden("Bundle passphrase (again): "); if (pass != again) { Console.Error.WriteLine("The passphrases did not match; nothing was written."); return Failed; } }
         var now = DateTimeOffset.UtcNow;
@@ -244,8 +244,8 @@ if (command == "support-bundle")
         Console.WriteLine($"Support bundle written: {name} ({enc.Length} bytes, encrypted; secrets redacted; no company data). Send it only together with the passphrase through a separate channel.");
         return Ok;
     }
-    catch (SupportBundleException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
-    catch (Exception) { Console.Error.WriteLine("Refused: support_bundle_failed. Nothing was changed."); return Failed; } // fail closed, no stack trace
+    catch (SupportBundleException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. No bundle was written (a partial file is removed); nothing else was changed."); return Failed; }
+    catch (Exception) { Console.Error.WriteLine("Refused: support_bundle_failed. No bundle was written (a partial file is removed); nothing else was changed."); return Failed; } // fail closed, no stack trace
 }
 
 if (command == "layout-check")

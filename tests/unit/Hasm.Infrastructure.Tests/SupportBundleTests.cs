@@ -141,7 +141,8 @@ public class SupportBundleTests
             var text = Encoding.UTF8.GetString(SupportBundle.BuildPlain(entries, Now));
             NoCanary(text);
             Assert.True(text.Length < SupportBundle.MaxTotalChars + 4096);
-            Assert.Empty(SupportBundle.ReadLogTails("relative"));
+            Assert.Equal("bundle_log_dir_invalid", Assert.Throws<SupportBundleException>(() => SupportBundle.ReadLogTails("relative")).Code);
+            Assert.Equal("bundle_log_dir_invalid", Assert.Throws<SupportBundleException>(() => SupportBundle.ReadLogTails(Path.Combine(dir, "missing"))).Code);
         }
         finally { Directory.Delete(dir, true); File.Delete(outside); }
     }
@@ -152,6 +153,87 @@ public class SupportBundleTests
         var text = SupportBundle.RenderConfiguration([new("Hasm__Smtp__Password", "plain"), new("Hasm__X\nFORGED=1", "v"), new("Hasm__Recovery__PrivateKey", "k")]);
         Assert.DoesNotContain("plain", text);
         Assert.Equal(3, text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
+
+    [Fact]
+    public void Tail_cut_never_exposes_a_value_whose_key_was_cut_off_BuildPlain()
+    {
+        const string Canary = "Cnry-Cut-9e8d7c6b5a";
+        // the line "Password=<canary>" starts so that the cut falls right after "Password=" and the value begins exactly at the cut point
+        var tail = "x" + new string('y', 20) + "\nline two ok\n";
+        var head = "Password=" + Canary + "\n";
+        var text = head + new string('z', SupportBundle.MaxEntryChars + 9 - head.Length - tail.Length) + tail;   // total = MaxEntryChars + 9 => cut removes exactly "Password="
+        Assert.Equal(SupportBundle.MaxEntryChars + 9, text.Length);
+        var cut = text[^SupportBundle.MaxEntryChars..];
+        Assert.StartsWith(Canary, cut);   // proves the canary sits exactly at the cut point
+        var plain = Encoding.UTF8.GetString(SupportBundle.BuildPlain([new("log-20261212.txt", text)], Now));
+        Assert.DoesNotContain(Canary, plain);
+        Assert.Contains("line two ok", plain);
+    }
+
+    [Fact]
+    public void Tail_cut_never_exposes_a_value_in_an_old_unredacted_log_ReadLogTails()
+    {
+        const string Canary = "Cnry-Cut-1f2e3d4c5b";
+        var dir = Path.Combine(Path.GetTempPath(), "hasm-cut-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var filler = new string('z', SupportBundle.MaxEntryChars + 9 - ("Password=" + Canary + "\n").Length - "\nend ok\n".Length);
+            // bytes: "Password=" + canary + "\n" + filler + "\nend ok\n"; the read window starts exactly at the canary
+            var body = "Password=" + Canary + "\n" + filler + "\nend ok\n";
+            var bytes = Encoding.UTF8.GetBytes(body);
+            var drop = bytes.Length - SupportBundle.MaxEntryChars;
+            Assert.Equal(Canary, body.Substring(drop, Canary.Length));   // window start = canary start
+            File.WriteAllBytes(Path.Combine(dir, "hasm-20261212.log"), bytes);
+            var entries = SupportBundle.ReadLogTails(dir);
+            Assert.Single(entries);
+            Assert.DoesNotContain(Canary, entries[0].Content);
+            Assert.DoesNotContain(Canary, Encoding.UTF8.GetString(SupportBundle.BuildPlain(entries, Now)));
+            Assert.Contains("end ok", entries[0].Content);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Header_carries_the_iteration_count_and_legacy_format_still_decrypts()
+    {
+        var plain = new byte[] { 1, 2, 3, 4 };
+        var enc = SupportBundle.Encrypt(plain, Pass);
+        Assert.Equal("HSB2", Encoding.ASCII.GetString(enc, 0, 4));
+        Assert.True(SupportBundle.Pbkdf2Iterations >= 600_000);
+        Assert.Equal(SupportBundle.Pbkdf2Iterations, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(enc.AsSpan(4, 4)));
+        Assert.Equal(plain, SupportBundle.Decrypt(enc, Pass));
+        var lowered = (byte[])enc.Clone(); lowered[7] ^= 1;   // altered iteration count is authenticated (or rejected), never accepted
+        Assert.Throws<SupportBundleException>(() => SupportBundle.Decrypt(lowered, Pass));
+        Assert.Equal(plain, SupportBundle.Decrypt(SupportBundle.EncryptLegacyV1ForTest(plain, Pass), Pass));
+    }
+
+    [Theory]
+    [InlineData("aaaaaaaaaaaa")]
+    [InlineData("abababababab")]
+    [InlineData("111111111111")]
+    public void Trivial_passphrases_are_refused(string pass)
+        => Assert.Equal("bundle_passphrase_weak", Assert.Throws<SupportBundleException>(() => SupportBundle.Encrypt([1], pass)).Code);
+
+    [Fact]
+    public void Destination_with_a_symlinked_parent_is_refused_and_the_file_mode_is_owner_only()
+    {
+        var real = Path.Combine(Path.GetTempPath(), "hasm-real-" + Guid.NewGuid().ToString("N"));
+        var link = Path.Combine(Path.GetTempPath(), "hasm-lnk-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(real, "sub"));
+        try
+        {
+            try { Directory.CreateSymbolicLink(link, real); } catch (Exception) { return; }   // no symlink support: nothing to test
+            Assert.Equal("bundle_destination_invalid", Assert.Throws<SupportBundleException>(() => SupportBundle.WriteToDirectory(Path.Combine(link, "sub"), [1], Now)).Code);
+            Assert.Equal("bundle_log_dir_invalid", Assert.Throws<SupportBundleException>(() => SupportBundle.ReadLogTails(Path.Combine(link, "sub"))).Code);
+            if (!OperatingSystem.IsWindows())
+            {
+                var name = SupportBundle.WriteToDirectory(Path.Combine(real, "sub"), [1], Now);
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(real, "sub", name)));
+            }
+        }
+        finally { try { Directory.Delete(link); } catch (Exception) { } Directory.Delete(real, true); }
     }
 
     [Fact]
