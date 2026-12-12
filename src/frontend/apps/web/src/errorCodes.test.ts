@@ -97,10 +97,10 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     "status_token_key_invalid", "status_token_key_revoked", "status_token_malformed", "status_token_not_applicable", "status_token_not_yet_valid", "status_token_window_invalid", "status_token_signature_invalid", "status_token_stale", "status_token_unknown_key", "status_token_verification_error", "status_token_wrong_activation", "status_token_wrong_key_binding", "status_token_wrong_licence",
   ].map((c) => [c, "status token verifier and activation response acceptance (Licensing/StatusTokenVerifier, State/LicenceStateService, Phase 4.2 L1 remainder and L6 client part, D-566/D-569): refusal codes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet (the activation client and status endpoint slices translate); translate when an endpoint exposes them"])),
   ...Object.fromEntries([
-    "accounts_not_distinct", "cheque_not_found", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
+    "accounts_not_distinct", "endorsement_not_supported", "illegal_transition", "policy_activation_not_authorized",
   ].map((c) => [c, "cheque register / policy services (Cheques/, Phase 3.19, company 0071): no Hasm.Api endpoint exists yet (inert, policy disabled); translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
-    "ageing_buckets_invalid", "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
+    "allocation_already_answered", "allocation_approver_not_independent", "allocation_currency_mismatch", "allocation_direction_mismatch",
     "allocation_not_found", "allocation_party_mismatch", "allocation_request_not_found", "allocation_unallocation_exceeds_remaining",
     "allocation_unallocation_request_not_found", "allocation_voucher_party_missing", "currency_unknown",
    

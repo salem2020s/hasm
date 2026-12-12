@@ -1,0 +1,65 @@
+# Runbook: independent approvals of privileged identity and access changes (Phase 4.1 S8, operator text)
+
+Status 2026-12-12. Describes EXISTING behaviour only (framework of Phase 4.1 S4, access changes of audit 5.2 SA-01/SA-03, D-574, emergency flag D-575). Nothing here is new software. Not yet wired, and so NOT covered by this runbook: `encryption.key.retire`, `restore.execute` (waits for Phase 4.3 slice 7 and the CUTOVER-ACT owner decision), `mfa.recovery`, `emergency.*`, `dr.keys.change`, `update.apply` (their slices). A request for such an operation is refused `operation_not_wired`.
+
+## 1. What needs an approval
+
+A change is performed by an EXECUTOR (a company administrator working through the API or the offline tool) and must be authorised by an Approved request filed and approved by TWO DIFFERENT identity administrators:
+
+| Change | Needs approval when |
+|---|---|
+| Offline grants (`Hasm.Admin grant-company-admin`, `grant-fiscal-approver`, `grant-journal-approver`, `grant-import-approver`, `grant-cash-account-manager`, `grant-cash-account-sensitive-viewer`) | always (the very first Company Administrator of a company is the one-time initial provisioning, D-536) |
+| API role creation, role permission replacement, membership, role assignment | the change is privileged (`PrivilegedAccess`, D-096): a role created with a privileged permission; a replacement that ADDS a privileged permission; assignment of a privileged role; a membership that revives a still-unrevoked privileged assignment. Ordinary changes and narrowing are direct |
+| API MFA-policy change | a downgrade (weaker kind, or a covered role removed). A raise is direct |
+
+## 2. Prerequisites
+
+* Two identity administrators, each active, with an enrolled authenticator (TOTP) and different people. Neither may be the emergency account (D-105, D-575: refused `emergency_account_refused`, also when only the stored flag says so). A single-administrator installation first needs the second administrator (`bootstrap-second-admin`).
+* The key ring is configured (`Hasm__Encryption__KeyDirectory`, `Hasm__Encryption__ActiveKeyId`, `Hasm__Audit__*`); otherwise the tool exits 3 and changes nothing.
+* After an update, `Hasm.Admin grant-system-runtime` must have been run, otherwise the API cannot consume approvals and refuses privileged changes (fail closed).
+
+## 3. Filing a request (administrator A)
+
+The operator names the identity administrator and supplies that person's current TOTP code in `HASM_OPERATOR_MFA_CODE` or at the hidden prompt, never as an argument.
+
+* Offline role grant: `Hasm.Admin approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <admin-A-login>`
+* API access change: `Hasm.Admin approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <admin-A-login>` (options per kind: `docs/security/SA-01-03-APPROVED-ACCESS-CHANGES.md`, `AccessApprovalRequestSpec`).
+
+The tool prints the request id. The request is signed, audited, bound to the exact change (company, executor, target, role or permission-set hash, scope, or for the MFA policy the starting revision and the new policy), and expires after 72 hours.
+
+## 4. Approving (administrator B, a DIFFERENT person)
+
+`Hasm.Admin approval-approve <request-id> --operator <admin-B-login>` with B's own TOTP code. Refused: the requester (`self_approval`), the grant target (`approver_is_target`), a person who is not an eligible administrator (`approver_not_eligible`), a stale second factor (`mfa_not_fresh`), a request already decided, expired or from before a restore (`not_pending`, `expired`, `epoch_mismatch`). Approving is a decision once; a rejected or cancelled request is closed for good.
+
+## 5. Consuming it (the executor)
+
+* Offline grant: `Hasm.Admin grant-<role> <login> <company-id> --approval <request-id>`.
+* API: send the same change with `approvalRequestId` in the body (`POST /api/v1/access/roles`, `PUT /api/v1/access/roles/{id}/permissions`, `POST /api/v1/access/members`, `POST /api/v1/access/assignments`, `PUT /api/v1/access/mfa-policy`). The shipped clients cannot send the field yet (known limitation, see the SA-01-03 note): use the API directly until the UI item lands.
+
+Consumption happens INSIDE the change's own transaction: single use, so a replay is refused `already_executed`; two concurrent executions produce exactly one change; if the change itself fails (for example `role_name_taken`, a stale MFA-policy revision) everything is rolled back and the approval stays usable until it expires. The executor may not be the approver (`executor_is_approver`) or the target (`executor_is_target`); an approver who holds a role may not approve its widening (`approver_is_beneficiary`).
+
+## 6. Failure modes
+
+| Seen | Meaning | Action |
+|---|---|---|
+| `approval_required` (API, 403) / exit 9 (tool) | No `approvalRequestId` / `--approval` was supplied for a privileged change. Nothing was changed | File and approve (sections 3 and 4), then repeat with the id |
+| `approval_unavailable` | The server has no approval framework configured or reachable. FAIL CLOSED: every privileged change is refused | Fix the configuration (section 2) and `grant-system-runtime`; never work around it |
+| `approval_not_found`, `not_approved`, `expired`, `already_executed` | Wrong id, still pending or rejected, older than 72 h, or already used | File a new request; a used or expired one is never revived |
+| `payload_mismatch` | The change is not exactly the approved one (another target, role, company, executor, permission set, or a policy revision that has moved on) | Re-file for the exact change. The original stays Approved and unconsumed |
+| `approval_integrity_failed`, `approval_key_unavailable`, `approver_no_longer_eligible` | The stored row or its signing key does not verify, or the approver lost eligibility before execution | Treat as a security event: audit-verify, check the key ring, never edit the row; re-file |
+| `epoch_mismatch` | The request predates a restore: every Pending and Approved request is expired by a restore | Re-file after the restore |
+| exit 3 | Key ring or settings unusable; nothing changed | Section 2 |
+
+A refused attempt writes no `executed` event and leaves the target data unchanged; the audit stream carries ids and codes only, no secret.
+
+## 7. Emergency flag (D-575)
+
+The emergency account can neither file, approve nor be consumed as an approver. The flag is covered by the user-row MAC; a flag set or cleared outside the keyed writer is detected at login, session lookup and MFA, and the approval framework refuses a VERIFIED emergency account whatever the session claims. Do not clear or set the flag by SQL; the keyed S6 commands do not ship yet.
+
+## 8. Keys and rotation
+
+The approval MAC is a domain of the audit key ring and keeps verifying after a rotation while the old key file stays; a removed key makes older requests fail closed (`approval_key_unavailable`). Rotate by adding a key and switching the active id; never delete an old key while requests, backups or records name it. Procedure: `docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md`. After a restore the restore procedure must record the restore epoch (`ApprovalService.RecordRestoreEpochAsync`, `docs/PHASE-4.1-S4-PLAN.md`); wiring it to `restore.execute` is Phase 4.3 slice 7.
+
+## 9. Regression coverage
+
+`AccessChangeApprovalTests`, `AccessApprovalRegressionTests`, `ApprovalFrameworkTests`, `ApprovalAdminToolTests`, `AccessChangeApprovalsTests`, `ApprovalFrameworkUnitTests`, `EmergencyFlagIntegrityTests` (PostgreSQL ones run only on the isolated 5433 cluster).
