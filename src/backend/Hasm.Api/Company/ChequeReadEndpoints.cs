@@ -70,6 +70,7 @@ public static class ChequeReadEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
+        if (!await svc.CanViewAsync(actor!.UserId, actor.CompanyId, http.RequestAborted)) return CompanyConfigurationEndpoints.Map(await svc.ListAsync(actor.UserId, actor.CompanyId, new ChequeListQuery(), http.RequestAborted), _ => new { });
         var q = http.Request.Query;
         if (Unknown(http.Request, ListParams) is { } u) return Invalid(u);
         if (!TryState(q["state"], out var state)) return Invalid("state");
@@ -91,6 +92,7 @@ public static class ChequeReadEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
+        if (!await svc.CanViewAsync(actor!.UserId, actor.CompanyId, http.RequestAborted)) return CompanyConfigurationEndpoints.Map(await svc.ListAsync(actor.UserId, actor.CompanyId, new ChequeListQuery(), http.RequestAborted), _ => new { });
         var q = http.Request.Query;
         if (Unknown(http.Request, DueParams) is { } u) return Invalid(u);
         if (!TryDate(q["asOf"], out var asOf)) return Invalid("asOf");
@@ -112,6 +114,7 @@ public static class ChequeReadEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
+        if (!await svc.CanViewAsync(actor!.UserId, actor.CompanyId, http.RequestAborted)) return CompanyConfigurationEndpoints.Map(await svc.GetAsync(actor.UserId, actor.CompanyId, id, http.RequestAborted), _ => new { });
         if (http.Request.Query.Count > 0) return Invalid(http.Request.Query.Keys.First());
         return CompanyConfigurationEndpoints.Map(await svc.GetAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted), d => new { cheque = Body(d.Cheque), transitions = d.Transitions.Select(TransitionBody) });
     }

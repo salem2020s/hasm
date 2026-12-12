@@ -84,6 +84,10 @@ public class ChequeReceivablesReadTests : CommercialTestBase
         Refused(await Svc.ListAsync(other.Id, Company.Id, new ChequeListQuery()), ConfigStatus.Forbidden);
         Refused(await Svc.DueSoonAsync(other.Id, Company.Id, asOf, 7, null, null, 0, 50), ConfigStatus.Forbidden);
         Refused(await Svc.GetAsync(other.Id, Company.Id, c1.Id), ConfigStatus.Forbidden);
+        Refused(await Svc.ListAsync(other.Id, Company.Id, new ChequeListQuery(Limit: 0)), ConfigStatus.Forbidden);                 // L-6: permission before parameter validation (403, never 400)
+        Refused(await Svc.DueSoonAsync(other.Id, Company.Id, asOf, -5, null, null, 0, 50), ConfigStatus.Forbidden);
+        Assert.False(await Svc.CanViewAsync(other.Id, Company.Id)); Assert.False(await Svc.CanViewAsync(Admin.Id, Company.Id));
+        Assert.True(await Svc.CanViewAsync(all.Id, Company.Id));
         Refused(await Svc.ListAsync(all.Id, Guid.NewGuid(), new ChequeListQuery()), ConfigStatus.Forbidden);                       // a company the caller does not belong to: no grant, no read
 
         var page = Ok(await Svc.ListAsync(all.Id, Company.Id, new ChequeListQuery()));

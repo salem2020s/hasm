@@ -54,5 +54,5 @@ A batch is a delivery container (one consolidated pull request), NOT a phase and
 | Batch 4 | 2026-12-11 | 746 | licensing inert, DR token, hardening 1+2 |
 | Batch 5 | 2026-12-11 | 749 | Notification Center S1-S3, 3.27 drafts, L4a licensing (inert), DataMigration |
 | Batch 6 | 2026-12-12 | 750 | 3.15 S6-S10 pure components |
-| Batch 7 | pending (PR 752) | 752 | 3.20(c) parsers, 4.6 S2/S5/S7, NC follow-ups, CORS ETag |
-| UI consolidation | pending (PR 753) | 753 | NC-S5/S6 UI, D1, routine import wizard, workspace header |
+| Batch 7 | 2026-12-12 (merge c8e69ec0) | 752 | 3.20(c) parsers, 4.6 S2/S5/S7, NC follow-ups, CORS ETag |
+| UI consolidation | 2026-12-12 (merge 9c9b876d) | 753 | NC-S5/S6 UI, D1, routine import wizard, workspace header |

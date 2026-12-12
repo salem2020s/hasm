@@ -64,11 +64,15 @@ public sealed class ChequeReadService(AccessService access, CompanyDatabaseResol
         return (false, [.. ids]);
     }
 
+    /// <summary>True when the caller holds the cheque view code at all (any scope). Endpoints call it BEFORE parsing query parameters so 403 precedes 400.</summary>
+    public async Task<bool> CanViewAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
+        (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).HeldPermissionCodes.Contains(PermissionCatalog.Codes.ChequesView);
+
     public async Task<ConfigResult<ChequePage>> ListAsync(Guid userId, Guid companyId, ChequeListQuery query, CancellationToken ct = default)
     {
-        if (Validate(query) is { } bad) return ConfigResult<ChequePage>.Invalid([bad]);
-        var (denied, branches) = await VisibleAsync(userId, companyId, ct);
+        var (denied, branches) = await VisibleAsync(userId, companyId, ct);     // permission first: a caller without the code never learns which parameter is invalid
         if (denied) return Denied<ChequePage>();
+        if (Validate(query) is { } bad) return ConfigResult<ChequePage>.Invalid([bad]);
         var (items, total) = await QueryAsync(companyId, branches, query, ct);
         return ConfigResult<ChequePage>.Ok(new ChequePage(items, total, query.Offset, query.Limit));
     }
@@ -76,14 +80,14 @@ public sealed class ChequeReadService(AccessService access, CompanyDatabaseResol
     /// <summary>Open cheques (portfolio, deposited, under collection) due on or before <c>asOf + days</c>, overdue ones included, earliest due date first. <paramref name="asOf"/> defaults to today (UTC).</summary>
     public async Task<ConfigResult<ChequeDuePage>> DueSoonAsync(Guid userId, Guid companyId, DateOnly? asOf, int? days, Guid? branchId, ChequeDirection? direction, int offset, int limit, CancellationToken ct = default)
     {
+        var (denied, branches) = await VisibleAsync(userId, companyId, ct);     // permission first (see ListAsync)
+        if (denied) return Denied<ChequeDuePage>();
         var d = days ?? DefaultDueDays;
         if (d < 0 || d > MaxDueDays) return ConfigResult<ChequeDuePage>.Invalid([new FieldError("days", "out_of_range")]);
         var query = new ChequeListQuery(null, direction, branchId, null, null, null, true, offset, limit);
         if (Validate(query) is { } bad) return ConfigResult<ChequeDuePage>.Invalid([bad]);
         var today = asOf ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var horizon = today.AddDays(d);
-        var (denied, branches) = await VisibleAsync(userId, companyId, ct);
-        if (denied) return Denied<ChequeDuePage>();
         var (items, total) = await QueryAsync(companyId, branches, query with { DueTo = horizon }, ct);
         return ConfigResult<ChequeDuePage>.Ok(new ChequeDuePage(today, d, horizon, [.. items.Select(c => new ChequeDueItem(c, c.DueDate.DayNumber - today.DayNumber))], total, offset, limit));
     }
