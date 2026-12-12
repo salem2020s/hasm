@@ -240,7 +240,8 @@ function checkClaim(rsv, claim, facts, now) {
       if (!o || typeof o !== 'object' || typeof o.reservation_id !== 'string' || typeof o.branch !== 'string' || !Array.isArray(o.allowed_files)) { out.push(R('MISSING_FACTS', 'malformed active_reservations entry')); continue; }
       if (o.reservation_id === rsv.reservation_id) continue;
       // N4: every non-terminal status (PAUSED, STALE, REVIEW_REQUIRED, unknown, any case) still holds its branch and files.
-      if (o.status !== undefined && (typeof o.status !== 'string' || TERMINAL_STATUS.includes(o.status.trim().toUpperCase()))) continue;
+      // R3: a missing or non-string status is unknown and therefore holds (fail closed); only a known terminal string releases.
+      if (typeof o.status === 'string' && TERMINAL_STATUS.includes(o.status.trim().toUpperCase())) continue;
       if (o.branch.toLowerCase() === rsv.branch.toLowerCase()) out.push(R('RESERVATION_OVERLAP', `branch ${rsv.branch} held by ${o.reservation_id}`));
       else if (o.allowed_files.some((g) => typeof g === 'string' && rsv.allowed_files.some((h) => rangeOverlap(g, h)))) out.push(R('RESERVATION_OVERLAP', `allowed_files overlap with ${o.reservation_id}`));
     }
@@ -355,6 +356,17 @@ function fenceCheck(rsv, label, text, current, maxIssued) {
   if (f[0].token > maxIssued) return [R('FENCE_FUTURE', `${label}: token ${f[0].token} > ${maxIssued}`)];
   return [];
 }
+function syncMarker(body) {
+  const norm = String(body).normalize('NFKC').replace(/[­͏؜ᅟᅠ឴឵᠋-᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ]/g, '')
+    .replace(/[‐-―−﹘﹣－]/g, '-');
+  let any = /local[\s\-_.*\\]*sync/i.test(norm);
+  for (const line of norm.split(/[\r\n\u2028\u2029\u0085]+/)) {
+    let l = line.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').replace(/\\/g, '');
+    l = l.replace(/^(?:[\s>*_`~#+\-|:]|\d+[.)]|[a-z][.)](?=\s))+/i, '');
+    if (/^\[\s*LOCAL-SYNC\s*\]/i.test(l)) return 'fence';
+  }
+  return any ? 'unparsable' : 'none';
+}
 function checkFence(rsv, facts, currentToken) {
   const out = [];
   // Fail closed (M1): the live token must be supplied by Cloud/Console; the reservation's own token is never assumed to be live.
@@ -372,8 +384,11 @@ function checkFence(rsv, facts, currentToken) {
   }
   for (const c of comments) {
     if (!c || typeof c.body !== 'string') { out.push(R('MISSING_FACTS', 'malformed comment fact')); continue; }
-    // N5: strip markdown quote/emphasis/list prefixes; a protocol marker at the start of ANY line is fenced
-    if (!c.body.split(/\r?\n/).some((l) => /^[\s>*_`~#+-]*\[LOCAL-SYNC\]/i.test(l))) continue;
+    // N5/R2: normalise (NFKC, zero-width, Unicode hyphens), strip a broad prefix set (quotes, emphasis, lists, numbering, tables, HTML, escapes);
+    // a marker at the start of ANY line is fenced. LOCAL-SYNC anywhere else in the comment is unparsable and REJECTED (never ignored).
+    const m = syncMarker(c.body);
+    if (m === 'none') continue;
+    if (m === 'unparsable') { out.push(R('FENCE_AMBIGUOUS', `comment ${c.id === undefined ? '?' : c.id}: LOCAL-SYNC present but not a strict line-start marker`)); continue; }
     out.push(...fenceCheck(rsv, `comment ${c.id === undefined ? '?' : c.id}`, c.body, current, maxIssued));
   }
   if (current > rsv.fencing_token) out.push(R('STALE_WORKER', `reservation token ${rsv.fencing_token} < live token ${current}: reservation superseded`));

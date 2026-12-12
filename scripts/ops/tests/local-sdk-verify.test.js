@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { run } = require('../local-sdk-verify.js');
+const { run, collectGit } = require('../local-sdk-verify.js');
 const L = require('../local-sdk/lib.js');
 
 const CLI = path.join(__dirname, '..', 'local-sdk-verify.js');
@@ -215,8 +215,8 @@ test('diff: parseRawDiffZ parses modify, add, rename, copy and rejects garbage',
   assert.throws(() => L.parseRawDiffZ('garbage\0x\0'));
 });
 test('diff: real git repository facts via --repo (add allowed file, then add CLAUDE.md)', () => {
-  const g = (...a) => require('child_process').execFileSync('git', ['-C', repoDir, ...a], { encoding: 'utf8' }).trim();
-  const repoDir = fs.mkdtempSync(path.join(TMP, 'repo-')); g('init', '-q'); g('config', 'user.email', 'a@b.c'); g('config', 'user.name', 'x'); g('config', 'commit.gpgsign', 'false');
+  const g = (...a) => require('child_process').execFileSync('git', ['-C', repoDir, '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+  const repoDir = fs.mkdtempSync(path.join(TMP, 'repo-')); g('init', '-q'); g('config', 'user.email', 'a@b.c'); g('config', 'user.name', 'x');
   fs.writeFileSync(path.join(repoDir, 'README'), 'x'); g('add', '.'); g('commit', '-qm', 'base'); const base = g('rev-parse', 'HEAD');
   fs.mkdirSync(path.join(repoDir, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(repoDir, 'docs/evidence/ls-001/a.md'), 'ok'); g('add', '.'); g('commit', '-qm', `e\n\nLocal-SDK-Fence: ${RID}:2`);
   const head1 = g('rev-parse', 'HEAD'); const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
@@ -359,8 +359,8 @@ test('glob engine: ** and * semantics', () => {
 
 // ------------------------------------------------------------------ review-1 fixes (H1, M1, M2, M3, L1-L3)
 const cp = require('child_process');
-const gitIn = (dir, ...a) => cp.execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'a@b.c' } }).trim();
-const newRepo = () => { const d = fs.mkdtempSync(path.join(TMP, 'atk-')); gitIn(d, 'init', '-q'); gitIn(d, 'config', 'commit.gpgsign', 'false'); fs.writeFileSync(path.join(d, 'README'), 'x'); gitIn(d, 'add', '.'); gitIn(d, 'commit', '-qm', 'base'); return d; };
+const gitIn = (dir, ...a) => cp.execFileSync('git', ['-C', dir, '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'a@b.c' } }).trim();
+const newRepo = () => { const d = fs.mkdtempSync(path.join(TMP, 'atk-')); gitIn(d, 'init', '-q'); fs.writeFileSync(path.join(d, 'README'), 'x'); gitIn(d, 'add', '.'); gitIn(d, 'commit', '-qm', 'base'); return d; };
 const FENCED = `e\n\nLocal-SDK-Fence: ${RID}:2`;
 test('H1: repo-local gpg.program via log.showSignature is never executed by the collector', () => {
   const d = newRepo(); const base = gitIn(d, 'rev-parse', 'HEAD'); const marker = path.join(TMP, `marker-${n++}`);
@@ -370,10 +370,11 @@ test('H1: repo-local gpg.program via log.showSignature is never executed by the 
   const tree = gitIn(d, 'write-tree');
   const raw = `tree ${tree}\nparent ${base}\nauthor x <a@b.c> 1700000000 +0000\ncommitter x <a@b.c> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n${FENCED}\n`;
   const head = cp.execFileSync('git', ['-C', d, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: raw, encoding: 'utf8' }).trim();
-  const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
-  const x = V('verify-push', { rsv: r, facts: f, args: ['--repo', d, '--head', head] });
+  const r = mk({ base_sha: base });
+  assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), (e) => e instanceof L.InputError && /allow-list/.test(e.message));
+  const g = collectGit(d, base, head, { unsafeSkipConfigCheck: true }); // defence in depth: neutralisation holds with the allow-list bypassed
   assert.equal(fs.existsSync(marker), false, 'gpg.program was executed');
-  assert.equal(x.exit, 0, JSON.stringify(x.v.reasons));
+  assert.equal(g.git.entries.length, 1); assert.equal(g.commits.length, 1);
 });
 test('H1: git replace cannot hide a forbidden workflow file from the collector', () => {
   const d = newRepo(); const base = gitIn(d, 'rev-parse', 'HEAD');
@@ -471,8 +472,10 @@ test('N1: diff.ignoreSubmodules=all in repo config cannot hide an added gitlink 
   const { d, base } = stdRepo(); gitIn(d, 'config', 'diff.ignoreSubmodules', 'all');
   gitIn(d, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},docs/evidence/ls-001/sub`); gitIn(d, 'commit', '-qm', FENCED); const head = gitIn(d, 'rev-parse', 'HEAD');
   assert.equal(gitIn(d, 'diff', '--name-only', base, head), '', 'config hides the gitlink in plain git (attack precondition)');
-  const r = mk({ base_sha: base }); const x = V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] });
-  assert.equal(x.exit, 13, JSON.stringify(x.v.reasons)); assert.ok(x.codes.includes('SYMLINK_OR_SUBMODULE'));
+  const r = mk({ base_sha: base });
+  assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), (e) => e instanceof L.InputError && /allow-list/.test(e.message));
+  const g = collectGit(d, base, head, { unsafeSkipConfigCheck: true }); // defence in depth
+  assert.ok(L.checkDiff(r, g.git).some((x) => x.code === 'SYMLINK_OR_SUBMODULE'));
 });
 test('N1: shallow file and alternates are refused', () => {
   for (const [rel, txt] of [['shallow', ''], ['objects/info/alternates', '/nonexistent\n']]) {
@@ -503,7 +506,8 @@ test('N4: PAUSED, STALE, unknown and lowercase statuses hold files; case differe
 test('N5: quoted and markdown-wrapped LOCAL-SYNC comments are fenced', () => {
   for (const body of ['> [LOCAL-SYNC] cp', '**[LOCAL-SYNC]** cp', '- [local-sync] cp', 'intro\n> > [LOCAL-SYNC] cp', '_[LOCAL-SYNC]_ x'])
     assert.ok(FN([cm(2)], [{ id: 1, body }]).codes.includes('FENCE_MISSING'), body);
-  assert.equal(FN([cm(2)], [{ id: 1, body: 'plain text about [LOCAL-SYNC] mid-line' }]).exit, 0);
+  assert.equal(FN([cm(2)], [{ id: 1, body: 'plain text about [LOCAL-SYNC] mid-line' }]).exit, 14); // R2: anywhere + not strict = unparsable, rejected
+  assert.equal(FN([cm(2)], [{ id: 1, body: 'nothing to see' }]).exit, 0);
 });
 test('N6: verify-push rejects a RESERVED (unclaimed) reservation; check-diff still accepts it', () => {
   const r = mk({ status: 'RESERVED' }); const x = V('verify-push', { rsv: r, facts: baseFacts(r) }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('STATUS_NOT_ACTIVE'));
@@ -511,4 +515,65 @@ test('N6: verify-push rejects a RESERVED (unclaimed) reservation; check-diff sti
 test('N8: contract states case-fold collisions are checked only within the diff', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8'); assert.match(c, /NOT checked against the base tree/);
   assert.match(c, /info\/grafts/);
+});
+
+// ------------------------------------------------------------------ review-3 fixes (R1-R4)
+const refuses = (d, base, head, re = /allow-list|top level|include|unparsable/) => { const r = mk({ base_sha: base }); assert.throws(() => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }), (e) => e instanceof L.InputError && re.test(e.message)); };
+const wfHead = (d) => commitAt(d, '.github/workflows/x.yml', 'on: push');
+test('R1: core.worktree + diff.relative=true attack is refused (it hid a workflow file from plain git diff)', () => {
+  const { d, base } = stdRepo(); const head = wfHead(d);
+  gitIn(d, 'config', 'diff.relative', 'true'); gitIn(d, 'config', 'core.worktree', path.dirname(d));
+  refuses(d, base, head);
+});
+test('R1: diff.relative=true alone (a diff-config key) is refused', () => { const { d, base } = stdRepo(); const head = wfHead(d); gitIn(d, 'config', 'diff.relative', 'true'); refuses(d, base, head, /allow-list/); });
+test('R1: subdirectory --repo is refused (show-prefix non-empty), also with the config clean', () => {
+  const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok'); fs.mkdirSync(path.join(d, 'sub'), { recursive: true });
+  refuses(path.join(d, 'docs'), base, head, /top level|show-prefix/);
+});
+test('R1: plain diff-affecting keys not previously probed all fail closed (diff.noprefix, diff.mnemonicPrefix, diff.renames, core.quotepath, status/log keys, core.sparseCheckout, includes, extensions)', () => {
+  for (const [k, v] of [['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true'], ['diff.renames', 'copies'], ['core.quotepath', 'false'], ['status.relativePaths', 'false'], ['log.follow', 'true'],
+    ['log.mailmap', 'true'], ['core.sparseCheckout', 'true'], ['include.path', '/dev/null'], ['includeIf.gitdir:/.path', '/dev/null'], ['extensions.worktreeConfig', 'true'], ['diff.context', '0'], ['core.abbrev', '4']]) {
+    const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok'); gitIn(d, 'config', k, v); refuses(d, base, head, /allow-list|include/);
+  }
+});
+test('R1: config.worktree, a hand-edited include section and a continuation line are refused; allow-listed keys pass', () => {
+  const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok'); const r = mk({ base_sha: base });
+  const ok = () => V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] });
+  gitIn(d, 'config', 'remote.origin.url', 'https://example.invalid/x.git'); gitIn(d, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'); gitIn(d, 'config', 'branch.main.remote', 'origin'); gitIn(d, 'config', 'user.name', 'x');
+  assert.equal(ok().exit, 0);
+  fs.writeFileSync(path.join(d, '.git/config.worktree'), '[diff]\n\trelative = true\n'); refuses(d, base, head); fs.unlinkSync(path.join(d, '.git/config.worktree'));
+  fs.appendFileSync(path.join(d, '.git/config'), '[include]\n\tpath = /dev/null\n'); refuses(d, base, head, /include/);
+});
+test('R1: the same attack through a linked worktree (config in the common dir) is refused', () => {
+  const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok'); gitIn(d, 'config', 'diff.noprefix', 'true');
+  const w = path.join(TMP, `wt-${n++}`); gitIn(d, '-c', 'diff.noprefix=false', 'worktree', 'add', '-q', '--detach', w, head); refuses(w, base, head, /allow-list/);
+});
+test('R1: honest repository with default git-init config and a bare clone are accepted', () => {
+  const { d, base } = stdRepo(); const head = commitAt(d, 'docs/evidence/ls-001/a.md', 'ok'); const r = mk({ base_sha: base });
+  assert.equal(V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }).exit, 0);
+  const b = path.join(TMP, `bare-${n++}.git`); cp.execFileSync('git', ['clone', '-q', '--bare', d, b]);
+  const x = V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', b, '--head', head] }); assert.equal(x.exit, 0, JSON.stringify(x.v.reasons));
+});
+test('R1: workflow file still reported 13 by an honest repository (plumbing diff-tree path)', () => {
+  const { d, base } = stdRepo(); const head = wfHead(d); const r = mk({ base_sha: base });
+  const x = V('verify-push', { rsv: r, facts: pushFacts(r), args: ['--repo', d, '--head', head] }); assert.equal(x.exit, 13); assert.ok(x.codes.includes('FILE_FORBIDDEN'));
+});
+test('R2: LOCAL-SYNC in numbered, table, HTML, escaped, spaced, zero-width, hyphen-variant forms is fenced; anywhere else is rejected as unparsable', () => {
+  for (const body of ['1. [LOCAL-SYNC] cp', '| [LOCAL-SYNC] |', '<b>[LOCAL-SYNC]</b>', '\\[LOCAL-SYNC\\]', '[ LOCAL-SYNC ] cp', '\u200b[LOCAL-SYNC] cp', '[LOCAL\u2011SYNC] cp', '\uff3bLOCAL-SYNC\uff3d cp',
+    '<!-- x -->[LOCAL-SYNC]', 'a)  [LOCAL-SYNC]', '\u2028[LOCAL-SYNC] cp'])
+    assert.ok(FN([cm(2)], [{ id: 1, body }]).codes.some((c) => c === 'FENCE_MISSING'), JSON.stringify(body));
+  for (const body of ['see the [LOCAL-SYNC] marker', 'text LOCAL-SYNC text', 'x [LOCAL\u200b-SYNC] y', 'foo\n\\ text [LOCAL\u2010SYNC]'])
+    assert.ok(FN([cm(2)], [{ id: 1, body }]).codes.includes('FENCE_AMBIGUOUS'), JSON.stringify(body));
+  assert.equal(FN([cm(2)], [{ id: 1, body: '1. [LOCAL-SYNC] cp\n\nLocal-SDK-Fence: ' + RID + ':2' }]).exit, 0);
+});
+test('R3: a missing or non-string status of another reservation holds its files (RESERVATION_OVERLAP)', () => {
+  const r = mk({ status: 'RESERVED' }); const other = (o) => ({ reservation_id: 'RSV-20261212T090000Z-cd34', branch: r.branch, allowed_files: ['docs/other/**'], ...o });
+  const C = (list) => V('claim', { rsv: r, facts: baseFacts(r, { claim: claimDoc(), active_reservations: list }) });
+  for (const st of [null, 5, true, {}, []]) assert.ok(C([other({ status: st })]).codes.includes('RESERVATION_OVERLAP'), JSON.stringify(st));
+  assert.ok(C([other({})]).codes.includes('RESERVATION_OVERLAP'));
+  assert.equal(C([other({ status: 'DONE' })]).exit, 0);
+});
+test('R4: contract documents verify-push IN_PROGRESS, the LOCAL-SYNC rule and the config allow-list', () => {
+  const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8');
+  assert.match(c, /`verify-push` requires status `IN_PROGRESS`/); assert.match(c, /ALLOW-LIST/); assert.match(c, /anywhere in a comment/);
 });
