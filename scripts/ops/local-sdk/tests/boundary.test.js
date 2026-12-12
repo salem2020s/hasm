@@ -18,15 +18,21 @@ const UID = 59871; const GID = 59871;
 // root-owned, non-writable-parent working area (cannot be under /tmp, which is world-writable)
 const ROOT_AREA = IS_ROOT ? fs.mkdtempSync('/var/lib/hasm-lsdk-test-') : null;
 if (IS_ROOT) fs.chmodSync(ROOT_AREA, 0o755);
-const WORKER_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lsw-')); fs.chmodSync(WORKER_ROOT, 0o755);
-test.after(() => { if (ROOT_AREA) fs.rmSync(ROOT_AREA, { recursive: true, force: true }); fs.rmSync(WORKER_ROOT, { recursive: true, force: true }); if (IS_ROOT) { spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); } });
+// the worker root lives under root-owned parents (review H2); WRITABLE is a deliberately unsafe (world-writable parent) area for the refusal tests
+const WORKER_ROOT = IS_ROOT ? path.join(ROOT_AREA, 'workers') : fs.mkdtempSync(path.join(os.tmpdir(), 'lsw-')); fs.mkdirSync(WORKER_ROOT, { recursive: true }); fs.chmodSync(WORKER_ROOT, 0o755);
+const WRITABLE = fs.mkdtempSync(path.join(os.tmpdir(), 'lswr-')); fs.chmodSync(WRITABLE, 0o755);
+test.after(() => { if (ROOT_AREA) fs.rmSync(ROOT_AREA, { recursive: true, force: true }); fs.rmSync(WORKER_ROOT, { recursive: true, force: true }); fs.rmSync(WRITABLE, { recursive: true, force: true }); if (IS_ROOT) { spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); } });
 const sleepers = []; test.after(() => sleepers.forEach((s) => s.kill()));
 
 const sh = (...a) => spawnSync(a[0], a.slice(1), { encoding: 'utf8' });
 const mkCfg = (over = {}) => ({
   schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: UID, gid: GID }, pin_root: path.join(ROOT_AREA, 'pins'), work_root: path.join(ROOT_AREA, 'work'),
-  worker_root: WORKER_ROOT, results_root: path.join(ROOT_AREA, 'results'), broker_state_dir: path.join(ROOT_AREA, 'broker', 'state'), dry_run: true, self_dir_check: false, ...over,
+  worker_root: WORKER_ROOT, results_root: path.join(ROOT_AREA, 'results'), broker_state_dir: path.join(ROOT_AREA, 'broker', 'state'), broker_config: path.join(ROOT_AREA, 'broker.json'),
+  test_mode: true, dry_run: true, self_dir_check: false, ...over,
 });
+const setWorkers = (on) => fs.writeFileSync(path.join(ROOT_AREA, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: on } }));
+if (IS_ROOT) { setWorkers(true); fs.mkdirSync(path.join(ROOT_AREA, 'results'), { mode: 0o755 }); fs.mkdirSync(path.join(ROOT_AREA, 'work'), { mode: 0o755 }); }
+const runU = (st, extra = {}) => spawnSync(st.argv[0], st.argv.slice(1), { encoding: 'utf8', env: st.env, cwd: st.cwd, ...extra });
 const writeCfg = (c) => { const f = path.join(ROOT_AREA, `cfg-${Math.random().toString(16).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(c)); return f; };
 
 // A throwaway git repo that plays the role of "main at base_sha" with the pg harness scripts.
@@ -57,23 +63,25 @@ test('args: every other form is refused', () => {
 });
 
 // ------------------------------------------------------------- config
-test('config: unprivileged identity must not be root or a system id; unknown keys refused', () => {
-  const f = (c) => { const x = path.join(WORKER_ROOT, `c${Math.random()}.json`); fs.writeFileSync(x, JSON.stringify(c)); return B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'test' }); };
-  const base = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: UID, gid: GID }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_state_dir: '/e' };
+rt('config: unprivileged identity must not be root or a system id; unknown keys refused', () => {
+  const f = (c) => { const x = path.join(ROOT_AREA, `c${Math.random()}.json`); fs.writeFileSync(x, JSON.stringify(c)); return B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'test' }); };
+  const base = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: UID, gid: GID }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_config: '/f', broker_state_dir: '/e', broker_config: '/f' };
   assert.ok(f(base));
-  for (const u of [{ user: 'root', uid: 0, gid: 0 }, { user: 'sys', uid: 999, gid: 999 }, { user: 'x', uid: UID, gid: 0 }, { user: 'Bad User', uid: UID, gid: GID }]) assert.throws(() => f({ ...base, unpriv: u }), /unpriv/);
+  for (const u of [{ user: 'root', uid: 0, gid: 0 }, { user: 'sys', uid: 999, gid: 999 }, { user: 'human', uid: 1000, gid: 1000 }, { user: 'x', uid: 60000, gid: 60000 }, { user: 'x', uid: UID, gid: 0 }, { user: 'Bad User', uid: UID, gid: GID }]) assert.throws(() => f({ ...base, unpriv: u }), /unpriv/);
   assert.throws(() => f({ ...base, extra: 1 }), /unknown boundary config key/); assert.throws(() => f({ ...base, pin_root: 'rel' }), /absolute/);
 });
-test('config: dry_run and disabled self-check are refused outside HASM_SDK_ENV=test/non-production', () => {
-  const x = path.join(WORKER_ROOT, 'p.json'); const base = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: UID, gid: GID }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_state_dir: '/e' };
-  fs.writeFileSync(x, JSON.stringify({ ...base, dry_run: true })); assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'production' }), /production/);
-  fs.writeFileSync(x, JSON.stringify({ ...base, self_dir_check: false })); assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'production' }), /HASM_SDK_ENV=test/);
+rt('config: dry_run and disabled self-check are refused outside HASM_SDK_ENV=test/non-production', () => {
+  const x = path.join(ROOT_AREA, 'p.json'); const base = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: UID, gid: GID }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_config: '/f', broker_state_dir: '/e' };
+  fs.writeFileSync(x, JSON.stringify({ ...base, dry_run: true })); assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'test' }), /test_mode/);   // the env alone never enables it (H2)
+  assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'production' }), /test_mode/);
+  fs.writeFileSync(x, JSON.stringify({ ...base, dry_run: true, test_mode: true })); assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'production' }), /HASM_SDK_ENV=test/); assert.ok(B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'test' }));
+  fs.writeFileSync(x, JSON.stringify({ ...base, self_dir_check: false })); assert.throws(() => B.loadBoundaryConfig(x, { HASM_SDK_ENV: 'production' }), /test_mode/);
 });
 
 // ------------------------------------------------------------- root-owned path checks
 rt('path: system directories pass; /tmp planted paths and a writable parent are refused', () => {
   assert.equal(B.assertRootOwnedPath('/usr/bin'), '/usr/bin');
-  refused(() => B.assertRootOwnedPath(WORKER_ROOT), /writable/);
+  refused(() => B.assertRootOwnedPath(WRITABLE), /writable/);
   const d = path.join(ROOT_AREA, 'gw'); fs.mkdirSync(d, { mode: 0o755 }); fs.chmodSync(d, 0o775); refused(() => B.assertRootOwnedPath(d), /writable/);
   fs.chmodSync(d, 0o755); assert.equal(B.assertRootOwnedPath(d), d);
 });
@@ -100,13 +108,13 @@ rt('user: the unprivileged user is created with a fixed uid/gid, no sudo/wheel, 
 rt('user: the primitive drops to the fixed uid/gid, clears groups, no_new_privs and all capabilities', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg);
   const st = B.unprivArgv(cfg, ['/bin/sh', '-c', 'id -u; id -g; id -G; grep -E "^(NoNewPrivs|CapEff|CapBnd|CapInh)" /proc/self/status']);
-  const r = sh(st.argv[0], ...st.argv.slice(1)); assert.equal(r.status, 0, r.stderr);
+  const r = runU(st); assert.equal(r.status, 0, r.stderr);
   const l = r.stdout.trim().split('\n'); assert.equal(l[0], String(UID)); assert.equal(l[1], String(GID)); assert.equal(l[2], String(GID));
   assert.match(r.stdout, /NoNewPrivs:\s+1/); assert.match(r.stdout, /CapEff:\s+0+$/m); assert.match(r.stdout, /CapBnd:\s+0+$/m);
 });
 rt('user: the unprivileged user cannot become root (su/sudo/setuid file creation)', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg);
-  const run = (cmd) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', cmd]); return sh(st.argv[0], ...st.argv.slice(1)); };
+  const run = (cmd) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', cmd]); return runU(st); };
   assert.notEqual(run('/usr/bin/sudo -n true 2>/dev/null').status, 0);
   const f = path.join(WORKER_ROOT, 'suid'); fs.copyFileSync('/usr/bin/id', f); fs.chmodSync(f, 0o4755); fs.chownSync(f, 0, 0);   // even a root-owned setuid binary gains nothing under no_new_privs
   assert.equal(run(`${f} -u`).stdout.trim(), String(UID));
@@ -122,7 +130,7 @@ function plantWorktree(name) {
 }
 rt('no-root-exec: a planted worktree script runs as the unprivileged uid when executed through the plan primitive', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const wt = plantWorktree('wt-plant'); fs.chmodSync(wt, 0o777);
-  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(wt, 'evil.sh')]); const r = sh(st.argv[0], ...st.argv.slice(1)); assert.equal(r.status, 0, r.stderr);
+  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(wt, 'evil.sh')]); const r = runU(st); assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(path.join(wt, 'evil.uid'), 'utf8').trim(), String(UID)); assert.notEqual(fs.readFileSync(path.join(wt, 'evil.uid'), 'utf8').trim(), '0');
 });
 rt('no-root-exec: assertRootStep refuses a root step that executes anything from the worker tree or its copy', () => {
@@ -214,7 +222,7 @@ rt('authorize: a reservation without pg workers is refused', async () => {
   refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /no pg workers|NOT_ADMITTED/);
 });
 rt('authorize: the broker state file must itself be root-owned with safe parents', async () => {
-  freshPins(); const x = await setupBroker(); const cfg = mkCfg({ broker_state_dir: path.join(WORKER_ROOT, 'state') }); fs.mkdirSync(cfg.broker_state_dir, { recursive: true });
+  freshPins(); const x = await setupBroker(); const cfg = mkCfg({ broker_state_dir: path.join(WRITABLE, 'state') }); fs.mkdirSync(cfg.broker_state_dir, { recursive: true });
   fs.copyFileSync(path.join(ROOT_AREA, 'broker', 'state', 'state.json'), path.join(cfg.broker_state_dir, 'state.json'));
   refused(() => B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /writable|not root-owned/);
 });
@@ -228,61 +236,211 @@ rt('worktree: must resolve under worker_root; symlink escape and sibling-prefix 
 rt('plan: root steps are only allow-listed binaries or pinned scripts; test and build run unprivileged; run-isolated.sh and run-pg-tests.sh are never executed', async () => {
   freshPins(); const x = await setupBroker(); const cfg = mkCfg(); const pins = B.verifyPins(cfg.pin_root, BASE_SHA);
   const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }); const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, auth, pins, path.join(ROOT_AREA, 'work', 'run-x'));
-  const root = plan.steps.filter((s) => s.who === 'root' && s.argv); assert.ok(root.length >= 3);
+  const steps = [...plan.outer, ...plan.inner];
+  const root = steps.filter((s) => s.who === 'root' && s.argv); assert.ok(root.length >= 3);
   for (const s of root) assert.ok(B.ROOT_BINARIES.has(s.argv[0]) || s.argv[0].startsWith(pins.base + '/'), s.id);
-  for (const s of plan.steps.filter((q) => q.who === 'unpriv')) { assert.equal(s.argv[0], '/usr/bin/setpriv'); assert.ok(s.argv.includes(`--reuid=${UID}`) && s.argv.includes('--no-new-privs') && s.argv.includes('--clear-groups')); }
-  const all = JSON.stringify(plan.steps.map((s) => s.argv)); assert.ok(!all.includes('run-isolated.sh') && !all.includes('run-pg-tests.sh'));
-  assert.ok(all.includes('new-test-cluster.sh')); assert.ok(plan.steps.find((s) => s.id === 'namespace').argv.includes('--net'));
+  for (const s of steps.filter((q) => q.who === 'unpriv')) { assert.ok(s.argv.includes('/usr/bin/setpriv') && s.argv.includes(`--reuid=${UID}`) && s.argv.includes('--no-new-privs') && s.argv.includes('--clear-groups')); assert.ok(s.argv.includes('--pid') && s.argv.includes('/usr/bin/prlimit'), 'own pid namespace and rlimits (M2)'); assert.ok(!s.argv.includes('env'), 'environment is the spawn env, never argv'); }
+  const all = JSON.stringify(steps.map((s) => s.argv)); assert.ok(!all.includes('run-isolated.sh') && !all.includes('run-pg-tests.sh'));
+  assert.ok(all.includes('new-test-cluster.sh'));
+  // H1: build and test and the cluster are INNER steps (one namespace); restore is the only outer step with the network and runs before the cluster exists
+  assert.deepEqual(plan.inner.map((s) => s.id), ['create-cluster', 'build-as-unpriv', 'test-as-unpriv', 'destroy-cluster']);
+  assert.ok(plan.outer.some((s) => s.id === 'restore-as-unpriv') && !plan.inner.some((s) => /restore/.test(s.id)));
+  assert.ok(plan.inner.find((s) => s.id === 'build-as-unpriv').argv.includes('--no-restore'));
+  assert.ok(!plan.inner.find((s) => s.id === 'create-cluster').argv.includes('--kill-child'), 'the cluster must outlive the creation script');
+  assert.equal(plan.inner.find((s) => s.id === 'test-as-unpriv').secrets, true); assert.ok(!JSON.stringify(plan.outer).includes('HASM_TEST_PG'), 'no connection secret outside the test step');
   for (const s of root) for (const a of s.argv) assert.ok(!String(a).startsWith(x.wt), 'root step names the worker tree');
 });
 rt('dry run (end to end through the wrapper): validated, planned, nothing executed, results dir untouched', async () => {
-  freshPins(); const x = await setupBroker(); fs.mkdirSync(path.join(ROOT_AREA, 'work'), { mode: 0o755, recursive: true });
+  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg());
   const cf = writeCfg(mkCfg()); const r = B.execute(cf, ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
-  assert.equal(r.exit, 0, JSON.stringify(r.summary)); assert.equal(r.summary.dry_run, true); assert.ok(r.summary.steps.length >= 6);
+  assert.equal(r.exit, 0, JSON.stringify(r.summary)); assert.equal(r.summary.dry_run, true); assert.ok(r.summary.steps.length >= 8);
   assert.ok(!fs.existsSync(path.join(x.wt, 'marker-run-isolated.sh.uid')), 'no planted script executed');
-  assert.ok(!fs.existsSync(path.join(ROOT_AREA, 'results')));
+  assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'results')), []); assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')), [], 'the run directory is removed');
 });
 rt('dry run: every refusal maps to exit 17 and nothing runs (extra argument, tampered pin, unadmitted job)', async () => {
-  freshPins(); const x = await setupBroker(); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
+  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
   assert.equal(B.execute(cf, [...a, '--build'], { HASM_SDK_ENV: 'test' }).exit, 17);
   fs.appendFileSync(path.join(ROOT_AREA, 'pins', BASE_SHA, 'scripts/test-pg/common.sh'), 'x'); const r = B.execute(cf, a, { HASM_SDK_ENV: 'test' }); assert.equal(r.exit, 17); assert.match(r.summary.refused, /PIN_MISMATCH/);
   freshPins(); const y = await setupBroker({}, { admit: false }); assert.equal(B.execute(cf, ['--reservation-id', y.rsv.reservation_id, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' }).exit, 17);
-  assert.equal(B.execute('/nonexistent.json', a, { HASM_SDK_ENV: 'test' }).exit, 3);
+  assert.equal(B.execute('/nonexistent.json', a, { HASM_SDK_ENV: 'test' }).exit, 17);
 });
 rt('real unprivileged steps: the tree is copied AS the unprivileged user, symlinks stay links, planted scripts run as uid != 0', async () => {
-  const cfg = mkCfg(); B.ensureUnprivUser(cfg); freshPins(); const x = await setupBroker(); fs.mkdirSync(path.join(ROOT_AREA, 'work'), { mode: 0o755, recursive: true });
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); freshPins(); const x = await setupBroker();
   const pins = B.verifyPins(cfg.pin_root, BASE_SHA); const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' });
   const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-')); fs.chmodSync(run, 0o711);
   const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, auth, pins, run);
-  for (const id of ['mkdirs', 'copy-tree-as-unpriv']) { const r = B.runStep(plan.steps.find((s) => s.id === id), {}); assert.equal(r.status, 0, id + (r.stderr || '')); }
+  for (const id of ['mkdirs', 'copy-tree-as-unpriv']) { const r = B.runStep(plan.outer.find((s) => s.id === id), {}); assert.equal(r.status, 0, id + (r.stderr || '')); }
   const copy = path.join(run, 'src'); assert.equal(fs.readFileSync(path.join(copy, 'data.txt'), 'utf8'), 'hello'); assert.equal(fs.statSync(path.join(copy, 'data.txt')).uid, UID);
   assert.ok(fs.lstatSync(path.join(copy, 'shadow-link')).isSymbolicLink()); assert.equal(fs.statSync(copy).uid, UID);
-  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(copy, 'evil.sh')], { cwd: copy }); const e = sh(st.argv[0], ...st.argv.slice(1)); assert.equal(e.status, 0, e.stderr);
+  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(copy, 'evil.sh')], { cwd: copy }); const e = runU(st); assert.equal(e.status, 0, e.stderr);
   assert.equal(fs.readFileSync(path.join(copy, 'evil.uid'), 'utf8').trim(), String(UID));
-  const st2 = B.unprivArgv(cfg, ['/bin/cat', path.join(copy, 'shadow-link')]); assert.notEqual(sh(st2.argv[0], ...st2.argv.slice(1)).status, 0, 'the unprivileged user cannot read /etc/shadow through the copied link');
+  const st2 = B.unprivArgv(cfg, ['/bin/cat', path.join(copy, 'shadow-link')]); assert.notEqual(runU(st2).status, 0, 'the unprivileged user cannot read /etc/shadow through the copied link');
 });
 
-// ------------------------------------------------------------- copy-out of results
-const lim = { max_files: 50, max_result_files: 50, max_result_bytes: 1024 };
-test('results: regular allow-listed files are copied by descriptor with hashes', () => {
-  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const d = path.join(F.tmp(), 'out'); fs.writeFileSync(path.join(s, 'a.trx'), 'trx'); fs.mkdirSync(path.join(s, 'trx')); fs.writeFileSync(path.join(s, 'trx', 'b.log'), 'log');
-  const r = B.copyOutResults(s, d, lim); assert.deepEqual(r.copied.map((c) => c.name).sort(), ['a.trx', 'trx/b.log']); assert.equal(r.copied[0].sha256.length, 64); assert.ok(fs.existsSync(path.join(d, 'trx__b.log')));
+// ------------------------------------------------------------- copy-out of results (descriptor walk, exclusive destination; review M1)
+const lim = { max_files: 50, max_result_files: 50, max_result_bytes: 1024, max_result_total_bytes: 1 << 20 };
+let ridN = 0; const nextRid = () => `RSV-20261212T1000${String(ridN++ % 100).padStart(2, '0')}Z-ab12`;
+const resRoot = () => { const d = fs.mkdtempSync(path.join(ROOT_AREA, 'res-')); fs.chmodSync(d, 0o755); return d; };
+rt('results: regular allow-listed files are copied by descriptor with hashes into an exclusively created directory', () => {
+  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const R = resRoot(); const rid = nextRid(); fs.writeFileSync(path.join(s, 'a.trx'), 'trx'); fs.mkdirSync(path.join(s, 'trx')); fs.writeFileSync(path.join(s, 'trx', 'b.log'), 'log');
+  const r = B.copyOutResults(s, R, rid, lim); assert.deepEqual(r.copied.map((c) => c.name).sort(), ['a.trx', 'trx/b.log']); assert.equal(r.copied[0].sha256.length, 64); assert.ok(fs.existsSync(path.join(R, rid, 'trx__b.log')));
+  assert.equal(fs.statSync(path.join(R, rid)).mode & 0o777, 0o700);
 });
-test('results: symlinks, FIFOs, oversize files, disallowed extensions and odd names are refused', () => {
-  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const d = path.join(F.tmp(), 'out');
+rt('results: symlinks, FIFOs, oversize files, disallowed extensions and odd names are refused', () => {
+  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const R = resRoot(); const rid = nextRid();
   fs.symlinkSync('/etc/passwd', path.join(s, 'link.log')); spawnSync('/usr/bin/mkfifo', [path.join(s, 'pipe.log')]); fs.writeFileSync(path.join(s, 'big.log'), 'x'.repeat(2000)); fs.writeFileSync(path.join(s, 'run.sh'), '#!/bin/sh'); fs.writeFileSync(path.join(s, 'we ird.log'), 'x'); fs.writeFileSync(path.join(s, 'ok.log'), 'fine');
-  const r = B.copyOutResults(s, d, lim); assert.deepEqual(r.copied.map((c) => c.name), ['ok.log']);
-  const why = Object.fromEntries(r.refused.map((x) => [x.name, x.why])); assert.match(why['link.log'], /open refused/); assert.match(why['pipe.log'], /not a regular file/); assert.match(why['big.log'], /too large/); assert.match(why['run.sh'], /extension/); assert.match(why['we ird.log'], /name/);
-  assert.ok(!fs.existsSync(path.join(d, 'link.log')));
+  const r = B.copyOutResults(s, R, rid, lim); assert.deepEqual(r.copied.map((c) => c.name), ['ok.log']);
+  const why = Object.fromEntries(r.refused.map((x) => [x.name, x.why])); assert.match(why['link.log'], /not a regular file/); assert.match(why['pipe.log'], /not a regular file/); assert.match(why['big.log'], /too large/); assert.match(why['run.sh'], /extension/); assert.match(why['we ird.log'], /name/);
+  assert.ok(!fs.existsSync(path.join(R, rid, 'link.log')));
 });
-test('results: file count limit, depth limit, and no overwrite of an existing destination file', () => {
+rt('results: file count limit, depth limit; an existing destination (also a planted symlink) is refused, never followed (M1/P2)', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(s, `f${i}.log`), 'x');
-  const r = B.copyOutResults(s, path.join(F.tmp(), 'o'), { ...lim, max_result_files: 3 }); assert.equal(r.copied.length, 3); assert.equal(r.refused.length, 2);
+  const R = resRoot(); const r = B.copyOutResults(s, R, nextRid(), { ...lim, max_result_files: 3 }); assert.equal(r.copied.length, 3); assert.equal(r.refused.length, 2);
   let deep = s; for (let i = 0; i < 5; i++) { deep = path.join(deep, `d${i}`); fs.mkdirSync(deep); } fs.writeFileSync(path.join(deep, 'deep.log'), 'x');
-  const d2 = path.join(F.tmp(), 'o2'); const r2 = B.copyOutResults(s, d2, lim); assert.ok(r2.refused.some((x) => /too deep/.test(x.why)));
-  assert.throws(() => B.copyOutResults(s, d2, lim), /EEXIST/);
+  const rid = nextRid(); const r2 = B.copyOutResults(s, R, rid, lim); assert.ok(r2.refused.some((x) => /too deep/.test(x.why)));
+  refused(() => B.copyOutResults(s, R, rid, lim), /already exists/);
+  const planted = nextRid(); const target = fs.mkdtempSync(path.join(WORKER_ROOT, 'victim-')); fs.symlinkSync(target, path.join(R, planted));
+  refused(() => B.copyOutResults(s, R, planted, lim), /already exists/); assert.deepEqual(fs.readdirSync(target), [], 'nothing written through the planted symlink');
 });
-test('results: a symlinked subdirectory is not followed', () => {
+rt('results: a symlinked subdirectory is not followed', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const out = fs.mkdtempSync(path.join(WORKER_ROOT, 'o-')); fs.writeFileSync(path.join(out, 'secret.log'), 'secret'); fs.symlinkSync(out, path.join(s, 'sub'));
-  const r = B.copyOutResults(s, path.join(F.tmp(), 'o'), lim); assert.equal(r.copied.length, 0);
+  const r = B.copyOutResults(s, resRoot(), nextRid(), lim); assert.equal(r.copied.length, 0);
+});
+rt('results: results_root must be root-owned and not group/other writable (M1)', () => {
+  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); fs.writeFileSync(path.join(s, 'a.log'), 'x'); const R = resRoot(); fs.chmodSync(R, 0o777); refused(() => B.copyOutResults(s, R, nextRid(), lim), /root-owned/);
+});
+
+// ------------------------------------------------------------- review H1: ONE namespace for cluster and test step (real unshare, fake pinned scripts, real build plan)
+const { runNamespaced, runInner } = require(path.join(BOUNDARY_DIR, 'supervisor.js'));
+const net = require('net');
+const PYB = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x));
+function fakeBase() {
+  const base = path.join(ROOT_AREA, 'fakebase'); fs.rmSync(base, { recursive: true, force: true }); fs.mkdirSync(path.join(base, 'scripts/test-pg'), { recursive: true }); spawnSync('/usr/bin/chmod', ['-R', '755', base]);
+  const w = (f, t) => { fs.writeFileSync(path.join(base, 'scripts/test-pg', f), t, { mode: 0o755 }); };
+  w('new-test-cluster.sh', `#!/bin/sh
+mkdir -p "$HASM_TEST_ROOT/secrets" && readlink /proc/self/ns/net > "$HASM_TEST_ROOT/cluster.ns"
+printf "export HASM_TEST_PG_ADMIN_CONNECTION='Host=127.0.0.1;Port=5433;Password=NSSECRET'\\n" > "$HASM_TEST_ROOT/secrets/test-env.sh"
+setsid ${PYB} -I -c 'import socket,os
+s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1",5433)); s.listen(8)
+open(os.environ["HASM_TEST_ROOT"]+"/pg.pid","w").write(str(os.getpid()))
+while True:
+    c,_=s.accept(); c.close()' </dev/null >/dev/null 2>&1 &
+i=0; while [ ! -s "$HASM_TEST_ROOT/pg.pid" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+`);
+  w('destroy-test-cluster.sh', `#!/bin/sh\nkill $(cat "$HASM_TEST_ROOT/pg.pid") 2>/dev/null; echo destroyed > "$HASM_TEST_ROOT/destroyed.flag"\n`);
+  w('run-isolated.sh', '#!/bin/sh\n'); w('run-pg-tests.sh', '#!/bin/sh\n');
+  return base;
+}
+const PROBE_PY = `import socket, json, os, sys
+def conn(p):
+    s = socket.socket(); s.settimeout(2)
+    try: s.connect(("127.0.0.1", p)); return True
+    except OSError: return False
+    finally: s.close()
+json.dump({"ns": os.readlink("/proc/self/ns/net"), "uid": os.getuid(), "cluster_port": conn(5433), "host_port": conn(int(sys.argv[2])), "secret": os.environ.get("HASM_TEST_PG_ADMIN_CONNECTION"), "root_env": os.environ.get("ROOTSECRET")}, open(sys.argv[1], "w"))
+`;
+rt('H1: cluster creation, build/test step and destroy share ONE private namespace; the cluster outlives its creation script; the host loopback is unreachable; secrets only reach the test step', async () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const base = fakeBase(); fs.mkdirSync(path.join(WORKER_ROOT, 'wt-h1'), { recursive: true });
+  const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-ns-')); fs.chmodSync(run, 0o711);
+  const probeScript = path.join(ROOT_AREA, 'probe.py'); fs.writeFileSync(probeScript, PROBE_PY, { mode: 0o644 });
+  const res = path.join(run, 'results'); const home = path.join(run, 'home'); const cluster = path.join(run, 'cluster');
+  assert.equal(spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(UID), '-g', String(GID), res, home]).status, 0);
+  const hostSrv = net.createServer((c) => c.end()); await new Promise((r) => hostSrv.listen(0, '127.0.0.1', r)); const hostPort = hostSrv.address().port;
+  process.env.ROOTSECRET = 'root-env-secret';
+  // the REAL plan builder supplies the create/destroy steps; only the dotnet steps are replaced by a probe
+  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
+  const probe = { id: 'test-as-unpriv', secrets: true, ...B.unprivArgv(cfg, [PYB, probeScript, path.join(res, 'probe.json'), String(hostPort)], { env: {} }) };
+  const steps = [plan.inner.find((s) => s.id === 'create-cluster'), probe, plan.inner.find((s) => s.id === 'destroy-cluster')];
+  let out; try { out = runNamespaced({ runDir: run, steps }); } finally { hostSrv.close(); delete process.env.ROOTSECRET; }
+  assert.equal(out.ok, true, JSON.stringify(out));
+  const pr = JSON.parse(fs.readFileSync(path.join(res, 'probe.json'), 'utf8')); const clusterNs = fs.readFileSync(path.join(cluster, 'cluster.ns'), 'utf8').trim();
+  assert.equal(pr.ns, clusterNs, 'the test step is in the SAME network namespace as the cluster'); assert.equal(out.ns, clusterNs); assert.ok(out.steps.every((s) => s.ns === clusterNs));
+  assert.notEqual(clusterNs, fs.readlinkSync('/proc/self/ns/net'), 'and that namespace is not the host one');
+  assert.equal(pr.cluster_port, true, 'the cluster listens on 127.0.0.1:5433 of the private namespace and survived the end of its creation script');
+  assert.equal(pr.host_port, false, 'a listener on the HOST loopback is unreachable from the test step');
+  assert.equal(pr.uid, UID); assert.equal(pr.secret, 'Host=127.0.0.1;Port=5433;Password=NSSECRET'); assert.equal(pr.root_env, null, 'no root environment variable is visible to the unprivileged step');
+  assert.ok(out.steps[0].listening_after_create.includes(5433)); assert.ok(fs.existsSync(path.join(cluster, 'destroyed.flag')));
+  const s0 = net.connect(5433, '127.0.0.1'); await new Promise((r) => { s0.on('error', r); s0.on('connect', () => { s0.destroy(); assert.fail('the cluster port leaked to the host namespace'); r(); }); });
+});
+rt('H1: a failing step skips the rest but the destroy step still runs; a supervisor outside a private namespace refuses', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const base = fakeBase(); fs.mkdirSync(path.join(WORKER_ROOT, 'wt-h1'), { recursive: true }); const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-f-')); fs.chmodSync(run, 0o711);
+  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
+  const bad = { id: 'build-as-unpriv', ...B.unprivArgv(cfg, ['/bin/false'], {}) };
+  const out = runNamespaced({ runDir: run, steps: [plan.inner[0], bad, { id: 'never', who: 'root', argv: ['/usr/bin/install', '-d', path.join(run, 'x')] }, plan.inner[3]] });
+  assert.equal(out.ok, false); assert.equal(out.failed, 'build-as-unpriv'); assert.ok(!out.steps.some((s) => s.id === 'never')); assert.ok(out.steps.some((s) => s.id === 'destroy-cluster' && s.status === 0)); assert.ok(fs.existsSync(path.join(run, 'cluster', 'destroyed.flag')));
+  const pf = path.join(run, 'plan2.json'); fs.writeFileSync(pf, '{"steps":[]}', { mode: 0o600 });
+  refused(() => runInner(pf, fs.readlinkSync('/proc/self/ns/net'), B.runStep), /not in a private network namespace/);
+});
+rt('M2/restore: the unprivileged environment is scrubbed (no root variable, no credentials) and each unprivileged step runs in its own PID namespace with rlimits', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); process.env.ROOTSECRET = 'root-env-secret'; process.env.NUGET_API_KEY = 'k'; process.env.SUDO_USER = 'x';
+  try {
+    const st = B.unprivArgv(cfg, ['/usr/bin/env'], { env: B.TOOL_ENV('/nonexistent-home') }); const r = B.runStep(st, {}); assert.equal(r.status, 0, r.stderr);
+    for (const k of ['ROOTSECRET', 'NUGET_API_KEY', 'SUDO_USER', 'HASM_SDK_ENV']) assert.ok(!new RegExp(`^${k}=`, 'm').test(r.stdout), k);
+    assert.ok(/^PATH=/m.test(r.stdout) && /^DOTNET_CLI_TELEMETRY_OPTOUT=1/m.test(r.stdout));
+    const p = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', 'echo pid=$$; grep -E "^Max (processes|open files)" /proc/self/limits'], {}), {}); assert.equal(p.status, 0, p.stderr);
+    assert.match(p.stdout, /pid=1\n/, 'PID 1 of its own PID namespace'); assert.match(p.stdout, /Max processes\s+4096\s+4096/); assert.match(p.stdout, /Max open files\s+8192\s+8192/);
+  } finally { delete process.env.ROOTSECRET; delete process.env.NUGET_API_KEY; delete process.env.SUDO_USER; }
+});
+rt('M2: leftover unprivileged processes die with the step (no build server survives)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const sig = String(7000 + Math.floor(Math.random() * 1000));
+  const r = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', `(sleep ${sig} </dev/null >/dev/null 2>&1 &); exit 0`], {}), {}); assert.equal(r.status, 0, r.stderr);
+  const t0 = Date.now(); while (Date.now() - t0 < 1500) { /* allow teardown */ }
+  const alive = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).some((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0')[1] === sig && !/^Z/.test(fs.readFileSync(`/proc/${d}/stat`, 'utf8').split(') ')[1]); } catch (e) { return false; } });
+  assert.equal(alive, false);
+});
+rt('M2: max_files / max_bytes are enforced (the run fails) and the run directory removal never follows symlinks', () => {
+  const d = fs.mkdtempSync(path.join(WORKER_ROOT, 'lim-')); for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(d, `f${i}`), 'x'.repeat(10));
+  assert.deepEqual(B.treeStats(d, { max_files: 100, max_bytes: 1000 }), { files: 6, bytes: 60 });
+  refused(() => B.treeStats(d, { max_files: 3, max_bytes: 1000 }), /LIMIT_EXCEEDED/); refused(() => B.treeStats(d, { max_files: 100, max_bytes: 30 }), /LIMIT_EXCEEDED/);
+  const victim = fs.mkdtempSync(path.join(WORKER_ROOT, 'victim-')); fs.writeFileSync(path.join(victim, 'keep'), 'k'); fs.symlinkSync(victim, path.join(d, 'lnk')); B.removeTree(d);
+  assert.ok(!fs.existsSync(d)); assert.equal(fs.readFileSync(path.join(victim, 'keep'), 'utf8'), 'k');
+});
+
+// ------------------------------------------------------------- review H2 / M4
+test('H2: the installed config path is derived from the installed release location only', () => {
+  assert.equal(B.installedConfigPath('/p/opt/hasm-sdk/releases/0123456789abcdef/scripts/ops/local-sdk/pg-boundary'), '/p/etc/hasm-sdk/pg-boundary.json');
+  assert.equal(B.installedConfigPath('/opt/hasm-sdk/releases/0123456789abcdef/scripts/ops/local-sdk/pg-boundary'), '/etc/hasm-sdk/pg-boundary.json');
+  assert.equal(B.installedConfigPath('/home/x/checkout/scripts/ops/local-sdk/pg-boundary'), null);
+});
+rt('H2: in production no caller-selected config is accepted (execute and CLI); a config that is not root-owned is refused (P3)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const cf = writeCfg(cfg);
+  const r = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'pg-all'], { HASM_SDK_ENV: 'production' }); assert.equal(r.exit, 17); assert.match(r.summary.refused, /CONFIG_REFUSED/);
+  const r2 = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'pg-all'], {}); assert.equal(r2.exit, 17); assert.match(r2.summary.refused, /CONFIG_REFUSED/);
+  const cli = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--config', cf, '--reservation-id', F.RID, '--shard', 'pg-all'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
+  assert.equal(cli.status, 17); assert.match(cli.stdout, /CONFIG_REFUSED/);
+  const cli2 = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--reservation-id', F.RID, '--shard', 'pg-all'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
+  assert.equal(cli2.status, 17); assert.match(cli2.stdout, /not an installed release/);
+  const owned = writeCfg(cfg); fs.chownSync(owned, UID, GID); refused(() => B.loadBoundaryConfig(owned, { HASM_SDK_ENV: 'test' }), /not root-owned/);
+  const gw = writeCfg(cfg); fs.chmodSync(gw, 0o666); refused(() => B.loadBoundaryConfig(gw, { HASM_SDK_ENV: 'test' }), /writable/);
+});
+rt('H2: the unprivileged account must be the dedicated nologin account (no login shell, no home, no other group members, no shared uid)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); assert.equal(B.verifyUnprivAccount(cfg), true);
+  const bad = { ...cfg, unpriv: { user: 'lsdkbad', uid: 59872, gid: 59872 } };
+  try {
+    sh('/usr/sbin/groupadd', '-g', '59872', 'lsdkbad'); sh('/usr/sbin/useradd', '-u', '59872', '-g', '59872', '-M', '-N', '-s', '/bin/bash', 'lsdkbad');
+    refused(() => B.verifyUnprivAccount(bad), /nologin/);
+    sh('/usr/sbin/usermod', '-s', '/usr/sbin/nologin', 'lsdkbad'); assert.equal(B.verifyUnprivAccount(bad), true);
+    sh('/usr/sbin/usermod', '-aG', 'lsdktest', 'lsdkbad'); refused(() => B.verifyUnprivAccount(cfg), /other members/); refused(() => B.verifyUnprivAccount(bad), /supplementary/);
+    sh('/usr/sbin/gpasswd', '-d', 'lsdkbad', 'lsdktest');
+    refused(() => B.verifyUnprivAccount({ ...cfg, unpriv: { user: 'lsdktest', uid: 59873, gid: 59873 } }), /does not exist/);
+    refused(() => B.verifyUnprivAccount({ ...cfg, unpriv: { user: 'someoneelse', uid: UID, gid: GID } }), /does not match/);
+  } finally { sh('/usr/sbin/userdel', 'lsdkbad'); sh('/usr/sbin/groupdel', 'lsdkbad'); }
+});
+rt('H2: worker_root and results_root must sit under root-owned parents', () => {
+  B.assertConfigPaths(mkCfg());
+  refused(() => B.assertConfigPaths(mkCfg({ worker_root: path.join(WRITABLE, 'w') })), /not usable|writable/);
+  fs.mkdirSync(path.join(WRITABLE, 'w'), { mode: 0o755 }); refused(() => B.assertConfigPaths(mkCfg({ worker_root: path.join(WRITABLE, 'w') })), /writable/);
+  const R = resRoot(); fs.chmodSync(R, 0o777); refused(() => B.assertConfigPaths(mkCfg({ results_root: R })), /writable/);
+  refused(() => B.assertConfigPaths(mkCfg({ work_root: WRITABLE })), /writable/);
+});
+rt('M4: the root wrapper reads local_workers_enabled from the root-owned broker config on every invocation (exit 19 when false)', async () => {
+  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
+  setWorkers(true); assert.equal(B.execute(cf, a, { HASM_SDK_ENV: 'test' }).exit, 0);
+  setWorkers(false);
+  try {
+    const r = B.execute(cf, a, { HASM_SDK_ENV: 'test' }); assert.equal(r.exit, 19, JSON.stringify(r.summary)); assert.match(r.summary.refused, /WORKERS_DISABLED/);
+    fs.writeFileSync(path.join(ROOT_AREA, 'broker.json'), '{}'); assert.equal(B.execute(cf, a, { HASM_SDK_ENV: 'test' }).exit, 19);
+    fs.writeFileSync(path.join(ROOT_AREA, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: 'true' } })); assert.equal(B.execute(cf, a, { HASM_SDK_ENV: 'test' }).exit, 19, 'only boolean true counts');
+    const cfgBad = writeCfg(mkCfg({ broker_config: path.join(WRITABLE, 'b.json') })); fs.writeFileSync(path.join(WRITABLE, 'b.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); assert.equal(B.execute(cfgBad, a, { HASM_SDK_ENV: 'test' }).exit, 17, 'a broker config in a writable place is refused');
+  } finally { setWorkers(true); }
 });

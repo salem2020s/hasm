@@ -64,7 +64,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 
 // Every component of the (real) path must be a non-symlink, root-owned, not group/other writable directory (the leaf may be a file). Refusal = exit 17.
-function assertRootOwnedPath(p) {
+function assertRootOwnedPath(p, opts = {}) {
   const refuse = (m) => new BrokerError(17, m);
   if (typeof p !== 'string' || !path.isAbsolute(p)) throw refuse(`not an absolute path: ${p}`);
   let real;
@@ -73,7 +73,8 @@ function assertRootOwnedPath(p) {
   const chk = (q) => {
     const st = fs.lstatSync(q);
     if (st.isSymbolicLink()) throw refuse(`${q} is a symbolic link`);
-    if (st.uid !== 0) throw refuse(`${q} is not root-owned (uid ${st.uid})`);
+    const relaxed = Number.isInteger(opts.allowUid) && opts.allowFrom && (q === opts.allowFrom || q.startsWith(`${opts.allowFrom}/`)) && st.uid === opts.allowUid;   // the broker's own state directory may belong to the unprivileged broker user
+    if (st.uid !== 0 && !relaxed) throw refuse(`${q} is not root-owned (uid ${st.uid})`);
     if (st.mode & 0o022) throw refuse(`${q} is group/other writable`);
   };
   chk('/');
