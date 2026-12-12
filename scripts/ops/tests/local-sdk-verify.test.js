@@ -1,0 +1,356 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { run } = require('../local-sdk-verify.js');
+const L = require('../local-sdk/lib.js');
+
+const CLI = path.join(__dirname, '..', 'local-sdk-verify.js');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lsv-'));
+test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+let n = 0;
+const wf = (text) => { const f = path.join(TMP, `f${n++}.json`); fs.writeFileSync(f, typeof text === 'string' ? text : JSON.stringify(text)); return f; };
+
+const NOW = '2026-12-12T11:00:00Z';
+const BASE = 'a'.repeat(40); const HEAD = 'b'.repeat(40);
+const RID = 'RSV-20261212T100000Z-ab12';
+const baseRsv = () => ({
+  schema: 'hasm-local-sdk-reservation/1', reservation_id: RID, task_id: 'LS-001', issued_by: 'cloud-lead:session_X', lock_seq: 17,
+  worker_id: 'local-sdk-1', fencing_token: 2, base_sha: BASE, branch: 'local/LS-001-pg-validation', worktree: '/work/ls-001',
+  allowed_files: ['docs/evidence/ls-001/**'], forbidden: ['docs/evidence/ls-001/secret/**'], expected_tests: ['pg-all'],
+  resources: { cpu_share: 2, ram_gib: 6, disk_gib: 10, pg_workers: 2, heavy_build_slot: false },
+  issued_at: '2026-12-12T10:00:00Z', claim_deadline: '2026-12-12T10:30:00Z', expires_at: '2026-12-12T18:00:00Z',
+  checkpoint_interval_min: 30, stale_after_min: 60, acceptance: ['registry equality'], status: 'IN_PROGRESS',
+});
+const ent = (p, o = {}) => ({ status: 'M', mode_old: '100644', mode_new: '100644', path: p, ...o });
+const baseFacts = (rsv, over = {}) => ({
+  expected_cloud_login: 'cloud-bot',
+  issuer_attestation: { author_login: 'cloud-bot', commit_sha: 'c'.repeat(40), branch: 'local-sdk-coordination', file_sha256: L.sha256(Buffer.from(JSON.stringify(rsv), 'utf8')), signature_verified: true },
+  enforcement: { mode: 'server_enforced', worker_login: 'hasm-local-worker', ruleset_branch_prefix: 'local/', worker_can_push_protected: false, workflow_scope: false, required_status: true },
+  lock: { state: 'ACTIVE', owner: 'session_X', lock_seq: 17 },
+  git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [ent('docs/evidence/ls-001/a.md')] },
+  commits: [{ sha: 'd'.repeat(40), message: `evidence\n\nLocal-SDK-Fence: ${RID}:2\n` }],
+  comments: [], existing_claims: [],
+  ...over,
+});
+// V: run a command in-process. rsv may be overridden; facts built from the final rsv unless given.
+function V(command, { rsv, facts, args = [], now = NOW, raw } = {}) {
+  const r = rsv || baseRsv();
+  const text = raw !== undefined ? raw : JSON.stringify(r);
+  const f = facts === undefined ? baseFacts(r) : facts;
+  const argv = [command, '--reservation', wf(text), '--now', now, ...args];
+  if (f !== null) argv.push('--facts', wf(f));
+  const res = run(argv);
+  return { v: res.verdict, exit: res.exit, codes: res.verdict.reasons.map((x) => x.code) };
+}
+const mk = (over) => ({ ...baseRsv(), ...over });
+const diffWith = (rsv, entries, extra = {}) => V('check-diff', { rsv, facts: baseFacts(rsv, { git: { base_sha: rsv.base_sha, head_sha: HEAD, base_is_ancestor: true, entries, ...extra } }) });
+
+// ------------------------------------------------------------------ validate
+test('validate: good reservation OK', () => { const r = V('validate'); assert.equal(r.exit, 0); assert.equal(r.v.verdict, 'OK'); assert.equal(r.v.facts.attested, true); assert.equal(r.v.schema, 'hasm-local-sdk-verdict/1'); });
+test('validate: schema file required fields are all enforced', () => {
+  const schema = L.loadSchema();
+  for (const k of schema.required) { const r = baseRsv(); delete r[k]; const x = V('validate', { rsv: r, facts: baseFacts(baseRsv()) }); assert.equal(x.exit, 10, `missing ${k}`); assert.ok(x.codes.includes('SCHEMA_INVALID')); }
+});
+test('validate: schema id const and property list match the contract', () => {
+  const s = L.loadSchema(); assert.equal(s.$id, 'hasm-local-sdk-reservation/1'); assert.equal(s.properties.schema.const, 'hasm-local-sdk-reservation/1'); assert.equal(s.additionalProperties, false);
+  assert.deepEqual(Object.keys(s.properties).filter((k) => !s.required.includes(k)), ['allow_deletions']);
+});
+test('validate: schema patterns are enforced (each rejects a bad value)', () => {
+  const bad = { reservation_id: 'RSV-1', task_id: 'LS-1', issued_by: 'someone', worker_id: 'worker1', base_sha: 'A'.repeat(40), branch: 'feature/x', issued_at: '2026-12-12 10:00:00', status: 'DONE' };
+  for (const [k, v] of Object.entries(bad)) assert.equal(V('validate', { rsv: mk({ [k]: v }), facts: baseFacts(baseRsv()) }).exit, 10, k);
+});
+test('validate: base_sha 39 and 41 hex rejected, uppercase rejected', () => { for (const s of ['a'.repeat(39), 'a'.repeat(41), 'A'.repeat(40), 'g'.repeat(40)]) assert.equal(V('validate', { rsv: mk({ base_sha: s }) }).exit, 10); });
+test('validate: all-zero base sha rejected', () => assert.equal(V('validate', { rsv: mk({ base_sha: '0'.repeat(40) }) }).exit, 10));
+test('validate: unknown property rejected', () => assert.equal(V('validate', { rsv: { ...baseRsv(), extra: 1 } }).exit, 10));
+test('validate: wrong schema id rejected', () => assert.equal(V('validate', { rsv: mk({ schema: 'hasm-local-sdk-reservation/2' }) }).exit, 10));
+test('validate: fencing token 0 and string rejected', () => { assert.equal(V('validate', { rsv: mk({ fencing_token: 0 }) }).exit, 10); assert.equal(V('validate', { rsv: mk({ fencing_token: '2' }) }).exit, 10); });
+test('validate: impossible calendar date rejected', () => assert.equal(V('validate', { rsv: mk({ expires_at: '2026-02-30T10:00:00Z' }) }).exit, 10));
+test('validate: claim_deadline before issued_at rejected', () => assert.equal(V('validate', { rsv: mk({ claim_deadline: '2026-12-12T09:00:00Z' }) }).exit, 10));
+test('validate: expires before claim deadline rejected', () => assert.equal(V('validate', { rsv: mk({ expires_at: '2026-12-12T10:20:00Z' }) }).exit, 10));
+test('validate: longer than 7 days rejected', () => assert.equal(V('validate', { rsv: mk({ expires_at: '2026-12-25T10:00:00Z' }) }).exit, 10));
+test('validate: stale_after_min must exceed interval', () => assert.equal(V('validate', { rsv: mk({ stale_after_min: 30 }) }).exit, 10));
+test('validate: reservation_id timestamp must match issued_at', () => assert.equal(V('validate', { rsv: mk({ reservation_id: 'RSV-20261201T100000Z-ab12' }) }).exit, 10));
+test('validate: glob list safety (traversal, absolute, wildcard-only, backslash, class)', () => {
+  for (const g of ['../x/**', '/etc/**', '**', '*', '*/x', 'a\\b', 'a/[b]', 'a//b', 'a/./b', 'a/***']) assert.equal(V('validate', { rsv: mk({ allowed_files: [g] }) }).exit, 10, g);
+  assert.equal(V('validate', { rsv: mk({ forbidden: ['../x'] }) }).exit, 10);
+});
+test('validate: resources out of bounds (pg_workers 4, ram 17, pg without ram)', () => {
+  const r = (o) => mk({ resources: { ...baseRsv().resources, ...o } });
+  assert.equal(V('validate', { rsv: r({ pg_workers: 4 }) }).exit, 10); assert.equal(V('validate', { rsv: r({ ram_gib: 17 }) }).exit, 10); assert.equal(V('validate', { rsv: r({ ram_gib: 2, pg_workers: 1 }) }).exit, 10);
+  assert.equal(V('validate', { rsv: r({ cpu_share: -1 }) }).exit, 10); assert.equal(V('validate', { rsv: r({ heavy_build_slot: 'yes' }) }).exit, 10);
+});
+test('validate: expired reservation -> 11', () => { const r = V('validate', { now: '2026-12-12T18:00:01Z' }); assert.equal(r.exit, 11); assert.ok(r.codes.includes('EXPIRED')); });
+test('validate: expiry boundary: exactly expires_at is still valid, +1s expired', () => {
+  assert.equal(V('validate', { now: '2026-12-12T18:00:00Z' }).exit, 0); assert.equal(V('validate', { now: '2026-12-12T18:00:01Z' }).exit, 11);
+});
+test('validate: --authoring skips attestation but marks attested:false', () => { const r = V('validate', { facts: null, args: ['--authoring'] }); assert.equal(r.exit, 0); assert.equal(r.v.facts.attested, false); });
+test('validate: no facts at all fails closed (3), never OK', () => { const r = V('validate', { facts: null }); assert.equal(r.exit, 3); assert.ok(r.codes.includes('ATTESTATION_MISSING')); });
+
+// ------------------------------------------------------------------ attestation / forgery
+test('forgery: trailer-only authorization (no attestation block) rejected', () => {
+  const r = baseRsv(); const f = baseFacts(r); delete f.issuer_attestation;
+  const x = V('verify-push', { rsv: r, facts: f }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('ATTESTATION_MISSING')); assert.equal(x.v.verdict, 'REJECT');
+});
+test('forgery: attestation by a non-Cloud login rejected', () => { const r = baseRsv(); const f = baseFacts(r); f.issuer_attestation.author_login = 'local-worker'; assert.ok(V('validate', { rsv: r, facts: f }).codes.includes('ATTESTATION_INVALID')); });
+test('forgery: attestation file hash mismatch (reservation edited after attestation)', () => { const r = baseRsv(); const f = baseFacts(r); r.allowed_files = ['docs/**']; const x = V('validate', { rsv: r, facts: f }); assert.ok(x.codes.includes('ATTESTATION_HASH_MISMATCH')); assert.equal(x.exit, 12); });
+test('forgery: attestation on the wrong branch rejected', () => { const r = baseRsv(); const f = baseFacts(r); f.issuer_attestation.branch = 'main'; assert.equal(V('validate', { rsv: r, facts: f }).exit, 12); });
+test('forgery: unsigned attestation rejected unless detection_only declared', () => {
+  const r = baseRsv(); const f = baseFacts(r); f.issuer_attestation.signature_verified = false;
+  assert.ok(V('validate', { rsv: r, facts: f }).codes.includes('ATTESTATION_UNSIGNED'));
+  f.enforcement = { mode: 'detection_only' }; const ok = V('validate', { rsv: r, facts: f }); assert.equal(ok.exit, 0); assert.equal(ok.v.facts.enforcement_effective, 'B_detection_only');
+});
+test('forgery: missing expected Cloud login fails closed', () => { const r = baseRsv(); const f = baseFacts(r); delete f.expected_cloud_login; assert.equal(V('validate', { rsv: r, facts: f }).exit, 12); });
+test('forgery: --cloud-login argument overrides facts (cannot be spoofed by facts file)', () => { const r = baseRsv(); assert.equal(V('validate', { rsv: r, facts: baseFacts(r), args: ['--cloud-login', 'someone-else'] }).exit, 12); });
+test('enforcement: shared account declared as server_enforced rejected', () => { const r = baseRsv(); const f = baseFacts(r); f.enforcement.worker_login = 'cloud-bot'; const x = V('validate', { rsv: r, facts: f }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('ENFORCEMENT_INVALID')); });
+test('enforcement: each required declaration is checked', () => {
+  for (const [k, v] of [['ruleset_branch_prefix', 'feature/'], ['worker_can_push_protected', true], ['workflow_scope', true], ['required_status', false]]) { const r = baseRsv(); const f = baseFacts(r); f.enforcement[k] = v; assert.equal(V('validate', { rsv: r, facts: f }).exit, 12, k); }
+});
+test('enforcement: server_enforced is only "declared_unverified", never proven', () => assert.equal(V('validate').v.facts.enforcement_effective, 'A_declared_unverified'));
+test('enforcement: missing enforcement block fails closed (3)', () => { const r = baseRsv(); const f = baseFacts(r); delete f.enforcement; assert.equal(V('validate', { rsv: r, facts: f }).exit, 3); });
+test('enforcement: unknown mode rejected', () => { const r = baseRsv(); const f = baseFacts(r); f.enforcement = { mode: 'trust_me' }; assert.equal(V('validate', { rsv: r, facts: f }).exit, 12); });
+
+// ------------------------------------------------------------------ claim
+const claimDoc = (o = {}) => ({ reservation_id: RID, fencing_token: 2, base_sha: BASE, worker_id: 'local-sdk-1', claimed_at: '2026-12-12T10:10:00Z', ...o });
+const CL = (o, rsvOver = { status: 'RESERVED' }, f = {}) => { const r = mk(rsvOver); return V('claim', { rsv: r, facts: baseFacts(r, { claim: claimDoc(o), ...f }) }); };
+test('claim: valid claim OK', () => assert.equal(CL({}).exit, 0));
+test('claim: boundary exactly at claim_deadline OK, +1s late (11)', () => { assert.equal(CL({ claimed_at: '2026-12-12T10:30:00Z' }).exit, 0); const x = CL({ claimed_at: '2026-12-12T10:30:01Z' }); assert.equal(x.exit, 11); assert.ok(x.codes.includes('CLAIM_LATE')); });
+test('claim: wrong reservation id / base / worker each rejected (12)', () => {
+  assert.equal(CL({ reservation_id: 'RSV-20261212T100000Z-ffff' }).exit, 12); assert.equal(CL({ base_sha: 'c'.repeat(40) }).exit, 12); assert.equal(CL({ worker_id: 'local-sdk-2' }).exit, 12);
+});
+test('claim: lower token is STALE_WORKER (14), higher is mismatch (12)', () => { assert.equal(CL({ fencing_token: 1 }).exit, 14); assert.equal(CL({ fencing_token: 3 }).exit, 12); assert.equal(CL({ fencing_token: '2' }).exit, 12); });
+test('claim: double claim (status IN_PROGRESS) rejected', () => { const x = CL({}, { status: 'IN_PROGRESS' }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('DOUBLE_CLAIM')); });
+test('claim: double claim (existing claim fact) rejected', () => { const x = CL({}, { status: 'RESERVED' }, { existing_claims: [{ reservation_id: RID }] }); assert.ok(x.codes.includes('DOUBLE_CLAIM')); });
+test('claim: missing existing_claims fact fails closed', () => { const r = mk({ status: 'RESERVED' }); const f = baseFacts(r, { claim: claimDoc() }); delete f.existing_claims; assert.equal(V('claim', { rsv: r, facts: f }).exit, 3); });
+test('claim: claimed_at 60s after issue within skew OK', () => {
+  assert.equal(CL({ claimed_at: '2026-12-12T10:11:00Z' }).exit, 0);
+});
+test('claim: claimed_at skew boundary (now+120s ok, +121s rejected)', () => {
+  const r = mk({ status: 'RESERVED' });
+  const f1 = baseFacts(r, { claim: claimDoc({ claimed_at: '2026-12-12T10:12:00Z' }) });
+  assert.equal(V('claim', { rsv: r, facts: f1, now: '2026-12-12T10:10:00Z' }).exit, 0);
+  const f2 = baseFacts(r, { claim: claimDoc({ claimed_at: '2026-12-12T10:12:01Z' }) });
+  assert.equal(V('claim', { rsv: r, facts: f2, now: '2026-12-12T10:10:00Z' }).exit, 11);
+});
+test('claim: missing claim fields fail closed', () => { const c = claimDoc(); delete c.base_sha; const r = mk({ status: 'RESERVED' }); assert.equal(V('claim', { rsv: r, facts: baseFacts(r, { claim: c }) }).exit, 3); });
+test('claim: claim against an IN_PROGRESS-only command path with PAUSED status rejected', () => assert.equal(CL({}, { status: 'PAUSED' }).exit, 12));
+
+// ------------------------------------------------------------------ check-diff
+test('diff: allowed file OK', () => assert.equal(diffWith(baseRsv(), [ent('docs/evidence/ls-001/x/y.md')]).exit, 0));
+test('diff: file outside allowed -> 13', () => { const x = diffWith(baseRsv(), [ent('src/app.ts')]); assert.equal(x.exit, 13); assert.ok(x.codes.includes('FILE_NOT_ALLOWED')); });
+test('diff: forbidden wins even when allowed glob matches', () => {
+  const r = mk({ allowed_files: ['docs/**'] });
+  for (const p of ['docs/COORDINATION.md', 'docs/INTEGRATION-STATUS.md', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md', 'docs/local-sdk/reservation.schema.json', 'docs/LOCAL-SDK-QUEUE.md', 'docs/evidence/ls-001/secret/k.md']) {
+    const rr = mk({ allowed_files: ['docs/**'] }); const x = diffWith(rr, [ent(p)]); assert.equal(x.exit, 13, p); assert.ok(x.codes.includes('FILE_FORBIDDEN'), p);
+  }
+  assert.ok(r);
+});
+test('diff: protected files (CLAUDE.md, .github, tools/verify) rejected even if allowed globs name them', () => {
+  const r = mk({ allowed_files: ['.github/**', 'tools/verify/**', 'CLAUDE.md'] });
+  for (const p of ['.github/workflows/verification.yml', 'tools/verify/check-qa.js', 'CLAUDE.md']) assert.ok(diffWith(r, [ent(p)]).codes.includes('FILE_FORBIDDEN'), p);
+});
+test('diff: migration paths rejected', () => {
+  const r = mk({ allowed_files: ['src/**'] });
+  for (const p of ['src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/0100_x.sql', 'src/x/migrations/a.cs', 'src/backend/Hasm.Infrastructure/DataMigration/a.cs', 'src/q/create.sql']) assert.ok(diffWith(r, [ent(p, { status: 'A', mode_old: '000000' })]).codes.includes('FILE_FORBIDDEN'), p);
+});
+test('diff: uppercase/lowercase tricks on forbidden paths rejected', () => {
+  const r = mk({ allowed_files: ['docs/**', '.GITHUB/**'] });
+  for (const p of ['docs/claude.md'.replace('docs/', ''), 'Claude.MD', '.GitHub/workflows/x.yml', 'TOOLS/Verify/a.js', 'DOCS/coordination.MD', 'docs/Coordination.md']) assert.ok(diffWith(r, [ent(p, { status: 'A', mode_old: '000000' })]).codes.includes('FILE_FORBIDDEN'), p);
+});
+test('diff: allowed glob is case-sensitive (Docs/evidence is not allowed)', () => assert.equal(diffWith(baseRsv(), [ent('Docs/evidence/ls-001/a.md')]).exit, 13));
+test('diff: case-folding collision inside one change rejected', () => { const x = diffWith(baseRsv(), [ent('docs/evidence/ls-001/A.md', { status: 'A', mode_old: '000000' }), ent('docs/evidence/ls-001/a.md', { status: 'A', mode_old: '000000' })]); assert.ok(x.codes.includes('PATH_UNSAFE')); });
+test('diff: path traversal and unsafe paths -> PATH_UNSAFE', () => {
+  for (const p of ['docs/evidence/ls-001/../../../CLAUDE.md', '../x', '/etc/passwd', 'docs/evidence/ls-001/./a', 'docs//a', 'docs\\evidence\\ls-001\\a', 'C:/x', 'docs/evidence/ls-001/a.md.', 'docs/evidence/ls-001/a:stream', 'docs/evidence/ls-001/CLAUDE~1', 'docs/evidence/ls-001/.git/config', 'docs/evidence/ls-001/\u00e9.md', 'docs/evidence/ls-001/a\u0000.md', 'docs/evidence/ls-001/\u212a.md', '']) assert.ok(diffWith(baseRsv(), [ent(p)]).codes.includes('PATH_UNSAFE'), JSON.stringify(p));
+});
+test('diff: symlink (120000) and submodule (160000) rejected', () => {
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/l', { status: 'A', mode_old: '000000', mode_new: '120000' })]).codes.includes('SYMLINK_OR_SUBMODULE'));
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/s', { status: 'A', mode_old: '000000', mode_new: '160000' })]).codes.includes('SYMLINK_OR_SUBMODULE'));
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/s', { mode_old: '160000', mode_new: '160000' })]).codes.includes('SYMLINK_OR_SUBMODULE'));
+});
+test('diff: mode change (644->755) and new executable rejected; type change rejected', () => {
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/a', { mode_new: '100755' })]).codes.includes('MODE_VIOLATION'));
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/a', { status: 'A', mode_old: '000000', mode_new: '100755' })]).codes.includes('MODE_VIOLATION'));
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/a', { status: 'T' })]).codes.includes('TYPE_CHANGE'));
+});
+test('diff: deletion rejected unless allow_deletions; forbidden deletion rejected regardless', () => {
+  assert.ok(diffWith(baseRsv(), [ent('docs/evidence/ls-001/a', { status: 'D', mode_new: '000000' })]).codes.includes('DELETION_NOT_ALLOWED'));
+  const r = mk({ allow_deletions: true }); assert.equal(diffWith(r, [ent('docs/evidence/ls-001/a', { status: 'D', mode_new: '000000' })]).exit, 0);
+  assert.ok(diffWith(mk({ allow_deletions: true, allowed_files: ['docs/**'] }), [ent('CLAUDE.md', { status: 'D', mode_new: '000000' })]).exit === 13);
+});
+test('diff: rename INTO forbidden path rejected', () => assert.ok(diffWith(baseRsv(), [{ status: 'R', mode_old: '100644', mode_new: '100644', old_path: 'docs/evidence/ls-001/a.md', path: 'CLAUDE.md' }]).codes.includes('FILE_FORBIDDEN')));
+test('diff: rename OUT of forbidden path rejected (source checked)', () => {
+  const r = mk({ allow_deletions: true }); assert.ok(diffWith(r, [{ status: 'R', mode_old: '100644', mode_new: '100644', old_path: '.github/workflows/a.yml', path: 'docs/evidence/ls-001/a.md' }]).codes.includes('FILE_FORBIDDEN'));
+});
+test('diff: rename within allowed needs allow_deletions; copy from forbidden source rejected', () => {
+  const rn = { status: 'R', mode_old: '100644', mode_new: '100644', old_path: 'docs/evidence/ls-001/a.md', path: 'docs/evidence/ls-001/b.md' };
+  assert.ok(diffWith(baseRsv(), [rn]).codes.includes('DELETION_NOT_ALLOWED')); assert.equal(diffWith(mk({ allow_deletions: true }), [rn]).exit, 0);
+  assert.ok(diffWith(baseRsv(), [{ status: 'C', mode_old: '100644', mode_new: '100644', old_path: 'CLAUDE.md', path: 'docs/evidence/ls-001/c.md' }]).codes.includes('FILE_FORBIDDEN'));
+});
+test('diff: base mismatch / not ancestor / missing head fail', () => {
+  assert.ok(V('check-diff', { facts: baseFacts(baseRsv(), { git: { base_sha: 'c'.repeat(40), head_sha: HEAD, base_is_ancestor: true, entries: [] } }) }).codes.includes('BASE_MISMATCH'));
+  assert.ok(diffWith(baseRsv(), [], { base_is_ancestor: false }).codes.includes('BASE_NOT_ANCESTOR'));
+  assert.ok(diffWith(baseRsv(), [], { head_sha: 'zz' }).exit === 3);
+});
+test('diff: missing git facts fail closed (3)', () => { const r = baseRsv(); const f = baseFacts(r); delete f.git; const x = V('check-diff', { rsv: r, facts: f }); assert.equal(x.exit, 3); assert.equal(x.v.verdict, 'ERROR'); });
+test('diff: malformed entry fails closed', () => assert.equal(diffWith(baseRsv(), [{ foo: 1 }]).exit, 3));
+test('diff: pre-push violation is REJECT, post-push (--pushed) is QUARANTINE with same exit code', () => {
+  const r = baseRsv(); const f = baseFacts(r, { git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [ent('src/x.ts')] } });
+  const a = V('check-diff', { rsv: r, facts: f }); const b = V('check-diff', { rsv: r, facts: f, args: ['--pushed'] });
+  assert.equal(a.v.verdict, 'REJECT'); assert.equal(b.v.verdict, 'QUARANTINE'); assert.equal(a.exit, 13); assert.equal(b.exit, 13);
+});
+test('diff: push after expires_at (push_time fact) is quarantined with code 11', () => {
+  const r = baseRsv(); const f = baseFacts(r, { push_time: '2026-12-12T18:00:05Z' }); const x = V('check-diff', { rsv: r, facts: f, args: ['--pushed'], now: '2026-12-12T17:00:00Z' }); assert.equal(x.v.verdict, 'QUARANTINE'); assert.equal(x.exit, 11);
+});
+test('diff: forbidden glob list in reservation cannot weaken builtins (empty forbidden still blocks CLAUDE.md)', () => {
+  const r = mk({ forbidden: [], allowed_files: ['CLAUDE.md', 'docs/**'] }); assert.ok(diffWith(r, [ent('CLAUDE.md')]).codes.includes('FILE_FORBIDDEN'));
+});
+test('diff: parseRawDiffZ parses modify, add, rename, copy and rejects garbage', () => {
+  const z = `:100644 100644 ${'1'.repeat(40)} ${'2'.repeat(40)} M\0a.md\0:000000 100644 ${'0'.repeat(40)} ${'3'.repeat(40)} A\0b.md\0:100644 100644 ${'1'.repeat(40)} ${'1'.repeat(40)} R100\0c.md\0d.md\0`;
+  const e = L.parseRawDiffZ(z); assert.equal(e.length, 3); assert.deepEqual([e[2].status, e[2].old_path, e[2].path], ['R', 'c.md', 'd.md']);
+  assert.throws(() => L.parseRawDiffZ('garbage\0x\0'));
+});
+test('diff: real git repository facts via --repo (add allowed file, then add CLAUDE.md)', () => {
+  const g = (...a) => require('child_process').execFileSync('git', ['-C', repoDir, ...a], { encoding: 'utf8' }).trim();
+  const repoDir = fs.mkdtempSync(path.join(TMP, 'repo-')); g('init', '-q'); g('config', 'user.email', 'a@b.c'); g('config', 'user.name', 'x'); g('config', 'commit.gpgsign', 'false');
+  fs.writeFileSync(path.join(repoDir, 'README'), 'x'); g('add', '.'); g('commit', '-qm', 'base'); const base = g('rev-parse', 'HEAD');
+  fs.mkdirSync(path.join(repoDir, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(repoDir, 'docs/evidence/ls-001/a.md'), 'ok'); g('add', '.'); g('commit', '-qm', `e\n\nLocal-SDK-Fence: ${RID}:2`);
+  const head1 = g('rev-parse', 'HEAD'); const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
+  let x = V('verify-push', { rsv: r, facts: f, args: ['--repo', repoDir, '--head', head1] }); assert.equal(x.exit, 0, JSON.stringify(x.v.reasons));
+  fs.writeFileSync(path.join(repoDir, 'CLAUDE.md'), 'evil'); g('add', '.'); g('commit', '-qm', 'bad'); const head2 = g('rev-parse', 'HEAD');
+  x = V('verify-push', { rsv: r, facts: f, args: ['--repo', repoDir, '--head', head2] }); assert.equal(x.exit, 14); assert.ok(x.codes.includes('FILE_FORBIDDEN')); assert.ok(x.codes.includes('FENCE_MISSING'));
+});
+
+// ------------------------------------------------------------------ fence
+const FN = (commits, comments = [], args = [], rsvOver = {}) => { const r = mk(rsvOver); return V('check-fence', { rsv: r, facts: baseFacts(r, { commits, comments }), args }); };
+const cm = (tok, rid = RID) => ({ sha: 'e'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${rid}:${tok}\n` });
+test('fence: current token OK', () => assert.equal(FN([cm(2)]).exit, 0));
+test('fence: lower token is STALE_WORKER (14)', () => { const x = FN([cm(1)]); assert.equal(x.exit, 14); assert.ok(x.codes.includes('STALE_WORKER')); });
+test('fence: one stale commit among good ones rejects', () => assert.equal(FN([cm(2), cm(1), cm(2)]).exit, 14));
+test('fence: higher-than-issued token (forged) rejected', () => assert.ok(FN([cm(3)]).codes.includes('FENCE_FUTURE')));
+test('fence: live --current-token higher than reservation token supersedes it', () => { const x = FN([cm(2)], [], ['--current-token', '3']); assert.equal(x.exit, 14); assert.ok(x.codes.includes('STALE_WORKER')); });
+test('fence: token >= current accepted up to max issued', () => assert.equal(FN([cm(3)], [], ['--current-token', '3'], { fencing_token: 3 }).exit, 0));
+test('fence: missing trailer rejected', () => assert.ok(FN([{ sha: 'e'.repeat(40), message: 'no trailer' }]).codes.includes('FENCE_MISSING')));
+test('fence: trailer for another reservation rejected', () => assert.ok(FN([cm(2, 'RSV-20261212T100000Z-ffff')]).codes.includes('FENCE_RESERVATION_MISMATCH')));
+test('fence: two different fence lines (smuggled stale+good) rejected as ambiguous', () => assert.ok(FN([{ sha: 'e'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${RID}:1\nLocal-SDK-Fence: ${RID}:2\n` }]).codes.includes('FENCE_AMBIGUOUS')));
+test('fence: malformed / case-variant fence line rejected', () => {
+  assert.ok(FN([{ sha: 'e'.repeat(40), message: `x\n\nlocal-sdk-fence: ${RID}:2x\n` }]).codes.includes('FENCE_AMBIGUOUS'));
+  assert.ok(FN([{ sha: 'e'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${RID}:-1\n` }]).codes.includes('FENCE_AMBIGUOUS'));
+});
+test('fence: LOCAL-SYNC checkpoint comment without token rejected, stale token rejected, good accepted', () => {
+  assert.ok(FN([cm(2)], [{ id: 1, body: '[LOCAL-SYNC] checkpoint head=abc' }]).codes.includes('FENCE_MISSING'));
+  assert.ok(FN([cm(2)], [{ id: 2, body: `[LOCAL-SYNC] checkpoint\nLocal-SDK-Fence: ${RID}:1` }]).codes.includes('STALE_WORKER'));
+  assert.equal(FN([cm(2)], [{ id: 3, body: `[LOCAL-SYNC] checkpoint\nLocal-SDK-Fence: ${RID}:2` }, { id: 4, body: 'unrelated chatter' }]).exit, 0);
+});
+test('fence: missing commits/comments facts fail closed', () => { const r = baseRsv(); const f = baseFacts(r); delete f.comments; assert.equal(V('check-fence', { rsv: r, facts: f }).exit, 3); });
+test('fence: stale worker post-push is quarantined', () => assert.equal(FN([cm(1)], [], ['--pushed']).v.verdict, 'QUARANTINE'));
+test('fence: bad --current-token is a usage error (2)', () => { const r = baseRsv(); const res = (() => { try { return run(['check-fence', '--reservation', wf(r), '--facts', wf(baseFacts(r)), '--current-token', 'x', '--now', NOW]); } catch (e) { return { err: e }; } })(); assert.ok(res.err); });
+
+// ------------------------------------------------------------------ lock
+const LK = (lock, over) => { const r = mk(over); return V('check-lock', { rsv: r, facts: baseFacts(r, { lock }) }); };
+test('lock: matching owner and seq OK', () => assert.equal(LK({ state: 'ACTIVE', owner: 'session_X', lock_seq: 17 }).exit, 0));
+test('lock: wrong lock_seq rejected (12)', () => { const x = LK({ state: 'ACTIVE', owner: 'session_X', lock_seq: 18 }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('LOCK_MISMATCH')); });
+test('lock: wrong owner rejected', () => assert.equal(LK({ state: 'ACTIVE', owner: 'session_Y', lock_seq: 17 }).exit, 12));
+test('lock: non-ACTIVE (DRAINING) rejected', () => assert.ok(LK({ state: 'DRAINING', owner: 'session_X', lock_seq: 17 }).codes.includes('LOCK_NOT_ACTIVE')));
+test('lock: missing / malformed lock fails closed', () => { assert.equal(LK(undefined).exit, 3); assert.equal(LK({ state: 'ACTIVE', owner: 'session_X', lock_seq: '17' }).exit, 3); });
+test('lock: owner string trick "session_X:evil" does not match', () => assert.equal(LK({ state: 'ACTIVE', owner: 'session_X:evil', lock_seq: 17 }).exit, 12));
+test('lock: expired reservation still reports lock identity only (allowExpired)', () => { const r = baseRsv(); const x = V('check-lock', { rsv: r, facts: baseFacts(r), now: '2026-12-13T00:00:00Z' }); assert.equal(x.exit, 0); });
+
+// ------------------------------------------------------------------ checkpoint
+const cpDoc = (o = {}) => ({ head: HEAD, time: '2026-12-12T10:50:00Z', tests: '12/12 passed', cost: { tokens: 1000, usd: 0.5 }, resources: { cpu_share: 2, ram_gib: 5, disk_gib: 3, pg_workers: 2, heavy_build_slot: false }, ...o });
+const CP = (o, { remote = HEAD, now = '2026-12-12T11:00:00Z', extra = {}, args = [] } = {}) => { const r = mk(extra.rsv || {}); const f = baseFacts(r, { checkpoint: cpDoc(o), remote_head: remote, ...(extra.facts || {}) }); return V('check-checkpoint', { rsv: r, facts: f, now, args }); };
+test('checkpoint: good checkpoint OK', () => assert.equal(CP({}).exit, 0));
+test('checkpoint: head differs from remote head -> 15', () => { const x = CP({}, { remote: 'c'.repeat(40) }); assert.equal(x.exit, 15); assert.ok(x.codes.includes('CHECKPOINT_HEAD_MISMATCH')); });
+test('checkpoint: missing remote head fails closed', () => { const r = baseRsv(); const f = baseFacts(r, { checkpoint: cpDoc() }); assert.equal(V('check-checkpoint', { rsv: r, facts: f }).exit, 3); });
+test('checkpoint: remote head via --remote-head argument', () => { const r = baseRsv(); assert.equal(V('check-checkpoint', { rsv: r, facts: baseFacts(r, { checkpoint: cpDoc() }), args: ['--remote-head', HEAD] }).exit, 0); });
+test('checkpoint: interval boundary (30m+60s grace OK, +1s late)', () => {
+  assert.equal(CP({ time: '2026-12-12T10:29:00Z' }, { now: '2026-12-12T10:59:00Z' }).exit, 0);
+  assert.ok(CP({ time: '2026-12-12T10:29:00Z' }, { now: '2026-12-12T11:00:01Z' }).codes.includes('CHECKPOINT_LATE'));
+});
+test('checkpoint: stale after stale_after_min (60m) -> CHECKPOINT_STALE', () => assert.ok(CP({ time: '2026-12-12T10:00:00Z' }, { now: '2026-12-12T11:00:01Z' }).codes.includes('CHECKPOINT_STALE')));
+test('checkpoint: clock skew: time 120s in future OK, 121s rejected', () => {
+  assert.equal(CP({ time: '2026-12-12T11:02:00Z' }).exit, 0); assert.ok(CP({ time: '2026-12-12T11:02:01Z' }).codes.includes('CHECKPOINT_TIME_INVALID'));
+});
+test('checkpoint: gap from previous checkpoint exceeding interval rejected', () => assert.ok(CP({}, { args: ['--previous-checkpoint-time', '2026-12-12T09:00:00Z'] }).codes.includes('CHECKPOINT_LATE')));
+test('checkpoint: previous time later than this one rejected', () => assert.ok(CP({}, { args: ['--previous-checkpoint-time', '2026-12-12T10:55:00Z'] }).codes.includes('CHECKPOINT_TIME_INVALID')));
+test('checkpoint: cost fields mandatory and sane', () => {
+  assert.ok(CP({ cost: undefined }).codes.includes('COST_INVALID')); assert.ok(CP({ cost: { tokens: -1, usd: 0 } }).codes.includes('COST_INVALID')); assert.ok(CP({ cost: { tokens: 1.5, usd: 0 } }).codes.includes('COST_INVALID'));
+  assert.ok(CP({ cost: { tokens: 1, usd: 'x' } }).codes.includes('COST_INVALID'));
+});
+test('checkpoint: resources over reservation -> 17', () => {
+  for (const k of ['cpu_share', 'ram_gib', 'disk_gib', 'pg_workers']) { const u = { cpu_share: 2, ram_gib: 5, disk_gib: 3, pg_workers: 2, heavy_build_slot: false }; u[k] = 99; const x = CP({ resources: u }); assert.equal(x.exit, 17, k); }
+  assert.equal(CP({ resources: { cpu_share: 2, ram_gib: 5, disk_gib: 3, pg_workers: 2, heavy_build_slot: true } }).exit, 17);
+});
+test('checkpoint: missing resources block rejected', () => assert.ok(CP({ resources: undefined }).codes.includes('CHECKPOINT_INVALID')));
+test('checkpoint: resource manager facts: pg workers above reservation / heavy lock without slot', () => {
+  const rm = (o) => ({ worker_id: 'local-sdk-1', pg_workers_active: 1, heavy_build_lock_holder: null, ...o });
+  assert.equal(CP({}, { extra: { facts: { resource_manager: rm({}) } } }).exit, 0);
+  assert.equal(CP({}, { extra: { facts: { resource_manager: rm({ pg_workers_active: 3 }) } } }).exit, 17);
+  assert.equal(CP({}, { extra: { facts: { resource_manager: rm({ heavy_build_lock_holder: 'local-sdk-1' }) } } }).exit, 17);
+  assert.equal(CP({}, { extra: { facts: { resource_manager: rm({ worker_id: 'local-sdk-2' }) } } }).exit, 3);
+});
+test('checkpoint: facts head must equal diffed head', () => assert.ok(CP({}, { extra: { facts: { git: { base_sha: BASE, head_sha: 'c'.repeat(40), base_is_ancestor: true, entries: [] } } } }).codes.includes('HEAD_MISMATCH')));
+test('checkpoint: after expiry rejected (11)', () => assert.equal(CP({ time: '2026-12-12T18:00:01Z' }, { now: '2026-12-12T18:00:30Z' }).exit, 11));
+
+// ------------------------------------------------------------------ reclaim
+const rcFacts = (o = {}) => ({ worker_shutdown_confirmed: true, last_checkpoint_head: HEAD, remote_head: HEAD, last_checkpoint_time: '2026-12-12T10:50:00Z', active_run_isolated_pids: [], lock_files_free: true, last_push_time: '2026-12-12T10:40:00Z', ...o });
+const RC = (o, now = '2026-12-12T11:00:00Z', over = {}) => { const r = mk(over); return V('check-reclaim', { rsv: r, facts: baseFacts(r, { reclaim: rcFacts(o) }), now }); };
+test('reclaim: all four conditions satisfied OK', () => assert.equal(RC({}).exit, 0));
+test('reclaim: active run-isolated PID blocks reclaim (16)', () => { const x = RC({ active_run_isolated_pids: [4242] }); assert.equal(x.exit, 16); assert.ok(x.codes.includes('RECLAIM_NOT_ALLOWED')); });
+test('reclaim: lock files not free blocks', () => assert.equal(RC({ lock_files_free: false }).exit, 16));
+test('reclaim: push within 10 minutes blocks; exactly 600s allowed', () => { assert.equal(RC({ last_push_time: '2026-12-12T10:50:01Z' }).exit, 16); assert.equal(RC({ last_push_time: '2026-12-12T10:50:00Z' }).exit, 0); });
+test('reclaim: neither shutdown confirmed nor stale blocks; stale (>=60m) allows', () => {
+  assert.equal(RC({ worker_shutdown_confirmed: false }).exit, 16);
+  assert.equal(RC({ worker_shutdown_confirmed: false, last_checkpoint_time: '2026-12-12T10:00:00Z' }, '2026-12-12T11:00:00Z').exit, 0);
+  assert.equal(RC({ worker_shutdown_confirmed: false, last_checkpoint_time: '2026-12-12T10:00:01Z' }, '2026-12-12T11:00:00Z').exit, 16);
+});
+test('reclaim: remote head != last checkpoint head blocks unless Cloud fetched it', () => {
+  assert.equal(RC({ remote_head: 'c'.repeat(40) }).exit, 16); assert.equal(RC({ remote_head: 'c'.repeat(40), cloud_fetched_head: 'c'.repeat(40) }).exit, 0); assert.equal(RC({ remote_head: 'c'.repeat(40), cloud_fetched_head: 'd'.repeat(40) }).exit, 16);
+});
+test('reclaim: missing or malformed facts fail closed (3)', () => {
+  for (const k of ['active_run_isolated_pids', 'lock_files_free', 'last_push_time', 'remote_head', 'worker_shutdown_confirmed']) { const o = rcFacts(); delete o[k]; const r = baseRsv(); assert.equal(V('check-reclaim', { rsv: r, facts: baseFacts(r, { reclaim: o }) }).exit, 3, k); }
+  assert.equal(RC({ active_run_isolated_pids: 'none' }).exit, 3); assert.equal(RC({ last_push_time: 'yesterday' }).exit, 3);
+});
+test('reclaim: allowed on an expired reservation (history preserved, token bump follows)', () => assert.equal(RC({}, '2026-12-13T00:00:00Z').exit, 0));
+test('reclaim: multiple unmet conditions are all reported', () => { const x = RC({ active_run_isolated_pids: [1], lock_files_free: false }); assert.ok(x.v.reasons.length >= 2); });
+
+// ------------------------------------------------------------------ verify-push, CLI, robustness
+test('verify-push: fully valid push OK, verdict JSON shape', () => { const x = V('verify-push'); assert.equal(x.exit, 0); assert.equal(x.v.verdict, 'OK'); assert.equal(x.v.code, 'OK'); assert.deepEqual(x.v.reasons, []); assert.equal(x.v.command, 'verify-push'); });
+test('verify-push: valid trailers do not substitute for attestation (forgery by a worker-authored reservation)', () => {
+  const r = baseRsv(); const f = baseFacts(r); f.issuer_attestation.author_login = 'hasm-local-worker'; const x = V('verify-push', { rsv: r, facts: f, args: ['--pushed'] }); assert.equal(x.v.verdict, 'QUARANTINE'); assert.equal(x.exit, 12);
+});
+test('verify-push: lock facts are mandatory', () => { const r = baseRsv(); const f = baseFacts(r); delete f.lock; assert.equal(V('verify-push', { rsv: r, facts: f }).exit, 3); });
+test('verify-push: priority: expiry (11) outranks file scope (13) and fence (14)', () => {
+  const r = baseRsv(); const f = baseFacts(r, { commits: [cm(1)], git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [ent('CLAUDE.md')] } }); assert.equal(V('verify-push', { rsv: r, facts: f, now: '2026-12-12T19:00:00Z' }).exit, 11);
+});
+test('verify-push: fence (14) outranks scope (13) when not expired', () => {
+  const r = baseRsv(); const f = baseFacts(r, { commits: [cm(1)], git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [ent('CLAUDE.md')] } }); assert.equal(V('verify-push', { rsv: r, facts: f }).exit, 14);
+});
+test('verify-push: status PAUSED rejected', () => assert.equal(V('verify-push', { rsv: mk({ status: 'PAUSED' }) }).exit, 12));
+test('verify-push: --require-checkpoint without checkpoint fails closed', () => assert.equal(V('verify-push', { args: ['--require-checkpoint'] }).exit, 3));
+test('verify-push: checkpoint included when present', () => { const r = baseRsv(); const f = baseFacts(r, { checkpoint: cpDoc({ resources: { cpu_share: 9, ram_gib: 5, disk_gib: 3, pg_workers: 2, heavy_build_slot: false } }), remote_head: HEAD }); assert.equal(V('verify-push', { rsv: r, facts: f }).exit, 17); });
+test('robust: garbled JSON reservation -> ERROR exit 3', () => { const res = (() => { try { return run(['validate', '--reservation', wf('{not json'), '--now', NOW]); } catch (e) { return { thrown: e }; } })(); assert.ok(res.thrown instanceof L.InputError); });
+function cli(args, input) { const r = spawnSync(process.execPath, [CLI, ...args], { input, encoding: 'utf8' }); return { status: r.status, out: r.stdout.trim() ? JSON.parse(r.stdout) : null, raw: r.stdout }; }
+test('cli: garbled JSON -> exit 3 + ERROR verdict', () => { const x = cli(['validate', '--reservation', wf('{garbage'), '--now', NOW]); assert.equal(x.status, 3); assert.equal(x.out.verdict, 'ERROR'); });
+test('cli: oversized input (>1 MiB) -> exit 3', () => { const x = cli(['validate', '--reservation', wf('{"a":"' + 'x'.repeat(1100000) + '"}'), '--now', NOW]); assert.equal(x.status, 3); });
+test('cli: top-level array / null / scalar -> exit 3', () => { for (const t of ['[]', 'null', '42', '"s"', '']) assert.equal(cli(['validate', '--reservation', wf(t), '--now', NOW]).status, 3, t); });
+test('cli: unreadable file and directory -> exit 3', () => { assert.equal(cli(['validate', '--reservation', path.join(TMP, 'nope.json')]).status, 3); assert.equal(cli(['validate', '--reservation', TMP]).status, 3); });
+test('cli: usage errors exit 2 (no command, unknown command, unknown flag, missing value, bad --now, no reservation)', () => {
+  for (const a of [[], ['frobnicate', '--reservation', 'x'], ['validate', '--reservation', 'x', '--nope'], ['validate', '--reservation'], ['validate', '--reservation', wf(baseRsv()), '--now', '2026-12-12'], ['validate'], ['validate', 'extra', '--reservation', 'x']]) { const x = cli(a); assert.equal(x.status, 2, JSON.stringify(a)); assert.equal(x.out.verdict, 'ERROR'); }
+});
+test('cli: reservation from stdin (-) works', () => { const r = baseRsv(); const x = cli(['validate', '--reservation', '-', '--facts', wf(baseFacts(r)), '--now', NOW], JSON.stringify(r)); assert.equal(x.status, 0); assert.equal(x.out.verdict, 'OK'); });
+test('cli: stdout is exactly one JSON line', () => { const r = baseRsv(); const x = cli(['validate', '--reservation', wf(r), '--facts', wf(baseFacts(r)), '--now', NOW]); assert.equal(x.raw.trim().split('\n').length, 1); });
+test('cli: --github is refused (offline contract, never silently skipped), exit 2', () => { const r = baseRsv(); assert.equal(cli(['validate', '--reservation', wf(r), '--facts', wf(baseFacts(r)), '--github', '--now', NOW]).status, 2); });
+test('cli: never exits 0 unless verdict is OK (sweep over error inputs)', () => {
+  for (const t of ['{}', '{"schema":1}', '[]', '']) { const x = cli(['verify-push', '--reservation', wf(t), '--now', NOW]); assert.notEqual(x.status, 0); assert.notEqual(x.out && x.out.verdict, 'OK'); }
+});
+test('cli: exit-code table matches contract', () => {
+  const codes = new Set(Object.values(L.EXIT)); for (const c of [3, 10, 11, 12, 13, 14, 15, 16, 17]) assert.ok(codes.has(c), `exit ${c} mapped`);
+  assert.equal(L.EXIT.STALE_WORKER, 14); assert.equal(L.EXIT.FILE_FORBIDDEN, 13); assert.equal(L.EXIT.EXPIRED, 11);
+});
+test('glob engine: ** and * semantics', () => {
+  assert.ok(L.matchGlob('a/**', 'a/b/c')); assert.ok(!L.matchGlob('a/*', 'a/b/c')); assert.ok(L.matchGlob('**/migrations/**', 'x/y/migrations/z')); assert.ok(L.matchGlob('**/migrations/**', 'migrations/z'));
+  assert.ok(!L.matchGlob('a/**', 'ab/c')); assert.ok(L.matchGlob('a/?.md', 'a/b.md')); assert.ok(!L.matchGlob('a/?.md', 'a/bb.md')); assert.ok(L.matchGlob('docs/LOCAL-SDK*', 'docs/LOCAL-SDK-QUEUE.md'));
+});
