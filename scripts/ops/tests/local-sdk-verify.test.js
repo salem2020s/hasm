@@ -27,7 +27,7 @@ const baseRsv = () => ({
 });
 const ent = (p, o = {}) => ({ status: 'M', mode_old: '100644', mode_new: '100644', path: p, ...o });
 const baseFacts = (rsv, over = {}) => ({
-  expected_cloud_login: 'cloud-bot',
+  expected_cloud_login: 'cloud-bot', branch: rsv.branch,
   issuer_attestation: { author_login: 'cloud-bot', commit_sha: 'c'.repeat(40), branch: 'local-sdk-coordination', file_sha256: L.sha256(Buffer.from(JSON.stringify(rsv), 'utf8')), signature_verified: true },
   enforcement: { mode: 'server_enforced', worker_login: 'hasm-local-worker', ruleset_branch_prefix: 'local/', worker_can_push_protected: false, workflow_scope: false, required_status: true },
   lock: { state: 'ACTIVE', owner: 'session_X', lock_seq: 17 },
@@ -575,5 +575,89 @@ test('R3: a missing or non-string status of another reservation holds its files 
 });
 test('R4: contract documents verify-push IN_PROGRESS, the LOCAL-SYNC rule and the config allow-list', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8');
-  assert.match(c, /`verify-push` requires status `IN_PROGRESS`/); assert.match(c, /ALLOW-LIST/); assert.match(c, /anywhere in a comment/);
+  assert.match(c, /`verify-push` requires status `IN_PROGRESS`/); assert.match(c, /ALLOW-LIST/); assert.match(c, /NOT DETECTED/);
+});
+
+// ------------------------------------------------------------------ round 4
+const withFacts = (rsv, over) => baseFacts(rsv, over);
+test('R4-M1: live token below the reservation token fails closed; fences must equal the reservation token', () => {
+  const r = mk({ fencing_token: 5 });
+  const f = withFacts(r, { commits: [{ sha: 'd'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${RID}:3\n` }, { sha: 'e'.repeat(40), message: `y\n\nLocal-SDK-Fence: ${RID}:1\n` }] });
+  const x = V('verify-push', { rsv: r, facts: f, args: ['--current-token', '1'] });
+  assert.equal(x.exit, 14); assert.ok(x.codes.includes('FENCE_UNVERIFIABLE'));
+  const y = V('check-fence', { rsv: r, facts: f, args: ['--current-token', '5'] });
+  assert.equal(y.exit, 14); assert.ok(y.codes.includes('STALE_WORKER'));
+  const hi = withFacts(r, { commits: [{ sha: 'd'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${RID}:6\n` }] });
+  assert.ok(V('check-fence', { rsv: r, facts: hi, args: ['--current-token', '5'] }).codes.includes('FENCE_FUTURE'));
+  const ok = withFacts(r, { commits: [{ sha: 'd'.repeat(40), message: `x\n\nLocal-SDK-Fence: ${RID}:5\n` }] });
+  assert.equal(V('check-fence', { rsv: r, facts: ok, args: ['--current-token', '5'] }).exit, 0);
+});
+test('R4-M2: verify-push and check-diff bind to the reservation branch (case-folded); missing branch refused', () => {
+  const r = baseRsv();
+  for (const cmd of ['check-diff', 'verify-push']) {
+    assert.ok(V(cmd, { rsv: r, facts: withFacts(r, { branch: 'feature/other' }) }).codes.includes('BRANCH_MISMATCH'), cmd);
+    assert.equal(V(cmd, { rsv: r, facts: withFacts(r, { branch: r.branch.toUpperCase() }) }).exit, 0, cmd);
+    const nf = withFacts(r); delete nf.branch;
+    const x = V(cmd, { rsv: r, facts: nf }); assert.equal(x.exit, 3); assert.ok(x.codes.includes('MISSING_FACTS'));
+    assert.equal(V(cmd, { rsv: r, facts: nf, args: ['--branch', r.branch] }).exit, 0, cmd);
+    assert.equal(V(cmd, { rsv: r, facts: nf, args: ['--branch', 'main'] }).exit, 13, cmd);
+  }
+});
+test('R4-L1: Windows device names and illegal characters in worker paths -> 13', () => {
+  const r = baseRsv(); r.allowed_files = ['docs/evidence/**'];
+  for (const p of ['aux', 'CON', 'nul.txt', 'com1', 'LPT9.log', 'prn.', 'aux .md', 'a*b', 'a<b', 'a>b', 'a|b', 'a"b', 'a?b', 'x.cs::$DATA']) {
+    const x = diffWith(r, [ent(`docs/evidence/${p}`)]); assert.equal(x.exit, 13, p); assert.ok(x.codes.includes('PATH_UNSAFE'), p);
+  }
+  assert.equal(diffWith(r, [ent('docs/evidence/console.md'), ent('docs/evidence/com10.md')]).exit, 0);
+});
+test('R4-L2: ops scripts, IDE config, root build entry points and governance docs are built-in forbidden even under broad allowed globs', () => {
+  const r = baseRsv(); r.allowed_files = ['scripts/**', 'docs/**', '.vscode/**', '.devcontainer/**', 'src/**'];
+  for (const p of ['scripts/ops/local-ci.sh', 'scripts/ops/other.js', '.vscode/tasks.json', '.devcontainer/devcontainer.json', 'docs/OWNER-PACKAGE-1.md', 'docs/EXTERNAL-AUDIT-AGENTS.md',
+    'docs/COORDINATION.md', 'docs/AUTONOMOUS-STATE.json', 'docs/DECISIONS.md', 'docs/ROADMAP.md', 'docs/SESSION-ROTATION.md', 'docs/INTEGRATION-STATUS.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md', 'src/Directory.Build.props', 'global.json', '.editorconfig', 'nuget.config', 'package.json', 'package-lock.json']) {
+    const x = diffWith(r, [ent(p)]); assert.equal(x.exit, 13, p); assert.ok(x.codes.includes('FILE_FORBIDDEN'), p);
+  }
+  assert.equal(diffWith(r, [ent('scripts/other/x.sh'), ent('docs/guide.md')]).exit, 0);
+});
+test('R4-L3: malformed existing_claims and non-string allowed_files of other reservations fail closed', () => {
+  const r = mk({ status: 'RESERVED' }); const claim = { reservation_id: RID, fencing_token: 2, base_sha: BASE, worker_id: 'local-sdk-1', claimed_at: '2026-12-12T10:10:00Z' };
+  const go = (over) => V('claim', { rsv: r, facts: withFacts(r, { claim, claim_server_time: claim.claimed_at, ...over }) });
+  assert.equal(go({}).exit, 0);
+  for (const ec of [[null], [5], ['x'], [{}], [{ reservation_id: 5 }]]) { const x = go({ existing_claims: ec }); assert.equal(x.exit, 3, JSON.stringify(ec)); }
+  const other = { reservation_id: 'RSV-20261212T090000Z-cd34', branch: 'local/other', status: 'DONE' };
+  for (const af of [[5], [null], ['a', 7]]) assert.equal(go({ active_reservations: [{ ...other, allowed_files: af }] }).exit, 3);
+});
+test('R4-L4: duplicate JSON keys at any depth are rejected (3), strings containing key-like text are fine', () => {
+  const r = JSON.stringify(baseRsv());
+  assert.throws(() => V('validate', { raw: r.replace('"status":"IN_PROGRESS"', '"status":"IN_PROGRESS","status":"DONE"') }), /duplicate key/);
+  assert.throws(() => V('validate', { raw: r.replace('"cpu_share":2', '"cpu_share":2,"cpu_share":1') }), /duplicate key/);
+  assert.equal(require('../local-sdk-verify.js').main(['validate', '--reservation', wf(r.replace('"status":"IN_PROGRESS"', '"status":"IN_PROGRESS","status":"DONE"'))]), 3);
+  assert.ok(V('validate', { raw: r.replace('"acceptance":["registry equality"]', '"acceptance":["a\\",\\"status\\":1"]') }).exit, 0);
+  assert.throws(() => L.parseJsonText('{"a":[{"b":1,"b":2}]}', 't'), L.InputError);
+  assert.doesNotThrow(() => L.parseJsonText('{"a":{"b":1},"c":{"b":2},"d":[{"b":1},{"b":1}]}', 't'));
+});
+test('R4-L5: checkpoint before issued_at rejected (15); cumulative cost decrease detected when previous_cost given', () => {
+  const r = baseRsv(); const cp = (o = {}) => ({ head: HEAD, time: '2026-12-12T10:50:00Z', cost: { tokens: 100, usd: 1 }, tests: 'ok', resources: { cpu_share: 1, ram_gib: 1, disk_gib: 1, pg_workers: 0, heavy_build_slot: false }, ...o });
+  const go = (c, over = {}) => V('check-checkpoint', { rsv: r, now: '2026-12-12T11:00:00Z', facts: withFacts(r, { checkpoint: c, remote_head: HEAD, ...over }) });
+  assert.equal(go(cp()).exit, 0);
+  const x = go(cp({ time: '2026-12-12T09:59:59Z' })); assert.equal(x.exit, 15); assert.ok(x.codes.includes('CHECKPOINT_TIME_INVALID'));
+  assert.equal(go(cp(), { previous_cost: { tokens: 50, usd: 0.5 } }).exit, 0);
+  const d = go(cp(), { previous_cost: { tokens: 500, usd: 0.5 } }); assert.equal(d.exit, 15); assert.ok(d.codes.includes('COST_INVALID'));
+  assert.equal(go(cp(), { previous_cost: { tokens: 'x' } }).exit, 3);
+});
+test('R4-L6: ** is recursive only as a whole segment', () => {
+  assert.ok(L.matchGlob('src/**', 'src/a/b')); assert.ok(L.matchGlob('src/**/x.ts', 'src/x.ts')); assert.ok(L.matchGlob('src/**/x.ts', 'src/a/b/x.ts'));
+  assert.ok(L.matchGlob('src/a**', 'src/ab')); assert.ok(!L.matchGlob('src/a**', 'src/ab/c')); assert.ok(!L.matchGlob('src/**a', 'src/x/a')); assert.ok(!L.matchGlob('src/a**/x', 'src/ab/c/x'));
+});
+test('R4-L7: obfuscated LOCAL-SYNC forms are ambiguity-rejected (14), strict line-start marker still fenced', () => {
+  const r = baseRsv();
+  const go = (body) => V('check-fence', { rsv: r, facts: withFacts(r, { comments: [{ id: 1, body }] }) });
+  for (const b of ['[`LOCAL`-`SYNC`] checkpoint', 'done [LOCAL&#45;SYNC]', 'x [LOCAL&#x2d;SYNC]', 'done LOCAL<b></b>-SYNC', 'x [LОCAL-SYNC]', 'x [LOCAL‑SYNC] mid', 'x `LOCAL-SYNC`']) {
+    const x = go(b); assert.equal(x.exit, 14, b); assert.ok(x.codes.includes('FENCE_AMBIGUOUS'), b);
+  }
+  assert.ok(go(`[LOCAL-SYNC] ok\nLocal-SDK-Fence: ${RID}:2`).exit === 0);
+  assert.ok(go('[LOCAL-SYNC] no fence').codes.includes('FENCE_MISSING'));
+  assert.equal(go('hello world').exit, 0);
+});
+test('R4-L8: git collector stderr is silenced (cosmetic hints)', () => {
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'local-sdk-verify.js'), 'utf8').includes("stdio: ['ignore', 'pipe', 'ignore']"));
 });

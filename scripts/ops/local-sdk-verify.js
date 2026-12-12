@@ -9,7 +9,7 @@ const L = require('./local-sdk/lib');
 
 const COMMANDS = ['validate', 'claim', 'check-diff', 'check-checkpoint', 'check-fence', 'check-reclaim', 'check-lock', 'verify-push'];
 const VALUE_FLAGS = ['reservation', 'facts', 'claim', 'lock-json', 'remote-head', 'checkpoint', 'git-facts', 'repo', 'head', 'commits', 'reclaim-facts',
-  'now', 'cloud-login', 'current-token', 'previous-checkpoint-time', 'resource-facts'];
+  'now', 'branch', 'cloud-login', 'current-token', 'previous-checkpoint-time', 'resource-facts'];
 const BOOL_FLAGS = ['pushed', 'authoring', 'github', 'require-checkpoint'];
 
 class UsageError extends Error {}
@@ -86,7 +86,7 @@ function collectGit(repo, base, head, opts = {}) {
   };
   const pre = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', 'diff.external=', '-c', 'core.pager=cat',
     '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.commitGraph=false', '-c', 'diff.ignoreSubmodules=none', '-c', 'status.submoduleSummary=false', '-C', repo];
-  const gitRaw = (args, opts) => execFileSync('git', [...pre, ...args], { maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', env, ...opts });
+  const gitRaw = (args, opts) => execFileSync('git', [...pre, ...args], { maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'], ...opts });
   // N1: refuse repositories carrying history overrides (grafts, shallow, replace refs, alternates) instead of trusting neutralisation alone.
   const gitDirs = [gitRaw(['rev-parse', '--git-dir']).trim(), gitRaw(['rev-parse', '--git-common-dir']).trim()].map((x) => path.resolve(repo, x));
   // R1(3): --repo must be the top level of the work tree (or the bare git dir itself): a subdirectory makes porcelain path-limit to a prefix.
@@ -124,6 +124,7 @@ function run(argv, stdinCache = {}) {
   opt('claim', 'claim', 'claim'); opt('lock-json', 'lock', 'lock'); opt('checkpoint', 'checkpoint', 'checkpoint');
   opt('git-facts', 'git', 'git-facts'); opt('reclaim-facts', 'reclaim', 'reclaim-facts'); opt('resource-facts', 'resource_manager', 'resource-facts');
   if (a.commits) { const c = readInput(a.commits, 'commits', stdinCache).obj; facts.commits = c.commits; if (c.comments !== undefined) facts.comments = c.comments; }
+  if (a.branch) facts.branch = a.branch;
   if (a['remote-head']) facts.remote_head = a['remote-head'];
   if (a['previous-checkpoint-time']) facts.previous_checkpoint_time = a['previous-checkpoint-time'];
   if (a.repo) { if (!a.head) throw new UsageError('--repo needs --head'); const g = collectGit(a.repo, String(rsv.base_sha), a.head); facts.git = g.git; facts.commits = g.commits; if (!facts.comments) facts.comments = []; }
@@ -155,14 +156,14 @@ function run(argv, stdinCache = {}) {
     lock: () => reasons.push(...L.checkLock(rsv, facts.lock)),
     claim: () => reasons.push(...L.checkClaim(rsv, facts.claim, facts, now)),
     diff: () => {
-      reasons.push(...L.checkDiff(rsv, facts.git));
+      reasons.push(...L.checkDiff(rsv, facts.git, facts.branch));
       if (facts.push_time !== undefined) { const p = L.ts(facts.push_time); if (Number.isNaN(p)) reasons.push(L.R('INPUT_INVALID', 'push_time invalid')); else if (p > L.ts(rsv.expires_at)) reasons.push(L.R('EXPIRED', 'push after expires_at')); }
       if (facts.git && Array.isArray(facts.git.entries)) outFacts.changed_paths = facts.git.entries.length;
       if (facts.git && typeof facts.git.head_sha === 'string') outFacts.head = facts.git.head_sha;
     },
     fence: () => reasons.push(...L.checkFence(rsv, facts, curTok)),
     checkpoint: () => {
-      reasons.push(...L.checkCheckpoint(rsv, facts.checkpoint, facts.remote_head, now, { previous_time: facts.previous_checkpoint_time, resource_manager: facts.resource_manager }));
+      reasons.push(...L.checkCheckpoint(rsv, facts.checkpoint, facts.remote_head, now, { previous_time: facts.previous_checkpoint_time, resource_manager: facts.resource_manager, previous_cost: facts.previous_cost }));
       if (facts.git && facts.checkpoint && facts.git.head_sha !== facts.checkpoint.head) reasons.push(L.R('HEAD_MISMATCH', 'checkpoint head differs from the diffed head'));
     },
     reclaim: () => reasons.push(...L.checkReclaim(rsv, facts.reclaim, now, facts.lock)),

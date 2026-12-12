@@ -18,7 +18,7 @@ const EXIT = {
   EXPIRED: 11, CLAIM_LATE: 11, CLAIM_TIME_INVALID: 11,
   ATTESTATION_MISSING: 12, ATTESTATION_INVALID: 12, ATTESTATION_UNSIGNED: 12, ATTESTATION_HASH_MISMATCH: 12,
   ENFORCEMENT_INVALID: 12, LOCK_MISMATCH: 12, LOCK_NOT_ACTIVE: 12, CLAIM_MISMATCH: 12, DOUBLE_CLAIM: 12, RESERVATION_OVERLAP: 12,
-  FILE_FORBIDDEN: 13, FILE_NOT_ALLOWED: 13, PATH_UNSAFE: 13, DELETION_NOT_ALLOWED: 13, MODE_VIOLATION: 13,
+  FILE_FORBIDDEN: 13, BRANCH_MISMATCH: 13, FILE_NOT_ALLOWED: 13, PATH_UNSAFE: 13, DELETION_NOT_ALLOWED: 13, MODE_VIOLATION: 13,
   SYMLINK_OR_SUBMODULE: 13, BASE_MISMATCH: 13, BASE_NOT_ANCESTOR: 13, HEAD_MISMATCH: 13, TYPE_CHANGE: 13,
   STALE_WORKER: 14, FENCE_MISSING: 14, FENCE_FUTURE: 14, FENCE_AMBIGUOUS: 14, FENCE_RESERVATION_MISMATCH: 14, FENCE_UNVERIFIABLE: 14,
   CHECKPOINT_HEAD_MISMATCH: 15, CHECKPOINT_LATE: 15, CHECKPOINT_STALE: 15, CHECKPOINT_INVALID: 15,
@@ -39,7 +39,31 @@ function parseJsonText(text, label) {
   try { v = JSON.parse(text); } catch (e) { throw new InputError(`${label}: invalid JSON`); }
   if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new InputError(`${label}: top level must be an object`);
   rejectProtoKeys(v, label);
+  rejectDuplicateKeys(text, label);
   return v;
+}
+// L4: JSON.parse keeps the last duplicate key; a first-wins reader (Cloud/Console tooling) would see a different scope. Rejected at any depth.
+// The text is already known to be valid JSON, so this is a small tokenizer pass over it.
+function rejectDuplicateKeys(text, label) {
+  const stack = []; // per container: Set of keys (object) or null (array)
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top && expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1));
+        if (top.has(key)) throw new InputError(`${label}: duplicate key ${JSON.stringify(key)}`);
+        top.add(key); expectKey = false;
+      }
+      i = j;
+    } else if (c === '{') { stack.push(new Set()); expectKey = true; }
+    else if (c === '[') { stack.push(null); expectKey = false; }
+    else if (c === '}' || c === ']') { stack.pop(); expectKey = false; }
+    else if (c === ',') { const top = stack[stack.length - 1]; expectKey = top instanceof Set; }
+  }
 }
 class InputError extends Error {}
 // Keys named like Object.prototype members are never legitimate input (L1): rejected at any depth, fail closed (exit 3).
@@ -114,6 +138,9 @@ const BUILTIN_FORBIDDEN = [
   // agent-instruction and tool-config analogues (N2) and the verifier's own test (N7)
   '**/CLAUDE.local.md', '**/AGENTS.override.md', '**/.mcp.json', '**/*.local.md',
   'scripts/ops/tests/local-sdk-verify.test.js',
+  // round 4 (L2): every ops script (local-ci.sh etc.), auto-run IDE and dev-container config, root build/CI entry points, governance documents
+  'scripts/ops/**', '**/.vscode/**', '**/.devcontainer/**', 'package.json', 'package-lock.json', '**/nuget.config', '**/Directory.Build.*', '**/global.json', '**/.editorconfig',
+  'docs/OWNER-PACKAGE*', 'docs/EXTERNAL-AUDIT-AGENTS.md', 'docs/DESIGN-FIDELITY-DOD.md', 'docs/UI-UX-DESIGN-SPECIFICATION*', 'docs/VISUAL-LOCALIZATION-QA.md', 'docs/LOCAL-CI-PARITY.md',
 ];
 const GLOB_CHARS = /^[A-Za-z0-9._/*?@+-]+$/;
 function validGlob(g, isAllowed) {
@@ -132,7 +159,9 @@ function globToRegex(g) {
   for (let i = 0; i < g.length; i++) {
     const c = g[i];
     if (c === '*') {
-      if (g[i + 1] === '*') {
+      // L6: `**` is recursive only as a WHOLE path segment; inside a segment (src/a**) each * is a single-segment wildcard.
+      const segStart = i === 0 || g[i - 1] === '/';
+      if (g[i + 1] === '*' && segStart && (i + 2 === g.length || g[i + 2] === '/')) {
         if (g[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
       } else re += '[^/]*';
     } else if (c === '?') re += '[^/]';
@@ -155,6 +184,8 @@ function unsafePath(p) {
     if (/[. ]$/.test(s)) return 'trailing dot or space (Windows alias)';
     if (/~\d/.test(s)) return 'short-name alias';
     if (s.includes(':')) return 'colon (stream or drive)';
+    if (/[*?<>|"]/.test(s)) return 'Windows-illegal character';
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s.split('.')[0].replace(/[. ]+$/, ''))) return 'Windows reserved device name';
   }
   return null;
 }
@@ -232,12 +263,13 @@ function checkClaim(rsv, claim, facts, now) {
   if (rsv.status !== 'RESERVED') out.push(R(rsv.status === 'IN_PROGRESS' ? 'DOUBLE_CLAIM' : 'STATUS_NOT_ACTIVE', `reservation status ${rsv.status}`));
   const prior = (facts && Array.isArray(facts.existing_claims)) ? facts.existing_claims : null;
   if (prior === null) out.push(R('MISSING_FACTS', 'existing_claims list absent (needed to detect a double claim)'));
-  else if (prior.some((c) => c && c.reservation_id === rsv.reservation_id)) out.push(R('DOUBLE_CLAIM', 'a claim for this reservation already exists'));
+  else if (prior.some((c) => !c || typeof c !== 'object' || Array.isArray(c) || typeof c.reservation_id !== 'string')) out.push(R('MISSING_FACTS', 'malformed existing_claims entry'));
+  else if (prior.some((c) => c.reservation_id === rsv.reservation_id)) out.push(R('DOUBLE_CLAIM', 'a claim for this reservation already exists'));
   const act = facts && Array.isArray(facts.active_reservations) ? facts.active_reservations : null;
   if (act === null) out.push(R('MISSING_FACTS', 'active_reservations list absent (needed to detect overlapping reservations)'));
   else {
     for (const o of act) {
-      if (!o || typeof o !== 'object' || typeof o.reservation_id !== 'string' || typeof o.branch !== 'string' || !Array.isArray(o.allowed_files)) { out.push(R('MISSING_FACTS', 'malformed active_reservations entry')); continue; }
+      if (!o || typeof o !== 'object' || typeof o.reservation_id !== 'string' || typeof o.branch !== 'string' || !Array.isArray(o.allowed_files) || o.allowed_files.some((g) => typeof g !== 'string')) { out.push(R('MISSING_FACTS', 'malformed active_reservations entry')); continue; }
       if (o.reservation_id === rsv.reservation_id) continue;
       // N4: every non-terminal status (PAUSED, STALE, REVIEW_REQUIRED, unknown, any case) still holds its branch and files.
       // R3: a missing or non-string status is unknown and therefore holds (fail closed); only a known terminal string releases.
@@ -295,8 +327,11 @@ function pathVerdict(p, rsv, forb, kind) {
   else if (!rsv.allowed_files.some((g) => matchGlob(g, p))) out.push(R('FILE_NOT_ALLOWED', `${p} (${kind})`));
   return out;
 }
-function checkDiff(rsv, git) {
+function checkDiff(rsv, git, branch) {
   const out = [];
+  // M2: the diff must be of the reserved branch. The branch name is a server-supplied fact (never from the worker); missing = fail closed.
+  if (typeof branch !== 'string' || !branch) out.push(R('MISSING_FACTS', 'branch fact absent (--branch or facts.branch): the diff cannot be bound to the reservation branch'));
+  else if (branch.toLowerCase() !== rsv.branch.toLowerCase()) out.push(R('BRANCH_MISMATCH', `verified branch ${JSON.stringify(branch)} differs from reservation branch ${rsv.branch}`));
   if (!git || typeof git !== 'object' || !Array.isArray(git.entries)) return [R('MISSING_FACTS', 'git.entries absent')];
   if (git.base_sha !== rsv.base_sha) out.push(R('BASE_MISMATCH', 'git facts base differs from reservation'));
   if (git.base_is_ancestor !== true) out.push(R('BASE_NOT_ANCESTOR', 'base_sha is not an ancestor of head'));
@@ -347,19 +382,27 @@ function fenceOf(text) {
   }
   return found;
 }
-function fenceCheck(rsv, label, text, current, maxIssued) {
+function fenceCheck(rsv, label, text) {
   const f = fenceOf(text);
   if (f.length === 0) return [R('FENCE_MISSING', label)];
   if (f.length > 1 || f[0].bad) return [R('FENCE_AMBIGUOUS', `${label}: ${f.length} fence lines or malformed`)];
   if (f[0].rid !== rsv.reservation_id) return [R('FENCE_RESERVATION_MISMATCH', label)];
-  if (f[0].token < current) return [R('STALE_WORKER', `${label}: token ${f[0].token} < ${current}`)];
-  if (f[0].token > maxIssued) return [R('FENCE_FUTURE', `${label}: token ${f[0].token} > ${maxIssued}`)];
+  // M1: every fence must equal the reservation's own token exactly (lower = stale, higher = future).
+  if (f[0].token < rsv.fencing_token) return [R('STALE_WORKER', `${label}: token ${f[0].token} < reservation token ${rsv.fencing_token}`)];
+  if (f[0].token > rsv.fencing_token) return [R('FENCE_FUTURE', `${label}: token ${f[0].token} > reservation token ${rsv.fencing_token}`)];
   return [];
 }
+const HOMOGLYPH = { '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0441': 'c', '\u0455': 's', '\u0456': 'i', '\u0443': 'y', '\u0445': 'x', '\u03bf': 'o', '\u03b9': 'i', '`': '',
+  '\u0410': 'A', '\u0415': 'E', '\u041e': 'O', '\u0421': 'C', '\u0405': 'S', '\u0406': 'I', '\u041a': 'K', '\u041c': 'M', '\u039f': 'O', '\u0399': 'I', '\u039a': 'K' };
+const safeCp = (n) => { try { return String.fromCodePoint(n); } catch (e) { return '-'; } };
 function syncMarker(body) {
   const norm = String(body).normalize('NFKC').replace(/[­͏؜ᅟᅠ឴឵᠋-᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ]/g, '')
     .replace(/[‐-―−﹘﹣－]/g, '-');
-  let any = /local[\s\-_.*\\]*sync/i.test(norm);
+  // L7: obfuscations that a renderer shows as LOCAL-SYNC (code spans, HTML tags and entities mid-line, Cyrillic/Greek homoglyphs) are
+  // folded into a LOOSE copy used only for the any-position ambiguity test; they are rejected (FENCE_AMBIGUOUS), never treated as a marker.
+  const loose = norm.replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]{1,6});/gi, (m, h) => safeCp(parseInt(h, 16))).replace(/&#(\d{1,7});/g, (m, d) => safeCp(Number(d)))
+    .replace(/&[a-z]{2,10};/gi, '-').replace(/[`\u0430\u0435\u043e\u0441\u0455\u0456\u0443\u0445\u03bf\u03b9\u0455]/g, (ch) => HOMOGLYPH[ch] || '').replace(/[\u0410\u0415\u041e\u0421\u0405\u0406\u041a\u041c\u039f\u0399\u039a]/g, (ch) => HOMOGLYPH[ch] || '');
+  let any = /local[\s\-_.*\\]*sync/i.test(norm) || /local[\s\-_.*\\]*sync/i.test(loose);
   for (const line of norm.split(/[\r\n\u2028\u2029\u0085]+/)) {
     let l = line.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').replace(/\\/g, '');
     l = l.replace(/^(?:[\s>*_`~#+\-|:]|\d+[.)]|[a-z][.)](?=\s))+/i, '');
@@ -373,14 +416,15 @@ function checkFence(rsv, facts, currentToken) {
   if (currentToken === undefined) return [R('FENCE_UNVERIFIABLE', 'live fencing token not supplied (--current-token); staleness cannot be checked')];
   const current = currentToken;
   if (!Number.isInteger(current) || current < 1) return [R('INPUT_INVALID', 'current token invalid')];
-  const maxIssued = Math.max(current, rsv.fencing_token);
+  // M1: tokens only grow and the reservation is issued with the live token, so live < reservation is an inconsistent state: fail closed.
+  if (current < rsv.fencing_token) return [R('FENCE_UNVERIFIABLE', `live token ${current} < reservation token ${rsv.fencing_token}: inconsistent token facts`)];
   const commits = facts && facts.commits; const comments = facts && facts.comments;
   if (!Array.isArray(commits)) return [R('MISSING_FACTS', 'commits list absent')];
   if (!Array.isArray(comments)) return [R('MISSING_FACTS', 'comments list absent')];
   if (commits.length === 0 && facts.git && Array.isArray(facts.git.entries) && facts.git.entries.length > 0) out.push(R('FENCE_UNVERIFIABLE', 'diff has changes but the commit list is empty'));
   for (const c of commits) {
     if (!c || typeof c.sha !== 'string' || typeof c.message !== 'string') { out.push(R('MISSING_FACTS', 'malformed commit fact')); continue; }
-    out.push(...fenceCheck(rsv, `commit ${c.sha.slice(0, 12)}`, c.message, current, maxIssued));
+    out.push(...fenceCheck(rsv, `commit ${c.sha.slice(0, 12)}`, c.message));
   }
   for (const c of comments) {
     if (!c || typeof c.body !== 'string') { out.push(R('MISSING_FACTS', 'malformed comment fact')); continue; }
@@ -389,7 +433,7 @@ function checkFence(rsv, facts, currentToken) {
     const m = syncMarker(c.body);
     if (m === 'none') continue;
     if (m === 'unparsable') { out.push(R('FENCE_AMBIGUOUS', `comment ${c.id === undefined ? '?' : c.id}: LOCAL-SYNC present but not a strict line-start marker`)); continue; }
-    out.push(...fenceCheck(rsv, `comment ${c.id === undefined ? '?' : c.id}`, c.body, current, maxIssued));
+    out.push(...fenceCheck(rsv, `comment ${c.id === undefined ? '?' : c.id}`, c.body));
   }
   if (current > rsv.fencing_token) out.push(R('STALE_WORKER', `reservation token ${rsv.fencing_token} < live token ${current}: reservation superseded`));
   return out;
@@ -417,6 +461,7 @@ function checkCheckpoint(rsv, cp, remoteHead, now, extra = {}) {
   if (Number.isNaN(t)) out.push(R('CHECKPOINT_TIME_INVALID', 'time not UTC'));
   else {
     if (t > now + SKEW_SEC * 1000) out.push(R('CHECKPOINT_TIME_INVALID', 'checkpoint time in the future'));
+    if (t < ts(rsv.issued_at)) out.push(R('CHECKPOINT_TIME_INVALID', 'checkpoint dated before issued_at'));
     if (now - t > rsv.stale_after_min * 60000) out.push(R('CHECKPOINT_STALE', `older than stale_after_min ${rsv.stale_after_min}`));
     else if (now - t > (rsv.checkpoint_interval_min * 60 + CHECKPOINT_GRACE_SEC) * 1000) out.push(R('CHECKPOINT_LATE', `older than checkpoint_interval_min ${rsv.checkpoint_interval_min}`));
     if (extra.previous_time !== undefined) {
@@ -428,6 +473,7 @@ function checkCheckpoint(rsv, cp, remoteHead, now, extra = {}) {
   }
   const c = cp.cost;
   if (!c || !Number.isInteger(c.tokens) || c.tokens < 0 || typeof c.usd !== 'number' || !Number.isFinite(c.usd) || c.usd < 0) out.push(R('COST_INVALID', 'cost.tokens (int) and cost.usd (number) are mandatory and non-negative'));
+  else if (extra.previous_cost !== undefined && (!extra.previous_cost || !Number.isInteger(extra.previous_cost.tokens) || typeof extra.previous_cost.usd !== 'number')) out.push(R('MISSING_FACTS', 'previous_cost malformed (needs tokens int, usd number)'));
   else if (extra.previous_cost && (c.tokens < extra.previous_cost.tokens || c.usd < extra.previous_cost.usd)) out.push(R('COST_INVALID', 'cumulative cost decreased'));
   if (typeof cp.tests !== 'string' || cp.tests.length === 0) out.push(R('CHECKPOINT_INVALID', 'tests summary absent'));
   const u = cp.resources; const r = rsv.resources;
