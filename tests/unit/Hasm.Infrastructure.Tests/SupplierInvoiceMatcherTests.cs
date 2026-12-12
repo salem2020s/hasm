@@ -188,6 +188,18 @@ public class SupplierInvoiceMatcherTests
         Assert.Equal(SupplierInvoiceRefusal.NetNotPositive, M(I(5m, 0.01m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa)).RefusalCode);   // any offered net: the derived final share is 0
     }
 
+    /// <summary>Review L-3: the tax cap compares against the ROUNDED ExpectedTax (half away from zero, base minor units): ExpectedTax 0.056 rounds to 0.06, so the final residual share carrying 0.06 is accepted; an unrounded cap (0.056) would wrongly refuse it. Same for 3-decimal minor units (0.0565 to 0.057).</summary>
+    [Fact]
+    public void Tax_cap_uses_the_rounded_expected_tax_so_the_final_residual_share_is_accepted()
+    {
+        var two = M(I(1m, 1.00m, 0.06m), R(qty: 1m, val: 1.00m, tax: 0.056m, taxId: TaxId));
+        Assert.True(two.Accepted, two.RefusalCode);
+        Assert.Equal(0.06m, two.Clearing!.Lines[0].TaxDebit);
+        var three = SupplierInvoiceMatcher.Match(I(1m, 1.000m, 0.057m, cur: "JOD", minor: 3), [R(qty: 1m, val: 1.000m, tax: 0.0565m, taxId: TaxId, cur: "JOD")], Taxes, Grni, CtlV, "JOD");
+        Assert.True(three.Accepted, three.RefusalCode);
+        Assert.Equal(0.057m, three.Clearing!.Lines[0].TaxDebit);
+    }
+
     /// <summary>Review M-1 worked example: 10 units, valuation 1.00, ExpectedTax 0.05 (fully recoverable); one-unit invoices net 0.10 tax 0.01. Five shares clear 0.05 of tax; the sixth would over-clear (0.06 &gt; 0.05) and is refused; (the final residual share then carries tax 0).</summary>
     [Fact]
     public void Worked_example_tax_over_clear_by_rounding_drift_is_refused_by_the_cumulative_tax_cap()
