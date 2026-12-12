@@ -507,7 +507,7 @@ public class EntitlementVerifierTests
             .Concat(AllowedIdentityFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "Identity", n)))
             .Concat(AllowedStateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "State", n))).ToArray();
 
-    private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs"];
+    private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs", "StatusTokenVerifier.cs"];
     // slice L2 (installation identity) lives in its own named subfolder of the licensing folder; its own inert/wiring scan is InstallationIdentityTests
     private static readonly string[] AllowedIdentityFiles = ["InstallationIdentity.cs", "InstallationProof.cs", "LinuxFileKeyStore.cs", "ProtectedKeyStore.cs", "WindowsCngKeyStore.cs"];
     // slice L4a (licence state, enforcement policy, Trial counter logic) lives in its own named subfolder; its own inert/wiring scan is LicenceStateTests
@@ -525,7 +525,7 @@ public class EntitlementVerifierTests
     }
 
     [Fact]
-    public void The_licensing_folder_holds_only_the_two_named_files_and_no_dependency_injection_or_hosting_code()
+    public void The_licensing_folder_holds_only_the_named_files_and_no_dependency_injection_or_hosting_code()
     {
         var dir = Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Licensing");
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
@@ -548,7 +548,7 @@ public class EntitlementVerifierTests
         var types = asm.GetTypes().Where(t => t.Namespace == "Hasm.Infrastructure.Licensing").ToList();
         Assert.NotEmpty(types);
         Assert.All(types, t => Assert.Contains(t.Name, new[] { "EntitlementCodec", "EntitlementVerifier", "EntitlementEvaluator", "EntitlementPayload", "EntitlementPublicKey", "EntitlementExpectation", "BuildInfo", "IEntitlementAuditSink", "EntitlementVerdict",
-            "EntitlementBasis", "EntitlementEvaluation", "Capability", "SubscriptionState", "StatusTokenInfo", "SubscriptionStateMachine", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
+            "EntitlementBasis", "EntitlementEvaluation", "Capability", "SubscriptionState", "StatusTokenInfo", "SubscriptionStateMachine", "EffectiveTime", "VersionRule", "TrialLimits", "SupportWindow", "StatusTokenVerifier", "StatusTokenPayload", "StatusTokenVerdict" }.Concat(t.Name.StartsWith('<') ? [t.Name] : [])));
         foreach (var t in types)
         {
             foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
