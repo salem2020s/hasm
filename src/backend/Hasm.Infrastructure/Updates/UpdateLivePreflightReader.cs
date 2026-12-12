@@ -83,16 +83,67 @@ public static class UpdateLivePreflightReader
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or InvalidCastException) { return null; }
     }
 
-    /// <summary>Free bytes available to the updater on the volume of an existing absolute directory. Null when the directory does not exist or the volume cannot be read.</summary>
+    /// <summary>
+    /// Free bytes available to the updater on the volume that actually holds <paramref name="directory"/> (the install directory): the deepest existing ancestor is resolved through
+    /// symbolic links, then on Windows the volume (drive letter or mounted folder) is asked directly and elsewhere the mount with the longest matching prefix of the real path is used.
+    /// Null (a refusal for the caller) when the path is not absolute, has no existing ancestor, or the volume cannot be read. Read-only.
+    /// </summary>
     public static long? FreeBytes(string directory)
     {
         try
         {
-            if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory)) return null;
-            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace;
+            if (!Path.IsPathFullyQualified(directory)) return null;
+            var real = ResolveRealExistingPath(Path.GetFullPath(directory));
+            if (real is null) return null;
+            if (OperatingSystem.IsWindows())
+                return GetDiskFreeSpaceEx(real, out var avail, out _, out _) && avail <= long.MaxValue ? (long)avail : null;
+            var root = SelectMountRoot(real, DriveInfo.GetDrives().Select(d => d.Name), StringComparison.Ordinal);
+            if (root is null) return null;
+            var free = new DriveInfo(root).AvailableFreeSpace;
             return free < 0 ? null : free;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or NotSupportedException) { return null; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceEx(string directoryName, out ulong freeBytesAvailableToCaller, out ulong totalBytes, out ulong totalFreeBytes);
+
+    /// <summary>The deepest existing ancestor (or the path itself) of an absolute path with every symbolic link component resolved. Null when nothing exists or links loop (fail closed).</summary>
+    internal static string? ResolveRealExistingPath(string fullPath, int depth = 0)
+    {
+        if (depth > 16) return null;
+        var existing = fullPath;
+        while (!Directory.Exists(existing))
+        {
+            var parent = Path.GetDirectoryName(existing);
+            if (parent is null) return null;
+            existing = parent;
+        }
+        var root = Path.GetPathRoot(existing)!;
+        var current = root;
+        foreach (var part in existing[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            var target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null) return ResolveRealExistingPath(target.FullName, depth + 1);
+        }
+        return current;
+    }
+
+    /// <summary>The mount root (from <paramref name="roots"/>) that holds <paramref name="realPath"/>: the longest root that is the path itself or a whole-component prefix of it. Null when none matches.</summary>
+    internal static string? SelectMountRoot(string realPath, IEnumerable<string> roots, StringComparison comparison)
+    {
+        string? best = null;
+        foreach (var r in roots)
+        {
+            if (string.IsNullOrEmpty(r)) continue;
+            var trimmed = r.Length > 1 ? r.TrimEnd(Path.DirectorySeparatorChar) : r;
+            var matches = realPath.Equals(trimmed, comparison)
+                || (realPath.StartsWith(trimmed, comparison) && (trimmed.EndsWith(Path.DirectorySeparatorChar) || realPath[trimmed.Length] == Path.DirectorySeparatorChar));
+            if (matches && (best is null || trimmed.Length > best.Length)) best = trimmed;
+        }
+        return best;
     }
 
     /// <summary>Total payload bytes of the verified manifest (overflow-checked). Null on overflow.</summary>
