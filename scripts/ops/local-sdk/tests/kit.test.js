@@ -1,0 +1,265 @@
+'use strict';
+// Kit reconciliation + review-fix tests: owner policy mapping, production mutex rules, hash-verified adapters, windows sampler, lock loss, journal, ctl, drain, task CLI.
+process.env.HASM_SDK_ENV = 'test';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const F = require('./fixtures.js');
+const KP = require('../broker/kit-policy.js');
+const CFG = require('../broker/config.js');
+const { createLockProvider } = require('../broker/lock-provider.js');
+const { adapterCommand } = require('../broker/adapter.js');
+const S = require('../broker/sampler.js');
+const { Journal } = require('../broker/journal.js');
+const CTL = require('../broker/local-sdk-ctl.js');
+const IL = require('../install/install-logic.js');
+const IS_ROOT = process.getuid && process.getuid() === 0;
+const rt = IS_ROOT ? test : (n) => test(n, { skip: 'NOT VERIFIED: needs root' });
+const OWNER = { wsl_distribution: 'Ubuntu-24.04', sample_interval_seconds: 5, low_cpu_window_seconds: 30, high_cpu_window_seconds: 15, scale_out_cpu_below_percent: 65, pause_cpu_above_percent: 85, minimum_wsl_available_gib: 4,
+  minimum_windows_available_gib: 4, minimum_windows_disk_free_gib: 20, windows_workspace: 'C:\\HASM\\Repository', default_pg_capacity: 2, maximum_pg_capacity: 3, idle_pg_workers: 0, maximum_heavy_builds: 1, maximum_local_agents: 2, owner_extra_key: 'ignored' };
+const bad = (over, re) => assert.throws(() => KP.parseKitPolicy(JSON.stringify({ ...OWNER, ...over })), re);
+
+// ------------------------------------------------------------- (1) owner policy: exact snake_case keys, fail closed, mapping
+test('kit policy: the owner file is accepted, extra keys are ignored (reported), the mapping is exact', () => {
+  const k = KP.parseKitPolicy(JSON.stringify(OWNER)); assert.deepEqual(k.ignored_keys, ['owner_extra_key']);
+  const m = KP.mapToBroker(k.policy);
+  assert.deepEqual(m.policy, { local_workers_enabled: false, local_agent_limit: 2, owner_ceiling_approved: false, pg_workers_idle: 0, pg_workers_default: 2, pg_workers_max: 3, cpu_admit_below_pct: 65, cpu_stop_above_pct: 85, ram_min_gib: 4,
+    host_cpu_below_pct: 85, host_ram_min_gib: 4, host_disk_min_gib: 20, heartbeat_interval_s: 60, stale_heartbeats: 3, resume_claim_window_min: 15 });
+  assert.deepEqual(m.sampler, { interval_s: 5, low_window_s: 30, high_window_s: 15, max_age_s: 120 });
+  const cfg = IL.buildConfig({ kitPolicy: k.policy, stateDir: '/s', releaseAdapterDir: '/a', manifest: { files: { 'hasm-mutex-adapter.ps1': 'a'.repeat(64), 'hasm-sampler-adapter.ps1': 'b'.repeat(64) } }, socketPath: '/sock/a.sock' });
+  const n = CFG.normalizeConfig(cfg); assert.equal(n.policy.local_workers_enabled, false); assert.equal(n.sampler.samples, 7); assert.equal(n.lock.name, 'Global\\HASM-BuildLock-v1'); assert.equal(n.test_mode, false);
+});
+test('kit policy: missing, mistyped, case-variant and the formerly guessed keys fail closed with a clear message', () => {
+  for (const k of Object.keys(OWNER).filter((x) => x !== 'owner_extra_key')) { const o = { ...OWNER }; delete o[k]; assert.throws(() => KP.parseKitPolicy(JSON.stringify(o)), new RegExp(`"${k}" is missing`)); }
+  bad({ Default_Pg_Capacity: 2 }, /variant/); bad({ defaultPgCapacity: 2 }, /variant/); bad({ SampleIntervalSeconds: 5 }, /variant/);
+  for (const g of ['mutexName', 'mutexHelper', 'preflight', 'mutex_name', 'lockHelper']) bad({ [g]: 'x' }, /not part of the owner policy/);
+  bad({ sample_interval_seconds: '5' }, /integer/); bad({ wsl_distribution: '' }, /string/); bad({ minimum_wsl_available_gib: -1 }, /number/);
+  bad({ maximum_heavy_builds: 2 }, /maximum_heavy_builds must be 1/); bad({ idle_pg_workers: 1 }, /idle_pg_workers/); bad({ maximum_pg_capacity: 4 }, /capacity/); bad({ default_pg_capacity: 3, maximum_pg_capacity: 2 }, /capacity/);
+  bad({ maximum_local_agents: 3 }, /maximum_local_agents/); bad({ scale_out_cpu_below_percent: 90 }, /below pause/); bad({ sample_interval_seconds: 60 }, /sample_interval/);
+  assert.throws(() => KP.parseKitPolicy('{'), /not valid JSON/); assert.throws(() => KP.parseKitPolicy('[]'), /JSON object/);
+});
+test('kit policy: no mutexName/mutexHelper/preflight guesses remain anywhere in the installer code or docs', () => {
+  const R = path.resolve(__dirname, '..', '..', '..', '..');
+  for (const f of ['scripts/ops/local-sdk/install/install-logic.js', 'scripts/ops/local-sdk/install/install-wsl.sh', 'scripts/ops/local-sdk/install/Install-HasmLocalSdk.ps1', 'scripts/ops/local-sdk/install/adapters/hasm-sampler-adapter.ps1', 'docs/LOCAL-SDK-INSTALL.md', 'docs/LOCAL-SDK-EXECUTION-DESIGN.md']) {
+    const t = fs.readFileSync(path.join(R, f), 'utf8').replace(/mutexName\/mutexHelper\/preflight/g, ''); assert.ok(!/mutexName|mutexHelper|KitSampler|AgentSDK-BuildLock/.test(t), `${f} still mentions a guessed key`);
+  }
+});
+test('kit policy: install-logic reads the file read-only and the real file shape installs through the CLI', () => {
+  const d = F.tmp(); fs.writeFileSync(path.join(d, 'hasm_resource_policy.json'), JSON.stringify(OWNER)); const before = fs.readFileSync(path.join(d, 'hasm_resource_policy.json'));
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'install', 'install-logic.js'), 'kit-info', d], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.equal(JSON.parse(r.stdout).mapped.policy.pg_workers_max, 3);
+  assert.ok(fs.readFileSync(path.join(d, 'hasm_resource_policy.json')).equals(before));
+  fs.writeFileSync(path.join(d, 'hasm_resource_policy.json'), JSON.stringify({ ...OWNER, mutexName: 'Global\\X' })); const r2 = spawnSync(process.execPath, [path.join(__dirname, '..', 'install', 'install-logic.js'), 'kit-info', d], { encoding: 'utf8' }); assert.notEqual(r2.status, 0); assert.match(r2.stderr, /not part of the owner policy/);
+});
+
+// ------------------------------------------------------------- window semantics (5 s samples, 30 s low window, 15 s high window)
+const polW = () => CFG.normalizeConfig({ test_mode: true, state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/l' }, sampler: { provider: 'static', interval_s: 5, low_window_s: 30, high_window_s: 15 } });
+const seq = (cpus, over = {}) => new S.StaticSampler(cpus.map((c) => () => S.mkSample({ cpu_pct: c, ts: new Date().toISOString(), ...over })));
+test('sampler windows: 7 samples; admit only if the WHOLE 30 s window stayed below 65 %; one high sample blocks', async () => {
+  const c = polW(); assert.equal(c.sampler.samples, 7);
+  const ok = await S.assess(seq([60, 60, 60, 60, 60, 60, 60]), c.policy, c.sampler, { sleepFn: async () => {} }); assert.equal(ok.admit, true); assert.equal(ok.samples.length, 7);
+  const spike = await S.assess(seq([60, 70, 60, 60, 60, 60, 60]), c.policy, c.sampler, { sleepFn: async () => {} }); assert.equal(spike.admit, false); assert.ok(spike.reasons.includes('CPU_NOT_BELOW_ADMIT_THRESHOLD')); assert.equal(spike.stop, false, 'one spike does not stop admission, it only denies');
+});
+test('sampler windows: stop admitting only when CPU stayed above 85 % for the whole 15 s window (4 samples)', async () => {
+  const c = polW(); const sl = { sleepFn: async () => {} };
+  const stop = await S.assess(seq([40, 40, 40, 90, 90, 90, 90]), c.policy, c.sampler, sl); assert.equal(stop.stop, true); assert.ok(stop.reasons.includes('CPU_ABOVE_STOP_THRESHOLD'));
+  const brief = await S.assess(seq([40, 40, 40, 40, 90, 90, 90]), c.policy, c.sampler, sl); assert.equal(brief.stop, false);
+  const ram = await S.assess(seq([10, 10, 10, 10, 10, 10, 10], { ram_available_gib: 3.9 }), c.policy, c.sampler, sl); assert.ok(ram.reasons.includes('RAM_BELOW_MINIMUM'));
+  const dsk = await S.assess(seq([10, 10, 10, 10, 10, 10, 10], { host: { cpu_pct: 10, ram_free_gib: 8, disk_free_gib: 19.9 } }), c.policy, c.sampler, sl); assert.ok(dsk.reasons.includes('HOST_DISK_LOW'));
+});
+test('sampler windows: invalid window settings are refused', () => {
+  const mk = (s) => () => CFG.normalizeConfig({ test_mode: true, state_dir: '/tmp/x', lock: { provider: 'test-flock', flock_path: '/tmp/l' }, sampler: { provider: 'static', ...s } });
+  assert.throws(mk({ interval_s: 5, low_window_s: 30 }), /windows/); assert.throws(mk({ interval_s: 40, low_window_s: 30, high_window_s: 15 }), /windows/); assert.throws(mk({ interval_s: 1, low_window_s: 600, high_window_s: 15 }), /more than 50/);
+});
+
+// ------------------------------------------------------------- (2) ONE production mutex; Probe and test-flock refused
+const prodCfg = (lock) => CFG.normalizeConfig({ state_dir: '/tmp/x', lock: { provider: 'command', adapter: { file: '/x/a.ps1', sha256: 'a'.repeat(64) }, ...lock }, sampler: { provider: 'static' } });
+test('mutex: production name is Global\\HASM-BuildLock-v1; the Probe name is refused everywhere; production refuses any other name and a raw lock.command', () => {
+  assert.equal(CFG.DEFAULT_MUTEX, 'Global\\HASM-BuildLock-v1'); assert.notEqual(CFG.PROBE_MUTEX, CFG.DEFAULT_MUTEX);
+  assert.throws(() => prodCfg({ name: CFG.PROBE_MUTEX }), /Probe/); assert.throws(() => prodCfg({ name: 'Global\\hasm-buildlock-v1-probe' }), /Probe/);
+  const ok = prodCfg({}); assert.ok(createLockProvider(ok, { HASM_SDK_ENV: 'production' }));
+  assert.throws(() => createLockProvider(prodCfg({ name: 'Global\\Other' }), { HASM_SDK_ENV: 'production' }), /requires the mutex/); assert.throws(() => createLockProvider(prodCfg({ name: 'Global\\Other' }), {}), /requires the mutex/);
+  const raw = CFG.normalizeConfig({ state_dir: '/tmp/x', lock: { provider: 'command', command: ['node', 'h.js'] }, sampler: { provider: 'static' } }); assert.throws(() => createLockProvider(raw, { HASM_SDK_ENV: 'production' }), /requires lock.adapter/);
+  assert.throws(() => createLockProvider({ ...ok, lock: { ...ok.lock, name: CFG.PROBE_MUTEX } }, { HASM_SDK_ENV: 'test' }), /Probe/);
+});
+test('test-flock: needs BOTH HASM_SDK_ENV=test and the root-owned test_mode flag (L7); config without the flag is invalid', () => {
+  const mk = (tm) => ({ state_dir: '/tmp/x', test_mode: tm, lock: { provider: 'test-flock', flock_path: '/tmp/l' }, sampler: { provider: 'static' } });
+  assert.throws(() => CFG.normalizeConfig(mk(false)), /test_mode: true/);
+  const c = CFG.normalizeConfig(mk(true)); assert.ok(createLockProvider(c, { HASM_SDK_ENV: 'test' }));
+  for (const env of [{}, { HASM_SDK_ENV: 'production' }, { HASM_SDK_ENV: 'Test' }]) assert.throws(() => createLockProvider(c, env), /refused/);
+  assert.throws(() => createLockProvider({ ...c, test_mode: false }, { HASM_SDK_ENV: 'test' }), /test_mode/);
+  const d = F.tmp(); const f = path.join(d, 'b.json'); fs.writeFileSync(f, JSON.stringify(mk(true))); assert.throws(() => CFG.loadConfig(f, { HASM_SDK_ENV: 'production' }), /not root-owned|writable|not usable/);
+});
+rt('config: outside the test environment the broker config must be root-owned with safe parents', () => {
+  const d = fs.mkdtempSync('/var/lib/hasm-lskit-'); fs.chmodSync(d, 0o755); try {
+    const f = path.join(d, 'b.json'); const raw = { state_dir: '/var/lib/x', lock: { provider: 'command', adapter: { file: '/x/a.ps1', sha256: 'a'.repeat(64) } }, sampler: { provider: 'static' } }; fs.writeFileSync(f, JSON.stringify(raw));
+    assert.ok(CFG.loadConfig(f, { HASM_SDK_ENV: 'production' })); fs.chmodSync(f, 0o666); assert.throws(() => CFG.loadConfig(f, { HASM_SDK_ENV: 'production' }), /writable/);
+    fs.chmodSync(f, 0o644); fs.chownSync(f, 1234, 1234); assert.throws(() => CFG.loadConfig(f, { HASM_SDK_ENV: 'production' }), /not root-owned/);
+    fs.chownSync(f, 0, 0); fs.writeFileSync(f, JSON.stringify({ ...raw, test_mode: true, lock: { provider: 'test-flock', flock_path: '/tmp/l' } })); assert.throws(() => CFG.loadConfig(f, { HASM_SDK_ENV: 'production' }), /test_mode/);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+// ------------------------------------------------------------- H3: adapters are hash-verified before EVERY use and executed from bytes, never from a writable folder
+const adapterOf = (text, hash) => { const d = F.tmp(); const f = path.join(d, 'a.ps1'); fs.writeFileSync(f, text); return { f, ad: { file: f, sha256: hash || crypto.createHash('sha256').update(text).digest('hex'), interpreter: ['node', '-e'] } }; };
+test('adapter: the verified bytes are what runs (-EncodedCommand for PowerShell); a changed file is refused on the very next use', () => {
+  const { f, ad } = adapterOf('console.log(1)'); const argv = adapterCommand(ad, { HASM_SDK_ENV: 'test' }); assert.deepEqual(argv, ['node', '-e', 'console.log(1)']);
+  const ps = adapterCommand({ file: f, sha256: ad.sha256 }, { HASM_SDK_ENV: 'test' }); assert.equal(ps[0], '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'); assert.ok(ps.includes('-EncodedCommand')); assert.equal(Buffer.from(ps[ps.length - 1], 'base64').toString('utf16le'), 'console.log(1)'); assert.ok(!ps.includes('-File'));
+  fs.writeFileSync(f, 'console.log(2)'); assert.throws(() => adapterCommand(ad, { HASM_SDK_ENV: 'test' }), /ADAPTER_HASH_MISMATCH/);
+  assert.throws(() => adapterCommand({ ...ad, sha256: '0'.repeat(64) }, { HASM_SDK_ENV: 'test' }), /HASM_SDK_ENV|MISMATCH/);
+  assert.throws(() => adapterCommand({ file: path.join(path.dirname(f), 'nope.ps1'), sha256: ad.sha256 }, { HASM_SDK_ENV: 'test' }), /ADAPTER_UNREADABLE/);
+  fs.symlinkSync(f, f + '.lnk'); assert.throws(() => adapterCommand({ file: f + '.lnk', sha256: ad.sha256 }, { HASM_SDK_ENV: 'test' }), /UNREADABLE/);
+  assert.throws(() => adapterCommand(ad, { HASM_SDK_ENV: 'production' }), /not usable|root-owned|writable|not an absolute/);   // production also requires the release copy to be root-owned
+  assert.throws(() => adapterCommand({ ...ad, interpreter: ['node', '-e'] }, {}), /root|usable|writable/);
+});
+test('adapter: the lock provider re-verifies the adapter before every spawn (replacing it later defeats nothing: acquire is refused)', async () => {
+  const { f, ad } = adapterOf(fs.readFileSync(path.join(__dirname, 'helpers', 'fake-mutex-helper.js'), 'utf8'));
+  const c = CFG.normalizeConfig({ test_mode: true, state_dir: '/tmp/x', lock: { provider: 'command', name: 'Global\\T-adapter', adapter: ad }, sampler: { provider: 'static' } });
+  const { CommandLockProvider } = require('../broker/lock-provider.js');
+  const p = new CommandLockProvider({ command: () => adapterCommand(c.lock.adapter, { HASM_SDK_ENV: 'test' }), name: c.lock.name, env: { PATH: process.env.PATH, FAKE_MUTEX_DIR: F.tmp() } });
+  const a = await p.acquire(1000); assert.ok(a.handle); await p.release(a.handle);
+  fs.writeFileSync(f, 'process.stdout.write(JSON.stringify({v:1,status:"acquired",owner_pid:1})+"\\n");setInterval(()=>{},1000)');
+  await assert.rejects(() => p.acquire(1000), /ADAPTER_HASH_MISMATCH/);
+});
+test('adapters shipped: production mutex adapter pins the name, refuses Probe/other names, reports abandoned, has holder info; no -KitSampler / kit path execution', () => {
+  const dir = path.join(__dirname, '..', 'install', 'adapters'); const m = fs.readFileSync(path.join(dir, 'hasm-mutex-adapter.ps1'), 'utf8'); const s = fs.readFileSync(path.join(dir, 'hasm-sampler-adapter.ps1'), 'utf8');
+  assert.match(m, /\$ProductionName = 'Global\\HASM-BuildLock-v1'/); assert.match(m, /-ceq \$ProductionName/); assert.match(m, /abandoned = \[bool\]\$r\.abandoned/); assert.match(m, /AbandonedMutexException/); assert.match(m, /buildlock-holder\.json/);
+  assert.ok(!/-Probe|Probe'/.test(m.replace(/^<#[\s\S]*?#>/, '')), 'the probe name is not accepted');
+  assert.ok(!/KitSampler|powershell\.exe|& \$|Invoke-Expression|Start-Process/i.test(s), 'the sampler adapter executes nothing'); assert.ok(!/param\(/.test(s));
+  const man = IL.adapterManifest(dir); assert.deepEqual(Object.keys(man.files).sort(), ['hasm-mutex-adapter.ps1', 'hasm-sampler-adapter.ps1']);
+});
+test('windows sampler: WSL facts come from /proc, host facts from the adapter; a missing counter fails closed', async () => {
+  const d = F.tmp(); fs.mkdirSync(path.join(d, 'pressure')); let n = 0;
+  fs.writeFileSync(path.join(d, 'meminfo'), 'MemTotal: 16000000 kB\nMemAvailable: 8388608 kB\n'); fs.writeFileSync(path.join(d, 'pressure', 'memory'), 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n');
+  const stat = () => { n += 1; fs.writeFileSync(path.join(d, 'stat'), `cpu ${100 * n} 0 ${100 * n} ${800 * n} 0 0 0 0 0 0\n`); };
+  const w = await S.wslFacts(d, async () => stat(), 1); stat();
+  const w2 = await (async () => { stat(); return S.wslFacts(d, async () => stat(), 1); })(); assert.equal(w2.ram_available_gib, 8); assert.equal(w2.pressure, false); assert.ok(w2.cpu_pct > 0 && w2.cpu_pct < 50); assert.equal(typeof w.cpu_pct, 'number');
+  fs.writeFileSync(path.join(d, 'pressure', 'memory'), 'some avg10=40.00 avg60=0 avg300=0 total=0\n'); assert.equal((await S.wslFacts(d, async () => stat(), 1)).pressure, true);
+  fs.writeFileSync(path.join(d, 'meminfo'), 'MemTotal: 1 kB\n'); await assert.rejects(() => S.wslFacts(d, async () => stat(), 1), /MemAvailable/);
+  const helper = path.join(d, 'h.js'); fs.writeFileSync(helper, 'process.stdin.once("data",()=>process.stdout.write(JSON.stringify({v:1,status:"ok",ts:new Date().toISOString(),host:{cpu_pct:10,ram_free_gib:9,disk_free_gib:99}})+"\\n"))');
+  fs.writeFileSync(path.join(d, 'meminfo'), 'MemAvailable: 8388608 kB\n'); const smp = new S.WslHostSampler({ command: [process.execPath, helper], procRoot: d, sleepFn: async () => stat(), windowMs: 1 });
+  const s = await smp.sample(); assert.equal(s.host.disk_free_gib, 99); assert.equal(s.ram_available_gib, 8);
+  fs.writeFileSync(helper, 'process.stdin.once("data",()=>process.stdout.write(JSON.stringify({v:1,status:"ok",ts:new Date().toISOString(),host:{cpu_pct:10}})+"\\n"))'); await assert.rejects(() => smp.sample(), /invalid/);
+});
+
+// ------------------------------------------------------------- M3 lock loss, abandoned mutex, pause/shutdown, L1 journal, L6 identity
+const { TestFlockProvider } = F;
+test('M3: a lost lock aborts before any state write (withLock) and a heavy build is aborted and reported', async () => {
+  const ctx = F.mkBroker(); const real = ctx.b.lock; let lostHandle;
+  ctx.b.lock = { acquire: async (...a) => { const r = await real.acquire(...a); lostHandle = r.handle; return r; }, release: (h) => real.release(h), probe: () => real.probe() };
+  await assert.rejects(() => ctx.b.withLock(async (s) => { s.fencing_token = 999; lostHandle.lost = true; }), /LOCK_LOST/);
+  assert.notEqual(ctx.b.readState().fencing_token, 999, 'nothing was written');
+  const w = await F.activeWorker(ctx);
+  let aborted = false;
+  await assert.rejects(() => ctx.b.runHeavy({ agent_id: w.id, reservation_id: w.rsv.reservation_id, fencing_token: 2, job_id: 'hv' }, async ({ signal }) => { signal.addEventListener('abort', () => { aborted = true; }); lostHandle.lost = true; await new Promise((r) => setTimeout(r, 400)); }), /LOCK_LOST/);
+  assert.equal(aborted, true); w.sl.kill();
+});
+test('abandoned mutex: reported as a recovery event, fencing token bumped, journaled', async () => {
+  const ctx = F.mkBroker(); const real = ctx.b.lock;
+  ctx.b.lock = { acquire: async (...a) => { const r = await real.acquire(...a); if (r.handle) r.handle.abandoned = true; return r; }, release: (h) => real.release(h), probe: () => real.probe() };
+  const before = ctx.b.readState().fencing_token; await ctx.b.withLock(async () => 1);
+  const s = ctx.b.readState(); assert.equal(s.fencing_token, before + 1); assert.ok(s.last_recovery.some((r) => r.kind === 'mutex_abandoned'));
+  const ev = ctx.b.journal.read().entries.map((e) => e.event); assert.ok(ev.includes('mutex_abandoned') && ev.includes('fence_bump'));
+});
+test('pause/resume/shutdown: pause stops admitting only; shutdown never kills a running job and is idempotent', async () => {
+  const ctx = F.mkBroker(); const w = await F.activeWorker(ctx);
+  await ctx.b.admit({ agent_id: w.id, job_id: 'j1', reservation_id: w.rsv.reservation_id, pg_workers: 1, fencing_token: 2 });
+  assert.equal((await ctx.b.setAdmissionPaused(true)).running_jobs, 1); await assert.rejects(() => ctx.b.admit({ agent_id: w.id, job_id: 'j2', reservation_id: w.rsv.reservation_id, pg_workers: 1, fencing_token: 2 }), /ADMISSION_PAUSED/);
+  assert.equal((await ctx.b.setAdmissionPaused(true)).changed, false);
+  const sd = await ctx.b.shutdown({ waitMs: 0 }); assert.equal(sd.shutdown, false); assert.deepEqual(sd.pending_jobs, ['j1']); assert.equal(ctx.kills.length, 0, 'no process was killed'); assert.ok(ctx.b.readState().jobs.j1);
+  await ctx.b.release('j1'); const sd2 = await ctx.b.shutdown({ waitMs: 0 }); assert.equal(sd2.shutdown, true); assert.deepEqual(sd2.deregistered, [w.id]); assert.equal((await ctx.b.shutdown({ waitMs: 0 })).shutdown, true, 'idempotent');
+  await ctx.b.setAdmissionPaused(false); assert.equal(ctx.b.readState().admission_paused, false); w.sl.kill();
+});
+test('L1: recovery never acts on entries after a broken chain; a torn tail is tolerated and only the break is reported', () => {
+  const d = F.tmp(); const j = new Journal(path.join(d, 'j.jsonl'));
+  j.append({ event: 'lease_start', job_id: 'a', pid: 1, start: '1', kind: 'pg' }); j.append({ event: 'lease_start', job_id: 'b', pid: 2, start: '2', kind: 'pg' });
+  fs.appendFileSync(j.file, '{"seq":3,"event":"lease_st'); let r = j.read(); assert.equal(r.torn_tail, true); assert.deepEqual(r.corrupt, []);
+  j.append({ event: 'lease_end', job_id: 'a' }); r = j.read(); assert.deepEqual(r.corrupt, [], 'after a torn tail the NEW segment is recognised; no later line is reported corrupt'); assert.deepEqual(j.openLeases().map((e) => e.job_id), ['b']);
+  const lines = fs.readFileSync(j.file, 'utf8').split('\n'); lines.splice(1, 0, JSON.stringify({ seq: 99, ts: 'x', event: 'lease_start', job_id: 'FORGED', pid: 3, start: '3', kind: 'pg', prev: 'f'.repeat(64) })); fs.writeFileSync(j.file, lines.join('\n'));
+  r = j.read(); assert.equal(r.corrupt.length, 1, 'only the first break is reported'); assert.ok(!j.openLeases().some((e) => e.job_id === 'FORGED'), 'a forged entry never drives recovery'); assert.ok(r.untrusted.length >= 1);
+});
+test('L1: broker recovery skips untrusted journal entries (no killer call) and reports journal_corrupt', async () => {
+  const ctx = F.mkBroker(); const sl = F.spawnSleeper(); const j = ctx.b.journal; j.append({ event: 'fence_bump' });
+  fs.appendFileSync(j.file, JSON.stringify({ seq: 50, event: 'lease_start', job_id: 'FORGED', kind: 'pg', pid: sl.pid, start: '1', holder_id: 'x', resources: { processes: [{ pid: sl.pid, start: sl.start }] }, prev: '1'.repeat(64) }) + '\n');
+  await ctx.b.withLock(async () => 1); assert.equal(ctx.kills.length, 0); assert.ok(ctx.b.readState().last_recovery.some((x) => x.kind === 'journal_corrupt')); sl.kill();
+});
+test('L6: a caller-supplied process list must be live processes of the agent uid; the kill goes through the pidfd identity check', async () => {
+  const ctx = F.mkBroker(); const w = await F.activeWorker(ctx); const other = F.spawnSleeper();
+  await assert.rejects(() => ctx.b.admit({ agent_id: w.id, job_id: 'p1', reservation_id: w.rsv.reservation_id, pg_workers: 1, fencing_token: 2, processes: [{ pid: 1, start: '1' }] }), /processes must be live/);
+  await assert.rejects(() => ctx.b.admit({ agent_id: w.id, job_id: 'p2', reservation_id: w.rsv.reservation_id, pg_workers: 1, fencing_token: 2, processes: [{ pid: other.pid, start: 'wrong' }] }), /processes must be live/);
+  await ctx.b.admit({ agent_id: w.id, job_id: 'p3', reservation_id: w.rsv.reservation_id, pg_workers: 1, fencing_token: 2, processes: [{ pid: other.pid, start: other.start }] });
+  const U = require('../broker/util.js'); assert.equal(U.signalIdentity(other.pid, 'wrong-start', 15), false); assert.equal(U.identityAlive(other.pid, other.start), true, 'a wrong identity does not signal');
+  assert.equal(U.signalIdentity(other.pid, other.start, 9), true); other.child.kill('SIGKILL'); w.sl.kill();
+  const cli = fs.readFileSync(path.join(__dirname, '..', 'broker', 'local-sdk-broker.js'), 'utf8'); assert.ok(!/processes/.test(cli), 'the CLI never accepts a process list');
+});
+
+// ------------------------------------------------------------- ctl: activate (only after a passing validation), deactivate, rollback, pin
+const goodSummary = (over = {}) => ({ schema: 'hasm-local-sdk-validation/1', profile: 'windows-wsl-kit', overall: 'PASS', generated_at: new Date().toISOString(), gates: Object.fromEntries(CTL.NON_ACTIVATION_REQUIRED.map((g) => [g, { status: 'PASS' }])), ...over });
+function ctlEnv() {
+  const d = F.tmp(); const cfg = path.join(d, 'broker.json'); const state = path.join(d, 'state'); fs.mkdirSync(state);
+  fs.writeFileSync(cfg, JSON.stringify({ state_dir: state, policy: { local_workers_enabled: false } })); const sum = path.join(d, 'sum.json');
+  return { d, cfg, state, sum, run: (args, extra = {}) => CTL.main(['--config', cfg, '--backups', path.join(d, 'bk'), ...args], { HASM_SDK_ENV: 'test', ...extra }) };
+}
+const capture = async (fn) => { const w = process.stdout.write.bind(process.stdout); let o = ''; process.stdout.write = (c) => { o += c; return true; }; try { const code = await fn(); return { code, json: JSON.parse(o.trim().split('\n').pop()) }; } finally { process.stdout.write = w; } };
+test('activate: refused without the explicit flag, without a summary, with any non-PASS gate, an old or workers-enabled summary; accepted only on a full PASS (journaled, backed up)', async () => {
+  const e = ctlEnv(); const run = (a) => capture(() => e.run(a));
+  let r = await run(['activate', '--summary', e.sum]); assert.equal(r.code, 17); assert.match(r.json.error, /--confirm-activation/);
+  r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 17); assert.match(r.json.error, /no readable validation summary/);
+  for (const [why, sum, re] of [['skipped gate', (() => { const s = goodSummary(); s.gates.mutation_spot_checks = { status: 'SKIPPED' }; return s; })(), /mutation_spot_checks is SKIPPED/], ['not verified', (() => { const s = goodSummary(); s.gates.boundary_tests = { status: 'NOT_VERIFIED' }; return s; })(), /boundary_tests is NOT_VERIFIED/],
+    ['fail', goodSummary({ overall: 'FAIL' }), /overall is FAIL/], ['old', goodSummary({ generated_at: new Date(Date.now() - 48 * 3600e3).toISOString() }), /older than 24 hours/], ['ci profile', goodSummary({ profile: 'linux-ci' }), /windows-wsl-kit/], ['absent gate', (() => { const s = goodSummary(); delete s.gates.kit_lock_conformance; return s; })(), /absent/]]) {
+    fs.writeFileSync(e.sum, JSON.stringify(sum)); r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 17, why); assert.match(r.json.error, re, why);
+    assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false, why);
+  }
+  fs.writeFileSync(e.sum, JSON.stringify(goodSummary())); r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 0, JSON.stringify(r.json)); assert.equal(r.json.changed, true);
+  assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, true); assert.ok(fs.existsSync(r.json.backup));
+  assert.ok(new Journal(path.join(e.state, 'lease-journal.jsonl')).read().entries.some((x) => x.event === 'activation'));
+  r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.json.changed, false);
+});
+test('deactivate and rollback: workers go back to false (idempotent); rollback restores the backup but never leaves workers enabled', async () => {
+  const e = ctlEnv(); const run = (a) => capture(() => e.run(a)); fs.writeFileSync(e.sum, JSON.stringify(goodSummary())); await run(['activate', '--confirm-activation', '--summary', e.sum]);
+  let r = await run(['deactivate']); assert.equal(r.json.changed, true); assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false); r = await run(['deactivate']); assert.equal(r.json.changed, false);
+  const bdir = path.join(e.d, 'bk'); const t = '20260101T000000Z-owner'; fs.mkdirSync(path.join(bdir, t)); fs.writeFileSync(path.join(bdir, t, 'broker.json'), JSON.stringify({ state_dir: e.state, policy: { local_workers_enabled: true, pg_workers_default: 1 } }));
+  r = await run(['rollback', '--timestamp', t]); assert.equal(r.code, 0, JSON.stringify(r.json)); const c = JSON.parse(fs.readFileSync(e.cfg, 'utf8')); assert.equal(c.policy.pg_workers_default, 1); assert.equal(c.policy.local_workers_enabled, false);
+  r = await run(['rollback', '--timestamp', 'nope']); assert.equal(r.code, 17);
+});
+test('ctl: --config is refused in production and outside an installed release', async () => {
+  const e = ctlEnv(); const r = await capture(() => CTL.main(['--config', e.cfg, 'deactivate'], { HASM_SDK_ENV: 'production' })); assert.equal(r.code, 17); assert.match(r.json.error, /CONFIG_REFUSED/);
+});
+
+// ------------------------------------------------------------- drain (root side) takes only the validated names
+rt('drain: only <rid>__<shard>.req names are used, content is never read, the result is written root-owned, the request removed', () => {
+  const { drainOnce, NAME_RE } = require('../pg-boundary/drain.js'); const area = fs.mkdtempSync('/var/lib/hasm-lsdr-'); fs.chmodSync(area, 0o755);
+  try {
+    const state = path.join(area, 'state'); fs.mkdirSync(path.join(state, 'pg-queue'), { recursive: true }); fs.chmodSync(state, 0o750); fs.chmodSync(path.join(state, 'pg-queue'), 0o750);
+    const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: 59871, gid: 59871 }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_state_dir: state, broker_config: '/e', test_mode: true };
+    const cf = path.join(area, 'c.json'); fs.writeFileSync(cf, JSON.stringify(cfg)); const q = path.join(state, 'pg-queue');
+    const rid = 'RSV-20261212T100000Z-ab12'; fs.writeFileSync(path.join(q, `${rid}__pg-all.req`), '{"shard":"../../etc/passwd"}'); fs.writeFileSync(path.join(q, 'evil;rm.req'), 'x'); fs.writeFileSync(path.join(q, `${rid}__a b.req`), 'x');
+    const calls = []; const out = drainOnce(cf, { HASM_SDK_ENV: 'test' }, (c, argv) => { calls.push(argv); return { exit: 17, summary: { refused: 'x' } }; });
+    assert.deepEqual(calls, [['--reservation-id', rid, '--shard', 'pg-all']]); assert.equal(out.length, 1); assert.ok(!fs.existsSync(path.join(q, `${rid}__pg-all.req`))); const done = JSON.parse(fs.readFileSync(path.join(q, `${rid}__pg-all.done`), 'utf8')); assert.equal(done.exit, 17);
+    assert.ok(NAME_RE.test(`${rid}__pg-all.req`) && !NAME_RE.test(`${rid}__../x.req`));
+  } finally { fs.rmSync(area, { recursive: true, force: true }); }
+});
+
+// ------------------------------------------------------------- task CLI: verifier path check, brief with the fence trailer, validation
+const TASK = path.join(__dirname, '..', 'task', 'local-sdk-task.js');
+const task = (...a) => { const r = spawnSync(process.execPath, [TASK, ...a], { encoding: 'utf8' }); return { code: r.status, j: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
+test('task: validate / path-check use the verifier (allowed_files, forbidden, built-in protected paths, traversal, outside worktree)', () => {
+  const d = F.tmp(); const rsv = F.rsvAt(Date.now(), { worktree: '/work/ls-001' }); const f = path.join(d, 'r.json'); fs.writeFileSync(f, JSON.stringify(rsv));
+  assert.equal(task('validate', '--reservation', f).code, 0);
+  const ok = (p) => task('path-check', '--reservation', f, '--path', p).code === 0;
+  assert.ok(ok('docs/evidence/ls-001/a.md')); assert.ok(ok('/work/ls-001/docs/evidence/ls-001/a.md'));
+  for (const p of ['src/a.cs', '.github/workflows/x.yml', 'CLAUDE.md', 'tools/verify/a.js', 'scripts/ops/local-sdk/lib.js', '../etc/passwd', '/etc/passwd', 'docs/evidence/ls-001/../../x', '.git/config', 'docs/evidence/ls-001/a.md::$DATA']) assert.equal(ok(p), false, p);
+  const b64 = Buffer.from(JSON.stringify(rsv)).toString('base64'); assert.equal(task('path-check', '--reservation-b64', b64, '--path', 'docs/evidence/ls-001/x').code, 0);
+  fs.writeFileSync(f, JSON.stringify({ ...rsv, allowed_files: ['**'] })); assert.equal(task('validate', '--reservation', f).code, 16);
+});
+test('task: the CLI has no GitHub write path (fetch is a read-only git fetch; no gh, no API call, no push other than the reservation branch)', () => {
+  const t = fs.readFileSync(TASK, 'utf8'); assert.ok(!/api\.github|\bgh\b|curl|fetch\(|https?:\/\//.test(t)); assert.ok(!/'push', '--force|\+refs|--delete/.test(t));
+  assert.match(t, /'push', 'origin', `\$\{head\}:refs\/heads\/\$\{rsv\.branch\}`/);
+});
+test('task fetch --file stages a reservation file; brief and checkpoint need the broker (fail closed without a socket)', () => {
+  const d = F.tmp(); const f = path.join(d, 'r.json'); fs.writeFileSync(f, JSON.stringify(F.rsvAt(Date.now()))); const r = task('fetch', '--file', f, '--out', path.join(d, 'in')); assert.equal(r.code, 0); assert.equal(r.j.staged.length, 1);
+  const cfg = path.join(d, 'b.json'); fs.writeFileSync(cfg, JSON.stringify({ admission: { socket_path: path.join(d, 'none.sock') } }));
+  const b = task('brief', '--config', cfg, '--reservation', f, '--out', path.join(d, 'b.md')); assert.equal(b.code, 3); assert.match(b.j.error, /cannot reach the broker/);
+});

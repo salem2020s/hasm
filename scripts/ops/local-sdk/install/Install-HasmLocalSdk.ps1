@@ -2,32 +2,24 @@
 .SYNOPSIS
   ONE install command for the HASM Local SDK on a Windows + WSL machine (docs/LOCAL-SDK-INSTALL.md). Idempotent. NOT VERIFIED on Windows from the Cloud environment.
 .DESCRIPTION
-  1. Backs up the target directory content it may change (<Target>\backup\<UTC time>).
-  2. Copies the two protocol adapters into <Target>\adapters. A file that differs from what this installer wrote earlier (owner-tuned) is NEVER overwritten: the new
-     version is written as <name>.new. The owner's existing kit files (mutex helper, sampler, config) are only READ.
-  3. Calls the WSL installer (install-wsl.sh) as root inside the distro: root-owned hash-pinned copies, unprivileged test user, config with local_workers_enabled=false.
-  It never grants root to workers and never edits CLAUDE.md, .github or tools/verify.
-.PARAMETER Target   Kit directory (default C:\HASM\AgentSDK).
-.PARAMETER Distro   WSL distribution (default: the default distribution).
-.PARAMETER Source   Repository checkout that contains scripts\ops\local-sdk (default: three levels above this script).
+  1. Reads the owner's REAL hasm_resource_policy.json (snake_case keys; refused with a clear message when a required key is missing). The file is never modified; a copy goes to the backup folder.
+  2. Backs up hasm_console_v06.py as hasm_console_v06.py.bak-<time> (never modified or deleted) and installs hasm_console_v07.py next to it (v06 keeps working side by side).
+  3. Installs the two protocol adapters into <Target>\adapters with an owner-only ACL (a file that differs from what an earlier install wrote is never overwritten: <name>.new).
+  4. Calls the WSL installer as root with `wsl.exe --exec` (root-owned hash-pinned release, broker and test accounts, configs with local_workers_enabled=false).
+  Workers stay DISABLED. Activation is a separate command (Activate-HasmLocalSdk.ps1 -ConfirmActivation).
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
-param(
-  [string]$Target = 'C:\HASM\AgentSDK',
-  [string]$Distro = '',
-  [string]$Source = ''
-)
+param([string]$Target = 'C:\HASM\AgentSDK', [string]$Distro = '', [string]$Source = '', [string]$WorkerUser = '')
 $ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
-
-function Get-Sha256([string]$Path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant() }
-
+. (Join-Path $PSScriptRoot 'HasmSdkCommon.ps1')
 if (-not $Source) { $Source = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path }
 $adapterSrc = Join-Path $PSScriptRoot 'adapters'
+$consoleSrc = Join-Path $PSScriptRoot '..\console\hasm_console_v07.py'
 if (-not (Test-Path -LiteralPath (Join-Path $Source 'scripts\ops\local-sdk\lib.js'))) { throw "Source is not a HASM checkout with scripts\ops\local-sdk: $Source" }
 if ($Target -notmatch '^[A-Za-z]:\\') { throw "Target must be a Windows drive path (for example C:\HASM\AgentSDK): $Target" }
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw 'wsl.exe not found: install WSL first.' }
-
+$policy = Read-KitPolicy $Target
+$Distro = Resolve-Distro $Distro $Target
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $adapterDst = Join-Path $Target 'adapters'
 $manifestPath = Join-Path $Target 'hasm-local-sdk-install.json'
@@ -38,12 +30,31 @@ if (Test-Path -LiteralPath $manifestPath) {   # Windows PowerShell 5.1 compatibl
 }
 $report = New-Object System.Collections.Generic.List[string]
 
-if ($PSCmdlet.ShouldProcess($Target, 'install adapters and WSL side')) {
-  New-Item -ItemType Directory -Force -Path $adapterDst | Out-Null
+if ($PSCmdlet.ShouldProcess($Target, 'install console, adapters and WSL side')) {
   $backupDir = Join-Path (Join-Path $Target 'backup') $stamp
-  foreach ($f in Get-ChildItem -LiteralPath $adapterSrc -File) {
-    $dst = Join-Path $adapterDst $f.Name
-    $newHash = Get-Sha256 $f.FullName
+  # v06 console: copied to a .bak-<time> file, never touched otherwise; v07 is installed beside it
+  $v06 = Join-Path $Target 'hasm_console_v06.py'
+  if (Test-Path -LiteralPath $v06) { Copy-Item -LiteralPath $v06 -Destination "$v06.bak-$stamp"; $report.Add("backed up hasm_console_v06.py as hasm_console_v06.py.bak-$stamp (v06 itself is untouched)") }
+  $v07 = Join-Path $Target 'hasm_console_v07.py'
+  if (-not (Test-Path -LiteralPath $v07)) { Copy-Item -LiteralPath $consoleSrc -Destination $v07; $report.Add('installed hasm_console_v07.py') }
+  elseif ((Get-Sha256 $v07) -ne (Get-Sha256 $consoleSrc)) { Copy-Item -LiteralPath $v07 -Destination "$v07.bak-$stamp"; Copy-Item -LiteralPath $consoleSrc -Destination $v07 -Force; $report.Add("updated hasm_console_v07.py (previous copy: hasm_console_v07.py.bak-$stamp)") }
+  else { $report.Add('unchanged hasm_console_v07.py') }
+
+  # WSL side first (creates the release and its adapter manifest), as root, `--exec` argv array
+  $srcWsl = ConvertTo-WslPath $Distro $Source; $kitWsl = ConvertTo-WslPath $Distro $Target
+  $iargs = @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk/install/install-wsl.sh", '--source', $srcWsl, '--kit-dir', $kitWsl)
+  if ($WorkerUser) { $iargs += @('--worker-user', $WorkerUser) }
+  Invoke-Wsl $Distro 'root' $iargs
+  if ($LASTEXITCODE -ne 0) { throw "install-wsl.sh failed with exit code $LASTEXITCODE" }
+
+  # Windows copies of the adapters: only if they match the release manifest; owner-only ACL (the broker never executes these copies)
+  New-Item -ItemType Directory -Force -Path $adapterDst | Out-Null
+  Set-OwnerOnlyAcl $adapterDst
+  $m = Get-AdapterManifest $Distro
+  foreach ($f in Get-ChildItem -LiteralPath $adapterSrc -Filter '*.ps1' -File) {
+    $want = $m.files.PSObject.Properties[$f.Name]
+    if ($null -eq $want -or (Get-Sha256 $f.FullName) -ne $want.Value) { throw "adapter $($f.Name) does not match the release manifest; refusing to install it" }
+    $dst = Join-Path $adapterDst $f.Name; $newHash = $want.Value
     if (-not (Test-Path -LiteralPath $dst)) { Copy-Item -LiteralPath $f.FullName -Destination $dst; $manifest['files'][$f.Name] = $newHash; $report.Add("installed $($f.Name)"); continue }
     $cur = Get-Sha256 $dst
     if ($cur -eq $newHash) { $manifest['files'][$f.Name] = $newHash; $report.Add("unchanged $($f.Name)"); continue }
@@ -54,16 +65,14 @@ if ($PSCmdlet.ShouldProcess($Target, 'install adapters and WSL side')) {
     else { Copy-Item -LiteralPath $f.FullName -Destination "$dst.new" -Force; $report.Add("KEPT owner-modified $($f.Name); new version written as $($f.Name).new (backup in $backupDir)") }
   }
   $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-
-  # WSL side, as root inside the distribution (the installer itself refuses anything but root).
-  $wslArgs = @(); if ($Distro) { $wslArgs += @('-d', $Distro) }
-  $srcWsl = (& wsl.exe @wslArgs -- wslpath -a ($Source -replace '\\', '/')).Trim()
-  $kitWsl = (& wsl.exe @wslArgs -- wslpath -a ($Target -replace '\\', '/')).Trim()
-  if ($LASTEXITCODE -ne 0 -or -not $srcWsl -or -not $kitWsl) { throw 'wslpath failed' }
-  $installer = "$srcWsl/scripts/ops/local-sdk/install/install-wsl.sh"
-  & wsl.exe @wslArgs -u root -- bash $installer --source $srcWsl --kit-dir $kitWsl
-  if ($LASTEXITCODE -ne 0) { throw "install-wsl.sh failed with exit code $LASTEXITCODE" }
+  $bad = Test-OwnerOnlyAcl $adapterDst
+  if ($bad.Count -gt 0) { throw "the adapters folder is writable by: $($bad -join ', ')" }
 }
 $report | ForEach-Object { Write-Host "windows: $_" }
-Write-Host 'Done. Workers stay DISABLED (local_workers_enabled=false). Next: .\Validate-HasmLocalSdk.ps1'
-Write-Host "Rollback: restore from $Target\backup\<time> (adapters) and /var/backups/hasm-sdk (WSL); see docs/LOCAL-SDK-INSTALL.md. Nothing is deleted by default."
+Write-Host 'Done. Workers stay DISABLED (local_workers_enabled=false).'
+Write-Host 'Next commands (one each):'
+Write-Host '  validate  : powershell -ExecutionPolicy Bypass -File scripts\ops\local-sdk\install\Validate-HasmLocalSdk.ps1'
+Write-Host '  activate  : powershell -ExecutionPolicy Bypass -File scripts\ops\local-sdk\install\Activate-HasmLocalSdk.ps1 -ConfirmActivation'
+Write-Host '  start     : powershell -ExecutionPolicy Bypass -File scripts\ops\local-sdk\install\Start-HasmLocalSdk.ps1'
+Write-Host '  status / pause / resume / shutdown / deactivate : Status-, Pause-, Resume-, Shutdown-, Deactivate-HasmLocalSdk.ps1 (same folder)'
+Write-Host "Rollback: restore from $Target\backup\<time> (adapters), $Target\hasm_console_v06.py.bak-<time> and /var/backups/hasm-sdk (WSL); see docs/LOCAL-SDK-INSTALL.md. Nothing is deleted by default."

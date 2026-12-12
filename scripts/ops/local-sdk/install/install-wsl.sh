@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # WSL side of the HASM Local SDK installation (called by Install-HasmLocalSdk.ps1; can also be run as root in WSL).
-#   install-wsl.sh --source <repo checkout> [--kit-dir /mnt/c/HASM/AgentSDK] [--prefix <root>] [--skip-user] [--uid 59871] [--user hasm-pgtest]
+#   install-wsl.sh --source <repo checkout> [--kit-dir /mnt/c/HASM/AgentSDK] [--prefix <root>] [--skip-user] [--uid 59871] [--user hasm-pgtest] [--worker-user <name>]
 # Idempotent. Never overwrites an existing configuration (a <file>.new is written beside it and the differences are reported). Backs up before changing anything.
 # Installs root-owned, hash-pinned copies of the broker and the pg boundary, creates the unprivileged test user (no sudo, no login), writes configs with
 # local_workers_enabled=false. It grants no root to workers and never touches CLAUDE.md, .github or tools/verify (it only READS the source checkout).
 set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 1; }
-SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"
+SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"; WORKER_USER=""; BROKER_UID=59870; BROKER_USER="hasm-broker"; WORKER_UID_N=1000
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --source) SRC="${2:-}"; shift 2;; --kit-dir) KIT="${2:-}"; shift 2;; --prefix) PREFIX="${2:-}"; shift 2;;
-    --skip-user) SKIP_USER=yes; shift;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
+    --skip-user) SKIP_USER=yes; shift;; --worker-user) WORKER_USER="${2:-}"; shift 2;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
     *) die "unknown argument: $1";;
   esac
 done
@@ -18,6 +18,8 @@ done
 [[ -n "${SRC}" && -d "${SRC}/scripts/ops/local-sdk" ]] || die "--source must be a checkout containing scripts/ops/local-sdk."
 [[ "${UID_N}" =~ ^[0-9]+$ && "${UID_N}" -ge 1000 ]] || die "--uid must be a number >= 1000."
 [[ "${USER_N}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--user is not a valid account name."
+[[ -z "${WORKER_USER}" || "${WORKER_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--worker-user is not a valid account name."
+[[ -f "${KIT}/hasm_resource_policy.json" ]] || die "the owner's ${KIT}/hasm_resource_policy.json was not found (it is read, backed up and mapped; never overwritten)."
 for c in node sha256sum install cp find; do command -v "$c" >/dev/null 2>&1 || die "$c is required."; done
 SRC="$(cd "${SRC}" && pwd -P)"
 P="${PREFIX%/}"
@@ -28,7 +30,7 @@ note() { REPORT_ACTIONS+=("$1"); echo "install: $1"; }
 
 # --- 1. release directory named by the content hash of the files to install (identical content = identical directory = no change)
 FILES=(scripts/ops/local-sdk/lib.js docs/local-sdk/reservation.schema.json)
-while IFS= read -r f; do FILES+=("${f}"); done < <(cd "${SRC}" && find scripts/ops/local-sdk/broker scripts/ops/local-sdk/pg-boundary scripts/ops/local-sdk/install -type f ! -name '*.test.js' | LC_ALL=C sort)
+while IFS= read -r f; do FILES+=("${f}"); done < <(cd "${SRC}" && find scripts/ops/local-sdk/broker scripts/ops/local-sdk/pg-boundary scripts/ops/local-sdk/install scripts/ops/local-sdk/task scripts/ops/local-sdk/console -type f ! -name '*.test.js' ! -path '*/baseline/*' ! -name '*.md' | LC_ALL=C sort)
 for f in "${FILES[@]}"; do [[ -f "${SRC}/${f}" && ! -L "${SRC}/${f}" ]] || die "source file missing or a symlink: ${f}"; done
 HASH="$(cd "${SRC}" && for f in "${FILES[@]}"; do printf '%s  %s\n' "$(sha256sum "${f}" | cut -d' ' -f1)" "${f}"; done | sha256sum | cut -c1-16)"
 REL="${INSTALL}/releases/${HASH}"
@@ -38,7 +40,9 @@ if [[ -d "${REL}" ]]; then
 else
   TMP="${INSTALL}/releases/.tmp-${HASH}-$$"; rm -rf "${TMP}"; install -d -m 0755 -o root -g root "${TMP}"
   for f in "${FILES[@]}"; do install -D -m 0644 -o root -g root "${SRC}/${f}" "${TMP}/${f}"; done
-  ( cd "${TMP}" && for f in "${FILES[@]}"; do sha256sum "${f}"; done > SHA256SUMS && chmod 0644 SHA256SUMS && chown root:root SHA256SUMS )
+  node "${TMP}/scripts/ops/local-sdk/install/install-logic.js" adapter-manifest "${TMP}/scripts/ops/local-sdk/install/adapters" > "${TMP}/adapters.manifest.json" || die "adapter manifest failed."
+  chmod 0644 "${TMP}/adapters.manifest.json"
+  ( cd "${TMP}" && for f in "${FILES[@]}" adapters.manifest.json; do sha256sum "${f}"; done > SHA256SUMS && chmod 0644 SHA256SUMS && chown root:root SHA256SUMS )
   find "${TMP}" -type d -exec chmod 0755 {} + -exec chown root:root {} +
   ( cd "${TMP}" && sha256sum --quiet -c SHA256SUMS ) || die "hash verification of the new release failed."
   mv "${TMP}" "${REL}"; note "installed release ${HASH}"
@@ -52,31 +56,42 @@ if [[ "${PREV}" != "${REL}" ]]; then
 fi
 ( cd "${REL}" && sha256sum --quiet -c SHA256SUMS ) || die "installed release does not match its SHA256SUMS."
 
-# --- 3. configuration: create when missing, never overwrite
-install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results"
+# --- 3. accounts, directories, configuration (create when missing, never overwrite)
+getent group hasm-sdk >/dev/null 2>&1 || groupadd -r hasm-sdk
+getent group "${BROKER_UID}" >/dev/null 2>&1 || groupadd -g "${BROKER_UID}" "${BROKER_USER}"
+getent passwd "${BROKER_UID}" >/dev/null 2>&1 || useradd -u "${BROKER_UID}" -g "${BROKER_UID}" -G hasm-sdk -M -N -s /usr/sbin/nologin "${BROKER_USER}"
+if [[ -z "${WORKER_USER}" ]]; then WORKER_USER="$(getent passwd 1000 | cut -d: -f1 || true)"; fi
+if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then usermod -aG hasm-sdk "${WORKER_USER}"; WORKER_UID_N="$(id -u "${WORKER_USER}")"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of hasm-sdk (log in again for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
+install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/pins" "${STATE}/work" "${STATE}/results"
+install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/state" "${STATE}/state/inbox" "${STATE}/state/pg-queue"
+install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/sock"
+install -d -m 0775 -o root -g hasm-sdk "${STATE}/workers"
 LOGIC="${REL}/scripts/ops/local-sdk/install/install-logic.js"
+# the owner's kit policy is only READ; a copy is kept in the backup directory (never written back, never overwritten)
+install -d -m 0755 "${BACKUPS}/${TS}"; cp -p "${KIT}/hasm_resource_policy.json" "${BACKUPS}/${TS}/hasm_resource_policy.json"; note "backed up ${KIT}/hasm_resource_policy.json to ${BACKUPS}/${TS}"
 BROKER_CFG="${CONF}/broker.json"
-OUT="$(node "${LOGIC}" build-config --kit "${KIT}" --state-dir "${STATE}/state" --existing "${BROKER_CFG}")"
+OUT="$(node "${LOGIC}" build-config --kit "${KIT}" --state-dir "${STATE}/state" --existing "${BROKER_CFG}" --adapters "${REL}/scripts/ops/local-sdk/install/adapters" --release-adapters "${INSTALL}/current/scripts/ops/local-sdk/install/adapters" --socket "${STATE}/sock/admission.sock" --worker-uid "${WORKER_UID_N}")" || die "the owner's hasm_resource_policy.json was refused (fail closed): see the message above."
 ACTION="$(printf '%s' "${OUT}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).action))')"
 if [[ "${ACTION}" == create ]]; then
   printf '%s' "${OUT}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.stringify(JSON.parse(s).config,null,1)+"\n"))' > "${BROKER_CFG}.tmp"
-  chown root:root "${BROKER_CFG}.tmp"; chmod 0644 "${BROKER_CFG}.tmp"; mv -f "${BROKER_CFG}.tmp" "${BROKER_CFG}"; note "created ${BROKER_CFG} (local_workers_enabled=false)"
+  chown root:root "${BROKER_CFG}.tmp"; chmod 0644 "${BROKER_CFG}.tmp"; mv -f "${BROKER_CFG}.tmp" "${BROKER_CFG}"; note "created ${BROKER_CFG} from the owner's policy (local_workers_enabled=false)"
 else
   printf '%s' "${OUT}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.stringify(JSON.parse(s).fresh,null,1)+"\n"))' > "${BROKER_CFG}.fresh"
   if cmp -s "${BROKER_CFG}" "${BROKER_CFG}.fresh"; then rm -f "${BROKER_CFG}.fresh" "${BROKER_CFG}.new"; note "existing ${BROKER_CFG} already matches the defaults (unchanged)"
   else
-    install -d -m 0755 "${BACKUPS}/${TS}"; cp -p "${BROKER_CFG}" "${BACKUPS}/${TS}/broker.json"
+    cp -p "${BROKER_CFG}" "${BACKUPS}/${TS}/broker.json"
     mv -f "${BROKER_CFG}.fresh" "${BROKER_CFG}.new"; chown root:root "${BROKER_CFG}.new"; chmod 0644 "${BROKER_CFG}.new"
     note "kept existing ${BROKER_CFG} (owner-tuned values preserved; backup in ${BACKUPS}/${TS}; defaults in broker.json.new)"
   fi
+  # the adapter pins (file + sha256) always follow the installed release: only those two keys change, after a backup
+  node "${REL}/scripts/ops/local-sdk/broker/local-sdk-ctl.js" pin-adapters >/dev/null 2>&1 || true
 fi
 BOUND_CFG="${CONF}/pg-boundary.json"
 if [[ ! -e "${BOUND_CFG}" ]]; then
   node -e '
-    const [out, user, uid, state, pins, work, results, worker] = process.argv.slice(1);
-    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state }, null, 1) + "\n");' \
-    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers"
-  install -d -m 0755 -o root -g root "${STATE}/workers"
+    const [out, user, uid, state, pins, work, results, worker, bcfg, buid] = process.argv.slice(1);
+    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state, broker_config: bcfg, broker_uid: Number(buid) }, null, 1) + "\n");' \
+    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers" "${BROKER_CFG}" "${BROKER_UID}"
   chown root:root "${BOUND_CFG}.tmp"; chmod 0644 "${BOUND_CFG}.tmp"; mv -f "${BOUND_CFG}.tmp" "${BOUND_CFG}"; note "created ${BOUND_CFG}"
 else note "kept existing ${BOUND_CFG}"; fi
 

@@ -18,6 +18,8 @@ const out = (o, code = 0) => { process.stdout.write(JSON.stringify({ schema: 'ha
 function parse(argv) { const a = { _: [] }; for (let i = 0; i < argv.length; i++) { const t = argv[i]; if (t.startsWith('--')) { const n = argv[i + 1]; if (n === undefined || n.startsWith('--')) a[t.slice(2)] = true; else { a[t.slice(2)] = n; i++; } } else a._.push(t); } return a; }
 function need(a, k) { if (a[k] === undefined || a[k] === true) throw Object.assign(new Error(`--${k} is required`), { code: 2 }); return a[k]; }
 function readRsv(file) { const text = fs.readFileSync(file, 'utf8'); const rsv = L.parseJsonText(text, 'reservation'); return { rsv, text }; }
+// --reservation <file> (WSL path) or --reservation-b64 <base64 of the file text>, so a Windows console never has to share a path with WSL
+function readRsvArg(a) { if (a['reservation-b64'] && a['reservation-b64'] !== true) { const text = Buffer.from(String(a['reservation-b64']), 'base64').toString('utf8'); return { rsv: L.parseJsonText(text, 'reservation'), text }; } return readRsv(need(a, 'reservation')); }
 function socketPath(cfgFile) { const c = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); const p = c.admission && c.admission.socket_path; if (!p) throw new Error('admission.socket_path is not configured'); return p; }
 function request(sock, obj, timeoutMs = 130000) {
   return new Promise((res, rej) => {
@@ -60,11 +62,20 @@ async function main(argv) {
       }
       return out({ ok: true, staged });
     }
-    case 'validate': { const { rsv } = readRsv(need(a, 'reservation')); const reasons = L.validateReservation(rsv, Date.now()); return out({ ok: reasons.length === 0, reasons }, reasons.length ? 16 : 0); }
+    case 'validate': { const { rsv } = readRsvArg(a); const reasons = L.validateReservation(rsv, Date.now()); return out({ ok: reasons.length === 0, reasons }, reasons.length ? 16 : 0); }
     case 'path-check': {
-      const { rsv } = readRsv(need(a, 'reservation')); const rel = relToWorktree(rsv.worktree, need(a, 'path'));
+      const { rsv } = readRsvArg(a); const rel = relToWorktree(rsv.worktree, need(a, 'path'));
       if (rel === null) return out({ allowed: false, reasons: [{ code: 'PATH_OUTSIDE_WORKTREE', detail: String(a.path).slice(0, 200) }] }, 17);
       const reasons = pathCheck(rsv, rel); return out({ allowed: reasons.length === 0, path: rel, reasons }, reasons.length ? 17 : 0);
+    }
+    case 'session': {   // long-lived WSL-side identity of ONE console window: registers PID+start time, heartbeats, deregisters when stdin closes or on SIGTERM/SIGINT (also after a fault)
+      const agent = need(a, 'agent'); const { procStart } = require('../broker/util');
+      const reg = await ask({ op: 'register', agent, pid: process.pid, start: procStart(process.pid) });
+      out({ ok: !!reg.ok, event: 'registered', agent, pid: process.pid, reply: reg }, reg.ok ? 0 : 17); if (!reg.ok) return;
+      const hb = setInterval(() => { ask({ op: 'heartbeat', agent }).catch(() => {}); }, Number(a.interval || 60) * 1000);
+      let done = false; const end = async () => { if (done) return; done = true; clearInterval(hb); let r; try { r = await ask({ op: 'deregister', agent }); } catch (e) { r = { ok: false, error: e.message }; } out({ ok: true, event: 'deregistered', agent, reply: r }); process.exit(0); };
+      process.stdin.on('end', end); process.stdin.on('close', end); process.stdin.resume(); process.on('SIGTERM', end); process.on('SIGINT', end);
+      return;
     }
     case 'status': return out(await ask({ op: 'status' }));
     case 'register': return out(await ask({ op: 'register', agent: need(a, 'agent'), pid: Number(need(a, 'pid')), ...(a.start ? { start: String(a.start) } : {}) }));
@@ -82,7 +93,7 @@ async function main(argv) {
       for (;;) { const r = await ask({ op: 'pg_result', reservation_id: rid, shard }); if (!r.pending && r.result) return out({ ok: true, result: r.result }, r.result.exit === 0 ? 0 : 1); if (Date.now() >= until) return out({ ok: true, pending: true, queued: q.queued }); await new Promise((x) => setTimeout(x, 2000)); }
     }
     case 'brief': {
-      const { rsv } = readRsv(need(a, 'reservation')); const st = (await ask({ op: 'status' })).status; const live = st && st.reservations && st.reservations[rsv.reservation_id];
+      const { rsv } = readRsvArg(a); const st = (await ask({ op: 'status' })).status; const live = st && st.reservations && st.reservations[rsv.reservation_id];
       if (!live || live.status !== 'IN_PROGRESS') return out({ ok: false, error: 'the reservation is not IN_PROGRESS in the broker (claim it first)' }, 17);
       const token = live.token; const f = need(a, 'out');
       const md = [`# Local SDK task brief: ${rsv.task_id} (${rsv.reservation_id})`, '',
@@ -94,10 +105,10 @@ async function main(argv) {
         '## Fencing trailer (REQUIRED in every commit message, exactly one line)', '```', `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, '```', 'A commit without this trailer, or with another token, is rejected as a stale or foreign worker.', '',
         '## Rules', '- No GitHub writes except pushing the reservation branch; no sudo, no root, no network beyond the allowed tools.', '- Tests run through `local-sdk-task pg-run --reservation-id ' + rsv.reservation_id + ' --shard <shard>` (never directly against a database).',
         '- Cost is only reported, there is no fixed budget; do not stop for cost reasons.', `- Checkpoint command: \`local-sdk-task checkpoint --reservation <file> --reservation-id ${rsv.reservation_id} --push\``, ''].join('\n');
-      fs.writeFileSync(f, md, { mode: 0o600 }); return out({ ok: true, brief: f, fencing_token: token, trailer: `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, allowed_files: rsv.allowed_files, worktree: rsv.worktree, branch: rsv.branch });
+      try { fs.writeFileSync(f, md, { mode: 0o600 }); } catch (e) { /* the text is also returned inline */ } return out({ ok: true, text: md, brief: f, fencing_token: token, trailer: `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, allowed_files: rsv.allowed_files, worktree: rsv.worktree, branch: rsv.branch });
     }
     case 'checkpoint': {
-      const { rsv } = readRsv(need(a, 'reservation')); const wt = rsv.worktree; const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
+      const { rsv } = readRsvArg(a); const wt = rsv.worktree; const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
       const head = git(wt, 'rev-parse', 'HEAD').stdout.trim(); if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('cannot read HEAD of the worktree');
       const raw = git(wt, 'diff', '--raw', '-z', '--no-abbrev', `${rsv.base_sha}..${head}`); if (raw.status !== 0) throw new Error('git diff failed');
       const anc = git(wt, 'merge-base', '--is-ancestor', rsv.base_sha, head).status === 0;
