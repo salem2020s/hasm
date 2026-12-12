@@ -82,4 +82,21 @@ public sealed class UpdateLivePreflightChecksTests
         Assert.False(UpdateSpaceCheck.Evaluate(Space(dbs: [(" ", 1)])).Ok);
         Assert.Equal(["space_facts_invalid:space"], Codes(UpdateSpaceCheck.Evaluate(Space(host: long.MaxValue, dbs: [("a", long.MaxValue), ("b", 1)]))));
     }
+
+    [Fact]
+    public void A_symlink_component_keeps_the_existing_folders_below_the_link()
+    {
+        var work = Path.Combine(Path.GetTempPath(), "hasm-rrep-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var real = Path.Combine(work, "real");
+            Directory.CreateDirectory(Path.Combine(real, "sub", "deeper"));
+            var link = Path.Combine(work, "link");
+            try { Directory.CreateSymbolicLink(link, real); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { return; }
+            var resolved = UpdateLivePreflightReader.ResolveRealExistingPath(Path.Combine(link, "sub", "deeper", "missing"));
+            Assert.Equal(Path.GetFullPath(Path.Combine(real, "sub", "deeper")), resolved);
+        }
+        finally { try { Directory.Delete(work, true); } catch (IOException) { } }
+    }
 }

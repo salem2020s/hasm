@@ -122,11 +122,13 @@ public static class UpdateLivePreflightReader
         }
         var root = Path.GetPathRoot(existing)!;
         var current = root;
-        foreach (var part in existing[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        var parts = existing[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < parts.Length; i++)
         {
-            current = Path.Combine(current, part);
+            current = Path.Combine(current, parts[i]);
             var target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
-            if (target is not null) return ResolveRealExistingPath(target.FullName, depth + 1);
+            if (target is not null)
+                return ResolveRealExistingPath(Path.Combine([target.FullName, .. parts[(i + 1)..]]), depth + 1);
         }
         return current;
     }
