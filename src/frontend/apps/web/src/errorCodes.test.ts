@@ -169,6 +169,8 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries(["bundle_decrypt_failed", "bundle_destination_invalid", "bundle_entry_name_invalid", "bundle_malformed", "bundle_passphrase_too_short", "bundle_write_failed"]
+    .map((c) => [c, "Phase 4.6 S5 support bundle (Hasm.Infrastructure/Diagnostics/SupportBundle): stable code printed by the Hasm.Admin command line only; no Hasm.Api endpoint yet"])),
   ...Object.fromEntries(["before_issue_date", "duplicate_cheque", "allocation_document_not_found", "allocation_document_type_not_a_source", "allocation_document_type_not_a_target", "allocation_document_type_not_classified", "allocation_source_not_found", "nothing_open", "customer_reference_invalid", "representative_invalid"].map((c) => [c, "refusal literals of the inert cheque register, allocation and sales document services (Cheques/, Receivables/, Sales/SalesDocumentService; Phase 3.16, 3.17, 3.19): no Hasm.Api endpoint reaches them yet; translate when an endpoint is added; the infrastructure tripwire enforces it"])),
   ...Object.fromEntries([
     "epoch_differs_from_the_signed_epoch", "execution_refused_by_database",
