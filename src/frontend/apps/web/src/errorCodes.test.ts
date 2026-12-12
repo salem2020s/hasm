@@ -257,8 +257,11 @@ const GENERIC_FALLBACK: Record<string, string> = {
   missing_request_header: "CSRF header is always sent by the shared api-client; not user-reachable",
 };
 
-const translated = (code: string, lang: "ar" | "en") =>
-  Object.keys(catalog[lang]).some((k) => new RegExp(`(^|\\.)(error|field)(\\.[a-z_]+)*\\.${code}$`).test(k));
+const catalogKeys = { ar: Object.keys(catalog.ar), en: Object.keys(catalog.en) };
+const translated = (code: string, lang: "ar" | "en") => {
+  const pattern = new RegExp(`(^|\\.)(error|field)(\\.[a-z_]+)*\\.${code}$`);
+  return catalogKeys[lang].some((key) => pattern.test(key));
+};
 
 describe("server error codes are translated in Arabic and English", () => {
   const codes = serverCodes();
