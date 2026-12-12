@@ -261,4 +261,34 @@ public class AccessApprovalRegressionTests : AccessTestBase
         Ok(await Policies.SetAsync(admin.Id, company, 1, CompanyMfaPolicyKind.Off, null, default, policyApproval));
         Assert.Equal((short)ApprovalStatus.Executed, await StatusOf(policyApproval));
     }
+
+    // ------------------------------------------------------------------ approver description: role resolution (review N-1)
+
+    [PostgresFact]
+    public async Task The_describer_resolves_a_preset_role_with_company_null_and_its_permission_list()
+    {
+        await Setup();
+        var company = await NewCompany();
+        var admin = await EnrolledAdmin(company);
+        var id = await Filed(AccessChangeApprovals.RolePermissions(company, admin.Id, PresetRoles.AccessAuditorId, [Ordinary]));
+        var lines = await ApprovalDescriber.DescribeAsync(Options.BuildSystemConnectionString(admin: true), (await Approvals.GetAsync(id))!);
+        Assert.DoesNotContain(lines, l => l.Contains("(role not found)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("Role:", StringComparison.Ordinal) && l.Contains(PresetRoles.AccessAuditorId.ToString(), StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("Role today holds " + PresetRoles.Definitions[PresetRoles.AccessAuditorId].Permissions.Count() + " permission(s)", StringComparison.Ordinal));
+    }
+
+    [PostgresFact]
+    public async Task The_describer_does_not_resolve_a_role_that_belongs_to_another_company()
+    {
+        await Setup();
+        var company = await NewCompany();
+        var other = await NewCompany();
+        var admin = await EnrolledAdmin(company);
+        var otherAdmin = await EnrolledAdmin(other);
+        var foreign = Ok(await Gated.CreateRoleAsync(otherAdmin.Id, other, "ForeignReaders", [Ordinary])).Id;
+        var id = await Filed(AccessChangeApprovals.RolePermissions(company, admin.Id, foreign, [Ordinary]));
+        var lines = await ApprovalDescriber.DescribeAsync(Options.BuildSystemConnectionString(admin: true), (await Approvals.GetAsync(id))!);
+        Assert.Contains(lines, l => l.StartsWith("Role:", StringComparison.Ordinal) && l.Contains("(role not found)", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("Role today holds", StringComparison.Ordinal));
+    }
 }

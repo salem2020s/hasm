@@ -136,7 +136,7 @@ public static class ApprovalDescriber
 
     private static async Task<string?> RoleNameAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND {R.CompanyId} = @c", conn);
+        await using var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND ({R.CompanyId} IS NULL OR {R.CompanyId} = @c)", conn);
         cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
         return await cmd.ExecuteScalarAsync(ct) as string;
     }
@@ -144,7 +144,7 @@ public static class ApprovalDescriber
     private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)
     {
         string? name;
-        await using (var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND {R.CompanyId} = @c", conn))
+        await using (var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND ({R.CompanyId} IS NULL OR {R.CompanyId} = @c)", conn))
         {
             cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
             name = await cmd.ExecuteScalarAsync(ct) as string;
