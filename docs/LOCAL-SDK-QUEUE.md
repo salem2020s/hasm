@@ -10,7 +10,7 @@ receives no task from this queue. Cloud never depends on it.
 
 ## 2. Combined concurrency policy (proposal)
 - Cloud: at most 5 agents including the lead (unchanged; the Local SDK is NOT counted in it and does not raise it).
-- Local SDK: at most 2 concurrent local agents (own machine resources), no nested delegation. Heavy PostgreSQL runs on its machine are serialized (one lock).
+- Local SDK: configurable limit `local_agent_limit` (initial value 2, owner-approved in principle 2026-12-12; hard ceiling 4 only with explicit owner approval AND recorded resource validation: CPU, RAM, disk, PostgreSQL capacity). The value lives in the registry header of this file (section 8); a worker reads it at start and never exceeds it. No nested delegation. Heavy PostgreSQL runs on its machine are serialized (one lock). Local workers are NOT ACTIVATED yet; no task below may be started.
 - Codex: unchanged (not counted in the Cloud limit).
 - Project-wide cap: 5 Cloud + 2 Local + Codex sessions as registered in COORDINATION.md. Any change needs the owner.
 - Never two writers on one branch/worktree/file reservation; Cloud assigns, Local never self-assigns outside its queue row.
@@ -54,3 +54,21 @@ Transitions: only Cloud sets AVAILABLE/RESERVED/COMPLETED/BLOCKED; the worker se
 | LS-003 Batch 8 L-5/L-8 activation gates in PHASE tracker rows | docs only |
 | LS-004 Local PG sharded validation harness runs of batches (bounded shards, TRX per shard) | tooling, outside product code |
 | LS-005 Flaky `workspace-regions.spec.ts:72` diagnosis | frontend test only; needs Codex reservation check |
+
+## 8. Delegation authorization mechanism (design; inactive until the owner activates workers)
+Registry header (edited only by Cloud): `local_agent_limit: 2` | `local_workers_enabled: false` | `ceiling: 4 (owner approval + resource validation)`.
+1. Identity: a worker id `local-sdk-<n>`; it never uses the lock's session id and never calls acquire/drain/ready/recover. `verify-owner` stays Cloud-only; a worker's push permission comes from its queue row, not from the lock.
+2. Authorization: a task becomes RESERVED only when Cloud writes the full row (section 4) on the queue issue (label `track:local-sdk`) AFTER `verify-owner --for assign`. The row is the authority: branch, allowed files, base SHA, reservation, expected tests, deadline.
+3. Claim: the worker comments `[LOCAL-SYNC] state=IN_PROGRESS task=LS-nnn worker=local-sdk-n base=<sha> branch=<b>`; Cloud accepts it only if the row is RESERVED, the base SHA equals the row and no other writer exists.
+4. Scope guard: Cloud rejects (and does not review or merge) any pushed diff that touches a file outside the allowed list, a protected file, a migration, `.github/**`, `tools/verify/**`, or coordination documents.
+5. Checkpoint comment every 30 minutes with head SHA; Cloud verifies via REST that the remote head matches.
+6. Completion: worker posts `[LOCAL-SYNC] state=REVIEW_REQUIRED head=<sha>`; Cloud commissions the independent full-diff review; a worker never reviews its own work. Cloud may fold the branch into a batch PR.
+7. Reclaim: section 5 conditions; only then AVAILABLE again.
+8. Resource reservation: a task names CPU/RAM/disk share and whether it needs the single local PostgreSQL slot.
+
+## 9. Exact protected-file changes proposed (for OWNER review; none applied)
+No protected file is edited by this proposal. Proposed text, to be applied only after the owner's recorded instruction:
+- `CLAUDE.md`, new section "Cloud lead and optional Local SDK worker (owner 2026-12-12)": (a) Claude Cloud is the sole canonical lead-lock owner while active; (b) the Local SDK is an optional subordinate worker acting only through `docs/LOCAL-SDK-QUEUE.md` tasks, with no merge authority, no protected-file, accounting-decision, SQL-activation or coordination-document authority and no re-delegation; (c) its concurrency is `local_agent_limit` (initial 2, ceiling 4 by owner approval) and is outside the five-agent Cloud limit; (d) Cloud never waits for it; (e) every earlier sentence that makes a local lead a lead (hand-over to a "local lead") is superseded.
+- `docs/SESSION-ROTATION.md`: add one paragraph: the lock is Cloud-only; workers register only through the queue; a local session must never run acquire/ready.
+- `docs/CLAUDE-OPERATIONS-REFERENCE.md`: pointer to this document and the claim/reclaim comment formats.
+Impact: CLAUDE.md and the two docs are on the never-self-merged list, so the PR needs the owner's explicit merge instruction. No effect on CI gates, tests, migrations or runtime. If not approved, the queue stays a proposal and workers stay disabled.
