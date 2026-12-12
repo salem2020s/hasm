@@ -30,7 +30,7 @@ public static class StatementSheetMapper
             bool Numeric(int? c) => c is { } i && row.Kinds is { } k && i < k.Length && k[i] == CellSourceKind.Number;
             var dateText = Cell(m.DateColumn);
             if (dateText is null) throw new ImportRejectedException("invalid_date", $"row_{row.RowNo}");
-            if (!DateOnly.TryParseExact(dateText.Length > 10 && m.DateFormat == "yyyy-MM-dd" ? dateText[..10] : dateText, m.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            if (!DateOnly.TryParseExact(m.DateFormat == "yyyy-MM-dd" ? StatementImportCommon.DateOnlyText(dateText) : dateText, m.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 throw new ImportRejectedException("invalid_date", $"row_{row.RowNo}");
             decimal amount;
             if (single)

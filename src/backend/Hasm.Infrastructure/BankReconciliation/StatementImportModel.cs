@@ -89,12 +89,21 @@ internal static class StatementImportCommon
         for (var i = 0; i < raw.Count; i++)
         {
             var r = raw[i];
-            var canon = string.Join('|', accountScope, r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.Amount.ToString("0.######", CultureInfo.InvariantCulture), r.Currency, r.Ref ?? "", r.Desc ?? "");
+            // Each field is length-prefixed (null distinct from empty) so no field content can shift a boundary; value date is part of the key.
+            static string F(string? v) => v is null ? "~" : v.Length.ToString(CultureInfo.InvariantCulture) + ":" + v;
+            var canon = string.Concat(F(accountScope), F(r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), F(r.Value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), F(r.Amount.ToString("0.######", CultureInfo.InvariantCulture)), F(r.Currency), F(r.Ref), F(r.Desc));
             seen[canon] = seen.TryGetValue(canon, out var n) ? n + 1 : 1;
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canon + "|" + seen[canon].ToString(CultureInfo.InvariantCulture)))).ToLowerInvariant();
             result.Add(new ImportedStatementLine(i + 1, r.Date, r.Value, r.Amount, r.Currency, r.Ref, r.Desc, key));
         }
         return result;
+    }
+
+    /// <summary>Date text for a yyyy-MM-dd parse: exactly 10 characters, or 10 followed by a time part (T or space, then only digits and : . Z + -). Anything else is returned unchanged so the strict parse rejects it (no trailing garbage).</summary>
+    public static string DateOnlyText(string v)
+    {
+        if (v.Length > 10 && (v[10] is 'T' or ' ') && v.Skip(11).All(c => c is (>= '0' and <= '9') or ':' or '.' or 'Z' or '+' or '-')) return v[..10];
+        return v;
     }
 
     public static void VerifyBalances(decimal? opening, decimal? closing, IEnumerable<decimal> amounts)

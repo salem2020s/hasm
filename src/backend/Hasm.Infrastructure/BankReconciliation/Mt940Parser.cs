@@ -4,12 +4,12 @@ using Hasm.Infrastructure.Imports;
 
 namespace Hasm.Infrastructure.BankReconciliation;
 
-/// <summary>SWIFT MT940 customer statement adapter (tags :20: :25: :28C: :60F/M: :61: :86: :62F/M:). Pure; versioned by the tag subset it understands, anything else structural is refused.</summary>
+/// <summary>Known limit: multi-page statements (intermediate :60M:/:62M: balances) are refused fail-closed (unexpected_opening_balance / duplicate_closing_balance). SWIFT MT940 customer statement adapter (tags :20: :25: :28C: :60F/M: :61: :86: :62F/M:). Pure; versioned by the tag subset it understands, anything else structural is refused.</summary>
 public static class Mt940Parser
 {
-    private static readonly Regex Tag = new(@"^:(\d{2}[A-Z]?):(.*)$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex Balance = new(@"^([CD])(\d{6})([A-Z]{3})(\d{1,15},\d{0,6})$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex Entry = new(@"^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d{1,15},\d{0,6})(N[A-Z0-9]{3}|[A-Z][A-Z0-9]{3})([^/]{0,16})?(?://(.{0,16}))?", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Tag = new(@"^:([0-9]{2}[A-Z]?):(.*)$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Balance = new(@"^([CD])([0-9]{6})([A-Z]{3})([0-9]{1,15},[0-9]{0,6})$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Entry = new(@"^([0-9]{6})([0-9]{4})?(RC|RD|C|D)([A-Z])?([0-9]{1,15},[0-9]{0,6})(N[A-Z0-9]{3}|[A-Z][A-Z0-9]{3})([^/]{0,16})?(?://(.{0,16}))?$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public static IReadOnlyList<ImportedStatement> Parse(byte[] data, StatementImportLimits limits)
     {

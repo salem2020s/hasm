@@ -150,4 +150,87 @@ public class StatementImportAdapterTests
         Assert.Equal("invalid_mapping", Assert.Throws<ImportRejectedException>(() => StatementSheetMapper.Map(Sheet(), M with { DateColumn = 99 }, L)).Code);
         Assert.Equal("too_many_rows", Assert.Throws<ImportRejectedException>(() => StatementSheetMapper.Map(Sheet(["2026-03-02", "1", "USD", null, null, null]), M, L with { MaxLines = 0 })).Code);
     }
+
+    // --- review 3.20c fixes (M1, L3, L4, L5, L2) ---
+
+    [Theory]
+    [InlineData(":20:A\n:60F:C260301USD1,00\n:61:٢٦٠٣٠٢C5,00NTRFR1\n")]                  // Arabic-Indic digits in :61: value date
+    [InlineData(":20:A\n:60F:C٢٦٠٣٠١USD1,00\n")]                                          // in :60F: date
+    [InlineData(":20:A\n:60F:C260301USD١,00\n")]                                          // in :60F: amount
+    [InlineData(":20:A\n:60F:C260301USD1,00\n:61:260302C٥,00NTRFR1\n")]                  // in :61: amount
+    [InlineData(":20:A\n:60F:C260301USD1,00\n:61:2603020٣02C5,00NTRFR1\n")]               // in :61: booking date
+    [InlineData(":20:A\n:60F:C260301USD1,00\n:62F:C٢٦٠٣٠٢USD1,00\n")]                     // in :62F:
+    [InlineData(":٢٠:A\n")]                                                                 // in the tag number
+    [InlineData(":20:A\n:60F:C260301USD1,00\n:61:260302C5,00NTRFR1 trailing-garbage-longer-than-sixteen\n:62F:C260301USD6,00\n")]
+    public void Mt940_NonAsciiDigitsAndTrailingGarbageAreRejectedNotThrown(string text)
+        => Assert.IsType<ImportRejectedException>(Record.Exception(() => Mt940Parser.Parse(B(text), L)));
+
+    [Fact]
+    public void Mt940_MultiPageIntermediateBalancesAreRefusedFailClosed()
+    {
+        var t = ":20:A\n:60F:C260301USD0,00\n:61:260302C5,00NTRFR1\n:62M:C260302USD5,00\n:60M:C260302USD5,00\n:62F:C260302USD5,00\n";
+        Assert.Equal("malformed_statement", Assert.Throws<ImportRejectedException>(() => Mt940Parser.Parse(B(t), L)).Code);
+    }
+
+    [Fact]
+    public void Camt_NonAsciiDigitsAndTrailingDateGarbageAreRejected()
+    {
+        Assert.Equal("invalid_amount", Assert.Throws<ImportRejectedException>(() => Camt053Parser.Parse(B(Camt(Ntry("١٠", "CRDT"))), L)).Code);
+        Assert.Equal("invalid_date", Assert.Throws<ImportRejectedException>(() => Camt053Parser.Parse(B(Camt(Ntry("1", "CRDT").Replace("2026-03-02", "2026-03-02 garbage"))), L)).Code);
+    }
+
+    [Fact]
+    public void Sheet_RejectsTrailingGarbageInDatesButAcceptsIsoTimeSuffix()
+    {
+        Assert.Equal("invalid_date", Assert.Throws<ImportRejectedException>(() => StatementSheetMapper.Map(Sheet(["2026-03-01 garbage", "10", "USD", null, null, null]), M, L)).Code);
+        Assert.Equal("invalid_date", Assert.Throws<ImportRejectedException>(() => StatementSheetMapper.Map(Sheet(["2026-03-01x", "10", "USD", null, null, null]), M, L)).Code);
+        Assert.Equal(new DateOnly(2026, 3, 1), StatementSheetMapper.Map(Sheet(["2026-03-01T10:20:30Z", "10", "USD", null, null, null]), M, L).Lines[0].Date);
+    }
+
+    [Fact]
+    public void DedupeKey_FieldBoundariesCannotCollideAndValueDateCounts()
+    {
+        var d = new DateOnly(2026, 3, 1);
+        var a = StatementImportCommon.WithKeys("X", [(d, null, 1m, "USD", "a|b", "")])[0].DedupeKey;
+        var b = StatementImportCommon.WithKeys("X", [(d, null, 1m, "USD", "a", "b|")])[0].DedupeKey;
+        Assert.NotEqual(a, b);
+        var c = StatementImportCommon.WithKeys("X", [(d, d, 1m, "USD", "a", null)])[0].DedupeKey;
+        var e = StatementImportCommon.WithKeys("X", [(d, d.AddDays(1), 1m, "USD", "a", null)])[0].DedupeKey;
+        Assert.NotEqual(c, e);
+    }
+
+    [Fact]
+    public void Camt_OverlongCdataAndAttributeAreRejected()
+    {
+        var big = new string('a', 5_000);
+        var cdata = Camt(Ntry("1", "CRDT") + "<AddtlNtryInf><![CDATA[" + big + "]]></AddtlNtryInf>");
+        Assert.Equal("line_too_long", Assert.Throws<ImportRejectedException>(() => Camt053Parser.Parse(B(cdata), L)).Code);
+        var attr = Camt(Ntry("1", "CRDT") + "<X a=\"" + big + "\"/>");
+        Assert.Equal("line_too_long", Assert.Throws<ImportRejectedException>(() => Camt053Parser.Parse(B(attr), L)).Code);
+    }
+
+    [Fact]
+    public void Parsers_NeverLetAnythingButImportRejectedExceptionEscape_FuzzOfMalformedInputs()
+    {
+        var rnd = new Random(320_3);
+        var seeds = new[] { Mt, Camt(Ntry("10.10", "CRDT") + Ntry("3.00", "DBIT"), bal: Bal("OPBD", "100.00", "CRDT") + Bal("CLBD", "107.10", "CRDT")) };
+        var junk = new[] { "٣", "\u0660", "\uFF11", ":", "\n", "\r", ",", "//", "<", ">", "&", "\"", "-", "C", "D", "9999999999999999,99", "\u202E", "\u00A0", "é", "\ud83d\ude00" };
+        for (var i = 0; i < 1500; i++)
+        {
+            var sb = new StringBuilder(seeds[i % 2]);
+            for (var k = 0; k < 1 + rnd.Next(4); k++)
+            {
+                var pos = rnd.Next(sb.Length);
+                switch (rnd.Next(3))
+                {
+                    case 0: sb.Insert(pos, junk[rnd.Next(junk.Length)]); break;
+                    case 1: sb.Remove(pos, Math.Min(sb.Length - pos, 1 + rnd.Next(6))); break;
+                    default: sb[pos] = junk[rnd.Next(junk.Length)][0]; break;
+                }
+            }
+            var data = B(sb.ToString());
+            var ex = Record.Exception(() => { if (i % 2 == 0) Mt940Parser.Parse(data, L); else Camt053Parser.Parse(data, L); });
+            Assert.True(ex is null or ImportRejectedException, $"iteration {i}: {ex?.GetType().Name}");
+        }
+    }
 }

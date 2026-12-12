@@ -62,8 +62,15 @@ public static class Camt053Parser
         {
             if (++nodes > l.MaxXmlNodes) throw new ImportRejectedException("too_many_rows", "xml_nodes");
             if (xr.Depth > l.MaxXmlDepth) throw new ImportRejectedException("malformed_xml", "too_deep");
+            // Defence in depth and documentation: with DtdProcessing.Prohibit the reader throws XmlException (mapped to malformed_xml) before a DocumentType node is ever returned, so this branch is normally unreachable; it stays as a second barrier should the reader setting ever change.
             if (xr.NodeType == XmlNodeType.DocumentType || xr.NodeType == XmlNodeType.EntityReference) throw new ImportRejectedException("malformed_xml", "dtd_prohibited");
-            if (xr.NodeType == XmlNodeType.Text && xr.Value.Length > l.MaxLineChars) throw new ImportRejectedException("line_too_long");
+            if (xr.NodeType is XmlNodeType.Text or XmlNodeType.CDATA && xr.Value.Length > l.MaxLineChars) throw new ImportRejectedException("line_too_long");
+            if (xr.NodeType == XmlNodeType.Element && xr.HasAttributes)
+            {
+                for (var ok = xr.MoveToFirstAttribute(); ok; ok = xr.MoveToNextAttribute())
+                    if (xr.Value.Length > l.MaxLineChars) throw new ImportRejectedException("line_too_long");
+                xr.MoveToElement();
+            }
         }
     }
 
@@ -74,7 +81,7 @@ public static class Camt053Parser
         if (holder is null) return null;
         var v = Txt(holder.Element(ns + "Dt")) ?? Txt(holder.Element(ns + "DtTm"));
         if (v is null) return null;
-        if (v.Length > 10) v = v[..10];
+        v = StatementImportCommon.DateOnlyText(v);
         return DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw new ImportRejectedException("invalid_date");
     }
 
