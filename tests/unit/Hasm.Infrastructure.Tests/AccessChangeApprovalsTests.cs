@@ -131,13 +131,37 @@ public class AccessChangeApprovalsTests
         var hash = ApprovalDescriber.HashHex(view);
         Assert.Equal(64, hash.Length);
         Assert.True(ApprovalDescriber.ConfirmationMatches(hash, view));
-        Assert.True(ApprovalDescriber.ConfirmationMatches("  " + hash[..12].ToUpperInvariant() + " ", view));
-        Assert.False(ApprovalDescriber.ConfirmationMatches(hash[..11], view));
+        Assert.True(ApprovalDescriber.ConfirmationMatches("  " + hash[..16].ToUpperInvariant() + " ", view));
+        Assert.False(ApprovalDescriber.ConfirmationMatches(hash[..15], view));
         Assert.False(ApprovalDescriber.ConfirmationMatches((hash[0] == 'a' ? "b" : "a") + hash[1..], view));
         Assert.False(ApprovalDescriber.ConfirmationMatches(hash + "0", view));
         Assert.False(ApprovalDescriber.ConfirmationMatches("zzzzzzzzzzzz", view));
         Assert.False(ApprovalDescriber.ConfirmationMatches(null, view));
         Assert.False(ApprovalDescriber.ConfirmationMatches("", view));
+    }
+
+    [Fact]
+    public void The_MFA_downgrade_payload_binds_the_covered_role_ids_themselves()
+    {
+        var other = Guid.Parse("55555555-5555-4555-8555-555555555555");
+        var p = AccessChangeApprovals.MfaPolicyDowngrade(Company, Executor, 3, CompanyMfaPolicyKind.RequiredForRoles, [other, Role, Role]);
+        using var doc = JsonDocument.Parse(p.Json);
+        Assert.Equal([Role.ToString(), other.ToString()], doc.RootElement.GetProperty("roleIds").EnumerateArray().Select(e => e.GetString()));   // sorted, distinct
+        Assert.NotEqual(p.Json, AccessChangeApprovals.MfaPolicyDowngrade(Company, Executor, 3, CompanyMfaPolicyKind.RequiredForRoles, [Role, Guid.NewGuid()]).Json);
+    }
+
+    [Theory]
+    [InlineData("a\u202Eb")]
+    [InlineData("a\u2066b")]
+    [InlineData("a\u200Bb")]
+    [InlineData("a\uFEFFb")]
+    public void Hidden_formatting_characters_are_refused_in_a_role_name_at_filing_and_shown_escaped(string name)
+    {
+        Assert.True(ApprovalDescriber.HasHiddenFormatting(name));
+        Assert.Null(Parse("role-create", Company.ToString(), "--executor", "alice", "--name", name, "--permissions", Codes.ProfileView, "--operator", "root"));
+        Assert.DoesNotContain(name[1], ApprovalDescriber.Escape(name));
+        Assert.Contains("\\u", ApprovalDescriber.Escape(name));
+        Assert.False(ApprovalDescriber.HasHiddenFormatting("Readers \u0627\u0644\u0645\u0631\u0627\u062C\u0639"));   // ordinary Arabic letters stay allowed
     }
 
     // ------------------------------------------------------------------ the command line

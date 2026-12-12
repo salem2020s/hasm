@@ -77,7 +77,7 @@ public static class AccessChangeApprovals
         var policy = kind switch { CompanyMfaPolicyKind.RequiredForAll => "all", CompanyMfaPolicyKind.RequiredForRoles => "roles", _ => "off" };
         return Build(null,
             ("company", Id(companyId)), ("executor", Id(executorId)), ("fromRevision", fromRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("kind", Str(KindMfaPolicyDowngrade)),
-            ("policy", Str(policy)), ("roleCount", roles.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("roles", Str(HashHex(roles))));
+            ("policy", Str(policy)), ("roleCount", roles.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("roleIds", "[" + string.Join(",", roles.Select(Str)) + "]"), ("roles", Str(HashHex(roles))));   // review M-1: the covered role ids themselves are bound, so the approver sees which roles stay covered (a set that cannot fit the payload is refused)
     }
 
     // ------------------------------------------------------------------ canonical JSON (members in ordinal key order, no whitespace, System.Text.Json string escaping)

@@ -21,11 +21,11 @@ namespace Hasm.Infrastructure.Approvals;
 public static class ApprovalDescriber
 {
     /// <summary>The shortest accepted prefix of the payload hash (hex characters) that an approver must re-type to confirm.</summary>
-    public const int MinConfirmHexLength = 12;
+    public const int MinConfirmHexLength = 16;
 
     public static string HashHex(ApprovalRequestView view) => Convert.ToHexString(view.PayloadHash).ToLowerInvariant();
 
-    /// <summary>True when <paramref name="supplied"/> (case-insensitive, trimmed) is the payload hash or a prefix of at least <see cref="MinConfirmHexLength"/> hex characters of it. Compared in constant time.</summary>
+    /// <summary>True when <paramref name="supplied"/> (case-insensitive, trimmed) is the payload hash or a prefix of at least <see cref="MinConfirmHexLength"/> (16) hex characters (64 bits; review L-1) of it. Compared in constant time.</summary>
     public static bool ConfirmationMatches(string? supplied, ApprovalRequestView view)
     {
         var s = (supplied ?? "").Trim().ToLowerInvariant();
@@ -34,7 +34,20 @@ public static class ApprovalDescriber
         return CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(s), System.Text.Encoding.ASCII.GetBytes(hash[..s.Length]));
     }
 
-    public static async Task<IReadOnlyList<string>> DescribeAsync(string systemConnectionString, ApprovalRequestView view, CancellationToken ct = default)
+    /// <summary>Review L-3: control characters and Unicode format characters (bidirectional overrides and isolates, zero-width and joiner marks, BOM, separators) can reorder or hide text on a terminal. They are refused in the names a request carries and shown escaped as \uXXXX.</summary>
+    public static bool HasHiddenFormatting(string text) => text.Any(IsHidden);
+
+    private static bool IsHidden(char c) =>
+        char.IsControl(c) || c is >= '\u200B' and <= '\u200F' or >= '\u202A' and <= '\u202E' or >= '\u2060' and <= '\u2064' or >= '\u2066' and <= '\u2069' or '\uFEFF' or '\u2028' or '\u2029' or '\u061C'
+        || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    /// <summary>The text with every hidden or control character replaced by its \uXXXX escape (line breaks of the view itself are added by the caller, after escaping).</summary>
+    public static string Escape(string text) => string.Concat(text.Select(c => IsHidden(c) ? $"\\u{(int)c:X4}" : c.ToString()));
+
+    public static async Task<IReadOnlyList<string>> DescribeAsync(string systemConnectionString, ApprovalRequestView view, CancellationToken ct = default) =>
+        [.. (await DescribeRawAsync(systemConnectionString, view, ct)).Select(Escape)];
+
+    private static async Task<IReadOnlyList<string>> DescribeRawAsync(string systemConnectionString, ApprovalRequestView view, CancellationToken ct)
     {
         var lines = new List<string>
         {
@@ -85,9 +98,19 @@ public static class ApprovalDescriber
         }
         if (kind == AccessChangeApprovals.KindMfaPolicyDowngrade)
         {
-            var (beforeKind, beforeRevision, beforeRoles) = await PolicyAsync(conn, G("company") ?? Guid.Empty, ct);
-            lines.Add($"MFA policy BEFORE: {beforeKind} (revision {beforeRevision}{(beforeKind == "roles" ? ", covered roles: " + (beforeRoles.Count == 0 ? "(none)" : string.Join(", ", beforeRoles)) : "")}); the request starts from revision {S("fromRevision") ?? (root.TryGetProperty("fromRevision", out var fr) ? fr.ToString() : "?")}");
-            lines.Add($"MFA policy AFTER:  {S("policy")} ({(root.TryGetProperty("roleCount", out var rc) ? rc.ToString() : "?")} covered role(s))");
+            var companyForPolicy = G("company") ?? Guid.Empty;
+            var (beforeKind, beforeRevision, beforeRoles) = await PolicyAsync(conn, companyForPolicy, ct);
+            lines.Add($"MFA policy BEFORE: {beforeKind} (revision {beforeRevision}); the request starts from revision {(root.TryGetProperty("fromRevision", out var fr) ? fr.ToString() : "?")}");
+            foreach (var r in beforeRoles) lines.Add($"  covered before: {r.Name} [{r.Id}]");
+            var afterIds = new List<Guid>();
+            if (root.TryGetProperty("roleIds", out var ids) && ids.ValueKind == JsonValueKind.Array)
+                foreach (var e in ids.EnumerateArray()) if (Guid.TryParse(e.GetString(), out var g)) afterIds.Add(g);
+            lines.Add($"MFA policy AFTER:  {S("policy")} ({afterIds.Count} covered role(s))");
+            foreach (var id in afterIds)
+                lines.Add($"  covered after:  {(await RoleNameAsync(conn, id, companyForPolicy, ct)) ?? "(UNKNOWN role id: no such role in this company)"} [{id}]");
+            foreach (var r in beforeRoles.Where(r => !afterIds.Contains(r.Id)))
+                lines.Add($"  LOSES coverage: {r.Name} [{r.Id}]");
+            if (S("policy") == "off" || S("policy") == "roles" && afterIds.Count == 0) lines.Add("  (after this change nobody is covered by the company MFA policy; privileged roles still require MFA)");
         }
         lines.Add($"Payload SHA-256:   {HashHex(view)}");
         return lines;
@@ -111,6 +134,13 @@ public static class ApprovalDescriber
         return $"{string.Join(" / ", names.DefaultIfEmpty("(unnamed)"))} [{id}]";
     }
 
+    private static async Task<string?> RoleNameAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND {R.CompanyId} = @c", conn);
+        cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
     private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, CancellationToken ct)
     {
         string? name;
@@ -128,7 +158,7 @@ public static class ApprovalDescriber
         return (name, perms);
     }
 
-    private static async Task<(string Kind, long Revision, List<string> Roles)> PolicyAsync(NpgsqlConnection conn, Guid companyId, CancellationToken ct)
+    private static async Task<(string Kind, long Revision, List<(Guid Id, string Name)> Roles)> PolicyAsync(NpgsqlConnection conn, Guid companyId, CancellationToken ct)
     {
         var kind = "off"; long revision = 0;
         await using (var cmd = new NpgsqlCommand($"SELECT {M.Policy}, {M.Revision} FROM {M.Table} WHERE {M.CompanyId} = @c", conn))
@@ -137,11 +167,11 @@ public static class ApprovalDescriber
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct)) { kind = (CompanyMfaPolicyKind)r.GetInt16(0) switch { CompanyMfaPolicyKind.RequiredForAll => "all", CompanyMfaPolicyKind.RequiredForRoles => "roles", _ => "off" }; revision = r.GetInt64(1); }
         }
-        var roles = new List<string>();
-        await using var q = new NpgsqlCommand($"SELECT r.{R.Name} FROM {MR.Table} m JOIN {R.Table} r ON r.{R.Id} = m.{MR.RoleId} WHERE m.{MR.CompanyId} = @c ORDER BY 1", conn);
+        var roles = new List<(Guid, string)>();
+        await using var q = new NpgsqlCommand($"SELECT r.{R.Id}, r.{R.Name} FROM {MR.Table} m JOIN {R.Table} r ON r.{R.Id} = m.{MR.RoleId} WHERE m.{MR.CompanyId} = @c ORDER BY 1", conn);
         q.Parameters.AddWithValue("c", companyId);
         await using var rr = await q.ExecuteReaderAsync(ct);
-        while (await rr.ReadAsync(ct)) roles.Add(rr.GetString(0));
+        while (await rr.ReadAsync(ct)) roles.Add((rr.GetGuid(0), rr.GetString(1)));
         return (kind, revision, roles);
     }
 }

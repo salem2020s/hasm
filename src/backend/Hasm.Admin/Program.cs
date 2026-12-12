@@ -89,6 +89,7 @@ Guid? onlyCompany = null;
 var rotateCredential = false;
 Guid? approvalRequestId = null;
 string? approvalConfirmHash = null;
+byte[]? confirmedHashBytes = null;
 AccessApprovalRequestSpec? accessRequest = null;
 var keepTrial = false;
 var maxAgeHours = 26;
@@ -540,7 +541,8 @@ try
                         Console.Write($"Re-type the payload SHA-256 (or its first {ApprovalDescriber.MinConfirmHexLength}+ hex characters) to approve exactly this request: ");
                         confirmation = Console.ReadLine();
                     }
-                    if (!ApprovalDescriber.ConfirmationMatches(confirmation, shown)) { Console.Error.WriteLine("Refused (confirmation_hash_mismatch): the typed hash does not match the shown payload hash; nothing was changed."); return ApprovalRequired; }
+                    if (ApprovalDescriber.ConfirmationMatches(confirmation, shown)) confirmedHashBytes = shown.PayloadHash;
+                    else { Console.Error.WriteLine("Refused (confirmation_hash_mismatch): the typed hash does not match the shown payload hash; nothing was changed."); return ApprovalRequired; }
                 }
                 catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
             }
@@ -592,7 +594,7 @@ try
                     Console.WriteLine($"Approval request {filed.Value!.Id} filed (role grant {args[4]}); a DIFFERENT enrolled identity administrator must approve it, then run the grant command with --approval {filed.Value.Id}.");
                     return Ok;
                 }
-                var approved = await approvals.ApproveAsync(actor, approvalRequestId!.Value, null);
+                var approved = await approvals.ApproveConfirmedAsync(actor, approvalRequestId!.Value, null, confirmedHashBytes!);
                 if (!approved.IsOk) { Console.Error.WriteLine($"Refused ({approved.Code}); nothing was changed."); return ApprovalRequired; }
                 Console.WriteLine($"Approval request {approved.Value!.Id} approved; run the grant command with --approval {approved.Value.Id}.");
                 return Ok;

@@ -351,9 +351,9 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         var wrong = (hash[0] == 'a' ? "b" : "a") + hash[1..];
         Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login)).Exit);                                  // non-interactive without the hash: refused
         Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", wrong)).Exit);      // mismatch: refused
-        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..11])).Exit); // prefix too short: refused
+        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..15])).Exit); // prefix too short: refused
         Assert.Equal(snapshot0, await Scalar<long>(snapshotSql));                                                  // none of the refusals approved anything
-        var approved = await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..12].ToUpperInvariant());
+        var approved = await AdminTool.RunWith(Options, env, "approval-approve", request.ToString(), "--operator", second.Login, "--confirm-hash", hash[..16].ToUpperInvariant());
         Assert.True(approved.Exit == 0, approved.All);
         Assert.Contains(hash, approved.Out);
         var granted = await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString());
@@ -384,6 +384,99 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         Assert.Contains(first.Login, shown.Out);
         Assert.Contains("role-create", shown.Out);
         Assert.DoesNotContain("NO list", shown.Out);
+    }
+
+    private async Task<(UserRecord First, byte[] Secret1, UserRecord Second, byte[] Secret2, Guid Company, UserRecord Executor)> TwoAdministratorsAsync()
+    {
+        await Setup();
+        var company = await NewCompany();
+        var executor = await MemberAsync(company, "executor");
+        var (first, secret1) = await EnrolledAdmin();
+        var second = await Plain("second");
+        Assert.True((await Service.BootstrapAsync(first.Login, Code(secret1), second.Login, Exec1)).IsOk);
+        var secret2 = Totp.GenerateSecret();
+        var pending = await FileMfa.CreatePendingAsync(second.Id, secret2, null);
+        Assert.True(await FileMfa.ActivatePendingAsync(second.Id, pending, Totp.StepFor(Clock.GetUtcNow()) - 10, null, consumeEnrolmentCode: true));
+        return (first, secret1, second, secret2, company, executor);
+    }
+
+    private static string HashOf(string shownOut) => System.Text.RegularExpressions.Regex.Match(shownOut, "Payload SHA-256:\\s+([0-9a-f]{64})").Groups[1].Value;
+
+    [PostgresFact]
+    public async Task Approve_refuses_before_the_second_factor_and_refuses_self_approval_bad_rows_and_closed_requests_through_the_tool()
+    {
+        var (first, secret1, second, secret2, company, executor) = await TwoAdministratorsAsync();
+        var other = await MemberAsync(company, "other");
+        var env = ToolEnv();                                                                                        // no HASM_OPERATOR_MFA_CODE in this environment
+        var real = Totp.StepFor(DateTimeOffset.UtcNow);
+        var auth = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table;
+        // the first administrator's last accepted step was consumed by the bootstrap: exactly one more code (real + 1) is usable for them; the second administrator has the whole window
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        var a = await AdminTool.RunWith(Options, env, "approval-request-access", "membership", company.ToString(), "--executor", executor.Login, "--user", other.Login, "--operator", first.Login);
+        Assert.True(a.Exit == 0, a.All);
+        var idA = Guid.Parse(System.Text.RegularExpressions.Regex.Match(a.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value);
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real - 1);
+        var b = await AdminTool.RunWith(Options, env, "approval-request-access", "membership", company.ToString(), "--executor", executor.Login, "--user", first.Login, "--operator", second.Login);
+        Assert.True(b.Exit == 0, b.All);
+        var idB = Guid.Parse(System.Text.RegularExpressions.Regex.Match(b.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value);
+        var hashA = HashOf((await AdminTool.RunWith(Options, env, "approval-show", idA.ToString())).Out);
+        var hashB = HashOf((await AdminTool.RunWith(Options, env, "approval-show", idB.ToString())).Out);
+        var statusSql = $"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Status} FROM {auth} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Id} = @i";
+
+        // the refusals about the hash come BEFORE the second factor: no code in the environment, yet the wrong hash is a mismatch (9), not a usage error about the missing code (2)
+        env.Remove("HASM_OPERATOR_MFA_CODE");
+        var wrongHash = (hashA[0] == 'a' ? "b" : "a") + hashA[1..];
+        Assert.Equal(9, (await AdminTool.RunWith(Options, env, "approval-approve", idA.ToString(), "--operator", second.Login, "--confirm-hash", wrongHash)).Exit);
+        var needsCode = await AdminTool.RunWith(Options, env, "approval-approve", idA.ToString(), "--operator", second.Login, "--confirm-hash", hashA);   // right hash: only now is the code asked for
+        Assert.Equal(2, needsCode.Exit);
+        Assert.Contains("HASM_OPERATOR_MFA_CODE", needsCode.All);
+        Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idA)));
+
+        // self-approval through the tool: the requester (second) with the correct hash and a valid code is refused by the framework
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real);
+        var self = await AdminTool.RunWith(Options, env, "approval-approve", idB.ToString(), "--operator", second.Login, "--confirm-hash", hashB);
+        Assert.Equal(9, self.Exit);
+        Assert.Contains("self_approval", self.All);
+        Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idB)));
+
+        // an integrity-failed row (payload altered behind the service's back): shown as failed (exit 1) and refused (exit 9) BEFORE any code is asked for
+        await Exec($"ALTER TABLE {auth} DISABLE TRIGGER USER; UPDATE {auth} SET {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Payload} = {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Payload} || ' ' WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Id} = @i; ALTER TABLE {auth} ENABLE TRIGGER USER", ("i", idB));
+        env.Remove("HASM_OPERATOR_MFA_CODE");
+        var broken = await AdminTool.RunWith(Options, env, "approval-show", idB.ToString());
+        Assert.Equal(1, broken.Exit);
+        Assert.Contains("INTEGRITY CHECK FAILED", broken.Out);
+        var brokenApprove = await AdminTool.RunWith(Options, env, "approval-approve", idB.ToString(), "--operator", second.Login, "--confirm-hash", hashB);
+        Assert.Equal(9, brokenApprove.Exit);
+        Assert.Contains("approval_integrity_failed", brokenApprove.All);
+        Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idB)));
+
+        // a proper approval works with the one code the earlier refusals did not consume; then the request is not Pending any more
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real + 1);
+        var ok = await AdminTool.RunWith(Options, env, "approval-approve", idA.ToString(), "--operator", second.Login, "--confirm-hash", hashA);
+        Assert.True(ok.Exit == 0, ok.All);
+        Assert.Equal((short)1, await Scalar<short>(statusSql, ("i", idA)));
+        var again = await AdminTool.RunWith(Options, env, "approval-approve", idA.ToString(), "--operator", second.Login, "--confirm-hash", hashA);
+        Assert.Equal(9, again.Exit);
+        Assert.Contains("approval_not_pending", again.All);
+    }
+
+    [PostgresFact]
+    public async Task Approval_show_of_an_MFA_policy_downgrade_names_the_covered_roles_and_flags_an_unknown_role_id()
+    {
+        var (first, secret1, _, _, company, executor) = await TwoAdministratorsAsync();
+        var env = ToolEnv();
+        var real = Totp.StepFor(DateTimeOffset.UtcNow);
+        var unknownRole = Guid.NewGuid();
+        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        var filed = await AdminTool.RunWith(Options, env, "approval-request-access", "mfa-policy-downgrade", company.ToString(), "--executor", executor.Login, "--policy", "roles", "--from-revision", "1", "--roles", $"{PresetRoles.CompanyAdministratorId},{unknownRole}", "--operator", first.Login);
+        Assert.True(filed.Exit == 0, filed.All);
+        var id = System.Text.RegularExpressions.Regex.Match(filed.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value;
+        var shown = await AdminTool.RunWith(Options, env, "approval-show", id);
+        Assert.True(shown.Exit == 0, shown.All);
+        Assert.Contains("MFA policy BEFORE:", shown.Out);
+        Assert.Contains("MFA policy AFTER:  roles (2 covered role(s))", shown.Out);
+        Assert.Contains($"covered after:  (UNKNOWN role id: no such role in this company) [{unknownRole}]", shown.Out);   // not hidden: an id that names no role is flagged
+        Assert.Contains($"[{PresetRoles.CompanyAdministratorId}]", shown.Out);                                         // the covered roles are listed by id (and by name when the role exists)
     }
 
     [PostgresFact]

@@ -186,7 +186,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
     "key_store_unsupported_platform", "key_store_weak_wrap_source", "key_store_wrap_source_unavailable", "state_lock_permissions", "state_lock_timeout", "state_lock_unavailable",
   ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; translate when licensing is wired"])),
   ...Object.fromEntries([
-    "approver_is_target", "cooling_off_exceeds_expiry", "evidence_required", "first_grant_not_available",
+    "approver_is_target", "confirmed_hash_mismatch", "cooling_off_exceeds_expiry", "evidence_required", "first_grant_not_available",
     "invalid_executor", "invalid_payload", "mfa_not_fresh", "not_open", "not_pending", "operation_not_wired", "unknown_operation",
   ].map((c) => [c, "independent-approval framework (Approvals/, Phase 4.1 S4a): refusal codes of the filing, approval and bootstrap operations used by the administrative tool and the tests; the access routes relay only the claim refusals, which are translated; translate any of these when a route relays it"])),
   ...Object.fromEntries([
