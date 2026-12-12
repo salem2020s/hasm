@@ -33,7 +33,7 @@ function run(root, test) {
   return { pass: num('pass'), fail: num('fail'), skipped: num('skipped'), status: r.status, _m: m };
 }
 const results = []; const baseCache = {};
-for (const m of MUTANTS) {
+for (const m of MUTANTS.filter((x) => !process.env.MUT_ONLY || x.id === process.env.MUT_ONLY)) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmut-')); copyTree(tmp);
   const f = path.join(tmp, m.file); const src = fs.readFileSync(f, 'utf8');
   const base = baseCache[m.test] || (baseCache[m.test] = run(tmp, m.test));

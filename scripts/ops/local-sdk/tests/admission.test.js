@@ -16,7 +16,8 @@ const sh = (...a) => spawnSync(a[0], a.slice(1), { encoding: 'utf8' });
 const CLIENT = `const net=require('net');const [, sock, ...reqs]=process.argv;
 (async()=>{const out=[];for(const r of reqs){out.push(await new Promise((res)=>{const c=net.connect(sock);let b='';c.on('error',(e)=>res({conn_error:e.code}));c.on('data',(d)=>{b+=d});c.on('close',()=>{try{res(JSON.parse(b))}catch(e){res({empty:true,raw:b})}});c.on('connect',()=>c.write(r.endsWith('\\n')?r:r+'\\n'));const tm=setTimeout(()=>c.destroy(),20000);c.on("close",()=>clearTimeout(tm))}))}
 process.stdout.write(JSON.stringify(out));})()`;
-const call = (uid, ...reqs) => { const r = spawnSync(process.execPath, ['-e', CLIENT, sock, ...reqs.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))], { encoding: 'utf8', uid, gid: GID }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+const call = (uid, ...reqs) => { for (let i = 0; i < 3; i++) { const out = call1(uid, ...reqs); if (!out.some((o) => o.conn_error === 'ENOENT' || o.conn_error === 'ECONNREFUSED')) return out; spawnSync('/bin/sleep', ['0.5']); } return call1(uid, ...reqs); };
+const call1 = (uid, ...reqs) => { const r = spawnSync(process.execPath, ['-e', CLIENT, sock, ...reqs.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))], { encoding: 'utf8', uid, gid: GID }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
 
 function setup(over = {}, workers = true) {
   AREA = fs.mkdtempSync('/var/lib/hasm-lsad-'); fs.chmodSync(AREA, 0o755);
@@ -37,7 +38,7 @@ async function start() {
   for (let i = 0; i < 60 && !fs.existsSync(sock); i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(fs.existsSync(sock), 'listener did not start: ' + err);
 }
-function stop() { if (front) { front.kill('SIGTERM'); front = null; } if (AREA) { fs.rmSync(AREA, { recursive: true, force: true }); AREA = null; } }
+function stop() { if (front) { try { front.kill('SIGKILL'); } catch (e) { /* gone */ } front = null; } if (AREA) { fs.rmSync(AREA, { recursive: true, force: true }); AREA = null; } }
 if (IS_ROOT) { sh('/usr/sbin/groupadd', '-g', String(GID), 'lsdkgrp'); sh('/usr/sbin/groupadd', '-g', String(BUID), 'lsdkbroker'); sh('/usr/sbin/useradd', '-u', String(BUID), '-g', String(BUID), '-M', '-N', '-s', '/usr/sbin/nologin', 'lsdkbroker'); }
 test.after(() => { stop(); if (IS_ROOT) { sh('/usr/sbin/userdel', 'lsdkbroker'); sh('/usr/sbin/groupdel', 'lsdkbroker'); sh('/usr/sbin/groupdel', 'lsdkgrp'); } });
 
