@@ -293,7 +293,6 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   return (
     <>
       <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
-      {h && <DocumentActivity source="journal" id={h.id} revision={h.revision} />}
       {lookups.accountsDenied && <Banner kind="warning" testId="jrn-no-accounts">{t("jrn.accounts_denied")}</Banner>}
       {h?.type === "reversal" && <Banner kind="info">{t("jrn.is_reversal")}</Banner>}
       {h?.type === "adjusting" && <Banner kind="info">{t("jrn.is_adjusting")}</Banner>}
@@ -370,6 +369,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}
       {prompt === "reject" && entry && <Prompt title={t("jrn.reject")} label={t("jrn.reject_reason")} confirm={t("jrn.reject")} required kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, false, v, e.entry.revision), t("jrn.decision_recorded")); }} />}
+      {h && <DocumentActivity source="journal" id={h.id} revision={h.revision} />}
       {entry && entry.approvals.length > 0 && (
         <Card title={t("jrn.approvals")}>
           <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>

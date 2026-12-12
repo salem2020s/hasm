@@ -504,7 +504,6 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     <section aria-labelledby="page-title" data-testid="stock-editor">
       <PageHeader title={doc ? (doc.number ?? t("stock.unnumbered")) : t(`stock.new.${form.docType}`)} description={doc ? `${t(`stock.type.${doc.docType}`)} — ${doc.documentDate}` : t("stock.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="doc-status">{t(`stock.status.${status}`)}</span>} />
-      {doc && <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} />}
       {isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
@@ -527,6 +526,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
         </div>
         {doc && status === 2 && mine && allDoc(caps.approve) && <p className="hint" data-testid="self-approval-note">{t("stock.self_approval")}</p>}
       </form>
+      {doc && <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("stock.submit")} message={t("stock.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitStockDocument(doc.id, rev), t("stock.submitted"))} />}
       {dialog === "post" && doc && <ConfirmDialog title={t("stock.post")} message={t("stock.post_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.postStockDocument(doc.id, rev, postLines()), t("stock.posted"), true)} />}
       {dialog === "reverse" && doc && (

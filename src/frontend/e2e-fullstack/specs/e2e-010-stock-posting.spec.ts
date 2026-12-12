@@ -130,6 +130,10 @@ test("E2E-010 a receipt is posted and read back; an issue above the stock is ref
   await expect(stockPage.getByTestId("mv-warehouse-E2E10W")).toContainText(/10(?:\.0+)? E2E10U/);
   await stockPage.getByRole("tab", { name: E("stockbal.mv.scope.items") }).click();
   await expect(stockPage.getByTestId("mv-item-E2E10I")).toContainText(/10(?:\.0+)? E2E10U/);
+  await go(stockPage, `#/inventory/stock-documents/${receipt.id}`);
+  const activity = stockPage.getByTestId("nc-activity");
+  await activity.locator("summary").click();
+  await expect(activity.getByRole("list").last()).toContainText("Approved");
   await stockContext.close();
 
   // ---- (2) an issue of 15 against 10: refused with the documented code, nothing changes

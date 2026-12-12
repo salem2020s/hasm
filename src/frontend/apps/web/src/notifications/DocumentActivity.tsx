@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Loading } from "../components";
 import { navigate } from "../router";
-import { InboxActor, InboxTime } from "./NotificationCenter";
+import { InboxActor, InboxTime, useInboxNames } from "./NotificationCenter";
 
 export function isDocumentUnavailable(error: unknown) {
   return error instanceof ApiError && (error.status === 403 || error.status === 404);
@@ -35,6 +35,7 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
   }, [api, handleError, id, key, locked, open, source]);
   const current = result?.key === key ? result : undefined;
   const activity = current?.activity;
+  const names = useInboxNames(!!activity && (activity.decisions.length > 0 || activity.events.some((event) => !!event.actor)));
   const eventLabel = (kind: string) => {
     const key = `nc.event.${kind}`;
     return t(key) === key ? t("nc.event.other") : t(key);
@@ -52,14 +53,14 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
       </>}
       {activity.decisions.length > 0 && <><h3>{t("nc.decisions")}</h3>
         <ol>{activity.decisions.map((decision, index) => <li key={index}>
-          <InboxTime utc={decision.atUtc} /> · {t(decision.approved ? "nc.approved" : "nc.rejected")} · <InboxActor id={decision.approver} />
+          <InboxTime utc={decision.atUtc} /> · {t(decision.approved ? "nc.approved" : "nc.rejected")} · <InboxActor id={decision.approver} name={names.get(decision.approver)} />
           {decision.stage != null && <> · {t("nc.stage", { n: decision.stage })}</>}
           {decision.comment && <p><bdi>{decision.comment}</bdi></p>}
         </li>)}</ol>
       </>}
       <h3>{t("nc.history")}</h3>
       {activity.events.length === 0 ? <p>{t("nc.empty")}</p> : <ol>{activity.events.map((event, index) => <li key={index}>
-        <InboxTime utc={event.atUtc} /> · {eventLabel(event.kind)}{event.actor && <> · <InboxActor id={event.actor} /></>}
+        <InboxTime utc={event.atUtc} /> · {eventLabel(event.kind)}{event.actor && <> · <InboxActor id={event.actor} name={names.get(event.actor)} /></>}
         {event.note && <p><bdi>{event.note}</bdi></p>}
       </li>)}</ol>}
     </>)}

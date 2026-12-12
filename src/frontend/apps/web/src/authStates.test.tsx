@@ -26,7 +26,7 @@ const go = async (hash: string) => {
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
 
-const BOOTSTRAP = new Set(["getHealth", "login", "logout", "status", "listCompanies", "selectCompany", "clearCompany", "accessMe"]);
+const BOOTSTRAP = new Set(["inboxSummary", "subscribeInboxDecisions", "getHealth", "login", "logout", "status", "listCompanies", "selectCompany", "clearCompany", "accessMe"]);
 /** Every call except the sign-in and access bootstrap answers with the given failure, so each screen meets the refusal on its own load. */
 const failing = (status: number, code: string, permissions: string[]) => {
   const base = signedIn({}, permissions) as unknown as Record<string, unknown>;

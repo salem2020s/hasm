@@ -3,6 +3,8 @@ import { DataTable, Pagination, Tabs, contentLanguageOf, useI18n, usePagination 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, errorText, requireTotal } from "../components";
+import { formatDateOnly, formatDateTime } from "../format";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { navigate } from "../router";
 import { useUnsaved } from "../unsaved";
 import { APPROVAL_ROUTES, inboxDestination } from "./routes";
@@ -72,7 +74,7 @@ function useSummary(companyId: string) {
     visiblePoll();
     return () => {
       controller.abort();
-      stop?.();
+      if (typeof stop === "function") stop();
       refresh.current = () => {};
       window.clearInterval(timer);
       window.removeEventListener("focus", visiblePoll);
@@ -90,19 +92,36 @@ function Completeness({ result }: { result: InboxCompleteness }) {
 }
 
 export function InboxTime({ utc }: { utc: string }) {
-  const { locale } = useI18n();
-  const formatted = new Intl.DateTimeFormat(contentLanguageOf(locale), { dateStyle: "medium", timeStyle: "short" }).format(new Date(utc));
-  return <time dateTime={utc}><bdi>{formatted}</bdi></time>;
+  const { format } = useDisplayFormat();
+  return <time dateTime={utc}><bdi dir="ltr">{formatDateTime(utc, format)}</bdi></time>;
 }
 
-export function InboxActor({ id }: { id: string }) {
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+export function useInboxNames(needed: boolean) {
+  const { api, can, companyId, locked, handleError } = useAuth();
+  const allowed = needed && !locked && can("access.members.view");
+  const [lookup, setLookup] = useState<{ companyId: string | null; names: ReadonlyMap<string, string> }>();
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    void api.listAccessMemberNames(controller.signal).then((members) => {
+      if (!controller.signal.aborted) setLookup({ companyId, names: new Map(members.map((member) => [member.userId, member.displayName])) });
+    }).catch((error: unknown) => { if (!controller.signal.aborted) handleError(error); });
+    return () => controller.abort();
+  }, [allowed, api, companyId, handleError]);
+  return allowed && lookup?.companyId === companyId ? lookup.names : NO_NAMES;
+}
+
+export function InboxActor({ id, name }: { id: string; name?: string }) {
   const { t } = useI18n();
   const { user } = useAuth();
-  return <bdi>{user?.id === id ? user.displayName : t("nc.actor")}</bdi>;
+  return <bdi>{user?.id === id ? user.displayName : name ?? t("nc.actor")}</bdi>;
 }
 
 function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string) => void }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const { api, handleError } = useAuth();
   const [source, setSource] = useState<ApprovalItem["source"] | "">("");
   const [attempt, retry] = useState(0);
@@ -125,6 +144,7 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
   }, [api, attempt, handleError, key, limit, offset, source, tab]);
   const current = loaded?.key === key ? loaded : undefined;
   const page = current?.page;
+  const names = useInboxNames(page?.items.some((item) => "requestedBy" in item && !!item.requestedBy) ?? false);
   const label = t(`nc.${tab}`);
   const headings = tab === "alerts" ? ["document", "onHand", "minimum", "shortfall", "open"] : ["document", "state", "when", "open"];
   const name = (ar: string | null, en: string | null) => contentLanguageOf(locale) === "ar" ? ar ?? en : en ?? ar;
@@ -154,10 +174,11 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
           }
           return <tr key={`${item.source}:${item.id}`} data-testid={`nc-approval-${item.source}-${item.id}`}>
             <th scope="row">{t(`nc.source.${item.source}`)}<br /><bdi>{item.number ?? t("nc.documentUnnumbered")}</bdi>
+              {item.documentDate && <><br /><bdi dir="ltr">{formatDateOnly(item.documentDate, format)}</bdi></>}
               {item.amount !== null && <><br /><bdi dir="ltr">{item.amount} {item.currency}</bdi></>}</th>
             <td>{t(`nc.${item.state}`)}{item.stage !== null && <><br />{t("nc.stage", { n: item.stage })}</>}
               {item.note && <p><bdi>{item.note}</bdi></p>}</td>
-            <td><InboxTime utc={item.atUtc} />{item.requestedBy && <><br /><InboxActor id={item.requestedBy} /></>}</td>
+            <td><InboxTime utc={item.atUtc} />{item.requestedBy && <><br /><InboxActor id={item.requestedBy} name={names.get(item.requestedBy)} /></>}</td>
             <td>{action}</td>
           </tr>;
         })}

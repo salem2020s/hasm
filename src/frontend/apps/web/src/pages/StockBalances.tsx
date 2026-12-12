@@ -245,15 +245,15 @@ export function StockBalancesPage() {
       content: (
         <div>
           <p className="hint">{t("stockbal.mv.hint")}</p>
+          <div className="field-row">
+            <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
+              {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+            </Field>
+            <Field id="mv-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
+          </div>
           <div className="toolbar">
-            <div className="field-row">
-              <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
-              <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
-              <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
-                {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
-              </Field>
-              <Field id="mv-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
-            </div>
             <label className="check"><input type="checkbox" checked={mvZero} onChange={(e) => setMvZero(e.target.checked)} /> {t("stockbal.mv.include_zero")}</label>
             <button type="button" className="primary" onClick={() => void runMovement(0, true)}>{t("stockbal.mv.run")}</button>
           </div>

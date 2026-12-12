@@ -1186,6 +1186,11 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
      * retry repeats the identical request, so the same If-Match. */
     putMfaPolicy: (body: { policy: MfaPolicyKind; roleIds?: string[] }, revision: number) => request<MfaPolicy>("PUT", "/api/v1/access/mfa-policy", { body, ifMatch: revision }),
     listAccessRoles: () => get<{ roles: AccessRole[] }>("/api/v1/access/roles"),
+    /** Server requires company-wide access.members.view. The inbox needs only IDs and display names. */
+    listAccessMemberNames: async (signal?: AbortSignal) => {
+      const result = await request<{ members: { userId: string; displayName: string }[] }>("GET", "/api/v1/access/members", { signal, stepUpDone: true });
+      return result.members.map(({ userId, displayName }) => ({ userId, displayName }));
+    },
 
     getProfile: () => get<ProfileResponse>("/api/v1/company/profile"),
     putProfile: (profile: ProfileFields, revision: number) => request<ProfileResponse>("PUT", "/api/v1/company/profile", { body: profile, ifMatch: revision }),

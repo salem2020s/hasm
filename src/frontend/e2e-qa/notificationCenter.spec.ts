@@ -28,17 +28,19 @@ const records = {
   items: [{ itemId: "apple", code: "APPLE", nameAr: "تفاح", nameEn: "Apple", totals: { ...amounts, closingValue: 75 }, unitCode: "PCS" }],
 };
 
-async function setup(page: Page) {
+async function setup(page: Page, exposeMembers: boolean) {
   const mock = new MockApi("web");
-  mock.extraPermissions = ["company.stockbalance.view"];
+  mock.extraPermissions = ["company.stockbalance.view", ...(exposeMembers ? ["access.members.view"] : [])];
   await makeDeterministic(page);
   await mock.install(page);
   let etag = '"first"';
   let seen = false;
+  let reportedCompany = "c1";
   let muted: string[] = [];
   let preferenceGets = 0;
   let revalidated = 0;
   let activityReads = 0;
+  let memberReads = 0;
   let permissionBlockedActivityReads = 0;
   const putHeaders: { etag?: string; csrf?: string; company?: string | null }[] = [];
   const release = async (route: Route, body: unknown, status = 200, extra = {}) => {
@@ -51,7 +53,7 @@ async function setup(page: Page) {
       return release(route, null, 304, { ETag: etag });
     }
     const zero = seen ? 0 : 1;
-    return release(route, { companyId: "c1", approvals: { total: 1, unread: muted.includes("approvals") ? 0 : zero }, myRequests: { total: 1, unread: 0 },
+    return release(route, { companyId: reportedCompany, approvals: { total: 1, unread: muted.includes("approvals") ? 0 : zero }, myRequests: { total: 1, unread: 0 },
       alerts: { total: 1, unread: muted.includes("alerts") ? 0 : zero }, unread: seen ? 0 : 2 - muted.length, alertsDigest: digest,
       seenAtUtc: seen ? when : null, muted, unavailable: [], truncated: [] }, 200, { ETag: etag });
   });
@@ -88,6 +90,10 @@ async function setup(page: Page) {
     lines: [], approvals: [], events: [], can: {}, plan: [], balanced: true, baseDebitTotal: "0", baseCreditTotal: "0",
   }));
   await page.route(`${API}/api/v1/company/journal/${unavailableId}`, (r) => release(r, { error: "journal_not_found" }, 404));
+  await page.route(`${API}/api/v1/access/members`, (r) => {
+    memberReads++;
+    return release(r, { members: [{ userId: "known-only-to-server", displayName: "Independent reviewer" }] });
+  });
   await page.route(`${API}/api/v1/company/documents/journal/${docId}/activity`, (r) => {
     activityReads++;
     return release(r, { docType: "journal", id: docId, status: "approved", number: "JV-1048", revision: 2, attachmentsSupported: false,
@@ -99,14 +105,14 @@ async function setup(page: Page) {
     permissionBlockedActivityReads++;
     return release(r, { error: "journal_not_found" }, 404);
   });
-  return { mock, putHeaders, preferenceGets: () => preferenceGets, revalidated: () => revalidated, activityReads: () => activityReads, blockedReads: () => permissionBlockedActivityReads };
+  return { mock, putHeaders, changeReportedCompany: () => { reportedCompany = "c2"; etag = '"other-company"'; }, preferenceGets: () => preferenceGets, revalidated: () => revalidated, activityReads: () => activityReads, blockedReads: () => permissionBlockedActivityReads, memberReads: () => memberReads };
 }
 
 for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
   test(`Notification Center and stock scopes ${locale} ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const t = (key: string) => catalog[locale][key]!;
-    const fixtures = await setup(page);
+    const fixtures = await setup(page, locale === "en");
     const shot = recorder(page, fixtures.mock, locale, viewport);
     await page.goto("/");
     if (locale === "en") await page.locator(".auth-lang button").click();
@@ -161,6 +167,8 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await history.locator("summary").press("Enter");
     await expect(history).toContainText("Reviewed");
     await expect(history).not.toContainText("known-only-to-server");
+    await expect(history).toContainText(locale === "en" ? "Independent reviewer" : t("nc.actor"));
+    expect(fixtures.memberReads()).toBe(locale === "en" ? 1 : 0);
     await shot("notification-center", "activity", { evidence: [history] });
     await page.evaluate((id) => { window.location.hash = `#/accounting/journal/${id}`; }, unavailableId);
     await expect(page.getByTestId("nc-document-unavailable")).toContainText(t("nc.missing"));
@@ -168,6 +176,11 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
 
     await page.evaluate(() => { window.location.hash = "#/inventory/stock-balances"; });
     await page.getByRole("tab", { name: t("stockbal.tab.movement") }).click();
+    for (const selector of ["#mv-from", "#mv-to", "#mv-wh", "#mv-search"]) {
+      const field = page.locator(selector);
+      await expect(field).toBeVisible();
+      expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(112);
+    }
     await page.getByRole("button", { name: t("stockbal.mv.run") }).click();
     await page.getByRole("tab", { name: t("stockbal.mv.scope.warehouses") }).click();
     const warehouses = page.getByTestId("movement-warehouses");
@@ -183,5 +196,14 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     const stockViolations = (await new AxeBuilder({ page }).include("[data-testid=movement-items]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations;
     expect(stockViolations.filter(({ impact }) => impact === "critical" || impact === "serious")).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    if (viewport.width === 960) {
+      await trigger.press("Enter");
+      await expect(dialog).toBeVisible();
+      fixtures.changeReportedCompany();
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeDisabled();
+      await expect(trigger).not.toContainText("2");
+    }
   });
 }

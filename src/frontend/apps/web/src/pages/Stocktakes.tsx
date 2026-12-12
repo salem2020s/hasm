@@ -409,7 +409,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     <section aria-labelledby="page-title" data-testid="stk-editor">
       <PageHeader title={doc ? (doc.number ?? t("stk.unnumbered")) : t("stk.new")} description={doc ? `${whName(warehouses.find((w) => w.id === doc.warehouseId), locale)} — ${doc.countDate}` : t("stk.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="stk-status">{t(`stk.status.${status}`)}</span>} />
-      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {!doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
       {doc?.stale && status <= 3 && <Banner kind="warning" testId="stk-stale">{t("stk.stale")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
@@ -432,6 +431,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         {doc && status === 2 && mine && on(caps.approve) && <p className="hint" data-testid="stk-self-approval">{t("stk.self_approval")}</p>}
         {doc?.adjustmentId && on(caps.cancel) && <p className="hint" data-testid="stk-cancel-blocked">{t("stk.adj.cancel_blocked")}</p>}
       </form>
+      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {dialog === "adjust" && doc && <ConfirmDialog title={t("stk.adjust")} message={t("stk.adjust_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.generateStockAdjustment(doc.id, rev), t("stk.adjusted")).then(() => setTab("adjustment"))} />}
       {dialog === "submit" && doc && <ConfirmDialog title={t("stk.submit")} message={t("stk.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.submitStocktake(doc.id, rev), t("stk.submitted"))} />}
       {(dialog === "reject" || dialog === "cancel") && doc && (

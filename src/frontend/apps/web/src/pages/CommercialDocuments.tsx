@@ -464,7 +464,6 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       <PageHeader title={doc ? (doc.officialNumber ?? t("commdoc.unnumbered")) : t("commdoc.new")}
         description={doc ? `${doc.docType} — ${doc.documentDate} — ${partyNames.get(doc.partyId) ?? ""}` : t("commdoc.new_subtitle")}
         actions={doc && <span className={statusChip(status)} data-testid="doc-status">{t(`commdoc.status.${status}`)}</span>} />
-      {doc && <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} />}
       {doc && status === 3 && canEdit && <Banner kind="info" testId="reapproval-note">{t("commdoc.reapproval_note")}</Banner>}
       {!canEdit && !isNew && <Banner kind="info" testId="form-read-only">{t("commdoc.read_only_doc")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("commdoc.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
@@ -496,6 +495,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         {doc && status === 2 && mine && canDecide && <p className="hint" data-testid="self-approval-note">{t("commdoc.self_approval")}</p>}
         {doc && status === 2 && !mine && canDecide && notEligible && <p className="hint" data-testid="approve-not-eligible">{t(`commdoc.approval.not_eligible.${notEligible}`)}</p>}
       </form>
+      {doc && <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("commdoc.submit")} message={t("commdoc.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitCommercialDocument(doc.id, rev), t("commdoc.submitted"))} />}
       {dialog && doc && (
         <ConfirmDialog title={dialog === "reject" ? t("commdoc.reject") : t("commdoc.cancel_document")} message={dialog === "reject" ? t("commdoc.reject_message") : t("commdoc.cancel_message")} confirmLabel={t("form.confirm")}

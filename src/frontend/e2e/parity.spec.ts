@@ -47,7 +47,7 @@ async function reads(api: MockApi, from: number, expected: readonly string[]) {
   await expect.poll(() => (api.inflight === 0 ? wire(api).slice(from).sort() : ["(requests still in flight)"]), { timeout: 20_000, message: "the screen's reads" }).toEqual([...expected].sort());
 }
 // What each screen of the scripted flow reads, as a contract (the same on both transports). W1-S6: after the sign-in the user's preferences are loaded and the language chosen on the login screen (device key) is imported once.
-const AFTER_SIGN_IN = ["GET /api/v1/access/me", "GET /api/v1/auth/status", "GET /api/v1/companies", "GET /api/v1/company/currencies", "GET /api/v1/company/entitlements", "GET /api/v1/company/history", "GET /api/v1/company/profile", "GET /api/v1/company/settings", "GET /api/v1/me/preferences", "POST /api/v1/auth/login", "POST /api/v1/session/company", "PUT /api/v1/me/preferences/language"];
+const AFTER_SIGN_IN = ["GET /api/v1/access/me", "GET /api/v1/auth/status", "GET /api/v1/companies", "GET /api/v1/company/currencies", "GET /api/v1/company/entitlements", "GET /api/v1/company/history", "GET /api/v1/company/profile", "GET /api/v1/company/settings", "GET /api/v1/me/preferences", "POST /api/v1/auth/login", "POST /api/v1/session/company", "PUT /api/v1/me/preferences/language", "GET /api/v1/company/inbox/summary"];
 const ACCOUNTS_SCREEN = ["GET /api/v1/company/accounts", "GET /api/v1/company/currencies"];
 const JOURNAL_SCREEN = ["GET /api/v1/company/accounts", "GET /api/v1/company/branches", "GET /api/v1/company/currencies", "GET /api/v1/company/journal", "GET /api/v1/company/journal/cost-centers"];
 const SEQUENTIAL = ["POST /api/v1/auth/login", "GET /api/v1/companies", "POST /api/v1/session/company", "GET /api/v1/access/me"];
@@ -281,13 +281,17 @@ for (const mode of MODES) {
       await signIn(page, "wrong-password");
       await expect(dialog).toContainText(E("error.invalid_credentials"));
       await expect(page.getByTestId("shell-root")).toBeHidden();
+      // The hidden shell sends no inbox poll or any other screen request during the failed reauthentication.
+      await expect.poll(() => (api.inflight === 0 ? wire(api).slice(before) : ["(in flight)"])).toEqual(["POST /api/v1/auth/login"]);
       await signIn(page);
       await expect(dialog).toBeHidden();
       await expect(page.getByTestId("jrn-form")).toBeVisible();
       await expect(page.getByLabel(E("jrn.debit")).nth(0)).toHaveValue("777.25");                             // restored from memory
       await expect(page.getByLabel(E("jrn.credit")).nth(1)).toHaveValue("777.25");
-      // While the dialog was open the hidden shell sent nothing: the only requests are the two sign-ins, the company selection and the access answer.
-      await expect.poll(() => (api.inflight === 0 ? wire(api).slice(before) : ["(in flight)"])).toEqual(["POST /api/v1/auth/login", "POST /api/v1/auth/login", "POST /api/v1/session/company", "GET /api/v1/access/me"]);
+      // The inbox restarts only after sign-in, company selection and the confirmed access response.
+      await expect.poll(() => (api.inflight === 0 ? wire(api).slice(before) : ["(in flight)"])).toEqual([
+        "POST /api/v1/auth/login", "POST /api/v1/auth/login", "POST /api/v1/session/company", "GET /api/v1/access/me", "GET /api/v1/company/inbox/summary",
+      ]);
       expect(api.created.journal).toHaveLength(0);                                                            // nothing was re-submitted by itself
       await page.getByRole("button", { name: E("jrn.save_draft") }).click();
       await expect.poll(() => api.created.journal.length).toBe(1);                                            // the user's own save goes through on the new session
