@@ -12,6 +12,16 @@ const MUTANTS = [
     from: "const a = await this.lock.acquire(timeoutMs === undefined ? this.cfg.lock.timeout_ms : timeoutMs, `broker-${process.pid}`);", to: 'const a = { handle: { lost: true } };' },
   { id: 'hash-pin', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'if (h !== pins.files[f])', to: 'if (false)' },
   { id: 'no-root-exec', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'if (!ROOT_BINARIES.has(bin) && !inPin) throw', to: 'if (false) throw' },
+  // review H1: the cluster creation step gets its OWN network namespace (namespace split): the test step can no longer reach the cluster
+  { id: 'namespace-split', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "{ id: 'create-cluster', who: 'root', argv: [`${base}/scripts/test-pg/new-test-cluster.sh`]", to: "{ id: 'create-cluster', who: 'root', argv: ['/usr/bin/unshare', '--net', '--', `${base}/scripts/test-pg/new-test-cluster.sh`]" },
+  // review H2: a caller-selected boundary config is accepted in production
+  { id: 'caller-config-accepted', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "if (env.HASM_SDK_ENV !== 'test') { const inst = installedConfigPath();", to: "if (false) { const inst = installedConfigPath();" },
+  // review M4: the root wrapper ignores local_workers_enabled
+  { id: 'workers-flag-ignored', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: '    verifyUnprivAccount(cfg);\n    assertWorkersEnabled(cfg);', to: '    verifyUnprivAccount(cfg);' },
+  // admission interface: the SO_PEERCRED uid allow-list check is removed
+  { id: 'peer-uid-check-removed', file: 'scripts/ops/local-sdk/broker/admission-front.py', test: 'admission.test.js', from: '            if uid not in allowed:                                   # PEER-UID CHECK (mutation-checked)\n                return\n', to: '            pass\n' },
+  // owner decision 2: the dry-run Probe mutex name is accepted as a lock name
+  { id: 'probe-mutex-name-accepted', file: 'scripts/ops/local-sdk/broker/config.js', test: 'kit.test.js', from: "if (/probe/i.test(String(l.name))) errs.push(", to: "if (false && /probe/i.test(String(l.name))) errs.push(" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
@@ -22,11 +32,11 @@ function run(root, test) {
   const num = (k) => { const x = new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.stdout); return x ? Number(x[1]) : 0; };
   return { pass: num('pass'), fail: num('fail'), skipped: num('skipped'), status: r.status, _m: m };
 }
-const results = [];
+const results = []; const baseCache = {};
 for (const m of MUTANTS) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmut-')); copyTree(tmp);
   const f = path.join(tmp, m.file); const src = fs.readFileSync(f, 'utf8');
-  const base = run(tmp, m.test);
+  const base = baseCache[m.test] || (baseCache[m.test] = run(tmp, m.test));
   if (!src.includes(m.from)) { results.push({ id: m.id, status: 'ERROR', detail: 'mutation anchor not found' }); fs.rmSync(tmp, { recursive: true, force: true }); continue; }
   fs.writeFileSync(f, src.replace(m.from, m.to));
   const mut = run(tmp, m.test);
