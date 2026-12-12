@@ -278,6 +278,10 @@ public class LogRedactorTests
         Assert.DoesNotContain("Cnry-Pgp", LogRedactor.RedactText("*:*:*:postgres:Cnry-Pgp-71aa90bb"));
         Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1A Cnry-Fw-1a2b3c4d"));
         Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uFF1D Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password%EF%BC%9A Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password%EF%BC%9D Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\u2236 Cnry-Fw-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uA789 Cnry-Fw-1a2b3c4d"));
         // ordinary timestamps and prose are not pgpass lines
         Assert.Equal("2026-12-12 10:30:15 started", LogRedactor.RedactText("2026-12-12 10:30:15 started"));
     }

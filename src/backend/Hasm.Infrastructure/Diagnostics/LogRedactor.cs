@@ -61,8 +61,8 @@ public static class LogRedactor
             void Budget() { if (clock.GetElapsedTime(started) > TotalBudget) throw new RegexMatchTimeoutException(); }
             var s = text.Length > MaxTextLength ? text[..MaxTextLength] + "...[TRUNCATED]" : text;
             s = StripFormatChars(s);
-            s = s.Replace('\uFF1A', ':').Replace('\uFE55', ':').Replace('\uFF1D', '=').Replace('\uFE66', '=');   // fullwidth/small colon and equals sign must not hide a separator (review L-5)
             s = Decode(s);
+            s = FoldSeparators(s);   // after Decode, so percent-encoded look-alikes are folded too (review L-2)
             Budget();
             s = Pem.Replace(s, Redacted);
             s = OtpAuth.Replace(s, Redacted);
@@ -89,6 +89,10 @@ public static class LogRedactor
     }
 
     /// <summary>Percent-encoded text is decoded once (so an encoded secret is matched by the same patterns) and the decoded form is what is scanned and kept; invalid sequences keep the original.</summary>
+    private static string FoldSeparators(string s) =>
+        s.Replace('\uFF1A', ':').Replace('\uFE55', ':').Replace('\u2236', ':').Replace('\uA789', ':').Replace('\uFE13', ':').Replace('\u02D0', ':')
+         .Replace('\uFF1D', '=').Replace('\uFE66', '=');   // fullwidth/small/ratio colon look-alikes and equals signs must not hide a separator
+
     private static string Decode(string s)
     {
         // Up to five rounds, so multiple percent-encoding is matched by the same patterns.

@@ -26,7 +26,6 @@ public static class SupportBundle
     public const int Pbkdf2Iterations = 600_000;
     private const int MinAcceptedIterations = 100_000, MaxAcceptedIterations = 10_000_000;
     private const int MinDistinctPassphraseChars = 4;
-    private static readonly byte[] MagicV1 = "HSB1"u8.ToArray();   // legacy header (fixed 210 000 iterations), decrypt only
     private static readonly byte[] Magic = "HSB2"u8.ToArray();
 
     /// <summary>Entry-name rule: letters, digits, dot, dash, underscore, at most 64 chars, no leading dot, no ".." (no path separators possible).</summary>
@@ -109,7 +108,7 @@ public static class SupportBundle
         return [.. head, .. salt, .. nonce, .. tag, .. cipher];
     }
 
-    /// <summary>Decrypts (used by the recipient tooling and the tests). Wrong passphrase or any alteration fails with a stable code. HSB2 carries the iteration count in the authenticated header; legacy HSB1 uses 210 000.</summary>
+    /// <summary>Decrypts (used by the recipient tooling and the tests). Wrong passphrase or any alteration fails with a stable code. HSB2 carries the iteration count in the authenticated header (HSB1 never shipped and is not accepted).</summary>
     public static byte[] Decrypt(byte[] bundle, string passphrase)
     {
         byte[] aad; int iterations, off;
@@ -119,24 +118,12 @@ public static class SupportBundle
             if (iterations < MinAcceptedIterations || iterations > MaxAcceptedIterations) throw new SupportBundleException("bundle_malformed");
             aad = bundle.AsSpan(0, 8).ToArray(); off = 8;
         }
-        else if (bundle.Length >= 4 + 16 + 12 + 16 && bundle.AsSpan(0, 4).SequenceEqual(MagicV1)) { iterations = 210_000; aad = MagicV1; off = 4; }
         else throw new SupportBundleException("bundle_malformed");
         var salt = bundle.AsSpan(off, 16).ToArray(); var nonce = bundle.AsSpan(off + 16, 12).ToArray(); var tag = bundle.AsSpan(off + 28, 16).ToArray(); var cipher = bundle.AsSpan(off + 44).ToArray();
         var key = DeriveKey(passphrase ?? "", salt, iterations);
         try { var plain = new byte[cipher.Length]; using var gcm = new AesGcm(key, 16); gcm.Decrypt(nonce, cipher, tag, plain, aad); return plain; }
         catch (CryptographicException) { throw new SupportBundleException("bundle_decrypt_failed"); }
         finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
-    /// <summary>Test seam: the legacy HSB1 encoding (210 000 iterations) so the compatibility path of <see cref="Decrypt"/> stays tested.</summary>
-    internal static byte[] EncryptLegacyV1ForTest(byte[] plain, string passphrase)
-    {
-        var salt = RandomNumberGenerator.GetBytes(16); var nonce = RandomNumberGenerator.GetBytes(12);
-        var key = DeriveKey(passphrase, salt, 210_000);
-        var cipher = new byte[plain.Length]; var tag = new byte[16];
-        try { using var gcm = new AesGcm(key, 16); gcm.Encrypt(nonce, plain, cipher, tag, MagicV1); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-        return [.. MagicV1, .. salt, .. nonce, .. tag, .. cipher];
     }
 
     private static bool HasLinkInPath(DirectoryInfo dir)
@@ -147,7 +134,18 @@ public static class SupportBundle
     }
 
     /// <summary>Writes the encrypted bundle to a GENERATED file name inside an existing absolute directory (no ".." segment, not a link). The directory and every parent must not be a link. The file is created owner-only (0600) where the OS supports it and a partial file is deleted on failure. Returns the file name only.</summary>
-    public static string WriteToDirectory(string directory, byte[] encrypted, DateTimeOffset nowUtc)
+    public static string WriteToDirectory(string directory, byte[] encrypted, DateTimeOffset nowUtc) => WriteToDirectory(directory, encrypted, nowUtc, !OperatingSystem.IsWindows());
+
+    /// <summary>Builds the create options; UnixCreateMode is set only where supported (it throws PlatformNotSupportedException on Windows, review H-1).</summary>
+    internal static FileStreamOptions CreateOptions(bool unixMode)
+    {
+        var o = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (unixMode) o.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return o;
+    }
+
+    /// <summary>Test seam: <paramref name="unixMode"/> false forces the Windows branch (no UnixCreateMode).</summary>
+    internal static string WriteToDirectory(string directory, byte[] encrypted, DateTimeOffset nowUtc, bool unixMode)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || directory.Split('/', '\\').Contains("..")) throw new SupportBundleException("bundle_destination_invalid");
         var dir = new DirectoryInfo(directory);
@@ -157,10 +155,10 @@ public static class SupportBundle
         var created = false;
         try
         {
-            using var fs = new FileStream(full, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            using var fs = new FileStream(full, CreateOptions(unixMode));
             created = true; fs.Write(encrypted); fs.Flush(true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not SupportBundleException)   // any failure (incl. unsupported platform feature) maps to the controlled refusal; no detail leaks
         {
             if (created) { try { File.Delete(full); } catch (Exception) { } }   // never leave a partial bundle; a pre-existing file (CreateNew refused) is not ours and is not deleted
             throw new SupportBundleException("bundle_write_failed");

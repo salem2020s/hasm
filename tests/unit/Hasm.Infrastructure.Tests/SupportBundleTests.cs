@@ -196,7 +196,7 @@ public class SupportBundleTests
     }
 
     [Fact]
-    public void Header_carries_the_iteration_count_and_legacy_format_still_decrypts()
+    public void Header_carries_the_iteration_count()
     {
         var plain = new byte[] { 1, 2, 3, 4 };
         var enc = SupportBundle.Encrypt(plain, Pass);
@@ -206,7 +206,32 @@ public class SupportBundleTests
         Assert.Equal(plain, SupportBundle.Decrypt(enc, Pass));
         var lowered = (byte[])enc.Clone(); lowered[7] ^= 1;   // altered iteration count is authenticated (or rejected), never accepted
         Assert.Throws<SupportBundleException>(() => SupportBundle.Decrypt(lowered, Pass));
-        Assert.Equal(plain, SupportBundle.Decrypt(SupportBundle.EncryptLegacyV1ForTest(plain, Pass), Pass));
+        var v1 = (byte[])enc.Clone(); v1[3] = (byte)'1';   // HSB1 never shipped: not accepted
+        Assert.Throws<SupportBundleException>(() => SupportBundle.Decrypt(v1, Pass));
+    }
+
+    [Fact]
+    public void Write_without_unix_mode_works_as_on_windows_and_options_guard_holds()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var name = SupportBundle.WriteToDirectory(dir, [1, 2, 3], DateTimeOffset.UtcNow, unixMode: false);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(dir, name)));
+            Assert.Null(SupportBundle.CreateOptions(false).UnixCreateMode);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, SupportBundle.CreateOptions(true).UnixCreateMode);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Writer_sets_UnixCreateMode_only_inside_the_guarded_helper()
+    {
+        var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        var src = File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Diagnostics", "SupportBundle.cs"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(src, @"UnixCreateMode\s*=").Count);
+        Assert.Contains("if (unixMode) o.UnixCreateMode", src);
     }
 
     [Theory]
