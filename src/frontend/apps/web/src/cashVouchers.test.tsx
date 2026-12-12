@@ -330,9 +330,10 @@ describe("cash vouchers screen: edit, submit, cancel", () => {
     await go();
     await open();
     expect(screen.getByTestId("cv-status")).toHaveTextContent(A("cashd.status.draft"));
-    expect(screen.getByTestId("nc-activity")).not.toBeVisible();
+    const activityToggle = within(screen.getByTestId("nc-activity")).getByText(A("nc.activity"));
+    expect(activityToggle).not.toBeVisible();
     await userEvent.click(tabNamed(A("cashd.tab.history")));
-    expect(screen.getByTestId("nc-activity")).toBeVisible();
+    expect(activityToggle).toBeVisible();
     const rows = within(screen.getByTestId("cashd-history")).getAllByRole("row");
     expect(rows.length).toBe(3);
     expect(within(rows[1]!).getByText(A("cashd.event.1"))).toBeInTheDocument();
