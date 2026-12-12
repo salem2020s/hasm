@@ -45,6 +45,7 @@ public static class ReceivablesReadEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
+        if (!await svc.CanViewAsync(actor!.UserId, actor.CompanyId, http.RequestAborted)) return CompanyConfigurationEndpoints.Map(await svc.OpenItemsAsync(actor.UserId, actor.CompanyId, null, null, null, 0, ReceivablesReadService.DefaultLimit, http.RequestAborted), _ => new { });
         var q = http.Request.Query;
         if (ChequeReadEndpoints.Unknown(http.Request, ItemParams) is { } u) return Invalid(u);
         if (!ChequeReadEndpoints.TryGuid(q["partyId"], out var party)) return Invalid("partyId");
@@ -68,6 +69,7 @@ public static class ReceivablesReadEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
+        if (!await svc.CanViewAsync(actor!.UserId, actor.CompanyId, http.RequestAborted)) return CompanyConfigurationEndpoints.Map(await svc.AgeingAsync(actor.UserId, actor.CompanyId, null, DateOnly.MinValue, null, null, null, http.RequestAborted), _ => new { });
         var q = http.Request.Query;
         if (ChequeReadEndpoints.Unknown(http.Request, AgeingParams) is { } u) return Invalid(u);
         if (!ChequeReadEndpoints.TryDate(q["asOf"], out var asOf)) return Invalid("asOf");

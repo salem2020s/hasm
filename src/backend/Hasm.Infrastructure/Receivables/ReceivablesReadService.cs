@@ -35,6 +35,10 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
 
     private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
 
+    /// <summary>True when the caller holds the receivables view code at all (any scope). Endpoints call it BEFORE parsing query parameters so 403 precedes 400.</summary>
+    public async Task<bool> CanViewAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
+        (await access.GetEffectivePermissionsAsync(userId, companyId, ct)).HeldPermissionCodes.Contains(PermissionCatalog.Codes.ReceivablesView);
+
     private IReadOnlyCollection<string>? TypesOf(string? kind) => kind switch { Receivable => types.Receivable, Payable => types.Payable, _ => null };
 
     /// <summary>Open items (approved documents with an open amount above zero) of one kind, due date first (no due date last), then number, then id.</summary>
