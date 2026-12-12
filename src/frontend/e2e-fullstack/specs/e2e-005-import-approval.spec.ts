@@ -156,13 +156,24 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   const apPage = await ap.newPage();
   await signedInContext(ap, "approver");
   await openEnglish(apPage);
-  await go(apPage, "#/company/imports");
-  await apPage.getByTestId(`imp-row-${id}`).getByRole("button", { name: E("imp.open") }).click();
+  const inbox = await ap.request.get(apiUrl("/api/v1/company/inbox?source=import"));
+  expect(inbox.status()).toBe(200);
+  expect((await inbox.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id, source: "import", state: "pending" })]));
+  await apPage.getByTestId("nc-trigger").click();
+  const panel = apPage.getByTestId("nc-dialog");
+  await panel.getByLabel(E("nc.source")).selectOption("import");
+  await panel.getByTestId(`nc-approval-import-${id}`).getByRole("button", { name: E("nc.open") }).click();
+  await expect(apPage).toHaveURL(new RegExp(`/company/imports/${id}$`));
   await expect(st(apPage)).toHaveText(E("imp.status.submitted"));
   await expect(apPage.getByTestId("imp-sod")).toHaveCount(0);
   await apPage.getByTestId("imp-approve").click();
   await expect(st(apPage)).toHaveText(E("imp.status.approved"));
   await expect(apPage.getByTestId("imp-decisions")).toContainText(E("imp.decision.approved"));
+  await apPage.getByTestId("nc-trigger").click();
+  await panel.getByLabel(E("nc.source")).selectOption("import");
+  await expect(panel.getByTestId("nc-list")).not.toHaveAttribute("aria-busy", "true");
+  await expect(panel.getByTestId(`nc-approval-import-${id}`)).toHaveCount(0);
+  await panel.getByRole("button", { name: E("common.close") }).click();
 
   await signedInContext(context);
   const batch = await bodyOf(await context.request.get(apiUrl(`/api/v1/company/imports/${id}`)));

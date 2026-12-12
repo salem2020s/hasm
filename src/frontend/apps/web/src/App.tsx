@@ -72,6 +72,10 @@ import { TourProvider } from "./tours/TourContext";
 import { HelpMenu } from "./tours/HelpMenu";
 import { TourOffer } from "./tours/TourOffer";
 import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
+import { DocumentRoute } from "./notifications/DocumentRoute";
+import { LinkedDocumentUnavailable } from "./notifications/DocumentActivity";
+import { NotificationCenter } from "./notifications/NotificationCenter";
+import { linkedDocument } from "./notifications/routes";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
@@ -279,18 +283,20 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   // Old Profile / Settings routes redirect (replace, so Back does not bounce) to the unified page.
   useEffect(() => { const to = REDIRECTS[route]; if (to) window.location.replace(`#${to}`); }, [route]);
 
-  const def = ROUTES.find((r) => r.path === route);
+  const linked = useMemo(() => linkedDocument(route), [route]);
+  const pagePath = linked?.base ?? route;
+  const def = ROUTES.find((r) => r.path === pagePath);
   // Protected navigation: a route is rendered only when the permission is held; the server enforces the same rule independently.
   const content = !def ? <Banner kind="error" testId="not-found">{t("error.not_found")}</Banner>
-    : (def.permission && !auth.can(def.permission)) || (def.anyOf && !def.anyOf.some((p) => auth.can(p))) || (def.anyScope && !auth.canAny(def.anyScope)) || (def.centralAdmin && !auth.user?.isIdentityAdministrator) ? <Banner kind="error" testId="forbidden">{t("error.forbidden")}</Banner>
-    : def.element;
+    : (def.permission && !auth.can(def.permission)) || (def.anyOf && !def.anyOf.some((p) => auth.can(p))) || (def.anyScope && !auth.canAny(def.anyScope)) || (def.centralAdmin && !auth.user?.isIdentityAdministrator) ? (linked ? <LinkedDocumentUnavailable base={linked.base} /> : <Banner kind="error" testId="forbidden">{t("error.forbidden")}</Banner>)
+    : linked ? <DocumentRoute key={route} value={linked}>{def.element}</DocumentRoute> : def.element;
 
   return (
     <LearningSettingsProvider>
     <TourProvider>
     <AppShell
       brand={<Brand />}
-      nav={<CascadingMenu orientation="vertical" items={menu} label={t("nav.main")} currentId={route.startsWith("/company/details") ? "/company/details" : route} onSelect={(i) => navigate(i.id)} />}
+      nav={<CascadingMenu orientation="vertical" items={menu} label={t("nav.main")} currentId={route.startsWith("/company/details") ? "/company/details" : pagePath} onSelect={(i) => navigate(i.id)} />}
       header={
         <div className="header-tools">
           {/* <bdi> isolates the company name so its own text direction is never reordered by the page direction. */}
@@ -307,6 +313,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
               <HelpMenu />
             </AppViewMenu>
           </MenuBar>
+          {auth.companyId && !auth.locked && <NotificationCenter key={auth.companyId} companyId={auth.companyId} />}
           <LanguageSwitcher />
           {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
           <ActionMenu testId="user-menu" label={<span className="user-name">{auth.user?.displayName}</span>} ariaLabel={t("nav.account_menu", { name: auth.user?.displayName ?? "" })} items={[

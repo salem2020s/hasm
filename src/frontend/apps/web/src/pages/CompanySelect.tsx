@@ -1,5 +1,6 @@
+import type { InboxCompany } from "@hasm/api-client";
 import { AddCompanyIcon, CompanyIcon, useI18n } from "@hasm/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { displayCompanyName, useAuth } from "../auth";
 import { Banner, errorText } from "../components";
 
@@ -34,7 +35,31 @@ export function CompanySelectPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [counts, setCounts] = useState<InboxCompany[] | null>(null);
+  const [countsFailed, setCountsFailed] = useState(false);
+  const countsRequest = useRef<AbortController | null>(null);
+  const [countsLoading, setCountsLoading] = useState(false);
+  useEffect(() => () => countsRequest.current?.abort(), []);
+  async function loadCounts() {
+    if (countsRequest.current) return;
+    const controller = new AbortController();
+    countsRequest.current = controller;
+    setCountsLoading(true);
+    setCountsFailed(false);
+    try {
+      const result = await auth.loadCompanyInboxCounts(controller.signal);
+      if (!controller.signal.aborted) setCounts(result.companies);
+    } catch (error) {
+      if (!controller.signal.aborted && !auth.handleError(error)) setCountsFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setCountsLoading(false);
+      countsRequest.current = null;
+    }
+  }
+
   async function choose(id: string) {
+    countsRequest.current?.abort();
+    setCountsLoading(false);
     setBusyId(id);
     setError(null);
     try {
@@ -51,19 +76,28 @@ export function CompanySelectPage() {
       <h1 id="page-title" className="auth-title">{t("companies.title")}</h1>
       <p className="page-description auth-sub">{t("companies.subtitle")}</p>
       {error && <Banner kind="error">{error}</Banner>}
+      {auth.companies.length > 0 && <>
+        <button type="button" disabled={countsLoading || busyId !== null} onClick={() => void loadCounts()}>{t("nc.companyCounts")}</button>
+        {countsFailed && <Banner kind="warning">{t("nc.unavailable")}</Banner>}
+      </>}
       {auth.companies.length === 0 ? (
         <Banner kind="info" testId="no-companies">{t("companies.none")}</Banner>
       ) : (
         <ul className="company-list" aria-label={t("companies.title")}>
-          {auth.companies.map((c, i) => (
+          {auth.companies.map((c, i) => {
+            const count = counts?.find((row) => row.companyId === c.id);
+            return (
             <li key={c.id}>
               <button type="button" className="company-choice" disabled={busyId !== null} onClick={() => choose(c.id)}>
                 {/* Only the member's own companies are listed; a company whose name is not projected yet gets a neutral label, never an identifier. */}
                 <span className="company-badge" aria-hidden="true"><CompanyIcon /></span>
                 <bdi className="company-label">{displayCompanyName(c, locale) ?? t("companies.unnamed", { n: i + 1 })}</bdi>
               </button>
+              {count && <span className="hint">{count.status === "ok"
+                ? t("nc.unread", { n: `${count.unread}${count.unavailable.length ? "+" : ""}` })
+                : t(count.status === "mfa_required" ? "nc.companyMfa" : "nc.unavailable")}</span>}
             </li>
-          ))}
+          ); })}
         </ul>
       )}
       <AddCompanyAction existingCount={auth.companies.length} />

@@ -1,3 +1,6 @@
+import { navigate } from "../router";
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
@@ -34,6 +37,7 @@ const toForm = (v: CashVoucher | null): Form => v
 const signature = (f: Form) => JSON.stringify({ ...f, party: f.party?.id ?? null, lines: f.lines.map(({ accountId, amount, description }) => ({ accountId, amount, description })) });
 
 export function CashVouchersPage() {
+  const linked = useDocumentRoute();
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
@@ -50,6 +54,20 @@ export function CashVouchersPage() {
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<unknown>(null);
+  const [linkAttempt, retryLink] = useState(0);
+  const [linkLoaded, setLinkLoaded] = useState(false);
+  useEffect(() => {
+    if (!linked) return;
+    let active = true;
+    void auth.api.getCashVoucher(linked.id).then((voucher) => {
+      if (active) { setLinkError(null); setEditor({ mode: "open", voucher }); setLinkLoaded(true); }
+    }).catch((error: unknown) => {
+      if (active && !auth.handleError(error)) setLinkError(error);
+    });
+    return () => { active = false; };
+  }, [auth.api, auth.handleError, linked, linkAttempt]);
+
 
   const listHeading = useRef<HTMLDivElement>(null);
   const editorRegion = useRef<HTMLElement>(null);
@@ -89,6 +107,9 @@ export function CashVouchersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
+  if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
+  if (linked && !linkLoaded) return <Loading />;
   if (loadError && !items) return <ErrorState title={t("cashv.title")} message={loadError} {...retry} />;
   if (!items || !lookups) return <Loading />;
 
@@ -119,7 +140,7 @@ export function CashVouchersPage() {
             key={editor.mode === "open" ? editor.voucher.id : "new"}
             initial={editor.mode === "open" ? editor.voucher : null}
             lookups={lookups}
-            onClose={() => guard(() => setEditor(null))}
+            onClose={() => guard(() => { if (linked) navigate(linked.base); else setEditor(null); })}
             onChanged={changed}
             onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", voucher: v }); }}
             onNotice={setNotice}
@@ -391,6 +412,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   return (
     <>
       <h2 className="card-title">{t(isNew ? "cashv.form_new" : "cashv.form_edit")}</h2>
+      {current && <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} />}
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}

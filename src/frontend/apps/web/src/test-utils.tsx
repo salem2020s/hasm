@@ -16,6 +16,12 @@ export function fakeClient(overrides: Partial<Record<keyof ApiClient, unknown>> 
   const base = {
     getHealth: vi.fn().mockResolvedValue({ status: "healthy", service: "hasm-api", version: "1" }),
     getReadiness: vi.fn().mockResolvedValue("ready"),
+    inboxSummary: vi.fn().mockResolvedValue({ status: 200, etag: null, summary: {
+      companyId: "c1", approvals: { total: 0, unread: 0 }, myRequests: { total: 0, unread: 0 }, alerts: { total: 0, unread: 0 },
+      unread: 0, alertsDigest: "0".repeat(32), seenAtUtc: null, muted: [], unavailable: [], truncated: [],
+    } }),
+    subscribeInboxDecisions: vi.fn().mockReturnValue(() => {}),
+
     login: vi.fn().mockResolvedValue({ user: USER }),
     logout: vi.fn().mockResolvedValue(undefined),
     status: vi.fn().mockResolvedValue({ authenticated: false }),

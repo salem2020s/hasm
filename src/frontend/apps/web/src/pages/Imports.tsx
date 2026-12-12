@@ -1,3 +1,5 @@
+import { useDocumentRoute } from "../notifications/DocumentRoute";
+import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
 import { DataTable, Pagination, TableViewport, Tabs, useI18n, usePagination } from "@hasm/ui";
@@ -135,13 +137,14 @@ export function ImportsPage() {
   const [more, setMore] = useState(false);   // the server holds more than the LIST_LIMIT rows shown (one extra row is requested to know)
   const loadSeq = useRef(0);
   const search = useRouteSearch();
-  const openId = requestedImportBatch(search);
+  const linked = useDocumentRoute();
+  const openId = linked?.id ?? requestedImportBatch(search);
   const adapterContext = requestedAdapter(search);
   const newButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [creating, setCreating] = useState(() => !!adapterContext && !openId);
   const canCreate = auth.can("company.imports.upload") && !!adapters?.adapters.some((a) => a.canUpload);
-  const openBatch = (id: string | null) => navigate(importBatchPath(id, adapterContext));
+  const openBatch = (id: string | null) => navigate(linked && !id ? linked.base : importBatchPath(id, adapterContext));
   const wizardOpen = (creating && canCreate) || !!openId;
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -289,6 +292,8 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
+  const linked = useDocumentRoute();
+  const [refused, setRefused] = useState(false);
   const [batch, setBatch] = useState<ImportBatch | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"apply" | "cancel" | null>(null);
@@ -297,12 +302,13 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
 
   const reload = useCallback(async () => {
     try { setBatch(await auth.api.getImport(id)); setLoadError(null); await onChanged(); }
-    catch (e) { if (!auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
-  }, [auth.api, auth.handleError, id, onChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+    catch (e) { if (!auth.handleError(e)) { if (linked && isDocumentUnavailable(e)) setRefused(true); else setLoadError(importError(tRef.current, e)); } }
+  }, [auth.api, auth.handleError, id, linked, onChanged]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void reload(); }, [reload]);
   const act = useAction(reload);
 
   const retry = useLoadRetry(reload, !!batch && !loadError);
+  if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
   if (loadError) return <>
     <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />
     <button type="button" onClick={onClose}>{t("imp.back")}</button>
