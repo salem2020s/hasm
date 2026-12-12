@@ -58,6 +58,7 @@ describe("inventory imports on the shared import screen", () => {
   it("offers the three inventory adapters (units, item groups, items) in the upload choice, in Arabic", async () => {
     render();
     await go("#/company/imports");
+    await userEvent.click(await screen.findByRole("button", { name: catalog.ar["imp.new_title"]! }));   // the upload stage lives in the New import wizard
     const select = await screen.findByLabelText(new RegExp(catalog.ar["imp.adapter"] ?? "imp.adapter"));
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["وحدات القياس", "مجموعات المواد", "المواد والخدمات"]);
     expect(document.documentElement.dir).toBe("rtl");
@@ -79,6 +80,7 @@ describe("inventory imports on the shared import screen", () => {
     localStorage.setItem("hasm.locale", "en");
     render();
     await go("#/company/imports");
+    await userEvent.click(await screen.findByRole("button", { name: catalog.en["imp.new_title"]! }));   // the upload stage lives in the New import wizard
     const select = await screen.findByLabelText(new RegExp(catalog.en["imp.adapter"] ?? "imp.adapter"));
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Units of measure", "Item groups", "Items and services"]);
     await userEvent.click(await screen.findByRole("button", { name: catalog.en["imp.open"]! }));

@@ -116,8 +116,8 @@ describe("Status bar readiness: no continuous polling (A9)", () => {
   it("checks on start, on focus/visibility after 60 s, after a network error after 60 s, never on a timer", async () => {
     // fake timers BEFORE the bar is shown: a timer-driven poll started at mount would be caught by getTimerCount and the elapsed-time check below
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    const intervalsBefore = vi.getTimerCount();
     const c = await enter();
+    const intervalsBefore = vi.getTimerCount();   // after the shell is up: the Notification Center owns its own 60 s visible-only poll (NC-S5), which is not the status bar
     await choose("status");
     await waitFor(() => expect(c.getReadiness).toHaveBeenCalledTimes(1));
     expect(vi.getTimerCount()).toBe(intervalsBefore); // the bar added no interval

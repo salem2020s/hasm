@@ -75,7 +75,7 @@ async function setup(page: Page, exposeMembers: boolean) {
     putHeaders.push({ etag: request.headers()["if-match"], csrf: request.headers()["x-hasm-request"], company: url.searchParams.get("companyId") });
     if (mute) muted = request.postDataJSON().value.categories;
     else {
-      expect(request.postDataJSON().value).toEqual({ seenAtUtc: "2026-03-31T09:00:00Z", alertsDigest: digest });
+      expect(request.postDataJSON().value).toEqual({ seenAtUtc: when, alertsDigest: digest });   // the newest server item time, never the browser clock (2026-03-31T09:00:00Z in this run)
       seen = true;
     }
     etag = mute ? '"muted"' : '"seen"';

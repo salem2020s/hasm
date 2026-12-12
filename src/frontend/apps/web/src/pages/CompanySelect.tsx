@@ -94,7 +94,7 @@ export function CompanySelectPage() {
                 <bdi className="company-label">{displayCompanyName(c, locale) ?? t("companies.unnamed", { n: i + 1 })}</bdi>
               </button>
               {count && <span className="hint">{count.status === "ok"
-                ? t("nc.unread", { n: `${count.unread}${count.unavailable.length ? "+" : ""}` })
+                ? t("nc.unread", { n: `${count.unread}${count.unavailable.length || count.truncated?.length ? "+" : ""}` })
                 : t(count.status === "mfa_required" ? "nc.companyMfa" : "nc.unavailable")}</span>}
             </li>
           ); })}

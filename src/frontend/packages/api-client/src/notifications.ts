@@ -26,7 +26,7 @@ export interface InboxAlert {
   };
 }
 export type InboxCompany = { companyId: string; nameAr: string | null; nameEn: string | null } & (
-  { status: "ok"; unread: number; approvals: InboxCount; myRequests: InboxCount; alerts: InboxCount; unavailable: InboxSource[] }
+  { status: "ok"; unread: number; approvals: InboxCount; myRequests: InboxCount; alerts: InboxCount; unavailable: InboxSource[]; truncated?: InboxSource[] }
   | { status: "mfa_required" | "unavailable" }
 );
 export interface DocumentActivity {

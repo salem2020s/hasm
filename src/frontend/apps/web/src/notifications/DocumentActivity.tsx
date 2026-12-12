@@ -47,7 +47,9 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
     if (!opened) setResult(undefined);
   }}>
     <summary>{t("nc.activity")}</summary>
-    {open && (!current ? <Loading /> : !activity ? <Banner kind="warning">{t("nc.missing")} <button type="button" onClick={() => retry((n) => n + 1)}>{t("retry")}</button></Banner> : <>
+    {open && !current && <Loading />}
+    {open && !!current && !activity && <Banner kind="warning">{t("nc.missing")} <button type="button" onClick={() => retry((n) => n + 1)}>{t("retry")}</button></Banner>}
+    {open && !!current && !!activity && <>
       {activity.plan.length > 0 && <><h3>{t("nc.plan")}</h3>
         <ol>{activity.plan.map((stage) => <li key={stage.stage}>{t("nc.stage", { n: stage.stage })} · {t("nc.progress", { approved: stage.approved, required: stage.required })}</li>)}</ol>
       </>}
@@ -63,6 +65,6 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
         <InboxTime utc={event.atUtc} /> · {eventLabel(event.kind)}{event.actor && <> · <InboxActor id={event.actor} name={names.get(event.actor)} /></>}
         {event.note && <p><bdi>{event.note}</bdi></p>}
       </li>)}</ol>}
-    </>)}
+    </>}
   </details>;
 }

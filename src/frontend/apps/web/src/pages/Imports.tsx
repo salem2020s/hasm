@@ -145,6 +145,7 @@ export function ImportsPage() {
   const [creating, setCreating] = useState(() => !!adapterContext && !openId);
   const canCreate = auth.can("company.imports.upload") && !!adapters?.adapters.some((a) => a.canUpload);
   const openBatch = (id: string | null) => navigate(linked && !id ? linked.base : importBatchPath(id, adapterContext));
+  useEffect(() => { if (adapterContext && !openId) setCreating(true); }, [adapterContext]); // eslint-disable-line react-hooks/exhaustive-deps -- a followed link opens the new-import stage with its permitted adapter
   const wizardOpen = (creating && canCreate) || !!openId;
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -245,6 +246,7 @@ function UploadCard({ adapters, onClose, onUploaded }: {
   const wanted = requestedAdapter(useRouteSearch());
   const [adapter, setAdapter] = useState(usable.find((u) => u.code === wanted)?.code ?? usable[0]?.code ?? "");
   const [step, setStep] = useState<ImportStep>("upload");
+  useEffect(() => { if (wanted && usable.some((u) => u.code === wanted)) setAdapter(wanted); }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   const [file, setFile] = useState<File | null>(null);
   const key = useRef("");
   const noop = useCallback(async () => undefined, []);

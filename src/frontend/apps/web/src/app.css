@@ -1072,6 +1072,8 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .import-steps span { block-size: var(--space-1); border-radius: var(--radius-sm); background: var(--color-border); }
 .import-steps [data-complete] { background: var(--color-primary); }
 .import-wizard-body { min-block-size: 0; padding: var(--space-3); overflow: auto; overscroll-behavior: contain; }
+.import-wizard-body { scroll-padding-block-start: var(--space-3); }
+.import-wizard-body :is(h3, h4) { scroll-margin-block-start: var(--space-3); }
 .import-stage[hidden] { display: none; }
 .import-wizard-header h3 { grid-column: 1 / -1; margin: 0; font-size: var(--text-ui); }
 .import-wizard-header h3 span { font-weight: normal; }

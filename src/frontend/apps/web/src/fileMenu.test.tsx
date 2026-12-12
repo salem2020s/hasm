@@ -175,6 +175,7 @@ describe.each([["ar", A], ["en", E]] as const)("File menu in the application (%s
     await userEvent.click(screen.getByTestId("file-menu-button"));
     await userEvent.click(screen.getByTestId("file-import"));
     await waitFor(() => expect(window.location.hash).toBe("#/company/imports"));
+    await userEvent.click(await screen.findByRole("button", { name: L("imp.new_title") }));   // the upload stage lives in the New import wizard
     expect(await screen.findByLabelText(new RegExp(L("imp.adapter")))).toBeInTheDocument();
     expect(api.uploadImport).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId("file-menu-button"));

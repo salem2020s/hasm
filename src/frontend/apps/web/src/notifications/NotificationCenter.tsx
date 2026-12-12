@@ -188,6 +188,15 @@ function InboxRows({ tab, onOpen }: { tab: InboxCategory; onOpen: (path: string)
   </>;
 }
 
+/** "Mark all seen" never uses the browser clock (a skewed clock could hide newer items or be refused): the moment is the newest server timestamp among the approval and request items
+ *  (both lists are newest first), never earlier than the stored one, rounded UP to the next whole second so an item with a fraction of a second stays covered. */
+async function serverSeenAt(api: ReturnType<typeof useAuth>["api"], stored: string | null | undefined, signal: AbortSignal): Promise<string> {
+  const lists = await Promise.all((["approvals", "myRequests"] as const).map((category) => api.inboxApprovals(category, { offset: 0, limit: 1 }, signal)));
+  const times = [stored, ...lists.map((list) => list.items[0]?.atUtc)].map((value) => (value ? Date.parse(value) : NaN)).filter((value) => Number.isFinite(value));
+  const newest = times.length ? Math.max(...times) : 0;
+  return new Date(Math.ceil(newest / 1000) * 1000).toISOString().replace(/\.\d+Z$/, "Z");
+}
+
 export function NotificationCenter({ companyId }: { companyId: string }) {
   const { t } = useI18n();
   const { api, handleError } = useAuth();
@@ -224,7 +233,7 @@ export function NotificationCenter({ companyId }: { companyId: string }) {
   }
 
   async function save<K extends keyof NotificationPreferences>(
-    key: K, update: (previous: unknown) => NotificationPreferences[K],
+    key: K, update: (previous: unknown, signal: AbortSignal) => NotificationPreferences[K] | Promise<NotificationPreferences[K]>,
   ) {
     if (controller.current) return;
     const request = new AbortController();
@@ -237,7 +246,8 @@ export function NotificationCenter({ companyId }: { companyId: string }) {
         throw error;
       });
       if (request.signal.aborted) return;
-      const next = update(current?.value);
+      const next = await update(current?.value, request.signal);
+      if (request.signal.aborted) return;
       await api.putNotificationPreference(key, companyId, next, current?.revision ?? 0, request.signal);
       if (request.signal.aborted) return;
       setNotice({ message: t(key === "notificationsSeen" ? "nc.seen" : "nc.saved") });
@@ -290,8 +300,8 @@ export function NotificationCenter({ companyId }: { companyId: string }) {
       </div>
       <footer className="nc-footer">
         {notice && <span role={notice.error ? "alert" : "status"}>{notice.message}</span>}
-        <button type="button" disabled={!summary || busy} onClick={() => summary && void save("notificationsSeen", () => ({
-          seenAtUtc: new Date().toISOString().replace(/\.\d+Z$/, "Z"), alertsDigest: summary.alertsDigest,
+        <button type="button" disabled={!summary || busy} onClick={() => summary && void save("notificationsSeen", async (previous, signal) => ({
+          seenAtUtc: await serverSeenAt(api, (previous as NotificationPreferences["notificationsSeen"] | undefined)?.seenAtUtc ?? summary.seenAtUtc, signal), alertsDigest: summary.alertsDigest,
         }))}>{t(busy ? "nc.saving" : "nc.markSeen")}</button>
       </footer>
     </dialog>}
