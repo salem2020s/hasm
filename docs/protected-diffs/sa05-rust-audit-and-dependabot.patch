@@ -1,0 +1,54 @@
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+new file mode 100644
+index 00000000..32c4dfc8
+--- /dev/null
++++ b/.github/dependabot.yml
+@@ -0,0 +1,7 @@
++version: 2
++updates:
++  - package-ecosystem: github-actions
++    directory: "/"
++    schedule:
++      interval: weekly
++    open-pull-requests-limit: 5
+diff --git a/.github/workflows/rust-audit.yml b/.github/workflows/rust-audit.yml
+new file mode 100644
+index 00000000..a15b60e5
+--- /dev/null
++++ b/.github/workflows/rust-audit.yml
+@@ -0,0 +1,35 @@
++name: Rust dependency audit
++
++# SA-05 (audit 5.2): RustSec advisory scan of the Tauri lock file. Fresh advisory database on every run; any vulnerability fails the job.
++# Scheduled weekly as well, because the database changes without any change in this repository.
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++    branches: [main]
++    paths: ["src/desktop/src-tauri/Cargo.toml", "src/desktop/src-tauri/Cargo.lock", ".github/workflows/rust-audit.yml"]
++  schedule:
++    - cron: "17 4 * * 1"
++
++permissions:
++  contents: read
++
++concurrency:
++  group: rust-audit-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++jobs:
++  rust-audit:
++    timeout-minutes: 30
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
++        with:
++          toolchain: 1.90.0
++      - name: Install cargo-audit (pinned version)
++        run: cargo install cargo-audit --locked --version 0.23.0
++      - name: cargo audit (vulnerabilities fail the job; warnings are reported)
++        working-directory: src/desktop/src-tauri
++        run: cargo audit

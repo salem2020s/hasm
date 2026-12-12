@@ -1,0 +1,951 @@
+diff --git a/.github/workflows/backend-selfhosted.yml b/.github/workflows/backend-selfhosted.yml
+index b95fb054..72f7064e 100644
+--- a/.github/workflows/backend-selfhosted.yml
++++ b/.github/workflows/backend-selfhosted.yml
+@@ -26,7 +26,7 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+       - name: Require the .NET 10 SDK installed on the runner
+@@ -62,7 +62,7 @@ jobs:
+       HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable           # explicit disposable-server acknowledgement
+       HASM_CI_PG_PORT: "5439"
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+       - name: Require the .NET 10 SDK installed on the runner
+diff --git a/.github/workflows/backend.yml b/.github/workflows/backend.yml
+index 63672637..c2ed5c52 100644
+--- a/.github/workflows/backend.yml
++++ b/.github/workflows/backend.yml
+@@ -23,8 +23,8 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+       - name: Tax schema files match the deterministic generator (Phase 3.10)
+@@ -180,13 +180,13 @@ jobs:
+       HASM_REQUIRE_PG_ROLE_TESTS: "1"                                 # same for the tests that need real distinct PostgreSQL login roles
+       HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable           # explicit disposable-server acknowledgement
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+           GITHUB_TOKEN: ${{ github.token }}
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        uses: actions/setup-dotnet@v4
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+ 
+@@ -265,7 +265,7 @@ jobs:
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+         name: Upload this shard's result files
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: shardres-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+           path: ${{ runner.temp }}/stage
+@@ -286,19 +286,19 @@ jobs:
+     steps:
+       - run: test "${{ needs.pg-shard.result }}" = "success"
+ 
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+           GITHUB_TOKEN: ${{ github.token }}
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        uses: actions/setup-dotnet@v4
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+         name: Download the result files of all shards of this attempt
+-        uses: actions/download-artifact@v4
++        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           pattern: shardres-*-attempt-${{ github.run_attempt }}
+           path: ${{ runner.temp }}/shards
+diff --git a/.github/workflows/desktop-package.yml b/.github/workflows/desktop-package.yml
+index 31f9c3b3..0a5de4ad 100644
+--- a/.github/workflows/desktop-package.yml
++++ b/.github/workflows/desktop-package.yml
+@@ -33,14 +33,14 @@ jobs:
+       run:
+         shell: pwsh
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       # Pinned toolchain (the repo has no rust-toolchain file or rust-version; this is at or above the MSRV of tauri 2.12.5 locked in Cargo.lock). Change deliberately.
+-      - uses: dtolnay/rust-toolchain@master
++      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+         with:
+           toolchain: 1.90.0
+       - name: Unit tests of the api_base_url validator
+@@ -70,7 +70,7 @@ jobs:
+       # The installer artifact is uploaded only when the smoke test passed; on failure only the diagnostics (smoke-result.json, manifest.json) are uploaded, never the installer.
+       - name: Upload the installer, checksum and manifest (unsigned, internal, 7 days)
+         if: ${{ success() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: ${{ env.HASM_PREVIEW_ARTIFACT }}
+           path: ${{ runner.temp }}/preview-out/*
+@@ -78,7 +78,7 @@ jobs:
+           retention-days: 7
+       - name: Upload failure diagnostics (no installer)
+         if: ${{ failure() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: ${{ env.HASM_PREVIEW_ARTIFACT }}-FAILED-DIAGNOSTICS
+           path: |
+@@ -97,7 +97,7 @@ jobs:
+       run:
+         shell: pwsh
+     steps:
+-      - uses: actions/download-artifact@v4
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           name: ${{ needs.desktop-preview-package.outputs.artifact }}
+           path: ${{ runner.temp }}/downloaded
+diff --git a/.github/workflows/desktop-selfhosted.yml b/.github/workflows/desktop-selfhosted.yml
+index a6f02087..87030710 100644
+--- a/.github/workflows/desktop-selfhosted.yml
++++ b/.github/workflows/desktop-selfhosted.yml
+@@ -26,10 +26,10 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: Rust toolchain (stable, MSVC) via rustup in the runner account profile (the dtolnay action needs bash on PATH, which a Windows service account does not have)
+diff --git a/.github/workflows/desktop.yml b/.github/workflows/desktop.yml
+index 6f713f06..11cf4fd2 100644
+--- a/.github/workflows/desktop.yml
++++ b/.github/workflows/desktop.yml
+@@ -23,11 +23,11 @@ jobs:
+     timeout-minutes: 45
+     runs-on: windows-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+-      - uses: dtolnay/rust-toolchain@stable
++      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+       - run: npm ci
+         working-directory: src/frontend
+       - run: npm ci
+diff --git a/.github/workflows/e2e-fullstack.yml b/.github/workflows/e2e-fullstack.yml
+index 30a3b223..b8482014 100644
+--- a/.github/workflows/e2e-fullstack.yml
++++ b/.github/workflows/e2e-fullstack.yml
+@@ -28,11 +28,11 @@ jobs:
+     # Pinned like e2e-smoke: Playwright 1.56 does not support the ubuntu-latest image.
+     runs-on: ubuntu-24.04
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -66,7 +66,7 @@ jobs:
+ 
+       - name: Upload failure artifacts (screenshots, traces, redacted logs) - failed runs only
+         if: failure()
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: e2e-fullstack-failure
+           path: src/frontend/e2e-fullstack-results
+diff --git a/.github/workflows/error-code-parity.yml b/.github/workflows/error-code-parity.yml
+index cd8ae383..4ec1def4 100644
+--- a/.github/workflows/error-code-parity.yml
++++ b/.github/workflows/error-code-parity.yml
+@@ -29,8 +29,8 @@ jobs:
+       run:
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+diff --git a/.github/workflows/frontend-selfhosted.yml b/.github/workflows/frontend-selfhosted.yml
+index 432373c2..fceea784 100644
+--- a/.github/workflows/frontend-selfhosted.yml
++++ b/.github/workflows/frontend-selfhosted.yml
+@@ -27,10 +27,10 @@ jobs:
+         shell: powershell
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -53,10 +53,10 @@ jobs:
+     env:
+       E2E_CHANNEL: chrome
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -91,7 +91,7 @@ jobs:
+ 
+       - name: Keep the Playwright diagnostics
+         if: ${{ failure() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: playwright-diagnostics
+           path: |
+diff --git a/.github/workflows/frontend.yml b/.github/workflows/frontend.yml
+index ef6f6084..ed2c8789 100644
+--- a/.github/workflows/frontend.yml
++++ b/.github/workflows/frontend.yml
+@@ -26,8 +26,8 @@ jobs:
+       run:
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -47,8 +47,8 @@ jobs:
+       run:
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+diff --git a/.github/workflows/linux-verification.yml b/.github/workflows/linux-verification.yml
+index 6ff0b34f..50200f56 100644
+--- a/.github/workflows/linux-verification.yml
++++ b/.github/workflows/linux-verification.yml
+@@ -24,16 +24,16 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 30
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+       - run: dotnet restore src/backend/Hasm.slnx
+       - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release
+       - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -73,13 +73,13 @@ jobs:
+       HASM_REQUIRE_PG_ROLE_TESTS: "1"
+       HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+ 
+@@ -132,10 +132,10 @@ jobs:
+       run:
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+diff --git a/.github/workflows/merge-gate.yml b/.github/workflows/merge-gate.yml
+index 4374885e..e68b87ad 100644
+--- a/.github/workflows/merge-gate.yml
++++ b/.github/workflows/merge-gate.yml
+@@ -30,11 +30,11 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - name: Check out the BASE branch (trusted verification logic; no pull-request code is checked out)
+-        uses: actions/checkout@v4
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.event.pull_request.base.ref }}
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: Wait for and verify every mandatory check on the exact head (hard timeout 2700 s, fails closed)
+diff --git a/.github/workflows/picomatch-validation.yml b/.github/workflows/picomatch-validation.yml
+index 638a964a..9b73a7d7 100644
+--- a/.github/workflows/picomatch-validation.yml
++++ b/.github/workflows/picomatch-validation.yml
+@@ -22,10 +22,10 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           fetch-depth: 0
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs
+@@ -47,7 +47,7 @@ jobs:
+         run: node tools/verify/validate-picomatch-policy.cjs --root .
+       - name: Inspect production Web bundle
+         run: node tools/verify/inspect-production-artifacts.cjs capture --root .
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         if: always()
+         with:
+           name: picomatch-linux-validation-${{ github.sha }}
+@@ -62,13 +62,13 @@ jobs:
+     timeout-minutes: 60
+     runs-on: windows-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           fetch-depth: 0
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+-      - uses: dtolnay/rust-toolchain@stable
++      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+       - run: npm ci
+         working-directory: src/frontend
+       - run: npm ci
+@@ -84,7 +84,7 @@ jobs:
+         shell: bash
+         run: |
+           test -z "$(git status --porcelain --untracked-files=all -- src/frontend src/desktop assets/branding)"
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         if: always()
+         with:
+           name: picomatch-release-inspection-${{ github.sha }}
+diff --git a/.github/workflows/ui-geometry.yml b/.github/workflows/ui-geometry.yml
+index cb1ac230..0f73b18b 100644
+--- a/.github/workflows/ui-geometry.yml
++++ b/.github/workflows/ui-geometry.yml
+@@ -29,8 +29,8 @@ jobs:
+       run:
+         working-directory: src/frontend
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+           cache: npm
+@@ -72,7 +72,7 @@ jobs:
+         env:
+           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/ui-tab-strip-report.json
+       - if: ${{ always() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: ui-geometry-screenshots
+           path: src/frontend/qa-artifacts/geometry
+diff --git a/.github/workflows/verification-selfhosted.yml b/.github/workflows/verification-selfhosted.yml
+index b37d0166..b7d44efe 100644
+--- a/.github/workflows/verification-selfhosted.yml
++++ b/.github/workflows/verification-selfhosted.yml
+@@ -26,10 +26,10 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node tools/verify/check-docs.js
+@@ -42,11 +42,11 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           fetch-depth: 0
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: Guard against weakened verification (the BASE copy of the guard judges the change when it exists)
+@@ -81,10 +81,10 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node tools/verify/scan-secrets.js
+@@ -97,10 +97,10 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: npm audit (frontend)
+@@ -133,10 +133,10 @@ jobs:
+       run:
+         shell: powershell
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node --test tools/verify/tests/*.test.js
+diff --git a/.github/workflows/verification.yml b/.github/workflows/verification.yml
+index f4710124..213d5d33 100644
+--- a/.github/workflows/verification.yml
++++ b/.github/workflows/verification.yml
+@@ -23,8 +23,8 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node tools/verify/check-docs.js
+@@ -34,10 +34,10 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           fetch-depth: 0
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: Guard against weakened verification (the BASE copy of the guard judges the change when it exists)
+@@ -61,8 +61,8 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node tools/verify/scan-secrets.js
+@@ -75,13 +75,13 @@ jobs:
+       contents: read
+       actions: read
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           fetch-depth: 0
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+       - name: Install frontend dependencies
+@@ -113,7 +113,7 @@ jobs:
+ 
+       - name: Preserve unfiltered dependency reports
+         if: always()
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: dependency-audit-${{ github.sha }}
+           path: ${{ runner.temp }}/hasm-dependency-audit/
+@@ -125,8 +125,8 @@ jobs:
+     timeout-minutes: 30
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - run: node --test tools/verify/tests/*.test.js
+diff --git a/.github/workflows/windows-test-package.yml b/.github/workflows/windows-test-package.yml
+index 41c52ba3..826506c2 100644
+--- a/.github/workflows/windows-test-package.yml
++++ b/.github/workflows/windows-test-package.yml
+@@ -25,11 +25,11 @@ jobs:
+     timeout-minutes: 45
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.sha }}
+           persist-credentials: false
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+       - name: Publish Hasm.Api and Hasm.Admin (win-x64, self-contained, guards for secrets and dev files)
+@@ -46,7 +46,7 @@ jobs:
+           sha256sum HASM-Backend-win-x64.zip > HASM-Backend-win-x64.zip.sha256
+           zip_sha="$(cut -d' ' -f1 HASM-Backend-win-x64.zip.sha256)"
+           printf '{"component":"backend+admin win-x64 self-contained","commit":"%s","zipSha256":"%s","manifestEntries":%s,"signed":false}\n' "$GITHUB_SHA" "$zip_sha" "$entries" > backend-manifest.json
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: wtp-backend-${{ github.sha }}
+           path: ${{ runner.temp }}/backend-out/*
+@@ -63,14 +63,14 @@ jobs:
+       run:
+         shell: pwsh
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.sha }}
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+-      - uses: dtolnay/rust-toolchain@master
++      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+         with:
+           toolchain: 1.90.0
+       - name: Unit tests of the api_base_url validator and of the setup helpers
+@@ -103,7 +103,7 @@ jobs:
+         run: ./scripts/windows-preview/smoke-test.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out" -AliveSeconds 20
+       - name: Upload the installer, checksum and manifest (unsigned, internal, 7 days)
+         if: ${{ success() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: wtp-desktop-${{ github.sha }}
+           path: ${{ runner.temp }}/preview-out/*
+@@ -116,15 +116,15 @@ jobs:
+     timeout-minutes: 20
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.sha }}
+           persist-credentials: false
+-      - uses: actions/download-artifact@v4
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           name: wtp-backend-${{ github.sha }}
+           path: ${{ runner.temp }}/in/backend
+-      - uses: actions/download-artifact@v4
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           name: wtp-desktop-${{ github.sha }}
+           path: ${{ runner.temp }}/in/desktop
+@@ -153,7 +153,7 @@ jobs:
+           find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+           sha256sum --check --strict --quiet SHA256SUMS.txt
+           echo "package SHA256SUMS.txt has $(wc -l < SHA256SUMS.txt) entries for commit $GITHUB_SHA"
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_${{ github.sha }}
+           path: ${{ runner.temp }}/package
+diff --git a/.github/workflows/windows-test-smoke.yml b/.github/workflows/windows-test-smoke.yml
+index 16a97d69..6a46b833 100644
+--- a/.github/workflows/windows-test-smoke.yml
++++ b/.github/workflows/windows-test-smoke.yml
+@@ -37,7 +37,7 @@ jobs:
+     env:
+       PG_PORT: "5433"
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+       - name: Prepare the result file
+@@ -64,7 +64,7 @@ jobs:
+             'No secrets are recorded in this file.', '')
+       - name: Download the assembled package of the given run
+         id: dl
+-        uses: actions/download-artifact@v4
++        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
+           merge-multiple: true
+@@ -381,7 +381,7 @@ jobs:
+           Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }
+       - name: Upload SMOKE-RESULT.txt (no secrets)
+         if: ${{ always() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: windows-test-smoke-result
+           path: ${{ runner.temp }}\smoke-out\SMOKE-RESULT.txt
+diff --git a/.github/workflows/windows-upgrade-rehearsal.yml b/.github/workflows/windows-upgrade-rehearsal.yml
+index b5f98e0e..f7f7ecb3 100644
+--- a/.github/workflows/windows-upgrade-rehearsal.yml
++++ b/.github/workflows/windows-upgrade-rehearsal.yml
+@@ -43,10 +43,10 @@ jobs:
+     env:
+       PG_PORT: "5433"
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: 24
+       - name: Validate both runs and prepare the result file
+@@ -85,7 +85,7 @@ jobs:
+             'No secrets are recorded in this file.', '')
+       - name: Download the OLD package
+         id: dl_old
+-        uses: actions/download-artifact@v4
++        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
+           merge-multiple: true
+@@ -94,7 +94,7 @@ jobs:
+           path: ${{ runner.temp }}\old-package
+       - name: Download the NEW package
+         id: dl_new
+-        uses: actions/download-artifact@v4
++        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
+           merge-multiple: true
+@@ -388,7 +388,7 @@ jobs:
+           }
+       - name: Upload the result and the helper's masked console output (no secrets; the setup logs are not uploaded)
+         if: ${{ always() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: windows-upgrade-rehearsal-result
+           path: |
+diff --git a/tools/verify/ci-guard.js b/tools/verify/ci-guard.js
+index c76ad080..5229c055 100644
+--- a/tools/verify/ci-guard.js
++++ b/tools/verify/ci-guard.js
+@@ -231,7 +231,7 @@ function reuseRules(block, name, isAgg, F) {
+   steps.slice(0, idx).forEach(st => {
+     const b = st.join("\n");
+     if (stepVal(st, "if") !== undefined) F(`job ${name}: a step before the reuse step has a condition`);
+-    const isCheckout = /uses\s*:\s*actions\/checkout@v4\s*$/m.test(b) && st.length === 1;
++    const isCheckout = /uses\s*:\s*actions\/checkout@11d5960a326750d5838078e36cf38b85af677262(?:\s+#.*)?\s*$/m.test(b) && st.length === 1;
+     if (!isCheckout && !(isAgg && CANON_RESULT.test(stepVal(st, "run") || ""))) F(`job ${name}: only a plain checkout (a single line, no with:) and the result gate may run before the reuse step`);
+   });
+   steps.slice(idx + 1).forEach(st => { if (stepVal(st, "if") !== REUSE_IF) F(`job ${name}: every step after the reuse step must carry exactly: if: ${REUSE_IF}`); });
+@@ -402,9 +402,9 @@ function mergeGateFindings(root) {
+   const permLines = perm ? perm[1].split("\n").filter(Boolean).map(x => x.trim()).sort().join("|") : "";
+   if (permLines !== ["actions: read", "checks: read", "contents: read", "pull-requests: read"].sort().join("|")) F("the permissions must be exactly: contents, actions, checks, pull-requests, all read");
+   if (!/^    runs-on: ubuntu-latest$/m.test(text)) F("the job must run on ubuntu-latest (a single self-hosted runner waiting for its own queue would deadlock)");
+-  const uses = lines.filter(l => /^\s*(?:-\s+)?uses\s*:/.test(l)).map(l => l.replace(/^\s*(?:-\s+)?uses\s*:\s*/, "").trim());
+-  if (uses.length !== 2 || uses[0] !== "actions/checkout@v4" || uses[1] !== "actions/setup-node@v4") F(`the job must use exactly actions/checkout@v4 then actions/setup-node@v4 (found: ${uses.join(", ")})`);
+-  if (!/uses: actions\/checkout@v4\n        with:\n          ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}\n          persist-credentials: false\n/.test(text)) F("the checkout must be exactly the base branch (ref: github.event.pull_request.base.ref) with persist-credentials: false");
++  const uses = lines.filter(l => /^\s*(?:-\s+)?uses\s*:/.test(l)).map(l => l.replace(/^\s*(?:-\s+)?uses\s*:\s*/, "").replace(/\s+#.*$/, "").trim());
++  if (uses.length !== 2 || uses[0] !== "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" || uses[1] !== "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020") F(`the job must use exactly the pinned actions/checkout then actions/setup-node (found: ${uses.join(", ")})`);
++  if (!/uses: actions\/checkout@11d5960a326750d5838078e36cf38b85af677262(?: # v4)?[ \t]*\n        with:\n          ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}\n          persist-credentials: false\n/.test(text)) F("the checkout must be exactly the base branch (ref: github.event.pull_request.base.ref) with persist-credentials: false");
+   for (const m of text.matchAll(/\$\{\{([^}]*)\}\}/g)) { const e = m[1].trim(); if (!["github.event.pull_request.base.ref", "github.token", "github.event.pull_request.number", "github.event.pull_request.head.sha"].includes(e)) F(`an unexpected expression: ${e.slice(0, 60)} (only the base ref, token, pull-request number and head SHA are allowed)`); }
+   const runs = lines.filter(l => /^\s*(?:-\s+)?run\s*:/.test(l)).map(l => l.replace(/^\s*(?:-\s+)?run\s*:\s*/, "").trim());
+   const g = runs.length === 1 ? GATE_RUN.exec(runs[0]) : null;
+diff --git a/tools/verify/golden/backend-pg-jobs.tpl b/tools/verify/golden/backend-pg-jobs.tpl
+index d3bc753f..cf740bcc 100644
+--- a/tools/verify/golden/backend-pg-jobs.tpl
++++ b/tools/verify/golden/backend-pg-jobs.tpl
+@@ -49,13 +49,13 @@ concurrency:
+       HASM_REQUIRE_PG_ROLE_TESTS: "1"                                 # same for the tests that need real distinct PostgreSQL login roles
+       HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable           # explicit disposable-server acknowledgement
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+           GITHUB_TOKEN: ${{ github.token }}
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        uses: actions/setup-dotnet@v4
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+ 
+@@ -134,7 +134,7 @@ concurrency:
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+         name: Upload this shard's result files
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+           name: shardres-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+           path: ${{ runner.temp }}/stage
+@@ -156,19 +156,19 @@ concurrency:
+     steps:
+       - run: test "${{ needs.pg-shard.result }}" = "success"
+ 
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+           GITHUB_TOKEN: ${{ github.token }}
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+-        uses: actions/setup-dotnet@v4
++        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         with:
+           dotnet-version: 10.0.x
+ 
+       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
+         name: Download the result files of all shards of this attempt
+-        uses: actions/download-artifact@v4
++        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+         with:
+           pattern: shardres-*-attempt-${{ github.run_attempt }}
+           path: ${{ runner.temp }}/shards
+diff --git a/tools/verify/tests/known-gaps.test.js b/tools/verify/tests/known-gaps.test.js
+index 6a7ad491..0fa9f63c 100644
+--- a/tools/verify/tests/known-gaps.test.js
++++ b/tools/verify/tests/known-gaps.test.js
+@@ -121,7 +121,7 @@ const PINNED = {
+   "src/frontend/e2e-qa/tabStrip.spec.ts": "4196a510f11c318eb5fd17138e8ab98a4e8be3b9ee204626975995f784acd921",
+   "src/frontend/playwright.qa.config.ts": "c42c0b6c2840278ed449fb991793df931fedb674b9991e32559ae04cab1ac0be",
+   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
+-  ".github/workflows/ui-geometry.yml": "ba2771eb4fbaec9574e8d923db4147b47340dd4a845e647d3c6446213fb68ac5"
++  ".github/workflows/ui-geometry.yml": "77ef62c268e9affd5b8e48f6f159abe8d1228b42c1a5b78c657a8d75981d79d3"
+ };
+ const sha = f => require("node:crypto").createHash("sha256").update(read(f).replace(/\r\n/g, "\n")).digest("hex");
+ 
+diff --git a/tools/verify/tests/merge-gate-guard.test.js b/tools/verify/tests/merge-gate-guard.test.js
+index 875b8e17..dd9f2d10 100644
+--- a/tools/verify/tests/merge-gate-guard.test.js
++++ b/tools/verify/tests/merge-gate-guard.test.js
+@@ -38,11 +38,11 @@ test("every deviation of the gate workflow is a finding", () => {
+     "merge ref checkout": mut("ref: ${{ github.event.pull_request.base.ref }}", "ref: refs/pull/1/merge"),
+     "no ref": mut("          ref: ${{ github.event.pull_request.base.ref }}\n", ""),
+     "credentials persisted": mut("persist-credentials: false", "persist-credentials: true"),
+-    "second checkout": mut("      - uses: actions/setup-node@v4", "      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4"),
++    "second checkout": mut("      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4"),
+     "pull_request_target": mut("  pull_request:\n", "  pull_request_target:\n"),
+     "extra trigger": mut("on:\n", "on:\n  push:\n    branches: [main]\n"),
+     "job condition": mut("  merge-gate:\n", "  merge-gate:\n    if: ${{ github.event.pull_request.draft == false }}\n"),
+-    "step condition": mut("      - uses: actions/setup-node@v4", "      - if: always()\n        uses: actions/setup-node@v4"),
++    "step condition": mut("      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "      - if: always()\n        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4"),
+     "continue-on-error": mut("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    continue-on-error: true\n"),
+     "path filter": mut("    types: [", "    paths: [\"src/**\"]\n    types: ["),
+     "write permission": mut("  contents: read\n", "  contents: write\n"),
+diff --git a/tools/verify/tests/record-reuse-guard.test.js b/tools/verify/tests/record-reuse-guard.test.js
+index 0d91b072..16c786b1 100644
+--- a/tools/verify/tests/record-reuse-guard.test.js
++++ b/tools/verify/tests/record-reuse-guard.test.js
+@@ -29,12 +29,12 @@ jobs:
+       matrix:
+         shard: [1, 2, 3, 4]
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+           GITHUB_TOKEN: \${{ github.token }}
+-      - uses: actions/setup-dotnet@v4
++      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+         ${IF}
+       - name: t
+         ${IF}
+@@ -53,7 +53,7 @@ jobs:
+       actions: read
+     steps:
+       - run: test "\${{ needs.pg-shard.result }}" = "success"
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - id: reuse
+         run: node tools/verify/record-reuse.js check --job postgres-integration
+         env:
+@@ -95,11 +95,11 @@ test("a step after the reuse step without the canonical condition, or with anoth
+   assert.ok(find(mut(`      - name: d\n        ${IF}\n`, "      - name: d\n")).some(x => /every step after the reuse step/.test(x)));
+   assert.ok(find(mut(`      - name: v\n        ${IF}\n`, "      - name: v\n        if: always()\n")).some(x => /every step after|condition other|step-level if/.test(x)));
+   assert.ok(find(mut(`      - name: v\n        ${IF}\n`, "      - name: v\n        if: ${{ steps.reuse.outputs.reuse == 'true' }}\n")).some(x => /every step after|condition other|step-level if/.test(x)));
+-  assert.ok(find(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        if: ${{ true }}")).length);
++  assert.ok(find(mut("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF, "      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        if: ${{ true }}")).length);
+ });
+ test("a condition on the result gate or any step before the reuse step is a finding", () => {
+   assert.ok(find(mut('      - run: test "${{ needs.pg-shard.result }}" = "success"\n', `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n`)).length);
+-  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        ${IF}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /before the reuse step/.test(x)));
++  assert.ok(find(mut("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n        ${IF}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /before the reuse step/.test(x)));
+ });
+ test("a modified, duplicated, mis-ided or foreign reuse step is a finding", () => {
+   const R = "node tools/verify/record-reuse.js check --job postgres-integration";
+@@ -110,18 +110,18 @@ test("a modified, duplicated, mis-ided or foreign reuse step is a finding", () =
+   assert.ok(find(mut("      - name: d\n", '      - run: echo "reuse=true" >> $GITHUB_OUTPUT\n        ' + IF + "\n      - name: d\n")).some(x => /GITHUB_OUTPUT/.test(x)));
+ });
+ test("only checkout and the result gate may precede the reuse step; the token must be passed", () => {
+-  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse", "      - uses: actions/checkout@v4\n      - run: echo hi\n      - id: reuse")).some(x => /only a plain checkout/.test(x)));
++  assert.ok(find(mut("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - id: reuse", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - run: echo hi\n      - id: reuse")).some(x => /only a plain checkout/.test(x)));
+   assert.ok(find(mut("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n", "", true)).some(x => /GITHUB_TOKEN/.test(x)));
+ });
+ test("no attestation artifact may exist in these jobs, and the job permissions are exactly contents and actions read", () => {
+-  assert.ok(find(mut("      - name: reg\n", `      - uses: actions/upload-artifact@v4\n        ${IF}\n        with:\n          name: tested-postgres-integration-x\n          path: y\n      - name: reg\n`)).some(x => /no attestation artifact/.test(x)));
++  assert.ok(find(mut("      - name: reg\n", `      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4\n        ${IF}\n        with:\n          name: tested-postgres-integration-x\n          path: y\n      - name: reg\n`)).some(x => /no attestation artifact/.test(x)));
+   assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: read\n", false)).some(x => /job permissions must be exactly/.test(x)));
+   assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: write\n      actions: read\n", false)).some(x => /job permissions must be exactly/.test(x)));
+   assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: read\n      actions: read\n      pull-requests: write\n", false)).some(x => /job permissions must be exactly/.test(x)));
+ });
+ test("the checkout before the reuse step must be plain (no ref, repository, path or token)", () => {
+   for (const w of ["ref: ${{ github.head_ref }}", "repository: evil/fork", "path: other", "token: ${{ secrets.X }}"])
+-    assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
++    assert.ok(find(mut("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
+ });
+ 
+ // ---- follow-ups of the PR 347 review (Low 1: the result gate; Low 2: the token) ----
+@@ -144,7 +144,7 @@ test("GITHUB_TOKEN is passed exactly once and ONLY in the env of the reuse step"
+   // the token twice: in the job env AND in the env of the reuse step
+   assert.ok(find(GOOD.replace("    strategy:", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:")).some(x => /GITHUB_TOKEN: \$\{\{ github\.token \}\} must appear exactly once/.test(x)), "token twice (job env plus reuse step env), pg-shard");
+   assert.ok(find(GOOD.replace("    steps:\n      - run: test", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test")).some(x => /must appear exactly once/.test(x)), "token twice, aggregator");
+-  assert.ok(find(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /exactly once/.test(x)), "token also on another step");
++  assert.ok(find(mut("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF, "      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /exactly once/.test(x)), "token also on another step");
+   assert.ok(find(mut(STEP, "        env:\n          GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /exactly once/.test(x)), "another value");
+   assert.ok(find(mut(STEP, STEP + "          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");
+ });
+@@ -173,8 +173,8 @@ test("env allowlist: the env of the reuse step carries only the token, in plain
+     assert.ok(F(withEnv(e)).length, e);
+ });
+ test("env allowlist: the token or any env in a step other than the reuse step is a finding (only the registry carrier may have EXPECTED_REGISTRY)", () => {
+-  assert.ok(F(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /step env key GITHUB_TOKEN is not on the allowlist/.test(x)));
+-  assert.ok(F(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          NODE_OPTIONS: --require ./x.js")).some(x => /not on the allowlist/.test(x)));
++  assert.ok(F(mut("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF, "      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /step env key GITHUB_TOKEN is not on the allowlist/.test(x)));
++  assert.ok(F(mut("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF, "      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        " + IF + "\n        env:\n          NODE_OPTIONS: --require ./x.js")).some(x => /not on the allowlist/.test(x)));
+   assert.ok(F(mut("      - name: reg\n        " + IF + "\n        env:\n          EXPECTED_REGISTRY: |", "      - name: reg\n        " + IF + "\n        env:\n          NODE_OPTIONS: x\n          EXPECTED_REGISTRY: |")).some(x => /not on the allowlist/.test(x)));
+ });
+ test("YAML shape: quoted keys, merge keys, anchors, aliases, tags and flow-style values in the guarded jobs fail closed", () => {
+@@ -202,7 +202,7 @@ test("golden: valid-YAML placements of NODE_OPTIONS that defeated the positional
+     "(a) job env after the steps list, aggregator": GOOD.trimEnd() + `\n    env:\n      ${evil}\n`,
+     "(b) job env entry indented 5": GOOD.replace("    strategy:", `    env:\n     ${evil}\n    strategy:`),
+     "(c) reuse step env indented 9": GOOD.replace("run: node tools/verify/record-reuse.js check --job postgres-integration\n", `run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n         ${evil}\n`),
+-    "(d) explicit key on a step": GOOD.replace("      - uses: actions/setup-dotnet@v4\n", `      - ? env\n        : { ${evil} }\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup-dotnet@v4\n`),
++    "(d) explicit key on a step": GOOD.replace("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n", `      - ? env\n        : { ${evil} }\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n`),
+     "(d) explicit key on the job": GOOD.replace("    strategy:", `    ? env\n    : { ${evil} }\n    strategy:`),
+   };
+   for (const [k, t] of Object.entries(cases)) { assert.notStrictEqual(t, GOOD, k); assert.ok(G(t).length, k); }
+@@ -214,7 +214,7 @@ test("golden: services, a $GITHUB_ENV or $GITHUB_PATH write, an extra env at any
+     GOOD.replace("      - name: d\n", '      - name: w\n        run: echo "NODE_OPTIONS=--require ./x.js" >> "$GITHUB_ENV"\n      - name: d\n'),
+     GOOD.replace("      - name: d\n", '      - name: w\n        run: echo "/evil" >> "$GITHUB_PATH"\n      - name: d\n'),
+     GOOD.replace("      - name: v\n", "      - name: v\n        env:\n          NODE_OPTIONS: x\n"),
+-    GOOD.replace("      - uses: actions/setup-dotnet@v4", "      - uses: actions/setup-dotnet@v3"),
++    GOOD.replace("      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4", "      - uses: actions/setup-dotnet@v3"),
+     GOOD.replace("shard: [1, 2, 3, 4]", "shard: [1, 2, 3]"),
+     GOOD.replace("--of 4 --trx", "--of 4  --trx"),
+     GOOD.replace("    timeout-minutes", "    timeout-minutes"),                       // identical: control, must NOT be a finding (checked below)
+@@ -282,8 +282,8 @@ test("shape of EVERY job: an unknown job key, an odd indentation or an unknown s
+   const cases = [
+     REAL.replace("    timeout-minutes: 30\n    runs-on: ubuntu-latest\n    steps:", "    timeout-minutes: 30\n    bogus-key: 1\n    runs-on: ubuntu-latest\n    steps:"),
+     REAL.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n   odd: 1\n"),
+-    REAL.replace("      - uses: actions/checkout@v4\n      - uses: actions/setup-dotnet@v4\n        with:", "      - uses: actions/checkout@v4\n        bogus: x\n      - uses: actions/setup-dotnet@v4\n        with:"),
+-    REAL.replace("      - uses: actions/checkout@v4\n      - uses: actions/setup-dotnet@v4\n        with:", "      - bogus: 1\n      - uses: actions/setup-dotnet@v4\n        with:"),
++    REAL.replace("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        with:", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n        bogus: x\n      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        with:"),
++    REAL.replace("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        with:", "      - bogus: 1\n      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4\n        with:"),
+     REAL.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n    container: evil/image\n"),
+   ];
+   for (const t of cases) { assert.notStrictEqual(t, REAL); assert.ok(R(t).some(x => /backend\.yml/.test(x) && /not an allowed|odd indentation|does not start with an allowed|is not an allowed/.test(x)), t.slice(0, 0) + cases.indexOf(t)); }
