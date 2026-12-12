@@ -20,4 +20,7 @@ grep -q "default 2 workers; 1 worker when CPU utilisation is between ${cpu_a} an
 grep -q "default 2, admission may lower it" "${S}" && ok "script usage states default 2" || bad "script usage default text"
 for f in CLAUDE.md "${D}" docs/CLAUDE-OPERATIONS-REFERENCE.md; do
   if grep -n -i -E 'third worker is (the |a )?default|default[^.]{0,20}(3|three) workers' "${f}" | grep -v -i 'never' >/dev/null; then bad "${f} makes a third worker a default"; else ok "${f}: no third-worker default"; fi; done
+grep -q '^## Scalability principle' "${D}" && ok "scalability principle section exists" || bad "scalability principle section missing"
+grep -q 'not tied to agent count' CLAUDE.md && ok "CLAUDE.md states capacity is not tied to agent count" || bad "CLAUDE.md capacity line missing"
+if grep -n -i -E '(workers?|capacity)[^.]{0,40}(equal|proportional|scales?|per|one per)[^.]{0,20}(agents?)|(one|1) (postgres(ql)? )?worker (per|for each) agent' CLAUDE.md "${D}" docs/CLAUDE-OPERATIONS-REFERENCE.md | grep -v -i -E 'not tied|never' >/dev/null; then bad "a document ties worker count to agent count"; else ok "no document ties worker count to agent count"; fi
 [[ "${fails}" == 0 ]] && echo "policy consistency: OK" || { echo "policy consistency: ${fails} failure(s)"; exit 1; }
