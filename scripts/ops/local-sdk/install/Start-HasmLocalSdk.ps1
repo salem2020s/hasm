@@ -3,7 +3,7 @@
   Starts the broker service (admission listener + PostgreSQL queue drain) in its own window and opens the v07 console (worker slot 1 by default; -Slot 2 for the second agent window). NOT VERIFIED on Windows from the Cloud environment (static checks only).
 #>
 [CmdletBinding()]
-param([string]$Target = 'C:\HASM\AgentSDK', [string]$Distro = '', [ValidateSet(1,2)][int]$Slot = 1, [switch]$NoService)
+param([string]$Target = 'C:\HASM\AgentSDK', [string]$Distro = '', [ValidateSet(1,2)][int]$Slot = 1, [switch]$NoService, [string]$Reservation = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'HasmSdkCommon.ps1')
 $Distro = Resolve-Distro $Distro $Target
@@ -15,5 +15,7 @@ if (-not $NoService) {
 }
 $py = Join-Path $Target 'hasm_console_v07.py'
 if (-not (Test-Path -LiteralPath $py)) { throw "$py not found: run Install-HasmLocalSdk.ps1" }
-& python $py --worker --slot $Slot
+if (-not $Reservation) { $Reservation = Join-Path $Target ("reservations\slot$Slot.json") }   # the Cloud-issued reservation file of this slot
+if (-not (Test-Path -LiteralPath $Reservation)) { throw "Reservation file not found: $Reservation (place the Cloud-issued reservation there or pass -Reservation)" }
+& python $py --worker --slot $Slot --reservation $Reservation
 exit $LASTEXITCODE

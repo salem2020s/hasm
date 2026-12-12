@@ -42,6 +42,12 @@ What `scripts/test-pg/run-isolated.sh` does and why workers cannot call it: it r
 ## 5c. Operations (`local-sdk-ctl`, root)
 `activate --confirm-activation` (checks the validation summary: profile `windows-wsl-kit`, every non-activation gate PASS, younger than 24 h, produced with workers disabled; backs up the config; sets the flag; journals `activation`), `deactivate`, `rollback`, `pin-adapters`, `serve` (listener + drain; SIGTERM stops only the listener).
 
+## 5d. JSON contract of the operational commands (all print ONE JSON line; exit 0 ok, 2 usage, 3 error, 14 stale fence, 17 refused, 18 lock busy/lost, 19 workers disabled; verdict commands pass the verifier codes 10-17)
+- `local-sdk-broker status` and the socket op `status`: `{schema:"hasm-local-sdk-status/1", epoch, fencing_token, workers_enabled, admission_paused, agent_limit, agent_details:{<agent>:{pid,start,registered_at,last_hb,hb_seq}}, agents:[...], jobs:[...], pg_workers_active, heavy_holder, reservations:{<id>:{status,token,worker_id,branch,worktree,task_id,expires_at,head,last_checkpoint_at,cost:{tokens,usd,at}|null}}, last_recovery:[...]}`.
+- `pause` / `resume`: `{schema:"hasm-local-sdk-result/1", admission_paused, changed, running_jobs}`. `shutdown [--wait s]`: `{shutdown:bool, deregistered:[...], pending_jobs:[...], heavy_holder?, note?}`.
+- `local-sdk-task <cmd>`: `{schema:"hasm-local-sdk-task/1", ok, ...}`: `fetch` -> `staged:[{reservation_id,file}]`; `validate` -> `reasons`; `path-check` -> `allowed, path, reasons`; `claim|admit|complete` -> the broker reply (`verdict`); `brief` -> `text, trailer, fencing_token, allowed_files, worktree, branch`; `checkpoint` -> `pushed, head, verdict, sync_text` (the `[LOCAL-SYNC]` text for the owner to post); `pg-run` -> `pending|result{exit,summary}`; `session` prints `event: registered|deregistered`. Cost is recorded in `checkpoint.cost` and `cost` (cumulative, display only: there is no cap anywhere).
+The owner's console (v07) consumes these through `wsl.exe --exec` argv lists; `tests/console/test_console_v07.py` runs the same calls against a fake task CLI, and `kit.test.js` runs the real CLI against the verifier.
+
 ## 6. Failure modes
 | Failure | Behaviour |
 |---|---|

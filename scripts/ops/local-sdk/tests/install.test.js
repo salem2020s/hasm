@@ -125,8 +125,10 @@ test('powershell: the sampler adapter fails closed, takes no path and executes n
   const s = ps('adapters/hasm-sampler-adapter.ps1'); assert.ok(!/KitSampler|param\(/.test(s)); assert.match(s, /status = 'error'/); assert.match(s, /exit 3/);
 });
 const PWSH = spawnSync('sh', ['-c', 'command -v pwsh']).stdout.toString().trim();
-test('powershell: parser check with pwsh when available (NOT VERIFIED when pwsh is absent)', { skip: PWSH ? false : 'NOT VERIFIED: pwsh not installed here' }, () => {
+const WINPS = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';   // on the owner machine the Windows PowerShell parses the files through WSL interop
+const PARSER = PWSH ? { exe: PWSH, conv: (p) => p } : (fs.existsSync(WINPS) ? { exe: WINPS, conv: (p) => spawnSync('/usr/bin/wslpath', ['-w', p], { encoding: 'utf8' }).stdout.trim() } : null);
+test('powershell: parser check with pwsh or Windows PowerShell when available (NOT VERIFIED, skipped, when neither exists)', { skip: PARSER ? false : 'NOT VERIFIED: neither pwsh nor Windows PowerShell is available here' }, () => {
   for (const f of PS_FILES) {
-    const r = spawnSync(PWSH, ['-NoProfile', '-Command', `$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${path.join(INST, f)}',[ref]$null,[ref]$e)|Out-Null;if($e){$e|%{$_.Message};exit 1}`], { encoding: 'utf8' }); assert.equal(r.status, 0, f + r.stdout);
+    const r = spawnSync(PARSER.exe, ['-NoProfile', '-Command', `$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${PARSER.conv(path.join(INST, f))}',[ref]$null,[ref]$e)|Out-Null;if($e){$e|%{$_.Message};exit 1}`], { encoding: 'utf8' }); assert.equal(r.status, 0, f + r.stdout);
   }
 });
