@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // CLI `local-sdk-broker`: node scripts/ops/local-sdk/broker/local-sdk-broker.js --config <file> <command> [options]
-// Commands: status | register | heartbeat | deregister | admit | release | heavy | recover | reserve | claim | checkpoint | pause | reclaim | complete | sweep
+// Commands: status | pause | resume | shutdown [--wait <s>] | register | heartbeat | deregister | admit | release | heavy | recover | reserve | claim | checkpoint | pause | reclaim | complete | sweep
 // Output: one JSON line. Exit codes: 0 ok; 2 usage; 3 input/internal (fail closed); 14 stale fence; 17 policy/resource refusal; 18 lock busy; 19 workers disabled;
 // lifecycle verdict commands pass the verifier exit codes (10-17) through.
 const fs = require('fs');
@@ -44,7 +44,10 @@ async function run(argv, env = process.env) {
   const need = (k) => { if (a[k] === undefined || a[k] === true) throw new BrokerError(2, `--${k} is required`); return a[k]; };
   const verdict = (v) => ({ out: v.verdict, exit: v.exit });
   switch (cmd) {
-    case 'status': return { out: await b.status(), exit: 0 };
+    case 'status': return { out: { schema: 'hasm-local-sdk-status/1', ...(await b.status()) }, exit: 0 };
+    case 'pause': return { out: { schema: 'hasm-local-sdk-result/1', ...(await b.setAdmissionPaused(true)) }, exit: 0 };
+    case 'resume': return { out: { schema: 'hasm-local-sdk-result/1', ...(await b.setAdmissionPaused(false)) }, exit: 0 };
+    case 'shutdown': return { out: { schema: 'hasm-local-sdk-result/1', ...(await b.shutdown({ waitMs: (intArg(a.wait, 'wait') || 0) * 1000 })) }, exit: 0 };
     case 'recover': { const r = await b.withLock(async (s) => s.last_recovery); return { out: { recovered: r }, exit: 0 }; }
     case 'register': return { out: await b.register(need('agent'), intArg(need('pid'), 'pid'), a.start), exit: 0 };
     case 'heartbeat': return { out: await b.heartbeat(need('agent')), exit: 0 };
@@ -75,5 +78,5 @@ async function main(argv) {
   process.stdout.write(JSON.stringify(res.out) + '\n');
   return res.exit;
 }
+module.exports = { run, main, parseArgs, buildBroker };
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; });
-module.exports = { run, main, parseArgs };

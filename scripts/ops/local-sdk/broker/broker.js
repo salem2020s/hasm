@@ -10,7 +10,7 @@ const { Journal } = require('./journal');
 const { assess } = require('./sampler');
 
 const STATE_SCHEMA = 'hasm-local-sdk-broker-state/1';
-const emptyState = () => ({ schema: STATE_SCHEMA, epoch: 0, fencing_token: 1, agents: {}, jobs: {}, heavy_holder: null, reservations: {}, last_recovery: [] });
+const emptyState = () => ({ schema: STATE_SCHEMA, epoch: 0, fencing_token: 1, agents: {}, jobs: {}, heavy_holder: null, reservations: {}, last_recovery: [], admission_paused: false });
 const verdictOf = (command, reasons, facts) => L.finish(command, reasons, facts || {});
 
 function defaultKiller(pid, start) {
@@ -184,10 +184,12 @@ class Broker {
   async admit({ agent_id, job_id, reservation_id, pg_workers, fencing_token, processes = [] }) {
     this._requireEnabled();
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(String(job_id))) throw new BrokerError(17, 'job_id invalid');
+    if (this._load().admission_paused === true) throw new BrokerError(17, 'ADMISSION_PAUSED: admission is paused (running jobs finish, nothing new is admitted)');
     const as = await assess(this.sampler, this.cfg.policy, this.cfg.sampler, { sleepFn: this.sleep, now: this.now });
     const at = this.now();
     return this.withLock(async (s) => {
       this._reapAgents(s);
+      if (s.admission_paused === true) throw new BrokerError(17, 'ADMISSION_PAUSED: admission is paused');
       const a = s.agents[agent_id];
       if (!a) throw new BrokerError(17, `AGENT_UNKNOWN: ${agent_id} is not registered`);
       const r = s.reservations[reservation_id];
@@ -398,9 +400,42 @@ class Broker {
       return { stale: out };
     });
   }
+  // Stop/resume ADMITTING (pause never touches running jobs). Idempotent.
+  async setAdmissionPaused(on) {
+    return this.withLock(async (s) => {
+      const was = s.admission_paused === true; s.admission_paused = on === true;
+      if (was !== s.admission_paused) this.journal.append({ event: on ? 'admission_pause' : 'admission_resume', fencing_token: s.fencing_token });
+      return { admission_paused: s.admission_paused, changed: was !== s.admission_paused, running_jobs: Object.keys(s.jobs).length };
+    });
+  }
+  // Cost REPORTING only (no cap anywhere): cumulative values as supplied by the agent SDK, never decreasing, recorded for the checkpoint facts.
+  async recordCost(reservation_id, tokens, cost_usd) {
+    return this.withLock(async (s) => {
+      const r = s.reservations[reservation_id]; if (!r) throw new BrokerError(17, 'RESERVATION_UNKNOWN');
+      const prev = r.cost || { tokens: 0, usd: 0 };
+      r.cost = { tokens: Math.max(prev.tokens, tokens), usd: Math.max(prev.usd, cost_usd), at: iso(this.now()) };
+      return { reservation_id, cost: r.cost };
+    });
+  }
+  // Graceful shutdown: pause admission, wait (up to waitMs) for running pg jobs and the heavy slot to end by themselves, then deregister idle agents. NEVER kills a running
+  // job or test. Idempotent: running it again just reports the current state.
+  async shutdown({ waitMs = 0, pollMs = 500 } = {}) {
+    await this.setAdmissionPaused(true);
+    const t0 = this.now(); let st;
+    for (;;) {
+      st = this._load();
+      if (!Object.keys(st.jobs).length && !st.heavy_holder) break;
+      if (this.now() - t0 >= waitMs) break;
+      await this.sleep(pollMs);
+    }
+    const busy = Object.keys(st.jobs).length > 0 || !!st.heavy_holder;
+    if (busy) return { shutdown: false, pending_jobs: Object.keys(st.jobs), heavy_holder: !!st.heavy_holder, note: 'running jobs are never killed; run shutdown again after they end' };
+    const gone = await this.withLock(async (s) => { const ids = Object.keys(s.agents); for (const id of ids) { delete s.agents[id]; this.journal.append({ event: 'agent_deregister', holder_id: id, reason: 'shutdown', fencing_token: s.fencing_token }); } this.journal.append({ event: 'shutdown', fencing_token: s.fencing_token }); return ids; });
+    return { shutdown: true, deregistered: gone, pending_jobs: [] };
+  }
   async status() {
     const s = this._load();
-    return { epoch: s.epoch, fencing_token: s.fencing_token, workers_enabled: this.cfg.policy.local_workers_enabled, agents: Object.keys(s.agents), jobs: Object.keys(s.jobs), pg_workers_active: this._pgActive(s), heavy_holder: s.heavy_holder, reservations: Object.fromEntries(Object.entries(s.reservations).map(([k, v]) => [k, { status: v.status, token: v.token }])), last_recovery: s.last_recovery };
+    return { epoch: s.epoch, fencing_token: s.fencing_token, workers_enabled: this.cfg.policy.local_workers_enabled, admission_paused: s.admission_paused === true, agent_limit: this.cfg.policy.local_agent_limit, agent_details: s.agents, agents: Object.keys(s.agents), jobs: Object.keys(s.jobs), pg_workers_active: this._pgActive(s), heavy_holder: s.heavy_holder, reservations: Object.fromEntries(Object.entries(s.reservations).map(([k, v]) => [k, { status: v.status, token: v.token, worker_id: v.rsv.worker_id, branch: v.rsv.branch, worktree: v.rsv.worktree, task_id: v.rsv.task_id, expires_at: v.rsv.expires_at, head: v.last_checkpoint ? v.last_checkpoint.head : null, last_checkpoint_at: v.last_checkpoint_at || null, cost: v.cost || null }])), last_recovery: s.last_recovery };
   }
 }
 module.exports = { Broker, emptyState, STATE_SCHEMA };
