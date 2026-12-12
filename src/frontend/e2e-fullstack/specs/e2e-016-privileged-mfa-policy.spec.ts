@@ -55,7 +55,10 @@ test("an MFA downgrade preserves the edit after refusal and consumes an independ
   const approvalId = await downgradeApproval(revision);
   await save.click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel(E("mfapolicy.approval.label")).fill(approvalId);
+  await dialog.getByLabel(E("mfapolicy.approval.label")).fill(approvalId).catch(() => {
+    // Playwright's fill error can include the value it tried to enter.
+    throw new Error("Could not fill the approval reference field.");
+  });
   await dialog.getByRole("button", { name: E("mfapolicy.confirm"), exact: true }).click();
   await expect(page.getByTestId("mfapolicy-notice")).toHaveText(E("mfapolicy.saved"));
   await expect(dialog).toHaveCount(0);
