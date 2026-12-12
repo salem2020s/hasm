@@ -1,5 +1,5 @@
 import { ApiError, type ApiClient, type LowStockPage } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatQuantityText } from "../format";
 import { localName } from "../ledgerCommon";
@@ -53,7 +53,7 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
         ? <p data-testid="widget-lowstock-empty">{t("widgets.lowstock.empty")}</p>
         : (
           <>
-            <div className="table-wrap">
+            <TableViewport label={t("widgets.lowstock.title")} workspaceRail={false}>
               <table className="data-table" data-testid="widget-lowstock-table" aria-label={t("widgets.lowstock.title")}>
                 <thead><tr>
                   <th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("widgets.lowstock.min")}</th>
@@ -72,7 +72,7 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
             {shown.page.total > shown.page.items.length && <p data-testid="widget-lowstock-more">{t("widgets.lowstock.more", { shown: String(shown.page.items.length), total: String(shown.page.total) })} <button type="button" className="link" data-testid="widget-lowstock-open-balances" onClick={() => navigate("/inventory/stock-balances")}>{t("widgets.lowstock.open_balances")}</button></p>}
           </>
         ))}
