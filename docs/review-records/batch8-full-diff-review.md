@@ -1,3 +1,27 @@
+# Independent review record
+
+* **Pull request:** none yet (local batch branch origin/batch/8-local; record kept on docs/review-batch8)
+* **Head SHA reviewed (full 40 characters):** c79dc176fa281b0bf7aea181ebf7de04d3fb5afa
+* **Reviewer context:** separate agents, NOT the author's context. Full-diff review of cef25819 vs main 9c9b876d: independent Claude Opus agent, read-only. Delta confirmation 5095fbc4..c79dc176 (confirmation commit 3a6b192b): independent Claude Sonnet 5.5, separate session. Reviewed heads: cef25819 (full diff), c79dc176 (delta; the bound head).
+* **Scope read:** full diff origin/batch/8-local @cef25819 vs main 9c9b876d (25 commits, 38 files, +2723/-9); delta 5095fbc4..c79dc176 (7 files) in full. Details in the appendix (original text).
+* **Checks run (commands and results):** Full-diff review: read-only git diff/show/grep, no build/test/PG. Delta: `dotnet test tests/unit/Hasm.Infrastructure.Tests --filter ChequeReceivablesReadUnitTests` 12 passed, 0 failed; `dotnet build src/backend/Hasm.Api` 0 errors.
+* **Findings:** (verbatim from the appendix) Full review: M-1 Medium SecurityNoticeService.cs:72-74 reads is_identity_administrator / is_emergency from the raw user row, D-575 requires UserRow.TrustedEmergency(keys); impact nil today (not wired); fix in batch or record a wiring gate in PHASE-4.1 S5. L-1 PHASE-NOTIFICATION-CENTER.md s12 outdated; L-2 PROGRESS-REPORTING-PROCEDURE.md s6; L-3 BATCH8-INTEGRATION-NOTES.md counts/WIP; L-4 ReceivablesReadService.cs:54,70 unused ex; L-5 ReceivablesReadService.cs:51,67 in-memory filter; L-6 cheque endpoints validate before permission; L-7 SecurityNoticeReadTests.cs:39 admin connection, UnreadCountAsync cap; L-8 review record 6 not in batch. Delta: L-1, L-2, L-5, L-6, L-8 confirmed addressed; D-1 Low (no endpoint-level 403-before-400 test); D-2 Low (ReceivablesReadEndpoints parse before permission, inert surface; apply CanView-first before activation).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** (verbatim from the appendix) any build/unit/PG/errorcodes-parity/geometry/desktop run on cef25819; registry vs pg-shard discover; CompanyConfigurationEndpoints status codes vs contract; S8 runbook accuracy; PHASE-3.15 tracker line refs; SESSION-ROTATION s20 provenance; 3.8E readiness claims; hosted CI. Delta: the PostgreSQL integration test ChequeReceivablesReadTests (new 403 assertions) was not run.
+* **Verdict:** approve
+
+Verdict basis (unchanged from the original text): the full-diff review found no Critical/High and one Medium (M-1, gates wiring); the delta confirmation at c79dc176 states "Open Critical/High: none. Medium: none. Verdict: approve (delta confirmation; adds to the full-diff review)".
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect (backend read services and tests, no visible screen, component, token or UI string changed by this review scope; the frontend reservation note is in the appendix); functional-only
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** none
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source only; others NOT VERIFIED
+* **Design verdict:** functional-only (references not inspected; no screen changed)
+
+## Appendix: original review text (unchanged)
+
 # Independent full-diff review: origin/batch/8-local @cef25819 vs main 9c9b876d (25 commits, 38 files, +2723/-9)
 Reviewer: independent Claude Opus agent, read-only (git diff/show/grep; no build/test/PG). First review of the cheque/receivables/notice read services and S8 tests (earlier records cover only 0071/0047/0048 and the S6 draft).
 
