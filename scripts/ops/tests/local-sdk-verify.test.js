@@ -33,15 +33,17 @@ const baseFacts = (rsv, over = {}) => ({
   lock: { state: 'ACTIVE', owner: 'session_X', lock_seq: 17 },
   git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [ent('docs/evidence/ls-001/a.md')] },
   commits: [{ sha: 'd'.repeat(40), message: `evidence\n\nLocal-SDK-Fence: ${RID}:2\n` }],
-  comments: [], existing_claims: [],
+  comments: [], existing_claims: [], active_reservations: [],
   ...over,
+  ...(over.claim && over.claim_server_time === undefined ? { claim_server_time: over.claim.claimed_at } : {}),
 });
 // V: run a command in-process. rsv may be overridden; facts built from the final rsv unless given.
-function V(command, { rsv, facts, args = [], now = NOW, raw } = {}) {
+function V(command, { rsv, facts, args = [], now = NOW, raw, noToken } = {}) {
   const r = rsv || baseRsv();
   const text = raw !== undefined ? raw : JSON.stringify(r);
   const f = facts === undefined ? baseFacts(r) : facts;
   const argv = [command, '--reservation', wf(text), '--now', now, ...args];
+  if (['check-fence', 'verify-push'].includes(command) && !noToken && !args.includes('--current-token')) argv.push('--current-token', String(r.fencing_token));
   if (f !== null) argv.push('--facts', wf(f));
   const res = run(argv);
   return { v: res.verdict, exit: res.exit, codes: res.verdict.reasons.map((x) => x.code) };
@@ -353,4 +355,98 @@ test('cli: exit-code table matches contract', () => {
 test('glob engine: ** and * semantics', () => {
   assert.ok(L.matchGlob('a/**', 'a/b/c')); assert.ok(!L.matchGlob('a/*', 'a/b/c')); assert.ok(L.matchGlob('**/migrations/**', 'x/y/migrations/z')); assert.ok(L.matchGlob('**/migrations/**', 'migrations/z'));
   assert.ok(!L.matchGlob('a/**', 'ab/c')); assert.ok(L.matchGlob('a/?.md', 'a/b.md')); assert.ok(!L.matchGlob('a/?.md', 'a/bb.md')); assert.ok(L.matchGlob('docs/LOCAL-SDK*', 'docs/LOCAL-SDK-QUEUE.md'));
+});
+
+// ------------------------------------------------------------------ review-1 fixes (H1, M1, M2, M3, L1-L3)
+const cp = require('child_process');
+const gitIn = (dir, ...a) => cp.execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'a@b.c' } }).trim();
+const newRepo = () => { const d = fs.mkdtempSync(path.join(TMP, 'atk-')); gitIn(d, 'init', '-q'); gitIn(d, 'config', 'commit.gpgsign', 'false'); fs.writeFileSync(path.join(d, 'README'), 'x'); gitIn(d, 'add', '.'); gitIn(d, 'commit', '-qm', 'base'); return d; };
+const FENCED = `e\n\nLocal-SDK-Fence: ${RID}:2`;
+test('H1: repo-local gpg.program via log.showSignature is never executed by the collector', () => {
+  const d = newRepo(); const base = gitIn(d, 'rev-parse', 'HEAD'); const marker = path.join(TMP, `marker-${n++}`);
+  const prog = path.join(TMP, `gpg-${n++}.sh`); fs.writeFileSync(prog, `#!/bin/sh\ntouch ${marker}\nexit 1\n`, { mode: 0o755 });
+  gitIn(d, 'config', 'log.showSignature', 'true'); gitIn(d, 'config', 'gpg.program', prog);
+  fs.mkdirSync(path.join(d, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(d, 'docs/evidence/ls-001/a.md'), 'ok'); gitIn(d, 'add', '.');
+  const tree = gitIn(d, 'write-tree');
+  const raw = `tree ${tree}\nparent ${base}\nauthor x <a@b.c> 1700000000 +0000\ncommitter x <a@b.c> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n${FENCED}\n`;
+  const head = cp.execFileSync('git', ['-C', d, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: raw, encoding: 'utf8' }).trim();
+  const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
+  const x = V('verify-push', { rsv: r, facts: f, args: ['--repo', d, '--head', head] });
+  assert.equal(fs.existsSync(marker), false, 'gpg.program was executed');
+  assert.equal(x.exit, 0, JSON.stringify(x.v.reasons));
+});
+test('H1: git replace cannot hide a forbidden workflow file from the collector', () => {
+  const d = newRepo(); const base = gitIn(d, 'rev-parse', 'HEAD');
+  fs.mkdirSync(path.join(d, '.github/workflows'), { recursive: true }); fs.writeFileSync(path.join(d, '.github/workflows/x.yml'), 'on: push'); gitIn(d, 'add', '.'); gitIn(d, 'commit', '-qm', FENCED);
+  const evil = gitIn(d, 'rev-parse', 'HEAD'); gitIn(d, 'reset', '-q', '--hard', base);
+  fs.mkdirSync(path.join(d, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(d, 'docs/evidence/ls-001/a.md'), 'ok'); gitIn(d, 'add', '.'); gitIn(d, 'commit', '-qm', FENCED);
+  const clean = gitIn(d, 'rev-parse', 'HEAD'); gitIn(d, 'replace', evil, clean);
+  assert.equal(gitIn(d, 'diff', '--name-only', base, evil), 'docs/evidence/ls-001/a.md', 'replace is active in the plain repo (attack precondition)');
+  const r = mk({ base_sha: base }); const f = baseFacts(r); delete f.git; delete f.commits;
+  const x = V('verify-push', { rsv: r, facts: f, args: ['--repo', d, '--head', evil] });
+  assert.equal(x.exit, 13); assert.ok(x.codes.includes('FILE_FORBIDDEN'), JSON.stringify(x.v.reasons));
+});
+test('M1: verify-push and check-fence without --current-token fail closed (14); old attested version with old commits is not OK', () => {
+  const r = baseRsv(); let x = V('verify-push', { rsv: r, facts: baseFacts(r), noToken: true }); assert.equal(x.exit, 14); assert.ok(x.codes.includes('FENCE_UNVERIFIABLE'));
+  x = V('check-fence', { rsv: r, facts: baseFacts(r), noToken: true }); assert.equal(x.exit, 14);
+  x = V('verify-push', { rsv: r, facts: baseFacts(r), args: ['--current-token', '3'] }); assert.equal(x.exit, 14); assert.ok(x.codes.includes('STALE_WORKER'));
+});
+test('M1: empty commit list with a non-empty diff is rejected (14); empty diff with empty commits is fine', () => {
+  const r = baseRsv(); const x = V('verify-push', { rsv: r, facts: baseFacts(r, { commits: [] }) }); assert.equal(x.exit, 14); assert.ok(x.codes.includes('FENCE_UNVERIFIABLE'));
+  const y = V('check-fence', { rsv: r, facts: baseFacts(r, { commits: [], git: { base_sha: BASE, head_sha: HEAD, base_is_ancestor: true, entries: [] } }) }); assert.equal(y.exit, 0);
+});
+test('M2: claim requires lock facts, active_reservations and the server claim time (fail closed 3)', () => {
+  const r = mk({ status: 'RESERVED' });
+  for (const k of ['lock', 'active_reservations', 'claim_server_time']) { const f = baseFacts(r, { claim: claimDoc() }); delete f[k]; assert.equal(V('claim', { rsv: r, facts: f }).exit, 3, k); }
+});
+test('M2: backdated worker claimed_at cannot beat the deadline; the server time decides', () => {
+  const r = mk({ status: 'RESERVED' });
+  const f = baseFacts(r, { claim: claimDoc({ claimed_at: '2026-12-12T10:10:00Z' }), claim_server_time: '2026-12-12T16:55:00Z' });
+  const x = V('claim', { rsv: r, facts: f, now: '2026-12-12T17:00:00Z' }); assert.equal(x.exit, 11); assert.ok(x.codes.includes('CLAIM_LATE'));
+  assert.ok(x.codes.includes('CLAIM_TIME_INVALID'));
+});
+test('M2: overlapping reservation on the same branch or files is rejected; finished or same-id ones are ignored', () => {
+  const r = mk({ status: 'RESERVED' }); const other = (o) => ({ reservation_id: 'RSV-20261212T090000Z-cd34', branch: 'local/other', allowed_files: ['docs/other/**'], status: 'IN_PROGRESS', ...o });
+  const C = (list) => V('claim', { rsv: r, facts: baseFacts(r, { claim: claimDoc(), active_reservations: list }) });
+  assert.equal(C([other({})]).exit, 0);
+  assert.ok(C([other({ branch: r.branch })]).codes.includes('RESERVATION_OVERLAP'));
+  assert.ok(C([other({ allowed_files: ['docs/evidence/**'] })]).codes.includes('RESERVATION_OVERLAP'));
+  assert.equal(C([other({ branch: r.branch, status: 'DONE' })]).exit, 0);
+  assert.equal(C([other({ reservation_id: RID, branch: r.branch })]).exit, 0);
+  assert.equal(C([other({ branch: r.branch })]).exit, 12);
+});
+test('M3: nested and governance paths are forbidden even under a broad attested allowed glob; forbidden wins over allowed', () => {
+  const r = mk({ allowed_files: ['src/**', '.claude/**', 'docs/review-records/**', 'docs/COORDINATION.md', 'CLAUDE.md'] });
+  for (const p of ['src/.gitattributes', 'src/sub/.gitignore', 'src/.gitmodules', 'src/.github/workflows/x.yml', '.claude/settings.json', 'docs/review-records/PR-1-review.md', 'src/.husky/pre-commit',
+    'docs/COORDINATION.md', 'docs/INTEGRATION-STATUS.md', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md', 'docs/LOCAL-SDK-VERIFIER-CONTRACT.md', 'CLAUDE.md', 'src/CLAUDE.md', 'src/x.SQL', '.gitattributes'])
+    assert.ok(diffWith(r, [ent(p)]).codes.includes('FILE_FORBIDDEN') || diffWith(r, [ent(p)]).codes.includes('PATH_UNSAFE'), p);
+  assert.equal(diffWith(r, [ent('src/ok.ts')]).exit, 0);
+});
+test('L1: Object.prototype-named keys are rejected in every input (reservation, nested, facts)', () => {
+  for (const k of ['__proto__', 'constructor', 'prototype']) {
+    const text = JSON.stringify(baseRsv()).replace(/^\{/, `{"${k}":1,`);
+    assert.throws(() => run(['validate', '--reservation', wf(text), '--now', NOW, '--authoring']), /forbidden key/, k);
+    const nested = JSON.stringify(baseRsv()).replace('"resources":{', `"resources":{"${k}":1,`);
+    assert.throws(() => run(['validate', '--reservation', wf(nested), '--now', NOW, '--authoring']), /forbidden key/, `nested ${k}`);
+  }
+  const r = baseRsv(); const f = JSON.stringify(baseFacts(r)).replace(/^\{/, '{"__proto__":{"x":1},');
+  assert.throws(() => run(['validate', '--reservation', wf(r), '--facts', wf(f), '--now', NOW]), /forbidden key/);
+  const sch = []; L.checkSchema(JSON.parse('{"toString":1,"valueOf":2}'), { type: 'object', properties: {}, additionalProperties: false }, '$', sch); assert.equal(sch.length, 2);
+});
+test('L2: fence lines and LOCAL-SYNC comments are detected with leading whitespace and case variants', () => {
+  assert.ok(FN([cm(2)], [{ id: 1, body: ' [LOCAL-SYNC] checkpoint' }]).codes.includes('FENCE_MISSING'));
+  assert.ok(FN([cm(2)], [{ id: 2, body: '\n\t[local-sync] checkpoint' }]).codes.includes('FENCE_MISSING'));
+  assert.ok(FN([{ sha: 'e'.repeat(40), message: `x\n\n  Local-SDK-Fence: ${RID}:1\n` }]).codes.includes('STALE_WORKER'));
+  assert.equal(FN([{ sha: 'e'.repeat(40), message: `x\n\n  Local-SDK-Fence: ${RID}:2\n` }]).exit, 0);
+});
+test('L3: check-reclaim consumes lock facts (missing 3, not ACTIVE 12, older lock_seq 12, newer session OK)', () => {
+  const r = baseRsv(); const R2 = (lock) => { const f = baseFacts(r, { reclaim: rcFacts({}) }); if (lock === null) delete f.lock; else f.lock = lock; return V('check-reclaim', { rsv: r, facts: f }); };
+  assert.equal(R2(null).exit, 3);
+  assert.equal(R2({ state: 'DRAINING', owner: 'session_X', lock_seq: 17 }).exit, 12);
+  assert.equal(R2({ state: 'ACTIVE', owner: 'session_X', lock_seq: 16 }).exit, 12);
+  assert.equal(R2({ state: 'ACTIVE', owner: 'session_Y', lock_seq: 18 }).exit, 0);
+});
+test('L3: contract documents --now as a trust input and the verifier-owned clone requirement', () => {
+  const c = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'LOCAL-SDK-VERIFIER-CONTRACT.md'), 'utf8');
+  assert.match(c, /Trust inputs[^\n]*`--now`/); assert.match(c, /verifier-owned clone/); assert.match(c, /privilege separation/i); assert.match(c, /activation prerequisite/i);
 });

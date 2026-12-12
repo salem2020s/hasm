@@ -17,10 +17,10 @@ const EXIT = {
   SCHEMA_INVALID: 10, SEMANTIC_INVALID: 10, GLOB_INVALID: 10, STATUS_NOT_ACTIVE: 12,
   EXPIRED: 11, CLAIM_LATE: 11, CLAIM_TIME_INVALID: 11,
   ATTESTATION_MISSING: 12, ATTESTATION_INVALID: 12, ATTESTATION_UNSIGNED: 12, ATTESTATION_HASH_MISMATCH: 12,
-  ENFORCEMENT_INVALID: 12, LOCK_MISMATCH: 12, LOCK_NOT_ACTIVE: 12, CLAIM_MISMATCH: 12, DOUBLE_CLAIM: 12,
+  ENFORCEMENT_INVALID: 12, LOCK_MISMATCH: 12, LOCK_NOT_ACTIVE: 12, CLAIM_MISMATCH: 12, DOUBLE_CLAIM: 12, RESERVATION_OVERLAP: 12,
   FILE_FORBIDDEN: 13, FILE_NOT_ALLOWED: 13, PATH_UNSAFE: 13, DELETION_NOT_ALLOWED: 13, MODE_VIOLATION: 13,
   SYMLINK_OR_SUBMODULE: 13, BASE_MISMATCH: 13, BASE_NOT_ANCESTOR: 13, HEAD_MISMATCH: 13, TYPE_CHANGE: 13,
-  STALE_WORKER: 14, FENCE_MISSING: 14, FENCE_FUTURE: 14, FENCE_AMBIGUOUS: 14, FENCE_RESERVATION_MISMATCH: 14,
+  STALE_WORKER: 14, FENCE_MISSING: 14, FENCE_FUTURE: 14, FENCE_AMBIGUOUS: 14, FENCE_RESERVATION_MISMATCH: 14, FENCE_UNVERIFIABLE: 14,
   CHECKPOINT_HEAD_MISMATCH: 15, CHECKPOINT_LATE: 15, CHECKPOINT_STALE: 15, CHECKPOINT_INVALID: 15,
   CHECKPOINT_TIME_INVALID: 15, COST_INVALID: 15,
   RECLAIM_NOT_ALLOWED: 16,
@@ -38,9 +38,21 @@ function parseJsonText(text, label) {
   let v;
   try { v = JSON.parse(text); } catch (e) { throw new InputError(`${label}: invalid JSON`); }
   if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new InputError(`${label}: top level must be an object`);
+  rejectProtoKeys(v, label);
   return v;
 }
 class InputError extends Error {}
+// Keys named like Object.prototype members are never legitimate input (L1): rejected at any depth, fail closed (exit 3).
+const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function rejectProtoKeys(root, label) {
+  const stack = [root];
+  while (stack.length) {
+    const v = stack.pop();
+    if (v === null || typeof v !== 'object') continue;
+    if (Array.isArray(v)) { for (const x of v) stack.push(x); continue; }
+    for (const k of Object.keys(v)) { if (PROTO_KEYS.has(k)) throw new InputError(`${label}: forbidden key ${k}`); stack.push(v[k]); }
+  }
+}
 
 // ---------------------------------------------------------------- time
 const TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -85,7 +97,7 @@ function checkSchema(value, schema, at, errs) {
     for (const k of schema.required || []) if (!Object.prototype.hasOwnProperty.call(value, k)) errs.push(`${at}.${k}: required`);
     const props = schema.properties || {};
     for (const k of Object.keys(value)) {
-      if (props[k]) checkSchema(value[k], props[k], `${at}.${k}`, errs);
+      if (Object.prototype.hasOwnProperty.call(props, k)) checkSchema(value[k], props[k], `${at}.${k}`, errs);
       else if (schema.additionalProperties === false) errs.push(`${at}.${k}: unknown property`);
     }
   }
@@ -93,11 +105,12 @@ function checkSchema(value, schema, at, errs) {
 
 // ---------------------------------------------------------------- globs and paths
 const BUILTIN_FORBIDDEN = [
-  '.github/**', 'tools/verify/**', 'CLAUDE.md', 'AGENTS.md', 'docs/COORDINATION.md', 'docs/INTEGRATION-STATUS.md',
-  'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md', 'docs/LOCAL-SDK*', 'docs/local-sdk/**',
+  '.github/**', '**/.github/**', 'tools/verify/**', '**/CLAUDE.md', '**/AGENTS.md', '.claude/**', '**/.claude/**', '.codex/**', '**/.codex/**',
+  'docs/review-records/**', 'docs/COORDINATION.md', 'docs/INTEGRATION-STATUS.md', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md',
+  'docs/DECISIONS.md', 'docs/ROADMAP.md', 'docs/AUTONOMOUS-*', 'docs/LOCAL-SDK*', 'docs/local-sdk/**',
   'scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk/**', 'scripts/session/**', 'scripts/test-pg/**',
   '**/migrations/**', '**/Migrations/**', '**/DataMigration/**', '**/*.sql',
-  '.gitmodules', '.gitattributes', '.gitignore', '**/.git/**', '.husky/**', '**/.env', '**/.env.*',
+  '**/.git*', '**/.git*/**', '**/.husky/**', '**/.env', '**/.env.*',
 ];
 const GLOB_CHARS = /^[A-Za-z0-9._/*?@+-]+$/;
 function validGlob(g, isAllowed) {
@@ -202,15 +215,31 @@ function enforcementFacts(facts, cloudLogin) {
 }
 
 // ---------------------------------------------------------------- claim
+const rangeOverlap = (a, b) => { const lit = (g) => g.split(/[*?]/)[0]; const pa = lit(a); const pb = lit(b); return pa.startsWith(pb) || pb.startsWith(pa); };
 function checkClaim(rsv, claim, facts, now) {
   const out = [];
   if (!claim || typeof claim !== 'object') return [R('MISSING_FACTS', 'claim acknowledgement absent')];
   for (const k of ['reservation_id', 'fencing_token', 'base_sha', 'worker_id', 'claimed_at']) if (claim[k] === undefined) out.push(R('MISSING_FACTS', `claim.${k} absent`));
   if (out.length) return out;
+  // The claim time is the SERVER timestamp of the claim comment (REST created_at), supplied by Cloud/Console as facts.claim_server_time.
+  // The worker-written claim.claimed_at is never trusted for the deadline (M2).
+  const srv = facts && facts.claim_server_time;
+  if (srv === undefined) out.push(R('MISSING_FACTS', 'claim_server_time (server timestamp of the claim comment) absent'));
   if (rsv.status !== 'RESERVED') out.push(R(rsv.status === 'IN_PROGRESS' ? 'DOUBLE_CLAIM' : 'STATUS_NOT_ACTIVE', `reservation status ${rsv.status}`));
   const prior = (facts && Array.isArray(facts.existing_claims)) ? facts.existing_claims : null;
   if (prior === null) out.push(R('MISSING_FACTS', 'existing_claims list absent (needed to detect a double claim)'));
   else if (prior.some((c) => c && c.reservation_id === rsv.reservation_id)) out.push(R('DOUBLE_CLAIM', 'a claim for this reservation already exists'));
+  const act = facts && Array.isArray(facts.active_reservations) ? facts.active_reservations : null;
+  if (act === null) out.push(R('MISSING_FACTS', 'active_reservations list absent (needed to detect overlapping reservations)'));
+  else {
+    for (const o of act) {
+      if (!o || typeof o !== 'object' || typeof o.reservation_id !== 'string' || typeof o.branch !== 'string' || !Array.isArray(o.allowed_files)) { out.push(R('MISSING_FACTS', 'malformed active_reservations entry')); continue; }
+      if (o.reservation_id === rsv.reservation_id) continue;
+      if (o.status !== undefined && !['RESERVED', 'IN_PROGRESS'].includes(o.status)) continue;
+      if (o.branch === rsv.branch) out.push(R('RESERVATION_OVERLAP', `branch ${rsv.branch} held by ${o.reservation_id}`));
+      else if (o.allowed_files.some((g) => typeof g === 'string' && rsv.allowed_files.some((h) => rangeOverlap(g, h)))) out.push(R('RESERVATION_OVERLAP', `allowed_files overlap with ${o.reservation_id}`));
+    }
+  }
   if (claim.reservation_id !== rsv.reservation_id) out.push(R('CLAIM_MISMATCH', 'reservation_id'));
   if (claim.base_sha !== rsv.base_sha) out.push(R('CLAIM_MISMATCH', 'base_sha'));
   if (claim.worker_id !== rsv.worker_id) out.push(R('CLAIM_MISMATCH', 'worker_id'));
@@ -218,13 +247,18 @@ function checkClaim(rsv, claim, facts, now) {
   if (!Number.isInteger(claim.fencing_token)) out.push(R('CLAIM_MISMATCH', 'fencing_token not an integer'));
   else if (claim.fencing_token < rsv.fencing_token) out.push(R('STALE_WORKER', `claim token ${claim.fencing_token} < ${rsv.fencing_token}`));
   else if (claim.fencing_token > rsv.fencing_token) out.push(R('CLAIM_MISMATCH', 'fencing_token higher than issued'));
-  const at = ts(claim.claimed_at);
-  if (Number.isNaN(at)) out.push(R('CLAIM_TIME_INVALID', 'claimed_at not a UTC time'));
-  else {
-    if (at > ts(rsv.claim_deadline)) out.push(R('CLAIM_LATE', `claimed_at ${claim.claimed_at} after claim_deadline ${rsv.claim_deadline}`));
-    if (at < ts(rsv.issued_at) - SKEW_SEC * 1000) out.push(R('CLAIM_TIME_INVALID', 'claimed_at before issued_at'));
-    if (at > now + SKEW_SEC * 1000) out.push(R('CLAIM_TIME_INVALID', 'claimed_at in the future'));
-    if (at > ts(rsv.expires_at)) out.push(R('EXPIRED', 'claimed after expiry'));
+  if (Number.isNaN(ts(claim.claimed_at))) out.push(R('CLAIM_TIME_INVALID', 'claimed_at not a UTC time'));
+  if (srv !== undefined) {
+    const at = ts(srv);
+    if (Number.isNaN(at)) out.push(R('CLAIM_TIME_INVALID', 'claim_server_time not a UTC time'));
+    else {
+      if (at > ts(rsv.claim_deadline)) out.push(R('CLAIM_LATE', `claim server time ${srv} after claim_deadline ${rsv.claim_deadline}`));
+      if (at < ts(rsv.issued_at) - SKEW_SEC * 1000) out.push(R('CLAIM_TIME_INVALID', 'claim server time before issued_at'));
+      if (at > now + SKEW_SEC * 1000) out.push(R('CLAIM_TIME_INVALID', 'claim server time in the future'));
+      if (at > ts(rsv.expires_at)) out.push(R('EXPIRED', 'claimed after expiry'));
+      const w = ts(claim.claimed_at);
+      if (!Number.isNaN(w) && Math.abs(w - at) > SKEW_SEC * 1000) out.push(R('CLAIM_TIME_INVALID', 'worker claimed_at differs from the server claim time'));
+    }
   }
   return out;
 }
@@ -298,11 +332,11 @@ function checkDiff(rsv, git) {
 }
 
 // ---------------------------------------------------------------- fencing
-const FENCE_RE = /^Local-SDK-Fence:[ \t]*(RSV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}):([0-9]{1,7})[ \t]*$/;
+const FENCE_RE = /^[ \t]*Local-SDK-Fence:[ \t]*(RSV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}):([0-9]{1,7})[ \t]*$/;
 function fenceOf(text) {
   const found = [];
   for (const line of String(text).split(/\r?\n/)) {
-    if (/^local-sdk-fence:/i.test(line)) { const m = FENCE_RE.exec(line); found.push(m ? { rid: m[1], token: Number(m[2]) } : { bad: true }); }
+    if (/^\s*local-sdk-fence:/i.test(line)) { const m = FENCE_RE.exec(line); found.push(m ? { rid: m[1], token: Number(m[2]) } : { bad: true }); }
   }
   return found;
 }
@@ -317,19 +351,22 @@ function fenceCheck(rsv, label, text, current, maxIssued) {
 }
 function checkFence(rsv, facts, currentToken) {
   const out = [];
-  const current = currentToken === undefined ? rsv.fencing_token : currentToken;
+  // Fail closed (M1): the live token must be supplied by Cloud/Console; the reservation's own token is never assumed to be live.
+  if (currentToken === undefined) return [R('FENCE_UNVERIFIABLE', 'live fencing token not supplied (--current-token); staleness cannot be checked')];
+  const current = currentToken;
   if (!Number.isInteger(current) || current < 1) return [R('INPUT_INVALID', 'current token invalid')];
   const maxIssued = Math.max(current, rsv.fencing_token);
   const commits = facts && facts.commits; const comments = facts && facts.comments;
   if (!Array.isArray(commits)) return [R('MISSING_FACTS', 'commits list absent')];
   if (!Array.isArray(comments)) return [R('MISSING_FACTS', 'comments list absent')];
+  if (commits.length === 0 && facts.git && Array.isArray(facts.git.entries) && facts.git.entries.length > 0) out.push(R('FENCE_UNVERIFIABLE', 'diff has changes but the commit list is empty'));
   for (const c of commits) {
     if (!c || typeof c.sha !== 'string' || typeof c.message !== 'string') { out.push(R('MISSING_FACTS', 'malformed commit fact')); continue; }
     out.push(...fenceCheck(rsv, `commit ${c.sha.slice(0, 12)}`, c.message, current, maxIssued));
   }
   for (const c of comments) {
     if (!c || typeof c.body !== 'string') { out.push(R('MISSING_FACTS', 'malformed comment fact')); continue; }
-    if (!/^\[LOCAL-SYNC\]/.test(c.body)) continue; // only protocol comments are fenced
+    if (!/^\s*\[LOCAL-SYNC\]/i.test(c.body)) continue; // only protocol comments are fenced
     out.push(...fenceCheck(rsv, `comment ${c.id === undefined ? '?' : c.id}`, c.body, current, maxIssued));
   }
   if (current > rsv.fencing_token) out.push(R('STALE_WORKER', `reservation token ${rsv.fencing_token} < live token ${current}: reservation superseded`));
@@ -393,12 +430,16 @@ function checkCheckpoint(rsv, cp, remoteHead, now, extra = {}) {
 }
 
 // ---------------------------------------------------------------- reclaim
-function checkReclaim(rsv, f, now) {
+function checkReclaim(rsv, f, now, lock) {
   if (!f || typeof f !== 'object') return [R('MISSING_FACTS', 'reclaim facts absent')];
   const need = ['worker_shutdown_confirmed', 'last_checkpoint_head', 'remote_head', 'last_checkpoint_time', 'active_run_isolated_pids', 'lock_files_free', 'last_push_time'];
   const miss = need.filter((k) => f[k] === undefined);
   if (miss.length) return [R('MISSING_FACTS', `reclaim facts missing: ${miss.join(', ')}`)];
   const out = [];
+  // Lock facts are consumed (L3): reclaim needs a live ACTIVE lock that is not older than the reservation's lock_seq (a newer session may reclaim).
+  if (!lock || typeof lock !== 'object' || typeof lock.state !== 'string' || !Number.isInteger(lock.lock_seq)) return [R('MISSING_FACTS', 'lock facts absent or malformed (needed for reclaim)')];
+  if (lock.state !== 'ACTIVE') out.push(R('LOCK_NOT_ACTIVE', `lock state ${lock.state}`));
+  if (lock.lock_seq < rsv.lock_seq) out.push(R('LOCK_MISMATCH', `lock_seq ${lock.lock_seq} older than reservation ${rsv.lock_seq}`));
   const lcp = ts(f.last_checkpoint_time); const lp = ts(f.last_push_time);
   if (typeof f.worker_shutdown_confirmed !== 'boolean' || !Array.isArray(f.active_run_isolated_pids) || typeof f.lock_files_free !== 'boolean' || Number.isNaN(lcp) || Number.isNaN(lp)
     || !/^[0-9a-f]{40}$/.test(String(f.remote_head)) || !/^[0-9a-f]{40}$/.test(String(f.last_checkpoint_head))) return [R('MISSING_FACTS', 'reclaim facts malformed')];

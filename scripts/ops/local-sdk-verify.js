@@ -47,11 +47,19 @@ function resolveNow(a) {
 function collectGit(repo, base, head) {
   const hex = /^[0-9a-f]{40}$/;
   if (!hex.test(base) || !hex.test(head)) throw new L.InputError('git collector needs 40-hex base and head');
-  const git = (args) => execFileSync('git', ['-C', repo, ...args], { maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' });
+  // The repository must be a verifier-owned clone (contract section 2). Even so, repository config and replace refs are neutralized:
+  // no replace objects, no signature/fsmonitor/external-diff/textconv/pager programs, no system or global config, scrubbed environment.
+  const env = {
+    PATH: process.env.PATH || '/usr/bin:/bin', HOME: '/nonexistent', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0',
+  };
+  const pre = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', 'diff.external=', '-c', 'core.pager=cat',
+    '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-C', repo];
+  const gitRaw = (args, opts) => execFileSync('git', [...pre, ...args], { maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', env, ...opts });
   let anc = true;
-  try { execFileSync('git', ['-C', repo, 'merge-base', '--is-ancestor', base, head], { stdio: 'ignore' }); } catch (e) { anc = false; }
-  const entries = L.parseRawDiffZ(git(['diff', '--raw', '-z', '-M', '-C', '--no-abbrev', '--no-ext-diff', base, head]));
-  const log = git(['log', '--format=%H%x00%B%x01', `${base}..${head}`]);
+  try { gitRaw(['merge-base', '--is-ancestor', base, head], { stdio: 'ignore' }); } catch (e) { anc = false; }
+  const entries = L.parseRawDiffZ(gitRaw(['diff', '--raw', '-z', '-M', '-C', '--no-abbrev', '--no-ext-diff', '--no-textconv', base, head]));
+  const log = gitRaw(['log', '--no-show-signature', '--no-notes', '--format=%H%x00%B%x01', `${base}..${head}`]);
   const commits = log.split('\x01').map((x) => x.replace(/^\n/, '')).filter((x) => x.trim()).map((x) => { const i = x.indexOf('\0'); return { sha: x.slice(0, i), message: x.slice(i + 1) }; });
   return { git: { base_sha: base, head_sha: head, base_is_ancestor: anc, entries }, commits };
 }
@@ -111,10 +119,10 @@ function run(argv, stdinCache = {}) {
       reasons.push(...L.checkCheckpoint(rsv, facts.checkpoint, facts.remote_head, now, { previous_time: facts.previous_checkpoint_time, resource_manager: facts.resource_manager }));
       if (facts.git && facts.checkpoint && facts.git.head_sha !== facts.checkpoint.head) reasons.push(L.R('HEAD_MISMATCH', 'checkpoint head differs from the diffed head'));
     },
-    reclaim: () => reasons.push(...L.checkReclaim(rsv, facts.reclaim, now)),
+    reclaim: () => reasons.push(...L.checkReclaim(rsv, facts.reclaim, now, facts.lock)),
   };
   if (command === 'check-lock') sub.lock();
-  else if (command === 'claim') { sub.claim(); if (facts.lock) sub.lock(); }
+  else if (command === 'claim') { sub.claim(); sub.lock(); }
   else if (command === 'check-diff') sub.diff();
   else if (command === 'check-fence') sub.fence();
   else if (command === 'check-checkpoint') sub.checkpoint();
