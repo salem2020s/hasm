@@ -17,10 +17,10 @@ public sealed class DataMigrationStageInvariantTests
         foreach (var actor in Users)
         foreach (var prep in Users.Skip(1).Take(2))
         foreach (var appr in new Guid?[] { null, Users[1], Users[2], Users[3] })
+        foreach (var applied in new Guid?[] { null, Users[4], Users[1] })        // also stages that hold an applier in ANY state (a Rejected or Cancelled stage with one is hostile data, never to be accepted)
         foreach (var perms in new[] { AllPerms, NoPerms })
         {
-            var stage = new MigrationStageSnapshot(state, 7, "plan", prep, appr, state is MigrationStageState.Applied or MigrationStageState.Accepted ? Users[4] : null,
-                state == MigrationStageState.Accepted ? Users[5] : null, "ev", profile);
+            var stage = new MigrationStageSnapshot(state, 7, "plan", prep, appr, applied, state == MigrationStageState.Accepted ? Users[5] : null, "ev", profile);
             yield return (stage, new MigrationTransitionRequest(action, actor, expectedRevision, "plan", true, true, true, true, true, EvidenceDigest: "ev", CompanyProfile: profile, Permissions: perms));
         }
     }
@@ -35,7 +35,7 @@ public sealed class DataMigrationStageInvariantTests
             Assert.False(res.Allowed && (r.Action == MigrationAction.Apply || res.NextState == MigrationStageState.Applied), $"{s.State}/{r.Action}/{s.Profile}");
             checkedCount++;
         }
-        Assert.True(checkedCount > 10_000);
+        Assert.True(checkedCount > 30_000);
         Assert.False(MigrationPolicy.Current.ApplyAuthorized);
     }
 
@@ -76,6 +76,37 @@ public sealed class DataMigrationStageInvariantTests
             var res = MigrationStageMachine.Evaluate(s, r, new MigrationPolicy(true));
             if (res.Allowed) Assert.True(s.State == MigrationStageState.Applied && r.Action == MigrationAction.Accept, $"{s.State}/{r.Action} was allowed");
         }
+    }
+
+    [Fact]
+    public void Accept_is_allowed_only_from_applied_and_never_by_the_preparer_or_the_applier_and_the_space_is_not_vacuous()
+    {
+        var policy = new MigrationPolicy(true);
+        int allowedAccepts = 0, refusedHostile = 0;
+        foreach (var (s, r) in Space())
+        {
+            if (r.Action != MigrationAction.Accept) continue;
+            var allowed = MigrationStageMachine.Evaluate(s, r, policy).Allowed;
+            if (allowed)
+            {
+                allowedAccepts++;
+                Assert.Equal(MigrationStageState.Applied, s.State);
+                Assert.NotEqual(s.AppliedBy, r.Actor); Assert.NotEqual(s.PreparedBy, r.Actor);
+            }
+            else if (s.State is MigrationStageState.Rejected or MigrationStageState.Cancelled && s.AppliedBy is not null) refusedHostile++;
+        }
+        Assert.True(allowedAccepts > 0, "no accept was ever allowed: the invariant would pass vacuously");
+        Assert.True(refusedHostile > 0, "no hostile rejected/cancelled stage with an applier was exercised");
+    }
+
+    [Fact]
+    public void The_scenarios_the_invariants_rely_on_are_actually_reachable()
+    {
+        var policy = new MigrationPolicy(true);
+        var all = Space().Select(x => (x.Stage, x.Req, Allowed: MigrationStageMachine.Evaluate(x.Stage, x.Req, policy).Allowed)).ToList();
+        Assert.Contains(all, x => x.Allowed && x.Req.Action == MigrationAction.Apply);
+        Assert.Contains(all, x => x.Allowed && x.Req.Action == MigrationAction.Approve);
+        Assert.Contains(all, x => x.Allowed && x.Req.Action == MigrationAction.Prepare);
     }
 
     [Fact]

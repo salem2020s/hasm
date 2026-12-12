@@ -126,4 +126,31 @@ public sealed class DataMigrationTemplateWriterTests
         var t = MigrationTemplates.OpeningStockV1;
         Assert.Equal(MigrationTemplateWriter.TemplateCsv(t), MigrationTemplateWriter.TemplateCsv(t));
     }
+
+    [Theory]
+    [InlineData("=1", true)] [InlineData("+1", true)] [InlineData("-1", true)] [InlineData("@a", true)] [InlineData("\tx", true)] [InlineData("\rx", true)]
+    [InlineData("\uFF1D1", true)] [InlineData("\uFF0B1", true)] [InlineData("\uFF0D1", true)] [InlineData("\uFF20a", true)]
+    [InlineData(" =1", true)] [InlineData("\u00A0=1", true)] [InlineData("\n=1", true)] [InlineData("  \u00A0\n@a", true)]
+    [InlineData("a=1", false)] [InlineData("1100", false)] [InlineData("", false)] [InlineData("  ", false)] [InlineData("B-1", false)]
+    public void Export_neutralization_covers_fullwidth_and_leading_blank_variants(string value, bool neutralized)
+    {
+        var result = MigrationTemplateWriter.NeutralizeExport(value);
+        Assert.Equal(neutralized ? "'" + value : value, result);
+    }
+
+    [Fact]
+    public void Xml_invalid_characters_are_refused_in_both_formats_alike()
+    {
+        var t = MigrationTemplates.OpeningTrialBalanceV1;
+        var row = new[] { "x\u0001y", "1100", "", "SYP", "debit", "1", "1" };
+        Assert.Throws<ArgumentException>(() => MigrationTemplateWriter.Csv(t, [row]));
+        Assert.Throws<ArgumentException>(() => MigrationTemplateWriter.Xlsx(t, [row]));
+    }
+
+    [Fact]
+    public void Arabic_help_uses_the_glossary_term_for_items_never_the_singular_variant()
+    {
+        foreach (var h in MigrationTemplates.All.SelectMany(MigrationTemplateWriter.Help)) Assert.DoesNotContain("الصنف", h.Ar);
+        Assert.Contains("المادة", MigrationTemplateWriter.Help(MigrationTemplates.OpeningStockV1).Single(h => h.Column == "item_code").Ar);
+    }
 }

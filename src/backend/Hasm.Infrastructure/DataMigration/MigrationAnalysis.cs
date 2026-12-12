@@ -89,7 +89,7 @@ public sealed record MigrationAnalysisResult(bool Passed, IReadOnlyList<(string?
 /// </summary>
 public static class MigrationAnalyzer
 {
-    public static MigrationAnalysisResult Analyze(MigrationContext ctx, string timeZoneId, IReadOnlyDictionary<string, ControlKind> controlAccounts, MigrationReferenceData refs,
+    public static MigrationAnalysisResult Analyze(MigrationContext ctx, string? timeZoneId, IReadOnlyDictionary<string, ControlKind> controlAccounts, MigrationReferenceData refs,
         MigrationFileResult<TrialBalanceLine>? trialBalance, MigrationFileResult<OpenItemLine>? receivables, MigrationFileResult<OpenItemLine>? payables, MigrationFileResult<StockLayerLine>? stock)
     {
         ArgumentNullException.ThrowIfNull(ctx); ArgumentNullException.ThrowIfNull(controlAccounts); ArgumentNullException.ThrowIfNull(refs);
@@ -98,13 +98,14 @@ public static class MigrationAnalyzer
         var refs4 = new List<MigrationEvidence.FileRef>();
 
         void Add(string? t, IEnumerable<MigrationIssue> list) { foreach (var i in list) issues.Add((t, i)); }
+        var slotMismatch = false;
         bool Take<T>(MigrationFileResult<T>? f, MigrationTemplateKind expectedKind)
         {
             if (f is null) return false;
             var code = f.Template?.Code;
             if (!f.IsOk) { Add(code, f.Issues.Count > 0 ? f.Issues : [new MigrationIssue("file_refused")]); return true; }
             // a result for another template can never stand in for the expected one (a payables file passed as receivables is refused)
-            if (f.Template is null || f.Template.Kind != expectedKind || f.FileSha256 is null) { issues.Add((code, new MigrationIssue("template_unknown"))); return true; }
+            if (f.Template is null || f.Template.Kind != expectedKind || f.FileSha256 is null) { issues.Add((code, new MigrationIssue("template_unknown"))); slotMismatch = true; return true; }
             files.Add((f.Template.Code, f.FileSha256));
             refs4.Add(new MigrationEvidence.FileRef(f.Template, f.FileSha256));
             return true;
@@ -123,7 +124,17 @@ public static class MigrationAnalyzer
         foreach (var g in files.GroupBy(f => f.Sha, StringComparer.Ordinal).Where(g => g.Count() > 1))
             issues.Add((null, new MigrationIssue("duplicate_file_in_analysis", Detail: g.Key)));
 
-        var allOk = (trialBalance?.IsOk ?? true) && (receivables?.IsOk ?? true) && (payables?.IsOk ?? true) && (stock?.IsOk ?? true);
+        // the company timezone is part of the plan; an unknown, empty or invalid id refuses and never throws
+        var tzOk = !string.IsNullOrWhiteSpace(timeZoneId);
+        if (tzOk)
+        {
+            try { _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId!); }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException or System.Security.SecurityException) { tzOk = false; }
+        }
+        if (!tzOk) issues.Add((null, new MigrationIssue("timezone_unknown")));
+
+        // a result read for another template is never reconciled (no report built from misplaced lines)
+        var allOk = !slotMismatch && (trialBalance?.IsOk ?? true) && (receivables?.IsOk ?? true) && (payables?.IsOk ?? true) && (stock?.IsOk ?? true);
         MigrationReconciliationReport? report = null;
         if (allOk && any)
         {
@@ -146,7 +157,7 @@ public static class MigrationAnalyzer
         string? plan = null, digest = null;
         if (passed)
         {
-            plan = MigrationEvidence.PlanHash(refs4, ctx.Cutover, timeZoneId);
+            plan = MigrationEvidence.PlanHash(refs4, ctx.Cutover, timeZoneId!);
             digest = MigrationEvidence.EvidenceDigest(plan, MigrationEvidence.ContextFingerprint(ctx, controlAccounts), report!);
         }
         return new MigrationAnalysisResult(passed, issues, report, plan, digest, [.. files.OrderBy(f => f.Template, StringComparer.Ordinal)]);

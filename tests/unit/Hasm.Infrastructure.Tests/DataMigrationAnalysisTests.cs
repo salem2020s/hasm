@@ -147,8 +147,12 @@ public sealed class DataMigrationAnalysisTests
     {
         var csv = ArCsv.Replace(",C1,", ",c1,", StringComparison.Ordinal);
         Assert.Contains("party_unknown", Codes(Run(Tb(), Ar(csv), Ap(), St())));
-        var cyr = ArCsv.Replace(",1200,", ",1200,", StringComparison.Ordinal);   // identical ASCII digits stay valid
-        Assert.DoesNotContain("account_unknown", Codes(Run(Tb(), Ar(cyr), Ap(), St())));
+        var cyr = ArCsv.Replace(",C1,", ",\u0421\u0031,", StringComparison.Ordinal);                 // Cyrillic capital Es + digit one: looks like C1
+        var cyrCodes = Codes(Run(Tb(), Ar(cyr), Ap(), St()));
+        Assert.False(Run(Tb(), Ar(cyr), Ap(), St()).Passed);
+        Assert.True(cyrCodes.Contains("party_unknown") || cyrCodes.Contains("text_invalid_character") || cyrCodes.Contains("file_refused"), string.Join(",", cyrCodes));
+        var arabicIndic = ArCsv.Replace(",1200,", ",\u0661\u0662\u0660\u0660,", StringComparison.Ordinal);   // Arabic-Indic digits are not the ASCII account code
+        Assert.False(Run(Tb(), Ar(arabicIndic), Ap(), St()).Passed);
         var fullWidth = ArCsv.Replace(",C1,", ",Ｃ１,", StringComparison.Ordinal);            // full-width "C1": rejected by the character rules or unknown
         Assert.False(Run(Tb(), Ar(fullWidth), Ap(), St()).Passed);
     }
@@ -193,5 +197,27 @@ public sealed class DataMigrationAnalysisTests
         Assert.Equal(r1.Files, r2.Files);
         Assert.Equal(before, ar.Lines);
         Assert.Equal(["opening_payables", "opening_receivables", "opening_stock", "opening_trial_balance"], r1.Files.Select(f => f.Template));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("No/Such_Zone")]
+    [InlineData("../../etc/passwd")]
+    public void Unknown_empty_or_null_timezone_refuses_and_never_throws_or_issues_a_digest(string? tz)
+    {
+        var r = MigrationAnalyzer.Analyze(Ctx(), tz, Controls, Refs(), Tb(), Ar(), Ap(), St());
+        Assert.False(r.Passed);
+        Assert.Contains("timezone_unknown", Codes(r));
+        Assert.Null(r.PlanHash); Assert.Null(r.EvidenceDigest);
+    }
+
+    [Fact]
+    public void A_result_in_the_wrong_slot_builds_no_reconciliation_report()
+    {
+        var r = Run(Tb(), Ap(), null, null);          // payables result in the receivables slot
+        Assert.Contains("template_unknown", Codes(r));
+        Assert.Null(r.Report); Assert.Null(r.PlanHash);
     }
 }
