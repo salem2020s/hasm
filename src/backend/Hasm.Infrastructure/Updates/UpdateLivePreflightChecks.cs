@@ -13,8 +13,8 @@ public static class UpdateRoleSnapshotCheck
     public static UpdatePreflightReport Compare(IReadOnlyList<RoleFacts>? before, IReadOnlyList<RoleFacts>? after)
     {
         var findings = new List<UpdatePreflightFinding>();
-        if (before is null || after is null || before.Any(r => r is null) || after.Any(r => r is null)) return Refuse("role_snapshot_invalid", "roles");
-        if (!Names(before, out var b) || !Names(after, out var a)) return Refuse("role_snapshot_invalid", "roles");
+        if (before is null || after is null || before.Any(r => r is null) || after.Any(r => r is null)) return SingleFinding("role_snapshot_invalid", "roles");
+        if (!Names(before, out var b) || !Names(after, out var a)) return SingleFinding("role_snapshot_invalid", "roles");
         foreach (var (name, role) in b)
         {
             if (!a.TryGetValue(name, out var now) || !Same(role, now)) findings.Add(new("role_changed_by_update", name));
@@ -23,7 +23,7 @@ public static class UpdateRoleSnapshotCheck
         return new(findings.Count == 0, findings);
     }
 
-    private static UpdatePreflightReport Refuse(string code, string tag) => new(false, [new(code, tag)]);
+    private static UpdatePreflightReport SingleFinding(string code, string tag) => new(false, [new(code, tag)]);
 
     private static bool Names(IReadOnlyList<RoleFacts> roles, out Dictionary<string, RoleFacts> map)
     {
