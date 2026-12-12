@@ -57,6 +57,8 @@ for (const mode of ["web", "desktop"] as const) {
       await expect(page.getByTestId("lowstock-A-1-W1")).toBeVisible();
       await expect(page.getByTestId("lowstock-available-A-1-W1")).toContainText(E("widgets.lowstock.not_tracked"));
       await expect(page.getByTestId("lowstock-available-A-1-W1")).toHaveText(/Not tracked \(no reservations yet\)/);
+      await page.getByTestId("widget-lowstock-refresh").press("Tab");
+      await expect(page.getByRole("group", { name: E("widgets.lowstock.title") })).toBeFocused();
       expect(calls).toHaveLength(1);
       await expect(page.getByRole("tablist")).toHaveCount(0);
       await choose(page, "calculator-side");   // desktop: the calculator lives in the side tool bay, the widgets keep the bottom region (tabs share it only on phones)
@@ -81,6 +83,8 @@ for (const mode of ["web", "desktop"] as const) {
       await choose(page, "widgets");
       await expect(page.getByTestId("lowstock-available-A-1-W1")).toContainText(A("widgets.lowstock.not_tracked"));
       await expect(page.getByTestId("workspace-bottom")).toHaveAttribute("aria-label", A("widgets.title"));
+      await page.getByTestId("widget-lowstock-refresh").press("Tab");
+      await expect(page.getByRole("group", { name: A("widgets.lowstock.title") })).toBeFocused();
     });
   });
 }

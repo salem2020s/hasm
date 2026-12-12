@@ -20,6 +20,17 @@ tests/integration/              Hasm.Api.Tests (WebApplicationFactory), Hasm.Dat
 ```
 Clients talk only to the Backend API over HTTPS; neither the web app nor the desktop shell can reach PostgreSQL.
 
+## Production Web hosting
+
+Serve the Web bundle over HTTPS. Configure the static host to send `X-Frame-Options: DENY` and an HTTP `Content-Security-Policy` header for the application HTML. Replace the sample API origin with the exact configured `VITE_API_BASE_URL` origin. For a same-origin API, omit the extra source from `connect-src`.
+
+```http
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.example.com
+X-Frame-Options: DENY
+```
+
+The Web build writes the same policy (plus `X-Frame-Options: DENY`) to the sidecar `src/frontend/apps/web/dist-hosting/content-security-policy.txt` (outside `dist/`, not an embedded asset) and `vite preview` sends it as HTTP headers. No CSP `<meta>` is added to `index.html`: the Web build and the Tauri rebuild must stay byte-identical (one shared frontend; `tools/verify/inspect-production-artifacts.cjs`). The Web CSP allows inline styles for the shared layout controls and loads scripts from its own origin. Tauri builds apply the policy from the desktop configuration. Installation-time header configuration belongs to the E4 installer slice.
+
 ## Run locally
 One-time: `dotnet dev-certs https --trust` (the dev certificate must be trusted; certificate validation is never bypassed).
 

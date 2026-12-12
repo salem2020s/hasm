@@ -25,7 +25,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | A11 | UI-SCROLL-551: accessible bidirectional scrolling everywhere (shared `HorizontalScroll` primitive exists; adopt in remaining tables/forms/reports; scroll regions keyboard reachable with accessible name) | issue 551 | PART | no |
 | A12 | UI-FIX-1 pinned-commands dialog height limit, Save reachable at 1366x768 and 960x600 | issue 563 | verify main (may be fixed) | no |
 | A13 | Geometry/visual gate pins closed by A2/A3/A4 (`e2e-geometry/known-gaps.json`, `tools/verify/tests/known-gaps.test.js`): separate FINAL commit, flagged; owner applies `ci-change-approved` | COORD (f) | process | no |
-| A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a `<meta>` CSP in `src/frontend/apps/web/index.html` where headers cannot be set): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-567 | NS | no |
+| A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a build sidecar `dist-hosting/content-security-policy.txt` plus the `vite preview` header (no index.html meta: it would make Web and Tauri index.html differ)): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-567 | NS | no |
 
 ### B. Learning copy and localization QA
 | ID | Item | Src | Status | New API |
@@ -65,6 +65,14 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | E4 | Security tab content (notice text from numeric code, AR/EN, mark read) | DEFER-MIG | NC S4 = 4.1 S5, system 0047 authorized but not merged |
 
 Count: 14 (A) + 2 (B) + 4 (C) + 11 (D) = 31 batch items. Wave-1 dependency-ready (no new API): A1-A9, A11-A14, B1, B2, C1-C4 (19). D1 partly; D2-D10 deferred or blocked per the rows.
+
+### Wave 1 review follow-ups (independent review `codex-ui-mod-wave1-review-1`, 2026-12-12)
+| ID | Follow-up | Owner slice | Status |
+|---|---|---|---|
+| A14-HDR | HTTP `Content-Security-Policy` with `frame-ancestors 'none'` and `X-Frame-Options: DENY` for the hosted Web client: partly delivered by A14 (policy as HTTP header on `vite preview` and a `dist-hosting/content-security-policy.txt` sidecar; no index.html meta, which would make the Web and Tauri index.html differ); the installed-host header delivery is deferred; tracker row E4-SEC-3 in `docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md`; condition: delivered by the E4 installer/hosting slice and verified on the installed host | E4 installer/hosting | DEFERRED |
+| L1-ACT | Document activity placement: only the cash voucher shows it in the History tab; Journal, Cash transfers, Commercial, Stock documents and Stocktakes keep it above the tabs. Decide one placement for all document screens | next UI wave | OPEN |
+| L3-CLIP | Pre-existing on main: in the Workspace tools panel the Panel width slider row pushes the Information Panel so its last line is clipped at the section divider (journal 1366x768 EN, chart 960x600 EN); G5 no-clipping to be tracked and fixed | next UI wave | OPEN |
+| CV-REF | No approved standalone cash voucher editor artwork exists (rm-8a-4 README); Wave 1 cash voucher evidence at 1366x768 and 1920x1080 is production-only, reference not available | owner or design track to supply a reference | OPEN |
 
 ## 2. API CONTRACTS (agreed BEFORE work; Claude owns backend/API, Codex owns frontend)
 Rule: the frontend mirrors DTO shapes and refusal codes only and never re-implements a rule; a new or changed contract is recorded in `docs/COORDINATION.md` (sections (i), (j) pattern) plus an `api-contract` issue BEFORE Codex builds against it. Paths read from `src/backend/Hasm.Api/**` on the base commit; DTO field detail is in the cited COORDINATION section or the endpoint file, not re-copied here.

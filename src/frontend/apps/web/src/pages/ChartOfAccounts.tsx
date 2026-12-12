@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, HorizontalScrollRail, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, TableViewport, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
@@ -44,12 +44,10 @@ const COA_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name"
 const COA_COLUMN_LABEL: Record<string, string> = { code: "accounts.col_code", name: "accounts.col_name", type: "accounts.col_type", kind: "accounts.col_kind", status: "accounts.col_status" };
 
 export function ChartOfAccountsPage() {
-  const { t, locale, direction } = useI18n();
+  const { t, locale } = useI18n();
   // Prefer showing business rows on short windows. Keep the initial default for
   // this workspace so resizing cannot hide a filter the user is editing.
   const [shortWorkspace] = useState(() => window.innerHeight <= COMPACT_LIST_HEIGHT);
-  const treeScrollport = useRef<HTMLDivElement>(null);
-  const treeTable = useRef<HTMLTableElement>(null);
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -346,25 +344,21 @@ export function ChartOfAccountsPage() {
           </Field>
         </CollapsibleFilters>
         {!shortWorkspace && <div className="table-toolbar">{columns}</div>}
-        <div className="workspace-table-scroll">
-          <div className="table-wrap dt-wrap" ref={treeScrollport} tabIndex={0} role="group" aria-label={t("accounts.tree")}>
-            <table ref={treeTable} className="data-table">
-              <caption className="visually-hidden">{t("accounts.tree")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
-                  {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
-                {tableRows}
-              </tbody>
-            </table>
-          </div>
-          <HorizontalScrollRail viewport={treeScrollport} content={treeTable}
-            label={t("workspace.table_scroll", { table: t("accounts.tree") })} direction={direction} />
-        </div>
+        <TableViewport className="dt-wrap" label={t("accounts.tree")}>
+          <table className="data-table">
+            <caption className="visually-hidden">{t("accounts.tree")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
+                {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
+              {tableRows}
+            </tbody>
+          </table>
+        </TableViewport>
         {accounts.length === 0 && (
           <p className="hint" data-testid="empty-hint">
             {t("accounts.empty_hint")}{" "}
