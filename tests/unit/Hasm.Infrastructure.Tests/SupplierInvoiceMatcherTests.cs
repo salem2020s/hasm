@@ -116,7 +116,8 @@ public class SupplierInvoiceMatcherTests
             Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: bad), R(cur: "EUR", rate: bad)).RefusalCode);
         Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: null), R(cur: "EUR", rate: 1.1m)).RefusalCode);   // invoice side alone
         Assert.Equal(SupplierInvoiceRefusal.InvalidExchangeRate, M(I(10m, 100m, cur: "EUR", rate: 1.1m), R(cur: "EUR", rate: null)).RefusalCode);   // receipt side alone
-        Assert.True(M(I(10m, 100m, cur: "EUR", rate: 1.1m), R(cur: "EUR", rate: 1.1m)).Accepted);
+        // Review L-L: valid and equal rates no longer make a foreign-currency line acceptable (base currency only, D-565 and the clearing register draft)
+        Assert.Equal(SupplierInvoiceRefusal.FxDifferenceNotSupported, M(I(10m, 100m, cur: "EUR", rate: 1.1m), R(cur: "EUR", rate: 1.1m)).RefusalCode);
     }
 
     [Fact]
@@ -149,6 +150,73 @@ public class SupplierInvoiceMatcherTests
         var other = new ValidatedSupplierLiabilityAccount(Ctl, Guid.NewGuid(), Guid.NewGuid());
         var res = SupplierInvoiceMatcher.Match(I(10m, 100m), [R()], Taxes, Grni, other, "USD");
         Assert.Equal(SupplierInvoiceRefusal.SupplierControlAccountPartyMismatch, res.RefusalCode);
+    }
+
+    [Fact]
+    public void A_foreign_currency_line_is_refused_even_at_an_equal_valid_rate_and_the_base_currency_is_still_accepted()
+    {
+        var eur = SupplierInvoiceMatcher.Match(I(10m, 100m, cur: "EUR", rate: 1.1m), [R(cur: "EUR", rate: 1.1m)], Taxes, Grni, CtlV, "USD");
+        Assert.False(eur.Accepted);
+        Assert.Equal(SupplierInvoiceRefusal.FxDifferenceNotSupported, eur.RefusalCode);
+        Assert.Equal(1, eur.RefusedLine);
+        Assert.True(SupplierInvoiceMatcher.Match(I(10m, 100m, cur: "EUR"), [R(cur: "EUR")], Taxes, Grni, CtlV, "EUR").Accepted);   // EUR as the base currency
+    }
+
+    /// <summary>
+    /// Review M-K worked example (3.15-S6 accounting review 6): valuation 0.05 over 10 units, 2 minor units, one-unit invoices. Each non-final share is round(0.005) = 0.01 (half away from zero), so five invoices consume the whole
+    /// rounded valuation. The sixth would push the cumulative cleared value to 0.06 &gt; 0.05 and is REFUSED by the post-addition cap. The final invoice for the remaining units would carry 0.05 - 0.05 = 0 and is refused
+    /// (<c>net_amount_not_positive</c>, O5-A). The remaining 5 received units therefore stay uninvoiceable in GRNI: this test records that REFUSAL only; it does not define a rule for the stranded units (none is approved).
+    /// </summary>
+    [Fact]
+    public void Worked_example_sixth_one_unit_clearing_of_a_0_05_valuation_is_refused_by_the_cumulative_cap()
+    {
+        decimal pq = 0m, pa = 0m;
+        for (var k = 1; k <= 5; k++)
+        {
+            var ok = M(I(1m, 0.01m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa));
+            Assert.True(ok.Accepted, $"invoice {k}");
+            Assert.Equal(0.01m, ok.Clearing!.Lines[0].GrniDebit);
+            Assert.False(ok.Clearing.Lines[0].IsFinalResidual);
+            pq += 1m; pa += 0.01m;
+        }
+        Assert.Equal(0.05m, pa);
+        var sixth = M(I(1m, 0.01m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa));
+        Assert.False(sixth.Accepted);
+        Assert.Equal(SupplierInvoiceRefusal.ClearedValueExceedsRetainedValuation, sixth.RefusalCode);
+        Assert.Equal(1, sixth.RefusedLine);
+        Assert.Equal(SupplierInvoiceRefusal.NetNotPositive, M(I(5m, 0m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa)).RefusalCode);
+        Assert.Equal(SupplierInvoiceRefusal.NetNotPositive, M(I(5m, 0.01m), R(qty: 10m, val: 0.05m, pq: pq, pa: pa)).RefusalCode);   // any offered net: the derived final share is 0
+    }
+
+    [Fact]
+    public void The_cumulative_cap_counts_uninvoiced_returns_in_the_same_series()
+    {
+        // 0.05 over 10 units: 3 invoiced (0.03) and 2 returned uninvoiced (0.02) consume the rounded valuation; a further one-unit share is refused by the cap
+        var r = R(qty: 10m, val: 0.05m, pq: 3m, pa: 0.03m) with { QuantityReturned = 2m, AmountReturned = 0.02m };
+        Assert.Equal(SupplierInvoiceRefusal.ClearedValueExceedsRetainedValuation, M(I(1m, 0.01m), r).RefusalCode);
+    }
+
+    [Fact]
+    public void Regression_normal_exact_clearing_still_reaches_zero_residual_under_the_cap()
+    {
+        // 100.00 over 3 units in one-unit invoices: 33.33, 33.33, final residual 33.34; the cumulative cleared value equals the rounded valuation exactly
+        decimal pq = 0m, pa = 0m;
+        foreach (var (net, final) in new[] { (33.33m, false), (33.33m, false), (33.34m, true) })
+        {
+            var ok = M(I(1m, net), R(qty: 3m, val: 100m, pq: pq, pa: pa));
+            Assert.True(ok.Accepted);
+            Assert.Equal(final, ok.Clearing!.Lines[0].IsFinalResidual);
+            pq += 1m; pa += ok.Clearing.Lines[0].GrniDebit;
+        }
+        Assert.Equal(100m, pa);
+        Assert.Equal(0m, 100m - pa);
+        // JOD 3 minor units, 10.0005 over 2 units: 5.000 (5.00025 rounded), final 10.001 - 5.000 = 5.001
+        var j1 = SupplierInvoiceMatcher.Match(I(1m, 5.000m, cur: "JOD", minor: 3), [R(qty: 2m, val: 10.0005m, cur: "JOD")], Taxes, Grni, CtlV, "JOD");
+        Assert.True(j1.Accepted);
+        var j2 = SupplierInvoiceMatcher.Match(I(1m, 5.001m, cur: "JOD", minor: 3), [R(qty: 2m, val: 10.0005m, pq: 1m, pa: 5.000m, cur: "JOD")], Taxes, Grni, CtlV, "JOD");
+        Assert.True(j2.Accepted);
+        Assert.True(j2.Clearing!.Lines[0].IsFinalResidual);
+        Assert.Equal(10.001m, 5.000m + j2.Clearing.Lines[0].GrniDebit);
     }
 
     [Fact]
