@@ -60,6 +60,13 @@ def serve(cfg_path, once=False, ready=None, stop=None):
     def reply(conn, obj):
         try:
             conn.sendall((json.dumps(obj) + '\n').encode())
+            conn.shutdown(socket.SHUT_WR)                      # the client reads the answer even if it is still writing; a refused oversized request is drained, never executed
+            drained = 0
+            while drained < (1 << 20):
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                drained += len(chunk)
         except OSError:
             pass
 
