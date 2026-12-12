@@ -69,7 +69,7 @@ public sealed class DataMigrationTemplateWriterTests
         using var zip = new ZipArchive(new MemoryStream(MigrationTemplateWriter.TemplateXlsx(MigrationTemplates.OpeningStockV1)));
         string Part(string n) { using var s = new StreamReader(zip.GetEntry(n)!.Open()); return s.ReadToEnd(); }
         var wb = Part("xl/workbook.xml");
-        Assert.Equal(1, wb.Split("<sheet ", StringSplitOptions.None).Length - 1);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(wb, @"<(\w+:)?sheet\s"));
         Assert.DoesNotContain("state=", wb);
         Assert.Contains("numFmtId=\"49\"", Part("xl/styles.xml"));
         var sheet = Part("xl/worksheets/sheet1.xml");
