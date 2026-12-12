@@ -181,7 +181,10 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
             if (approvalRequestId is not { } requestId || requestId == Guid.Empty) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "approval_required");
             if (Approvals is null) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "approval_unavailable");
             var claim = new ApprovalClaim(Approvals, requestId, $"user:{actorUserId:D}") { ExecutorUserId = actorUserId };
-            var claimed = await Approvals.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, AccessChangeApprovals.MfaPolicyDowngrade(companyId, actorUserId, expected, kind, roles), ct);
+            ApprovalPayload downgradePayload;
+            try { downgradePayload = AccessChangeApprovals.MfaPolicyDowngrade(companyId, actorUserId, expected, kind, roles); }
+            catch (ArgumentException) { return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, "payload_mismatch"); }   // the role list cannot fit an approval payload: no approval can exist for it
+            var claimed = await Approvals.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, downgradePayload, ct);
             if (!claimed.IsOk) return AccessResult<CompanyMfaPolicy>.Fail(AccessStatus.Forbidden, claimed.Code ?? "approval_refused");
             approvalReceipt = claimed.Value;
         }

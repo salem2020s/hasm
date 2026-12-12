@@ -240,11 +240,14 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
     private enum Decision { Approve, Reject, Cancel }
 
     public Task<ApprovalResult<ApprovalRequestView>> ApproveAsync(ApprovalActor approver, Guid id, string? evidence, CancellationToken ct = default) => DecideAsync(Decision.Approve, approver, id, evidence, ct);
+
+    /// <summary>Audit 5.2 review L-2 (defence in depth): approves only when the stored payload hash, read under the row lock, equals the hash the approver confirmed; otherwise <c>confirmed_hash_mismatch</c> and nothing changes.</summary>
+    public Task<ApprovalResult<ApprovalRequestView>> ApproveConfirmedAsync(ApprovalActor approver, Guid id, string? evidence, byte[] confirmedPayloadHash, CancellationToken ct = default) => DecideAsync(Decision.Approve, approver, id, evidence, ct, confirmedPayloadHash);
     public Task<ApprovalResult<ApprovalRequestView>> RejectAsync(ApprovalActor approver, Guid id, CancellationToken ct = default) => DecideAsync(Decision.Reject, approver, id, null, ct);
     /// <summary>The requester, or any eligible administrator, cancels a Pending or Approved request (plan section 5).</summary>
     public Task<ApprovalResult<ApprovalRequestView>> CancelAsync(ApprovalActor actor, Guid id, CancellationToken ct = default) => DecideAsync(Decision.Cancel, actor, id, null, ct);
 
-    private async Task<ApprovalResult<ApprovalRequestView>> DecideAsync(Decision decision, ApprovalActor actor, Guid id, string? evidence, CancellationToken ct)
+    private async Task<ApprovalResult<ApprovalRequestView>> DecideAsync(Decision decision, ApprovalActor actor, Guid id, string? evidence, CancellationToken ct, byte[]? confirmedPayloadHash = null)
     {
         var now = Micro(clock.GetUtcNow());
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
@@ -268,6 +271,7 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
             case Decision.Approve:
             {
                 if (row.State != ApprovalStatus.Pending) return ApprovalResult<ApprovalRequestView>.Fail("not_pending");
+                if (confirmedPayloadHash is not null && !CryptographicOperations.FixedTimeEquals(confirmedPayloadHash, row.PayloadHash)) return ApprovalResult<ApprovalRequestView>.Fail("confirmed_hash_mismatch");
                 var policy = ApprovalOperationPolicy.For(row.Op);
                 if (actor.UserId == row.RequestedBy) return ApprovalResult<ApprovalRequestView>.Fail("self_approval");
                 if (policy.TargetIsUser && Guid.TryParse(row.TargetRef, out var target) && target == actor.UserId) return ApprovalResult<ApprovalRequestView>.Fail("approver_is_target");

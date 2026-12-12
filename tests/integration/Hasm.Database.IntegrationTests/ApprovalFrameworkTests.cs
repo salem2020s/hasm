@@ -64,6 +64,21 @@ public class ApprovalFrameworkTests : AccessTestBase
         return Ok(await Approvals.ApproveAsync(app, r.Id, null));
     }
 
+    [PostgresFact]
+    public async Task Approving_with_a_confirmed_hash_refuses_a_different_hash_under_the_row_lock_and_changes_nothing()
+    {
+        await Setup();
+        var (_, req) = await Eligible("req");
+        var (_, app) = await Eligible("app");
+        var target = (await NewUser("tgt" + Interlocked.Increment(ref logins))).Id;
+        var r = await Request(req, target);
+        var wrong = (byte[])r.PayloadHash.Clone(); wrong[0] ^= 0xFF;
+        Refused(await Approvals.ApproveConfirmedAsync(app, r.Id, null, wrong), "confirmed_hash_mismatch");
+        Refused(await Approvals.ApproveConfirmedAsync(app, r.Id, null, []), "confirmed_hash_mismatch");
+        Assert.Equal((short)ApprovalStatus.Pending, await StatusOf(r.Id));
+        Assert.Equal(ApprovalStatus.Approved, Ok(await Approvals.ApproveConfirmedAsync(app, r.Id, null, r.PayloadHash)).Status);
+    }
+
     private async Task<ApprovalResult<AuditReceipt>> Claim(Guid id, ApprovalPayload payload, ApprovalOperation op = ApprovalOperation.RoleGrantSensitive, bool commit = true)
     {
         await using var conn = new NpgsqlConnection(Conn);
