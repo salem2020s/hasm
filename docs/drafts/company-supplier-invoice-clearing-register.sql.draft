@@ -1,4 +1,4 @@
--- DRAFT company migration, UNNUMBERED (Phase 3.15 slice S6: append-only supplier invoice clearing register; package docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md). REVISION 3 (after the independent reviews docs/review-records/3.15-S6-draft-review.md and 3.15-S6-draft-review-2.md: M-A completeness, M-B lock-order wording, M-C source key, L-B minor units).
+-- DRAFT company migration, UNNUMBERED (Phase 3.15 slice S6: append-only supplier invoice clearing register; package docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md). REVISION 4 (after the independent reviews docs/review-records/3.15-S6-draft-review.md, 3.15-S6-draft-review-2.md and 3.15-S6-draft-review-3.md: M-A completeness, M-B lock-order wording, M-C source key, L-B minor units, M-D late Kind 2 link, L-D wiring sort key).
 -- NOT AUTHORIZED, NOT A MIGRATION FILE, never loaded by any migration loader (it lives under docs/drafts with a .draft suffix). No number is reserved: the number is the next free company number
 -- in the owner's authorization order (docs/INTEGRATION-STATUS.md); the loader refuses gaps. After the owner authorizes the design, the real file is produced by a generator
 -- tools/schema/company-NNNN-supplier-invoice-clearing.cjs (seed "hasm.company.supplier-invoice-clearing.v1:", opaque D-029 names = prefix + first 8 hex digits of SHA-256(seed + logical token),
@@ -65,7 +65,7 @@ $$;
 -- (receipt document, receipt line) order (refused otherwise, as 0067 refuses a descending line order); finally the journal entry FOR NO KEY UPDATE. All of these come BEFORE any sum is read.
 -- THIS SQL DOES NOT MAKE THE WHOLE APPROVAL DEADLOCK FREE BY ITSELF. The guard requires the journal entry to be ALREADY posted (status 4) and 0008 allows journal lines only on a draft entry, so the ledger posting (fiscal period FOR SHARE,
 -- numbering counter row FOR UPDATE) happens BEFORE the register rows, and the document links of 0030 lock the two lines in LINE-ID order, not in (document, line) order. Deadlock freedom therefore rests on a WIRING OBLIGATION that the
--- approval service must keep: (1) create the document links (0030) in ascending line-id order, (2) post the journal entry, (3) write the register rows in ascending (receipt document, receipt line) order, in ONE transaction.
+-- approval service must keep: (1) create ALL the document links (0030) of the invoice in ascending order of the RECEIPT (source) line id (the receipt lines are the lines shared with other invoices; ordering by invoice line id deadlocks, it was reproduced), (2) post the journal entry, (3) write the register rows in ascending (receipt document, receipt line) order, in ONE transaction.
 -- A wiring that writes register rows before the links or before the posting can deadlock against another invoice (PostgreSQL then aborts one transaction; nothing is corrupted). Proved by the S12 plan (C6, C22, C25), not by this SQL.
 CREATE FUNCTION supplier_invoice_clearing_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -228,6 +228,15 @@ BEGIN PERFORM supplier_invoice_clearing_check(NEW.[[CommercialDocument.Id]]); RE
 CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_row AFTER INSERT ON supplier_invoice_clearing DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION supplier_invoice_clearing_check_row();
 CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_document AFTER INSERT OR UPDATE ON [[CommercialDocument.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
     WHEN (NEW.[[CommercialDocument.DocType]] = 'supplier_invoice' AND NEW.[[CommercialDocument.Mode]] = 2) EXECUTE FUNCTION supplier_invoice_clearing_check_document();
+
+-- M-D (late link): a Kind 2 link INSERTED into an invoice that is already approved (0030 only requires both documents to be approved) would otherwise commit without a register row and leave the receipt line's GRNI
+-- stranded (the 0030 source cap then refuses the link a genuine later invoice needs). This deferred constraint trigger on the document link table (WHEN Kind = 2 only, AFTER INSERT) runs the SAME commit check for the
+-- TARGET document of the link, so such a link is refused at commit unless the register row for it is written in the same transaction (which the one-transaction rule then also refuses for an already cleared invoice).
+-- The check returns at once for any target that is not a separate-mode supplier invoice (sales invoices etc.), so no other document type is affected. Links are append-only in 0030, so INSERT is the only event.
+CREATE FUNCTION supplier_invoice_clearing_check_link() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM supplier_invoice_clearing_check(NEW.[[DocumentLink.ToDocumentId]]); RETURN NULL; END $$;
+CREATE CONSTRAINT TRIGGER supplier_invoice_clearing_ctr_link AFTER INSERT ON [[DocumentLink.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (NEW.[[DocumentLink.Kind]] = 2) EXECUTE FUNCTION supplier_invoice_clearing_check_link();
 
 -- H-2 / H-3 (journal side): a journal entry that the register depends on is never reversed or left the posted status afterwards (Q-S6-5, "no reversal": the register has no release row). Immediate, new trigger on the EXISTING
 -- journal entry table, restricted by WHEN to reversal entries and to entries not in the posted status, so a posted ordinary entry never runs the function body, while every draft and submitted entry (status 1 to 3) does match the WHEN clause and pays one index lookup on journal_entry_id (harmless, accurate).
