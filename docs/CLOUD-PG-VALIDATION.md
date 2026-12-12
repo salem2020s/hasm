@@ -1,6 +1,6 @@
 # Cloud PostgreSQL validation (sharded, at most two isolated workers)
 
-Status: operational procedure for the Cloud VM (4 vCPU, 16 GB, no swap). Uses only the existing harness: `scripts/test-pg/run-isolated.sh` (private network namespace and private cluster per run, `--build` never used), `tools/verify/pg-shard.js` (`filter`, `check-shard`, `verify`) and `tools/verify/pg-shard-weights.json`. No protected file is changed. Wrapper: `scripts/test-pg/cloud-validate.sh`; tests: `scripts/test-pg/test-cloud-validate.sh`.
+Status: the single authoritative technical reference of the Cloud PostgreSQL execution policy (owner 2026-12-12; the mandatory references in `CLAUDE.md`, `docs/CLAUDE-OPERATIONS-REFERENCE.md` section 8, `docs/SESSION-ROTATION.md` section 14, the agent and skill files and `docs/LOCAL-CI-PARITY.md` only point here). Operational procedure for the Cloud VM (4 vCPU, 16 GB, no swap). Uses only the existing harness: `scripts/test-pg/run-isolated.sh` (private network namespace and private cluster per run, `--build` never used), `tools/verify/pg-shard.js` (`filter`, `check-shard`, `verify`) and `tools/verify/pg-shard-weights.json`. No protected file is changed. Wrapper: `scripts/test-pg/cloud-validate.sh`; tests: `scripts/test-pg/test-cloud-validate.sh`.
 
 ## The command
 
@@ -15,6 +15,31 @@ Run it as root from any checkout of this repository that contains the commit (fe
 * `FAIL: ...`: anything else (also exit code 1). Exit 3 means admission refused ("not quiet"), 2 means a refused argument.
 
 Evidence is kept under `/root/hasm-cloud-validate/<run-id> (default: epoch seconds)/`: `results/shard-N.trx` and `shard-N.json` (feed to `verify`), `raw/shard-N/<run>/run.log|postgres.log|pg-integration.trx`, `build<N>.log`, `check-N.out`, `verify.out`, `isolation.tsv`. A run directory is never reused (new `--run-id` or attempt); artifacts of different commits, builds or attempts are never mixed.
+
+## Policy summary (binding for every agent on the Cloud VM)
+
+* Mandatory entry point: `scripts/test-pg/cloud-validate.sh`. Agents never run `run-isolated.sh`, `run-pg-tests.sh` or `dotnet test` against PostgreSQL directly, never start a cluster by hand and never bypass admission or the limits. The Cloud VM is this repository's 4 vCPU, 16 GB, no-swap machine.
+* Worker capacity (`MAX_WORKERS` in the script): default 2 workers; 1 worker when CPU utilisation is between 65 and 85 percent (no scale-out); zero new workers above 85 percent or under PSI/memory/disk pressure (the run waits, then exits 3 "not quiet"); a third worker is never a default (the harness maximum of 3 is not used on 4 vCPU; it was not measured as useful).
+* Admission is automatic and atomic (one `flock` check-and-reserve), builds are serialised by ONE heavy-build lock (`/tmp/hasm-cloud-heavy-build.lock`), every run uses isolated detached worktrees of the exact pinned SHA, a private network namespace and a disposable cluster (zero idle clusters), and the result is accepted only through `check-shard` per shard and `verify` over all shards. Only `FULL SUITE PASS` is a full-suite result; `SUBSET PASS` never is.
+* Hosted CI stays authoritative and unchanged: this procedure is a local pre-merge validation aid and never replaces a required hosted check.
+
+## Security boundaries
+
+* The legacy harness executes the worktree's scripts and test code AS ROOT. Therefore ONLY a pinned, reviewed 40-hex commit that is contained in a remote-tracking branch of this repository is accepted; never an arbitrary agent branch, a worktree path or a path or filter supplied from outside; children run under `env -i` with no tokens or inherited `PG*`/`HASM_*`.
+* A network namespace isolates TCP only; it is not a privilege sandbox. The privilege-separated execution boundary of the Local SDK is a separate mechanism and is not implied here.
+* Cleanup rules: only the run's own worktrees, reservation and processes are ever removed or signalled (by PID). Forbidden: global cleanup, `pkill`/`killall` by name, `rm -rf /tmp`, `git worktree prune`, `git worktree remove --force`, `run-isolated.sh --recover` against uncertain active state, PostgreSQL service restarts, docker prune. Running tests are never killed because of pressure. The 5432 development cluster and every destructive-test rule of `CLAUDE.md` (isolated 5433 clusters only) are unchanged.
+
+## Sequential fallback
+
+When admission refuses for the whole wait, parallel is measured slower, pressure appears, or the wrapper cannot admit two workers: run the SAME wrapper with `--workers 1` (same builds, same checks, same verdict labels). Do not fall back to running the harness by hand. If the wrapper itself is unavailable, report the blocker; hosted CI still decides.
+
+## Receiving the policy as a subagent
+
+The lead puts this line in every brief that involves PostgreSQL work, and the agent definitions (`.claude/agents/hasm-implementer.md`, `hasm-reviewer.md`) and the skills `hasm-session-resume` and `hasm-next-task` carry it: "PostgreSQL validation: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly; never bypass admission/limits." Every session reads this document before any PostgreSQL work, and the handover records any PostgreSQL job still running.
+
+## Cloud and Local SDK policies are DISTINCT
+
+Cloud policy (this document): this VM, `scripts/test-pg/cloud-validate.sh`, 4 vCPU, `flock` admission and build lock under `/tmp`. Local SDK policy: the owner's WSL machine, broker and mutex, `docs/LOCAL-SDK-QUEUE.md` (default 2 workers and a 3-worker maximum there come from that machine's own measurements). Neither policy is evidence for the other and neither relaxes the other.
 
 ## What it does
 

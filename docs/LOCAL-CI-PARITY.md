@@ -17,7 +17,7 @@ authoritative merge gate; a local PASS is evidence, a SKIPPED check is never a p
 | ui-geometry | known-gaps pin test, geometry build, `npm run test:geometry`, `check-run.cjs` | same commands; font-sensitive, run on the fixed-font hosted image to be authoritative |
 | desktop-build | `npx tauri build --debug --no-bundle` | same command; needs Tauri Linux system libraries (installed by apt, see below) |
 | backend-build-test | every `tools/schema/*.cjs --check` of backend.yml, loadtest smoke, `dotnet restore/build/test` | exact commands |
-| postgres-integration | `scripts/test-pg/run-isolated.sh <worktree> --build` (private namespace, own 5433 cluster, registry check) | same tests; one cluster instead of 4 hosted shards; needs root + unshare |
+| postgres-integration | CLOUD VM: `scripts/test-pg/cloud-validate.sh --sha <40-hex>` (the only entry point, see `docs/CLOUD-PG-VALIDATION.md`); local WSL: `scripts/test-pg/run-isolated.sh <worktree> --build` (private namespace, own 5433 cluster, registry check) | same tests; one cluster instead of 4 hosted shards; needs root + unshare |
 | e2e-fullstack | `scripts/e2e-fullstack/run.sh` in its LOCAL mode (private network namespace, own cluster on 127.0.0.1:5433 inside it, never 5432; one of 2 capacity tokens of `/tmp/hasm-iso-capacity`, `HASM_ISO_WORKERS=2`, no `/tmp/hasm-test.lock`) | same scenarios; cluster instead of the hosted postgres:16 container; needs root + `unshare --net` + PG16 binaries + certutil, else SKIPPED (78) |
 | picomatch-policy-validation | policy tests, frontend typecheck/test/build, `validate-picomatch-policy.cjs`, artifact capture | partial: Linux only, Node 22 locally vs Node 24 hosted |
 
