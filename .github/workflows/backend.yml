@@ -328,6 +328,8 @@ jobs:
         env:
           EXPECTED_REGISTRY: |
             EXPECTED = {
+                # Phase 4.4 (no migration): the read-only fact readers of update preflight checks 5, 6 and 7 (role catalog, admin privileges, database sizes; unreadable is null)
+                "UpdateLivePreflightReaderTests": 4,
                 "IdentitySessionIntegrityTests": 11, "UserIntegrityTests": 11, "ChallengeIntegrityTests": 5, "IdentityAnchorTests": 10, "SystemDatabaseTests": 10, "CompanyProvisioningTests": 18, "IdentityMigrationTests": 8, "UserCreationTests": 9,
                 # Migration guard hardening (owner decision 2026-11-21, Q5): the post-migration check (no trigger switched off, removed or re-bound; replication role unchanged), on the system and a company database.
                 "MigrationGuardPostCheckTests": 12,

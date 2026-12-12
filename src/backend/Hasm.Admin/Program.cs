@@ -104,7 +104,7 @@ string? replicateRun = null, replicateDestination = null, retentionDestination =
 var replicateNewestFirst = false;
 var verifyAll = false;
 var keepLast = 0;
-string? updateTrustFile = null;
+string? updateTrustFile = null, updateInstallDir = null, updateDbSpaceAck = null;
 string? bundleOutDir = null, bundleLogDir = null; bool bundlePassStdin = false;
 string? layoutRoot = null, layoutProgramRoot = null, layoutServiceAccount = null, layoutAclJson = null, layoutServiceSid = null;
 var layoutServiceName = "HASM";
@@ -826,11 +826,32 @@ try
                 var verified = UpdatePackageVerifier.VerifyFile(args[1], preTrust, updateEnv);
                 var live = await UpdateLiveFactsReader.ReadAsync(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), CancellationToken.None);
                 var report = UpdateJournalPreflight.Evaluate(verified.Manifest, live);
-                foreach (var f in report.Findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
-                Console.WriteLine(report.Ok
-                    ? $"Journal preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s). Trial migration, space and permission checks were NOT run. Nothing was changed."
-                    : "Journal preflight refused. Nothing was changed.");
-                return report.Ok ? Ok : Failed;
+                var findings = report.Findings.ToList();
+                var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: true));
+                // Check 5 (database part): the database admin may create databases, the role admin may create roles. An unreadable fact is a refusal.
+                var privs = await UpdateLivePreflightReader.ReadAdminPrivilegesAsync(options.BuildSystemConnectionString(admin: true), options.BuildRoleAdminConnectionString(), CancellationToken.None);
+                findings.AddRange(UpdateAdminPrivilegeCheck.Evaluate(privs).Findings);
+                // Check 6 (snapshot only: the trial migration that would be compared against is not built). The roles must at least be readable.
+                var roleNames = await UpdateLivePreflightReader.RuntimeRoleNamesAsync(options, registry, CancellationToken.None);
+                var roles = await UpdateLivePreflightReader.ReadRolesAsync(options.BuildRoleAdminConnectionString(), roleNames, CancellationToken.None);
+                if (roles is null) findings.Add(new("role_snapshot_unreadable", "roles"));
+                // Check 7 runs only when the install directory is stated (the updater cannot guess where the new version goes); otherwise it is reported as NOT run.
+                var spaceRun = updateInstallDir is not null;
+                if (spaceRun)
+                {
+                    var sizes = await UpdateLivePreflightReader.ReadDatabaseSizesAsync(options, registry, CancellationToken.None);
+                    var payload = UpdateLivePreflightReader.PayloadBytes(verified.Manifest);
+                    var free = UpdateLivePreflightReader.FreeBytes(updateInstallDir!);
+                    // The free space of the database host is never visible through SQL: it always needs the typed acknowledgement (D-173 check 7, split model).
+                    var space = sizes is null || payload is null || free is null ? null : new SpaceFacts(sizes, payload.Value, free.Value, null, updateDbSpaceAck);
+                    findings.AddRange(UpdateSpaceCheck.Evaluate(space).Findings);
+                }
+                foreach (var f in findings) Console.Error.WriteLine($"Refused: {f.Code} ({f.Tag}).");
+                var ok = findings.Count == 0;
+                Console.WriteLine(ok
+                    ? $"Preflight ok for package version {verified.Manifest.Version}: {live.Count} database(s); checks 3, 5 (database part) and 6 (snapshot readable only)" + (spaceRun ? " and 7" : "; check 7 NOT run (no --install-dir)") + ". Trial migration was NOT run. Nothing was changed."
+                    : "Preflight refused. Nothing was changed.");
+                return ok ? Ok : Failed;
             }
             catch (UpdatePackageException ex) { Console.Error.WriteLine($"Refused: {ex.Code}. Nothing was changed."); return Failed; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Refused: file_unreadable. Nothing was changed."); return Failed; }
@@ -1438,6 +1459,8 @@ bool ParseUpdateVerifyArgs()
         switch (args[i])
         {
             case "--trust" when Path.IsPathFullyQualified(v): updateTrustFile = v; break;
+            case "--install-dir" when Path.IsPathFullyQualified(v): updateInstallDir = v; break;
+            case "--db-space-ack" when !string.IsNullOrWhiteSpace(v): updateDbSpaceAck = v; break;
             case "--installed-version": updateEnv = updateEnv with { InstalledVersion = v }; break;
             case "--platform": updateEnv = updateEnv with { Platform = v }; break;
             case "--desktop-version": updateEnv = updateEnv with { DesktopClientVersion = v }; break;
