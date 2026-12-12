@@ -2,7 +2,7 @@ import { ApiError, type AccessRole, type MfaPolicy, type MfaPolicyKind } from "@
 import { useI18n, formatLocaleOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCompanyContextChanged, useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
 import { useReportUnsaved } from "../unsaved";
 
 /**
@@ -15,6 +15,7 @@ import { useReportUnsaved } from "../unsaved";
  * fetch (retry, the role refresh after `unknown_role`, the reload after a conflict) keeps a dirty edit. The save carries the loaded `revision` as If-Match; 412 `revision_conflict` (someone else changed the policy) keeps the
  * edit, says so and offers to load the current policy; the step-up retry repeats the identical request, so the same If-Match; the next revision comes from the save answer.
  */
+const APPROVAL_ID_FORMAT = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const KINDS: MfaPolicyKind[] = ["off", "roles", "all"];
 const sameRoles = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 
@@ -34,8 +35,10 @@ export function MfaPolicyPage() {
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<"saved" | "reloaded" | "context" | null>(null);
   const [rolesRefreshed, setRolesRefreshed] = useState<number | null>(null);          // after `unknown_role`: how many chosen roles no longer exist and were removed from the choice
+  const [approvalInput, setApprovalInput] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const seq = useRef(0);
   const dirtyRef = useRef(false);
 
@@ -63,7 +66,16 @@ export function MfaPolicyPage() {
   dirtyRef.current = dirty;
   useReportUnsaved("mfa-policy", dirty, t("mfapolicy.section"));
 
-  function toggle(id: string) { setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id])); setNotice(null); }
+  const approvalRequestId = approvalInput.trim();
+  const invalidApprovalId = !!approvalRequestId && !APPROVAL_ID_FORMAT.test(approvalRequestId);
+  const retryWithApproval = !!approvalRequestId || (error instanceof ApiError && error.code === "approval_required");
+
+  // The approval belongs to this draft and loaded revision. Keep it through a refused save.
+  useEffect(() => { setApprovalInput(""); setConfirming(false); }, [auth.companyId]);
+  function toggle(id: string) {
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+    setApprovalInput(""); setError(null); setNotice(null);
+  }
 
   /** After 400 `unknown_role`: the role list is stale. Only the LIST is refreshed; the choice stays, except role ids that no longer exist at all (they cannot be shown or saved), and that is said. An inactive role stays, marked as not available. */
   async function refreshRoles() {
@@ -73,23 +85,28 @@ export function MfaPolicyPage() {
       const exists = new Set(list.map((r) => r.id));
       setRoles(list);
       setRolesRefreshed(chosen.filter((id) => !exists.has(id)).length);
+      if (chosen.some((id) => !exists.has(id))) setApprovalInput("");
       setChosen((c) => c.filter((id) => exists.has(id)));
     } catch (e) { handleError(e); }
   }
 
   /** After a conflict: loads what is saved now (and its revision). The edit is kept; the notice names the policy now in force so the user can decide to save over it or discard. */
   async function reload() {
-    if (await load()) { setConflict(false); setError(null); setNotice("reloaded"); }
+    if (await load()) { setApprovalInput(""); setConflict(false); setError(null); setNotice("reloaded"); }
   }
 
   async function save() {
+    if (busy || !saved || invalidApprovalId) return;
     setConfirming(false);
-    if (busy || !saved) return;
     setBusy(true); setError(null); setNotice(null); setNeedOwnEnrolment(false); setConflict(false); setRolesRefreshed(null);
     try {
-      const result = await api.putMfaPolicy({ policy: kind, roleIds: kind === "roles" ? chosen : [] }, saved.revision);
+      const result = await api.putMfaPolicy({
+        policy: kind,
+        roleIds: kind === "roles" ? chosen : [],
+        ...(approvalRequestId ? { approvalRequestId } : {}),
+      }, saved.revision);
       setSaved(result); setKind(result.policy); setChosen(result.roleIds);
-      setNotice("saved");
+      setApprovalInput(""); setNotice("saved");
     } catch (e) {
       if (isCompanyContextChanged(e)) setNotice("context");                                   // not served: the session context is reloaded by handleError (no error shown)
       if (handleError(e)) return;
@@ -103,7 +120,7 @@ export function MfaPolicyPage() {
   }
 
   function submit() {
-    if (kind === "off") void save(); else setConfirming(true);
+    if (kind === "off" && !retryWithApproval) void save(); else setConfirming(true);
   }
 
   if (saved === undefined) return <Loading />;
@@ -133,7 +150,7 @@ export function MfaPolicyPage() {
               <legend>{t("mfapolicy.kind")}</legend>
               {KINDS.map((k) => (
                 <label key={k} className="radio" data-testid={`mfapolicy-kind-${k}`}>
-                  <input type="radio" name="mfa-policy" value={k} checked={kind === k} onChange={() => { setKind(k); setNotice(null); }} />
+                  <input type="radio" name="mfa-policy" value={k} checked={kind === k} onChange={() => { setKind(k); setApprovalInput(""); setError(null); setNotice(null); }} />
                   <span>{t(`mfapolicy.kind.${k}`)}</span>
                   <span className="hint">{t(`mfapolicy.kind.${k}.hint`)}</span>
                 </label>
@@ -162,15 +179,22 @@ export function MfaPolicyPage() {
             {saved.updatedAtUtc && <p className="hint">{t("mfapolicy.updated")} <bdi dir="ltr">{new Date(saved.updatedAtUtc).toLocaleString(formatLocaleOf(locale), { dateStyle: "medium", timeStyle: "short" })}</bdi></p>}
             {canEdit && (
               <div className="actions">
-                <button type="submit" className="primary" disabled={busy || !dirty || rolesMissing} data-testid="mfapolicy-save">{busy ? t("loading") : t("mfapolicy.save")}</button>
-                <button type="button" className="ghost" disabled={busy || !dirty} onClick={() => { setKind(saved.policy); setChosen(saved.roleIds); setError(null); setNeedOwnEnrolment(false); setRolesRefreshed(null); setNotice(null); }} data-testid="mfapolicy-cancel">{t("mfapolicy.cancel")}</button>
+                <button ref={saveButton} type="submit" className="primary" disabled={busy || !dirty || rolesMissing} data-testid="mfapolicy-save">{busy ? t("loading") : t("mfapolicy.save")}</button>
+                <button type="button" className="ghost" disabled={busy || !dirty} onClick={() => { setKind(saved.policy); setChosen(saved.roleIds); setApprovalInput(""); setError(null); setNeedOwnEnrolment(false); setRolesRefreshed(null); setNotice(null); }} data-testid="mfapolicy-cancel">{t("mfapolicy.cancel")}</button>
               </div>
             )}
           </Card>
         </form>
       )}
       {confirming && (
-        <ConfirmDialog title={t("mfapolicy.confirm_title")} message={t(kind === "all" ? "mfapolicy.confirm.all" : "mfapolicy.confirm.roles")} confirmLabel={t("mfapolicy.confirm")} onCancel={() => setConfirming(false)} onConfirm={() => void save()} />
+        <ConfirmDialog title={t("mfapolicy.confirm_title")} message={t(`mfapolicy.confirm.${kind}`)}
+          confirmLabel={t("mfapolicy.confirm")} confirmDisabled={invalidApprovalId} onCancel={() => { setConfirming(false); saveButton.current?.focus(); }} onConfirm={() => void save()}>
+          <Field id="mfapolicy-approval-request" size="XL" label={t("mfapolicy.approval.label")} hint={t("mfapolicy.approval.hint")}
+            error={invalidApprovalId ? t("mfapolicy.approval.format") : undefined}>
+            {(aria) => <input {...aria} type="password" dir="ltr" autoComplete="off" spellCheck={false}
+              value={approvalInput} onChange={(event) => setApprovalInput(event.target.value)} />}
+          </Field>
+        </ConfirmDialog>
       )}
     </div>
   );
