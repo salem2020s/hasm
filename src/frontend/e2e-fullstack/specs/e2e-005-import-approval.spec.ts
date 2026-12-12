@@ -169,6 +169,9 @@ test("E2E-005c the independent approver approves in the UI; approval alone creat
   await apPage.getByTestId("imp-approve").click();
   await expect(st(apPage)).toHaveText(E("imp.status.approved"));
   await expect(apPage.getByTestId("imp-decisions")).toContainText(E("imp.decision.approved"));
+  // the import wizard is a modal dialog and inert-blocks the page behind it: the user closes it (header Close) before using the Notification Center
+  await apPage.getByTestId("imp-wizard").getByRole("button", { name: E("common.close"), exact: true }).click();
+  await expect(apPage.getByTestId("imp-wizard")).toHaveCount(0);
   await apPage.getByTestId("nc-trigger").click();
   await panel.getByLabel(E("nc.source")).selectOption("import");
   await expect(panel.getByTestId("nc-list")).not.toHaveAttribute("aria-busy", "true");
