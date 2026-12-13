@@ -1183,6 +1183,9 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .read-detail-body > .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2) var(--space-4); margin-block: 0; }
 .read-detail-body > .details dt { color: var(--color-text-muted); font-size: var(--text-label); }
 .read-detail-body > .details dd { margin: 0; }
+.read-detail-total { grid-column: 1 / -1; }
+.read-detail-total dd { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.read-detail-total .amount { white-space: nowrap; }
 .read-report-detail { display: flex; flex-direction: column; min-inline-size: 0; }
 dialog.read-report-detail { inline-size: min(36rem, calc(100dvw - var(--space-6))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-6)); border: 0; }
 dialog.read-report-detail:not([open]) { display: none; }

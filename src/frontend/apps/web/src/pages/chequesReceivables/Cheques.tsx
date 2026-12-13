@@ -171,7 +171,7 @@ function ChequeIdentity({ cheque, lookups }: { cheque: ChequeRecord; lookups: Re
     <div><dt>{t("cr.branch")}</dt><dd><bdi>{lookups.branchName(cheque.branchId)}</bdi></dd></div>
     <div><dt>{t("cr.issue_date")}</dt><dd><bdi dir="ltr">{lookups.date(cheque.issueDate)}</bdi></dd></div>
     <div><dt>{t("cr.due_date")}</dt><dd><bdi dir="ltr">{lookups.date(cheque.dueDate)}</bdi></dd></div>
-    <div><dt>{t("cr.amount")}</dt><dd><Amount value={cheque.amount} minDecimals={currencyDecimals(cheque.currency)} /> <bdi dir="ltr">{cheque.currency}</bdi></dd></div>
+    <div className="read-detail-total"><dt>{t("cr.amount")}</dt><dd><Amount value={cheque.amount} minDecimals={currencyDecimals(cheque.currency)} /> <bdi dir="ltr">{cheque.currency}</bdi></dd></div>
   </dl>;
 }
 

@@ -115,6 +115,11 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     const [first, second] = await detail.locator("dl > div").evaluateAll((facts) =>
       facts.slice(0, 2).map((fact) => fact.getBoundingClientRect().top));
     expect(first).toBe(second);
+    expect(await detail.locator(".read-detail-total .amount").evaluate((amount) => {
+      const range = document.createRange();
+      range.selectNodeContents(amount);
+      return range.getClientRects().length;
+    }), "the exact cheque amount stays on one line").toBe(1);
     await expect(detail.locator("tbody tr").first()).toContainText("First transition");
     await capture("detail");
     await page.keyboard.press("Escape");
