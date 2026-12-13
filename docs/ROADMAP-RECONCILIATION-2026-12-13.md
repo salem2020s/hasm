@@ -215,3 +215,112 @@ Plus review overhead (about 3 agent-hours per batch x about 14 batches = about 4
 
 ## 11. Class mapping note (reconciles section 2 with `docs/PROGRESS-REPORTING-PROCEDURE.md` M1)
 M1 classes at 2026-12-13 end of day reading: F 24; P 10 (3.8E, 3.12, 3.13, 3.14, 4.0, 4.1, 4.3, 4.5, 4.8, 5.2); MI 18 (3.8C, 3.8D, 3.15-3.24, 3.26 (0075 on main via #787, now merged), 3.27, 4.2, 4.4, 4.6, 5.1); RU 0; B 0; U 3 (3.25, 4.7, 5.3); total 55. Section 2 uses a different split (27 partial / 4 no production code) and is retained; the two agree on F 24 and on the three unstarted phases; 5.1 is MI in M1 and listed under "no production code" in section 2 because the tracker says "Not started".
+
+## 12. Re-reconciliation against `origin/main` `1ecefbaa` (2026-12-13 ~22:35Z); supersedes the counts of sections 2 and 9 where they differ
+
+Changes since sections 2 and 9: PR #790 and #791 (LW-M1: 3.8E valuation engine, 3.23 export documents, 4.4 apply engine) and #795 (local PostgreSQL runner, tooling) are merged; #792, #793 and #794 are closed as superseded by Batch D PR #796 (head `a40adf27`, 72 files, +5749, combined independent Opus review `docs/review-batch-d` approve, registry header 3316; hosted CI on that head NOT VERIFIED by me, read nothing). Delivered but not on `origin`: LW-M4 (`4b1c8cde`, object not found in this clone; the pre-assignment audit says its 3.15 S3/3.16 S3 skeletons already existed on main, so its production effect is NOT VERIFIED and it is not counted). Active: LW-M6 (consolidated: P1 3.23 endpoints, P2 3.8E wiring, P3 3.17 statement/ageing export, P4 3.19 cheque report, P5 3.25 designer backend, P6 V-7 specs); nothing of it is delivered yet, so none is counted as implemented.
+
+### 12.1 Terminology: code COMPLETE awaiting a gate versus genuinely UNIMPLEMENTED
+| Class | Items | Evidence | Counted in |
+|---|---|---|---|
+| Code complete, reviewed, awaiting hosted CI / merge (Batch D PR #796) | LW-M2 (3.17 R4/R5, 4.2 L4b/L4c), 3.24 aggregation endpoint, LW-M3 (3.21 run engine, 3.20 session manager, 3.26 template lifecycle), 5.1 stage-3 plan (document) | PR #796 `a40adf27`; reviews `docs/review-batch-d` and six per-source records | Db (7 slices) |
+| Code complete on a branch, reviewed, no PR | 3.12 Q3=B (`claude/312-q3b-legacy-unscanned`); 3.13-NC S7 cheque alert adapter (`claude/nc-s7-cheques`, 1 slice, NOT counted as it is not verified against main) | branch heads `0b04ea0a`, `e9968ac0` | Db: 3.12 Q3=B only (1); NC S7 not counted |
+| Code complete, tooling (not a roadmap phase) awaiting review/merge | Local SDK broker (`claude/local-broker-b0` `c0e69fa6`, 13 files +1080, two review rounds fixed), multi-agent launcher (`claude/local-multi-agent` `72ce8e16`, 11 files +1541, Opus review 1 fixed), LW-M6 launcher entry (`claude/lw-m6-launch` `8dd5f1c3`) | branches | not counted (not roadmap slices); activation of local workers stays off until owner validation |
+| Code complete on main, UNWIRED / INERT (merged, awaiting activation or an HTTP surface) | 3.8E valuation, 3.23 branch/cost-centre/tax engines and export documents, 3.17 statement builder, 4.4 apply engine, all migrations 0072-0075 | main | Dm (integrated), activation 0 |
+| Genuinely UNIMPLEMENTED (no code anywhere) | the 164 remaining slices (section 13); phase level: 3.25 (all 7 slices; LW-M6 P5 will deliver the backend), 4.7 (5), 5.3 (acceptance activity) | `git grep` in the LW-M6 audit, tracker | R |
+
+### 12.2 Metrics by phase (slice basis; Dm merged, Db implemented not merged, R remaining; T = Dm + Db + R)
+Columns: implementation % = (Dm + Db) / T; integration % = Dm / T; activation % = activated slices / T (activated per tracker: 3.8E 3, 3.12 3, 3.13 1, 3.14 2, 4.0 5, 4.1 7, 5.2 3; 4.3 activated slices UNKNOWN, counted 0); release readiness % = 0 for every phase because gates G2-G7 (section 9) are cross-cutting and unmet, and per phase "reviewed and CI-green" equals the integration % (merged slices; per-PR record binding not audited). Agent-hours (optimistic / realistic / conservative) = R x 2.5 / 4.6 / 10.4 (method section 14). Remaining tests are included in the per-slice hours (tests are part of each slice; PostgreSQL tests are written by Local or Cloud and run only through `cloud-validate.sh`).
+
+| Phase | Impl (Dm+Db)/T | Impl % | Integ % | Activ % | Rel. % | Dm | Db | R | Dependencies / owner decisions | Suitable actor | Agent-h o/r/c | Awaiting-gate note |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3.8C | 5/10 | 50% | 50% | 0% | 0% | 5 | 0 | 5 | 3.8A done; CQ-1..17 decided (D-256); S2a/S2b need owner SQL (migration requests) | Cloud (migration drafting); Local for non-DB parts | 12/23/52 |  |
+| 3.8D | 7/12 | 58% | 58% | 0% | 0% | 7 | 0 | 5 | REVALUATION-CONTRACT, 3.8D-Q1..Q5 (owner needs_review) | Cloud only (Critical, Opus) | 12/23/52 |  |
+| 3.8E | 5/7 | 71% | 71% | 43% | 0% | 5 | 0 | 2 | valuation endpoint wiring = LW-M6 P2; cost-of-sales activation | Local (LW-M6 P2) | 5/9/21 | valuation engine merged #791, unwired |
+| 3.12 | 6/9 | 67% | 56% | 33% | 0% | 5 | 1 | 3 | 0072 on main; activation not authorized; Q3=B (D-586, V-35); D-223 | Cloud (security critical) | 8/14/31 | Q3=B branch claude/312-q3b-legacy-unscanned, no PR |
+| 3.13 | 45/74 | 61% | 61% | 1% | 0% | 45 | 0 | 29 | OQ-A/D-471/ODP-10 (5k); D-527 5i/5j; V-12 rounding; D-214 | Cloud; Codex for NC UI | 72/133/302 | NC S7 cheque adapter claude/nc-s7-cheques (1 slice, no PR, counted in R: NOT VERIFIED) |
+| 3.14 | 11/16 | 69% | 69% | 12% | 0% | 11 | 0 | 5 | D-214 posting closed; D-254/D-259 | Cloud | 12/23/52 |  |
+| 3.15 | 11/15 | 73% | 73% | 0% | 0% | 11 | 0 | 4 | new S6 design revision + exact SQL hash (D-601..D-608, V-42..V-48); D-214 | Cloud (design/accounting); Local only skeleton/UI contract parts | 10/18/42 | LW-M4 S3 skeletons: delivered locally 4b1c8cde, NOT on origin; audit says they already existed on main: NOT VERIFIED, not counted |
+| 3.16 | 2/12 | 17% | 17% | 0% | 0% | 2 | 0 | 10 | D-214; Q-S11/S13/S14, P-TERMS Q-PT-1..5 | Cloud; Local skeletons only | 25/46/104 | same LW-M4 note |
+| 3.17 | 6/14 | 43% | 29% | 0% | 0% | 4 | 2 | 8 | D-214 (voucher paths); Q-R3-9..13; V-12; statement endpoint = LW-M6 P3 | Local (statement, exports); Cloud (posting) | 20/37/83 | R4/R5 in #796 |
+| 3.18 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | Q-FX-1..3, IAS 21 policy, R-01 (owner/professional) | Cloud after owner | 15/28/62 |  |
+| 3.19 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | R-01/D-550 evidence, Q-CHQ-1..5; D-214; report = LW-M6 P4 | Local (report); Cloud (posting) | 15/28/62 |  |
+| 3.20 | 3/7 | 43% | 29% | 0% | 0% | 2 | 1 | 4 | 0074 activation not authorized; B.8 conditions V-36/V-37 (D-587) | Cloud (accounting) / Local (adapters) | 10/18/42 | session manager in #796 |
+| 3.21 | 3/6 | 50% | 33% | 0% | 0% | 2 | 1 | 3 | 0073 on main; activation not instructed | Cloud / Local (scheduler) | 8/14/31 | run engine in #796 |
+| 3.22 | 1/5 | 20% | 20% | 0% | 0% | 1 | 0 | 4 | D-214; clearing mapping, approval rule (owner package) | Cloud | 10/18/42 |  |
+| 3.23 | 4/11 | 36% | 36% | 0% | 0% | 4 | 0 | 7 | HTTP surface = LW-M6 P1; (c)(e)(f)(g) blocked by D-214 / 3.16 activation | Local (LW-M6 P1); Codex UI | 18/32/73 | engine+export docs on main, unwired |
+| 3.24 | 2/5 | 40% | 20% | 0% | 0% | 1 | 1 | 3 | Q-FX (mixed currency); OD-1 decided | Cloud | 8/14/31 | endpoint in #796 |
+| 3.25 | 0/7 | 0% | 0% | 0% | 0% | 0 | 0 | 7 | 3.23 stable definitions exist; UI (d) is Codex | Local (LW-M6 P5 backend a,b,c,e); Codex (d) | 18/32/73 |  |
+| 3.26 | 2/6 | 33% | 17% | 0% | 0% | 1 | 1 | 4 | 0075 on main; renderer/barcode; UI Codex | Local / Codex | 10/18/42 | lifecycle in #796 |
+| 3.27 | 1/10 | 10% | 10% | 0% | 0% | 1 | 0 | 9 | opening-balance SQL not authorized; OR-22 PENDING-EVIDENCE (D-578) | Cloud (accounting critical) | 22/41/94 |  |
+| 4.0 | 5/8 | 62% | 62% | 62% | 0% | 5 | 0 | 3 | V-7 (LW-M6 P6); V-11 workflow-file protection | Local (V-7 specs); Cloud | 8/14/31 |  |
+| 4.1 | 10/14 | 71% | 71% | 50% | 0% | 10 | 0 | 4 | CUTOVER-ACT; 4.1-1..6; V-10 approver identity; D-597 exact GRANT | Cloud (security) | 10/18/42 |  |
+| 4.2 | 6/12 | 50% | 33% | 0% | 0% | 4 | 2 | 6 | D-569 activation blocker; D-595 decided | Cloud (security) | 15/28/62 | L4b/L4c in #796 |
+| 4.3 | 10/11 | 91% | 91% | 0% | 0% | 10 | 0 | 1 | 4.3-ACT, CUTOVER-ACT owner items; V-4 | Cloud (critical) | 2/5/10 |  |
+| 4.4 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | signing/release owner-reserved | Cloud | 8/14/31 |  |
+| 4.5 | 2/11 | 18% | 18% | 0% | 0% | 2 | 0 | 9 | V-1/V-2 Windows evidence; E4-S1 questions; signing | Local (Linux-testable E-items); Cloud; owner VM | 22/41/94 |  |
+| 4.6 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | none external | Local / Cloud | 8/14/31 |  |
+| 4.7 | 0/5 | 0% | 0% | 0% | 0% | 0 | 0 | 5 | 3.17; open question 4.7-Q1; needs a migration (not authorized) | Cloud + Codex | 12/23/52 |  |
+| 5.1 | 1/4 | 25% | 25% | 0% | 0% | 1 | 0 | 3 | needs functional completeness; reference environment unknown | Local (scripts) / Cloud | 8/14/31 |  |
+| 5.2 | 3/6 | 50% | 50% | 50% | 0% | 3 | 0 | 3 | SA-04/SA-05 protected diff (D-590); independent review | Cloud (Opus) | 8/14/31 |  |
+
+Phases outside the slice table: the 24 complete phases (13 earlier + 3.7A-D, 3.8A, 3.8B, 3.9A-C, 3.10, 3.11): implementation 100 %, integration 100 %, activation 100 % (nothing released), release readiness 0 % (gates G2-G7 unmet; native, installer, professional accounting validation absent); remaining agent-hours 0 coding. 4.8 localization/UX: slice counts are Codex-tracked and NOT MEASURED, so no percentages are given (tracker: partial; open: #775 Wave 3 draft, F1-F6 `codex/ui-f1-f6`, V-51); agent-hours NOT MEASURED. 5.3 acceptance: 0 % implemented; not coding; depends on everything; owner reserved.
+
+### 12.3 Executive summary (slice basis over the 29 incomplete coding phases, T = 325)
+| Metric | Value | Denominator / evidence |
+|---|---|---|
+| Overall implementation (code exists on main or in PR #796 / reviewed branch) | 161 / 325 = 49.5 % (sensitivity with the 24 complete phases as 24 units: 185 / 349 = 53.0 %) | 152 merged + 9 not merged; unPR'd tooling and NC S7 excluded |
+| Integration (on main) | 152 / 325 = 46.8 % (sensitivity 176 / 349 = 50.4 %) | `origin/main` `1ecefbaa` |
+| Activation (live behaviour) | about 24 / 325 = 7.4 % (sensitivity 48 / 349 = 13.8 %) | tracker; 4.3 UNKNOWN counted 0 |
+| Release readiness | 0 of 7 gates (0 %) | section 9 gates |
+| Phases fully completed (implementation 100 % AND integration 100 % AND activated) | 24 | |
+| Nearly completed (implementation >= 80 %, not complete) | 1: 4.3 (91 %, slice 7 cutover missing; activation owner-gated) | threshold applied mechanically to the table above |
+| Partially completed (0 % < implementation < 80 %) | 27: 3.8C, 3.8D, 3.8E, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.26, 3.27, 4.0, 4.1, 4.2, 4.4, 4.5, 4.6, 5.1, 5.2 (26 by slice percentage) + 4.8 (tracker, no percentage) | 26 computed + 4.8 |
+| Genuinely unstarted (implementation 0 %) | 3: 3.25, 4.7, 5.3 | 3.25 backend starts in LW-M6 P5 |
+| Total | 24 + 1 + 27 + 3 = 55 | |
+Closest to done in coding terms (>= 70 %): 4.3 (91 %), 3.15 (73 %, pure components only, register and UI open), 3.8E (71 %, valuation unwired), 4.1 (71 %), 3.14 (69 %), 3.12 (67 %).
+
+## 13. Prioritized remaining-work plan
+Priority is by (a) unblocks the most slices, (b) not owner-gated, (c) risk. Owner/accounting items are listed separately so that coding is not idle.
+1. Merge Batch D (#796) after exact-head CI and `verify-head`; then keep `main` and the open Local branches reconciled (Cloud). Unblocks 7 slices and the registry bookkeeping chain.
+2. LW-M6 (active, Local): HTTP surface and export for existing engines (3.23, 3.8E, 3.17 statement, 3.19 report; about 8 to 12 slices incl. P1-P4), 3.25 designer backend (4 of 7 slices; UI is Codex), V-7 specs. Codex then builds the report pages and designer UI on the contracts in `docs/api-contracts/`.
+3. Cloud, not owner-gated: 3.12 Q3=B code and quota/scan remainder, 4.6 remaining slices, 5.2 policy slices (D-596, V-39) and independent review, 4.1 S8/S4 and S5 mark-read (D-597), 4.3 slice 7 is owner-gated (4.3-ACT), 4.0 V-3.. required e2e, 3.13 remaining non-5k slices.
+4. Local-eligible after LW-M6: 4.5 Linux-testable E-items, 4.6 operations slices, 5.1 stage 2/3 scripts, 3.20 adapters (XLSX/MT940/CAMT), 3.21 scheduler wiring, 3.26 renderer/barcode backend.
+5. Codex: #775 Wave 3 review and merge, V-51 F1-F6, NC D1 frontend, report pages, designer UI, 4.8 parity audit.
+6. Owner-gated (ask once, work continues elsewhere): D-214 (posting) and the S6 design revision with exact SQL hashes, Q-FX, D-569 plus independent security re-review, 3.27 opening-balance SQL, 3.8D contract, 4.3-ACT/CUTOVER-ACT, activation instructions for 0072-0075, professional accounting validation package (V-13/V-48, R-01), final acceptance.
+7. Last: 5.1 load measurement (needs functional completeness), 5.3.
+
+Critical release dependencies (unchanged from section 6, reordered by calendar risk): professional accounting validation and owner accounting decisions (calendar, not agent time), D-569 re-review, native Windows evidence and installer (V-1/V-2/V-3, 4.5), release identity (V-10/V-11/V-50), then 5.1/5.2/5.3.
+
+Tasks by actor. Claude Local (non-posting, no migration, non-security, test-composition work): LW-M6, 4.5 E-items, 4.6, 5.1 scripts, 3.20/3.21/3.26 backend remainder, report exports. Claude Cloud: anything migration-bearing or protected, accounting policy and posting (3.13-3.22), security (3.12, 4.1, 4.2, 4.3, 5.2), integration, independent reviews (Opus for Critical), hosted CI. Codex: all UI/UX (4.8, report pages, designer UI, NC UI, Wave 3, F1-F6) and its geometry/visual tests.
+
+## 14. Forecasts: method, measured basis and uncertainty
+
+Measured inputs (all read 2026-12-13):
+- Local package delivery, from commit timestamps (Local reports no wall clock: `docs/evidence/lw-m1/METRICS.md`: "Wall-clock: not available"; tokens/cost NOT AVAILABLE; owner interventions 0). Assignment file first committed to launch of last Local commit: LW-M1 about 2.4 h (16:31Z to 18:56Z, 3 slices, 58 tests added, 29 files), LW-M2 about 0.5 h (19:10Z to 19:40Z, 3 slices, 105 tests added), LW-M3 about 1.4 h (19:31Z to 20:56Z, 3-4 slices, 3138 lines). These are UPPER/LOWER bounds only: the assignment commit may precede or follow the real launch and commits are batched. Mean about 1.4 h per package, about 0.5 h per slice of Local coding (n = 3, packages deliberately chosen as tractable engine/skeleton work; not representative of accounting-critical slices).
+- Cloud integration after delivery: LW-M1 delivered 18:56Z, PR #791 opened 20:21Z, merged 21:24Z (about 2.5 h delivery to merge, MEASURED; includes two Opus reviews, fixes and one 31.7-min hosted cycle); LW-M2 delivered 19:40Z, PR #792 20:39Z, then folded into Batch D #796 (open); LW-M3 delivered 20:56Z, PR #794 21:14Z, folded into #796.
+- Hosted CI cycle: 25.2 and 31.1 min Backend wall (`docs/WORKFLOW-METRICS.md`).
+- Merged additions on main per day (MEASURED `git log --first-parent -m --shortstat`, lines added incl. docs/tests, not slices): 12-11 10 merges +33,070 lines; 12-12 4 merges +12,240; 12-13 31 merges +40,728 (UTC/Vienna boundary caveat). Slices per day were never recorded: 12-11 about 30 (lead's reading, includes backlog); NOT MEASURED otherwise.
+
+Method. Remaining coding R = 164 slices. Cloud/Codex-only slices and Local-eligible slices are separated: Local-eligible = about 32 (DERIVED by counting slices that LW-M6, the backlog and the audit mark as non-posting, migration-free and non-security: 3.23 7, 3.25 backend 4, 3.8E 2, 3.17 3, 3.19 3, 4.5 3, 4.6 3, 5.1 3, 4.0 3 = 31, rounded to 32). The remaining 132 slices are Cloud (including owner-gated slices that can only be coded inert); Codex UI slices are not in R (NOT MEASURED).
+
+Local agents (32 slices, packages of 3 slices, about 11 packages):
+| Scenario | 1 Local agent: Local time | 4 Local agents: Local time | Cloud review/integration (serial, per consolidated batch of about 3 packages, about 2.5 h each, about 4 batches) | Wall clock estimate |
+|---|---|---|---|---|
+| Optimistic (0.5 h per package, the LW-M2 pace) | about 6 h | about 1.5 h | about 10 h | 1 agent about 10-12 h; 4 agents about 10 h (review-bound) |
+| Realistic (1.4 h per package, the measured mean) | about 15 h | about 4 h | about 10 h | 1 agent about 15-20 h; 4 agents about 10-12 h (review-bound) |
+| Conservative (2.4 h per package, the LW-M1 pace, plus one re-delivery per two packages) | about 26 h + about 13 h rework = 39 h | about 10 h | about 14 h (more fix rounds, CI re-runs) | 1 agent about 40-50 h; 4 agents about 16-20 h |
+Reading: four Local agents shorten Local coding by about 4x only if file ownership never overlaps and PostgreSQL test capacity (2 workers by policy) is not the limit; the serial Cloud review/CI integration is the bottleneck, so the realistic gain of 4 over 1 agent is about 1.5-2x wall clock, not 4x. Local PG test capacity is NOT MEASURED for four agents (owner-reported single run 158 s test, 285 s wall).
+
+Cloud (lead plus up to 4 subagents; 132 slices + review/CI work). Rates (slices/day, whole Cloud team of 4 productive agents): optimistic 24 (about 80 % of the one measured 12-11 reading of about 30), realistic 12, conservative 6 (the audit's old-workflow 4-8/day). Growth factors 1.0 / 1.15 / 1.3 on 132 slices:
+| Scenario | Remaining Cloud coding | Days at that rate | Code-complete date if started 2026-12-14 |
+|---|---|---|---|
+| Optimistic | 132 slices | about 5.5 days | about 2026-12-19 |
+| Realistic | about 152 slices | about 12.7 days | about 2026-12-26 |
+| Conservative | about 172 slices | about 28.6 days | about 2027-01-12 |
+Whole-project coding agent-hours (all 164 slices at 2.5 / 4.6 / 10.4 h): about 410 / 754 / 1,706 agent-h; with Local taking 32 slices at its measured 0.5 h per slice plus review overhead the Cloud share falls to about 330 / 600 / 1,400 agent-h (derived: 132 x rate). Review overhead about 3 agent-h per batch, 14 batches, about 40 agent-h, not included above.
+
+Uncertainty: plus or minus 50 % on every figure; n = 3 Local packages; 12-11 rate is a single lead's reading; slices are equal-weighted (3.13 and 3.15 slices are larger than 4.6 slices); coding dates ignore owner latency. Owner decisions, hosted CI waits (about 25-32 min per cycle), professional accounting validation and native evidence are calendar-bound, are not reducible by agent count and are excluded; the production Release 1 date therefore cannot be derived from these numbers (NOT FORECASTABLE from repository evidence).
+
+## 15. NOT VERIFIED additions
+Hosted CI of PR #796; LW-M4 object `4b1c8cde` (not in this clone); contents of `docs/review-batch-d` (read only via the PR body); LW-M6 P1-P6 delivery (none yet); activated slice counts of 4.3; whether `claude/nc-s7-cheques` is already covered by merged work; Local wall-clock (no data).
