@@ -8,6 +8,8 @@ const { spawnSync } = require('child_process');
 
 const SRC = path.resolve(__dirname, '..', '..', '..', '..');       // repository root
 const MUTANTS = [
+  // owner report 2026-12-13: Set-OwnerOnlyAcl must touch only the DACL (Set-Acl with a fresh security object needs SeSecurityPrivilege)
+  { id: 'owner-only-acl-uses-set-acl', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'install.test.js', from: '  $item.SetAccessControl($acl)\n', to: '  Set-Acl -LiteralPath $Dir -AclObject $acl\n' },
   { id: 'single-lock-admission-atomicity', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'broker.test.js',
     from: "const a = await this.lock.acquire(timeoutMs === undefined ? this.cfg.lock.timeout_ms : timeoutMs, `broker-${process.pid}`);", to: 'const a = { handle: { lost: true } };' },
   { id: 'hash-pin', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'if (h !== pins.files[f])', to: 'if (false)' },

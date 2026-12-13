@@ -40,15 +40,21 @@ function ConvertTo-WslPath([string]$Distro, [string]$Path) {
   return [string]$last
 }
 # Restricts a folder to the current user, SYSTEM and Administrators (no inheritance); then verifies that no other principal can write (review H3).
+# LEAST PRIVILEGE (owner report 2026-12-13): only the DACL is read and written. `Set-Acl -AclObject <new DirectorySecurity>` makes the .NET security object persist sections beyond the
+# DACL, which needs SeSecurityPrivilege (PrivilegeNotHeldException for an ordinary, non-elevated administrator). Here the ACL is loaded with GetAccessControl(Access) (DACL section only: no
+# owner, group or SACL is read) and written back with SetAccessControl, which persists only the modified DACL section. No privilege is requested and ACL enforcement is unchanged: inheritance
+# is cut, every existing explicit rule is removed and exactly the three allowed principals get FullControl (Test-OwnerOnlyAcl verifies the result).
 function Set-OwnerOnlyAcl([string]$Dir) {
   $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-  $acl = New-Object System.Security.AccessControl.DirectorySecurity
+  $item = Get-Item -LiteralPath $Dir -Force
+  $acl = $item.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Access)
   $acl.SetAccessRuleProtection($true, $false)
+  foreach ($existing in @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) { [void]$acl.RemoveAccessRuleSpecific($existing) }
   $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
   foreach ($sid in @($me, (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')), (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))) {
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', $inherit, 'None', 'Allow')))
   }
-  Set-Acl -LiteralPath $Dir -AclObject $acl
+  $item.SetAccessControl($acl)
 }
 # RETURN CONTRACT (Set-StrictMode safe): Test-OwnerOnlyAcl and Assert-AdapterHashes ALWAYS return ONE string[] (the unary comma keeps PowerShell from unwrapping it: zero findings
 # would become $null and one finding a bare string, and `.Count` on those throws PropertyNotFoundStrict). Callers assign the result directly and may use `.Count`; they must NOT wrap the
