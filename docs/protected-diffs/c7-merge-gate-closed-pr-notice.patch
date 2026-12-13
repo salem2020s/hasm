@@ -1,0 +1,77 @@
+diff --git a/tools/verify/tests/verify-head.test.js b/tools/verify/tests/verify-head.test.js
+index f40c11ae..6be7a790 100644
+--- a/tools/verify/tests/verify-head.test.js
++++ b/tools/verify/tests/verify-head.test.js
+@@ -424,3 +424,27 @@ test("P3-4 N1: a CANCELLED run of a required check is reported even when the liv
+   const g = gate([bad]); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); refused(g.problems, /e2e-smoke: conclusion cancelled/);
+   const g2 = gate([feData([...rest, hosted, canc], { workflowRuns: [...done, wfr("frontend-selfhosted", "queued", 700)] })], { waitSeconds: 100 }); assert.strictEqual(g2.code, 1); assert.strictEqual(g2.timedOut, true);
+ });
++
++// ---- C7: merge-gate mode ends green with a notice when the LIVE pull request state is closed (or merged); everything else stays as before ----
++test("C7 gateLiveState: only the exact live state closed gives a notice, open is verified in full, everything else fails closed (mutations)", () => {
++  assert.deepStrictEqual(head.gateLiveState({ state: "open" }), { action: "verify" });
++  assert.strictEqual(head.gateLiveState({ state: "closed" }).action, "notice");
++  assert.match(head.gateLiveState({ state: "closed", merged: true }).msg, /is merged/);
++  assert.match(head.gateLiveState({ state: "closed", merged: false }).msg, /is closed/);
++  for (const bad of [{}, { state: undefined }, { state: null }, { state: "" }, { state: "CLOSED" }, { state: "Open" }, { state: "closed " }, { state: "merged" }, { state: "all" }, { state: true }, { merged: true }, { state: ["closed"] }, null, undefined, "closed", 1])
++    assert.strictEqual(head.gateLiveState(bad).action, "fail", JSON.stringify(bad));
++});
++test("C7 command line (fake gh): closed or merged exits 0 with a notice, open is verified as before, unknown, missing state and API errors fail; without the gate flag nothing changes", () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-c7-"));
++  try {
++    fs.writeFileSync(path.join(dir, "gh"), '#!/bin/sh\ncase "$*" in\n  *pulls/7*) [ -n "$FAKE_FAIL" ] && { echo boom >&2; exit 1; }; printf %s "$FAKE_PR" ;;\n  *repos/o/r) printf %s \'{"default_branch":"main"}\' ;;\n  *) echo unexpected >&2; exit 1 ;;\nesac\n', { mode: 0o755 });
++    const run = (pr, extra = [], env = {}) => spawnSync(process.execPath, [path.join(ROOT, "tools/verify/verify-head.js"), "--pr", "7", "--expect-sha", H, ...extra], { encoding: "utf8", env: { PATH: dir + ":" + process.env.PATH, GITHUB_REPOSITORY: "o/r", FAKE_PR: JSON.stringify(pr), ...env } });
++    const G = ["--require-trusted-checkout"];
++    const other = { base: { ref: "other" }, head: { sha: H } };   // an open PR runs into the unchanged trusted-checkout refusal (not the default branch)
++    for (const pr of [{ state: "closed", merged: false }, { state: "closed", merged: true }]) { const r = run(pr, G); assert.strictEqual(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /NOTICE: pull request is (closed|merged)/); }
++    let r = run({ state: "open", ...other }, G); assert.strictEqual(r.status, 1); assert.match(r.stderr, /not the default branch/); assert.doesNotMatch(r.stdout, /NOTICE/);
++    for (const pr of [{ ...other }, { state: "weird", ...other }, { state: null, ...other }]) { r = run(pr, G); assert.strictEqual(r.status, 1, JSON.stringify(pr)); assert.match(r.stderr, /expected "open" or "closed"/); assert.doesNotMatch(r.stdout, /NOTICE/); }
++    r = run({ state: "closed" }, G, { FAKE_FAIL: "1" }); assert.strictEqual(r.status, 1); assert.match(r.stderr, /could not verify the checkout/); assert.doesNotMatch(r.stdout, /NOTICE/);
++    r = run({ state: "closed" }, []); assert.doesNotMatch(r.stdout, /NOTICE/, "without the gate flag a closed PR is still refused, never a notice"); assert.notStrictEqual(r.status, 0);
++  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
++});
+diff --git a/tools/verify/verify-head.js b/tools/verify/verify-head.js
+index 6d52330b..24fd15c3 100644
+--- a/tools/verify/verify-head.js
++++ b/tools/verify/verify-head.js
+@@ -302,6 +302,18 @@ function evaluateMainPush(runs, sha, expected) {
+   return { problems, pending, warnings, workflows: by.size };
+ }
+ 
++/**
++ * Merge-gate mode only (--require-trusted-checkout): classify the LIVE pull request object read from the REST API at run time (never the event payload). A late labeled/unlabeled/edited event on a pull request that is
++ * already closed or merged has nothing left to gate (it cannot be merged), so the job ends green with a notice instead of a misleading failure. Only the exact string "closed" gives "notice"; "open" gives "verify"
++ * (the unchanged full verification); anything else, a missing or non-object value is "fail" (fail closed). A reopened pull request reads "open" and is verified in full.
++ */
++function gateLiveState(prObj) {
++  const st = prObj && typeof prObj === "object" ? prObj.state : undefined;
++  if (st === "open") return { action: "verify" };
++  if (st === "closed") return { action: "notice", msg: `pull request is ${prObj.merged === true ? "merged" : "closed"} (live state from the API): nothing to gate, it cannot be merged (a reopened pull request is verified in full)` };
++  return { action: "fail", msg: `the live state of the pull request is ${JSON.stringify(st)}, expected "open" or "closed" (fail closed)` };
++}
++
+ function usage(msg) { console.error(`verify-head: ${msg}\nusage: node tools/verify/verify-head.js --pr <n> --expect-sha <40 hex> [--wait <s>] [--interval <s>] [--grace <s>] [--strict-attempts] [--require-trusted-checkout] [--manifest <file>] [--input <json>]`); process.exit(2); }
+ 
+ function main() {
+@@ -342,7 +354,13 @@ function main() {
+     if (has("--require-trusted-checkout")) {
+       let checkoutSha = ""; try { checkoutSha = execFileSync("git", ["-C", __dirname, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { /* reported below */ }
+       let bad;
+-      try { const prObj = api(`repos/${repo}/pulls/${pr}`); bad = trustedCheckoutProblem({ api, repo, baseRef: prObj.base.ref, checkoutSha, headSha: prObj.head.sha }); } catch (e) { bad = "could not verify the checkout of the verification tool: " + String(e.message).split("\n")[0]; }
++      try {
++        const prObj = api(`repos/${repo}/pulls/${pr}`);
++        const live = gateLiveState(prObj);
++        if (live.action === "notice") { console.log("NOTICE: " + live.msg); process.exit(0); }
++        if (live.action === "fail") bad = live.msg;
++        else bad = trustedCheckoutProblem({ api, repo, baseRef: prObj.base.ref, checkoutSha, headSha: prObj.head.sha });
++      } catch (e) { bad = "could not verify the checkout of the verification tool: " + String(e.message).split("\n")[0]; }
+       if (bad) { console.error("HEAD VERIFICATION FAILED:\n - " + bad); process.exit(1); }
+       console.log(`trusted checkout: ${checkoutSha.slice(0, 7)} is on the base branch`);
+     }
+@@ -353,5 +371,5 @@ function main() {
+   if (result.code !== 0) { console.error("HEAD VERIFICATION FAILED:\n - " + result.problems.join("\n - ")); process.exit(1); }
+   console.log(`All required checks are green on ${expectSha.slice(0, 7)} (${result.polls} evaluation${result.polls === 1 ? "" : "s"})`);
+ }
+-module.exports = { expectedPushWorkflows, pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
++module.exports = { gateLiveState, expectedPushWorkflows, pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
+ if (require.main === module) main();
