@@ -351,3 +351,38 @@ test('V-23: checkpoint sync text carries the Local-SDK-Fence line and passes the
   assert.ok(L.checkFence(rsv, facts(mk(tok)), tok + 1).some((r) => r.code === 'STALE_WORKER'), 'superseded reservation rejected');
   assert.ok(L.checkFence(rsv, facts(mk(tok).replace(/Local-SDK-Fence:.*\n/, '')), tok).some((r) => r.code === 'FENCE_MISSING'), 'a text without the fence line is rejected');
 });
+
+// ---- Windows encodings (F-01): a policy/reservation written by Windows PowerShell 5.1 carries a UTF-8 BOM or is UTF-16 with BOM. Tolerated: those three; everything else stays fail closed.
+const LIB = require('../lib.js');
+const ENC_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hasm-enc-'));
+const encFile = (name, buf) => { const f = path.join(ENC_DIR, name); fs.writeFileSync(f, buf); return f; };
+const u16le = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]);
+const u16be = (s) => { const b = Buffer.from(s, 'utf16le'); b.swap16(); return Buffer.concat([Buffer.from([0xfe, 0xff]), b]); };
+const POL = JSON.stringify(OWNER, null, 1).replace(/\n/g, '\r\n');
+test('encoding: readKitPolicy accepts plain UTF-8, UTF-8 BOM, UTF-16 LE BOM and UTF-16 BE BOM (identical result)', () => {
+  const plain = KP.readKitPolicy(encFile('p.json', Buffer.from(POL, 'utf8')));
+  for (const [n, b] of [['bom.json', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(POL, 'utf8')])], ['le.json', u16le(POL)], ['be.json', u16be(POL)]]) assert.deepEqual(KP.readKitPolicy(encFile(n, b)), plain, n);
+  assert.equal(plain.ignored_keys[0], 'owner_extra_key');
+});
+test('encoding: empty, BOM-only, truncated UTF-16, wrong content and non-BOM UTF-16 still fail closed with the same BrokerError code 3', () => {
+  for (const [n, b] of [['empty', Buffer.alloc(0)], ['bomonly', Buffer.from([0xef, 0xbb, 0xbf])], ['le-bom-only', Buffer.from([0xff, 0xfe])], ['le-odd', Buffer.concat([u16le(POL), Buffer.from([0x41])]).subarray(0, 7)], ['nobom-utf16', Buffer.from(POL, 'utf16le')], ['garbage', Buffer.from([0xff, 0xfe, 0x00, 0xd8])], ['bad', Buffer.from('{', 'utf8')]]) {
+    assert.throws(() => KP.readKitPolicy(encFile(n + '.json', b)), (e) => e.name === 'BrokerError' && e.code === 3 && /not valid JSON/.test(e.message), n);
+  }
+});
+test('encoding: size cap of the kit policy file is kept (64 KiB)', () => { assert.throws(() => KP.readKitPolicy(encFile('big.json', Buffer.alloc(64 * 1024 + 1, 0x20))), (e) => e.code === 3 && /64 KiB/.test(e.message)); });
+test('encoding: lib helper decodes the four forms and parseJsonText tolerates a leading BOM but keeps every other check', () => {
+  assert.equal(LIB.decodeTextTolerant(Buffer.from('{"a":1}')), '{"a":1}'); assert.equal(LIB.decodeTextTolerant(Buffer.from('﻿{"a":1}')), '{"a":1}');
+  assert.equal(LIB.decodeTextTolerant(u16le('{"a":"ا"}')), '{"a":"ا"}'); assert.equal(LIB.decodeTextTolerant(u16be('{"a":"ا"}')), '{"a":"ا"}'); assert.equal(LIB.decodeTextTolerant(Buffer.alloc(0)), '');
+  assert.deepEqual(LIB.parseJsonText('﻿{"a":1}', 'x'), { a: 1 });
+  assert.throws(() => LIB.parseJsonText('﻿{"a":1,"a":2}', 'x'), /duplicate/i); assert.throws(() => LIB.parseJsonText('﻿', 'x'), /invalid JSON/); assert.throws(() => LIB.parseJsonText('﻿[]', 'x'), /top level/);
+  assert.throws(() => LIB.parseJsonText('﻿﻿{}', 'x'), /invalid JSON/, 'only ONE BOM is tolerated');
+});
+test('encoding: the task CLI reads a BOM or UTF-16 reservation file and the b64 hand-off with a BOM identically', () => {
+  const T = path.join(__dirname, '..', 'task', 'local-sdk-task.js');
+  const run = (a) => spawnSync(process.execPath, [T, ...a], { encoding: 'utf8', env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  const txt = '{"schema":"hasm-local-sdk-reservation/1"}';
+  const base = run(['validate', '--reservation', encFile('r0.json', Buffer.from(txt))]);
+  assert.ok(base.stdout.length > 0, base.stderr);
+  for (const [n, b] of [['r1.json', Buffer.from('﻿' + txt)], ['r2.json', u16le(txt)]]) assert.equal(run(['validate', '--reservation', encFile(n, b)]).stdout, base.stdout, n);
+  assert.equal(run(['validate', '--reservation-b64', Buffer.from('﻿' + txt).toString('base64')]).stdout, base.stdout);
+});

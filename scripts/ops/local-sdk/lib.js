@@ -32,8 +32,21 @@ const PRIORITY = [10, 12, 11, 14, 13, 15, 17, 16];
 const R = (code, detail) => ({ code, detail: String(detail === undefined ? '' : detail) });
 
 // ---------------------------------------------------------------- input
+// Windows PowerShell 5.1 (`Set-Content -Encoding UTF8`, `Out-File`, `>`) and old editors write a UTF-8 BOM or UTF-16 with BOM. Accepted formats: UTF-8 (plain or BOM), UTF-16 LE/BE WITH BOM. Nothing else is guessed;
+// invalid content still fails in the caller's own parser (fail closed). ONE helper for every text/JSON file that may originate on Windows.
+function decodeTextTolerant(buf) {
+  if (!Buffer.isBuffer(buf)) throw new InputError('not a buffer');
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2, 2 + ((buf.length - 2) & ~1)).toString('utf16le');
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) { const b = Buffer.from(buf.subarray(2, 2 + ((buf.length - 2) & ~1))); b.swap16(); return b.toString('utf16le'); }
+  const t = buf.toString('utf8');
+  return t.charCodeAt(0) === 0xfeff ? t.slice(1) : t;
+}
+const readTextFileTolerant = (file) => decodeTextTolerant(fs.readFileSync(file));
+const stripBom = (text) => (typeof text === 'string' && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
 function parseJsonText(text, label) {
   if (typeof text !== 'string') throw new InputError(`${label}: not text`);
+  text = stripBom(text);
   if (Buffer.byteLength(text) > MAX_JSON_BYTES) throw new InputError(`${label}: larger than ${MAX_JSON_BYTES} bytes`);
   let v;
   try { v = JSON.parse(text); } catch (e) { throw new InputError(`${label}: invalid JSON`); }
@@ -534,6 +547,6 @@ function finish(command, reasons, facts, opts = {}) {
   return { verdict: { schema: 'hasm-local-sdk-verdict/1', command, verdict, code, reasons, facts }, exit };
 }
 
-module.exports = { SKEW_SEC, EXIT, PRIORITY, R, InputError, parseJsonText, ts, loadSchema, checkSchema, validGlob, globToRegex, matchGlob, unsafePath,
+module.exports = { decodeTextTolerant, readTextFileTolerant, stripBom, SKEW_SEC, EXIT, PRIORITY, R, InputError, parseJsonText, ts, loadSchema, checkSchema, validGlob, globToRegex, matchGlob, unsafePath,
   BUILTIN_FORBIDDEN, validateReservation, activeStatus, checkAttestation, enforcementFacts, checkClaim, parseRawDiffZ, checkDiff, fenceOf, checkFence,
   checkLock, checkCheckpoint, checkReclaim, finish, sha256, MAX_JSON_BYTES };
