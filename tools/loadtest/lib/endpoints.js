@@ -34,6 +34,12 @@ const ENDPOINTS = {
   stockBalances: ["GET", `${C}/stock-balances`],
   trialBalance: ["GET", `${C}/reports/trial-balance`],
   generalLedger: ["GET", `${C}/reports/general-ledger`],
+  // stage 2 (LW-47): read-only reads delivered after stage 1 (permissions in docs/PERF-LOAD-STAGE2.md)
+  chequeList: ["GET", `${C}/cheques`],
+  chequeDueSoon: ["GET", `${C}/cheques/due-soon`],
+  receivablesOpenItems: ["GET", `${C}/receivables/open-items`],
+  receivablesAgeing: ["GET", `${C}/receivables/ageing`],
+  stockMovement: ["GET", `${C}/stock-balances/movement`],
 };
 
 // Request-body fields per backend record (camelCase JSON names). Checked against the C# records by the smoke test.
