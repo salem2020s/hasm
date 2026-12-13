@@ -43,7 +43,7 @@ function Set-OwnerOnlyAcl([string]$Dir) {
 }
 # RETURN CONTRACT (Set-StrictMode safe): Test-OwnerOnlyAcl and Assert-AdapterHashes ALWAYS return ONE string[] (the unary comma keeps PowerShell from unwrapping it: zero findings
 # would become $null and one finding a bare string, and `.Count` on those throws PropertyNotFoundStrict). Callers assign the result directly and may use `.Count`; they must NOT wrap the
-# call in @(...) (that would nest the array). scripts/ops/local-sdk/tests/ps-return-contract.test.js enforces this statically.
+# call in @(...) or $(...) (that would nest the array), pipe it to ForEach-Object / Where-Object, or iterate it with `foreach (... in <helper>)` (the array is then ONE item). scripts/ops/local-sdk/tests/ps-return-contract.test.js enforces this statically.
 # Pure core (testable without a real ACL): the principals of the allow-rules that can write and are not in $OkSids.
 function Get-ForeignWriterNames($Access, [string[]]$OkSids) {
   $bad = New-Object System.Collections.Generic.List[string]

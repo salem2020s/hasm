@@ -26,7 +26,12 @@ function lint(files) {          // files: { name: text }
       for (const m of fn.body.matchAll(/\breturn\s+(?!,)\$(\w+)\.ToArray\(\)/g)) f.push({ rule: 'R1', file, fn: fn.name, detail: `return $${m[1]}.ToArray() (bare)` });
       if (COMMA_FUNCS.includes(fn.name) && !/\breturn\s*,/.test(fn.body)) f.push({ rule: 'R1', file, fn: fn.name, detail: 'a comma-contract helper has no `return ,`' });
     }
-    for (const name of COMMA_FUNCS) { if (new RegExp(`[@$]\\(\\s*${name}\\b`).test(text)) f.push({ rule: 'R2', file, fn: name, detail: 'comma-contract helper wrapped in @()/$() (nested array)' }); }
+    for (const name of COMMA_FUNCS) {
+      if (new RegExp(`[@$]\\(\\s*${name}\\b`).test(text)) f.push({ rule: 'R2', file, fn: name, detail: 'comma-contract helper wrapped in @()/$() (nested array)' });
+      // the helper's one-item array piped on (`Helper ... | ForEach-Object`, `| Where-Object`, `| % {`) or iterated with foreach is seen as ONE item
+      if (new RegExp(`^(?!\\s*function\\b)[^\\n#]*\\b${name}\\b[^|\\n]*\\|\\s*(?:ForEach-Object|Where-Object|Select-Object|Sort-Object|%|\\?)`, 'm').test(text)) f.push({ rule: 'R2', file, fn: name, detail: 'comma-contract helper piped to a cmdlet (the array is ONE pipeline item)' });
+      if (new RegExp(`\\bforeach\\s*\\([^)]*\\bin\\s+\\(?\\s*${name}\\b`, 'i').test(text)) f.push({ rule: 'R2', file, fn: name, detail: 'foreach directly over a comma-contract helper (one iteration over the whole array)' });
+    }
     const lines = text.split('\n'); const unwrapped = new Map();
     lines.forEach((l, i) => { const a = /^\s*\$(\w+)\s*=\s*(?!@\()(.*)$/.exec(l); if (a && PIPE_CMDLETS.test(a[2]) && !/^\s*\(?\s*\[/.test(a[2])) unwrapped.set(a[1], i + 1); });
     lines.forEach((l, i) => { for (const m of l.matchAll(/\$(\w+)\.(Count|Length)\b/g)) if (unwrapped.has(m[1]) && unwrapped.get(m[1]) <= i + 1) f.push({ rule: 'R3', file, fn: '-', detail: `$${m[1]}.${m[2]} at line ${i + 1}, assigned from a pipeline without @() at line ${unwrapped.get(m[1])}` }); });

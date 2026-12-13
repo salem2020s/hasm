@@ -37,7 +37,7 @@ function nodeTests(name, files) {
   const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
   if (missing.length) return set(name, 'FAIL', { detail: `missing: ${missing.join(',')}` });
   // `timeout` puts itself in its own process group and signals the WHOLE group on expiry: node --test alone would die and leave its test subprocess (and the unprivileged processes) running (review R3-L4)
-  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 960000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 960000, env: { ...process.env, HASM_SDK_ENV: 'test', HASM_SDK_PROFILE: profile } });
   const c = parseTap(r.stdout || '');
   set(name, verdict(c, r.status === 0), { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) SKIPPED (NOT VERIFIED: usually need root, pwsh or a tool that is absent)` : undefined });
 }
@@ -55,7 +55,7 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js']);
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');

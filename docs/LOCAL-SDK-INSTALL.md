@@ -66,6 +66,13 @@ Local sharded PostgreSQL validation of the exact head of a branch; product code 
 | worker has no shell/git, Glob/Read cannot leave the worktree | `Hook.test_no_shell_and_no_git_for_a_worker_at_all`, `Hook.test_read_glob_grep_cannot_leave_the_worktree` |
 | `--pilot` isolated tool-free streaming pilot | unchanged code (the pilot path still uses `deny_tool`); exercised only indirectly: **real SDK/API NOT VERIFIED** |
 
+## Verify the StrictMode return-contract fix on Windows (read-only, optional)
+After `Install-HasmLocalSdk.ps1` fails with `PropertyNotFoundStrict` on `Count` (fixed: the helpers `Test-OwnerOnlyAcl` and `Assert-AdapterHashes` now always return one string array), this single line of Windows PowerShell 5.1 runs the regression check on your machine and prints PASS or FAIL. It changes nothing in the installation: it only creates and deletes its own temporary folders under `%TEMP%` (the ACL checks use a throw-away folder there).
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Repository\scripts\ops\local-sdk\tests\ps\ReturnContract.ps1 -CommonPath C:\HASM\Repository\scripts\ops\local-sdk\install\HasmSdkCommon.ps1; if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
+```
+Each line starts with `RESULT <check> PASS|FAIL|SKIPPED`; the real-ACL checks (`owner_only_acl_*`) run only on Windows. NOT VERIFIED: this script has run under pwsh 7 on Linux only, not yet on Windows PowerShell 5.1. This check is not part of `Validate-HasmLocalSdk.ps1`.
+
 ## Rollback and uninstall (nothing is deleted by default)
 Adapters: copy back from `<Target>\backup\<time>`; console: v06 and `hasm_console_v06.py.bak-<time>` are untouched; config: `Deactivate-HasmLocalSdk.ps1 -Rollback`; release: `ln -sfn <previous release from /var/backups/hasm-sdk/previous-release-*.txt> /opt/hasm-sdk/current`. Full removal (manual, root, only on the owner's decision): `/opt/hasm-sdk`, `/etc/hasm-sdk`, `/var/lib/hasm-sdk`, the users `hasm-broker`, `hasm-pgtest` and the group `hasm-sdk`, `<Target>\adapters`.
 
