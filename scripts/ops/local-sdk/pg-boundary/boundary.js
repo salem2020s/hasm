@@ -201,10 +201,11 @@ const ISOLATE_SCRIPT = ISOLATE_SH;
 function unprivArgv(cfg, argv, { cwd, env, net, rw, ro, timeout_s } = {}) {
   const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
   return {
-    who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_ms: (timeout_s || l.step_timeout_s) * 1000,
+    who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_ms: ((timeout_s || l.step_timeout_s) + 30) * 1000,   // host-side backstop only; the in-namespace `timeout` is the real limit
+   
     env: { PATH: '/usr/bin:/bin', ...(env || {}) },
     // the step's working directory is entered inside the new root by a tiny wrapper (cd then exec): the sandbox script itself only knows absolute binds
-    argv: sandboxArgv(cfg, cwd ? ['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', cwd, ...argv] : argv, { net, rw: [...(rw || [])], ro: [...(ro || [])], limits: l }),
+    argv: sandboxArgv(cfg, cwd ? ['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', cwd, ...argv] : argv, { net, rw: [...(rw || [])], ro: [...(ro || [])], limits: l, timeoutS: timeout_s || l.step_timeout_s }),
   };
 }
 // Static policy: a root step may only execute an allow-listed system binary, or a file inside the pinned base; no argument of a root step may name a path under the
@@ -289,6 +290,7 @@ if mode == 'hashtree':
         for n in sorted(os.listdir(fd)):
             r = rel + '/' + n if rel else n
             s = os.stat(n, dir_fd=fd, follow_symlinks=False)
+            if s.st_uid != 0 or (s.st_mode & 0o022): raise RuntimeError('not root-owned or group/other writable: ' + r)
             if stat.S_ISDIR(s.st_mode):
                 c = odir(n, fd)
                 try: walk(c, r, depth + 1)
@@ -388,7 +390,7 @@ function runStep(step, io = {}) {
   if (step.newroot) fs.mkdirSync(step.newroot, { recursive: true, mode: 0o755 });      // the (host side) mount point of the minimal root; each step mounts its own private tmpfs on it
   // wall-clock limit (review NEW2-L1): spawnSync kills the unshare process; --kill-child then kills the whole PID namespace, so a sleeping test cannot hold the drain or the cluster
   const r = spawnSync(step.argv[0], step.argv.slice(1), { cwd: step.cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: step.timeout_ms || undefined, killSignal: 'SIGKILL' });
-  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT after ${step.timeout_ms} ms` };
+  if ((r.error && r.error.code === 'ETIMEDOUT') || (step.newroot && r.status === 137)) return { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT: the wall-clock limit of the step expired (or it was killed); the whole PID namespace was removed` };
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -472,6 +474,19 @@ function prefetchPlan(cfg, baseSha, tmp, cache, { locked = false, netPrivate = f
       { env: { ...TOOL_ENV(home), NUGET_PACKAGES: pk }, ro: [ro], rw: [out], net: netPrivate ? 'private' : undefined }) },
   ] };
 }
+// Builds the prefetch layout (also used by the tests to probe it as the worker uid): `base` = ROOT-OWNED read-only export of the base commit, `out` = 0700 owned by the DISTINCT prefetch uid.
+function preparePrefetchTree(cfg, repo, baseSha, tmp, cache, { netPrivate = false } = {}) {
+  const plan0 = prefetchPlan(cfg, baseSha, tmp, cache);
+  fs.mkdirSync(plan0.ro, { mode: 0o755 });
+  const ar = spawnSync('/usr/bin/git', ['-C', repo, '-c', 'core.fsmonitor=false', 'archive', '--format=tar', baseSha, 'src', 'tests'], { env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }, maxBuffer: 512 * 1024 * 1024 });
+  if (ar.status !== 0) throw refuse(`git archive failed: ${String(ar.stderr).slice(0, 150)}`);
+  const tx = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', plan0.ro], { input: ar.stdout, env: { PATH: '/usr/bin:/bin' } }); if (tx.status !== 0) throw new BrokerError(3, 'tar extract failed');
+  spawnSync('/usr/bin/chown', ['-R', '0:0', plan0.ro]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan0.ro]);       // ROOT-OWNED, read-only for every other uid
+  const locked = listFiles(plan0.ro).some((f) => /(^|\/)packages\.lock\.json$/.test(f));
+  const plan = prefetchPlan(cfg, baseSha, tmp, cache, { locked, netPrivate }); plan.locked = locked;
+  const mk = spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(cfg.prefetch_unpriv.uid), '-g', String(cfg.prefetch_unpriv.gid), plan.out, plan.src, plan.home, plan.packages]); if (mk.status !== 0) throw new BrokerError(3, 'cannot create the prefetch directories');
+  return plan;
+}
 function prefetch({ cfg, repo, baseSha, env = process.env, netPrivate = false }) {
   assertRoot(); if (!/^[0-9a-f]{40}$/.test(baseSha)) throw refuse('base_sha invalid');
   if (!cfg.prefetch_unpriv) throw refuse('prefetch_unpriv is not configured (a DISTINCT dedicated uid is required)');
@@ -481,22 +496,14 @@ function prefetch({ cfg, repo, baseSha, env = process.env, netPrivate = false })
   if (fs.existsSync(cache) || fs.existsSync(mf)) throw refuse(`${cache} exists; a prepared cache is never overwritten`);
   const tmp = fs.mkdtempSync(path.join(assertRootOwnedPath(cfg.work_root), 'prefetch-')); fs.chmodSync(tmp, 0o711);   // unlistable (0711) and its random name is unknown to anyone else
   try {
-    const plan0 = prefetchPlan(cfg, baseSha, tmp, cache);
-    fs.mkdirSync(plan0.ro, { mode: 0o755 });
-    const ar = spawnSync('/usr/bin/git', ['-C', repo, '-c', 'core.fsmonitor=false', 'archive', '--format=tar', baseSha, 'src', 'tests'], { env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }, maxBuffer: 512 * 1024 * 1024 });
-    if (ar.status !== 0) throw refuse(`git archive failed: ${String(ar.stderr).slice(0, 150)}`);
-    const tx = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', plan0.ro], { input: ar.stdout, env: { PATH: '/usr/bin:/bin' } }); if (tx.status !== 0) throw new BrokerError(3, 'tar extract failed');
-    spawnSync('/usr/bin/chown', ['-R', '0:0', plan0.ro]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan0.ro]);       // ROOT-OWNED, read-only for every other uid
-    const locked = listFiles(plan0.ro).some((f) => /(^|\/)packages\.lock\.json$/.test(f));
-    const plan = prefetchPlan(cfg, baseSha, tmp, cache, { locked, netPrivate });
-    const mk = spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(cfg.prefetch_unpriv.uid), '-g', String(cfg.prefetch_unpriv.gid), plan.out, plan.src, plan.home, plan.packages]); if (mk.status !== 0) throw new BrokerError(3, 'cannot create the prefetch directories');
+    const plan = preparePrefetchTree(cfg, repo, baseSha, tmp, cache, { netPrivate });
     for (const st of plan.steps) { const r = runStep(st, {}); if (r.status !== 0) throw new BrokerError(3, `${st.id} failed (exit ${r.status}): ${String(r.stderr || '').slice(-200)}`); }
     // the namespace (and every process of the prefetch uid) is gone: root now fixes ownership, hashes EVERY file by descriptor walk and pins it in a root-owned manifest
     spawnSync('/usr/bin/chown', ['-R', '0:0', plan.packages]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan.packages]);
     const files = hashTree(plan.packages);
     fs.renameSync(plan.packages, cache);
-    fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-cache-manifest/1', base_sha: baseSha, locked, created_at: new Date().toISOString(), files }), { mode: 0o644, flag: 'wx' });
-    return { cache, manifest: mf, files: Object.keys(files).length, locked };
+    fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-cache-manifest/1', base_sha: baseSha, locked: plan.locked, created_at: new Date().toISOString(), files }), { mode: 0o644, flag: 'wx' });
+    return { cache, manifest: mf, files: Object.keys(files).length, locked: plan.locked };
   } finally { try { removeTree(tmp); } catch (e) { /* ignore */ } }
 }
-module.exports = { verifyAccount, verifyCache, hashTree, prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };
+module.exports = { preparePrefetchTree, verifyAccount, verifyCache, hashTree, prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };

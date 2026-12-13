@@ -383,8 +383,8 @@ rt('M2/restore: the unprivileged environment is scrubbed (no root variable, no c
     const st = B.unprivArgv(cfg, ['/usr/bin/env'], { env: B.TOOL_ENV('/nonexistent-home') }); const r = B.runStep(st, {}); assert.equal(r.status, 0, r.stderr);
     for (const k of ['ROOTSECRET', 'NUGET_API_KEY', 'SUDO_USER', 'HASM_SDK_ENV']) assert.ok(!new RegExp(`^${k}=`, 'm').test(r.stdout), k);
     assert.ok(/^PATH=/m.test(r.stdout) && /^DOTNET_CLI_TELEMETRY_OPTOUT=1/m.test(r.stdout));
-    const p = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', 'echo pid=$$; grep -E "^Max (processes|open files)" /proc/self/limits'], {}), {}); assert.equal(p.status, 0, p.stderr);
-    assert.match(p.stdout, /pid=1\n/, 'PID 1 of its own PID namespace'); assert.match(p.stdout, /Max processes\s+4096\s+4096/); assert.match(p.stdout, /Max open files\s+8192\s+8192/);
+    const p = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', 'echo init=$(cat /proc/1/comm); grep -E "^Max (processes|open files)" /proc/self/limits'], {}), {}); assert.equal(p.status, 0, p.stderr);
+    assert.match(p.stdout, /init=timeout/, 'own PID namespace whose init is the wall-clock supervisor'); assert.match(p.stdout, /Max processes\s+4096\s+4096/); assert.match(p.stdout, /Max open files\s+8192\s+8192/);
   } finally { delete process.env.ROOTSECRET; delete process.env.NUGET_API_KEY; delete process.env.SUDO_USER; }
 });
 rt('M2: leftover unprivileged processes die with the step (no build server survives)', () => {
@@ -526,4 +526,61 @@ test('NEW2-M2/M2: plan facts (restore: private netns + cache source + no proxy; 
   for (const must of ['pivot_root', 'umount -l /.old', 'mount --make-rprivate /', 'mount -t tmpfs', 'ISOLATION_SELFCHECK_FAILED', '--no-new-privs', 'prlimit', 'seccomp.py', 'bind_ro "$d"']) assert.ok(SB.ISOLATE_SH.includes(must), must);
   for (const must of ['/proc/self/mountinfo', '9p', 'drvfs', 'virtiofs', 'binfmt_misc', 'AF_VSOCK', 'WSL', 'cmd.exe', '/dev/']) assert.ok(SB.ISOLATION_CHECK.includes(must), must);
   const pcfg = { ...cfg, prefetch_unpriv: { user: 'lsdkpf', uid: 59904, gid: 59904 } }; const pf = B.prefetchPlan(pcfg, 'a'.repeat(40), '/var/lib/x/pf', '/c'); assert.ok(!pf.steps[0].argv.includes('--net'), 'prefetch is the ONLY step with network'); assert.ok(pf.steps[0].argv.includes('59904'), 'a DISTINCT uid'); assert.ok(!pf.steps[0].argv.includes(String(UID)));
+});
+
+// ------------------------------------------------------------- review NEW2-M1: prefetch by a DISTINCT uid, root-owned read-only base, pinned package manifest; NEW2-L1 wall-clock timeout
+const PF = { user: 'lsdkpf', uid: 59904, gid: 59904 };
+const PF_BUSY = SAFE_ROOT && (getent('passwd', 'lsdkpf').status === 0 || getent('passwd', String(PF.uid)).status === 0 || getent('group', 'lsdkpf').status === 0);
+let pfMade = false;
+if (SAFE_ROOT && !PF_BUSY) { pfMade = sh('/usr/sbin/groupadd', '-g', String(PF.gid), PF.user).status === 0 && sh('/usr/sbin/useradd', '-u', String(PF.uid), '-g', String(PF.gid), '-M', '-N', '-s', '/usr/sbin/nologin', PF.user).status === 0; }
+test.after(() => { if (pfMade) { sh('/usr/sbin/userdel', PF.user); sh('/usr/sbin/groupdel', PF.user); } });
+const rtp = pfMade ? test : (name) => test(name, { skip: 'NOT VERIFIED: the prefetch test account is held by an account this run did not create (or not root)' });
+function mkCache(sha, files = { 'a/1.0/a.1.0.nupkg': 'PKG-A', 'b/2.0/b.2.0.nupkg': 'PKG-B' }) {
+  const pins = path.join(ROOT_AREA, 'pins'); fs.mkdirSync(pins, { recursive: true, mode: 0o755 }); const c = path.join(pins, `${sha}.nuget`); fs.rmSync(c, { recursive: true, force: true });
+  for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(c, f)), { recursive: true, mode: 0o755 }); fs.writeFileSync(path.join(c, f), t, { mode: 0o644 }); }
+  spawnSync('/usr/bin/chmod', ['-R', 'go-w', c]); const m = B.hashTree(c); fs.writeFileSync(path.join(pins, `${sha}.nuget.manifest.json`), JSON.stringify({ schema: 'hasm-local-sdk-cache-manifest/1', base_sha: sha, files: m }), { mode: 0o644 }); return c;
+}
+rt('NEW2-M1: the cache is verified against its root-owned manifest before every restore: unknown, changed, missing, linked or foreign-owned files refuse; the worker uid can never write it', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const sha = 'c'.repeat(40); const c = mkCache(sha);
+  assert.equal(B.verifyCache(cfg, sha).files, 2);
+  fs.appendFileSync(path.join(c, 'a/1.0/a.1.0.nupkg'), 'POISON'); refused(() => B.verifyCache(cfg, sha), /CACHE_CHANGED/); fs.writeFileSync(path.join(c, 'a/1.0/a.1.0.nupkg'), 'PKG-A'); assert.equal(B.verifyCache(cfg, sha).files, 2);
+  fs.writeFileSync(path.join(c, 'evil.nupkg'), 'x'); refused(() => B.verifyCache(cfg, sha), /CACHE_UNKNOWN_FILE/); fs.rmSync(path.join(c, 'evil.nupkg'));
+  fs.rmSync(path.join(c, 'b/2.0/b.2.0.nupkg')); refused(() => B.verifyCache(cfg, sha), /CACHE_MISSING_FILE/); fs.writeFileSync(path.join(c, 'b/2.0/b.2.0.nupkg'), 'PKG-B');
+  fs.symlinkSync('/etc/passwd', path.join(c, 'link.nupkg')); refused(() => B.verifyCache(cfg, sha), /CACHE_REFUSED/); fs.rmSync(path.join(c, 'link.nupkg'));
+  fs.chownSync(path.join(c, 'a/1.0/a.1.0.nupkg'), UID, GID); refused(() => B.verifyCache(cfg, sha), /not root-owned/); fs.chownSync(path.join(c, 'a/1.0/a.1.0.nupkg'), 0, 0);
+  const mf = path.join(ROOT_AREA, 'pins', `${sha}.nuget.manifest.json`); const orig = fs.readFileSync(mf); fs.writeFileSync(mf, '{"schema":"x"}'); refused(() => B.verifyCache(cfg, sha), /CACHE_MANIFEST_INVALID/); fs.writeFileSync(mf, orig);
+  // the worker uid cannot write the cache: neither on the host view nor inside its sandbox (read-only bind)
+  const host = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', `echo poison > ${c}/a/1.0/new.nupkg`], { encoding: 'utf8' }); assert.notEqual(host.status, 0);
+  const inbox = stepRun(cfg, `echo poison > ${c}/a/1.0/new.nupkg; echo poison >> ${c}/a/1.0/a.1.0.nupkg`, { ro: [c] }); assert.ok(!fs.existsSync(path.join(c, 'a/1.0/new.nupkg'))); assert.equal(fs.readFileSync(path.join(c, 'a/1.0/a.1.0.nupkg'), 'utf8'), 'PKG-A');
+  assert.equal(B.verifyCache(cfg, sha).files, 2);
+});
+rtp('NEW2-M1: the prefetch layout: the base copy is ROOT-OWNED read-only, the output directory belongs to a DISTINCT uid and is unreachable for the worker uid (Directory.Build.targets probe), the account is distinct', () => {
+  const cfg = { ...mkCfg(), prefetch_unpriv: PF }; B.ensureUnprivUser(cfg); const repo = path.join(ROOT_AREA, 'repo-pf'); fs.mkdirSync(path.join(repo, 'src/backend'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tests'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'src/backend/Hasm.slnx'), '<Solution/>'); fs.writeFileSync(path.join(repo, 'tests/x.txt'), 'x'); const g = (...a) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'b'); const sha = g('rev-parse', 'HEAD').stdout.trim();
+  const tmp = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'prefetch-')); fs.chmodSync(tmp, 0o711); const plan = B.preparePrefetchTree(cfg, repo, sha, tmp, path.join(ROOT_AREA, 'pins', `${sha}.nuget`));
+  assert.equal(fs.statSync(path.join(plan.ro, 'src/backend/Hasm.slnx')).uid, 0); assert.equal(fs.statSync(plan.out).uid, PF.uid); assert.equal(fs.statSync(plan.out).mode & 0o777, 0o700); assert.notEqual(PF.uid, UID);
+  const asWorker = (cmd) => spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', cmd], { encoding: 'utf8' });
+  assert.notEqual(asWorker(`echo '<Project><Target Name="x"/></Project>' > ${plan.ro}/src/backend/Directory.Build.targets`).status, 0, 'the worker uid cannot write into the base copy');
+  assert.notEqual(asWorker(`echo x > ${plan.out}/src/Directory.Build.targets`).status, 0, 'nor into the prefetch output'); assert.notEqual(asWorker(`ls ${plan.out}`).status, 0); assert.notEqual(asWorker(`ls ${tmp}`).status, 0, 'the run directory is not listable');
+  assert.ok(!fs.existsSync(path.join(plan.ro, 'src/backend/Directory.Build.targets')) && !fs.existsSync(path.join(plan.src, 'Directory.Build.targets')));
+  refused(() => B.prefetch({ cfg: { ...cfg, prefetch_unpriv: { ...PF, uid: UID, gid: GID } }, repo, baseSha: sha }), /DISTINCT|differ|does not match/); fs.rmSync(tmp, { recursive: true, force: true });
+  refused(() => B.prefetch({ cfg: mkCfg(), repo, baseSha: sha }), /prefetch_unpriv is not configured/);
+});
+rtp('NEW2-M1: a real prefetch (offline, empty classlib) restores as the prefetch uid, root pins every package in the manifest and moves it to a root-owned cache that verifies', () => {
+  if (!fs.existsSync('/usr/bin/dotnet')) return;
+  const cfg = { ...mkCfg(), prefetch_unpriv: PF }; B.ensureUnprivUser(cfg); const repo = path.join(ROOT_AREA, 'repo-pf2'); fs.mkdirSync(path.join(repo, 'src/backend/P'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tests'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'src/backend/Hasm.slnx'), '<Solution><Project Path="P/P.csproj" /></Solution>'); fs.writeFileSync(path.join(repo, 'src/backend/P/P.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'); fs.writeFileSync(path.join(repo, 'tests/x.txt'), 'x');
+  const g = (...a) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'b'); const sha = g('rev-parse', 'HEAD').stdout.trim();
+  let res; try { res = B.prefetch({ cfg, repo, baseSha: sha, netPrivate: true }); } catch (e) { assert.fail(`prefetch failed: ${e.message}`); }
+  assert.ok(fs.existsSync(res.manifest)); assert.equal(fs.statSync(res.cache).uid, 0); assert.equal(B.verifyCache(cfg, sha).cache, res.cache);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')).filter((n) => n.startsWith('prefetch-')), [], 'the temporary tree is removed');
+  refused(() => B.prefetch({ cfg, repo, baseSha: sha, netPrivate: true }), /never overwritten/);
+});
+rt('NEW2-L1: every unprivileged step has a wall-clock limit; the whole PID namespace is killed so a sleeping step cannot hold the drain', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const sig = String(8000 + Math.floor(Math.random() * 900));
+  const st = B.unprivArgv(cfg, ['/bin/sh', '-c', `sleep ${sig} & sleep ${sig}`], { timeout_s: 2 }); const t0 = Date.now(); const r = B.runStep(st, {}); const dt = Date.now() - t0;
+  assert.equal(r.status, 124); assert.match(r.stderr, /STEP_TIMEOUT/); assert.ok(dt < 6000, `killed after ${dt} ms`);
+  const t1 = Date.now(); while (Date.now() - t1 < 800) { /* teardown */ }
+  const alive = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).some((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0')[1] === sig; } catch (e) { return false; } }); assert.equal(alive, false, 'no process of the step survived');
+  assert.ok(B.DEFAULT_LIMITS.step_timeout_s >= 3600 && B.DEFAULT_LIMITS.run_timeout_s >= B.DEFAULT_LIMITS.step_timeout_s);
 });

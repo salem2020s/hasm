@@ -7,6 +7,8 @@
 // Then, AS the unprivileged uid and under a seccomp-bpf filter (seccomp-exec.py: AF_VSOCK and every socket family except UNIX/INET/INET6/NETLINK, ptrace, mount, unshare, keyctl, bpf,
 // perf_event_open, userfaultfd, open_by_handle_at, kexec, modules... fail with EPERM), the SELF-CHECK verifies the root by allow-list (mountinfo, paths, /dev, env, executables,
 // AF_VSOCK) and the step is refused with exit 97 if anything is off. Both scripts are CONSTANTS of the root-owned release; worker input only arrives as positional arguments.
+// Wall clock (review NEW2-L1): the script ends in `timeout -s KILL <s>` as the namespace init; when it expires (or the step ends) init exits and the kernel kills the whole PID namespace. A parent-death signal
+// would not do: the kernel clears it when setpriv changes the uid.
 // Honest residual: a binfmt_misc handler registered with the F flag (WSLInterop) cannot be hidden by a mount namespace; the defence is that the interop socket, /init and /run/WSL do not
 // exist in this root, the environment is scrubbed and AF_VSOCK is denied; whether that holds on WSL2 is NOT VERIFIED (the owner self-check; wsl.conf [interop] enabled=false is recommended).
 const fs = require('fs');
@@ -46,7 +48,7 @@ except OSError as e:
 exit 0`;
 
 const ISOLATE_SH = `set -eu
-NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; RW="$9"; RO="\${10}"; CHECK="\${11}"; SECCOMP="\${12}"; shift 12
+NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; tsec="$9"; RW="\${10}"; RO="\${11}"; CHECK="\${12}"; SECCOMP="\${13}"; shift 13
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mkdir -p "$NR"
@@ -85,13 +87,13 @@ umount -l /.old
 mount -o remount,rw /; rmdir /.old; mount -o remount,ro /
 export PATH=/usr/local/bin:/usr/bin:/bin
 setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- python3 -I /.seccomp.py -- /bin/sh -c "$CHECK" sh || { echo "ISOLATION_SELFCHECK_FAILED" >&2; exit 97; }
-exec prlimit --nproc="$nproc" --nofile="$nofile" --fsize="$fsize" --cpu="$cpu" --core=0 -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- python3 -I /.seccomp.py -- "$@"`;
+exec timeout -s KILL "$tsec" prlimit --nproc="$nproc" --nofile="$nofile" --fsize="$fsize" --cpu="$cpu" --core=0 -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- python3 -I /.seccomp.py -- "$@"`;
 
 // argv of one sandboxed unprivileged step. `rw`/`ro` are the ONLY host paths that exist inside (same absolute paths); `net: 'private'` adds an empty network namespace.
-function sandboxArgv(cfg, argv, { net, rw = [], ro = [], limits } = {}) {
+function sandboxArgv(cfg, argv, { net, rw = [], ro = [], limits, timeoutS = 7200 } = {}) {
   const u = cfg.unpriv; const l = limits;
   for (const p of [...rw, ...ro]) if (typeof p !== 'string' || !path.isAbsolute(p) || /[\n\0]/.test(p)) throw new Error(`bind path invalid: ${p}`);
   return ['/usr/bin/unshare', '--mount', '--pid', '--fork', '--kill-child', ...(net === 'private' ? ['--net'] : []), '--', '/bin/sh', '-c', ISOLATE_SH, 'sh',
-    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, ...argv];
+    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), String(timeoutS), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, ...argv];
 }
 module.exports = { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, sandboxArgv };

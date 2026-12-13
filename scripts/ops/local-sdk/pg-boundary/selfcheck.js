@@ -20,7 +20,7 @@ function main(env = require('../broker/util').effectiveEnv(process.env, __dirnam
     runDir = fs.mkdtempSync(path.join(B.assertRootOwnedPath(cfg.work_root), 'selfcheck-')); fs.chmodSync(runDir, 0o711);
     const res = path.join(runDir, 'results'); const home = path.join(runDir, 'home');
     const mk = require('child_process').spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), res, home]); if (mk.status !== 0) throw new Error('cannot create the run directories');
-    const script = `id -u > ${res}/uid; /usr/bin/dotnet --version > ${res}/dotnet 2> ${res}/dotnet.err; echo $? > ${res}/dotnet.rc; readlink /proc/self/ns/net > ${res}/ns; grep -E '^(NoNewPrivs|CapEff|CapBnd)' /proc/self/status > ${res}/caps; echo $$ > ${res}/pid`;
+    const script = `id -u > ${res}/uid; /usr/bin/dotnet --version > ${res}/dotnet 2> ${res}/dotnet.err; echo $? > ${res}/dotnet.rc; readlink /proc/self/ns/net > ${res}/ns; grep -E '^(NoNewPrivs|CapEff|CapBnd)' /proc/self/status > ${res}/caps; cat /proc/1/comm > ${res}/pid`;
     const step = { id: 'smoke', ...B.unprivArgv(cfg, ['/bin/sh', '-c', script], { cwd: '/', env: B.TOOL_ENV(home), rw: [res, home] }) };
     const out = runNamespaced({ runDir, steps: [step] }); add('namespace_supervisor_ran', out.ok, JSON.stringify(out.steps).slice(0, 160));
     const rd = (f) => { try { return fs.readFileSync(path.join(res, f), 'utf8').trim(); } catch (e) { return ''; } };
@@ -28,7 +28,7 @@ function main(env = require('../broker/util').effectiveEnv(process.env, __dirnam
     add('dotnet_version', rd('dotnet.rc') === '0' && /^\d+\.\d+/.test(rd('dotnet')), rd('dotnet') || rd('dotnet.err'));
     add('no_new_privs_and_no_capabilities', /NoNewPrivs:\s+1/.test(rd('caps')) && /CapEff:\s+0+$/m.test(rd('caps')) && /CapBnd:\s+0+$/m.test(rd('caps')), rd('caps').replace(/\n/g, ' '));
     add('private_network_namespace', !!rd('ns') && rd('ns') !== fs.readlinkSync('/proc/self/ns/net'), rd('ns'));
-    add('own_pid_namespace', rd('pid') === '1', rd('pid'));
+    add('own_pid_namespace', rd('pid') === 'timeout', `init of the namespace: ${rd('pid')}`);
     // review NEW2-M2: the step ran inside the MINIMAL ROOT only because the allow-list self-check passed as the unprivileged uid under the seccomp filter (mountinfo allow-list, no /init /run /mnt
     // /sys, /dev allow-list, no Windows executable, no WSL variable, socket(AF_VSOCK) = EPERM; exit 97 otherwise).
     add('minimal_root_allow_list_self_check_passed', out.ok, 'allow-list self-check inside the minimal root passed (exit 97 would have refused the step)');
