@@ -715,12 +715,13 @@ class NoProgress(SupBase):   # PR-779 review L7: an unlimited unattended session
         self.assertEqual(step(None, good, 0, 3), (good, 1, False), 'no previous marker: no progress claimed')
         self.assertEqual(step(good, good + 'x', 2, 3), (good + 'x', 0, False)); self.assertEqual(step(good, good, 2, 3), (good, 3, True))
     def test_marker_uses_argv_arrays_env_i_and_a_scrubbed_environment(self):
-        s = self.s(); seen = []; orig = self.m.subprocess.run
+        s = self.s(); seen = []; orig, orig_p = self.m.subprocess.run, self.m.subprocess.Popen
         def spy(cmd, **k): seen.append((cmd, k)); return orig(cmd, **k)
-        self.m.subprocess.run = spy
+        def spy_p(cmd, **k): seen.append((cmd, k)); return orig_p(cmd, **k)
+        self.m.subprocess.Popen = spy_p   # subprocess.run goes through Popen too: every call is seen exactly once
         try: self.assertIsNotNone(self.m.progress_marker(s))
-        finally: self.m.subprocess.run = orig
-        self.assertEqual(len(seen), 3)
+        finally: self.m.subprocess.Popen = orig_p
+        self.assertEqual(len(seen), 3); self.assertIn('diff', seen[2][0])
         for cmd, k in seen:
             self.assertIsInstance(cmd, list); self.assertIs(k.get('shell'), False); self.assertNotIn('ANTHROPIC_API_KEY', k['env']); self.assertNotIn(SECRET, json.dumps(k['env']))
             self.assertEqual(cmd[:2], ['/usr/bin/env', '-i']); self.assertIn('core.hooksPath=/dev/null', cmd); self.assertIn('git', cmd); self.assertNotIn('bash', cmd)
@@ -758,6 +759,37 @@ class NoProgress(SupBase):   # PR-779 review L7: an unlimited unattended session
         os.symlink(tgt, lw / 'STOP_REASON'); self.assertFalse(self.m.record_stop(s, 'x')); self.assertEqual(tgt.read_text(), 'keep')
         os.unlink(lw / 'STOP_REASON'); self.assertTrue(self.m.record_stop(s, 'why')); self.assertIn('why', (lw / 'STOP_REASON').read_text())
         self.assertNotIn('.local-worker', _git(Path(self.wd), 'status', '--porcelain'), 'STOP_REASON is never committed')
+    # ---- independent review findings (record on docs/review-lwconsole-noprogress)
+    def test_numeric_allowance_exhausted_is_printed_and_recorded(self):   # Medium: the stop after the last numeric continuation was silent
+        turns = [self.T(do=self.write(f'docs/evidence/t1/n{i}.md', 'x')) for i in range(5)]
+        rc, out = self.run_auto(turns, n='2', expect=3)
+        self.assertEqual(len(SCRIPT['prompts']), 3, out); self.assertIn('[Auto-continue stopped: autocontinue allowance used up]', out); self.assertIn('allowance used up', self.stop_reason())
+    def test_allowance_used_up_by_recoveries_is_recorded_too(self):
+        turns = [self.T(subtype='error_max_turns', err=True), self.T(do=self.write('docs/evidence/t1/r.md', 'x')), self.T()]
+        rc, out = self.run_auto(turns, n='1', expect=2)
+        self.assertEqual(len(SCRIPT['prompts']), 2, out); self.assertIn('allowance used up', self.stop_reason())
+    def test_marker_sees_a_second_file_in_an_untracked_directory(self):
+        s = self.s(); w = Path(self.wd); (w / 'newdir').mkdir(); (w / 'newdir/a.txt').write_text('a'); m1 = self.m.progress_marker(s)
+        (w / 'newdir/b.txt').write_text('b'); self.assertNotEqual(self.m.progress_marker(s), m1)
+    def test_stop_reason_refuses_a_symlinked_directory(self):
+        s = self.s(); lw = Path(self.wd) / '.local-worker'; shutil.rmtree(lw); os.symlink(self.outside, lw)
+        self.assertFalse(self.m.record_stop(s, 'x')); self.assertFalse((self.outside / 'STOP_REASON').exists())
+    def test_stop_reason_refuses_fifo_and_hard_link_without_blocking(self):
+        import threading
+        s = self.s(); lw = Path(self.wd) / '.local-worker'; victim = self.outside / 'victim'; victim.write_text('keep')
+        os.link(victim, lw / 'STOP_REASON'); self.assertFalse(self.m.record_stop(s, 'x')); self.assertEqual(victim.read_text(), 'keep'); os.unlink(lw / 'STOP_REASON')
+        os.mkfifo(lw / 'STOP_REASON'); res = []
+        th = threading.Thread(target=lambda: res.append(self.m.record_stop(s, 'x')), daemon=True); th.start(); th.join(5)
+        if th.is_alive():   # unblock a blocked writer so the run can finish, then fail
+            fd = os.open(lw / 'STOP_REASON', os.O_RDONLY | os.O_NONBLOCK); th.join(5); os.close(fd)
+            self.fail('record_stop blocked on a FIFO')
+        self.assertEqual(res, [False])
+    def test_diff_hash_is_streamed_and_capped(self):
+        s = self.s(); w = Path(self.wd); (w / 'README.md').write_text('y' * 300000 + '\n')
+        rc, h1 = self.m.stream_hash(s, ['cat', 'README.md'], 30, cap=1000); self.assertEqual(rc, 0)
+        (w / 'README.md').write_text('y' * 300000 + 'tail\n'); self.assertEqual(self.m.stream_hash(s, ['cat', 'README.md'], 30, cap=1000)[1], h1, 'bytes beyond the cap are not hashed')
+        rc, full = self.m.stream_hash(s, ['cat', 'README.md'], 30); self.assertEqual(rc, 0); self.assertNotEqual(full, h1)
+        self.assertIsNotNone(self.m.progress_marker(s, diff_cap=1000))
     def test_argument_rules(self):
         P = lambda *x: self.m.parse_args(['--supervised', '--workdir', '/x', *x])
         self.assertEqual(P('--autocontinue', 'unlimited').no_progress_turns, 8); self.assertIsNone(P('--autocontinue', '3').max_runtime_hours)

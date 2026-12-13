@@ -333,11 +333,15 @@ def supervised_setup(args, here=None):
             'brief': need['TASK.md'].read_text(encoding='utf-8-sig'), 'finish': finish.read_text(encoding='utf-8').strip() if finish.is_file() else None}
 
 
-def run_argv(s, argv, timeout, clean=False):
+def _cmd_env(s, argv, clean):
     # argv array, no shell; inside WSL through `wsl.exe --exec` on Windows; env -C sets the workdir; the API key is never handed over
     pre = ['/usr/bin/env'] + (['-i'] if clean else []) + ['-C', s['linux']] + (['PATH=/usr/local/bin:/usr/bin:/bin'] if clean else [])
     cmd = (['wsl.exe', '-d', s['distro'], '--exec'] if s['distro'] else []) + pre + list(argv)
-    env = {k: v for k, v in os.environ.items() if k not in secret_env_names()}
+    return cmd, {k: v for k, v in os.environ.items() if k not in secret_env_names()}
+
+
+def run_argv(s, argv, timeout, clean=False):
+    cmd, env = _cmd_env(s, argv, clean)
     r = subprocess.run(cmd, capture_output=True, timeout=timeout, shell=False, env=env, stdin=subprocess.DEVNULL)
     return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
 
@@ -661,21 +665,45 @@ NO_PROGRESS_DEFAULT = 8   # PR-779 review L7: consecutive turns (recovery and to
 def _sha(b): import hashlib; return hashlib.sha256(b.encode('utf-8', 'replace') if isinstance(b, str) else b).hexdigest()[:16]
 
 
-def progress_marker(s, timeout=60):
+DIFF_HASH_CAP = 64 * 1024 * 1024   # bytes of `git diff` hashed per turn (streamed; never held in memory)
+
+
+def stream_hash(s, argv, timeout, cap=DIFF_HASH_CAP):
+    """(rc, short sha256) of the stdout of an argv command (env -i, scrubbed, no shell, stderr discarded), streamed in 64 KiB chunks; at most cap bytes are hashed, then the
+    process is stopped and the digest marks the cut (rc 0). A timeout kills the process (rc != 0, so no marker)."""
+    import hashlib, threading
+    cmd, env = _cmd_env(s, argv, True)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, shell=False, env=env)
+    timer = threading.Timer(timeout, p.kill); timer.start(); h, n, cut = hashlib.sha256(), 0, False
+    try:
+        while not cut:
+            b = p.stdout.read(65536)
+            if not b: break
+            take = b[:cap - n]; h.update(take); n += len(take); cut = n >= cap
+        if cut: p.kill(); h.update(b'|capped')
+        rc = p.wait()
+    finally:
+        timer.cancel(); p.stdout.close()
+    return (0 if cut else rc), h.hexdigest()[:16]
+
+
+def progress_marker(s, timeout=60, diff_cap=DIFF_HASH_CAP):
     """Git-only progress marker of the supervised workdir, or None when git fails (None NEVER counts as progress). argv arrays through run_argv (no shell, env -i,
     secrets scrubbed, the same git_argv options as /commit): HEAD, a hash of `status --porcelain=v1 -z`, a hash of the full diff against HEAD (an edit of an already
     modified or staged file changes it; this is a superset of `diff --numstat`), plus the count of files under docs/evidence. Re-editing an UNTRACKED file is not
     visible (git-only by design). Never raises."""
     try:
         parts = []
-        for argv in (('rev-parse', '--verify', '-q', 'HEAD'), ('status', '--porcelain=v1', '-z', '--untracked-files=all'),
-                     ('diff', 'HEAD', '--no-ext-diff', '--no-textconv', '--no-color', '--binary')):
+        for argv in (('rev-parse', '--verify', '-q', 'HEAD'), ('status', '--porcelain=v1', '-z', '--untracked-files=all')):
             rc, out = run_argv(s, git_argv(*argv), timeout, clean=True)
             if rc != 0: return None
             parts.append(out.strip() if argv[0] == 'rev-parse' else _sha(out))
         if not re.fullmatch(r'[0-9a-f]{40,64}', parts[0]): return None
-        ev = os.path.join(s['cwd'], 'docs', 'evidence')
-        parts.append(str(sum(len(f) for _, _, f in os.walk(ev)) if os.path.isdir(ev) and not os.path.islink(ev) else 0))
+        rc, dh = stream_hash(s, git_argv('diff', 'HEAD', '--no-ext-diff', '--no-textconv', '--no-color', '--binary'), timeout, diff_cap)
+        if rc != 0: return None
+        parts.append(dh)
+        docs = os.path.join(s['cwd'], 'docs'); ev = os.path.join(docs, 'evidence')
+        parts.append(str(sum(len(f) for _, _, f in os.walk(ev)) if os.path.isdir(ev) and not os.path.islink(docs) and not os.path.islink(ev) else 0))
         return '|'.join(parts)
     except Exception:
         return None
@@ -698,8 +726,14 @@ def record_stop(s, reason):
     try:
         lw = os.path.join(s['cwd'], '.local-worker')
         if os.path.islink(lw) or os.path.realpath(lw) != os.path.join(os.path.realpath(s['cwd']), '.local-worker'): return False
-        fd = os.open(os.path.join(lw, 'STOP_REASON'), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0), 0o644)
-        with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n')
+        import stat
+        fd = os.open(os.path.join(lw, 'STOP_REASON'), os.O_WRONLY | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NDELAY', 0), 0o644)   # O_NDELAY: a FIFO never waits for a reader
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return False   # no FIFO, device or hard link to another file
+            os.ftruncate(fd, 0); os.write(fd, f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n'.encode('utf-8'))
+        finally:
+            os.close(fd)
         return True
     except OSError:
         return False
@@ -800,7 +834,7 @@ async def pilot(args):
     session = cost = started = None
     paused = False; tokens = 0; last_ckpt = None
     auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0
-    np_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
+    np_on = auto_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
     last = 'READY'
     budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
 
@@ -824,7 +858,7 @@ async def pilot(args):
 
     async with ClaudeSDKClient(options=options) as client:
         async def worker():
-            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools, np_prev, np_stalled
+            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools, np_prev, np_stalled, auto_on
             while not closing.is_set() and not fault.is_set():
                 await wake.wait(); wake.clear()
                 while pending and not closing.is_set() and not fault.is_set() and not paused:
@@ -863,15 +897,15 @@ async def pilot(args):
                                         fault.set(); pending.clear()
                                 if args.budget is not None and cost is not None and cost >= args.budget:
                                     fault.set(); pending.clear(); print('[Requested cap reached; no further prompts]')
-                                if auto_left and not msg.is_error and not fault.is_set() and not pending and not paused:
+                                if auto_on and not msg.is_error and not fault.is_set() and not pending and not paused:   # review: also when the allowance reached 0
                                     go, why, idle_turns = autocontinue_decision(auto_left, ' '.join(turn_text), turn_tools, idle_turns)
                                     if go: auto_left -= 1; pending.append(AUTOCONTINUE_PROMPT); print(f'[Auto-continue: {auto_left} left]')
-                                    else: auto_left = 0; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
+                                    else: auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
                                 if np_on and not fault.is_set():   # after EVERY completed or recovered turn; an unknown marker (git failure) is no progress
                                     np_prev, np_stalled, np_stop = progress_step(np_prev, await asyncio.get_running_loop().run_in_executor(None, progress_marker, sctx), np_stalled, args.no_progress_turns)
                                     why = f'no progress in {args.no_progress_turns} turns' if np_stop else 'maximum runtime reached' if runtime_exceeded(t_run, args.max_runtime_hours, time.monotonic()) else None
                                     if why and pending and pending[-1] in (RECOVER_PROMPT, AUTOCONTINUE_PROMPT):
-                                        pending.pop(); auto_left = 0; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
+                                        pending.pop(); auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
                         if not got_result:
                             raise RuntimeError('Response ended without result; stop and inspect session')
                     except Exception as exc:
