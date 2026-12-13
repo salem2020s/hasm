@@ -26,6 +26,23 @@ function TryAcquireMutex([string]$name, [int]$timeoutMs) {
 function WriteHolderInfo([string]$holder) {
   try { [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($InfoFile)) | Microsoft.PowerShell.Core\Out-Null; [System.IO.File]::WriteAllText($InfoFile, (@{ holder = $holder; pid = $PID; since = [DateTime]::UtcNow.ToString('o') } | Microsoft.PowerShell.Utility\ConvertTo-Json -Compress)) } catch { }
 }
+# stale_holder_info: NON-AUTHORITATIVE hint (never influences acquiring). A clean release deletes the info file, so a file that is still present when WE have just acquired
+# names a previous holder that did not release cleanly. True when that file names a pid that is no longer running. Best effort: a reused pid is detected only when that
+# process started after the recorded 'since' time; an unreadable file or any error gives false. The kernel flag 'abandoned' stays the truth (it is reported only while another handle keeps the mutex object alive).
+function StaleHolderInfo {
+  try {
+    if (-not [System.IO.File]::Exists($InfoFile)) { return $false }
+    $i = [System.IO.File]::ReadAllText($InfoFile) | Microsoft.PowerShell.Utility\ConvertFrom-Json
+    $hp = Prop $i 'pid'; if ($null -eq $hp) { return $false }
+    $hpid = [int]$hp
+    try { $proc = [System.Diagnostics.Process]::GetProcessById($hpid) } catch { return $true }   # no such process: the holder is gone
+    try {
+      $since = Prop $i 'since'
+      if ($null -ne $since -and $proc.StartTime.ToUniversalTime() -gt ([DateTime]::Parse([string]$since, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime().AddSeconds(2)) { return $true }   # pid reused by a younger process
+    } catch { }
+    return $false
+  } catch { return $false }
+}
 function ClearHolderInfo { try { [System.IO.File]::Delete($InfoFile) } catch { } }
 while (($line = [Console]::In.ReadLine()) -ne $null) {
   if ($line.Length -gt 4096) { Out @{ status = 'error'; error = 'line too long' }; exit 3 }
@@ -38,8 +55,9 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       $r = TryAcquireMutex ([string](Prop $req 'name')) ([int](Prop $req 'timeout_ms'))
       if ($null -eq $r) { Out @{ status = 'busy' }; exit 0 }
       $mutex = $r.mutex
+      $stale = StaleHolderInfo      # read BEFORE WriteHolderInfo overwrites the file; a hint only
       WriteHolderInfo ([string](Prop $req 'holder'))
-      Out @{ status = 'acquired'; owner_pid = $PID; abandoned = [bool]$r.abandoned }
+      Out @{ status = 'acquired'; owner_pid = $PID; abandoned = [bool]$r.abandoned; stale_holder_info = [bool]$stale }
     }
     'release' { if ($mutex) { ClearHolderInfo; $mutex.ReleaseMutex(); $mutex.Dispose(); $mutex = $null }; Out @{ status = 'released' }; exit 0 }
     'probe' {

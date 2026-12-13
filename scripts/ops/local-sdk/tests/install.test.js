@@ -160,3 +160,19 @@ test('docs consistency: every mutant id named in the design doc exists in the mu
   for (const t of [inst, design]) assert.match(t, /no `packages\.lock\.json`|has none today|has no `packages\.lock\.json`/);
   const code = fs.readFileSync(path.join(root, 'scripts/ops/local-sdk/pg-boundary/boundary.js'), 'utf8'); assert.ok(code.includes("locked ? '--locked-mode'"), 'the documented locked mode exists in code');
 });
+test('mutex self-check structure (owner Windows run): a non-owning handle keeps the kernel mutex alive across the holder crash; abandoned assertion unchanged; crash check without a surviving handle', () => {
+  const t = ps('Test-HasmLocalSdkWindows.ps1');
+  const iKeep = t.indexOf('$keep = New-Object System.Threading.Mutex($false, $name, [ref]$keepCreated)');
+  const iC = t.indexOf("$c = Start-AdapterProcess $mx; $r4"); const iD = t.indexOf("$d = Start-AdapterProcess $mx; $r5"); const iFin = t.indexOf('finally { if ($keep)');
+  assert.ok(iKeep > 0 && iKeep < iC && iC < iD && iD < iFin, 'handle opened before $c, kept through $d, disposed in finally');
+  assert.match(t, /\$keep\.Dispose\(\)/); assert.ok(!/\$keep\.WaitOne|\$keep\.ReleaseMutex/.test(t), 'the non-owning handle never owns the mutex');
+  assert.ok(t.includes("Add-Check 'mutex_abandoned_recovery_reported' $(if ($r5 -and $r5.status -eq 'acquired' -and $r5.abandoned -eq $true)"), 'abandoned assertion unchanged');
+  assert.match(t, /Add-Check 'mutex_crash_recovery_without_surviving_handle'/); assert.match(t, /\$r10\.status -eq 'acquired' -and \$r11 -and \$r11\.status -eq 'acquired'/); assert.ok(!/\$r1[01]\.status -eq 'busy'/.test(t));
+  assert.ok(/[^\x00-\x7f]/.test(t) === false, 'ASCII only');
+});
+test('mutex adapter: stale_holder_info is a non-authoritative additive hint computed from the holder-info file, never influencing acquiring; ASCII only', () => {
+  const m = ps('adapters/hasm-mutex-adapter.ps1'); assert.match(m, /stale_holder_info = \[bool\]\$stale/); assert.match(m, /\[System\.Diagnostics\.Process\]::GetProcessById/); assert.match(m, /GetProcessById\(\$hpid\) \} catch \{ return \$true \}/, 'a missing process means a stale holder');
+  assert.ok(m.indexOf('$stale = StaleHolderInfo') < m.indexOf('WriteHolderInfo ([string]') , 'read before the info file is overwritten');
+  assert.ok(m.indexOf('$stale = StaleHolderInfo') > m.indexOf('$mutex = $r.mutex'), 'computed only after the acquire decision');
+  const fn = m.slice(m.indexOf('function StaleHolderInfo'), m.indexOf('function ClearHolderInfo')); assert.ok(!/WaitOne|WriteAllText|Delete\(/.test(fn), 'the hint writes nothing and never acquires'); assert.ok(!/[^\x00-\x7f]/.test(m));
+});

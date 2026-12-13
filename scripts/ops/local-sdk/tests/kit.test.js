@@ -466,3 +466,8 @@ test('F-08/M2: a leaked process of THIS run with a scrubbed environment whose pa
     assert.ok(C.killTestProcesses(0).includes(left[0].pid)); await new Promise((r) => setTimeout(r, 300)); assert.equal(find().length, 0);
   } finally { for (const i of C.testProcesses(0).concat(C.foreignProcesses(0)).filter((x) => x.uid === 59983)) { try { process.kill(i.pid, 'SIGKILL'); } catch (e) { /* gone */ } } }
 });
+test('broker accepts the additive stale_holder_info field of the acquired reply (hint only: no fencing bump, no state change)', async () => {
+  const { CommandLockProvider } = require('../broker/lock-provider.js');
+  const p = new CommandLockProvider({ command: [process.execPath, path.join(__dirname, 'helpers', 'fake-mutex-helper.js')], name: 'Global\\HASM-BuildLock-v1', env: { PATH: process.env.PATH, FAKE_MUTEX_DIR: F.tmp(), FAKE_MUTEX_STALE_HINT: '1' } });
+  const a = await p.acquire(1000); assert.ok(a.handle); assert.equal(a.handle.stale_holder_info, true); assert.equal(a.handle.abandoned, false); await p.release(a.handle);
+});

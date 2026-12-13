@@ -88,6 +88,8 @@ class Broker {
   _assertHeld() { if (!this._held || this._held.lost) throw new BrokerError(18, 'LOCK_LOST: the lock helper died, the mutex is no longer held; nothing is written (fail closed)'); }
   // A mutex that the OS reports as ABANDONED was held by a holder that died: a recovery event; the fencing token is bumped whatever the journal says.
   _abandonedMutex(s, handle) {
+    // stale_holder_info is only a log hint (the holder-info file is non-authoritative): it never changes the state, the fencing token or the acquire decision.
+    if (handle && handle.stale_holder_info === true && handle.abandoned !== true) { try { this.journal.append({ event: 'stale_holder_info_hint', note: 'a leftover holder-info file names a dead pid (hint only)' }); } catch (e) { /* observability only */ } }
     if (!handle || handle.abandoned !== true) return;
     s.fencing_token += 1;
     s.last_recovery = [...(s.last_recovery || []), { kind: 'mutex_abandoned', note: 'the previous holder died while holding the mutex' }];

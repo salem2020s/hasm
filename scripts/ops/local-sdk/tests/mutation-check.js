@@ -57,6 +57,12 @@ const MUTANTS = [
   { id: 'git-wildcard-pattern-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if c != '*' or recursive: return False", to: 'pass' },
   // follow-up L-4: the non-printable/separator character check is removed (also for path inputs)
   { id: 'unprintable-chars-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "def _unprintable(v): return any(", to: "def _unprintable(v): return False and any(" },
+  // mutex self-check (owner Windows run): the independent non-owning handle that keeps the kernel mutex alive across the holder crash is removed
+  { id: 'selfcheck-abandon-handle-removed', file: 'scripts/ops/local-sdk/install/Test-HasmLocalSdkWindows.ps1', test: 'install.test.js', from: '$keep = New-Object System.Threading.Mutex($false, $name, [ref]$keepCreated)', to: '$keep = $null' },
+  // the abandoned assertion is weakened (accepts a non-abandoned reply)
+  { id: 'selfcheck-abandon-assertion-weakened', file: 'scripts/ops/local-sdk/install/Test-HasmLocalSdkWindows.ps1', test: 'install.test.js', from: "$r5.status -eq 'acquired' -and $r5.abandoned -eq $true", to: "$r5.status -eq 'acquired'" },
+  // the adapter ignores a leftover holder-info file of a dead pid
+  { id: 'adapter-stale-holder-ignored', file: 'scripts/ops/local-sdk/install/adapters/hasm-mutex-adapter.ps1', test: 'install.test.js', from: "catch { return $true }   # no such process", to: "catch { return $false }   # no such process" },
   // follow-up R4-L2/L3: the seccomp architecture check, the socketpair family rule and the new mount/LSM call numbers
   { id: 'seccomp-arch-check-removed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'prog = [LD_ARCH, ins(0x15, 1, 0, AUDIT), ins(0x06, 0, 0, RET_KILL), LD_NR]', to: 'prog = [LD_NR]' },
   { id: 'seccomp-socketpair-allowed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'prog += family_block(NR_SOCKETPAIR)\n', to: '' },

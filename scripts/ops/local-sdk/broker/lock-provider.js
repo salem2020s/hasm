@@ -75,7 +75,7 @@ class CommandLockProvider extends LockProvider {
     if (r.status === 'busy') { c.send({ v: 1, op: 'release' }); c.kill(); await c.waitClosed(2000); return { busy: true }; }
     if (r.status === 'error') return fail(`lock helper error: ${String(r.error).slice(0, 200)}`);
     if (r.status !== 'acquired') return fail(`unexpected helper status ${r.status}`);
-    const handle = { conn: c, lost: false, owner_pid: r.owner_pid, abandoned: r.abandoned === true };
+    const handle = { conn: c, lost: false, owner_pid: r.owner_pid, abandoned: r.abandoned === true, stale_holder_info: r.stale_holder_info === true };   // stale_holder_info: non-authoritative hint (a leftover holder-info file names a dead pid), log only
     c.child.once('close', () => { handle.lost = true; });
     return { handle };
   }

@@ -39,12 +39,24 @@ try {
     $b = Start-AdapterProcess $mx; $r2 = Send-Req $b @{ v = 1; op = 'acquire'; name = $name; timeout_ms = 500; holder = 'selfcheck-b' }
     Add-Check 'mutex_contention_busy' $(if ($r2 -and $r2.status -eq 'busy') { 'PASS' } else { 'FAIL' }) ($r2 | ConvertTo-Json -Compress)
     $r3 = Send-Req $a @{ v = 1; op = 'release' }; Add-Check 'mutex_release' $(if ($r3 -and $r3.status -eq 'released') { 'PASS' } else { 'FAIL' }) ($r3 | ConvertTo-Json -Compress)
+    # A Windows named mutex is reported ABANDONED only while at least one OTHER handle keeps the kernel object alive (otherwise the last handle closing destroys it and the next
+    # creator gets a fresh mutex). This process therefore holds an independent NON-OWNING handle (no WaitOne: it never owns the mutex) across the holder crash and the next acquire.
+    $keep = $null; $keepCreated = $false
+    try {
+      $keep = New-Object System.Threading.Mutex($false, $name, [ref]$keepCreated)
     $c = Start-AdapterProcess $mx; $r4 = Send-Req $c @{ v = 1; op = 'acquire'; name = $name; timeout_ms = 5000; holder = 'selfcheck-c' }
     Add-Check 'mutex_reacquire_after_release' $(if ($r4 -and $r4.status -eq 'acquired') { 'PASS' } else { 'FAIL' }) ($r4 | ConvertTo-Json -Compress)
     $c.Kill(); $c.WaitForExit()                                   # holder dies while holding: the OS marks the mutex ABANDONED
     $d = Start-AdapterProcess $mx; $r5 = Send-Req $d @{ v = 1; op = 'acquire'; name = $name; timeout_ms = 5000; holder = 'selfcheck-d' }
     Add-Check 'mutex_abandoned_recovery_reported' $(if ($r5 -and $r5.status -eq 'acquired' -and $r5.abandoned -eq $true) { 'PASS' } else { 'FAIL' }) ($r5 | ConvertTo-Json -Compress)
     $r6 = Send-Req $d @{ v = 1; op = 'release' }
+    } finally { if ($keep) { try { $keep.Dispose() } catch { } } }
+    # Production case: NO other handle survives (holder killed, last handle closed): the object is destroyed, the next acquirer must still get the lock (no stale lock, never busy).
+    $h = Start-AdapterProcess $mx; $r10 = Send-Req $h @{ v = 1; op = 'acquire'; name = $name; timeout_ms = 5000; holder = 'selfcheck-h' }
+    $h.Kill(); $h.WaitForExit()
+    $k = Start-AdapterProcess $mx; $r11 = Send-Req $k @{ v = 1; op = 'acquire'; name = $name; timeout_ms = 5000; holder = 'selfcheck-k' }
+    Add-Check 'mutex_crash_recovery_without_surviving_handle' $(if ($r10 -and $r10.status -eq 'acquired' -and $r11 -and $r11.status -eq 'acquired') { 'PASS' } else { 'FAIL' }) ('abandoned_reported=' + $(if ($r11) { [string]$r11.abandoned } else { '?' }) + ' (false is correct kernel semantics here); stale_holder_info=' + $(if ($r11) { [string]$r11.stale_holder_info } else { '?' }) + ' ' + ($r11 | ConvertTo-Json -Compress))
+    $null = Send-Req $k @{ v = 1; op = 'release' }
     $e = Start-AdapterProcess $mx; $r7 = Send-Req $e @{ v = 1; op = 'acquire'; name = 'Global\HASM-BuildLock-v1-Probe'; timeout_ms = 500; holder = 'x' }
     Add-Check 'mutex_probe_name_refused' $(if ($r7 -and $r7.status -eq 'error') { 'PASS' } else { 'FAIL' }) ($r7 | ConvertTo-Json -Compress)
     # review NEW-M3: a module that shadows a cmdlet and is FIRST on the user's PSModulePath must not influence the adapter (it resets the module path and uses qualified names)
@@ -53,7 +65,7 @@ try {
     $f = Start-AdapterProcess $mx $shadow; $r8 = Send-Req $f @{ v = 1; op = 'probe'; name = $name }
     Add-Check 'adapter_ignores_shadowing_module_on_psmodulepath' $(if ($r8 -and ($r8.status -eq 'free' -or $r8.status -eq 'busy')) { 'PASS' } else { 'FAIL' }) ($r8 | ConvertTo-Json -Compress)
     try { [System.IO.Directory]::Delete($shadow, $true) } catch { }
-    foreach ($p in @($a, $b, $c, $d, $e, $f)) { if ($p -and -not $p.HasExited) { try { $p.Kill() } catch { } } }
+    foreach ($p in @($a, $b, $c, $d, $e, $f, $h, $k)) { if ($p -and -not $p.HasExited) { try { $p.Kill() } catch { } } }
     $sp = Start-AdapterProcess (Join-Path $Target 'adapters\hasm-sampler-adapter.ps1'); $s = Send-Req $sp @{ v = 1; op = 'sample' }
     $okS = $s -and $s.status -eq 'ok' -and $s.host.cpu_pct -ge 0 -and $s.host.cpu_pct -le 100 -and $s.host.ram_free_gib -ge 0 -and $s.host.disk_free_gib -ge 0
     Add-Check 'sampler_json_in_range' $(if ($okS) { 'PASS' } else { 'FAIL' }) ($s | ConvertTo-Json -Compress -Depth 4)
