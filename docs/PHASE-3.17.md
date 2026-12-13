@@ -209,4 +209,8 @@ Added: `ReceivablesReadService` over `OpenItemReader` and `AgeingCalculator` (`c
 
 Open choice for the independent reviewer: the ordinary-versus-privileged classification of the new view permission(s) (`PrivilegedAccess.cs`, pinned in `PrivilegedAccessTests`) is a TEAM decision, not settled by this phase document.
 
+## R4 and R5 (LW-M2, built inert, migration-free; independent review pending)
+
+**R4:** `Receivables/CreditLimitEvaluator.cs` (pure, exact decimals; policy enum `WarnOnly` default, `Refuse` named but selected by nothing) and `Receivables/ReceivableCreditLimitCheck.cs` (an `ICreditLimitCheck` that returns `NotEvaluated` and records Exceeded/Indeterminate warnings through `ICreditLimitWarningSink`; null sink shipped; registered nowhere). The 3.16 contract is unchanged. Mixed currency among approved exposure items is Indeterminate (fail closed). Credit notes are not netted and orders and post-dated cheques are not counted (Q-R6, Q-PT-4 open). **R5:** `Receivables/CreditNoteSkeleton.cs` (types `credit_note`, `debit_note`, test-composition definitions, pure `NoteCapRule`); production registers none; no journal. Evidence: `docs/evidence/lw-m2/phase-3.17/`. Contract: `docs/api-contracts/credit-limit-and-notes-read.md`.
+
 **Activation gate (Batch 8 review L-5).** `ReceivablesReadService` loads all open items, then filters branches and pages in memory; a broken row in a branch the caller cannot see yields `409 invariant_violation` (a minor information leak). Before the surface is activated (a receivable document type registered), move branch filtering and paging into SQL or classify the broken row per branch. Inert today (`NoReceivableDocumentTypes`).
