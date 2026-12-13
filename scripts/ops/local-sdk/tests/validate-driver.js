@@ -55,7 +55,7 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js']);
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js']);
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');
@@ -122,8 +122,14 @@ function windowsAndBoundaryGates() {
   const inconclusive = !inter.length || inter.some((c) => c.status === 'NOT_VERIFIED' || !c.ok);
   set('wsl_interop_containment', inter.length && inter.every((c) => c.ok) && !inconclusive ? 'PASS' : (inter.some((c) => !c.ok) ? 'FAIL' : 'NOT_VERIFIED'), { detail: 'WSL2 interop/DrvFs containment of the unprivileged uid is proven only where the negative control can discriminate (the owner machine)' });
 }
-if (KIT) { kitGates(); windowsAndBoundaryGates(); }
-else for (const g of ['windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
+// WSL prerequisites (read-only preflight, install/preflight.js): every missing item is named with ONE exact bash fix line. The PostgreSQL toolchain (needed only by the first real pg shard) is reported in the detail, not as a gate.
+function preflightGate() {
+  const PF = require(path.join(REPO, 'scripts/ops/local-sdk/install/preflight.js')); const checks = PF.runChecks(PF.realSys || undefined, { source: REPO, distro: process.env.WSL_DISTRO_NAME });
+  const v = PF.evaluate(checks, 'validate').blocking; const pg = PF.evaluate(checks, 'pg').blocking;
+  set('wsl_preflight', v.length ? 'FAIL' : 'PASS', { missing: v.map((c) => ({ id: c.id, detail: c.detail, fix: c.fix })), pg_toolchain_missing_for_LS001: pg.map((c) => ({ id: c.id, fix: c.fix })) });
+}
+if (KIT) { preflightGate(); kitGates(); windowsAndBoundaryGates(); }
+else for (const g of ['wsl_preflight', 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
 if (!KIT) for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
 for (const [g, st] of Object.entries(testFacts)) { set(g, st, { detail: 'TEST FACT (HASM_SDK_ENV=test only)' }); }
 // The v06 console is the owner's file; v07 is a minimal copy. Parity with v06 behaviour is verified only by the tests against the baseline fixture and by the owner on Windows.
@@ -151,7 +157,7 @@ if (skipSuites) { if (!('test_process_residue' in testFacts)) set('test_process_
 else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;
   set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of uids 59900-59999, no test account and no test directory under /var/lib remains' }); }
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
-const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed'];
+const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed', 'wsl_preflight'];
 const REQUIRED = KIT ? Object.keys(gates).filter((n) => !['console_v06_parity_on_windows', 'wsl_conf_hardening'].includes(n)) : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
 const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !OWNER_ONLY.includes(n))).map(([n]) => n);
 const unverified = REQUIRED.filter((n) => gates[n].status !== 'PASS' && gates[n].status !== 'FAIL');

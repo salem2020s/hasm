@@ -71,6 +71,13 @@ const MUTANTS = [
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
   { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
+  // F-05: DNS (host resolver copy) must be given ONLY to the networked prefetch step, never to a worker step
+  { id: 'dns-for-every-step', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'preflight.test.js', from: 'dns: dns === true,', to: 'dns: true,' },
+  { id: 'dns-default-in-script', file: 'scripts/ops/local-sdk/pg-boundary/sandbox.js', test: 'preflight.test.js', from: 'if [ "$DNS" = yes ]; then', to: 'if true; then' },
+  // F-14: --prefix with the production account names must be refused
+  { id: 'prefix-creates-real-accounts', file: 'scripts/ops/local-sdk/install/install-wsl.sh', test: 'preflight.test.js', from: 'if [[ -n "${PREFIX}" && "${PREFIX_REAL}" != yes ]]; then', to: 'if false; then' },
+  // preflight: an old dotnet (9) is accepted as the .NET 10 SDK
+  { id: 'preflight-dotnet-version-ignored', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'preflight.test.js', from: 'major.includes(MIN.dotnet)', to: 'major.length > 0' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
