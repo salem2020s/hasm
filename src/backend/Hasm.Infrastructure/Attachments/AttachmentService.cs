@@ -207,8 +207,15 @@ public static class AttachmentSubjects
 }
 
 public sealed record AttachmentView(Guid Id, string SubjectKind, Guid SubjectId, string FileName, string ContentType, long SizeBytes, string Sha256, bool IsSensitive, bool IsRemoved, string? RemovalReason, long Revision, DateTimeOffset CreatedAtUtc);
-/// <summary><see cref="Unscanned"/>: the bytes were served WITHOUT any malware scan (scanning switched off, owner decision option A); never presented as clean. False means positive scan evidence (clean or released).</summary>
-public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes, bool Unscanned = false);
+/// <summary>
+/// <see cref="Unscanned"/>: the bytes were served WITHOUT any malware scan (scanning switched off, owner decision option A); never presented as clean. <see cref="Released"/>: served under an administrator's approved
+/// release (scan state 6, after an unavailable result and a successful re-scan), not as an ordinary clean result. Neither: positive clean scan evidence (state 2).
+/// </summary>
+public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes, bool Unscanned = false, bool Released = false)
+{
+    /// <summary>The value of the download header <c>X-Hasm-Malware-Scan</c>: <c>not-scanned</c>, <c>released</c> (review L-4: an approved release is not reported as an ordinary pass) or <c>scanned</c>.</summary>
+    public string ScanMarker => Unscanned ? "not-scanned" : Released ? "released" : "scanned";
+}
 public sealed record AttachmentCapabilities(bool View, bool Upload, bool Delete, bool SensitiveView, bool SensitiveUpload);
 /// <summary><see cref="RetainedUnderOtherKeys"/>: sensitive attachments that were REMOVED (their bytes are retained, and a removed row never changes again) whose envelope is still under a master key other than the active one. Such a key must NOT be retired: the retained files could never be decrypted again.</summary>
 public sealed record RewrapOutcome(int Rewrapped, int Skipped, int Failed, int RetainedUnderOtherKeys = 0)
@@ -481,7 +488,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         if (!(stateNow is 2 or 6 || (gate.Unscanned && stateNow is null))) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         if (row.View.IsSensitive)
             await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.SensitiveDownloaded, ActorUserId: actor, SubjectId: id, Detail: $"sensitive attachment downloaded kind={row.View.SubjectKind} record={row.View.SubjectId:N}"), ct); return true; }, ct);
-        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: gate.Unscanned && stateNow is null));
+        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: gate.Unscanned && stateNow is null, Released: stateNow == 6));
     }
 
     private async Task<bool> IsBlockedAsync(Guid companyId, Guid id, CancellationToken ct)

@@ -41,5 +41,29 @@ public sealed class AttachmentScanPolicyEvidenceTests
         var view = new AttachmentView(Guid.NewGuid(), "local_party", Record, "a.pdf", "application/pdf", 1, "00", false, false, null, 1, DateTimeOffset.UnixEpoch);
         Assert.False(new AttachmentContent(view, [1]).Unscanned);                                                     // the default is positive scan evidence; only the option-A path sets it
         Assert.True(new AttachmentContent(view, [1], Unscanned: true).Unscanned);
+        Assert.Equal("scanned", new AttachmentContent(view, [1]).ScanMarker);
+        Assert.Equal("not-scanned", new AttachmentContent(view, [1], Unscanned: true).ScanMarker);
+        Assert.Equal("released", new AttachmentContent(view, [1], Released: true).ScanMarker);                       // an approved release is never reported as an ordinary pass (review L-4)
+    }
+
+    [Fact]
+    public void The_evidence_memo_keeps_positive_and_negative_answers_per_company_and_attachment_and_stays_bounded()
+    {
+        var memo = new ScanPolicyEvidenceMemo(3);
+        Guid c1 = Guid.NewGuid(), c2 = Guid.NewGuid(), a = Guid.NewGuid(), b = Guid.NewGuid();
+        Assert.False(memo.TryGet(c1, a, out _));
+        memo.Set(c1, a, true); memo.Set(c1, b, false);
+        Assert.True(memo.TryGet(c1, a, out var pos) && pos);
+        Assert.True(memo.TryGet(c1, b, out var neg) && !neg);                                                          // a negative (legacy) answer is remembered too (review M-1)
+        Assert.False(memo.TryGet(c2, a, out _));                                                                      // never across companies
+        memo.Set(c2, a, false);
+        Assert.True(memo.TryGet(c2, a, out var other) && !other);
+        Assert.True(memo.TryGet(c1, a, out pos) && pos);
+        Assert.Equal(3, memo.Count);
+        memo.Set(c2, b, true);                                                                                        // full: emptied, then the new answer is stored (answers are re-read, never guessed)
+        Assert.Equal(1, memo.Count);
+        Assert.False(memo.TryGet(c1, a, out _));
+        Assert.True(memo.TryGet(c2, b, out var kept) && kept);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ScanPolicyEvidenceMemo(0));
     }
 }

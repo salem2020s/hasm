@@ -245,7 +245,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     /// <summary>
     /// A LEGACY attachment: stored the way the code before the scan policy stored it (the same row and file, and an upload audit event WITHOUT a <c>scan=</c> field). Owner decision A-1 Q3=B: never served until a scan succeeded.
     /// </summary>
-    private async Task<Guid> Legacy(byte[] bytes, string name)
+    private async Task<Guid> Legacy(byte[] bytes, string name, bool withUploadEvent = true)
     {
         var id = Guid.NewGuid(); var storage = AttachmentFileStore.NewName();
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
@@ -259,7 +259,8 @@ public class AttachmentQuotaScanTests : InventoryTestBase
                 ins.Parameters.AddWithValue("h", hash); ins.Parameters.AddWithValue("sn", storage); ins.Parameters.AddWithValue("by", Admin.Id);
                 await ins.ExecuteNonQueryAsync();
             }
-            await work.AppendAuditAsync(new Hasm.Infrastructure.Audit.AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: Admin.Id, SubjectId: id, Detail: $"attachment uploaded kind=local_party record={party:N} size={bytes.Length} sha256={hash[..16]} sensitive=False"));
+            if (withUploadEvent) await work.AppendAuditAsync(new Hasm.Infrastructure.Audit.AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: Admin.Id, SubjectId: id, Detail: $"attachment uploaded kind=local_party record={party:N} size={bytes.Length} sha256={hash[..16]} sensitive=False"));
+            else await work.AppendAuditAsync(new Hasm.Infrastructure.Audit.AuditEventData(AttachmentAuditEvents.Verified, ActorUserId: Admin.Id, Detail: "test fixture without an upload event"));
             return true;
         });
         return id;
@@ -609,6 +610,8 @@ public class AttachmentQuotaScanTests : InventoryTestBase
                 var r = await svc.OpenAsync(Admin.Id, Company.Id, id, false);
                 var label = $"state={row.State?.ToString() ?? "none"} legacy={row.Legacy} scanner={mode}";
                 Assert.True(expected is "ok" or "unscanned" ? r.IsOk && r.Value!.Unscanned == (expected == "unscanned") : r.Code == expected && !r.IsOk, $"{label}: got {(r.IsOk ? (r.Value!.Unscanned ? "unscanned" : "ok") : r.Code)}, expected {expected}");
+                // the download marker: an approved release (6) is never reported as an ordinary pass (review L-4); a scan made by this download (none or pending, scanner on) is "scanned"
+                if (r.IsOk) Assert.Equal(expected == "unscanned" ? "not-scanned" : row.State == 6 ? "released" : "scanned", r.Value!.ScanMarker);
                 var after = await ScanState(id);
                 // only a successful scan of a file without evidence or a pending one changes the state (to clean); every refusal leaves it exactly as it was
                 Assert.Equal(row.State is null or 1 && mode == "clean" ? (short)2 : before, after);
@@ -653,6 +656,45 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     }
 
     [PostgresFact]
+    public async Task The_scan_policy_evidence_needs_exactly_one_upload_event_and_both_answers_are_memoised_per_company_and_attachment()
+    {
+        await Prepare();                                                                                                    // scanning is OFF
+        // a row WITHOUT any upload event is not evidence (refused like a legacy file)
+        var noEvent = await Legacy([.. Pdf, 70], "none.pdf", withUploadEvent: false);
+        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, noEvent, false), ConfigStatus.Conflict, "attachment_quarantined");
+        // a SECOND upload event for the same subject (here a forged scan=off one appended through the audited transaction) is not evidence either, even though both texts look valid
+        var doubled = Ok(await Up([.. Pdf, 71], name: "double.pdf")).Id;
+        await new CompanyAuditedTransactions(Resolver, Audit, Clock).ExecuteAsync(Company.Id, async work =>
+        {
+            await work.AppendAuditAsync(new Hasm.Infrastructure.Audit.AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: Admin.Id, SubjectId: doubled,
+                Detail: AttachmentService.UploadAuditDetail("local_party", party, Pdf.Length + 1, "0000000000000000", false, "off")));
+            return true;
+        });
+        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, doubled, false), ConfigStatus.Conflict, "attachment_quarantined");
+        // a legacy event plus a forged scan=off event: still not evidence (fails closed)
+        var legacy = await Legacy([.. Pdf, 72], "legacy.pdf");
+        await new CompanyAuditedTransactions(Resolver, Audit, Clock).ExecuteAsync(Company.Id, async work =>
+        {
+            await work.AppendAuditAsync(new Hasm.Infrastructure.Audit.AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: Admin.Id, SubjectId: legacy,
+                Detail: AttachmentService.UploadAuditDetail("local_party", party, Pdf.Length + 1, "0000000000000000", false, "off")));
+            return true;
+        });
+        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false), ConfigStatus.Conflict, "attachment_quarantined");
+        // the memo holds BOTH answers, keyed by company AND attachment (review M-1): a negative answer is never re-read, a positive one too, and nothing leaks to another company
+        var single = Ok(await Up([.. Pdf, 73], name: "single.pdf")).Id;
+        Assert.False(AttachmentService.ScanPolicyMemo.TryGet(Company.Id, single, out _));
+        Assert.True(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, single, false)).Unscanned);
+        Assert.True(AttachmentService.ScanPolicyMemo.TryGet(Company.Id, single, out var positive) && positive);
+        Assert.True(AttachmentService.ScanPolicyMemo.TryGet(Company.Id, noEvent, out var negative) && !negative);
+        Assert.True(AttachmentService.ScanPolicyMemo.TryGet(Company.Id, doubled, out var doubledAnswer) && !doubledAnswer);
+        Assert.False(AttachmentService.ScanPolicyMemo.TryGet(Guid.NewGuid(), single, out _));
+        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, noEvent, false), ConfigStatus.Conflict, "attachment_quarantined");   // the memoised negative still refuses
+        Assert.True(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, single, false)).Unscanned);                                 // the memoised positive still serves, the scan state is still read
+        await Pending(single);
+        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, single, false), ConfigStatus.Conflict, "attachment_quarantined");    // a memoised positive never overrides a later scan row
+    }
+
+    [PostgresFact]
     public async Task Infected_quarantined_or_pending_files_stay_blocked_after_scanning_is_switched_off_and_switching_it_back_on_never_cleans_anything_silently()
     {
         var d = Daemon(); d.Reply = "stream: OK";
@@ -687,6 +729,9 @@ public class AttachmentQuotaScanTests : InventoryTestBase
             Assert.True(!r.IsOk && r.Code == "attachment_quarantined", $"{name}: {(r.IsOk ? "served" : r.Code)}");
         }
         Assert.Equal((short)3, await ScanState(infected));
+        var scansBeforeCopy = Volatile.Read(ref d.Scans);
+        Fails(await Make(on).OpenAsync(Admin.Id, Company.Id, copy, false), ConfigStatus.Conflict, "attachment_quarantined");   // scanning ON and a clean-answering scanner: the digest refuses it first (review L-3)
+        Assert.Equal(scansBeforeCopy, Volatile.Read(ref d.Scans));                                                         // not even sent to the scanner
         Assert.Null(await ScanState(copy));                                                                                  // the copy is refused by its digest, nothing is written for it
 
         // re-enabling scanning: an unscanned upload is scanned BEFORE it is served; a scanner that is down refuses and records nothing (never clean); only a real clean result writes clean

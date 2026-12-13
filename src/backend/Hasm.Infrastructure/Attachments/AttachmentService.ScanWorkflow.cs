@@ -85,12 +85,15 @@ public sealed partial class AttachmentService
     private async Task<DownloadGate> DownloadGateAsync(Guid actor, Guid companyId, AttachmentView view, byte[] plain, CancellationToken ct)
     {
         var id = view.Id;
+        // review L-3: content whose exact digest is confirmed infected in this company (a scan row in state 3 of any attachment with the same sha256) is refused in EVERY mode and state, before any scan: a copy
+        // that was never scanned, scanned clean earlier or released is the same bytes. Nothing is written for the copy.
+        if (await IsKnownInfectedAsync(companyId, view.Sha256, ct)) return DownloadGate.Refuse("attachment_quarantined");
         var state = await ScanStateAsync(companyId, id, ct);
         if (state is 2 or 6) return DownloadGate.Scanned;
         if (!options.Scanner.Enabled)
         {
-            // option A: never a scan row (a pending, infected, unavailable or release-requested row is final here), stored under the scan policy, and not a digest already confirmed infected in this company
-            if (state is null && await StoredUnderScanPolicyAsync(companyId, id, ct) && !await IsKnownInfectedAsync(companyId, view.Sha256, ct)) return new DownloadGate(null, true);
+            // option A: never a scan row (a pending, infected, unavailable or release-requested row is final here) and stored under the scan policy
+            if (state is null && await StoredUnderScanPolicyAsync(companyId, id, ct)) return new DownloadGate(null, true);
             return DownloadGate.Refuse("attachment_quarantined");
         }
         if (state is not (null or 1)) return DownloadGate.Refuse("attachment_quarantined");
@@ -133,17 +136,19 @@ public sealed partial class AttachmentService
     internal static bool IsStoredUnderScanPolicy(string? uploadDetail) =>
         uploadDetail is not null && uploadDetail.StartsWith("attachment uploaded ", StringComparison.Ordinal) && ScanPolicyDetailSuffixes.Any(x => uploadDetail.EndsWith(x, StringComparison.Ordinal));
 
-    private const int StoredUnderPolicyCacheLimit = 50_000;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Company, Guid Attachment), bool> storedUnderPolicy = new();
+    /// <summary>The process-wide memo of <see cref="StoredUnderScanPolicyAsync"/> (positive AND negative answers, review M-1 of the option-A review).</summary>
+    internal static readonly ScanPolicyEvidenceMemo ScanPolicyMemo = new(50_000);
 
     /// <summary>
-    /// True when the attachment was stored under the scan policy: its upload audit event (1600, written in the SAME transaction as the attachment row; the business audit is an append-only, hash-chained and keyed stream)
-    /// ends with <c>scan=off</c> or <c>scan=clean</c>. The upload event never changes, so a positive answer is remembered (bounded, per company and attachment id) and the audit is searched at most once per file and process;
-    /// a negative answer (legacy) is not remembered. No schema change: the evidence is the existing audit record (the audit table has no index on the subject, so the first lookup reads the company's audit stream).
+    /// True when the attachment was stored under the scan policy: its ONE upload audit event (1600, written only by <c>UploadAsync</c>, in the SAME transaction as the attachment row, for a newly generated id, into the
+    /// append-only company audit stream) ends with <c>scan=off</c> or <c>scan=clean</c>. The gate reads the event text only; it does NOT verify the audit chain or its MAC at read time, so the evidence is exactly as
+    /// trustworthy as the company database (the same trust domain as the scan table). The answer is immutable for an existing attachment (its upload event never changes and a legacy row can never gain one, because 1600
+    /// is written only together with a NEW row), so positive and negative answers are both memoised per company and attachment (bounded). Limit: the audit table has no index on the subject (adding one needs a migration,
+    /// V-58), so every lookup that is not memoised reads the company's whole audit stream.
     /// </summary>
     private async Task<bool> StoredUnderScanPolicyAsync(Guid companyId, Guid id, CancellationToken ct)
     {
-        if (storedUnderPolicy.ContainsKey((companyId, id))) return true;
+        if (ScanPolicyMemo.TryGet(companyId, id, out var known)) return known;
         var au = CompanySchema.BusinessAudit.Table;
         await using var conn = await resolver.OpenAsync(companyId, ct);
         // the details are read and matched in C# (the same rule the unit tests check); an attachment has exactly ONE upload event, anything else (none, several) is not evidence
@@ -153,11 +158,7 @@ public sealed partial class AttachmentService
         await using (var r = await q.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct)) details.Add(r.IsDBNull(0) ? null : r.GetString(0));
         var found = details.Count == 1 && IsStoredUnderScanPolicy(details[0]);
-        if (found)
-        {
-            if (storedUnderPolicy.Count >= StoredUnderPolicyCacheLimit) storedUnderPolicy.Clear();
-            storedUnderPolicy[(companyId, id)] = true;
-        }
+        ScanPolicyMemo.Set(companyId, id, found);
         return found;
     }
 
@@ -364,4 +365,21 @@ public sealed partial class AttachmentService
 internal static class AttachmentGuardParsing
 {
     public static string? SafeSignature(string? raw) => raw is null ? null : ClamdScanner.Signature(raw);
+}
+
+/// <summary>
+/// A bounded, thread-safe memo of the scan-policy evidence per (company, attachment): keyed by BOTH ids, so an answer never crosses companies. When full it is emptied (answers are re-read, never guessed).
+/// Only immutable facts are stored; the scan state and the known-infected digest are read on every request and never memoised.
+/// </summary>
+internal sealed class ScanPolicyEvidenceMemo(int capacity)
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Company, Guid Attachment), bool> entries = new();
+    public int Capacity { get; } = capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity));
+    public int Count => entries.Count;
+    public bool TryGet(Guid companyId, Guid attachmentId, out bool storedUnderPolicy) => entries.TryGetValue((companyId, attachmentId), out storedUnderPolicy);
+    public void Set(Guid companyId, Guid attachmentId, bool storedUnderPolicy)
+    {
+        if (entries.Count >= Capacity) entries.Clear();
+        entries[(companyId, attachmentId)] = storedUnderPolicy;
+    }
 }
