@@ -1,0 +1,13 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index f616772f..6e53d453 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -220,3 +220,8 @@ Hasm is an accounting and inventory management software project.
+ - **No waiting.** Development never pauses merely to wait for tests, reviews, approvals, hosted CI or owner answers: the lead continues other independent, dependency-ready work and records the blocked item once.
+ - **Local SDK.** The Local SDK is a high-priority OPTIONAL workstream and subordinate worker environment. It is not a dependency that blocks product development, and local workers stay disabled until every mandatory validation passes and the owner explicitly instructs activation.
+ - All guardrails (one writer per worktree and branch, reservations, migration numbering, independent review, exact-head CI, protected-file rules, database safety, model rule) are unchanged.
++
++## Claude Local permanent allocation (owner directive 2026-12-13; adds to, never weakens, every rule above; operational text: `docs/LOCAL-WORKER-ALLOCATION.md`)
++- Claude Local is a permanent development worker. Substantial roadmap phases are RESERVED for it first (register: `docs/COORDINATION.md` section (l)); Cloud and Codex take the remainder. Local implements reserved phases end to end (production code, tests, documentation, defect correction), decomposes them into its own internal task list and proceeds phase by phase without owner intervention; a blocked phase is documented and the next authorized phase starts. No application-level API budget cap and no arbitrary duration limit.
++- Claude Cloud keeps exclusive project leadership: allocation, priorities, independent review (Opus for security, accounting and architecture), validation, approval and merging. Local never merges, approves, pushes or decides scope; its output is untrusted until reviewed and passes every mandatory gate.
++- Local never touches protected files and gates, migrations and schema generators (it writes migration requests; Cloud drafts, reviews and obtains the owner's exact-hash authorization), owner-reserved decisions, accounting policy outside the approved SRS, decision register and accounting references, credentials, or the network; PostgreSQL tests are written by Local and registered and run by Cloud.
