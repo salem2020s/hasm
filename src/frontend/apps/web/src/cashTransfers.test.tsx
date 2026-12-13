@@ -116,7 +116,8 @@ describe("cash transfers screen: list and create", () => {
     await pickOption(to, /^BOX2/);
     fireEvent.change(form().getByLabelText(label("cashx.date")), { target: { value: "2026-04-01" } });
     await userEvent.type(form().getByLabelText(label("cashx.amount")), "١٢٫٥");
-    await userEvent.type(form().getByLabelText(A("cashx.reference")), "T-1");
+    const reference = form().getByLabelText(A("cashx.reference"));
+    await userEvent.type(reference, "T-1");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     await waitFor(() => expect(client.createCashTransfer).toHaveBeenCalledTimes(1));
     const body = (client.createCashTransfer as ReturnType<typeof vi.fn>).mock.calls[0]![0];
@@ -125,6 +126,10 @@ describe("cash transfers screen: list and create", () => {
     for (const k of ["branchId", "currency", "status", "number"]) expect(body).not.toHaveProperty(k);
     expect(await screen.findByTestId("saved")).toHaveTextContent(A("cashx.created"));
     expect(await screen.findByRole("button", { name: A("cashd.submit") })).toBeEnabled();
+    expect(form().getByLabelText(A("cashx.reference"))).toBe(reference);
+    await newTransfer();
+    expect(form().getByLabelText(A("cashx.reference"))).not.toBe(reference);
+    expect(form().getByLabelText(A("cashx.reference"))).toHaveValue("");
   });
 
   it("validates before calling the API: both accounts, a positive amount within the currency decimals", async () => {

@@ -18,7 +18,7 @@ import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDat
  * currency (D-211 Q7); the server and PostgreSQL decide that, the branch permission for BOTH accounts, the active-account rules, optimistic concurrency (If-Match) and idempotent creation. States: draft, submitted, cancelled
  * ONLY: there is no approval, number, journal entry or balance (D-214) and none is offered. A submitted transfer can only be cancelled, with a reason. The screen is a simple form: no tabs.
  */
-type Editor = { mode: "new" } | { mode: "open"; transfer: CashTransfer; createdInEditor?: boolean };
+type Editor = { mode: "new"; session: number } | { mode: "open"; transfer: CashTransfer };
 const P = "company.cashtransfers";
 
 interface Form { fromAccountId: string; toAccountId: string; date: string; amount: string; reference: string; note: string }
@@ -49,6 +49,7 @@ export function CashTransfersPage() {
   const [status, setStatus] = useState<"all" | CashDocStatus>("all");
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const newSession = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<unknown>(null);
   const [linkAttempt, retryLink] = useState(0);
@@ -101,7 +102,7 @@ export function CashTransfersPage() {
       <PageHeader
         title={t("cashx.title")}
         description={t("cashx.subtitle")}
-        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={() => openEditor({ mode: "new" })}>{t("cashx.new")}</button>}
+        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={() => openEditor({ mode: "new", session: ++newSession.current })}>{t("cashx.new")}</button>}
       />
       {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
       {loadError && <Banner kind="error">{loadError}</Banner>}
@@ -155,12 +156,11 @@ export function CashTransfersPage() {
 
       {editor && (
         <TransferForm
-          key={editor.mode === "open" && !editor.createdInEditor ? editor.transfer.id : "new"}
+          key={editor.mode === "open" ? editor.transfer.id : `new-${editor.session}`}
           initial={editor.mode === "open" ? editor.transfer : null}
           lookups={lookups}
           onClose={() => guard(() => { if (linked) navigate(linked.base); else setEditor(null); })}
           onChanged={changed}
-          onCreated={(v, message) => { setNotice(message); setEditor({ mode: "open", transfer: v, createdInEditor: true }); }}
           onNotice={setNotice}
         />
       )}
@@ -168,8 +168,8 @@ export function CashTransfersPage() {
   );
 }
 
-function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotice }: {
-  initial: CashTransfer | null; lookups: CashLookups; onClose: () => void; onChanged: (v: CashTransfer) => void; onCreated: (v: CashTransfer, message: string) => void; onNotice: (m: string | null) => void;
+function TransferForm({ initial, lookups, onClose, onChanged, onNotice }: {
+  initial: CashTransfer | null; lookups: CashLookups; onClose: () => void; onChanged: (v: CashTransfer) => void; onNotice: (m: string | null) => void;
 }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
@@ -247,7 +247,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
         const saved = await auth.api.createCashTransfer({ ...body(), fromAccountId: form.fromAccountId, toAccountId: form.toAccountId, idempotencyKey: createKey.keyFor(signature(form)) });
         createKey.rotate();
         apply(saved);
-        onCreated(saved, saved.replayed ? t("cashx.replayed") : t("cashx.created"));
+        onNotice(saved.replayed ? t("cashx.replayed") : t("cashx.created"));
       } else {
         const saved = await auth.api.updateCashTransfer(current.id, { ...body(), fromAccountId: current.fromAccountId, toAccountId: current.toAccountId }, current.revision);
         historyActivity.acknowledgeOwnChange(saved);

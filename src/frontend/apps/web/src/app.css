@@ -338,10 +338,12 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
 .app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
-/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens use the available workspace. Other screens, including a missing or unknown value, stay bounded. */
 /* Keep the DF-03 operational frame at its approved 1920px reference width,
    while allowing it to grow as the viewport gets wider. */
-.app-main .content[data-width-policy="operational"] { max-inline-size: max(1680px, calc(100vw - 240px)); }
+.app-shell[data-nav-mode="full"] .content[data-width-policy="operational"] {
+  max-inline-size: max(1680px, calc(1680px + 2 * (100vw - 1920px)));
+}
 .app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
 .app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
