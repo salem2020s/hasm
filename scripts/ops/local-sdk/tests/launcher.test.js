@@ -127,7 +127,9 @@ test('cleanup (C): the run-end scrub removes ONLY the entries of dead runs from 
 });
 test('cleanup (C): tmpguard writes the owner file the scrub relies on; a fresh scrub never removes this live run', () => {
   const o = JSON.parse(fs.readFileSync(path.join(process.env.LSDK_TMPGUARD, 'owner.json'), 'utf8')); assert.ok(alive(o.pid), 'the owner is the run root (this process, or the validation driver that started it)'); assert.ok(o.start > 0);
-  const r = CL.scrubStale({ tmpRoot: path.dirname(process.env.LSDK_TMPGUARD), varLib: scratch('lsvar-'), accounts: false }); assert.ok(r.live_runs >= 1); assert.ok(fs.existsSync(process.env.LSDK_TMPGUARD));
+  // NEVER scrub the real temporary root from a test (a mutant of the scrub would delete the live runs of this and other sessions): a scratch root with a copy of this run's owner file
+  const root = scratch('lsroot-'); const b = path.join(root, 'lsrun-self'); fs.mkdirSync(b); fs.copyFileSync(path.join(process.env.LSDK_TMPGUARD, 'owner.json'), path.join(b, 'owner.json'));
+  const r = CL.scrubStale({ tmpRoot: root, varLib: scratch('lsvar-'), accounts: false }); assert.equal(r.live_runs, 1); assert.deepEqual(r.dead_runs, []); assert.ok(fs.existsSync(b)); assert.ok(fs.existsSync(process.env.LSDK_TMPGUARD));
 });
 
 // ------------------------------------------------------------------------------------------------ (D) progress

@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const SRC = path.resolve(__dirname, '..', '..', '..', '..');       // repository root
+const MUT_TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmutroot-'));   // a mutant of the stale-run scrub can only ever scrub THIS empty directory, never the live runs of the real temporary root
 const MUTANTS = [
   // owner report 2026-12-13: Set-OwnerOnlyAcl must touch only the DACL (Set-Acl with a fresh security object needs SeSecurityPrivilege)
   { id: 'owner-only-acl-uses-set-acl', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'install.test.js', from: '  $item.SetAccessControl($acl)\n', to: '  Set-Acl -LiteralPath $Dir -AclObject $acl\n' },
@@ -133,14 +134,14 @@ function run(root, test) {
     const r = spawnSync(py, ['-W', 'ignore', '-m', 'unittest', path.basename(test, '.py')], { cwd: dir, encoding: 'utf8', env: { ...process.env, HASM_SDK_ENV: 'test' }, timeout: 960000 }); const n = /Ran (\d+) tests?/.exec(r.stderr || ''); const f = /failures=(\d+)/.exec(r.stderr || ''); const e = /errors=(\d+)/.exec(r.stderr || '');
     const fail = (f ? Number(f[1]) : 0) + (e ? Number(e[1]) : 0); return { pass: Math.max(0, (n ? Number(n[1]) : 0) - fail), fail: r.status === 0 ? 0 : Math.max(1, fail), skipped: 0, status: r.status };
   }
-  const r = spawnSync('/usr/bin/timeout', ['-k', '15', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', path.join(root, 'scripts/ops/local-sdk/tests', test)], { encoding: 'utf8', env: { ...process.env, LSB_BROKER_DIR: '', LSB_BOUNDARY_DIR: '' }, timeout: 960000 });
+  const r = spawnSync('/usr/bin/timeout', ['-k', '15', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', path.join(root, 'scripts/ops/local-sdk/tests', test)], { encoding: 'utf8', env: { ...process.env, LSDK_TMP_ROOT: MUT_TMP_ROOT, LSB_BROKER_DIR: '', LSB_BOUNDARY_DIR: '' }, timeout: 960000 });
   const m = (k) => Number((/^# (?:pass|fail) (\d+)/m.exec(r.stdout.replace(new RegExp(`^# (?!${k})\\w+ \\d+$`, 'gm'), '')) || [])[1] || 0);
   const num = (k) => { const x = new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.stdout); return x ? Number(x[1]) : 0; };
   return { pass: num('pass'), fail: num('fail'), skipped: num('skipped'), status: r.status, timed_out: r.status === 124 || r.status === null, cancelled: num('cancelled'), total: num('tests'), _m: m };
 }
 const CL = require('./cleanup');
 const results = []; const baseCache = {};
-for (const m of MUTANTS.filter((x) => !process.env.MUT_ONLY || x.id === process.env.MUT_ONLY)) {
+for (const m of MUTANTS.filter((x) => !process.env.MUT_ONLY || process.env.MUT_ONLY.split(',').includes(x.id))) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmut-')); copyTree(tmp);
   const f = path.join(tmp, m.file); const src = fs.readFileSync(f, 'utf8');
   const base = baseCache[m.test] || (baseCache[m.test] = run(tmp, m.test));
