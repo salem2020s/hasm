@@ -8,6 +8,8 @@ Status: PERMANENT shared register (owner directive 2026-12-06, D-461). The bindi
 | `track:claude` | Claude (Technical Lead, integration and merge authority) | architecture, roadmap, backend, APIs, accounting, inventory, schema and migrations, security, installation and deployment, CI, independent review of every Codex PR, merging | waits for Codex on unrelated work |
 | `track:codex` | Codex (UI/UX Design and Implementation Engineer) | production UI/UX implementation of assigned tasks, design fidelity, shell and workspace, calculator presentation, field sizing, tables and navigation, report presentation, localization/accessibility, visual and geometry tests | merges its own PR; edits protected files without the owner label process; touches files reserved by Claude |
 
+**Responsibility redistribution (owner directive 2026-12-13; a redistribution, not a waiver of any test or gate).** Codex focuses on UI/UX design, frontend implementation, design fidelity, frontend unit tests, mock-API tests, Playwright UI tests, accessibility and geometry validation, and may PREPARE real-backend E2E scenarios (ids, role, preconditions, expected outcomes) and exact-head handover evidence. Claude owns PostgreSQL provisioning, Docker/disposable-database infrastructure, database integration and migration tests, heavy real-backend E2E execution (via the approved validation infrastructure, `docs/CLOUD-PG-VALIDATION.md`), independent review, final CI and merging. Codex does not troubleshoot PostgreSQL, provisioning, Docker or storage; it labels branch-scoped browser evidence as mock transport until Claude posts the real-backend result for the exact head. Codex continues dependency-ready UI work without waiting for that validation. Documentation-only main merges may reuse suite evidence when tree equality of every validation input is shown (both SHAs and the diff command stated); hosted CI and the independent review still run on the exact head. The lead selects and schedules tasks and prevents overlap.
+
 Neither track needs routine owner approval for its own work; Claude's independent review of every Codex PR is mandatory and is not an approval Codex or the owner must give. Protected files and the never-self-merged list are unchanged (CLAUDE.md, Autonomous merge policy).
 
 ## (b) How each agent discovers work (a GitHub comment does not start a session)
@@ -192,6 +194,7 @@ Status: S2c (D-478) SERVES the RECEIPT part and S2d (D-479) the ISSUE and TRANSF
 ## (h) Change log
 | Date | Change |
 |---|---|
+| 2026-12-13 | Responsibility redistribution (owner directive): real-backend E2E and PostgreSQL/Docker infrastructure are Claude's; Wave 3 real-backend validation transferred (issue 741). |
 | 2026-12-06 | Register created (D-461). Rows reflect main 0d6c20f3 and the open PRs read via REST. |
 | 2026-12-06 | PR 550 review fixes: reviewer rule, audit trigger, merged rows refreshed, main CI step, pin-closing procedure, pagination. |
 | 2026-12-06 | Phase 3.8C S2.0: section (i) added (S2 tracked-item API contract, Claude-owned, contract only; D-467). |
