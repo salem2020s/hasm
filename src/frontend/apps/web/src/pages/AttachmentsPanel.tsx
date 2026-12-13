@@ -43,7 +43,8 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
     if (done) { setFile(null); setSensitive(false); setFileKey((k) => k + 1); }
   }
   async function download(a: Attachment) {
-    await runner.run(async () => saveBlob(await auth.api.downloadAttachment(a.id), a.fileName), "");
+    await runner.run(async () => saveBlob(await auth.api.downloadAttachment(a.id), a.fileName), "",
+      { code: "scan_unavailable", prefix: "att.download_error." });
   }
   async function remove() {
     if (!removing) return;

@@ -65,7 +65,7 @@ export function useRunner(prefix: string, reload: () => Promise<void>, fieldScop
   const fields = useMemo(() => (fieldFailure === null ? {} : fieldErrors(t, fieldFailure, fieldScope)), [fieldFailure, fieldScope, t]);
   const clear = useCallback(() => { setError(null); setNotice(null); setConflict(false); setFieldFailure(null); }, [setError]);
 
-  const run = useCallback(async <T,>(action: () => Promise<T>, message: string): Promise<T | undefined> => {
+  const run = useCallback(async <T,>(action: () => Promise<T>, message: string, wording?: { code: string; prefix: string }): Promise<T | undefined> => {
     setBusy(true);
     setError(null); setNotice(null); setConflict(false); setFieldFailure(null);
     try {
@@ -77,7 +77,7 @@ export function useRunner(prefix: string, reload: () => Promise<void>, fieldScop
       if (auth.handleError(e)) return undefined;
       if (e instanceof ApiError && e.status === 412) { setConflict(true); await reload().catch(() => undefined); }
       else {
-        fail(e, prefix);
+        fail(e, e instanceof ApiError && wording?.code === e.code ? wording.prefix : prefix);
         setFieldFailure(e);
       }
       return undefined;

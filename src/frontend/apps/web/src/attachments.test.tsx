@@ -95,6 +95,20 @@ describe("attachments tab of the party editor", () => {
     expect(await screen.findByText(A("field.content_type_mismatch"))).toBeInTheDocument();
   });
 
+  it("uses different scan-unavailable wording for downloads and uploads", async () => {
+    const refusal = apiError(503, "scan_unavailable");
+    setup(["company.attachments.view"], undefined, {
+      downloadAttachment: vi.fn().mockRejectedValue(refusal),
+      uploadAttachment: vi.fn().mockRejectedValue(refusal),
+    });
+    const panel = await open();
+    await userEvent.click(within(panel.getByTestId("att-contract.pdf")).getByRole("button", { name: A("att.download") }));
+    expect(await screen.findByTestId("att-error")).toHaveTextContent(A("att.download_error.scan_unavailable"));
+    await userEvent.upload(panel.getByLabelText(A("att.choose_file")), new File(["%PDF-1.4 x"], "new.pdf", { type: "application/pdf" }));
+    await userEvent.click(panel.getByRole("button", { name: A("att.upload") }));
+    await waitFor(() => expect(screen.getByTestId("att-error")).toHaveTextContent(A("att.error.scan_unavailable")));
+  });
+
   it("removes with a reason and the revision it read, and an integrity failure is reported in words", async () => {
     const client = setup(["company.attachments.view"], undefined, {
       downloadAttachment: vi.fn().mockRejectedValue(apiError(409, "integrity_failure")),
