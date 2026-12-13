@@ -26,8 +26,16 @@ const MUTANTS = [
   { id: 'worker-git-passthrough', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'", to: "    if tool == 'Bash' and str(inp.get('command', '')).startswith('git '): return True, ''\n    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'" },
   // review NEW-H1: the repository config allow-list check of the broker-side git is skipped (core.fsmonitor and friends would run)
   { id: 'repo-config-check-skipped', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: 'if (!checked.has(cwd)) { checkRepoConfig(cwd); checked.add(cwd); }', to: 'if (!checked.has(cwd)) { checked.add(cwd); }' },
-  // review NEW-H2: the mount hiding of WSL interop / Windows drives is removed (the self-check then refuses the step)
-  { id: 'mount-hiding-removed', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'for d in /run/WSL /var/run/WSL /mnt /run/user /media; do', to: 'for d in /nonexistent-hide; do' },
+  // review NEW2-M2: the mount allow-list of the self-check is not enforced (an unexpected mount, e.g. a relocated drive, no longer refuses the step)
+  { id: 'mount-allow-list-not-enforced', file: 'scripts/ops/local-sdk/pg-boundary/sandbox.js', test: 'boundary.test.js', from: 'print "unexpected mount " mp " (" ft ")"; bad = 1', to: 'print "unexpected mount " mp " (" ft ")"' },
+  // review NEW2-M2: the seccomp filter (AF_VSOCK etc.) is not installed before the worker command
+  { id: 'seccomp-removed', file: 'scripts/ops/local-sdk/pg-boundary/sandbox.js', test: 'boundary.test.js', from: '-- python3 -I /.seccomp.py -- "$@"', to: '-- "$@"' },
+  // review NEW2-M1: the package cache is not compared with its manifest (a changed package would be restored)
+  { id: 'cache-manifest-not-verified', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'if (m.files[f] !== h) throw refuse(`CACHE_CHANGED: ${f}`);', to: '' },
+  // review NEW2-M3: the validation driver runs the boundary selfcheck from the checkout instead of the installed release
+  { id: 'selfcheck-from-checkout', file: 'scripts/ops/local-sdk/tests/validate-driver.js', test: 'installed.test.js', from: "const sc = path.join(cur, 'scripts/ops/local-sdk/pg-boundary/selfcheck.js');", to: "const sc = path.join(REPO, 'scripts/ops/local-sdk/pg-boundary/selfcheck.js');" },
+  // review NEW2-L2: a policy-decision timeout in the console hook ALLOWS the tool call (fail open)
+  { id: 'hook-timeout-fails-open', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    except Exception: return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': 'the policy decision timed out (fail closed)'}}", to: "    except Exception: return {}" },
   // review NEW-M1: root writes the pg result into the broker-writable queue directory again (symlink follow)
   { id: 'root-write-through-broker-dir', file: 'scripts/ops/local-sdk/pg-boundary/drain.js', test: 'kit.test.js', from: "writeStatus(cfg.status_root, m[1], m[2], { exit: r.exit, summary: r.summary, at: new Date().toISOString() });", to: "fs.writeFileSync(path.join(dir, n.replace(/\\.req$/, '.done')), JSON.stringify({ exit: r.exit, summary: r.summary }));" },
   // review NEW-M5: a caller-supplied --summary is accepted in production

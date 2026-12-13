@@ -54,7 +54,7 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js']);
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js']);
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');

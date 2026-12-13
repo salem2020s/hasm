@@ -496,6 +496,7 @@ rt('NEW2-M2 negative controls: the allow-list self-check REFUSES (exit 97) a fak
   const ins = (extra) => (x) => x.replace('printf \'%s\' "$SECCOMP"', `${extra}\nprintf '%s' "$SECCOMP"`);
   withHostFakes(() => {
     const cases = {
+      'an extra mount hidden inside /tmp (only the mountinfo allow-list can see it)': ins('mkdir -p "$NR/tmp/x"; mount -t tmpfs tmpfs "$NR/tmp/x"'),
       'extra mount at /mnt/c': ins('mkdir -p "$NR/mnt/c"; mount -t tmpfs tmpfs "$NR/mnt/c"'),
       'relocated drive (bind of /srv/c) at a new path': ins('mkdir -p "$NR/srv/c"; mount --bind /srv/c "$NR/srv/c"'),
       'binfmt_misc mount': ins('mkdir -p "$NR/proc/sys/fs/binfmt_misc" 2>/dev/null; mkdir -p "$NR/bm"; mount -t binfmt_misc binfmt_misc "$NR/bm"'),

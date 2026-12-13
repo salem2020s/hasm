@@ -2,7 +2,7 @@
 
 Status: the owner's `hasm_console_v06.py` (Windows-local, preliminary validation completed by the owner) is the baseline and stays **untouched**. `scripts/ops/local-sdk/console/hasm_console_v07.py` is a copy with the **minimum** changes needed to make `--worker` the integration point of the Local SDK. There is no compat loader and no runtime import of v06: the baseline file `scripts/ops/local-sdk/console/baseline/hasm_console_v06.py` is a **test fixture only** (used to prove that v07 only differs in the documented hunks). The installer copies the owner's v06 to `hasm_console_v06.py.bak-<time>` (never modifies or deletes it) and installs v07 next to it; both run side by side.
 
-**Diff size against v06** (`diff -u`): v06 220 lines, v07 402 lines; 185 lines added (about 110 of them are one block of helper functions placed before `pilot`), 25 lines removed or replaced; everything else is byte-identical (all v06 functions, slash commands `/status /cost /queue /clear /interrupt /exit`, the toolbar, the queue of at most 10, the interrupt semantics, the cost display and `--budget` stay as they were). `tests/console/test_console_v07.py::Static` enforces this (removed lines <= 40, added <= 260, more than 80 % of the v06 lines kept, the key v06 lines still present).
+**Diff size against v06** (`diff -u`): v06 220 lines, v07 429 lines; 234 lines added (about 150 of them are one block of helper functions placed before `pilot`), 25 lines removed or replaced; everything else is byte-identical (all v06 functions, slash commands `/status /cost /queue /clear /interrupt /exit`, the toolbar, the queue of at most 10, the interrupt semantics, the cost display and `--budget` stay as they were). `tests/console/test_console_v07.py::Static` enforces this (removed lines <= 40, added <= 260, more than 80 % of the v06 lines kept, the key v06 lines still present).
 
 ## What changed and why
 
@@ -12,7 +12,7 @@ Status: the owner's `hasm_console_v06.py` (Windows-local, preliminary validation
 | 2 | `--worker` is no longer a hard refusal. It needs `--slot 1|2` and `--reservation <file>`; `--slot`/`--reservation` are refused without `--worker`; `--budget` is also accepted with `--worker` (still optional, finite and positive) | the integration point; two agents = two console windows (`--slot 1` and `--slot 2`), each registered with the broker, which enforces `maximum_local_agents` |
 | 3 | `worker_setup()` (new, before `pilot`): calls `local-sdk-task` with argv lists and JSON in/out and **fails closed** (RuntimeError, exit 1, no SDK client is ever created) unless the broker reports `local_workers_enabled=true`, the reservation validates, belongs to this slot, is claimed (`IN_PROGRESS`, claimed here if still `RESERVED`) and the broker admitted the slot (a WSL-side `local-sdk-task session` process registers PID + start time and deregisters when the console closes its stdin) | owner requirement: no worker without activation, a validated claimed reservation and admission |
 | 4 | In `pilot`: `cwd` = the reservation worktree; `tools`/`allowed_tools` = the worker allow-list **`Read Glob Grep Write Edit` only (no Bash, no git, no WebFetch, no MCP)**; `max_turns` 60 instead of 4; the system prompt carries the brief and the fencing trailer information | the worker runs the SAME v06 streaming loop |
-| 5 | PreToolUse hook: v06's deny-all hook is replaced **only in worker mode** by `worker_guard`: Read/Glob/Grep must stay inside the worktree (never `.git`, no `..`, no `~`, no absolute pattern or drive path outside it), Write/Edit must pass the verifier path check (`local-sdk-task path-check` against the broker's ROOT-HELD copy of the reservation: allowed_files, forbidden, built-in protected paths, traversal, Windows aliases), every other tool, shell and git included, is denied. The SDK restrictions are application guards, not an OS sandbox | review NEW-H1: arbitrary git options (`--output`, `-F`, `--no-index`, repo-config execution) let a worker reach the owner's Windows account (= WSL root); a worker therefore gets no command line at all |
+| 5 | PreToolUse hook: v06's deny-all hook is replaced **only in worker mode** by `worker_guard`: Read/Glob/Grep must stay inside the worktree (never `.git` or its Windows aliases `.git.`, `.git::$DATA`, `GIT~1`; no `..`, no `~`, no UNC or drive path; Glob/Grep patterns must be relative and free of brace, character-class and extglob syntax; the same alias rules apply to every path input), Write/Edit must pass the verifier path check (`local-sdk-task path-check` against the broker's ROOT-HELD copy of the reservation: allowed_files, forbidden, built-in protected paths, traversal, Windows aliases), every other tool, shell and git included, is denied. The decision runs in a worker thread bounded by `HOOK_BUDGET_S` (8 s, below the SDK hook timeout of 10 s) so the verifier call never blocks the event loop, and ANY failure or timeout DENIES (fail closed). The SDK restrictions are application guards, not an OS sandbox | review NEW-H1: arbitrary git options (`--output`, `-F`, `--no-index`, repo-config execution) let a worker reach the owner's Windows account (= WSL root); a worker therefore gets no command line at all |
 | 6 | Automatic checkpoint every `CHECKPOINT_MINUTES` = 25 (verifier limit 30) and a final checkpoint on exit: the console first calls `local-sdk-task commit` (stages ONLY verifier-allowed paths, fixed argv, neutralised git config/env after a repo-config allow-list check, message and fencing trailer built by the broker), then `local-sdk-task checkpoint` (verifier diff and fence checks, pushes ONLY the reservation branch, records the cumulative SDK cost in the checkpoint facts); the `[LOCAL-SYNC]` text goes to `C:\HASM\AgentSDK\sync\` for the owner to post | owner requirement; cost is only reported, there is no cap |
 | 7 | Deregistration: `close_worker_session` runs on exit, on interrupt and immediately on a fault (idempotent) | frees the broker slot; running tests are never killed |
 | 8 | New slash commands `/pause` and `/resume` (worker mode only): hold or release the queued prompts of this slot and call the broker `pause`/`resume` (stop/resume admitting). The running turn finishes. `/status` additionally prints slot, reservation id, pause flag and the broker status JSON; the toolbar shows a segment `Slot N <reservation> RUNNING or PAUSED ckpt=<time>` | monitoring; the owner can also run `Status-HasmLocalSdk.ps1` |
@@ -28,7 +28,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
 ## Unified diff (v06 -> v07)
 ```diff
 --- scripts/ops/local-sdk/console/baseline/hasm_console_v06.py	2026-12-12 22:43:06.716490612 +0000
-+++ scripts/ops/local-sdk/console/hasm_console_v07.py	2026-12-12 23:53:39.937040243 +0000
++++ scripts/ops/local-sdk/console/hasm_console_v07.py	2026-12-13 00:37:48.505329650 +0000
 @@ -1,9 +1,8 @@
 -"""HASM Console v0.6-preflight: no fixed application budget, no lead-lock access.
 +"""HASM Console v0.7-worker: v0.6 plus the delegated-worker integration (minimal change).
@@ -96,7 +96,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
      }
      print(json.dumps(result, indent=2))
      # The key is not needed for this offline check.
-@@ -74,6 +86,141 @@
+@@ -74,6 +86,168 @@
              'permissionDecision': 'deny', 'permissionDecisionReason': 'All tools denied in v0.6 preparation pilot'}}
  
  
@@ -174,34 +174,54 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
 +    except Exception: w['session'].kill()
 +
 +
++HOOK_BUDGET_S = 8      # the decision (including the verifier call) must finish below the SDK hook timeout (10 s); on expiry the tool call is DENIED
++
++
++def _bad_component(c):
++    # Windows aliases of a protected name: trailing dots/spaces (".git."), alternate data streams (".git::$DATA"), 8.3 short names ("GIT~1"), case ("GIT"), wildcards
++    base = c.rstrip('. ')
++    return base.lower() == '.git' or c != c.rstrip('. ') or ':' in c or re.search(r'~\d', c) is not None or re.search(r'[*?<>|"]', c) is not None or base == '' and c != ''
++
++
 +def worker_decision(w, data):
-+    """PreToolUse policy. Returns (allowed, reason). Reads stay inside the worktree; writes must pass the verifier path check (allowed_files, forbidden, built-ins)."""
++    """PreToolUse policy. Returns (allowed, reason); any exception means DENY. Reads stay inside the worktree; writes must pass the verifier path check (allowed_files, forbidden, built-ins)."""
++    try:
++        return _worker_decision(w, data)
++    except Exception as exc:   # fail closed: a failing/slow verifier call, an unexpected input shape
++        return False, f'decision failed closed ({type(exc).__name__})'
++
++
++def _worker_decision(w, data):
 +    tool, inp = data.get('tool_name'), data.get('tool_input') or {}
 +    cwd = os.path.normpath(w['cwd'])
 +    def inside(p):
++        p = str(p)
++        if '\\' in p and sys.platform != 'win32': return None             # backslash paths (UNC, drive, Windows aliases) are not valid worktree paths here
++        if p.startswith('~'): return None                                  # home expansion; UNC/drive/other-root paths fail the containment test below
++        if re.match(r'^[A-Za-z]:', p) and sys.platform != 'win32': return None
 +        a = os.path.normpath(os.path.join(cwd, p))
 +        if not (a == cwd or a.startswith(cwd + os.sep)): return None
 +        rel = os.path.relpath(a, cwd).replace(os.sep, '/')
-+        return None if '.git' in rel.split('/') else rel
++        if rel != '.' and any(_bad_component(c) for c in rel.split('/')): return None
++        return rel
++    def safe_pattern(v):
++        # Glob/Grep glob: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream
++        v = str(v)
++        if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
++        comps = v.split('/')
++        return not any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps)
 +    if tool in READ_TOOLS:
-+        for key in ('file_path', 'path', 'pattern', 'glob'):
++        for key in ('file_path', 'path'):
 +            v = inp.get(key)
-+            if v is None: continue
-+            v = str(v)
-+            if key in ('pattern', 'glob') and tool != 'Glob':
-+                if key == 'pattern': continue            # a Grep regex is not a path
-+            if '~' in v.split('/')[0] or '..' in v.replace('\\', '/').split('/'): return False, f'{key} escapes the reservation worktree'
-+            if re.match(r'^[A-Za-z]:', v) and sys.platform != 'win32': return False, f'{key} names a Windows drive outside the worktree'
-+            if os.path.isabs(v) or re.match(r'^[A-Za-z]:', v):
-+                static = re.split(r'[*?\[{]', v)[0]          # the literal prefix of an absolute Glob pattern must itself lie inside the worktree
-+                if inside(static or '/') is None: return False, f'{key} is outside the reservation worktree'
-+            elif inside(re.split(r'[*?\[{]', v)[0] or '.') is None: return False, f'{key} is outside the reservation worktree'
++            if v is not None and inside(v) is None: return False, f'{key} is outside the reservation worktree'
++        pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
++        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive or stream)'
 +        return True, ''
 +    if tool in WRITE_TOOLS:
-+        p = inp.get('file_path') or inp.get('notebook_path')
-+        rel = inside(str(p)) if p else None
-+        if rel is None: return False, 'path outside the reservation worktree'
-+        rc, d = sdk_call('path-check', '--reservation-b64', w['b64'], '--path', rel)
++        p = inp.get('file_path')
++        rel = inside(p) if p else None
++        if rel is None or rel == '.': return False, 'path outside the reservation worktree'
++        rc, d = sdk_call('path-check', '--reservation-b64', w['b64'], '--path', rel, timeout=HOOK_BUDGET_S - 1)
 +        return (True, '') if rc == 0 and d.get('allowed') else (False, f'verifier path check refused {rel}: {[r.get("code") for r in d.get("reasons", [])]}')
 +    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'
 +
@@ -210,6 +230,13 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
 +    ok, why = worker_decision(w, data)
 +    if ok: return {}
 +    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
++
++
++async def worker_guard_async(w, data):
++    # never blocks the event loop and never waits longer than HOOK_BUDGET_S; a timeout DENIES (fail closed)
++    loop = asyncio.get_running_loop()
++    try: return await asyncio.wait_for(loop.run_in_executor(None, worker_guard, w, data), timeout=HOOK_BUDGET_S)
++    except Exception: return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': 'the policy decision timed out (fail closed)'}}
 +
 +
 +def worker_system_prompt(w):
@@ -238,7 +265,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
  async def pilot(args):
      from prompt_toolkit import PromptSession
      from prompt_toolkit.patch_stdout import patch_stdout
-@@ -81,15 +228,16 @@
+@@ -81,15 +255,16 @@
                                    AssistantMessage, TextBlock, ToolUseBlock, ResultMessage)
      if not os.environ.get('ANTHROPIC_API_KEY'):
          raise RuntimeError('ANTHROPIC_API_KEY missing')
@@ -249,7 +276,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
 +    if wctx is None: cwd.mkdir(parents=True, exist_ok=True)
      async def guard(data, tool_use_id, context):
 -        return deny_tool(data, tool_use_id, context)
-+        return deny_tool(data, tool_use_id, context) if wctx is None else worker_guard(wctx, data)
++        return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
      options = ClaudeAgentOptions(
 -        model='sonnet', cwd=str(cwd), tools=[], allowed_tools=[], setting_sources=[],
 -        permission_mode='default', max_turns=4,
@@ -261,7 +288,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
          **budget_kwargs(args.budget))
      pending = deque()
      wake, closing, fault = asyncio.Event(), asyncio.Event(), asyncio.Event()
-@@ -97,6 +245,7 @@
+@@ -97,6 +272,7 @@
      busy = interrupting = False
      sent = results = 0
      session = cost = started = None
@@ -269,7 +296,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
      last = 'READY'
      budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
  
-@@ -111,7 +260,8 @@
+@@ -111,7 +287,8 @@
      def toolbar():
          elapsed = int(time.monotonic() - started) if busy and started is not None else 0
          amount = 'unknown' if cost is None else f'${cost:.4f}'
@@ -279,7 +306,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
  
      def prompt_label():
          color = 'ansired' if fault.is_set() else 'ansiyellow' if busy else 'ansigreen'
-@@ -119,10 +269,10 @@
+@@ -119,10 +296,10 @@
  
      async with ClaudeSDKClient(options=options) as client:
          async def worker():
@@ -292,7 +319,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
                      if args.budget is not None and cost is not None and cost >= args.budget:
                          pending.clear(); fault.set(); print('[Requested cap reached; no further prompts]'); return
                      prompt = pending.popleft()
-@@ -140,6 +290,7 @@
+@@ -140,6 +317,7 @@
                                  if session is not None and msg.session_id != session:
                                      raise RuntimeError('Unexpected SDK session ID')
                                  session, cost = msg.session_id, msg.total_cost_usd
@@ -300,7 +327,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
                                  results += 1; got_result = True; last = msg.subtype
                                  print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')
                                  if msg.is_error:
-@@ -156,11 +307,21 @@
+@@ -156,11 +334,21 @@
                          fault.set(); pending.clear(); print(f'[Worker error: {exc}]')
                      finally:
                          busy = False; interrupting = False
@@ -324,7 +351,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
          try:
              with patch_stdout():
                  while True:
-@@ -178,7 +339,26 @@
+@@ -178,7 +366,26 @@
                              print('[Exit refused while busy or queued; /clear removes queued prompts]'); continue
                          break
                      if line == '/status':
@@ -352,7 +379,7 @@ v06 behaviour parity on the owner's Windows terminal (prompt_toolkit rendering, 
                      if line == '/cost': print(f'Last SDK reported cost: {cost}; cap: {budget_label}; not a guaranteed spend limit'); continue
                      if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue
                      if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue
-@@ -199,16 +379,18 @@
+@@ -199,16 +406,18 @@
                  try: await client.interrupt()
                  except Exception as exc: print(f'[Shutdown interrupt error: {exc}]')
              task.cancel()

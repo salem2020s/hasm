@@ -63,7 +63,7 @@ try {
   $bs = (Invoke-SdkNode $Distro 'root' 'pg-boundary/selfcheck.js' @()) -join "`n"
   $bj = try { $bs | ConvertFrom-Json } catch { $null }
   if ($bj) {
-    foreach ($c in $bj.checks) { if ($c.id -in 'interop_and_drives_hidden_from_unprivileged_uid', 'negative_control_check_fails_without_mount_hiding') { Add-Check ('wsl2_containment_' + $c.id) $(if ($c.status -eq 'NOT_VERIFIED') { 'NOT_VERIFIED' } elseif ($c.ok) { 'PASS' } else { 'FAIL' }) $c.detail } }
+    foreach ($c in $bj.checks) { if ($c.id -in 'minimal_root_allow_list_self_check_passed', 'af_vsock_denied_by_seccomp', 'ptrace_mount_unshare_denied', 'windows_executable_paths_absent', 'negative_control_check_fails_on_the_host_view', 'wsl_conf_hardening') { Add-Check ('wsl2_containment_' + $c.id) $(if ($c.status -eq 'NOT_VERIFIED') { 'NOT_VERIFIED' } elseif ($c.ok) { 'PASS' } else { 'FAIL' }) $c.detail } }
   }
   Add-Check 'privilege_boundary_dotnet_version_as_unprivileged_uid_in_namespace' $(if ($bj -and $bj.ok) { 'PASS' } else { 'FAIL' }) ($(if ($bj) { ($bj.checks | Where-Object { -not $_.ok } | ForEach-Object { $_.id + ': ' + $_.detail }) -join '; ' } else { $bs }))
   $pg = (Invoke-Wsl $Distro 'root' @('/usr/bin/env', 'sh', '-c', 'ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | head -1')) -join ''

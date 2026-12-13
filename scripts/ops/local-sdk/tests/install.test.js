@@ -138,7 +138,7 @@ test('powershell adapters (review NEW-M3): system module path first, strict mode
   }
   const a = require('../broker/adapter.js'); const argv = a.adapterCommand({ file: path.join(INST, 'adapters/hasm-mutex-adapter.ps1'), sha256: require('crypto').createHash('sha256').update(fs.readFileSync(path.join(INST, 'adapters/hasm-mutex-adapter.ps1'))).digest('hex') }, { HASM_SDK_ENV: 'test' });
   assert.deepEqual(argv.slice(1, 6), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'AllSigned', '-EncodedCommand']); assert.ok(!argv.includes('Bypass'));
-  const t = ps('Test-HasmLocalSdkWindows.ps1'); assert.match(t, /adapter_ignores_shadowing_module_on_psmodulepath/); assert.match(t, /negative_control_check_fails_without_mount_hiding/); assert.match(t, /-EncodedCommand \$b64/);
+  const t = ps('Test-HasmLocalSdkWindows.ps1'); assert.match(t, /adapter_ignores_shadowing_module_on_psmodulepath/); assert.match(t, /negative_control_check_fails_on_the_host_view/); assert.match(t, /-EncodedCommand \$b64/);
 });
 test('powershell: the sampler adapter fails closed, takes no path and executes nothing', () => {
   const s = ps('adapters/hasm-sampler-adapter.ps1'); assert.ok(!/KitSampler|param\(/.test(s)); assert.match(s, /status = 'error'/); assert.match(s, /exit 3/);
