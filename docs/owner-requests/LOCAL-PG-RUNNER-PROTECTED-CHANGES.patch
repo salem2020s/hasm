@@ -1,5 +1,5 @@
 diff --git a/CLAUDE.md b/CLAUDE.md
-index 6e53d453..517855ad 100644
+index 6e53d453..70fc45ef 100644
 --- a/CLAUDE.md
 +++ b/CLAUDE.md
 @@ -202,8 +202,8 @@ Hasm is an accounting and inventory management software project.
@@ -8,7 +8,7 @@ index 6e53d453..517855ad 100644
  - **Concurrency.** Cloud: at most five agents including the lead. Local SDK: two active development agents, outside the Cloud cap (ceiling four only with a further explicit owner approval and recorded resource validation). Codex is unchanged. This sets the Cloud cap to five and supersedes the eight-agent wording of the earlier section where they differ.
 -- **Local resources.** Limits come from the owner's `hasm_resource_policy.json` (mapping in `docs/LOCAL-SDK-INSTALL.md`): PostgreSQL workers zero idle, two default, three at most; no new job below 4 GiB WSL RAM or above the CPU thresholds, and active tests are never terminated; one heavy build at a time under the single production mutex `Global\HASM-BuildLock-v1`. PostgreSQL tests run only through the unprivileged-uid boundary (`docs/LOCAL-SDK-EXECUTION-DESIGN.md`). The fixed application API budget for the Local SDK is removed; cost reporting is mandatory.
 -- **Activation.** `local_workers_enabled` stays false until a passing validation on the owner machine is recorded and the owner runs the activation command (`docs/LOCAL-SDK-QUEUE.md` section 12; Windows, WSL2 containment, the real SDK, real PostgreSQL through the wrapper and NuGet prefetch are NOT VERIFIED today). Cloud never waits for the Local SDK. All hosted required checks, independent exact-head reviews, protected-file rules, accounting references and owner-approval boundaries are unchanged.
-+- **Local resources.** Limits come from the owner's `hasm_resource_policy.json` (mapping in `docs/LOCAL-SDK-INSTALL.md`): PostgreSQL workers zero idle, two default, three at most; no new job below 4 GiB WSL RAM or above the CPU thresholds, and active tests are never terminated; one heavy build at a time under the single production mutex `Global\HASM-BuildLock-v1`. PostgreSQL integration tests (OWNER-APPROVED 2026-12-13) run locally and autonomously, in supervised mode and wherever the SDK is activated, only through the fixed entry `scripts/test-pg/local-pg-test.sh` (unprivileged, no root, no unrestricted shell, loopback 127.0.0.1:5433 only, never 5432, no new network) or, for SDK-delegated workers, the unprivileged-uid boundary (`docs/LOCAL-SDK-EXECUTION-DESIGN.md`); details in `docs/LOCAL-PG-RUNNER-DESIGN.md`. The fixed application API budget for the Local SDK is removed; cost reporting is mandatory.
++- **Local resources.** Limits come from the owner's `hasm_resource_policy.json` (mapping in `docs/LOCAL-SDK-INSTALL.md`): PostgreSQL workers zero idle, two default, three at most; no new job below 4 GiB WSL RAM or above the CPU thresholds, and active tests are never terminated; one heavy build at a time under the single production mutex `Global\HASM-BuildLock-v1`. PostgreSQL integration tests (OWNER-APPROVED 2026-12-13) run locally and autonomously, in supervised mode and wherever the SDK is activated, only through the fixed entry `scripts/test-pg/local-pg-test.sh` (unprivileged, no root, no unrestricted shell, loopback 127.0.0.1:5433 only, never 5432; the entry builds offline with `--no-restore` and never restores, so missing NuGet packages need the owner's prefetch) or, for SDK-delegated workers, the unprivileged-uid boundary (`docs/LOCAL-SDK-EXECUTION-DESIGN.md`); details in `docs/LOCAL-PG-RUNNER-DESIGN.md`. The fixed application API budget for the Local SDK is removed; cost reporting is mandatory.
 +- **Activation.** `local_workers_enabled` stays false until a passing validation on the owner machine is recorded and the owner runs the activation command (`docs/LOCAL-SDK-QUEUE.md` section 12; Windows, WSL2 containment, the real SDK, real PostgreSQL through the wrapper and NuGet prefetch are NOT VERIFIED today; this activation gate governs SDK-delegated workers only and does not restrict supervised-mode Local PostgreSQL testing). Cloud never waits for the Local SDK. All hosted required checks, independent exact-head reviews, protected-file rules, accounting references and owner-approval boundaries are unchanged.
  - The owner may withdraw this authorization at any time; the guard classification stays.
  
@@ -55,7 +55,7 @@ index 09eeaff5..73b6dde1 100644
  | Order | Phase | Reserved scope for Local | Why eligible | Not eligible parts (stay with others) |
  |---|---|---|---|---|
 diff --git a/docs/LOCAL-WORKER-SUPERVISED.md b/docs/LOCAL-WORKER-SUPERVISED.md
-index 996952d2..f35a366d 100644
+index 996952d2..4753a60a 100644
 --- a/docs/LOCAL-WORKER-SUPERVISED.md
 +++ b/docs/LOCAL-WORKER-SUPERVISED.md
 @@ -17,7 +17,7 @@ Claude Cloud is the sole permanent lead: task allocation, priorities, independen
@@ -76,15 +76,15 @@ index 996952d2..f35a366d 100644
  
  ## Extension points (phase 2; nothing implemented yet, all fail closed)
 -- `.local-worker/commands.json` entry kinds besides `node-test`: `dotnet-build`, `dotnet-test`, `pg-test` (only through `local-sdk-task pg-run`, the existing PostgreSQL boundary; PostgreSQL work stays out of scope in this release), `offline-restore`; today they refuse with "not implemented in phase 1".
-+- `.local-worker/commands.json` entry kinds besides `node-test`: `dotnet-build`, `dotnet-test`, `pg-test` (implemented: argv exactly `bash scripts/test-pg/local-pg-test.sh --class <Class>...`, written by `setup.sh --pg-class`; the SDK boundary `local-sdk-task pg-run` stays reserved for SDK-delegated workers), `offline-restore`; today they refuse with "not implemented in phase 1".
++- `.local-worker/commands.json` entry kinds besides `node-test`: `dotnet-build`, `dotnet-test`, `pg-test` (implemented: argv exactly `bash scripts/test-pg/local-pg-test.sh --class <Class>...`, written by `setup.sh --pg-class`; the SDK boundary `local-sdk-task pg-run` stays reserved for SDK-delegated workers), `offline-restore`.
  - Cloud defines the allowed commands and paths per task in the brief; `setup.sh` writes them; `run_approved` and `bash_decision` are the only execution paths and both refuse anything not listed.
 diff --git a/docs/protected-diffs/local-worker-allocation-claude-md.md b/docs/protected-diffs/local-worker-allocation-claude-md.md
-index 92fd4ea1..fb18adf7 100644
+index 92fd4ea1..c71af971 100644
 --- a/docs/protected-diffs/local-worker-allocation-claude-md.md
 +++ b/docs/protected-diffs/local-worker-allocation-claude-md.md
-@@ -7,4 +7,4 @@ Text to append:
- ## Claude Local permanent allocation (owner directive 2026-12-13; adds to, never weakens, every rule above; operational text: `docs/LOCAL-WORKER-ALLOCATION.md`)
+@@ -8,3 +8,5 @@ Text to append:
  - Claude Local is a permanent development worker. Substantial roadmap phases are RESERVED for it first (register: `docs/COORDINATION.md` section (l)); Cloud and Codex take the remainder. Local implements reserved phases end to end (production code, tests, documentation, defect correction), decomposes them into its own internal task list and proceeds phase by phase without owner intervention; a blocked phase is documented and the next authorized phase starts. No application-level API budget cap and no arbitrary duration limit.
  - Claude Cloud keeps exclusive project leadership: allocation, priorities, independent review (Opus for security, accounting and architecture), validation, approval and merging. Local never merges, approves, pushes or decides scope; its output is untrusted until reviewed and passes every mandatory gate.
--- Local never touches protected files and gates, migrations and schema generators (it writes migration requests; Cloud drafts, reviews and obtains the owner's exact-hash authorization), owner-reserved decisions, accounting policy outside the approved SRS, decision register and accounting references, credentials, or the network; PostgreSQL tests are written by Local and registered and run by Cloud.
-+- Local never touches protected files and gates, migrations and schema generators (it writes migration requests; Cloud drafts, reviews and obtains the owner's exact-hash authorization), owner-reserved decisions, accounting policy outside the approved SRS, decision register and accounting references, credentials, or the network; PostgreSQL tests are written by Local and registered and run by Cloud. [SUPERSEDED 2026-12-13 by the owner decision on autonomous local PostgreSQL testing: see `docs/LOCAL-PG-RUNNER-DESIGN.md`; this file is the record of the earlier authorization.]
+ - Local never touches protected files and gates, migrations and schema generators (it writes migration requests; Cloud drafts, reviews and obtains the owner's exact-hash authorization), owner-reserved decisions, accounting policy outside the approved SRS, decision register and accounting references, credentials, or the network; PostgreSQL tests are written by Local and registered and run by Cloud.
++
++Note: SUPERSEDED 2026-12-13 by the owner decision on autonomous local PostgreSQL testing: see `docs/LOCAL-PG-RUNNER-DESIGN.md`; this file is the record of the earlier authorization. The quoted text above is kept unchanged as the historical record.

@@ -86,20 +86,21 @@ test('gate FAIL: skipped / not executed, failed (reported with message), count m
 });
 
 // ---- the wrapper with a stub harness (needs a non-root user: the wrapper refuses root, like the real runner)
-function wrapperTree(stubBody) {
+function wrapperTree(stubBody, dotnetBody = 'exit 0') {
   const w = fs.mkdtempSync(path.join(os.tmpdir(), 'lpgw-')); fs.chmodSync(w, 0o777);
   const sp = path.join(w, 'scripts/test-pg'); fs.mkdirSync(sp, { recursive: true }); fs.mkdirSync(path.join(w, 'tests/integration/Hasm.Database.IntegrationTests'), { recursive: true }); fs.mkdirSync(path.join(w, '.github/workflows'), { recursive: true });
   for (const f of ['local-pg-test.sh', 'local-pg-gate.js']) fs.copyFileSync(path.join(TP, f), path.join(sp, f));
   fs.chmodSync(path.join(sp, 'local-pg-test.sh'), 0o755);
   fs.writeFileSync(path.join(w, 'tests/integration/Hasm.Database.IntegrationTests/T.cs'), SRC); fs.writeFileSync(path.join(w, '.github/workflows/backend.yml'), REG);
+  fs.mkdirSync(path.join(w, 'bin')); fs.writeFileSync(path.join(w, 'bin/dotnet'), `#!/usr/bin/env bash\necho "$@" >> "${w}/dotnet.args"\n${dotnetBody}\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(sp, 'run-oneshot.sh'), `#!/usr/bin/env bash\necho "$@" > "${w}/stub.args"; echo "W=$HASM_ISO_WORKERS" >> "${w}/stub.args"\n${stubBody}\n`, { mode: 0o755 });
   const rec = (dir) => { fs.chmodSync(dir, 0o777); for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) rec(p); else fs.chmodSync(p, 0o755); } }; rec(w);
   return w;
 }
-function runWrapper(w, args) {
+function runWrapper(w, args, extraEnv = {}) {
   const cmd = ['bash', path.join(w, 'scripts/test-pg/local-pg-test.sh'), ...args];
   const argv = process.getuid() === 0 ? ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', ...cmd] : cmd;
-  return spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: w, TMPDIR: os.tmpdir() } });
+  return spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: { PATH: `${path.join(w, 'bin')}:${process.env.PATH}`, HOME: w, TMPDIR: os.tmpdir(), ...extraEnv } });
 }
 const writeTrx = (rows, rc = 4) => `d="$HASM_ONESHOT_RESULTS/hasm-pg1-ABC123"; mkdir -p "$d"; cat > "$d/pg-integration.trx" <<'EOT'\n${trx(rows)}\nEOT\nexit ${rc}`;
 const canSetpriv = process.getuid() !== 0 || spawnSync('setpriv', ['--reuid=65534', '--regid=65534', '--clear-groups', 'true']).status === 0;
@@ -107,8 +108,9 @@ const canSetpriv = process.getuid() !== 0 || spawnSync('setpriv', ['--reuid=6553
 test('wrapper: runs the one-shot harness with the class-exact filter, workers and build, then passes the strict gate', { skip: !canSetpriv && 'no non-root user available' }, () => {
   const w = wrapperTree(writeTrx(five)); const r = runWrapper(w, ['--class', 'AlphaTests', '--workers', '3']);
   assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /LOCAL PG GATE: PASS/);
-  const args = fs.readFileSync(path.join(w, 'stub.args'), 'utf8'); assert.match(args, new RegExp(`^--build --filter FullyQualifiedName~${P.replace(/\./g, '\\.')}AlphaTests\\.\\nW=3`));
-  assert.ok(!/AlphaAccessTests/.test(args));
+  const args = fs.readFileSync(path.join(w, 'stub.args'), 'utf8'); assert.match(args, new RegExp(`^--filter FullyQualifiedName~${P.replace(/\./g, '\\.')}AlphaTests\\.\\nW=3`));
+  assert.ok(!/AlphaAccessTests/.test(args)); assert.ok(!/--build/.test(args), 'the harness is never asked to build (that would restore online)');
+  assert.equal(fs.readFileSync(path.join(w, 'dotnet.args'), 'utf8').trim(), 'build src/backend/Hasm.slnx -c Release --no-restore --nologo -v q', 'the wrapper builds itself offline');
   assert.deepEqual(fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('hasm-localpg-') && fs.statSync(path.join(os.tmpdir(), n)).uid === 65534), [], 'results directory removed');
 });
 
@@ -129,4 +131,22 @@ test('wrapper refuses before anything starts: root, unknown class, new class wit
   assert.ok(JSON.parse(runWrapper(w, ['--list']).stdout).classes.AlphaTests);
   const ok = runWrapper(w, ['--class', 'NewDynTests', '--expect', 'NewDynTests=2']); assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   if (process.getuid() === 0) { const r = spawnSync('bash', [path.join(w, 'scripts/test-pg/local-pg-test.sh'), '--list'], { encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /refusing to run as root/); }
+});
+
+test('wrapper: M1 build is offline (--no-restore); missing restore is refused with the prefetch instruction and nothing starts; --no-build skips the build', { skip: !canSetpriv && 'no non-root user available' }, () => {
+  let w = wrapperTree(writeTrx(five), 'echo "error NETSDK1004: Assets file project.assets.json not found. Run a NuGet package restore"; exit 1');
+  let r = runWrapper(w, ['--class', 'AlphaTests']); assert.equal(r.status, 1); assert.match(r.stderr, /BUILD REFUSED/); assert.match(r.stderr, /prefetch/); assert.ok(!fs.existsSync(path.join(w, 'stub.args')), 'no cluster/harness after a failed build');
+  w = wrapperTree(writeTrx(five), 'echo "error CS1002: ; expected"; exit 1'); r = runWrapper(w, ['--class', 'AlphaTests']); assert.equal(r.status, 1); assert.match(r.stderr, /BUILD FAILED/); assert.ok(!fs.existsSync(path.join(w, 'stub.args')));
+  w = wrapperTree(writeTrx(five)); r = runWrapper(w, ['--class', 'AlphaTests', '--no-build']); assert.equal(r.status, 0, r.stderr); assert.ok(!fs.existsSync(path.join(w, 'dotnet.args')), '--no-build never calls dotnet');
+});
+
+test('wrapper: L2 a failed gate fails the wrapper even when the harness exits 4 (subset passed)', { skip: !canSetpriv && 'no non-root user available' }, () => {
+  const bad = five.slice(); bad[1] = ['AlphaTests.A2', 'Failed', 'x']; bad.pop();   // fewer results AND a failure, harness still reports 4
+  const r = runWrapper(wrapperTree(writeTrx(bad, 4)), ['--class', 'AlphaTests']); assert.equal(r.status, 1, r.stdout + r.stderr); assert.match(r.stderr, /LOCAL PG GATE: FAIL \(run-oneshot exit 4, gate exit [1-9]/); assert.doesNotMatch(r.stdout, /LOCAL PG GATE: PASS/);
+});
+
+test('wrapper: L3 unreadable or low RAM information fails closed with exit 3 before anything starts', { skip: !canSetpriv && 'no non-root user available' }, () => {
+  const w = wrapperTree(writeTrx(five)); const low = path.join(w, 'meminfo-low'), none = path.join(w, 'meminfo-none');
+  fs.writeFileSync(low, 'MemAvailable:     1048576 kB\n', { mode: 0o644 }); fs.writeFileSync(none, 'Nothing: 1 kB\n', { mode: 0o644 });
+  for (const f of [low, none, path.join(w, 'does-not-exist')]) { const r = runWrapper(w, ['--class', 'AlphaTests'], { HASM_LOCALPG_MEMINFO: f }); assert.equal(r.status, 3, f + r.stderr); assert.ok(!fs.existsSync(path.join(w, 'stub.args'))); }
 });

@@ -258,6 +258,7 @@ COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline
 PG_WRAPPER = 'scripts/test-pg/local-pg-test.sh'   # the ONE fixed entry for local PostgreSQL integration tests (unprivileged run-oneshot.sh, class-exact filter, strict TRX gate)
 PG_CLASS_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}')
 PG_EXPECT_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}=[1-9][0-9]{0,5}')
+PG_BASH_ENV = {'BASH_MAX_TIMEOUT_MS': '1800000'}   # review M2: the SDK Bash tool caps `timeout` at 600000 ms unless BASH_MAX_TIMEOUT_MS is raised in the SDK process environment (honouring NOT VERIFIED)
 PG_TIMEOUT_MS = 1800000   # a PostgreSQL run (build + cluster + tests) takes minutes; the generic 600 s Bash limit would cut it off
 
 
@@ -631,10 +632,17 @@ def bash_decision(s, cmd):
     return True, ''
 
 
+def is_pg_wrapper_command(cmd):
+    """Review L1: the long timeout applies only to ONE plain segment `bash <wrapper> <args>` written exactly (single spaces, no quotes, pipes or redirections)."""
+    try: segs = shell_words(cmd)
+    except ValueError: return False
+    return len(segs) == 1 and not segs[0]['redir'] and segs[0]['argv'][:2] == ['bash', PG_WRAPPER] and cmd == ' '.join(segs[0]['argv'])
+
+
 async def supervised_guard_async(s, data):
     out = await worker_guard_async(s, data)
     if out == {} and isinstance(data, dict) and data.get('tool_name') == 'Bash':
-        inp = dict(data['tool_input']); orig = inp['command']; inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if orig.startswith('bash ' + PG_WRAPPER + ' ') else 600000
+        inp = dict(data['tool_input']); orig = inp['command']; inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if is_pg_wrapper_command(orig) else 600000
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'updatedInput': inp}}
     return out
 
@@ -847,7 +855,7 @@ async def pilot(args):
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
     options = ClaudeAgentOptions(
         model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
-        permission_mode='default', max_turns=(150 if sctx is not None else 60) if tools else 4,
+        permission_mode='default', max_turns=(150 if sctx is not None else 60) if tools else 4, env=dict(PG_BASH_ENV) if sctx is not None else {},
         hooks={'PreToolUse': [HookMatcher(hooks=[guard], timeout=10)]},
         system_prompt=supervised_system_prompt(sctx) if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
         **budget_kwargs(args.budget))

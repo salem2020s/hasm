@@ -483,6 +483,15 @@ class SupervisedBash(SupBase):
         out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': f'bash {W} --class A'}}))['hookSpecificOutput']
         self.assertEqual(out['permissionDecision'], 'allow'); self.assertEqual(out['updatedInput']['timeout'], 1800000); self.assertTrue(out['updatedInput']['command'].endswith(f'bash {W} --class A'))
         out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))['hookSpecificOutput']; self.assertEqual(out['updatedInput']['timeout'], 600000)
+    def test_pg_timeout_only_for_the_exact_grammar_and_sdk_env_raises_the_bash_cap(self):   # review L1 and M2
+        s = self.s(); W = 'scripts/test-pg/local-pg-test.sh'
+        for cmd, want in ((f'bash {W} --class A', 1800000), (f'bash {W} --class A | node --test scripts/ops/tests/x.test.js', 600000), (f"bash '{W}' --class A", 600000), (f'bash  {W} --class A', 600000),
+                          (f'cat x | bash {W} --class A', 600000), (f'bash {W} --class A | tee /dev/null', 600000), (f'bash {W} --list > /dev/null', 600000)):
+            if self.m.bash_decision(s, cmd)[0]:
+                out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': cmd}}))['hookSpecificOutput']
+                self.assertEqual(out['updatedInput']['timeout'], want, cmd)
+        self.assertEqual(self.m.PG_BASH_ENV['BASH_MAX_TIMEOUT_MS'], str(self.m.PG_TIMEOUT_MS))   # the SDK process env raises the Bash tool maximum to the long timeout
+        self.assertIn("env=dict(PG_BASH_ENV) if sctx is not None", Path(self.m.__file__).read_text(encoding='utf-8'))   # and the supervised options pass it
     def test_pg_test_kind_is_approved_only_in_the_fixed_form(self):
         s = self.s(); W = 'scripts/test-pg/local-pg-test.sh'; e = lambda argv: {'id': 'p', 'kind': 'pg-test', 'argv': argv}
         self.assertEqual(self.m.approved_argv(s, e(['bash', W, '--class', 'CashAccountTests'])), ['bash', W, '--class', 'CashAccountTests'])
