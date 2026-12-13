@@ -15,3 +15,13 @@ The isolated production-bundle Chromium run compares new forms in each locale an
 | 960×600 | [Comparisons](record-headers-ar-960x600.jpg) | [Comparisons](record-headers-en-960x600.jpg) |
 
 All six locale/size cases passed. All measured controls were 38 px with zero difference by role. Journal measured 134.48 px AR and 130 px EN at every size and tool state. The strips pair the confirmed main and the candidate with all tools combined. [Baseline measurements](record-header-base.jsonl) · [Candidate measurements](record-header-candidate.jsonl)
+
+## T2 · Workspace tool column
+
+The title, separate width row, native 240–640 slider and content-sized column were already in main. The 39 existing tool-column and calculator cases passed. Two new cases verified that the column height equals the measured header and body, and that a width of 384 px is restored after reload in both locales. At 1920×1080 with all tools open the column ended at y=899.89 AR and y=895.64 EN. The reduced-window cases verify containment and scrolling when column content exceeds available height. Navigation, default width and the R3/R5 choice remain owner decisions.
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1920×1080 | [R3 and production](tool-column-ar-1920x1080.jpg) | [R3 and production](tool-column-en-1920x1080.jpg) |
+| 1366×768 | [R3 and production](tool-column-ar-1366x768.jpg) | [R3 and production](tool-column-en-1366x768.jpg) |
+| 960×600 | [R3 and production](tool-column-ar-960x600.jpg) | [R3 and production](tool-column-en-960x600.jpg) |
