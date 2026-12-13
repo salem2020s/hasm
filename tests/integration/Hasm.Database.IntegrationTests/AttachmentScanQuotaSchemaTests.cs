@@ -379,11 +379,11 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     // ---------------------------------------------------------------------------------------------------------------- download gate of the service
 
     [PostgresFact]
-    public async Task A_quarantined_attachment_is_never_served_and_an_unenrolled_one_is_served_as_before()
+    public async Task A_quarantined_attachment_is_never_served_and_an_unenrolled_one_is_refused_too_until_scanned_clean()
     {
         await Prepare();
-        var plain = await Upload();                                                      // never enrolled: not claimed scanned, served as today
-        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).IsOk);
+        var plain = await Upload();                                                      // never enrolled, scanning off (owner decision A-1 Q3=B): no evidence, refused
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);
 
         foreach (var (state, name) in new (short, string)[] { (1, "pending"), (3, "infected"), (4, "unavailable") })
         {
@@ -427,7 +427,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Prepare();
         var plain = await Upload(); var clean = await Upload(); var infected = await Upload();
         await Enrol(clean, 2); await Enrol(infected, 3);
-        Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).IsOk);                             // before: unenrolled is served
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);   // before: unenrolled is refused too (Q3=B)
         Assert.Equal(1, await Attachments.ReenrolAfterRestoreAsync(Admin.Id, Company.Id, CancellationToken.None));
         Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);   // pending until re-scanned
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);                            // existing states are kept

@@ -69,13 +69,14 @@ public sealed partial class AttachmentService
     /// <summary>
     /// Download gate for rows WITHOUT scan evidence (owner decision Q3): when scanning is enabled, an attachment that has no scan row, or a pending one, is scanned NOW and is served only after a successful (clean) result, which is recorded.
     /// An infected result is recorded (final) and the file is refused; an unavailable scanner refuses the download (<c>scan_unavailable</c>) and changes nothing. With scanning switched off nothing is claimed or changed
-    /// (rows without evidence are served as before; a PENDING row stays blocked). Returns null when the file may be served.
+    /// (owner decision A-1 Q3=B: a row without evidence, or a pending one, is refused: <c>attachment_quarantined</c>). Returns null when the file may be served.
     /// </summary>
     private async Task<ConfigResult<AttachmentContent>?> EnsureScannedAsync(Guid actor, Guid companyId, Guid id, byte[] plain, CancellationToken ct)
     {
-        if (!options.Scanner.Enabled) return null;
         var state = await ScanStateAsync(companyId, id, ct);
         if (state is 2 or 6) return null;
+        // owner decision A-1 Q3=B (2026-12-13): a legacy attachment (no scan evidence) is NEVER served until a scan succeeded, scanning on or off; with scanning off nothing can scan it, so it stays unavailable (fail-closed)
+        if (!options.Scanner.Enabled) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         if (state is not (null or 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         var result = await RunScannerAsync(plain, ct);
         if (result.Verdict == ScanVerdict.Unavailable) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "scan_unavailable");

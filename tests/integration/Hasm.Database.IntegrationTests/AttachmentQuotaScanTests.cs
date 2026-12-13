@@ -37,6 +37,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
         public volatile string Reply = "stream: OK";
         public volatile bool Hang;
+        public volatile int DelayMs;
         public byte[]? Received;
         public int Scans;
         public FakeClamd() { listener.Start(); _ = Task.Run(Loop); }
@@ -71,6 +72,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
                 }
                 Received = data.ToArray(); Interlocked.Increment(ref Scans);
                 if (Hang) { await Task.Delay(TimeSpan.FromSeconds(30), stop.Token); return; }
+                if (DelayMs > 0) await Task.Delay(DelayMs, stop.Token);
                 await s.WriteAsync(Encoding.ASCII.GetBytes(Reply + "\0"));
             }
             catch { /* the client went away */ }
@@ -251,7 +253,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var legacy = Ok(await Up(name: "legacy.pdf")).Id;                                                   // stored while scanning was off: no scan evidence
         var infected = Ok(await Up([.. Pdf, 49], name: "inf.pdf")).Id;
         var unscannable = Ok(await Up([.. Pdf, 50], name: "una.pdf")).Id;
-        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanner off: served as before, nothing claimed
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).Code);   // scanner off (owner decision A-1 Q3=B): no scan evidence, so refused; nothing claimed or recorded
         Assert.Null(await ScanState(legacy));
         Svc = Make(on);                                                                                       // scanning is now enabled
         Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanned now, clean, served
@@ -310,7 +312,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     }
 
     [PostgresFact]
-    public async Task An_infection_found_by_a_rescan_while_a_release_is_requested_is_recorded_and_the_release_can_never_be_approved_and_an_unavailable_scanner_does_not_block_a_served_legacy_file()
+    public async Task An_infection_found_by_a_rescan_while_a_release_is_requested_is_recorded_and_the_release_can_never_be_approved_and_an_unavailable_scanner_does_not_enrol_a_legacy_file_which_stays_unserved()
     {
         var d = Daemon(); d.Reply = "stream: OK";
         var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
@@ -334,7 +336,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal((0, "unavailable"), (r.State, r.Result));
         Assert.Null(await ScanState(legacy));
         Svc = Make(new AttachmentScannerOptions());
-        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);
+        Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).Code);   // Q3=B: no evidence and scanning off: unavailable (fail-closed), not served
     }
 
     [PostgresFact]
@@ -527,5 +529,126 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal((ScannerMode.Clamd, ScannerUnavailablePolicy.Quarantine), (Cfg(("Scanner:Mode", "CLAMD")).Scanner.Mode, Cfg(("Scanner:OnUnavailable", "quarantine")).Scanner.OnUnavailable));
         Assert.Equal((ScannerMode.Off, ScannerUnavailablePolicy.Reject), (Cfg(("Scanner:Mode", "Off")).Scanner.Mode, Cfg(("Scanner:OnUnavailable", "Reject")).Scanner.OnUnavailable));
         await Task.CompletedTask;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- owner decision A-1 Q3=B: no scan evidence, no download, scanner on or off
+
+    private Task Pending(Guid id) => Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{id}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
+    private Task ToInfectedSql(Guid id, int fromRevision) => Sql($"UPDATE {SCN.Table} SET {SCN.State} = 3, {SCN.QuarantineState} = 3, {SCN.ScannerName} = 'clamd', {SCN.ScannedAtUtc} = now(), {SCN.Signature} = 'Eicar-Test', {SCN.Revision} = {fromRevision + 1}, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{id}'");
+
+    /// <summary>An attachment in the wanted scan state (null = no evidence, a legacy file), built only through real transitions; uses a scanner-ON service with a clean daemon for the states that need a successful re-scan.</summary>
+    private async Task<Guid> InState(short? state, int tag, AttachmentService on)
+    {
+        var id = Ok(await Up([.. Pdf, (byte)(100 + tag)], name: $"s{tag}.pdf")).Id;
+        switch (state)
+        {
+            case 1: await Pending(id); break;
+            case 2: await Sql(ScanEvidenceSql.MarkClean(id)); break;
+            case 3: await Pending(id); await ToInfectedSql(id, 1); break;
+            case 4 or 5 or 6:
+                await Pending(id);
+                await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{id}'");
+                if (state >= 5) Assert.Equal(5, Ok(await on.RescanAsync(Admin.Id, Company.Id, id)).State);
+                if (state == 6) Ok(await on.ApproveReleaseAsync(Guid.NewGuid(), Company.Id, id, "re-scan checked"));
+                break;
+        }
+        return id;
+    }
+
+    [PostgresFact]
+    public async Task Every_scan_state_against_every_scanner_mode_serves_only_clean_or_released_files_and_a_file_without_evidence_needs_a_successful_scan()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        var down = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 };
+        await Prepare();
+        var onSvc = Make(on);
+        var tag = 0;
+        // (state, expected with scanning OFF, with a clean scanner ON, with the scanner DOWN); "ok" = served
+        var matrix = new (short? State, string Off, string Clean, string Down)[]
+        {
+            (null, "attachment_quarantined", "ok", "scan_unavailable"),
+            (1, "attachment_quarantined", "ok", "scan_unavailable"),
+            (2, "ok", "ok", "ok"),
+            (3, "attachment_quarantined", "attachment_quarantined", "attachment_quarantined"),
+            (4, "attachment_quarantined", "attachment_quarantined", "attachment_quarantined"),
+            (5, "attachment_quarantined", "attachment_quarantined", "attachment_quarantined"),
+            (6, "ok", "ok", "ok"),
+        };
+        foreach (var row in matrix)
+        {
+            foreach (var (mode, svc, expected) in new[] { ("off", Make(new AttachmentScannerOptions()), row.Off), ("clean", onSvc, row.Clean), ("down", Make(down), row.Down) })
+            {
+                var id = await InState(row.State, ++tag, onSvc);
+                var before = await ScanState(id);
+                var r = await svc.OpenAsync(Admin.Id, Company.Id, id, false);
+                var label = $"state={row.State?.ToString() ?? "none"} scanner={mode}";
+                Assert.True(expected == "ok" ? r.IsOk : r.Code == expected && !r.IsOk, $"{label}: got {(r.IsOk ? "ok" : r.Code)}, expected {expected}");
+                var after = await ScanState(id);
+                // only a successful scan of a file without evidence or a pending one changes the state (to clean); every refusal leaves it exactly as it was
+                Assert.Equal(row.State is null or 1 && mode == "clean" ? (short)2 : before, after);
+            }
+        }
+    }
+
+    [PostgresFact]
+    public async Task A_failed_or_unavailable_scan_records_nothing_and_a_retry_that_succeeds_serves_the_file_once_while_an_infected_result_replaces_nothing_back()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        var id = Ok(await Up()).Id;
+        Assert.Equal("scan_unavailable", (await Make(new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 }).OpenAsync(Admin.Id, Company.Id, id, false)).Code);
+        Assert.Null(await ScanState(id));                                                                                      // a failed scan leaves no evidence
+        d.Hang = true;
+        var timeout = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        Assert.Equal("scan_unavailable", (await Make(timeout).OpenAsync(Admin.Id, Company.Id, id, false)).Code);               // a hanging scanner is a failure too
+        Assert.Null(await ScanState(id));
+        d.Hang = false;
+        Assert.True((await Make(on).OpenAsync(Admin.Id, Company.Id, id, false)).IsOk);                                         // the retry succeeds
+        Assert.Equal((short)2, await ScanState(id));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{id}'"));
+        // result replacement: a later finding replaces clean by infected, and a later clean result never replaces infected
+        d.Reply = "stream: Eicar-Test-Signature FOUND";
+        Assert.Equal(3, Ok(await Make(on).RescanAsync(Admin.Id, Company.Id, id)).State);
+        d.Reply = "stream: OK";
+        Assert.Equal("already_infected", Ok(await Make(on).RescanAsync(Admin.Id, Company.Id, id)).Result);
+        Assert.Equal("attachment_quarantined", (await Make(on).OpenAsync(Admin.Id, Company.Id, id, false)).Code);
+        Assert.Equal((short)3, await ScanState(id));
+    }
+
+    [PostgresFact]
+    public async Task A_download_racing_with_an_infected_result_is_never_served_and_two_simultaneous_clean_scans_record_one_clean_result()
+    {
+        var slowClean = Daemon(); slowClean.Reply = "stream: OK"; slowClean.DelayMs = 1500;
+        var infected = Daemon(); infected.Reply = "stream: Eicar-Test-Signature FOUND";
+        var cleanOpts = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = slowClean.Port, TimeoutSeconds = 30 };
+        var infectedOpts = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = infected.Port, TimeoutSeconds = 30 };
+        await Prepare();
+        // 1. the download's own scan is slow and clean; while it runs, another scan finds the infection and commits first. The clean result must not be recorded over it, and the bytes must not be served
+        var id = Ok(await Up()).Id;
+        var download = Task.Run(() => Make(cleanOpts).OpenAsync(Admin.Id, Company.Id, id, false));
+        while (Volatile.Read(ref slowClean.Scans) == 0) await Task.Delay(20);                                                   // the download is inside its scan
+        Assert.Equal(3, Ok(await Make(infectedOpts).RescanAsync(Admin.Id, Company.Id, id)).State);                             // infected commits while the clean scan is still running
+        var raced = await download;
+        Assert.False(raced.IsOk);
+        Assert.Equal("attachment_quarantined", raced.Code);
+        Assert.Equal((short)3, await ScanState(id));                                                                           // clean did not replace infected
+        // 2. two simultaneous downloads of a file without evidence: both scan, both are served once clean, and the database holds ONE clean result
+        var two = Ok(await Up([.. Pdf, 77], name: "two.pdf")).Id;
+        slowClean.DelayMs = 300;
+        var both = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => Make(cleanOpts).OpenAsync(Admin.Id, Company.Id, two, false))));
+        Assert.All(both, r => Assert.True(r.IsOk, r.Code));
+        Assert.Equal((short)2, await ScanState(two));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{two}'"));
+        // 3. a clean scan that completes AFTER an infected one of a concurrent request on a file with a pending row: refused, state stays infected
+        var three = Ok(await Up([.. Pdf, 78], name: "three.pdf")).Id;
+        await Pending(three);
+        slowClean.DelayMs = 1500; var scansBefore = Volatile.Read(ref slowClean.Scans);
+        var dl3 = Task.Run(() => Make(cleanOpts).OpenAsync(Admin.Id, Company.Id, three, false));
+        while (Volatile.Read(ref slowClean.Scans) == scansBefore) await Task.Delay(20);
+        await ToInfectedSql(three, 1);
+        Assert.Equal("attachment_quarantined", (await dl3).Code);
+        Assert.Equal((short)3, await ScanState(three));
     }
 }
