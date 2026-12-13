@@ -50,6 +50,7 @@ const rt2 = runnable ? test : (n) => test(n, { skip: IS_ROOT ? 'NOT VERIFIED: th
 const spawned = [];   // listeners started by this run, identified by PID + start time, stopped in teardown (also on signals)
 const killSpawned = () => { for (const x of spawned.splice(0)) { try { if (U.identityAlive(x.pid, x.start)) process.kill(x.pid, 'SIGKILL'); } catch (e) { /* gone */ } } };
 process.on('exit', killSpawned); for (const sg of ['SIGTERM', 'SIGINT']) process.on(sg, () => { killSpawned(); process.exit(1); });
+test.afterEach(() => { stop(); });   // also after a FAILED test: no listener or test directory is left behind
 test.after(() => { stop(); killSpawned(); if (mine.user) sh('/usr/sbin/userdel', BNAME); if (mine.bgrp) sh('/usr/sbin/groupdel', BNAME); if (mine.grp) sh('/usr/sbin/groupdel', GNAME); });
 
 rt2('admission: the listener runs unprivileged; the socket is group-restricted (0660), its directory is not world accessible', async () => {
