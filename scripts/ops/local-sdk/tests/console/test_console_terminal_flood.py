@@ -33,8 +33,26 @@ class Stripper(unittest.TestCase):
     def test_split_across_reads(self):
         st = self.m.ControlStripper(); out = ''.join(st.feed(p) for p in ('ab\x1b', '[4', '1;', '1', 'Rcd\x1b]0;t', 'itle\x1b', '\\ef'))
         self.assertEqual(out, 'abcdef')
-    def test_unterminated_sequence_is_bounded(self):
-        st = self.m.ControlStripper(); st.feed('\x1b]' + 'x' * 10000); self.assertEqual(st.feed('hello'), 'hello')
+    def test_overlong_sequence_dropped_whole_without_leak(self):
+        st = self.m.ControlStripper(); self.assertEqual(st.feed('\x1b]52;c;' + 'A' * 6000), ''); st.feed('\x07'); self.assertEqual(st.feed('hello'), 'hello')
+        self.assertEqual(self.m.clean_line('\x1b]52;c;' + 'A' * 6000 + '\x07real'), 'real'); self.assertEqual(self.m.clean_line('\x1b]52;c;' + 'A' * 6000), '')
+    def test_unterminated_sequence_never_spans_lines(self):
+        pt = self.m.PipeTerminal(os.open(os.devnull, os.O_RDONLY))
+        self.assertEqual(pt.buf_feed('hello\x1b\n/exit\nnext\n'), ['hello', '/exit', 'next'])
+        self.assertEqual(pt.buf_feed('hello\x1b[\n/status\n'), ['hello', '/status'])
+        self.assertEqual(pt.buf_feed('\x1b]\nprompt one\nprompt two\n/exit\n'), ['prompt one', 'prompt two', '/exit'])
+        self.assertEqual(pt.buf_feed('\x1bP1\nx\n'), ['x']); self.assertGreaterEqual(pt.ignored, 4)   # every aborted sequence is counted
+    def test_split_chunks_within_one_line_and_crlf(self):
+        pt = self.m.PipeTerminal(os.open(os.devnull, os.O_RDONLY)); out = []
+        for c in ('ab\x1b[4', '1;1Rcd\r', '\nef\n'): out += pt.buf_feed(c)
+        self.assertEqual(out, ['abcd', 'ef'])
+    def test_altered_slash_commands_are_refused_and_counted(self):
+        for bad in ('/fin\x1b[Aish', '/fin\x00ish', '/fi\x1b]0;t\x07nish'):
+            self.assertEqual(self.m.clean_line_info(bad)[0], '', repr(bad)); self.assertGreaterEqual(self.m.clean_line_info(bad)[1], 1)
+        self.assertEqual(self.m.clean_line('\x1b[200~/status\x1b[201~'), '/status'); self.assertEqual(self.m.clean_line('/status \x1b[0m'), '/status')
+        self.assertEqual(self.m.clean_line('plain fin\x1b[Aish text'), 'plain finish text')
+    def test_overlong_pipe_line_counted_and_dropped(self):
+        pt = self.m.PipeTerminal(os.open(os.devnull, os.O_RDONLY)); self.assertEqual(pt.buf_feed('x' * 70000 + '\nok\n'), ['ok']); self.assertEqual(pt.ignored, 1)
 
 def tempfile_dir():
     import tempfile; return tempfile.mkdtemp()
@@ -108,6 +126,14 @@ class Flood(Base):
             for _ in range(5):
                 with self.assertRaises(EOFError): await pt.prompt_async()
         asyncio.run(go())
+    def test_pipe_status_counts_stream_stripped_replies(self):
+        SCRIPT['turns'] = []
+        rc, out, dt = self.run_pipe(lambda w: (os.write(w, (CPR.encode() * 50) + b'\n' + b'x' * 70000 + b'\n/fin\x1b[Aish\n/status\n/exit\n'), os.close(w)))
+        self.assertIn('ignored_terminal_input=53', out); self.assertEqual(SCRIPT['prompts'], [])
+    def test_pipe_eof_while_paused_with_queue_exits_with_message(self):
+        SCRIPT['turns'] = []
+        rc, out, dt = self.run_pipe(lambda w: (os.write(w, b'/pause\nqueued one\n'), time.sleep(0.3), os.close(w)))
+        self.assertEqual(rc, 0); self.assertIn('1 queued prompt(s) were NOT run', out); self.assertEqual(SCRIPT['prompts'], []); self.assertLess(dt, 10)
     def test_pipe_commands_still_work(self):
         SCRIPT['turns'] = []
         rc, out, dt = self.run_pipe(lambda w: (os.write(w, b'/status\n/cost\n/queue\n/clear\n/bogus\n/exit\n'), os.close(w)))

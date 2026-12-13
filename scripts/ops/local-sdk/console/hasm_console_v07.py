@@ -803,51 +803,62 @@ def _stdin_is_tty():
 class ControlStripper:
     """Stateful, split-safe filter that discards terminal control sequences (CSI incl. cursor-position replies, device
     attributes, focus and bracketed-paste markers; OSC/DCS/APC/PM/SOS strings; other ESC pairs; C0/C1 controls except TAB/LF/CR)
-    and keeps the printable text. Purely local: no I/O, no SDK. A sequence that never terminates is dropped after MAX_SEQ chars."""
-    MAX_SEQ = 4096
-    def __init__(self): self.state = 'n'; self.n = 0; self.dropped = 0
+    and keeps the printable text. Purely local: no I/O, no SDK. One stripper serves ONE line: finish() drops an unterminated
+    sequence (counted) and a sequence never spans a line. An over-long sequence is dropped whole until its terminator or the end of the line."""
+    def __init__(self): self.state = 'n'; self.dropped = 0; self.cuts = []; self.emitted = 0
+    def _cut(self, out): self.dropped += 1; self.cuts.append(self.emitted + len(out))
     def feed(self, text):
         out = []
         for ch in text:
             o = ord(ch)
             if self.state == 'n':
-                if ch == '\x1b': self.state = 'e'; self.n = 0
-                elif o == 0x9b: self.state = 'c'; self.n = 0
-                elif o in (0x90, 0x9d, 0x9e, 0x9f, 0x98): self.state = 's'; self.n = 0
+                if ch == '\x1b': self.state = 'e'
+                elif o == 0x9b: self.state = 'c'
+                elif o in (0x90, 0x9d, 0x9e, 0x9f, 0x98): self.state = 's'
                 elif ch in '\t\n\r' or (o >= 0x20 and o != 0x7f and not 0x80 <= o <= 0x9f): out.append(ch)
-                else: self.dropped += 1
-                continue
-            self.n += 1
-            if self.n > self.MAX_SEQ: self.state = 'n'; self.dropped += 1; continue
-            if self.state == 'e':
+                else: self._cut(out)
+            elif self.state == 'e':
                 if ch == '[': self.state = 'c'
                 elif ch in ']PX^_': self.state = 's'
                 elif 0x20 <= o <= 0x2f: self.state = 'i'
-                else: self.state = 'n'; self.dropped += 1
+                else: self.state = 'n'; self._cut(out)
             elif self.state == 'c':
-                if 0x40 <= o <= 0x7e: self.state = 'n'; self.dropped += 1
+                if 0x40 <= o <= 0x7e: self.state = 'n'; self._cut(out)
             elif self.state == 'i':
-                if not 0x20 <= o <= 0x2f: self.state = 'n'; self.dropped += 1
+                if not 0x20 <= o <= 0x2f: self.state = 'n'; self._cut(out)
             elif self.state == 's':
-                if ch == '\x07' or o == 0x9c: self.state = 'n'; self.dropped += 1
+                if ch == '\x07' or o == 0x9c: self.state = 'n'; self._cut(out)
                 elif ch == '\x1b': self.state = 'x'
             elif self.state == 'x':
-                if ch == '\\': self.state = 'n'; self.dropped += 1
-                else: self.state = 'e' if ch != '\x1b' else 'x'; self.n = 0
+                if ch == '\\': self.state = 'n'; self._cut(out)
+                else: self.state = 'e' if ch != '\x1b' else 'x'
+        self.emitted += len(out)
         return ''.join(out)
+    def finish(self):
+        if self.state != 'n': self.state = 'n'; self._cut([])
 
 _ORPHAN_CPR = re.compile(r'(?:\[?\d{1,4};\d{1,4}R)+')
-def clean_line(raw):
-    """One complete input line -> text with control sequences removed (empty after strip means: ignore locally)."""
-    text = ControlStripper().feed(raw).replace('\r', '').strip()
-    return '' if _ORPHAN_CPR.fullmatch(text) else text
+def finish_line(st, text):
+    """(cleaned text, ignored count) for one line already fed to its stripper. A slash command whose token was altered by
+    removing control bytes inside it (/fin<ESC[A>ish) is refused (empty) and counted, never executed."""
+    st.finish(); delta = st.dropped
+    text = text.replace('\r', '')
+    if text.strip().startswith('/') and any(0 < c < len(text) and not text[c - 1].isspace() and not text[c].isspace() for c in st.cuts): return '', delta + 1
+    text = text.strip()
+    if _ORPHAN_CPR.fullmatch(text): return '', delta + 1
+    return text, delta
+def clean_line_info(raw):
+    st = ControlStripper(); return finish_line(st, st.feed(raw))
+def clean_line(raw): return clean_line_info(raw)[0]
 
 class PipeTerminal:
     """Non-TTY input: plain line reader, no prompt_toolkit rendering, so no cursor-position queries and no spinning on EOF.
-    Same prompt_async interface as PromptSession. Control sequences are removed before a line exists; EOF is sticky."""
+    Same prompt_async interface as PromptSession. Lines are split FIRST, then each line is sanitised independently (split-safe
+    within a line only); EOF is sticky; `ignored` counts every dropped sequence, refused command and over-long line."""
     MAX_LINE = 65536
     def __init__(self, fd=None):
-        self.fd = STDIN_FD if fd is None else fd; self.q = None; self.strip = ControlStripper(); self.buf = ''; self.eof = False; self.started = False
+        self.fd = STDIN_FD if fd is None else fd; self.q = None; self.eof = False; self.started = False; self.ignored = 0
+        self.st = ControlStripper(); self.cur = ''; self.discard = False
     def _start(self):
         import codecs, threading
         loop = asyncio.get_running_loop(); self.q = asyncio.Queue(); dec = codecs.getincrementaldecoder('utf-8')('replace')
@@ -861,17 +872,28 @@ class PipeTerminal:
                     put(None); return
                 for line in self.buf_feed(dec.decode(chunk)): put(line)
         threading.Thread(target=run, daemon=True).start(); self.started = True
+    def _end(self):
+        st, text, over = self.st, self.cur, self.discard
+        self.st = ControlStripper(); self.cur = ''; self.discard = False
+        if over: return None
+        text, d = finish_line(st, text); self.ignored += d
+        return text or None
     def buf_feed(self, text):
-        self.buf += self.strip.feed(text).replace('\r\n', '\n').replace('\r', '\n'); lines = self.buf.split('\n'); self.buf = lines.pop()
-        if len(self.buf) > self.MAX_LINE: self.buf = ''
-        return [l for l in lines if l.strip() and len(l) <= self.MAX_LINE]
+        lines = []; parts = re.split(r'\r\n|\n|\r', text)
+        for i, part in enumerate(parts):
+            if not self.discard:
+                self.cur += self.st.feed(part)
+                if len(self.cur) > self.MAX_LINE: self.discard = True; self.cur = ''; self.ignored += 1
+            if i < len(parts) - 1:
+                line = self._end()
+                if line: lines.append(line)
+        return lines
     async def prompt_async(self, label=None, bottom_toolbar=None, refresh_interval=None):
         if self.eof: raise EOFError
         if not self.started: self._start()
         x = await self.q.get()
         if x is None: self.eof = True; raise EOFError
         return x
-
 # ---- end supervised mode
 
 
@@ -1054,18 +1076,17 @@ async def pilot(args):
                         if busy or pending:
                             if time.monotonic() - last_notice > 30: print('[Work still pending; use /clear and wait for result]' if tty_input else '[Input closed; waiting for the pending work to finish]'); last_notice = time.monotonic()
                             if tty_input: await asyncio.sleep(0.25); continue
-                            while (busy or pending) and not fault.is_set() and not closing.is_set(): await asyncio.sleep(0.25)   # no tty: wait on the work, never re-prompt
+                            while (busy or pending) and not fault.is_set() and not closing.is_set() and not (paused and not busy): await asyncio.sleep(0.25)   # no tty: wait on the work, never re-prompt
+                            if paused and pending and not busy: print(f'[Input closed while paused; {len(pending)} queued prompt(s) were NOT run]')
                         break
-                    line = clean_line(raw)   # terminal replies and escape sequences are dropped here, before the empty check and before any queue or SDK path
-                    if not line:
-                        if raw.strip(): ignored += 1
-                        continue
+                    line, dropped_now = clean_line_info(raw); ignored += dropped_now   # terminal replies and escape sequences are dropped here, before the empty check and before any queue or SDK path
+                    if not line: continue
                     if line == '/exit':
                         if busy or pending:
                             print('[Exit refused while busy or queued; /clear removes queued prompts]'); continue
                         break
                     if line == '/status':
-                        print(f'{status()} | session={session} | sent={sent} | results={results} | last={last} | ' + (f'ignored_terminal_input={ignored} | ' if ignored else '') + ('delegated worker disabled' if wctx is None else f'slot={args.slot} reservation={wctx["rid"]} paused={paused}'))
+                        print(f'{status()} | session={session} | sent={sent} | results={results} | last={last} | ' + (f'ignored_terminal_input={ignored + getattr(terminal, "ignored", 0)} | ' if ignored + getattr(terminal, 'ignored', 0) else '') + ('delegated worker disabled' if wctx is None else f'slot={args.slot} reservation={wctx["rid"]} paused={paused}'))
                         if wctx is not None:
                             try: print(json.dumps(sdk_call('status')[1].get('status')))
                             except Exception as exc: print(f'[Broker status unavailable: {exc}]')
