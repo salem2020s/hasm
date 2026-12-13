@@ -107,11 +107,16 @@ rt('F-14: install-wsl.sh --prefix with the production account names is refused b
     assert.equal(has('group', 'hasm-sdk'), false); assert.equal(has('passwd', 'hasm-broker'), false); assert.ok(!fs.existsSync(path.join(P, 'root')), 'nothing was created');
   } finally { fs.rmSync(P, { recursive: true, force: true }); }
 });
+test('preflight: a symlinked /usr/bin/dotnet style executable is accepted (real fs), node 24 passes (owner machine facts)', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lspl-')); try { fs.writeFileSync(path.join(d, 'real'), '#!/bin/sh\n', { mode: 0o755 }); fs.symlinkSync(path.join(d, 'real'), path.join(d, 'dotnet')); assert.equal(PF.realSys.executable(path.join(d, 'dotnet')), true); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  const cs = run(healthy({ out: { '/usr/bin/node -v': 'v24.24.0\n', '/usr/bin/dotnet --list-sdks': '10.0.116 [/usr/lib/dotnet/sdk]\n' } })); assert.equal(by(cs, 'node').ok, true); assert.equal(by(cs, 'dotnet').ok, true);
+});
 test('F-14/F-15/F-12: the installer validates the policy before any change, runs the preflight first, refuses to reuse a foreign uid and prints the wsl --terminate line', () => {
   const s = fs.readFileSync(path.join(INST, 'install-wsl.sh'), 'utf8');
   assert.ok(s.indexOf('POLICY_ERR=') < s.indexOf('install -d -m 0755 -o root -g root "${P}/opt"'), 'policy validated before the first change');
   assert.ok(s.indexOf('preflight.js --for install') < s.indexOf('install -d -m 0755 -o root -g root "${P}/opt"'), 'preflight before the first change');
   assert.match(s, /refusing to reuse a foreign account as the broker/); assert.match(s, /wsl --terminate \$\{WSL_DISTRO_NAME:-Ubuntu-24\.04\}/);
+  assert.ok(!/grep -qx "\$\{GROUP_N\}" \|\| STALE=yes/.test(s), 'the hint only for running sessions that lack the group (already a member: no hint)');
   assert.equal(spawnSync('bash', ['-n', path.join(INST, 'install-wsl.sh')]).status, 0);
 });
 

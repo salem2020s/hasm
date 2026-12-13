@@ -21,10 +21,11 @@ done
 [[ "${GROUP_N}" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "${BROKER_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "${BROKER_UID}" =~ ^[0-9]+$ && "${BROKER_UID}" -ge 59000 ]] || die "--group/--broker-user/--broker-uid invalid (uid must be in the reserved range >= 59000)."
 [[ -z "${WORKER_USER}" || "${WORKER_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--worker-user is not a valid account name."
 [[ -f "${KIT}/hasm_resource_policy.json" ]] || die "the owner's ${KIT}/hasm_resource_policy.json was not found (it is read, backed up and mapped; never overwritten)."
-for c in node sha256sum install cp find; do command -v "$c" >/dev/null 2>&1 || die "$c is required: sudo apt-get update && sudo apt-get install -y nodejs coreutils findutils   (the SYSTEM node in /usr/bin; nvm is invisible to wsl --exec)"; done
+for c in node sha256sum install cp find; do command -v "$c" >/dev/null 2>&1 || die "$c is required: apt-get update && apt-get install -y nodejs coreutils findutils   (the SYSTEM node in /usr/bin; nvm is invisible to wsl --exec)"; done
 # F-14: --prefix relocates FILES only; accounts and groups are always real. Refuse the production account names with --prefix unless explicitly allowed (tests use test names).
 if [[ -n "${PREFIX}" && "${PREFIX_REAL}" != yes ]]; then
-  [[ "${GROUP_N}" != hasm-sdk && "${BROKER_USER}" != hasm-broker && "${BROKER_UID}" != 59870 && "${UID_N}" != 59871 && "${USER_N}" != hasm-pgtest && "${PF_USER}" != hasm-prefetch && "${PF_UID}" != 59872 ]] \
+  [[ "${GROUP_N}" != hasm-sdk && "${BROKER_USER}" != hasm-broker && "${BROKER_UID}" != 59870 ]] \
+    && { [[ "${SKIP_USER}" == yes ]] || [[ "${UID_N}" != 59871 && "${USER_N}" != hasm-pgtest && "${PF_USER}" != hasm-prefetch && "${PF_UID}" != 59872 ]]; } \
     || die "--prefix does NOT relocate accounts: it would create the REAL group hasm-sdk / users hasm-broker, hasm-pgtest, hasm-prefetch on this machine. Use test names (--group/--broker-user/--broker-uid/--user/--uid/--prefetch-user/--prefetch-uid) or pass --allow-real-accounts-with-prefix."
 fi
 # the owner's policy is validated BEFORE the first change (F-15)
@@ -75,7 +76,6 @@ getent group "${BROKER_UID}" >/dev/null 2>&1 || groupadd -g "${BROKER_UID}" "${B
 if getent passwd "${BROKER_UID}" >/dev/null 2>&1; then [[ "$(getent passwd "${BROKER_UID}" | cut -d: -f1)" == "${BROKER_USER}" ]] || die "uid ${BROKER_UID} is held by account $(getent passwd "${BROKER_UID}" | cut -d: -f1), not ${BROKER_USER}: refusing to reuse a foreign account as the broker."; else useradd -u "${BROKER_UID}" -g "${BROKER_UID}" -G "${GROUP_N}" -M -N -s /usr/sbin/nologin "${BROKER_USER}"; fi
 if [[ -z "${WORKER_USER}" ]]; then WORKER_USER="$(getent passwd 1000 | cut -d: -f1 || true)"; fi
 if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then WORKER_UID_N="$(id -u "${WORKER_USER}")"; [[ "${WORKER_UID_N}" -ge 1000 ]] || die "the worker user must be an unprivileged account (uid >= 1000), not ${WORKER_USER} (uid ${WORKER_UID_N})."; GID_N="$(getent group "${GROUP_N}" | cut -d: -f3)"; STALE=no; for pd in /proc/[0-9]*; do [[ "$(stat -c %u "${pd}" 2>/dev/null)" == "${WORKER_UID_N}" ]] && ! grep -q "^Groups:.*\b${GID_N}\b" "${pd}/status" 2>/dev/null && { STALE=yes; break; }; done
-  id -nG "${WORKER_USER}" | tr ' ' '\n' | grep -qx "${GROUP_N}" || STALE=yes
   usermod -aG "${GROUP_N}" "${WORKER_USER}"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of ${GROUP_N} (a new WSL session is needed for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
 if [[ "${STALE:-no}" == yes ]]; then echo "ACTION REQUIRED: the group ${GROUP_N} is not effective in running sessions yet. In PowerShell run exactly:  wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}" >&2; note "ACTION REQUIRED in PowerShell: wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}"; fi
 install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/pg-status"   # pg-status: written ONLY by root (drain), read by the broker
