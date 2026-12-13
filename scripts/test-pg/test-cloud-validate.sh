@@ -95,6 +95,9 @@ sc_race "${SCRIPT}" && ok "8 concurrent requests: exactly 2 grants ($(cat "${T}/
 # frozen or backwards CPU counters fail closed
 expect "frozen /proc/stat counters refuse (999)" "999" "$(cpu_pair_pct "cpu 5 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")"
 expect "backwards /proc/stat counters refuse (999)" "999" "$(cpu_pair_pct "cpu 50 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")"
+expect "a single counter going backwards while totals advance refuses (999)" "999" "$(cpu_pair_pct "cpu 10 0 50 40 0 0 0 0" "cpu 60 0 40 50 0 0 0 0")"
+expect "a plausible interval still parses (20 percent)" "20" "$(cpu_pair_pct "cpu 0 0 0 0 0 0 0 0" "cpu 20 0 0 80 0 0 0 0")"
+sc_backwards() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 10 0 50 40 0 0 0 0" "cpu 60 0 40 50 0 0 0 0")" == 999 ]] ); }
 sc_frozen() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 5 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")" == 999 ]] ); }
 
 # memory rule, gate, commit-graph, TERM window
@@ -117,6 +120,7 @@ check "the degrade-to-one-worker rule holds" sc_degrade "${SCRIPT}"
 sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --type=bool core.commitGraph)" == false && "$(gitq config core.hooksPath)" == /dev/null && "$(gitq config --type=bool core.fsmonitor)" == false ]] ); }
 check "git runs with commit-graph, hooks and fsmonitor disabled" sc_cg "${SCRIPT}"
 check "frozen CPU counters fail closed" sc_frozen "${SCRIPT}"
+check "a backwards single counter fails closed" sc_backwards "${SCRIPT}"
 mkdir -p "${T}/st"; : > "${T}/st/shard-1.starting"; ( sleep 1; : > "${T}/st/shard-1.hpid" ) & t0=$(date +%s); await_hpids "${T}/st" 5; t1=$(date +%s)
 (( t1 - t0 >= 1 && t1 - t0 < 5 )) && ok "a TERM waits for a harness that is just starting (pid file appears)" || bad "await_hpids ($((t1 - t0)) s)"
 rm -f "${T}/st/shard-1.hpid"; t0=$(date +%s); await_hpids "${T}/st" 2; t1=$(date +%s); (( t1 - t0 >= 2 && t1 - t0 <= 4 )) && ok "the wait for a starting harness is bounded" || bad "await_hpids bound ($((t1 - t0)) s)"
@@ -124,6 +128,18 @@ expect "label: LOCAL EVIDENCE qualifier on FULL" "FULL SUITE PASS (LOCAL EVIDENC
 expect "label: LOCAL EVIDENCE qualifier on SUBSET" "SUBSET PASS (LOCAL EVIDENCE:" "$(verdict 4 1,2 yes na yes)"
 
 printf '1 1 2 a\n' > "${T}/tsv1"; refuse "evidence line count must equal the dispatched shards" evidence_complete "${T}/tsv1" 2; check "evidence line count equal accepted" evidence_complete "${T}/tsv1" 1
+
+# M-G: the dispatcher's own count never misses a just-dispatched shard (250 trials; the job is a stub that does nothing for a moment)
+sc_stress() {
+  ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u
+    declare -A PIDSLOT=() FREE=(); RUN_DIR="${T}/stress"; mkdir -p "${RUN_DIR}/status"; shard_job() { sleep 0.05; }
+    local i c miss=0
+    for i in $(seq 1 250); do
+      rm -f "${RUN_DIR}"/status/*; PIDSLOT=(); dispatch_shard 1 1; c="$(own_running_count)"; [[ "${c}" == 1 ]] || miss=$((miss + 1)); wait "${!}" 2>/dev/null
+    done
+    [[ "${miss}" == 0 ]] )
+}
+check "250 dispatch trials: the own-shard count never misses a just-dispatched shard" sc_stress "${SCRIPT}"
 
 # filters
 refuse "empty filter refused" validate_filter ""
@@ -285,13 +301,20 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   check "e2e: the run's own CPU PSI (30) does not delay the second shard on two workers" sc_ownload
   # --- M-G: at 70 percent CPU the second slot must not start while the first shard is still running (also while it is only preparing)
   sc_degrade_e2e() {
-    reset_fake; echo 2 > "${T}/fake/cpu70"; touch "${T}/fake/slowfilter"; local o t1 t2
-    o="$(runw 938 --shards 2 --workers 2 --admission-wait 90)"; rm -f "${T}/fake/cpu70" "${T}/fake/slowfilter"; echo 5 > "${T}/cpubusy"
+    reset_fake; echo 2 > "${T}/fake/cpu70"; local o t1 t2
+    o="$(CLOUD_PG_FORK_DELAY=2 runw 938 --shards 2 --workers 2 --admission-wait 90)"; rm -f "${T}/fake/cpu70"; echo 5 > "${T}/cpubusy"   # the fork delay makes the old child-side marker lose the race every time
     [[ "$(verdict_of <<<"${o}")" == "FULL SUITE PASS"* ]] || return 1
     t1="$(sed -n 1p "${T}/fake/log" | awk '{print $2}')"; t2="$(sed -n 2p "${T}/fake/log" | awk '{print $2}')"
     [[ -n "${t2}" ]] && awk -v a="${t1}" -v b="${t2}" 'BEGIN{exit !(b - a >= 1.0)}'     # the second harness starts only after the first one finished (>= its 1 s run)
   }
-  check "e2e: at 70 percent CPU the second shard waits for the first, also while the first is still preparing" sc_degrade_e2e
+  check "e2e: at 70 percent CPU the second shard waits for the first, also while the first is only just forked (deterministic)" sc_degrade_e2e
+  # --- L18: long own shards while the machine is busy never turn into a failure: waiting for them is free, the run goes on afterwards
+  sc_ownwait() {
+    reset_fake; echo 2 > "${T}/fake/cpu70"; echo 3 > "${T}/fake/slow"; local o
+    o="$(runw 941 --shards 2 --workers 2 --admission-wait 1)"; rm -f "${T}/fake/cpu70"; echo 5 > "${T}/cpubusy"
+    [[ "$(verdict_of <<<"${o}")" == "FULL SUITE PASS"* ]]
+  }
+  check "e2e: waiting for a long own shard does not count against --admission-wait" sc_ownwait
   # --- L14: a TERM in the window between the harness start and its pid record still reaches the harness
   sc_hpidwindow() {
     reset_fake; echo 8 > "${T}/fake/slow"; local pid i
@@ -342,8 +365,8 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   check "e2e: build, harness and tools run under env -i whitelists (planted tokens never arrive)" sc_env
 
   # --- L4: a gate timeout reports itself accurately
-  sc_gatemsg() { reset_fake; touch "${T}/fake/gate"; local o; o="$(runw 934 --shards 2 --workers 1 --admission-wait 2)"; sleep 4; grep -q "FAIL: the dispatch gate stayed closed" <<<"${o}" && ! grep -q "at least one shard failed" <<<"${o}"; }
-  check "e2e: a dispatch-gate timeout is reported as such, not as a failed shard" sc_gatemsg
+  sc_gatemsg() { reset_fake; touch "${T}/fake/gate"; local o rc; o="$(runw 934 --shards 2 --workers 1 --admission-wait 2)"; rc=$?; sleep 4; [[ "${rc}" == 3 ]] && grep -q "NOT VERIFIED: the dispatch gate stayed closed" <<<"${o}" && grep -q "NOT RUN" <<<"${o}" && ! grep -q -E "^FAIL|at least one shard failed|PASS" <<<"${o}"; }
+  check "e2e: a dispatch-gate timeout is NOT VERIFIED (exit 3, remaining shards NOT RUN), never FAIL or PASS" sc_gatemsg
 
   # --- M3: SIGTERM is forwarded, the wrapper waits for the harness cleanup, then releases and removes
   sc_sigterm() {
@@ -404,7 +427,7 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   caught "tools taken from the trusted ref's tip" "s|'refs/hasm-cloud/trusted/main^{commit}'|'refs/hasm-cloud/trusted/ref^{commit}'|" sc_tools
   caught "memory +1 GiB per reserved worker removed" 's/MEM_MIN_MB + 1024 \* resv/MEM_MIN_MB/' sc_mem
   caught "commit-graph left enabled" 's/ -c core.commitGraph=false//' sc_cg
-  caught "isolation evidence count check removed" 's/evidence_complete "${RUN_DIR}\/isolation.tsv" "${#LIST\[@\]}" || ALL_OK=no/true/' sc_evidence
+  caught "isolation evidence count check removed" 's/evidence_complete "${RUN_DIR}\/isolation.tsv" "${#DISPATCHED\[@\]}" || ALL_OK=no/true/' sc_evidence
   caught "stop flag before the harness start removed" 's/\[\[ ! -e "${RUN_DIR}\/stop" \]\] ||/true ||/' sc_termrace
   caught "65 percent admission rule removed" 's/(( cpu < CPU_ADMIT_PCT )) || {/true || {/' sc_noscale
   caught "degrade-to-one-worker rule removed" 's/(( own == 0 || cpu < CPU_ADMIT_PCT )) ||/true ||/' sc_degrade
@@ -413,6 +436,10 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   caught "await of the harness pid records removed" 's/^  await_hpids "${RUN_DIR}\/status" 5$/  true/' sc_hpidwindow
   caught "frozen CPU counters admit" 's/echo 999; return; }                    # counters frozen/echo 0; return; }                    # counters frozen/' sc_frozen
   caught "git hooks left enabled" 's/ -c core.hooksPath=\/dev\/null//' sc_cg
+  caught "dispatch count misses a just-forked shard (marker and in-memory table removed)" 's/^  : > "${RUN_DIR}\/status\/shard-${n}.starting" .*$/  :/;s/^  for p in "${!PIDSLOT\[@\]}"; do e=.*$/  :/' sc_degrade_e2e
+  caught "dispatch count misses a just-forked shard (stress)" 's/^  : > "${RUN_DIR}\/status\/shard-${n}.starting" .*$/  :/;s/^  for p in "${!PIDSLOT\[@\]}"; do e=.*$/  :/' sc_stress
+  caught "own-shard wait counted against the admission wait" 's/if (( $(own_running_count) == 0 )); then (( waited/if true; then (( waited/' sc_ownwait
+  caught "single backwards CPU counter ignored" 's/for i in 1 2 3 4 6 7 8; do (( b\[i\] >= a\[i\] )) || { echo 999; return; }; done/:/' sc_backwards
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 

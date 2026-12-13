@@ -31,7 +31,7 @@ CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20
 PSI_CPU_MAX=60 PSI_MEM_MAX=20 PSI_IO_MAX=40   # "significant pressure" (some avg10), lead-chosen defaults, not measured limits: two real workers measured ~30 CPU PSI, other agents saturating the VM ~90
 CPU_SAMPLES=3 CPU_INTERVAL=2       # at least 3 intervals of 2 s = 6 s of sustained observation, all below the threshold
 
-for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_HPID_DELAY CLOUD_PG_ALLOW_ANY_ORIGIN; do
+for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_HPID_DELAY CLOUD_PG_FORK_DELAY CLOUD_PG_ALLOW_ANY_ORIGIN; do
   [[ -z "${!v:-}" || "${CLOUD_PG_TEST_MODE:-}" == 1 ]] || { echo "FAIL: ${v} is a test-only override (needs CLOUD_PG_TEST_MODE=1); refusing" >&2; exit 2; }
 done
 STATE_DIR="${CLOUD_PG_STATE_DIR:-/run/hasm-cloud-pg}"
@@ -174,7 +174,10 @@ cpu_pair_pct() {   # two /proc/stat lines -> utilisation percent; non-numeric ->
   (( ${#a[@]} >= 9 && ${#b[@]} >= 9 )) || { echo 999; return; }
   for i in 1 2 3 4 5 6 7 8; do t1=$((t1 + a[i])); t2=$((t2 + b[i])); done
   (( t2 > t1 )) || { echo 999; return; }                    # counters frozen or going backwards: fail closed
-  echo $(( 100 * ( (t2 - t1) - ( (b[4] + b[5]) - (a[4] + a[5]) ) ) / (t2 - t1) ))
+  for i in 1 2 3 4 6 7 8; do (( b[i] >= a[i] )) || { echo 999; return; }; done   # any single counter going backwards (iowait, field 5, may legitimately dip) fails closed
+  local pct=$(( 100 * ( (t2 - t1) - ( (b[4] + b[5]) - (a[4] + a[5]) ) ) / (t2 - t1) ))
+  (( pct >= 0 && pct <= 100 )) || { echo 999; return; }
+  echo "${pct}"
 }
 cpu_max_pct() {   # highest utilisation over CPU_SAMPLES consecutive intervals (sustained, not a single sample)
   local prev cur i p max=0
@@ -258,10 +261,29 @@ await_hpids() {
     sleep 1; waited=$((waited + 1))
   done
 }
-# dispatched-but-not-finished shards of this run: a job writes status/shard-N.starting when it is dispatched (before its filter step) and status/shard-N.rc when it is done
-own_running_count() { local n=0 f b; for f in "${RUN_DIR}"/status/shard-*.starting; do [[ -e "${f}" ]] || continue; b="${f%.starting}"; [[ -e "${b}.rc" ]] || n=$((n + 1)); done; echo "${n}"; }
+# Dispatched-but-not-finished shards of this run. The PARENT creates status/shard-N.starting BEFORE it forks the job (so the count can never miss a shard that was just dispatched), and the job's
+# .rc file marks it finished. The count is the larger of the marker count and the in-memory table of dispatched jobs (PIDSLOT: "slot:shard"), each without an .rc.
+own_running_count() {
+  local n=0 m=0 f b p e
+  for f in "${RUN_DIR}"/status/shard-*.starting; do [[ -e "${f}" ]] || continue; b="${f%.starting}"; [[ -e "${b}.rc" ]] || n=$((n + 1)); done
+  for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || m=$((m + 1)); done
+  (( n >= m )) && echo "${n}" || echo "${m}"
+}
+dispatch_shard() {   # dispatch_shard <shard> <slot>
+  local n="$1" slot="$2"
+  : > "${RUN_DIR}/status/shard-${n}.starting"               # parent-side marker, before the fork
+  FREE[$slot]=0
+  shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"
+}
 gate_try() { admit_peek "$(own_running_count)"; }
-dispatch_gate() { wait_for "${ADMIT_WAIT:-900}" gate_try >/dev/null; }
+# While shards of THIS run are running, waiting is free (the run finishes them and goes on); the wait limit applies only when nothing of this run is running. Returns 1 on timeout.
+dispatch_gate() {
+  local waited=0
+  until gate_try >/dev/null; do
+    if (( $(own_running_count) == 0 )); then (( waited < ${ADMIT_WAIT:-900} )) || return 1; waited=$((waited + POLL)); fi
+    sleep "${POLL}"
+  done
+}
 # every dispatched shard must have produced verified evidence (one isolation.tsv line each)
 evidence_complete() { [[ "$(wc -l < "$1")" == "$2" ]]; }
 
@@ -391,7 +413,7 @@ shard_tool() { ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js "$@" 
 shard_job() {   # background subshell; writes status/shard-N.rc; the harness runs in its OWN session so a terminal signal reaches only the wrapper, which forwards it deliberately
   trap ':' INT HUP TERM
   local n="$1" wt="$2" f cl start end trx ns hp rc rcf="${RUN_DIR}/status/shard-${n}.rc" stf="${RUN_DIR}/status/shard-${n}.starting"
-  : > "${stf}"                                              # before the filter step: a TERM from now on waits for this job's harness pid (or for the stop flag below)
+  [[ -z "${CLOUD_PG_FORK_DELAY:-}" ]] || sleep "${CLOUD_PG_FORK_DELAY}"   # test-only: widens the window between the fork and the job's first action
   f="$(shard_tool filter --shard "${n}" --of "${SHARDS}")" && cl="$(shard_tool classes --shard "${n}" --of "${SHARDS}")" || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: filter/classes step failed" >&2; return 1; }
   validate_filter "${f}" "${n}" "${cl}" || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: refusing an empty, compound or foreign filter" >&2; return 1; }
   [[ ! -e "${RUN_DIR}/stop" ]] || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: not started, the run is being stopped" >&2; return 1; }
@@ -417,26 +439,27 @@ for n in "${LIST[@]}"; do (( n >= 1 && n <= SHARDS )) || die "shard ${n} is outs
 [[ "$(printf '%s\n' "${LIST[@]}" | sort -n | uniq -d | wc -l)" == 0 ]] || die "--only-shards lists a shard twice" 2
 FULL_CANDIDATE=no; (( ${#LIST[@]} == SHARDS )) && FULL_CANDIDATE=yes   # naming every shard is a full run and gets the aggregate verify
 declare -A FREE=(); for w in $(seq 1 "${WORKERS}"); do FREE[$w]=1; done
-ALL_OK=yes; FAIL_REASON=""
+ALL_OK=yes; FAIL_REASON=""; GATE_TIMEOUT=""; DISPATCHED=()
 reap_one() { local p s; wait -n -p p || true; s="${PIDSLOT[$p]:-}"; if [[ -n "${s}" ]]; then FREE[${s%%:*}]=1; [[ "$(cat "${RUN_DIR}/status/shard-${s##*:}.rc" 2>/dev/null)" == 0 ]] || ALL_OK=no; unset "PIDSLOT[$p]"; fi; return 0; }
 for n in "${LIST[@]}"; do
   [[ "${ALL_OK}" == yes ]] || break                          # fail fast: no new shard after a failure; running shards finish normally
   slot=""; while [[ -z "${slot}" ]]; do for w in "${!FREE[@]}"; do [[ "${FREE[$w]}" == 1 ]] && { slot="${w}"; break; }; done; [[ -n "${slot}" ]] || reap_one; done
   [[ "${ALL_OK}" == yes ]] || break
-  dispatch_gate || { FAIL_REASON="the dispatch gate stayed closed for ${ADMIT_WAIT}s before shard ${n} (load or pressure on the machine; no shard had failed)"; ALL_OK=no; break; }   # everything is observed again immediately before EVERY dispatch
-  FREE[$slot]=0
-  shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"
+  dispatch_gate || { GATE_TIMEOUT="the dispatch gate stayed closed for ${ADMIT_WAIT}s before shard ${n} (machine load or pressure, nothing of this run was running; no shard failed)"; break; }   # everything is observed again immediately before EVERY dispatch
+  dispatch_shard "${n}" "${slot}"; DISPATCHED+=("${n}")
   log "shard ${n}/${SHARDS} dispatched on worker${slot} (pid $!)"
 done
 while (( ${#PIDSLOT[@]} )); do reap_one; done
 
 # 4. verdict ---------------------------------------------------------------------------------------------------------------------------------
-RUN_CSV="$(IFS=,; echo "${LIST[*]}")"; VER=na
+RUN_CSV="$(IFS=,; echo "${DISPATCHED[*]}")"; VER=na
 if [[ "${ALL_OK}" == yes ]]; then check_overlap_isolation "${RUN_DIR}/isolation.tsv" || ALL_OK=no; fi
-evidence_complete "${RUN_DIR}/isolation.tsv" "${#LIST[@]}" || ALL_OK=no
-if [[ "${ALL_OK}" == yes && "${FULL_CANDIDATE}" == yes ]]; then
+evidence_complete "${RUN_DIR}/isolation.tsv" "${#DISPATCHED[@]}" || ALL_OK=no
+if [[ "${ALL_OK}" == yes && "${FULL_CANDIDATE}" == yes && -z "${GATE_TIMEOUT}" ]]; then
   if ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js verify --dir "${RES}" --of "${SHARDS}" --run-id "${RUN_ID}" --attempt "${ATTEMPT}" --sha "${SHA}" --registry "${REGISTRY}" ) > "${RUN_DIR}/verify.out" 2>&1; then VER=yes; else VER=no; fi
 fi
-if [[ -n "${FAIL_REASON}" ]]; then V="FAIL: ${FAIL_REASON}"; rc=1; else V="$(verdict "${SHARDS}" "${RUN_CSV}" "${ALL_OK}" "${VER}" "${LOCAL_EVIDENCE}")" && rc=0 || rc=1; fi
+if [[ -n "${FAIL_REASON}" ]]; then V="FAIL: ${FAIL_REASON}"; rc=1
+elif [[ "${ALL_OK}" == yes && -n "${GATE_TIMEOUT}" ]]; then V="NOT VERIFIED: ${GATE_TIMEOUT}; shards run and verified: ${RUN_CSV:-none}; the remaining shards were NOT RUN (this is not a pass and not a test failure)"; rc=3
+else V="$(verdict "${SHARDS}" "${RUN_CSV}" "${ALL_OK}" "${VER}" "${LOCAL_EVIDENCE}")" && rc=0 || rc=1; fi
 echo "${V}"; echo "evidence: ${RUN_DIR} (tree ${TREE}; shard-N.trx and shard-N.json under results/, raw TRX, run.log and postgres.log under raw/)"
 exit "${rc}"
