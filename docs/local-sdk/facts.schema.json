@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hasm-local-sdk-coordination-facts/1",
+  "title": "HASM Local SDK coordination facts (trusted side: Cloud lead / owner, never the worker)",
+  "description": "The --facts file of scripts/ops/local-sdk-verify.js and of `local-sdk-broker reserve`. Written by docs/local-sdk/make-facts.js. The verifier only echoes what this file says: the authenticity of its values (commit sha, author, signature, ruleset) is established outside, see docs/LOCAL-SDK-INSTALL.md.",
+  "type": "object",
+  "required": ["expected_cloud_login", "issuer_attestation", "enforcement", "lock"],
+  "properties": {
+    "expected_cloud_login": { "type": "string", "minLength": 1 },
+    "issuer_attestation": {
+      "type": "object",
+      "required": ["author_login", "commit_sha", "branch", "file_sha256", "signature_verified"],
+      "properties": {
+        "reservation_id": { "type": "string", "pattern": "^RSV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}$" },
+        "author_login": { "type": "string" },
+        "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "branch": { "const": "local-sdk-coordination" },
+        "file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of the ORIGINAL committed bytes of the reservation file (status RESERVED); the file is never edited afterwards" },
+        "signature_verified": { "type": "boolean" }
+      }
+    },
+    "enforcement": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["detection_only", "server_enforced"] },
+        "worker_login": { "type": "string" }, "ruleset_branch_prefix": { "const": "local/" }, "worker_can_push_protected": { "const": false }, "workflow_scope": { "const": false }, "required_status": { "const": true }
+      }
+    },
+    "lock": {
+      "type": "object", "required": ["state", "owner", "lock_seq"],
+      "properties": { "state": { "type": "string" }, "owner": { "type": "string", "description": "issued_by of the reservation is cloud-lead:<owner>" }, "lock_seq": { "type": "integer", "description": "the seq of LOCK.json at issue time" } }
+    },
+    "live_status": { "enum": ["RESERVED", "IN_PROGRESS", "PAUSED", "STALE", "REVIEW_REQUIRED"], "description": "verify-push only: the live status as a FACT from the broker (local-sdk-task status), never read from the attested file; also available as --live-status" },
+    "existing_claims": { "type": "array" }, "active_reservations": { "type": "array" }, "claim_server_time": { "type": "string" }
+  }
+}

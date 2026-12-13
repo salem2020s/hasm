@@ -23,8 +23,22 @@ function defaultKiller(pid, start) {
   return { killed: true };
 }
 
+// F-02: the checkpoint facts (commit list, comment list, diff) are DERIVED on the trusted side from the reservation worktree with the verifier's hardened git collector
+// (config allow-list, no replace/graft/alternates, neutralised hooks/pager/fsmonitor, bounded output and time). Whatever the worker sends is only a hint and is never used.
+const MAX_DERIVED_COMMITS = 500;
+function defaultDeriveFacts(d) {
+  const { collectGit } = require('./git-collect.js');
+  try {
+    if (typeof d.worktree !== 'string' || !path.isAbsolute(d.worktree) || !fs.existsSync(d.worktree)) return { error: `worktree ${String(d.worktree).slice(0, 120)} does not exist: prepare it first (owner step)` };
+    const g = collectGit(d.worktree, d.base_sha, null, { resolveHead: true });
+    if (g.commits.length > MAX_DERIVED_COMMITS) return { error: `more than ${MAX_DERIVED_COMMITS} commits since base: refused` };
+    return { git: g.git, commits: g.commits, comments: [] };   // there is no comment channel on the local side: the comment list is derived as empty, never accepted
+  } catch (e) { return { error: String(e && e.message).slice(0, 200) }; }
+}
+
 class Broker {
   constructor(config, deps) {
+    this.deriveFacts = deps.deriveFacts || defaultDeriveFacts;   // deps are code, never request data; only tests override it
     this.cfg = config;
     this.lock = deps.lock;
     this.sampler = deps.sampler;
@@ -321,13 +335,20 @@ class Broker {
       return verdictOf('claim', [], { reservation_id, status: r.status, token: r.token });
     });
   }
-  async checkpoint({ reservation_id, checkpoint, remote_head, facts = {} }) {
+  async checkpoint({ reservation_id, checkpoint, remote_head, facts: hint = {} }) {
+    // derived BEFORE taking the global lock (git runs outside the critical section); the reservation's worktree and base are immutable
+    const r0 = this.readState().reservations[reservation_id];
+    const derived = r0 ? this.deriveFacts(this._derived(r0), hint) : null;
     return this.withLock(async (s) => {
       const r = s.reservations[reservation_id];
       if (!r) return verdictOf('checkpoint', [L.R('MISSING_FACTS', 'unknown reservation')]);
       const now = this.now(); const d = this._derived(r);
       const reasons = [...L.activeStatus(d, ['IN_PROGRESS'])];
-      reasons.push(...L.checkFence(d, { commits: facts.commits, comments: facts.comments, git: facts.git }, r.token));
+      if (!derived || derived.error) reasons.push(L.R('MISSING_FACTS', `checkpoint facts cannot be derived from the worktree: ${derived ? derived.error : 'unknown reservation'}`));
+      else {
+        reasons.push(...L.checkFence(d, { commits: derived.commits, comments: derived.comments, git: derived.git }, r.token));
+        if (checkpoint && derived.git && checkpoint.head !== derived.git.head_sha) reasons.push(L.R('HEAD_MISMATCH', 'checkpoint head differs from the HEAD the broker read from the worktree'));
+      }
       const pgActive = Object.values(s.jobs).filter((j) => j.reservation_id === reservation_id && j.kind === 'pg').reduce((x, j) => x + j.pg_workers, 0);
       const rm = { worker_id: d.worker_id, pg_workers_active: pgActive, heavy_build_lock_holder: s.heavy_holder ? s.heavy_holder.agent_id : null };
       reasons.push(...L.checkCheckpoint(d, checkpoint, remote_head, now, { previous_time: r.last_checkpoint && r.last_checkpoint.time, previous_cost: r.last_checkpoint && r.last_checkpoint.cost, resource_manager: rm }));

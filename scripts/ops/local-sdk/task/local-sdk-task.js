@@ -93,6 +93,12 @@ async function rootRsv(a, ask) {
   if (strip(r.reservation) !== strip(supplied) && JSON.stringify(Object.keys(r.reservation).sort().map((k) => [k, k === 'status' ? 0 : r.reservation[k]])) !== JSON.stringify(Object.keys(supplied).sort().map((k) => [k, k === 'status' ? 0 : supplied[k]]))) throw Object.assign(new Error('the reservation file differs from the broker copy (refused)'), { code: 17 });
   return { rsv: r.reservation, live: { status: r.status, token: r.token } };
 }
+// F-06: a missing or non-git worktree gets one clear error instead of a misleading git failure.
+function worktreeError(wt) {
+  if (typeof wt !== 'string' || !path.isAbsolute(wt) || !fs.existsSync(wt)) return `the reservation worktree ${String(wt).slice(0, 150)} does not exist: the owner must prepare it first (clone at base_sha on the reservation branch, owned by the worker uid)`;
+  if (!fs.existsSync(path.join(wt, '.git'))) return `the reservation worktree ${wt} is not a git repository (no .git): the owner must prepare it first`;
+  return null;
+}
 // V-23: the [LOCAL-SYNC] comment text carries the strict `Local-SDK-Fence: <reservation_id>:<token>` line the verifier contract requires for checkpoint comments.
 function syncText(rsv, token, head, branch, checkpoint, cost, ok) {
   return ['[LOCAL-SYNC]', `reservation: ${rsv.reservation_id}`, `token: ${token}`, `head: ${head}`, `branch: ${branch}`, `time: ${checkpoint.time}`, `cost: tokens=${cost.tokens} usd=${cost.usd} (reported, no cap)`, `tests: ${checkpoint.tests}`, `result: ${ok ? 'accepted' : 'REFUSED'}`, `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join('\n');
@@ -165,6 +171,7 @@ async function main(argv) {
     case 'commit': {   // the ONLY way a worker's edits become a commit: stage ONLY paths the verifier allows, fixed argv, message and fencing trailer built here (review NEW-H1)
       const { rsv, live } = await rootRsv(a, ask); const wt = rsv.worktree;
       if (!live || live.status !== 'IN_PROGRESS') return out({ ok: false, error: 'the reservation is not IN_PROGRESS in the broker' }, 17);
+      { const we = worktreeError(wt); if (we) return out({ ok: false, error: we }, 17); }
       const msg = a.message === undefined || a.message === true ? `${rsv.task_id}: checkpoint` : String(a.message);
       if (!/^[A-Za-z0-9 .,:;_()\/-]{1,200}$/.test(msg)) return out({ ok: false, error: 'commit message must be 1-200 plain characters' }, 17);
       const br = gitSafe(wt, 'symbolic-ref', '--short', 'HEAD').stdout.trim(); if (br !== rsv.branch) return out({ ok: false, error: `HEAD is on ${br}, not on the reservation branch ${rsv.branch}` }, 17);
@@ -187,7 +194,7 @@ async function main(argv) {
       return out({ ok: true, committed: true, head: gitSafe(wt, 'rev-parse', 'HEAD').stdout.trim(), paths: entries.length, trailer: `Local-SDK-Fence: ${rsv.reservation_id}:${live.token}` });
     }
     case 'checkpoint': {
-      const { rsv } = await rootRsv(a, ask); const wt = rsv.worktree; const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
+      const { rsv } = await rootRsv(a, ask); const wt = rsv.worktree; { const we = worktreeError(wt); if (we) return out({ ok: false, pushed: false, error: we }, 17); } const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
       const head = git(wt, 'rev-parse', 'HEAD').stdout.trim(); if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('cannot read HEAD of the worktree');
       const raw = git(wt, 'diff', '--raw', '-z', '--no-abbrev', `${rsv.base_sha}..${head}`); if (raw.status !== 0) throw new Error('git diff failed');
       const anc = git(wt, 'merge-base', '--is-ancestor', rsv.base_sha, head).status === 0;
@@ -211,4 +218,4 @@ async function main(argv) {
   }
 }
 if (require.main === module) main(process.argv.slice(2)).catch((e) => out({ ok: false, error: String(e.message).slice(0, 300) }, e.code === 2 ? 2 : (e.code === 17 ? 17 : 3)));
-module.exports = { main, syncText, pathCheck, relToWorktree, request };
+module.exports = { main, worktreeError, syncText, pathCheck, relToWorktree, request };

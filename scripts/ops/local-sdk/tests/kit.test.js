@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const F = require('./fixtures.js');
 const KP = require('../broker/kit-policy.js');
 const CFG = require('../broker/config.js');
@@ -385,4 +385,70 @@ test('encoding: the task CLI reads a BOM or UTF-16 reservation file and the b64 
   assert.ok(base.stdout.length > 0, base.stderr);
   for (const [n, b] of [['r1.json', Buffer.from('﻿' + txt)], ['r2.json', u16le(txt)]]) assert.equal(run(['validate', '--reservation', encFile(n, b)]).stdout, base.stdout, n);
   assert.equal(run(['validate', '--reservation-b64', Buffer.from('﻿' + txt).toString('base64')]).stdout, base.stdout);
+});
+
+// ------------------------------------------------------------- lifecycle fixes (F-01, F-06)
+test('F-01: lib.js exports fenceCheck (the task checkpoint command depends on it)', () => {
+  assert.equal(typeof F.L.fenceCheck, 'function'); assert.deepEqual(F.L.fenceCheck({ reservation_id: F.RID, fencing_token: 2 }, 'c', `x\n\nLocal-SDK-Fence: ${F.RID}:2`), []);
+  assert.equal(F.L.fenceCheck({ reservation_id: F.RID, fencing_token: 2 }, 'c', 'x')[0].code, 'FENCE_MISSING');
+});
+test('F-06: commit and checkpoint on a missing or non-git worktree give a clear error, not "HEAD is on , not on the reservation branch"', () => {
+  const d = F.tmp(); const missing = path.join(d, 'nope'); const f = path.join(d, 'r.json'); fs.writeFileSync(f, JSON.stringify(F.rsvAt(Date.now(), { worktree: missing })));
+  for (const cmd of ['commit', 'checkpoint']) { const r = spawnSync(process.execPath, [TASK, cmd, '--reservation', f, '--trust-supplied'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); const j = JSON.parse(r.stdout); assert.equal(r.status, 17, cmd); assert.match(j.error, /does not exist: the owner must prepare it first/); assert.doesNotMatch(r.stdout, /HEAD is on/); }
+  fs.mkdirSync(missing); const r = spawnSync(process.execPath, [TASK, 'commit', '--reservation', f, '--trust-supplied'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); assert.match(JSON.parse(r.stdout).error, /is not a git repository/);
+});
+
+// ------------------------------------------------------------- F-03: verify-push takes the live status as a FACT; the attested bytes stay untouched
+const VERIFY_CLI = path.resolve(__dirname, '..', '..', 'local-sdk-verify.js');
+function verifyPush(extraArgs, over = {}) {
+  const d = F.tmp(); const orig = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'docs/local-sdk/examples/LS-001.reservation.filled-example.json'));
+  const rsv = JSON.parse(orig.toString('utf8')); const rf = path.join(d, 'r.json'); fs.writeFileSync(rf, orig);
+  const head = 'b'.repeat(40);
+  const facts = { expected_cloud_login: 'cloud-bot', issuer_attestation: { author_login: 'cloud-bot', commit_sha: 'c'.repeat(40), branch: 'local-sdk-coordination', file_sha256: crypto.createHash('sha256').update(over.hashOf || orig).digest('hex'), signature_verified: true },
+    enforcement: { mode: 'detection_only' }, lock: { state: 'ACTIVE', owner: 'session_EXAMPLE', lock_seq: 1 }, branch: rsv.branch,
+    git: { base_sha: rsv.base_sha, head_sha: head, base_is_ancestor: true, entries: [{ status: 'A', mode_old: '000000', mode_new: '100644', path: 'docs/evidence/ls-001/RESULT.md' }] },
+    commits: [{ sha: head, message: `x\n\nLocal-SDK-Fence: ${rsv.reservation_id}:1` }], comments: [] };
+  const ff = path.join(d, 'f.json'); fs.writeFileSync(ff, JSON.stringify(facts));
+  const r = spawnSync(process.execPath, [VERIFY_CLI, 'verify-push', '--reservation', rf, '--facts', ff, '--now', '2026-12-12T10:05:00Z', '--current-token', '1', ...extraArgs], { encoding: 'utf8' });
+  return { code: r.status, v: JSON.parse(r.stdout), after: fs.readFileSync(rf), orig };
+}
+test('F-03: verify-push on the ORIGINAL attested bytes (status RESERVED) passes with --live-status IN_PROGRESS, and fails closed without it or with another live status; the bytes are never changed', () => {
+  const ok = verifyPush(['--live-status', 'IN_PROGRESS']); assert.equal(ok.code, 0, JSON.stringify(ok.v.reasons)); assert.equal(ok.v.facts.attested, true); assert.ok(ok.after.equals(ok.orig));
+  assert.equal(verifyPush([]).code, 12, 'no live status fact: fail closed (a RESERVED file is not IN_PROGRESS)');
+  for (const s of ['RESERVED', 'PAUSED', 'STALE', 'DONE']) { const x = verifyPush(['--live-status', s]); assert.equal(x.code, 12, s); assert.ok(x.v.reasons.some((r) => r.code === 'STATUS_NOT_ACTIVE'), s); }
+});
+test('F-03: attestation strength is unchanged: a hash computed over different bytes is still refused (ATTESTATION_HASH_MISMATCH), also with the live status supplied', () => {
+  const x = verifyPush(['--live-status', 'IN_PROGRESS'], { hashOf: Buffer.from('some edited copy') }); assert.equal(x.code, 12); assert.ok(x.v.reasons.some((r) => r.code === 'ATTESTATION_HASH_MISMATCH'));
+});
+
+// ------------------------------------------------------------- F-08: usage handling and run-scoped cleanup of the reserved test uid range
+const DRIVER = path.join(__dirname, 'validate-driver.js');
+test('F-08: validate driver and validate.sh handle --help and unknown flags with usage and exit 2 without starting any validation', () => {
+  const t0 = Date.now();
+  for (const args of [['--help'], ['-h'], ['--bogus'], ['--profile'], ['stray'], ['--profile', 'linux-ci', '--nope']]) {
+    for (const cmd of [[process.execPath, DRIVER], ['/usr/bin/env', 'bash', path.resolve(__dirname, '..', '..', 'local-sdk-validate.sh')]]) {
+      const r = spawnSync(cmd[0], [...cmd.slice(1), ...args], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH } });
+      assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`); assert.match(r.stderr, /usage: local-sdk-validate\.sh/); assert.equal(r.stdout, '', 'no summary: nothing was validated');
+    }
+  }
+  assert.ok(Date.now() - t0 < 30000, 'usage handling is immediate');
+});
+const SETPRIV = '/usr/bin/setpriv'; const ROOT = process.getuid && process.getuid() === 0 && fs.existsSync(SETPRIV);
+test('F-08: cleanup of uids 59900-59999 kills only processes of THIS run; a process of another run in that range survives', { skip: !ROOT && 'needs root and setpriv (NOT VERIFIED)' }, async () => {
+  const C = require('./cleanup.js'); const procs = [];
+  spawnSync('/bin/sh', ['-c', `setsid ${SETPRIV} --reuid=59981 --regid=59981 --clear-groups /usr/bin/env -i /bin/sleep 311 >/dev/null 2>&1 &`]);   // FOREIGN: no run id in its environment, reparented away from us
+  const mine = spawn(SETPRIV, ['--reuid=59982', '--regid=59982', '--clear-groups', '/bin/sleep', '312'], { stdio: 'ignore', detached: true }); mine.unref();   // OURS: child with the inherited run id
+  const until = Date.now() + 5000; let foreign = [];
+  while (Date.now() < until) { foreign = C.foreignProcesses(0).filter((i) => i.uid === 59981 && /sleep 311/.test(i.cmd)); if (foreign.length && C.testProcesses(0).some((i) => i.uid === 59982)) break; await new Promise((r) => setTimeout(r, 100)); }
+  try {
+    assert.equal(foreign.length, 1, 'the foreign process is visible and classified as foreign'); assert.ok(C.testProcesses(0).some((i) => i.uid === 59982 && /sleep 312/.test(i.cmd)), 'ours is classified as ours');
+    const killed = C.killTestProcesses(0); assert.ok(killed.includes(mine.pid), 'our own process of the range is killed');
+    await new Promise((r) => setTimeout(r, 300)); assert.ok(fs.existsSync(`/proc/${foreign[0].pid}`), 'the foreign process (another run, scrubbed environment) survived the cleanup');
+    assert.ok(!C.testProcesses(0).some((i) => i.uid === 59982));
+  } finally { for (const f of foreign) { const i = C.foreignProcesses(0).find((x) => x.pid === f.pid && x.start === f.start); if (i) { try { process.kill(i.pid, 'SIGKILL'); } catch (e) { /* gone */ } } } try { process.kill(mine.pid, 'SIGKILL'); } catch (e) { /* gone */ } void procs; }
+});
+test('F-08: the default fixture scrub removes only directories THIS run created (ledger); a look-alike directory of another run survives', { skip: !ROOT && 'needs root (NOT VERIFIED)' }, () => {
+  const C = require('./cleanup.js'); const mineDir = fs.mkdtempSync('/var/lib/hasm-lsdr-'); const other = spawnSync('/usr/bin/mktemp', ['-d', '/var/lib/hasm-lsdr-XXXXXX'], { encoding: 'utf8' }).stdout.trim();
+  try { const r = C.scrubFixtures(); assert.ok(r.dirs.includes(mineDir) && !r.dirs.includes(other)); assert.ok(!fs.existsSync(mineDir)); assert.ok(fs.existsSync(other), 'the other run\'s directory is left alone'); }
+  finally { fs.rmSync(other, { recursive: true, force: true }); fs.rmSync(mineDir, { recursive: true, force: true }); }
 });

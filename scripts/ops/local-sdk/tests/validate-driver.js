@@ -1,6 +1,18 @@
 'use strict';
 // Driver of scripts/ops/local-sdk-validate.sh. No network. Runs: verifier tests, broker tests, install tests, boundary tests, end-to-end dry run, mutation spot checks and,
 // for the windows-wsl-kit profile, the install check and the helper protocol conformance tests against the REAL helpers configured in the broker config.
+// F-08: arguments are checked BEFORE anything else runs (before any require of the test helpers, before any process is spawned or any account/directory is touched):
+// --help or an unknown option prints the usage and exits 2 without starting any validation.
+const USAGE = 'usage: local-sdk-validate.sh [--profile linux-ci|windows-wsl-kit] [--config <file>] [--kit-dir <dir>] [--summary-out <file>] [--windows-gates <base64 json>] [--skip-mutation]\n'
+  + '  Runs the full Local SDK validation (about 5 to 17 minutes; it creates test uids in 59900-59999 and removes ONLY what this run created). Exit 0 PASS, 1 FAIL, 4 NOT_VERIFIED, 2 usage.\n'
+  + '  Serialise concurrent runs on one machine with: flock /tmp/hasm-local-sdk-validate.lock bash scripts/ops/local-sdk-validate.sh --profile linux-ci\n';
+{
+  const VALUE_FLAGS = ['--profile', '--config', '--kit-dir', '--summary-out', '--windows-gates', '--test-facts']; const BOOL_FLAGS = ['--skip-mutation', '--skip-suites'];
+  const argv = process.argv.slice(2); let bad = null;
+  for (let i = 0; i < argv.length && !bad; i++) { const t = argv[i]; if (VALUE_FLAGS.includes(t)) { if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) bad = `${t} needs a value`; else i++; } else if (!BOOL_FLAGS.includes(t)) bad = (t === '--help' || t === '-h') ? 'help requested' : `unknown argument ${JSON.stringify(String(t).slice(0, 60))}`; }
+  if (bad) { process.stderr.write(`${bad === 'help requested' ? '' : 'ERROR: ' + bad + '\n'}${USAGE}`); process.exit(2); }
+}
+require('./tmpguard');   // one private TMPDIR and the per-run fixture ledger shared (through the environment) with every suite this driver starts
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -154,8 +166,8 @@ const activation_gates = {
 };
 // review R3-L4: no process of the reserved test uids (59900-59999) may remain after the suites (a leftover is killed by pid + start time, and the gate FAILS)
 if (skipSuites) { if (!('test_process_residue' in testFacts)) set('test_process_residue', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only): no suites ran' }); }
-else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;
-  set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of uids 59900-59999, no test account and no test directory under /var/lib remains' }); }
+else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;   // F-08: only what THIS run created (see cleanup.js)
+  set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of THIS run in uids 59900-59999, no test account and no test directory created by this run remains', foreign_processes_left_alone: CL.foreignProcesses().length }); }
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
 const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed', 'wsl_preflight'];
 const REQUIRED = KIT ? Object.keys(gates).filter((n) => !['console_v06_parity_on_windows', 'wsl_conf_hardening'].includes(n)) : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
