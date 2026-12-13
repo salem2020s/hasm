@@ -3,6 +3,7 @@
 Set-StrictMode -Version Latest
 $script:SdkRoot = '/opt/hasm-sdk/current/scripts/ops/local-sdk'
 $script:NodeArgv = @('/usr/bin/env', 'node')
+. (Join-Path $PSScriptRoot 'HasmSdkNative.ps1')
 
 function Get-Sha256([string]$Path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant() }
 
@@ -10,7 +11,7 @@ function Read-KitPolicy([string]$Target) {
   $f = Join-Path $Target 'hasm_resource_policy.json'
   if (-not (Test-Path -LiteralPath $f)) { throw "The owner policy file was not found: $f" }
   $p = Get-Content -Raw -LiteralPath $f | ConvertFrom-Json
-  foreach ($k in 'wsl_distribution', 'windows_workspace', 'maximum_local_agents') { if (-not ($p.PSObject.Properties.Name -ccontains $k)) { throw "hasm_resource_policy.json lacks the required key '$k' (snake_case, case-sensitive)" } }
+  foreach ($k in 'wsl_distribution', 'windows_workspace', 'maximum_local_agents') { if (-not ((Get-PropNames $p) -ccontains $k)) { throw "hasm_resource_policy.json lacks the required key '$k' (snake_case, case-sensitive)" } }
   return $p
 }
 function Resolve-Distro([string]$Distro, [string]$Target) { if ($Distro) { return $Distro }; return [string](Read-KitPolicy $Target).wsl_distribution }
@@ -21,14 +22,21 @@ function Invoke-Wsl([string]$Distro, [string]$User, [string[]]$Argv) {
   if ($Distro) { $a += @('-d', $Distro) }
   if ($User) { $a += @('-u', $User) }
   $a += '--exec'; $a += $Argv
-  & wsl.exe @a
+  # Captured through Invoke-NativeCapture (no 2>&1, no NativeCommandError under 'Stop'): stdout lines are returned, stderr lines are shown, $LASTEXITCODE is set.
+  $r = Invoke-NativeCapture 'wsl.exe' $a
+  foreach ($e in $r.Err) { Write-Host $e }
+  return $r.Out
 }
 function Invoke-SdkNode([string]$Distro, [string]$User, [string]$Script, [string[]]$ScriptArgs) {
   Invoke-Wsl $Distro $User ($script:NodeArgv + @("$script:SdkRoot/$Script") + $ScriptArgs)
 }
 function ConvertTo-WslPath([string]$Distro, [string]$Path) {
   $a = @(); if ($Distro) { $a += @('-d', $Distro) }; $a += @('--exec', '/usr/bin/wslpath', '-a', ($Path -replace '\\', '/'))
-  $r = (& wsl.exe @a); if ($LASTEXITCODE -ne 0 -or -not $r) { throw "wslpath failed for $Path" }; return ([string]$r).Trim()
+  $c = Invoke-NativeCapture 'wsl.exe' $a
+  # wsl.exe may print warnings (UTF-16, NULs removed by the helper) before the path: take the LAST line and require an absolute Linux path (audit F-09)
+  $last = @($c.Out | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne '' }) | Select-Object -Last 1
+  if ($c.ExitCode -ne 0 -or -not $last -or -not ([string]$last).StartsWith('/')) { throw "wslpath failed for $Path" }
+  return [string]$last
 }
 # Restricts a folder to the current user, SYSTEM and Administrators (no inheritance); then verifies that no other principal can write (review H3).
 function Set-OwnerOnlyAcl([string]$Dir) {
@@ -62,7 +70,10 @@ function Test-OwnerOnlyAcl([string]$Dir) {
 function Get-AdapterManifest([string]$Distro) {
   $raw = Invoke-Wsl $Distro 'root' @('/usr/bin/cat', '/opt/hasm-sdk/current/adapters.manifest.json')
   if ($LASTEXITCODE -ne 0) { throw 'cannot read the release adapter manifest (is the SDK installed?)' }
-  return ($raw -join "`n") | ConvertFrom-Json
+  $lines = @($raw | ForEach-Object { [string]$_ })   # skip wsl.exe warning lines before the JSON object (audit F-09)
+  $first = -1; for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].TrimStart().StartsWith('{')) { $first = $i; break } }
+  if ($first -lt 0) { throw 'the release adapter manifest is not JSON (wsl.exe printed something unexpected)' }
+  return (($lines | Select-Object -Skip $first) -join "`n") | ConvertFrom-Json
 }
 # Verifies the Windows copies of the adapters against the release manifest; mismatch = refuse (the broker itself never executes these copies, it re-verifies the release copy).
 function Assert-AdapterHashes([string]$Distro, [string]$Target) {
