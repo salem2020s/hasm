@@ -266,8 +266,12 @@ public class LogRedactorTests
         var hits = Directory.EnumerateFiles(Path.Combine(root!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep) && !p.EndsWith("LogRedactor.cs"))
             .Where(p => re.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName).ToList();
-        // S2 adoption (file log sink) and S5 (support bundle); Admin Program.cs references SupportBundle only. A new user must be added here deliberately after review.
-        Assert.Equal(new[] { "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
+        // Intent of this pin: it tracks exactly which production files may depend on the redactor, so that every new user (and every
+        // change in who relies on its guarantees) is added here deliberately after review, never silently.
+        // Users: WindowsServiceHost.cs (S2 service-mode file sink), RedactingLoggerProvider.cs (S2 P1, every non-service run mode of
+        // Hasm.Api), SupportBundle.cs (S5), Program.cs = Hasm.Admin/Program.cs (S2 P3: printed failure messages; Hasm.Api/Program.cs
+        // does not reference the redactor directly).
+        Assert.Equal(new[] { "Program.cs", "RedactingLoggerProvider.cs", "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
