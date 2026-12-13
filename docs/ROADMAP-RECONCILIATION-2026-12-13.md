@@ -142,124 +142,32 @@ Per-phase slice estimate. Dm = done and merged on main; Db = implemented in an o
 
 | Phase | Dm | Db | R | Notes (evidence) |
 |---|---|---|---|---|
-| 3.8C | 5 | 0 | 5 | PRs #515, #543, #627 and others; S2.0 onward open |
-| 3.8D | 7 | 0 | 5 | #48, E1/E1b, A1-A3, E3 plan executor; E2a, E4, E5, revaluation open |
-| 3.8E | 4 | 1 | 2 | movement report, subtotals, D1 fix; valuation in #791; cost-of-sales activation |
-| 3.12 | 5 | 1 | 3 | #57, #66, #131, #139, 0072 (#787); Q3 = B branch; quota/scan code |
-| 3.13 | 45 | 0 | 29 | 12-11 report: about 45 done, 26-32 remaining; NC branch status NOT VERIFIED |
-| 3.14 | 11 | 0 | 5 | PA-1, PA-3, PA-4, PA-8, S6 |
-| 3.15 | 11 | 0 | 4 | S1-S5 plus S6-S10 pure components (#750); S11 UI, S12, S6 register (new design), S3 skeletons (LW-M4) |
-| 3.16 | 2 | 0 | 10 | S1 (#745) |
-| 3.17 | 4 | 2 | 8 | R1-R3; R4/R5 in #792 |
-| 3.18 | 2 | 0 | 6 | arithmetic, validator |
-| 3.19 | 2 | 0 | 6 | state machine, register |
-| 3.20 | 2 | 1 | 4 | logic, 0074; session manager in #794 |
-| 3.21 | 2 | 1 | 3 | logic, 0073; run engine in #794 |
-| 3.22 | 1 | 0 | 4 | logic |
-| 3.23 | 3 | 0 | 8 | three engines; valuation counted in 3.8E |
-| 3.24 | 1 | 1 | 3 | engine; endpoint in #793 |
-| 3.25 | 0 | 0 | 7 | 6-8 per report |
-| 3.26 | 1 | 1 | 4 | 0075 on main; lifecycle in #794 |
-| 3.27 | 1 | 0 | 9 | M1; M2-M10 |
-| 4.0 | 5 | 0 | 3 | V-7 scenarios, required e2e |
-| 4.1 | 10 | 0 | 4 | S0-S3b, S5-S7; S8, S4, activation |
-| 4.2 | 4 | 2 | 6 | S1, L2, L3a, L4a; L4b/L4c in #792; L5-L10 |
-| 4.3 | 10 | 0 | 1 | slices 1-6, 8a-8d1; slice 7 cutover |
-| 4.4 | 2 | 1 | 3 | plan, preflight/reader; apply engine in #791 |
-| 4.5 | 2 | 0 | 9 | E1, E3; E2, E4-E11 |
-| 4.6 | 3 | 0 | 3 | S1, S3, #785 batch; S2 and rest |
-| 4.7 | 0 | 0 | 5 | S0-S4 per report |
-| 5.1 | 1 | 0 | 3 | harness stage 1; stages 2-3 (plan in #794) |
-| 5.2 | 3 | 0 | 3 | hardening 1+2, C-5 guard; SA-04/05 diffs, remaining findings |
-| Total (29 phases) | 149 | 11 | 165 | T = 325 |
-
-Phases 3.7A-3.11 and the 13 earlier phases are complete and not in the denominator (see sensitivity). Excluded as not slice-countable: 4.8 (Codex UI, NOT MEASURED) and 5.3.
-
-### Four separate metrics (do not mix; none equals "phases activated")
-
-| Metric | Numerator / denominator | Percent | Evidence and caveat |
-|---|---|---|---|
-| (a) IMPLEMENTATION: code exists anywhere (main + open PRs #791-#794) | (149 + 11) / 325 | about 49 percent | unPR'd branches excluded (NOT VERIFIED), so this is a lower bound on "code anywhere"; with the sensitivity (24 complete phases as 24 units) (160 + 24) / 349 = about 53 percent |
-| (b) INTEGRATION: merged to main | 149 / 325 | about 46 percent | `origin/main` 65bcf3e6; sensitivity 173 / 349 = about 50 percent. Merged is not activated |
-| (c) ACTIVATION: live behaviour enabled | about 24 / 325 | about 7 percent (about 10 percent if the 4.3 activated slices, UNKNOWN, are counted) | slices activated: 3.13 PR #200 (1), 3.14 accounts and presets (2), 3.12 early slices (about 3), 3.8E movement report (3), 4.0 CI gates (5), 4.1 S0-S3b (about 7), 5.2 live hardening (3). Sensitivity with 24 complete phases = (24 + 24) / 349 = about 14 percent. Nothing is released |
-| (d) RELEASE READINESS | 0 of 7 gates fully met | 0 percent | gates: G1 slices independently reviewed AND hosted-CI green on the exact head (met for merged slices by policy, not audited; partial); G2 native Windows/Tauri evidence (V-1, V-2, V-3): not met; G3 installer clean install/upgrade on three deployment models (4.5): not met; G4 professional accounting validation (V-13, V-48, V-5, V-6, R-01): not met (no human sign-off exists); G5 load P95 on reference environment (5.1): not run; G6 independent security review and D-569 closure (5.2, 4.2): not met; G7 owner acceptance (5.3): not started |
-
-For comparison, the phase-level count (24 complete of 55 = 43.6 percent) is NOT a coding-progress measure: it counts only phases that are both fully coded and activated, and has not moved since 2026-11-20 although about 160 further slices were implemented since then.
-
-### Separated remaining work (what is NOT coding)
-
-1. Remaining CODING: about 165 slices (range 140-185 per the 12-11 report; growth as designs land).
-2. Review: one independent full-diff review per batch (Opus for accounting/security/architecture); about 14 batches at about 12 slices per batch (derived).
-3. Hosted CI: about 35 minutes wall clock per batch cycle (measured, see `docs/WORKFLOW-METRICS.md`); not agent-hours.
-4. Activation: owner decisions (D-214 posting open, D-569, activation of 0072-0075 not authorized, Q-FX, OQ-A/5k, CUTOVER-ACT, 4.3-ACT) and gate switches; calendar time depends on owner latency.
-5. Owner SQL authorizations: 3.15 S6 new design revision hash, opening-balance SQL (3.27), 3.8C S2a/S2b, licensing tables, 0076 L4a design stage (per 12-11 report); protected diffs C-1/C-3/C-6.
-6. PROFESSIONAL ACCOUNTING VALIDATION (external, calendar-bound, not agent work): V-13/V-48 professional review package, R-01 Syrian legal/IFRS evidence, V-5/V-6 terminology and educational sign-off. No human sign-off exists today.
-7. Native and installer validation on Windows (owner machine/VM): V-1, V-2, V-3.
-
-### Code-complete or nearly code-complete (coding remainder 3 or fewer slices; activation or validation outstanding)
-3.8E (valuation in #791), 3.12 (Q3 = B + quota/scan code), 3.15 per plan (S11 UI, S12, S6 register still open: nearly code-complete only for the pure components), 3.21, 3.24, 4.3 (slice 7 only), 4.0 (V-7), 4.1 (S8 + S4), 4.4, 4.6, 5.1 (harness only; measurement impossible until functional completeness), 5.2. Complete and activated: 24 phases (section 2).
-Genuinely unstarted (no code found anywhere): 3.25, 4.7 (branch NOT VERIFIED), 5.3 (acceptance); 3.16 is nearly unstarted (2 of 12 slices).
-Dependency blockers by slice mass: D-214 and posting decisions gate about 60 of the 165 remaining slices (3.14-3.22 posting parts, 3.13 posting remainder), Q-FX gates 3.18 (6) and 3.24 mixed-currency, D-569 gates 4.2 activation, owner SQL gates 3.15 S6, 3.27 M2-M10 (9), 3.8C S2a/S2b. The 60 is a derived approximation (UNKNOWN exact).
-
-## 10. Remaining effort in agent-hours (method and throughput basis)
-
-Throughput basis from this repository (measured where stated): slice-level merges per day were never recorded per slice; the best evidence is `docs/PROGRESS-REPORT-2026-12-11.md` section 5/6 and `docs/PROGRESS-HISTORY.md` Table A: about 30 slice-level items merged on 2026-12-11 (lead's reading, includes backlog, not repeatable per day), old workflow about 4-8 phase slices per day (audit estimate), merged PRs per day 4-8 UTC (first-parent merges: 39 on 12-10, 10 on 12-11, 4 on 12-12, 29 on 12-13, measured, but PR count is not progress). Agent time per slice is NOT MEASURED. Capacity assumption (not measured): 4 productive agents x 12 productive hours = 48 agent-hours per calendar day, giving 8 / 4 / 2.5 agent-hours per slice for rates of 6 / 12 / 24 slices per day (the 12-11 report's conservative / expected / optimistic rates: 6-8, 12-15, 20-25).
-
-| Forecast | Rate (slices/day) | Agent-hours per slice | Growth factor on 165 | Remaining coding (agent-hours) | Calendar days at 48 agent-h/day | Code-complete date from 2026-12-13 |
-|---|---|---|---|---|---|---|
-| Optimistic | 24 | 2.5 | 1.0 (165 slices) | about 410 | about 9 | about 2026-12-22 |
-| Realistic | 12 | 4 | 1.15 (190 slices) | about 760 | about 16 | about 2026-12-29 |
-| Conservative | 6 | 8 | 1.3 (215 slices) | about 1700 | about 36 | about 2027-01-18 |
-
-Plus review overhead (about 3 agent-hours per batch x about 14 batches = about 40 agent-hours, derived) and CI-repair rework (NOT MEASURED; the 2026-12-13 batch #790 needed 2 hosted cycles, #792 needed 3 head SHAs). These rows are coding only. Functional activation, RC1 and production Release 1 depend on owner latency, professional accounting validation, native evidence and the D-569 re-review; they cannot be expressed in agent-hours and the prior calendar forecast (activation 2027-01-29, RC1 2027-02-12, Release 1 2027-03-15 expected) is neither confirmed nor refuted here: it is consistent with the code-complete dates above (2026-12-30 expected in the 12-11 report vs 2026-12-29 here), which is partly circular because the same rates are used. Treat all figures as order-of-magnitude (about plus or minus 50 percent), not precise.
-
-## 11. Class mapping note (reconciles section 2 with `docs/PROGRESS-REPORTING-PROCEDURE.md` M1)
-M1 classes at 2026-12-13 end of day reading: F 24; P 10 (3.8E, 3.12, 3.13, 3.14, 4.0, 4.1, 4.3, 4.5, 4.8, 5.2); MI 18 (3.8C, 3.8D, 3.15-3.24, 3.26 (0075 on main via #787, now merged), 3.27, 4.2, 4.4, 4.6, 5.1); RU 0; B 0; U 3 (3.25, 4.7, 5.3); total 55. Section 2 uses a different split (27 partial / 4 no production code) and is retained; the two agree on F 24 and on the three unstarted phases; 5.1 is MI in M1 and listed under "no production code" in section 2 because the tracker says "Not started".
-
-## 12. Re-reconciliation against `origin/main` `1ecefbaa` (2026-12-13 ~22:35Z); supersedes the counts of sections 2 and 9 where they differ
-
-Changes since sections 2 and 9: PR #790 and #791 (LW-M1: 3.8E valuation engine, 3.23 export documents, 4.4 apply engine) and #795 (local PostgreSQL runner, tooling) are merged; #792, #793 and #794 are closed as superseded by Batch D PR #796 (head `a40adf27`, 72 files, +5749, combined independent Opus review `docs/review-batch-d` approve, registry header 3316; hosted CI on that head NOT VERIFIED by me, read nothing). Delivered but not on `origin`: LW-M4 (`4b1c8cde`, object not found in this clone; the pre-assignment audit says its 3.15 S3/3.16 S3 skeletons already existed on main, so its production effect is NOT VERIFIED and it is not counted). Active: LW-M6 (consolidated: P1 3.23 endpoints, P2 3.8E wiring, P3 3.17 statement/ageing export, P4 3.19 cheque report, P5 3.25 designer backend, P6 V-7 specs); nothing of it is delivered yet, so none is counted as implemented.
-
-### 12.1 Terminology: code COMPLETE awaiting a gate versus genuinely UNIMPLEMENTED
-| Class | Items | Evidence | Counted in |
-|---|---|---|---|
-| Code complete, reviewed, awaiting hosted CI / merge (Batch D PR #796) | LW-M2 (3.17 R4/R5, 4.2 L4b/L4c), 3.24 aggregation endpoint, LW-M3 (3.21 run engine, 3.20 session manager, 3.26 template lifecycle), 5.1 stage-3 plan (document) | PR #796 `a40adf27`; reviews `docs/review-batch-d` and six per-source records | Db (7 slices) |
-| Code complete on a branch, reviewed, no PR | 3.12 Q3=B (`claude/312-q3b-legacy-unscanned`); 3.13-NC S7 cheque alert adapter (`claude/nc-s7-cheques`, 1 slice, NOT counted as it is not verified against main) | branch heads `0b04ea0a`, `e9968ac0` | Db: 3.12 Q3=B only (1); NC S7 not counted |
-| Code complete, tooling (not a roadmap phase) awaiting review/merge | Local SDK broker (`claude/local-broker-b0` `c0e69fa6`, 13 files +1080, two review rounds fixed), multi-agent launcher (`claude/local-multi-agent` `72ce8e16`, 11 files +1541, Opus review 1 fixed), LW-M6 launcher entry (`claude/lw-m6-launch` `8dd5f1c3`) | branches | not counted (not roadmap slices); activation of local workers stays off until owner validation |
-| Code complete on main, UNWIRED / INERT (merged, awaiting activation or an HTTP surface) | 3.8E valuation, 3.23 branch/cost-centre/tax engines and export documents, 3.17 statement builder, 4.4 apply engine, all migrations 0072-0075 | main | Dm (integrated), activation 0 |
-| Genuinely UNIMPLEMENTED (no code anywhere) | the 164 remaining slices (section 13); phase level: 3.25 (all 7 slices; LW-M6 P5 will deliver the backend), 4.7 (5), 5.3 (acceptance activity) | `git grep` in the LW-M6 audit, tracker | R |
-
-### 12.2 Metrics by phase (slice basis; Dm merged, Db implemented not merged, R remaining; T = Dm + Db + R)
-Columns: implementation % = (Dm + Db) / T; integration % = Dm / T; activation % = activated slices / T (activated per tracker: 3.8E 3, 3.12 3, 3.13 1, 3.14 2, 4.0 5, 4.1 7, 5.2 3; 4.3 activated slices UNKNOWN, counted 0); release readiness % = 0 for every phase because gates G2-G7 (section 9) are cross-cutting and unmet, and per phase "reviewed and CI-green" equals the integration % (merged slices; per-PR record binding not audited). Agent-hours (optimistic / realistic / conservative) = R x 2.5 / 4.6 / 10.4 (method section 14). Remaining tests are included in the per-slice hours (tests are part of each slice; PostgreSQL tests are written by Local or Cloud and run only through `cloud-validate.sh`).
-
-| Phase | Impl (Dm+Db)/T | Impl % | Integ % | Activ % | Rel. % | Dm | Db | R | Dependencies / owner decisions | Suitable actor | Agent-h o/r/c | Awaiting-gate note |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 3.8C | 5/10 | 50% | 50% | 0% | 0% | 5 | 0 | 5 | 3.8A done; CQ-1..17 decided (D-256); S2a/S2b need owner SQL (migration requests) | Cloud (migration drafting); Local for non-DB parts | 12/23/52 |  |
 | 3.8D | 7/12 | 58% | 58% | 0% | 0% | 7 | 0 | 5 | REVALUATION-CONTRACT, 3.8D-Q1..Q5 (owner needs_review) | Cloud only (Critical, Opus) | 12/23/52 |  |
-| 3.8E | 5/7 | 71% | 71% | 43% | 0% | 5 | 0 | 2 | valuation endpoint wiring = LW-M6 P2; cost-of-sales activation | Local (LW-M6 P2) | 5/9/21 | valuation engine merged #791, unwired |
+| 3.8E | 5/7 | 71% | 71% | 43% | 0% | 5 | 0 | 2 | valuation endpoint wiring = LW-M6 P2; cost-of-sales activation | Local (LW-M6 P2) | 5/9/21 | UNWIRED: StockValuationReport merged (#791), 0 refs in Hasm.Api, 5 test files |
 | 3.12 | 6/9 | 67% | 56% | 33% | 0% | 5 | 1 | 3 | 0072 on main; activation not authorized; Q3=B (D-586, V-35); D-223 | Cloud (security critical) | 8/14/31 | Q3=B branch claude/312-q3b-legacy-unscanned, no PR |
 | 3.13 | 45/74 | 61% | 61% | 1% | 0% | 45 | 0 | 29 | OQ-A/D-471/ODP-10 (5k); D-527 5i/5j; V-12 rounding; D-214 | Cloud; Codex for NC UI | 72/133/302 | NC S7 cheque adapter claude/nc-s7-cheques (1 slice, no PR, counted in R: NOT VERIFIED) |
 | 3.14 | 11/16 | 69% | 69% | 12% | 0% | 11 | 0 | 5 | D-214 posting closed; D-254/D-259 | Cloud | 12/23/52 |  |
 | 3.15 | 11/15 | 73% | 73% | 0% | 0% | 11 | 0 | 4 | new S6 design revision + exact SQL hash (D-601..D-608, V-42..V-48); D-214 | Cloud (design/accounting); Local only skeleton/UI contract parts | 10/18/42 | LW-M4 S3 skeletons: delivered locally 4b1c8cde, NOT on origin; audit says they already existed on main: NOT VERIFIED, not counted |
-| 3.16 | 2/12 | 17% | 17% | 0% | 0% | 2 | 0 | 10 | D-214; Q-S11/S13/S14, P-TERMS Q-PT-1..5 | Cloud; Local skeletons only | 25/46/104 | same LW-M4 note |
-| 3.17 | 6/14 | 43% | 29% | 0% | 0% | 4 | 2 | 8 | D-214 (voucher paths); Q-R3-9..13; V-12; statement endpoint = LW-M6 P3 | Local (statement, exports); Cloud (posting) | 20/37/83 | R4/R5 in #796 |
+| 3.16 | 3/12 | 25% | 25% | 0% | 0% | 3 | 0 | 9 | D-214; Q-S11/S13/S14, P-TERMS Q-PT-1..5 | Cloud; Local skeletons only | 22/41/94 | PARTIALLY: sales_order, delivery_note, sales_invoice, sales_return registered in SalesModel (S3 skeletons verified on main), inert, 0 refs in Hasm.Api |
+| 3.17 | 6/14 | 43% | 43% | 0% | 0% | 6 | 0 | 8 | D-214 (voucher paths); Q-R3-9..13; V-12; statement endpoint = LW-M6 P3 | Local (statement, exports); Cloud (posting) | 20/37/83 | UNWIRED: CreditLimitEvaluator, CreditNoteSkeleton merged (#796), 0 refs in Hasm.Api |
 | 3.18 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | Q-FX-1..3, IAS 21 policy, R-01 (owner/professional) | Cloud after owner | 15/28/62 |  |
 | 3.19 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | R-01/D-550 evidence, Q-CHQ-1..5; D-214; report = LW-M6 P4 | Local (report); Cloud (posting) | 15/28/62 |  |
-| 3.20 | 3/7 | 43% | 29% | 0% | 0% | 2 | 1 | 4 | 0074 activation not authorized; B.8 conditions V-36/V-37 (D-587) | Cloud (accounting) / Local (adapters) | 10/18/42 | session manager in #796 |
-| 3.21 | 3/6 | 50% | 33% | 0% | 0% | 2 | 1 | 3 | 0073 on main; activation not instructed | Cloud / Local (scheduler) | 8/14/31 | run engine in #796 |
+| 3.20 | 5/8 | 62% | 62% | 0% | 0% | 5 | 0 | 3 | 0074 activation not authorized; B.8 conditions V-36/V-37 (D-587) | Cloud (accounting) / Local (adapters) | 8/14/31 | PARTIALLY: parsers (CAMT053, MT940, CSV), service, session manager UNWIRED; UI/endpoints/V-36 code open |
+| 3.21 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | 0073 on main; activation not instructed | Cloud / Local (scheduler) | 8/14/31 | UNWIRED: Recurring/RecurringRunEngine merged (#796), 0 refs in Hasm.Api |
 | 3.22 | 1/5 | 20% | 20% | 0% | 0% | 1 | 0 | 4 | D-214; clearing mapping, approval rule (owner package) | Cloud | 10/18/42 |  |
 | 3.23 | 4/11 | 36% | 36% | 0% | 0% | 4 | 0 | 7 | HTTP surface = LW-M6 P1; (c)(e)(f)(g) blocked by D-214 / 3.16 activation | Local (LW-M6 P1); Codex UI | 18/32/73 | engine+export docs on main, unwired |
-| 3.24 | 2/5 | 40% | 20% | 0% | 0% | 1 | 1 | 3 | Q-FX (mixed currency); OD-1 decided | Cloud | 8/14/31 | endpoint in #796 |
-| 3.25 | 0/7 | 0% | 0% | 0% | 0% | 0 | 0 | 7 | 3.23 stable definitions exist; UI (d) is Codex | Local (LW-M6 P5 backend a,b,c,e); Codex (d) | 18/32/73 |  |
-| 3.26 | 2/6 | 33% | 17% | 0% | 0% | 1 | 1 | 4 | 0075 on main; renderer/barcode; UI Codex | Local / Codex | 10/18/42 | lifecycle in #796 |
+| 3.24 | 2/5 | 40% | 40% | 20% | 0% | 2 | 0 | 3 | Q-FX (mixed currency); OD-1 decided | Cloud | 8/14/31 | COMPLETE wired same-currency: AggregationEndpoints, Program.cs:168 MapAggregationEndpoints (#796) |
+| 3.25 | 0/7 | 0% | 0% | 0% | 0% | 0 | 0 | 7 | 3.23 stable definitions exist; UI (d) is Codex | Local (LW-M6 P5 backend a,b,c,e); Codex (d) | 18/32/73 | NOT IMPLEMENTED: git grep ReportDesign in src and tests finds nothing |
+| 3.26 | 2/6 | 33% | 33% | 0% | 0% | 2 | 0 | 4 | 0075 on main; renderer/barcode; UI Codex | Local / Codex | 10/18/42 | UNWIRED: PrintTemplates/* merged (#796), 0 refs in Hasm.Api |
 | 3.27 | 1/10 | 10% | 10% | 0% | 0% | 1 | 0 | 9 | opening-balance SQL not authorized; OR-22 PENDING-EVIDENCE (D-578) | Cloud (accounting critical) | 22/41/94 |  |
 | 4.0 | 5/8 | 62% | 62% | 62% | 0% | 5 | 0 | 3 | V-7 (LW-M6 P6); V-11 workflow-file protection | Local (V-7 specs); Cloud | 8/14/31 |  |
 | 4.1 | 10/14 | 71% | 71% | 50% | 0% | 10 | 0 | 4 | CUTOVER-ACT; 4.1-1..6; V-10 approver identity; D-597 exact GRANT | Cloud (security) | 10/18/42 |  |
-| 4.2 | 6/12 | 50% | 33% | 0% | 0% | 4 | 2 | 6 | D-569 activation blocker; D-595 decided | Cloud (security) | 15/28/62 | L4b/L4c in #796 |
+| 4.2 | 6/12 | 50% | 50% | 0% | 0% | 6 | 0 | 6 | D-569 activation blocker; D-595 decided | Cloud (security) | 15/28/62 | UNWIRED/INACTIVE: Licensing/Gate, State merged (#796); activation blocked D-569 |
 | 4.3 | 10/11 | 91% | 91% | 0% | 0% | 10 | 0 | 1 | 4.3-ACT, CUTOVER-ACT owner items; V-4 | Cloud (critical) | 2/5/10 |  |
 | 4.4 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | signing/release owner-reserved | Cloud | 8/14/31 |  |
 | 4.5 | 2/11 | 18% | 18% | 0% | 0% | 2 | 0 | 9 | V-1/V-2 Windows evidence; E4-S1 questions; signing | Local (Linux-testable E-items); Cloud; owner VM | 22/41/94 |  |
-| 4.6 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | none external | Local / Cloud | 8/14/31 |  |
+| 4.6 | 5/8 | 62% | 62% | 0% | 0% | 5 | 0 | 3 | none external | Local / Cloud | 8/14/31 | PARTIALLY: S1 LogRedactor, S3 audit export, S5 SupportBundle, S6 Alerts/SmtpAlertSender, S7 KeyRotationCheck present; S2, S4, S8 open |
 | 4.7 | 0/5 | 0% | 0% | 0% | 0% | 0 | 0 | 5 | 3.17; open question 4.7-Q1; needs a migration (not authorized) | Cloud + Codex | 12/23/52 |  |
 | 5.1 | 1/4 | 25% | 25% | 0% | 0% | 1 | 0 | 3 | needs functional completeness; reference environment unknown | Local (scripts) / Cloud | 8/14/31 |  |
 | 5.2 | 3/6 | 50% | 50% | 50% | 0% | 3 | 0 | 3 | SA-04/SA-05 protected diff (D-590); independent review | Cloud (Opus) | 8/14/31 |  |
@@ -324,3 +232,49 @@ Uncertainty: plus or minus 50 % on every figure; n = 3 Local packages; 12-11 rat
 
 ## 15. NOT VERIFIED additions
 Hosted CI of PR #796; LW-M4 object `4b1c8cde` (not in this clone); contents of `docs/review-batch-d` (read only via the PR body); LW-M6 P1-P6 delivery (none yet); activated slice counts of 4.3; whether `claude/nc-s7-cheques` is already covered by merged work; Local wall-clock (no data).
+
+## 16. Refresh against `origin/main` `152851e2` (PR #796 Batch D merged 2026-12-13 22:27Z); supersedes sections 12-15 numbers where they differ
+
+### 16.1 Batch mapping (merge history, first-parent)
+Labels "Batch A", "Batch B", "Batch C" do not exist in the repository (only "Batch D": branch `claude/batch-d`, `docs/review-records/batch-d-merge-notes.md`; earlier consolidated batches are numbered 1-10 and named by content). Mapped to PR numbers for 2026-12-13: Batch D = #796 (`152851e2`; integrates LW-M2 + 324 aggregation + LW-M3 + docs, replaces #792-#794); consolidated integrations before it: #791 LW-M1 (`17273f7e`), #790 C-5 guard + Lows (`65bcf3e6`), #787 migrations 0072-0075 (`0ac1236a`), #785 batch 4.6 (`46928e10`), #786 (`cb05e469`); tooling #795 local PostgreSQL runner (`1ecefbaa`). Open: #775 Codex Wave 3 draft (`894b1f99`), #776 validation only (never merge). Codex branches unchanged: `codex/ui-f1-f6` `c6ca446c`, `codex/nc-d1-frontend` `66da210a`, `codex/ui-mod-wave1` `f18559363`, `codex/privileged-approval-read-design`. Cloud branches: `claude/local-broker-b0` `c0e69fa6` (reported approved by Opus; reviews not re-read by me), `claude/local-multi-agent` `72ce8e16` (round-3 fixes reported in progress by the lead, not on origin yet beyond this head), `claude/lw-m6-launch` `8dd5f1c3`, `claude/nc-s7-cheques` `e9968ac0`; `docs/cloud-next-tasks`: no such ref on origin at read time (NOT VERIFIED). Local deliveries on origin: `local/LW-46`, `LW-47`, `LW-M1`, `LW-M2`, `LW-M3` only (all merged via #791, #796 or earlier batches); `local/LW-M6`: none on origin (NOT VERIFIED / not delivered); LW-M4 `4b1c8cde`: not on origin. These tooling branches are not roadmap slices and are not counted.
+
+### 16.2 Corrections from SOURCE-CODE evidence (git grep / file listing on `152851e2`, not tracker labels)
+Class vocabulary as in `docs/PRE-ASSIGNMENT-AUDIT.md`. "api = 0" means `git grep <class> src/backend/Hasm.Api` is empty.
+| Area | Source evidence | Class | Effect on counts |
+|---|---|---|---|
+| 3.24 aggregation | `Hasm.Api/Company/AggregationEndpoints.cs`, `Program.cs:168 app.MapAggregationEndpoints();`, `Reporting/AggregationReport.cs`, 2 test files | COMPLETE (same currency; mixed currency refused) and reachable | Dm +1, activation +1 (reachable in the production composition; nothing released) |
+| 3.20 bank reconciliation | `BankReconciliation/`: `Camt053Parser`, `Mt940Parser`, `CanonicalCsvParser`, `StatementSheetMapper`, `StatementMatcher`, `BankReconciliationService`, `ReconciliationSessionManager`, `ReconciliationSessionRules`; 7 test files; api = 0 | PARTIALLY IMPLEMENTED, engine UNWIRED | OLD count missed the adapters (3.20c merged 12-12) and the service: Dm 2 -> 5 (logic, 0074, adapters, service, session manager), R 4 -> 3 (endpoints/UI, adjustment documents, V-36 conditions code); T 7 -> 8 |
+| 3.21 recurring | `Recurring/RecurringRunEngine`, `RecurrenceSchedule`, `RecurringRunLedgerService/Store`; api = 0 | UNWIRED | Dm +1 (run engine, was Db) |
+| 3.26 print templates | `PrintTemplates/PrintTemplateLifecycle`, `PrintTemplateRendering`, `PrintTemplateService`; api = 0 | UNWIRED (rendering class exists: remaining renderer/barcode scope may be smaller; NOT VERIFIED) | Dm +1 (was Db) |
+| 3.17 R4/R5 | `Receivables/CreditLimitEvaluator`, `CreditNoteSkeleton`, `ReceivableCreditLimitCheck`; api = 0 | UNWIRED | Dm +2 (were Db) |
+| 4.2 L4b/L4c | `Licensing/Gate/CountedActionGate`, `OverLimitSelection`, `TrialFloorReconciler`, `LicenceStatusProjection`, `State/TrialCounter`, `LicenceStateService`; no `LicenceGate` class by that name; api = 0 | UNWIRED/INACTIVE (activation blocked D-569) | Dm +2 |
+| 3.16 sales S3 skeletons | `Sales/SalesModel.cs` registers `sales_order`, `delivery_note`, `sales_invoice`, `sales_return`; `Sales/SalesDocumentService.cs`, 3 test files; api = 0 | PARTIALLY IMPLEMENTED (document skeletons inert, no HTTP surface) | Dm 2 -> 3, R 10 -> 9 (T unchanged); avoids double-counting LW-M4's S3 skeleton scope: LW-M4 (not on origin) adds nothing countable |
+| 3.15 purchasing | `PurchaseModel.cs` registers `purchase_order`, `goods_receipt`, `supplier_invoice`, `purchase_return`; `GrniRegister`, `LandedCostAllocation`, `SupplierInvoiceClearing`, `DirectSupplierInvoice`, `PurchaseReturnPlanner`; api = 0 | PARTIALLY IMPLEMENTED, inert | unchanged (S1-S10 already counted) |
+| 4.6 | `Diagnostics/LogRedactor` (S1), audit export (S3), `SupportBundle` + `SupportBundleSections` (S5), `Alerts/AlertChannel` + `SmtpAlertSender` (S6), `KeyRotationCheck` (S7); plan has S1-S8 (`docs/PHASE-4.6.md`) | PARTIALLY IMPLEMENTED | Dm 3 -> 5, R 3 (S2, S4, S8), T 6 -> 8 |
+| 3.8E valuation | `Inventory/StockValuationReport.cs`, 5 test files, api = 0 | UNWIRED | no change from section 12 (Dm 5) |
+| 3.23 endpoints | engines `LedgerReportService.BranchSummaryAsync/CostCenterSummaryAsync`, `TaxReport.cs`, `OperationalReportDocuments.cs`; api = 0 | UNWIRED (LW-M6 P1 not delivered) | no change |
+| 3.25 designer | `git grep ReportDesign` finds nothing in `src` or `tests` | NOT IMPLEMENTED | no change |
+| 4.4 apply engine | `Updates/UpdateApplyEngine`, `UpdateApplyJournal`, `UpdateStaging`; api = 0, 1 test file | UNWIRED | no change (Dm 3) |
+| 3.12 Q3=B | branch only (`claude/312-q3b-legacy-unscanned`, no PR) | IN PROGRESS (branch, not on main) | Db 1 (only remaining not-merged slice) |
+Not re-grepped (tracker/PR-title basis retained, NOT VERIFIED against source): 3.8C, 3.8D, 3.13, 3.14, 3.18, 3.19, 3.22, 3.27, 4.0, 4.1, 4.3, 4.5, 5.1, 5.2. The Cash directory shows posting services (`CashVoucherPostingService`, `CashTransferPostingService`) and `InterBranch/ClearingBalanceReport`, `DataMigration/*`, which the tracker already lists; their activation stays closed by D-214.
+
+### 16.3 Recalculated metrics and diff versus `2455e7ba`
+Slice table (section 12.2, rows updated in place): Dm 165, Db 1, R 162, T 328 (the previous T = 325 grew by 3 because source evidence added three real slices: 3.20 adapters + service (net +1) and 4.6 S5/S6/S7 recount (net +2)).
+| Metric | At `2455e7ba` (main `1ecefbaa`) | Now (main `152851e2`) | Change |
+|---|---|---|---|
+| Merged slices Dm / T | 152 / 325 = 46.8 % | 165 / 328 = 50.3 % | +13 slices (8 from #796, 5 from source-evidence corrections) |
+| Implementation (Dm + Db) / T | 161 / 325 = 49.5 % | 166 / 328 = 50.6 % | +1.1 points |
+| Integration | 46.8 % | 50.3 % | +3.5 points |
+| Activation | 24 / 325 = 7.4 % | 25 / 328 = 7.6 % | +1 (aggregation endpoint reachable) |
+| Release readiness | 0 of 7 gates | 0 of 7 gates | none (hosted CI green on #796 head, `verify-head` result NOT VERIFIED by me; native/installer/accounting/load/security/owner unmet) |
+| Sensitivity incl. 24 complete phases as units | 53.0 / 50.4 / 13.8 % | 54.0 / 53.7 / 13.9 % | |
+| Remaining slices R | 164 | 162 | -2 net (R was reduced by 8 delivered slices in #796 only as Db, not R: the R change comes from 3.16 S3 (-1) and 3.20 (-1)) |
+| Remaining agent-hours o / r / c | 410 / 754 / 1,706 | 405 / 745 / 1,685 | about -1 % |
+| Phase classes | 24 / 1 / 27 / 3 | 24 / 1 / 27 / 3 | unchanged: 4.3 91 % nearly complete; 3.20 and 4.6 now 62 %, 3.16 25 %, 3.17 43 %; still unstarted 3.25, 4.7, 5.3 |
+| Cloud-only slices (162 - 32 Local-eligible) | 132 | 130 | |
+| Cloud forecast (days at 24 / 12 / 6 slices per day, growth 1.0 / 1.15 / 1.3) | 5.5 / 12.7 / 28.6 days: 2026-12-19 / 12-26 / 2027-01-12 | 5.4 / 12.5 / 28.2 days: about 2026-12-19 / 12-26 / 2027-01-11 | within rounding |
+| Local 1 vs 4 agents (32 slices) | unchanged: 10-12 / 15-20 / 40-50 h vs about 10 / 10-12 / 16-20 h | unchanged; no new Local delivery (LW-M6 not delivered, LW-M4 not on origin); measured Local pace stays n = 3 | |
+Honesty notes: the movement is small because #796's slices were already counted as Db (Dm/Db moves with no change to implementation %), and corrections from source evidence are partial (14 phases were not re-grepped); every slice remains equally weighted; about plus or minus 50 %. Phase-level counts (24 complete of 55) and release readiness did not change.
+
+### 16.4 Batch D delivery metrics
+PR #796 opened 21:47:14Z, merged 22:27:01Z (39.8 min); one hosted cycle on the single head `a40adf27`: Backend 27.7 min, E2E full-stack 15.8 min, Merge gate 28.5 min (details and shard times in `docs/WORKFLOW-METRICS.md`).

@@ -124,3 +124,10 @@ Details, per-phase table and method: `docs/ROADMAP-RECONCILIATION-2026-12-13.md`
 - Slice basis (29 incomplete coding phases, estimate, T = 325): implementation 161/325 = 49.5 percent, integration 152/325 = 46.8 percent, activation about 24/325 = 7.4 percent, release readiness 0 of 7 gates.
 - Phases (threshold: implementation 100 percent and activated = complete; >= 80 percent = nearly complete; > 0 and < 80 percent = partial; 0 = unstarted): complete 24; nearly complete 1 (4.3, 91 percent); partial 27 (26 by percentage plus 4.8, tracker only); unstarted 3 (3.25, 4.7, 5.3).
 - Remaining coding: 164 slices; agent-hours 410 / 754 / 1,706 (optimistic / realistic / conservative). Measured Local delivery: about 1.4 h per 3-slice package (n = 3, bounds from commit timestamps), delivery to merge about 2.5 h (LW-M1). Forecasts for 1 versus 4 Local agents and for Cloud with up to five agents are in section 14 of the reconciliation (review/CI-bound; plus or minus 50 percent).
+
+## 11. Addendum 2026-12-13 refresh (main `152851e2`; supersedes section 10 numbers where they differ)
+Full method, source-code evidence table, batch mapping and diff versus section 10: `docs/ROADMAP-RECONCILIATION-2026-12-13.md` section 16. Merged since section 10: PR #796 (Batch D: LW-M2, 324 aggregation, LW-M3, docs; one hosted cycle on `a40adf27`).
+- Slice basis (29 incomplete coding phases, estimate, T = 328): implementation 166/328 = 50.6 percent (was 49.5), integration 165/328 = 50.3 percent (was 46.8), activation 25/328 = 7.6 percent (was 7.4), release readiness 0 of 7 gates (unchanged).
+- Phases: complete 24, nearly complete 1 (4.3), partial 27, unstarted 3 (3.25, 4.7, 5.3): unchanged.
+- Remaining coding 162 slices (was 164), 405 / 745 / 1,685 agent-hours (was 410 / 754 / 1,706); Cloud code-complete about 2026-12-19 / 12-26 / 2027-01-11 for 5.4 / 12.5 / 28.2 days; Local 1 versus 4 agents unchanged (no new Local delivery).
+- Source-code corrections: 3.20 adapters and service were uncounted, 3.16 S3 skeletons and 4.6 S5/S6/S7 exist on main; most 12-13 deliveries are UNWIRED (api = 0 references). `local/LW-M6` not on origin; LW-M4 `4b1c8cde` not on origin.
