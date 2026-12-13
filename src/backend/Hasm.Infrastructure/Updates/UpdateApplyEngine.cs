@@ -12,6 +12,8 @@ public sealed class UpdateRunContext(string updateId, string stateDirectory, str
     public string Platform { get; } = platform;
     public string? PreviousVersion { get; } = previousVersion;
     public UpdateStagingResult? Staging { get; set; }
+    /// <summary>Set by the engine: the steps of the database phase read the intents of EARLIER steps (the role snapshot) from the journal, so a resumed process needs no memory.</summary>
+    public UpdateApplyJournal? Journal { get; set; }
     public string StagingRoot => Path.Combine(StateDirectory, "staging");
 }
 
@@ -68,6 +70,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     public async Task<UpdateRunResult> RunAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
         Validate();
+        ctx.Journal = Journal;
         using var held = Journal.AcquireLock();       // single writer for the whole run; the empty-journal check below is made INSIDE the lock (no TOCTOU)
         try
         {
@@ -82,6 +85,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     public async Task<UpdateRunResult> ResumeAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
         Validate();
+        ctx.Journal = Journal;
         using var held = Journal.AcquireLock();
         try
         {
@@ -142,6 +146,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     /// <summary>Compensates every step that has an intent (the failed or in-flight one included, because it may be half done) in reverse order of the step list, skipping the steps whose compensation is already journaled.</summary>
     public async Task<UpdateRunResult> RollbackAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
+        ctx.Journal = Journal;
         using var held = Journal.AcquireLock();
         try
         {

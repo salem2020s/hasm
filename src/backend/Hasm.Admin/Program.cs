@@ -81,7 +81,7 @@ using Npgsql;
 //   Hasm.Admin backup-status <root> [--max-age-hours N]  (READ-ONLY; no database unless backup destinations are configured, then the system audit stream is read in a READ ONLY transaction (S8c): newest complete run; exit 0 ok, 8 partial or missed runs, 1 failed, missing or stale;
 //              slice 8: with Hasm__Backup__Destinations configured, also each destination's contribution and the OVERALL status, combined 1 > 8 > 0 (D-186); on a destination folder its root status only)
 //   Hasm.Admin backup-retention-preview <root> --keep-last N [--keep-days D]  (READ-ONLY, no database: lists the runs a policy WOULD remove; deletes nothing)
-//   Hasm.Admin update-status --state-dir <abs> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] | update-rollback --state-dir <abs> --install-dir <abs>  (Phase 4.4 apply engine, LW-M1: update-status READ-ONLY; apply and rollback hold the exclusive state lock and refuse update_apply_not_wired until the installer phase supplies the ports; exit 0 ok, 1 refused with a stable code, 2 usage)
+//   Hasm.Admin update-status --state-dir <abs> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs>  (Phase 4.4 apply engine, LW-M1: update-status READ-ONLY; apply and rollback hold the exclusive state lock and refuse update_apply_not_wired until the installer phase supplies the ports; exit 0 ok, 1 refused with a stable code, 2 usage)
 //   Hasm.Admin update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N]  (Phase 4.4 verifier, D-171 to D-173: READ-ONLY, no database, NO apply path: signature under the publisher trust before the manifest is parsed, entry digests, ZIP rules, one-way trust list, stated compatibility; exit 0 verified, 1 refused with a stable code)
 // Configuration comes only from environment variables (Hasm__Database__*); see docs/DEVELOPMENT.md.
 // Physical database names are never printed.
@@ -166,6 +166,8 @@ var validUsage = command switch
     "audit-retention-report" => (auditStreamOrNull = AuditCliArgs.ParseRetentionReport(args)) is not null,
     "audit-retention-preview" => (auditPreviewArgs = AuditCliArgs.ParsePreview(args)) is not null,
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
+    // Phase 4.4 CT-1 (D-232): files the approval request of ONE package for ONE platform as the named MFA-verified administrator; a DIFFERENT administrator approves it (approval-approve); update-apply then consumes it (--approval)
+    "update-approval-request" => args.Length == 6 && Path.IsPathFullyQualified(args[1]) && args[2] == "--platform" && Hasm.Infrastructure.Updates.UpdateApplyCommands.IsSafePlatform(args[3]) && args[4] == "--operator" && !string.IsNullOrWhiteSpace(args[5]),
     "update-status" or "update-apply" or "update-rollback" => Hasm.Infrastructure.Updates.UpdateApplyCommands.IsValid(args),   // Phase 4.4 (LW-M1): usage parsing lives with the logic
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
@@ -198,7 +200,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-approval-request <package.hup> --platform <p> --operator <administrator-login> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -208,13 +210,15 @@ if (command is null || !ApprovalRouting.AdminCommands.ContainsKey(command))
     return Usage;
 }
 
-// Phase 4.4 (LW-M1, NEEDS N-8): the apply and rollback engine. The ports (backup, health, database steps) are supplied by the installer phase 4.5; until then they stay null and update-apply / update-rollback refuse
-// (update_apply_not_wired) before any change. update-status is read-only. No database, no network.
-if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command))
-    return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
-
 var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
 var auditOptions = AuditOptions.FromConfiguration(configuration);
+
+// Phase 4.4 (LW-M1 engine; CT-1 database steps): update-status is read-only. update-apply and update-rollback are INERT by default: without the explicit activation switch Hasm__Update__ApplyEnabled=true (set by the installer phase 4.5, never by default)
+// the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
+// the independent approval are consumed BEFORE any change.
+var updateWired = command is "update-apply" or "update-rollback" && string.Equals(configuration["Hasm:Update:ApplyEnabled"], "true", StringComparison.Ordinal);
+if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command) && !updateWired)
+    return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
 
 if (command == "audit-keygen")
 {
@@ -492,6 +496,8 @@ catch (DatabaseConfigurationException ex)
     return BadConfig;
 }
 
+if (updateWired) return await UpdateCommandAsync(args, options, configuration, auditOptions);
+
 try
 {
     switch (command)
@@ -644,6 +650,34 @@ try
                 Console.WriteLine($"Approval request {approved.Value!.Id} approved; run the grant command with --approval {approved.Value.Id}.");
                 return Ok;
             }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "update-approval-request":
+        {
+            var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                code = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            try
+            {
+                var payload = UpdateApprovalPayload.For(UpdateApprovalPayload.PackageSha256(args[1]), args[3]);
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(options.BuildSystemConnectionString(admin: true), identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(args[5], code);
+                if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
+                await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                var filed = await approvals.RequestAsync(actor, ApprovalOperation.UpdateApply, payload);
+                if (!filed.IsOk) { Console.Error.WriteLine($"Refused ({filed.Code}); nothing was changed."); return ApprovalRequired; }
+                Console.WriteLine($"Approval request {filed.Value!.Id} filed (update.apply, package {payload.TargetRef}); a DIFFERENT enrolled identity administrator must approve it (approval-approve), then run update-apply with --operator and --approval {filed.Value.Id}.");
+                return Ok;
+            }
+            catch (IOException) { Console.Error.WriteLine("Refused (file_unreadable); nothing was changed."); return Failed; }
+            catch (UnauthorizedAccessException) { Console.Error.WriteLine("Refused (file_unreadable); nothing was changed."); return Failed; }
             catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
         }
         case "bootstrap-second-admin":
@@ -1160,6 +1194,58 @@ static async Task<int> AuditReadinessAsync(HasmDatabaseOptions options, AuditOpt
 }
 
 // Phase 4.3 backup commands (D-058): stable codes, counts, the company id and operator file paths only; never a physical database name, a password or tool output.
+/// <summary>
+/// Phase 4.4 CT-1: the wired update-apply / update-rollback (only when Hasm__Update__ApplyEnabled=true). update-apply proves the named administrator's second factor and builds the D-232 gate BEFORE any change; a missing operator, approval or backup root
+/// refuses with a stable code and changes nothing. update-rollback needs no new approval (it only undoes an approved update from the journal) and never claims or backs up.
+/// </summary>
+static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions options, IConfiguration configuration, AuditOptions auditOptions)
+{
+    const int Failed = 1, BadConfig = 3;
+    try
+    {
+        var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+        var systemConnection = options.BuildSystemConnectionString(admin: true);
+        await using var ops = new NpgsqlUpdateDatabaseOps(options, new CompanyRegistry(systemConnection), new PgBackupTool(options));
+        IUpdateApprovalGate gate = new RefusingUpdateApprovalGate("approval_required");
+        IUpdatePreUpdateBackup backup = new DelegateUpdatePreUpdateBackup(_ => Task.FromResult<string?>(null));
+        if (args[0] == "update-apply")
+        {
+            var backupRoot = UpdateApplyCommands.BackupRootOf(args);
+            if (backupRoot is null) { Console.Error.WriteLine("Refused: backup_root_required. Nothing was changed."); return Failed; }
+            if (UpdateApplyCommands.ApprovalArguments(args) is { } named)
+            {
+                var code = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+                if (string.IsNullOrWhiteSpace(code))
+                {
+                    if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted. Nothing was changed."); return Failed; }
+                    code = ReadHidden("Authenticator code of the named administrator: ");
+                }
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(systemConnection, TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(systemConnection, TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(systemConnection, identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(named.Operator, code);
+                gate = actor is null
+                    ? new RefusingUpdateApprovalGate(cause ?? "operator_proof_required")
+                    : new ApprovalServiceUpdateGate(BuildApprovals(options, configuration, auditOptions, trail), trail, systemConnection, actor, named.Approval);
+            }
+            var backupOptions = BackupOptions.FromConfiguration(configuration);
+            IReadOnlyList<string?> protectedDirs = [AuditOptions.FromConfiguration(configuration).KeyDirectory, backupOptions.SigningKeyDirectory];
+            backup = new DelegateUpdatePreUpdateBackup(async ct =>
+            {
+                var material = BackupGuard.Resolve(backupOptions) == BackupProtection.Encrypted ? BackupMaterialLoader.Load(backupOptions) : null;
+                var (report, _) = await new BackupRunService(options, AttachmentOptions.FromConfiguration(configuration), EncryptionOptions.FromConfiguration(configuration), protectedDirectories: protectedDirs).RunAsync(backupRoot, material, ct);
+                return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
+            });
+        }
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate);
+        return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
+    }
+    catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+    catch (Exception ex) when (ex is UpdateApplyException or UpdateJournalException) { Console.Error.WriteLine($"Refused: {(ex as UpdateApplyException)?.Code ?? (ex as UpdateJournalException)!.Code}. Nothing was changed."); return Failed; }
+    catch (Exception) { Console.Error.WriteLine("Refused: update_failed. See update-status."); return Failed; }       // fail closed, no stack trace
+}
+
 static ApprovalService BuildApprovals(HasmDatabaseOptions options, IConfiguration configuration, AuditOptions auditOptions, AuditTrail trail) =>
     new(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new FileAuditKeyRing(auditOptions), new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))));
 
