@@ -29,6 +29,7 @@ public static class PrintSetup
         services.AddSingleton<IPrintTemplatePort>(sp => new PrintTemplateServicePort(sp.GetRequiredService<PrintTemplateService>()));
         services.AddSingleton<IPrintTemplateCatalog>(sp => new PrintTemplateServiceCatalog(sp.GetRequiredService<PrintTemplateService>()));
         services.AddSingleton<IPrintDocumentSource>(sp => new ServicePrintDocumentSource(sp.GetRequiredService<JournalService>(), sp.GetRequiredService<CashVoucherService>()));
+        services.AddSingleton<IPrintAccess>(sp => new SessionPrintAccess(sp.GetRequiredService<AccessService>()));
         services.AddScoped<HttpPrintPrincipalSource>();
         services.AddScoped<IPrintTemplatePrincipalSource>(sp => sp.GetRequiredService<HttpPrintPrincipalSource>());
         services.AddScoped(sp => new PrintTemplateLifecycle(sp.GetRequiredService<IPrintTemplatePort>(), sp.GetRequiredService<IPrintTemplatePrincipalSource>(), sp.GetRequiredService<IPrintDataDictionaryProvider>()));
@@ -37,10 +38,34 @@ public static class PrintSetup
         return services;
     }
 
-    public static void MapHasmPrintApi(this WebApplication app)
+    public static void MapHasmPrintApi(this IEndpointRouteBuilder app)
     {
         app.MapPrintTemplateEndpoints();
         app.MapPrintEndpoints();
+    }
+}
+
+/// <summary>How the print endpoints learn who is calling and whether the feature is enabled. Production: <see cref="SessionPrintAccess"/> (server-side session, effective permissions from the database, enabled only when the four permissions are registered in the catalog). Tests may supply another implementation.</summary>
+public interface IPrintAccess
+{
+    bool Enabled { get; }
+    Task<(PrintTemplatePrincipal? Principal, IResult? Failure)> ResolveAsync(HttpContext http);
+}
+
+public sealed class SessionPrintAccess(AccessService access, PermissionCatalog? catalog = null) : IPrintAccess
+{
+    private readonly PermissionCatalog _catalog = catalog ?? PermissionCatalog.Default;
+
+    /// <summary>True when all four permissions exist in the catalog (the activation slice registered them).</summary>
+    public bool Enabled => PrintGate.AllPermissions.All(p => _catalog.TryGet(p, out _));
+
+    public async Task<(PrintTemplatePrincipal? Principal, IResult? Failure)> ResolveAsync(HttpContext http)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return (null, failure);
+        var effective = await access.GetEffectivePermissionsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
+        var held = PrintGate.AllPermissions.Where(p => effective.Has(p, ScopeTarget.Company)).ToHashSet(StringComparer.Ordinal);
+        return (new PrintTemplatePrincipal(actor.UserId, actor.CompanyId, held), null);
     }
 }
 
@@ -51,25 +76,16 @@ internal static class PrintGate
 
     internal static IResult Error(int status, string code) => Results.Json(new { error = code }, statusCode: status);
 
-    /// <summary>True when all four permissions exist in the catalog (the activation slice registered them).</summary>
-    internal static bool Enabled(PermissionCatalog? catalog = null)
-    {
-        catalog ??= PermissionCatalog.Default;
-        return AllPermissions.All(p => catalog.TryGet(p, out _));
-    }
-
-    /// <summary>501 while not enabled; 401/409 from the session; otherwise fills the scoped principal source and returns the actor.</summary>
-    internal static async Task<(AccessEndpoints.Actor? Actor, IResult? Failure)> Begin(HttpContext http, AccessService access, HttpPrintPrincipalSource principals)
+    /// <summary>501 while not enabled; 401/409 from the session; otherwise fills the scoped principal source and returns the principal (user and company from the server session only).</summary>
+    internal static async Task<(PrintTemplatePrincipal? Actor, IResult? Failure)> Begin(HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        if (!Enabled()) return (null, Error(501, "print_not_enabled"));
-        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
-        if (failure is not null) return (null, failure);
-        var effective = await access.GetEffectivePermissionsAsync(actor!.UserId, actor.CompanyId, http.RequestAborted);
-        var held = AllPermissions.Where(p => effective.Has(p, ScopeTarget.Company)).ToHashSet(StringComparer.Ordinal);
-        principals.Current = new PrintTemplatePrincipal(actor.UserId, actor.CompanyId, held);
-        return (actor, null);
+        if (!access.Enabled) return (null, Error(501, "print_not_enabled"));
+        var (principal, failure) = await access.ResolveAsync(http);
+        if (failure is not null || principal is null) return (null, failure ?? Error(401, "unauthenticated"));
+        principals.Current = principal;
+        return (principal, null);
     }
 
     internal static string? Unknown(HttpRequest r, string[] allowed) => r.Query.Keys.FirstOrDefault(k => !allowed.Contains(k, StringComparer.Ordinal));
@@ -86,10 +102,18 @@ internal static class PrintGate
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in doc.RootElement.EnumerateObject())
         {
-            if (!seen.Add(p.Name)) { doc.Dispose(); return (null, Invalid(p.Name, "duplicate")); }
-            if (!allowed.Contains(p.Name, StringComparer.Ordinal)) { doc.Dispose(); return (null, Invalid(p.Name, "unknown_property")); }
+            var name = p.Name;
+            if (!seen.Add(name)) { doc.Dispose(); return (null, Invalid(name, "duplicate")); }
+            if (!allowed.Contains(name, StringComparer.Ordinal)) { doc.Dispose(); return (null, Invalid(name, "unknown_property")); }
         }
         return (doc, null);
+    }
+
+    /// <summary>True when the request carries any body byte (Content-Length is not trusted: chunked bodies have none).</summary>
+    internal static async Task<bool> HasBody(HttpContext http)
+    {
+        var one = new byte[1];
+        return await http.Request.Body.ReadAsync(one, http.RequestAborted) > 0;
     }
 
     internal static string PaperName(PaperSize p) => p switch { PaperSize.A4 => "a4", PaperSize.A5 => "a5", _ => "thermal" };

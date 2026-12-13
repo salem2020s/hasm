@@ -22,7 +22,7 @@ public static class PrintTemplateEndpoints
 
     private static readonly string[] ListParams = ["documentType"];
 
-    public static void MapPrintTemplateEndpoints(this WebApplication app)
+    public static void MapPrintTemplateEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/company/print/templates").RequireAuthorization();
         g.MapGet("", List);
@@ -45,7 +45,7 @@ public static class PrintTemplateEndpoints
 
     private static bool CanSee(HttpPrintPrincipalSource p) => p.Current is { } c && PrintGate.AllPermissions.Any(c.Permissions.Contains);
 
-    private static async Task<IResult> List(HttpContext http, AccessService access, HttpPrintPrincipalSource principals, IPrintTemplateCatalog catalog)
+    private static async Task<IResult> List(HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, IPrintTemplateCatalog catalog)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -57,7 +57,7 @@ public static class PrintTemplateEndpoints
         return Results.Json(new { items = items.Select(View) });
     }
 
-    private static async Task<IResult> Get(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, IPrintTemplatePort port)
+    private static async Task<IResult> Get(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, IPrintTemplatePort port)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -67,7 +67,7 @@ public static class PrintTemplateEndpoints
         return t is null ? PrintGate.Error(404, "print_template_not_found") : Results.Json(View(t));
     }
 
-    private static async Task<IResult> GetVersion(Guid id, int version, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, IPrintTemplatePort port)
+    private static async Task<IResult> GetVersion(Guid id, int version, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, IPrintTemplatePort port)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -78,7 +78,7 @@ public static class PrintTemplateEndpoints
         return v is null ? PrintGate.Error(404, "print_template_version_not_found") : Results.Json(VersionBody(v));
     }
 
-    private static async Task<IResult> Create(HttpContext http, AccessService access, HttpPrintPrincipalSource principals, PrintTemplateService service)
+    private static async Task<IResult> Create(HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, PrintTemplateService service)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -113,7 +113,7 @@ public static class PrintTemplateEndpoints
         }
     }
 
-    private static async Task<IResult> Check(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, IPrintTemplatePort port, PrintTemplateLifecycle lifecycle)
+    private static async Task<IResult> Check(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, IPrintTemplatePort port, PrintTemplateLifecycle lifecycle)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -127,7 +127,7 @@ public static class PrintTemplateEndpoints
         return Results.Json(new { valid = issues.Count == 0, issues = issues.Select(i => new { code = i.Code, where = i.Where }) });
     }
 
-    private static async Task<IResult> Publish(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle)
+    private static async Task<IResult> Publish(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle)
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
@@ -140,17 +140,17 @@ public static class PrintTemplateEndpoints
         return Results.Json(VersionBody(r.Value), statusCode: 201);
     }
 
-    private static async Task<IResult> Retire(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle) => await SetActive(id, http, access, principals, lifecycle, false);
-    private static async Task<IResult> Reactivate(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle) => await SetActive(id, http, access, principals, lifecycle, true);
+    private static async Task<IResult> Retire(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle) => await SetActive(id, http, access, principals, lifecycle, false);
+    private static async Task<IResult> Reactivate(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle) => await SetActive(id, http, access, principals, lifecycle, true);
 
-    private static async Task<IResult> SetActive(Guid id, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle, bool active)
+    private static async Task<IResult> SetActive(Guid id, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, PrintTemplateLifecycle lifecycle, bool active)
     {
         var (_, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
         if (http.Request.Query.Count > 0) return PrintGate.Invalid(http.Request.Query.Keys.First());
         if (!CompanyConfigurationEndpoints.TryReadIfMatch(http, out var rev)) return PrintGate.Error(400, "invalid_if_match");
         if (rev is null) return PrintGate.Error(428, "precondition_required");
-        if (http.Request.ContentLength is > 0) { var (doc, bad) = await PrintGate.ReadObject(http, []); doc?.Dispose(); if (bad is not null) return bad; }
+        if (await PrintGate.HasBody(http)) return PrintGate.Invalid("body", "not_allowed");   // retire and reactivate take their revision from If-Match only
         var r = active ? await lifecycle.ReactivateAsync(id, rev.Value, http.RequestAborted) : await lifecycle.RetireAsync(id, rev.Value, http.RequestAborted);
         return CompanyConfigurationEndpoints.Map(r, View);
     }

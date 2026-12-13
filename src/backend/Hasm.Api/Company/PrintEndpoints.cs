@@ -15,18 +15,18 @@ public static class PrintEndpoints
 {
     private static readonly string[] PrintParams = ["paper", "language", "thermalWidthMm"];
 
-    public static void MapPrintEndpoints(this WebApplication app)
+    public static void MapPrintEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/company/print/documents").RequireAuthorization();
         g.MapPost("/{documentType}/{documentId:guid}/print", Print);
     }
 
-    private static async Task<IResult> Print(string documentType, Guid documentId, HttpContext http, AccessService access, HttpPrintPrincipalSource principals, DocumentPrintService service)
+    private static async Task<IResult> Print(string documentType, Guid documentId, HttpContext http, IPrintAccess access, HttpPrintPrincipalSource principals, DocumentPrintService service)
     {
         var (_, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
         if (PrintGate.Unknown(http.Request, PrintParams) is { } u) return PrintGate.Invalid(u);
-        if (http.Request.ContentLength is > 0) return PrintGate.Invalid("body", "not_allowed");
+        if (await PrintGate.HasBody(http)) return PrintGate.Invalid("body", "not_allowed");
         var q = http.Request.Query;
         PaperSize? paper = null;
         if (q.ContainsKey("paper") && (!PrintGate.TryPaper(q["paper"].ToString(), out paper) || paper is null)) return PrintGate.Invalid("paper");
