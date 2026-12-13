@@ -1,0 +1,226 @@
+'use strict';
+// Local Worker Broker runner (trusted host side). Detects bundles in the worker's outbox, verifies integrity and scope with broker-core.js,
+// delivers ONLY to refs/heads/local/<task> (fast-forward, never force, never delete, never main), confirms with ls-remote, writes a JSON
+// receipt and a hash-chained redacted audit record. Holds no credential: git uses the credential helper already configured on the host.
+// CLI: node broker-run.js once|watch|verify-audit --config <config.json>      (design: docs/LOCAL-WORKER-BROKER-DESIGN.md)
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const core = require('./broker-core.js');
+
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const SHA = /^[0-9a-f]{40}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const sha256File = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const sha256Str = s => crypto.createHash('sha256').update(s).digest('hex');
+
+function loadConfig(p) {
+  const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+  for (const k of ['outbox', 'state', 'repo', 'remote', 'reservations']) if (typeof c[k] !== 'string' || !c[k]) throw new Error('config.' + k + ' is required');
+  c.pushEnabled = c.pushEnabled === true;                       // default false: validate only (dry run)
+  c.caps = Object.assign({}, core.DEFAULT_CAPS, c.caps || {});
+  c.settleMs = Number.isFinite(c.settleMs) ? c.settleMs : 2000;
+  c.queuePath = c.queuePath || 'docs/local-worker/QUEUE.json';
+  return c;
+}
+const dirs = c => ({ quarantine: path.join(c.state, 'quarantine'), receipts: path.join(c.state, 'receipts'), done: path.join(c.state, 'done'), audit: path.join(c.state, 'audit.jsonl'), lock: path.join(c.state, 'broker.lock') });
+function ensure(c) { const d = dirs(c); fs.mkdirSync(c.state, { recursive: true }); for (const k of ['quarantine', 'receipts', 'done']) fs.mkdirSync(d[k], { recursive: true }); return d; }
+
+// ---- audit (hash chain; fail closed when the chain is broken) ----
+function readAudit(c) {
+  const f = dirs(c).audit;
+  if (!fs.existsSync(f)) return [];
+  return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+}
+function audit(c, ev) {
+  const entries = readAudit(c);
+  const v = core.verifyChain(entries);
+  if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt + ': refusing to continue');
+  const e = core.appendEntry(entries, ev);
+  fs.appendFileSync(dirs(c).audit, JSON.stringify(e) + '\n');
+  return e;
+}
+function verifyAudit(c) { return core.verifyChain(readAudit(c)); }
+
+// ---- git helpers (no shell, minimal environment, output redacted) ----
+function git(c, args, opts = {}) {
+  const env = Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', LC_ALL: 'C' });
+  const r = spawnSync('git', opts.noRepo ? args : ['-C', c.repo, ...args], { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeout || 300000 });
+  return { code: r.status === null ? 1 : r.status, out: (r.stdout || '').trim(), err: core.redact((r.stderr || '').trim()) };
+}
+function ensureRepo(c) {
+  if (!fs.existsSync(path.join(c.repo, 'HEAD'))) {
+    fs.mkdirSync(c.repo, { recursive: true });
+    const r = git(c, ['init', '--bare', '-q', c.repo], { noRepo: true });
+    if (r.code) throw new Error('git init failed: ' + r.err);
+  }
+  git(c, ['remote', 'remove', 'origin']);
+  const r = git(c, ['remote', 'add', 'origin', c.remote]);
+  if (r.code) throw new Error('git remote add failed: ' + r.err);
+}
+const lsRemote = (c, ref) => { const r = git(c, ['ls-remote', 'origin', ref]); if (r.code) return { error: r.err }; const m = r.out.split('\n').filter(Boolean).map(l => l.split(/\s+/)); return { sha: m.length ? m[0][0] : null }; };
+
+// ---- one request ----
+function reject(c, ctx, errors) {
+  audit(c, { event: 'rejected', task: ctx.task, reservation: ctx.reservation, detail: { request: ctx.name, errors } });
+  return receipt(c, ctx, 'rejected', { errors });
+}
+function receipt(c, ctx, status, extra) {
+  const a = readAudit(c); const last = a[a.length - 1];
+  const rc = core.redact(Object.assign({ schema: 'hasm-broker-receipt/1', status, task: ctx.task || null, reservation: ctx.reservation || null, request: ctx.name, branch: ctx.branch || null,
+    base: ctx.base || null, head: ctx.head || null, bundleSha256: ctx.bundleSha256 || null, remote: c.remote, ts: new Date().toISOString(), auditSeq: last ? last.seq : null, auditHead: last ? last.hash : null }, extra || {}));
+  const f = path.join(dirs(c).receipts, `${ctx.name}.${status}.json`);
+  fs.writeFileSync(f, JSON.stringify(rc, null, 2) + '\n');
+  return rc;
+}
+
+function processRequest(c, name) {
+  const d = ensure(c);
+  const reqFile = path.join(c.outbox, name + '.request.json');
+  const ctx = { name };
+  audit(c, { event: 'request', detail: { request: name } });
+  const st = fs.lstatSync(reqFile);
+  if (!st.isFile() || st.size > 64 * 1024) return reject(c, ctx, ['request is not a small regular file']);
+  const reqBytes = fs.readFileSync(reqFile);
+  const reqHash = sha256Str(reqBytes.toString('latin1'));
+  let req;
+  try { req = JSON.parse(reqBytes.toString('utf8')); } catch (_) { return reject(c, ctx, ['request is not valid JSON']); }
+  const bad = [];
+  if (!req || req.version !== 1) bad.push('unsupported request version');
+  if (typeof req.task !== 'string' || !SAFE_NAME.test(req.task)) bad.push('unsafe task id');
+  if (typeof req.bundle !== 'string' || !SAFE_NAME.test(req.bundle)) bad.push('unsafe bundle file name');
+  if (!HEX64.test(req.bundleSha256 || '')) bad.push('bundleSha256 missing');
+  if (!SHA.test(req.head || '') || !SHA.test(req.base || '')) bad.push('base/head missing');
+  if (bad.length) return reject(c, ctx, bad);
+  Object.assign(ctx, { task: req.task, reservation: req.reservation || null, base: req.base, head: req.head, bundleSha256: req.bundleSha256, branch: 'local/' + req.task });
+
+  // quarantine copy (regular file only, size cap before copying), then work only on the copy
+  const src = path.join(c.outbox, req.bundle);
+  let sst; try { sst = fs.lstatSync(src); } catch (_) { return reject(c, ctx, ['bundle file missing']); }
+  if (!sst.isFile()) return reject(c, ctx, ['bundle is not a regular file (symlink or directory refused)']);
+  if (sst.size > c.caps.bundleBytes) return reject(c, ctx, ['bundle size out of range']);
+  const qdir = path.join(d.quarantine, `${Date.now()}-${req.task}`); fs.mkdirSync(qdir, { recursive: true });
+  const qb = path.join(qdir, 'in.bundle'); fs.copyFileSync(src, qb);
+  const bundleBytes = fs.statSync(qb).size;
+  if (sha256File(qb) !== req.bundleSha256) return reject(c, ctx, ['bundle hash differs from the request (tampered or incomplete)']);
+  if (Number.isFinite(req.bundleBytes) && req.bundleBytes !== bundleBytes) return reject(c, ctx, ['bundle size differs from the request']);
+
+  // trusted reservation (obtained from Cloud out of band, never from the worker)
+  let res;
+  try { res = JSON.parse(fs.readFileSync(path.join(c.reservations, req.task + '.json'), 'utf8')); } catch (_) { return reject(c, ctx, ['no trusted reservation for this task']); }
+  if (res.branch !== ctx.branch || (req.reservation && res.id !== req.reservation)) return reject(c, ctx, ['request does not match the reservation (task/branch/id)']);
+  // replay: a consumed (task, fencing) pair is refused
+  if (audit_consumed(c, req.task, res.fencing)) return reject(c, ctx, ['reservation already consumed (replay)']);
+
+  // git: refresh read-only view of origin, verify bundle, import into a private ref namespace
+  ensureRepo(c);
+  const f = git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/main:refs/hasm/main', '+refs/heads/local/*:refs/hasm/local/*']);
+  if (f.code) return reject(c, ctx, ['cannot read origin: ' + f.err]);
+  if (git(c, ['cat-file', '-e', res.base_sha + '^{commit}']).code) return reject(c, ctx, ['reserved base is not known on origin']);
+  const v = git(c, ['bundle', 'verify', qb]);
+  if (v.code) return reject(c, ctx, ['git bundle verify failed: ' + v.err.split('\n')[0]]);
+  const heads = git(c, ['bundle', 'list-heads', qb]); const refs = heads.out.split('\n').filter(Boolean).map(l => l.split(/\s+/));
+  if (heads.code || refs.length !== 1 || refs[0][1] !== 'refs/heads/' + ctx.branch || refs[0][0] !== req.head) return reject(c, ctx, ['bundle must contain exactly refs/heads/' + ctx.branch + ' at the declared head']);
+  const imp = git(c, ['-c', 'transfer.fsckObjects=true', 'fetch', '--no-tags', '--quiet', qb, `+refs/heads/${ctx.branch}:refs/hasm/incoming/${req.task}`]);
+  if (imp.code) return reject(c, ctx, ['bundle import failed: ' + imp.err.split('\n')[0]]);
+  if (git(c, ['rev-parse', 'refs/hasm/incoming/' + req.task]).out !== req.head) return reject(c, ctx, ['imported head differs from the declared head']);
+  if (git(c, ['merge-base', '--is-ancestor', res.base_sha, req.head]).code) return reject(c, ctx, ['reserved base is not an ancestor of the head']);
+
+  let desc;
+  try { desc = core.describeRange(c.repo, res.base_sha, req.head); } catch (e) { return reject(c, ctx, ['cannot describe the change: ' + e.message]); }
+  const delivery = Object.assign(desc, { branch: ctx.branch, fencing: req.fencing, bundleBytes, refs: [refs[0][1]] });
+  const vr = core.validateDelivery(res, Object.assign(delivery, { base: res.base_sha }), { caps: c.caps });
+  if (!vr.ok) return reject(c, ctx, vr.errors);
+  audit(c, { event: 'validated', task: req.task, reservation: res.id, detail: { head: req.head, files: desc.changes.map(x => x.path), commits: desc.commits } });
+  const files = desc.changes.map(x => x.path);
+
+  // fast-forward check against the remote branch
+  const cur = lsRemote(c, 'refs/heads/' + ctx.branch);
+  if (cur.error) return reject(c, ctx, ['ls-remote failed: ' + cur.error]);
+  if (cur.sha === req.head) { audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, note: 'already on origin (idempotent)' } }); return receipt(c, ctx, 'delivered', { files, note: 'already on origin' }); }
+  if (cur.sha) {
+    git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/' + ctx.branch + ':refs/hasm/remote-current']);
+    if (git(c, ['merge-base', '--is-ancestor', cur.sha, req.head]).code) return reject(c, ctx, ['not a fast-forward of origin ' + ctx.branch]);
+  }
+  if (!c.pushEnabled) { audit(c, { event: 'validated', task: req.task, reservation: res.id, detail: { note: 'dry run: pushEnabled is false, nothing pushed' } }); return receipt(c, ctx, 'dry-run', { files }); }
+
+  // delivery: the refspec is computed here (no '+', one local/** branch); the worker never influences it
+  const spec = core.pushRefspec({ branch: ctx.branch, head: req.head });
+  if (!/^[0-9a-f]{40}:refs\/heads\/local\/[A-Za-z0-9._-]+$/.test(spec) || spec.startsWith('+')) return reject(c, ctx, ['internal: unsafe refspec']);
+  const mainBefore = lsRemote(c, 'refs/heads/main').sha;
+  const p = git(c, ['push', '--porcelain', 'origin', spec], { timeout: 600000 });
+  if (p.code) return reject(c, ctx, ['push refused: ' + p.err.split('\n').slice(-3).join(' | ')]);
+  const after = lsRemote(c, 'refs/heads/' + ctx.branch);
+  const mainAfter = lsRemote(c, 'refs/heads/main').sha;
+  if (after.sha !== req.head) return reject(c, ctx, ['push NOT confirmed: origin has ' + after.sha]);
+  if (mainBefore !== mainAfter) audit(c, { event: 'rejected', task: req.task, detail: { alarm: 'main changed during delivery (not by the broker push)', before: mainBefore, after: mainAfter } });
+  audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, ref: 'refs/heads/' + ctx.branch, confirmed: true, consumed: { task: req.task, fencing: res.fencing } } });
+  const rc = receipt(c, ctx, 'delivered', { files, confirmedSha: after.sha, mainUnchanged: mainBefore === mainAfter });
+  transition(c);
+  return rc;
+}
+function audit_consumed(c, task, fencing) {
+  return readAudit(c).some(e => e.event === 'pushed' && e.task === task && e.detail && e.detail.consumed && e.detail.consumed.fencing === fencing);
+}
+
+// ---- continuation: only a package that Cloud recorded in the repository (origin/main:QUEUE.json); the broker never invents work ----
+function transition(c) {
+  const out = path.join(c.state, 'next-package.json');
+  const fetched = git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/main:refs/hasm/main']);
+  const show = fetched.code ? fetched : git(c, ['show', 'refs/hasm/main:' + c.queuePath]);
+  let next = null;
+  if (!show.code) {
+    try {
+      const q = JSON.parse(show.out);
+      const done = new Set(readAudit(c).filter(e => e.event === 'pushed').map(e => e.task));
+      next = (q.packages || []).find(p => p && p.status === 'authorized' && SAFE_NAME.test(p.task || '') && !done.has(p.task) && (!p.expires || Date.parse(p.expires) > Date.now())) || null;
+    } catch (_) { next = null; }
+  }
+  if (next) fs.writeFileSync(out, JSON.stringify(core.redact({ schema: 'hasm-broker-next/1', ts: new Date().toISOString(), package: next }), null, 2) + '\n');
+  else if (fs.existsSync(out)) fs.unlinkSync(out);
+  audit(c, { event: 'transition', task: next ? next.task : null, detail: next ? { next: next.task } : { idle: true } });
+  return next;
+}
+
+// ---- watcher/poller ----
+function pending(c) {
+  if (!fs.existsSync(c.outbox)) return [];
+  const d = dirs(c); const now = Date.now(); const out = [];
+  for (const f of fs.readdirSync(c.outbox)) {
+    const m = /^(.+)\.request\.json$/.exec(f); if (!m || !SAFE_NAME.test(m[1])) continue;
+    const p = path.join(c.outbox, f); let s; try { s = fs.lstatSync(p); } catch (_) { continue; }
+    if (!s.isFile() || now - s.mtimeMs < c.settleMs) continue;
+    const key = m[1] + '.' + sha256File(p).slice(0, 16);
+    if (fs.existsSync(path.join(d.done, key))) continue;
+    out.push({ name: m[1], key });
+  }
+  return out;
+}
+function runOnce(c) {
+  const d = ensure(c);
+  const v = verifyAudit(c); if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt);
+  try { fs.writeFileSync(d.lock, String(process.pid), { flag: 'wx' }); } catch (_) { throw new Error('another broker instance holds ' + d.lock); }
+  const results = [];
+  try {
+    for (const p of pending(c)) {
+      let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'error', error: core.redact(String(e.message)) }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error } }); } catch (_) {} }
+      fs.writeFileSync(path.join(d.done, p.key), r.status + '\n');
+      results.push(Object.assign({ request: p.name }, { status: r.status }));
+    }
+  } finally { try { fs.unlinkSync(d.lock); } catch (_) {} }
+  return results;
+}
+function watch(c, intervalMs) { const tick = () => { try { const r = runOnce(c); if (r.length) console.log(JSON.stringify(r)); } catch (e) { console.error('broker:', core.redact(e.message)); } }; tick(); return setInterval(tick, intervalMs); }
+
+module.exports = { loadConfig, runOnce, processRequest, verifyAudit, readAudit, transition, pending, dirs, watch };
+
+if (require.main === module) {
+  const a = process.argv.slice(2); const cmd = a[0]; const ci = a.indexOf('--config');
+  if (!cmd || ci < 0) { console.error('usage: broker-run.js once|watch|verify-audit --config <config.json> [--interval <s>]'); process.exit(2); }
+  const c = loadConfig(a[ci + 1]);
+  try {
+    if (cmd === 'once') { console.log(JSON.stringify(runOnce(c))); }
+    else if (cmd === 'verify-audit') { const v = verifyAudit(c); console.log(JSON.stringify(v)); process.exit(v.ok ? 0 : 1); }
+    else if (cmd === 'watch') { const i = a.indexOf('--interval'); watch(c, (i > 0 ? Number(a[i + 1]) : 15) * 1000); }
+    else { console.error('unknown command'); process.exit(2); }
+  } catch (e) { console.error('broker:', core.redact(e.message)); process.exit(1); }
+}

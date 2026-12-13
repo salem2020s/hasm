@@ -63,3 +63,6 @@ After `pushed`, the broker asks Cloud for the next authorized package (a signed 
 
 ## 10. Not verified
 Windows execution, PowerShell wrapper, real `git bundle verify` under containment, credential handling, ruleset behaviour, GitHub App flow, the real Claude Agent SDK behaviour.
+
+## 11. Implementation status (B2)
+Implemented (credential-free, Linux-tested): `scripts/ops/local-worker/broker-run.js` (outbox poller `watch`, `once`, `verify-audit`; quarantine copy, sha256 and size check, `git bundle verify`, exactly-one-ref check, import into a private ref namespace with fsck, scope validation via `broker-core.js`, fast-forward check, push of `<sha>:refs/heads/local/<task>` only when `pushEnabled`, `ls-remote` confirmation, main-unchanged check, replay refusal, JSON receipts, hash-chained redacted audit, next package read from `origin/main:docs/local-worker/QUEUE.json` into `next-package.json`), worker-side `submit.sh`, Windows `Install-HasmBroker.ps1` and `Test-HasmBroker.ps1`, `validate-broker.sh`. Request format: `{version:1, task, reservation?, fencing, base, head, bundle, bundleSha256, bundleBytes}` written after the bundle. Owner authorizations: `docs/owner-requests/BROKER-AUTHORIZATIONS.md`. PowerShell scripts and `submit.sh` end-to-end are NOT VERIFIED (no pwsh here; submit.sh syntax-checked only).
