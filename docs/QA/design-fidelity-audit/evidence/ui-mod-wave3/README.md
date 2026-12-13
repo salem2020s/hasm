@@ -35,7 +35,7 @@ All 12 profiles passed across the confirmed main’s tracking behavior in both l
 | Design and contract | Implementation and browser evidence |
 |---|---|
 | Cheque register and Due soon | Shared tabs and server paging. The list preserves its filters and page on return from detail. Overdue, today and future dates have distinct text based on the server’s result. |
-| Cheque detail and history | Side panel at 1920×1080 and 1366×768. At 960×600 the modal gives Close keyboard focus and restores focus to the row on Escape. Transitions follow the source order. The unavailable state covers the server’s `cheque_not_found` response, including a cheque outside the branch grant. |
+| Cheque detail and history | Side panel at 1920×1080 and 1366×768. At 960×600 the modal gives Close keyboard focus and restores focus to the row on Escape. The amount has its own full-width line so large exact values stay readable beside the status, dates and history. Transitions follow the source order. The unavailable state covers the server’s `cheque_not_found` response, including a cheque outside the branch grant. |
 | Open items | Explicit filters and an exact server count. A missing due date is displayed with a dash. Decimal text stays exact. Switching payable/receivable reads resets the offset. |
 | Ageing | Unpaged report. Uses the server’s bands, no-due-date column and totals per currency. The report retains the draft on validation errors and removes results on refusal. |
 | Authorization | Navigation and routes require the appropriate permission. Branch labels come from authorized lookups and exclude branches outside the report grant. Requests use the selected company session. Both features issue only GET requests to the read endpoints. |
