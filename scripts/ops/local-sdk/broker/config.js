@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { BrokerError, assertRootOwnedPath } = require('./util');
+const L = require('../lib.js');
 
 // ONE authoritative production mutex (distinct from the dry-run Probe of the owner's kit, which is never a lock).
 const DEFAULT_MUTEX = 'Global\\HASM-BuildLock-v1';
@@ -97,7 +98,7 @@ function loadConfig(file, env = process.env) {
   // Outside the test environment the config must be root-owned with root-owned parents and no group/other write (the broker policy is root's, not a worker's).
   if (env.HASM_SDK_ENV !== 'test') assertRootOwnedPath(file);
   let raw;
-  try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new BrokerError(3, `cannot read config ${file}: ${e.message}`); }
+  try { raw = JSON.parse(L.readTextFileTolerant(file)); } catch (e) { throw new BrokerError(3, `cannot read config ${file}: ${e.message}`); }
   const c = normalizeConfig(raw);
   if (c.test_mode && env.HASM_SDK_ENV !== 'test') throw new BrokerError(17, 'test_mode is refused outside HASM_SDK_ENV=test');
   return c;

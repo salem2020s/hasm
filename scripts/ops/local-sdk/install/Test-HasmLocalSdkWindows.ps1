@@ -63,9 +63,9 @@ try {
   $bs = (Invoke-SdkNode $Distro 'root' 'pg-boundary/selfcheck.js' @()) -join "`n"
   $bj = try { $bs | ConvertFrom-Json } catch { $null }
   if ($bj) {
-    foreach ($c in $bj.checks) { if ($c.id -in 'minimal_root_allow_list_self_check_passed', 'af_vsock_denied_by_seccomp', 'ptrace_mount_unshare_denied', 'windows_executable_paths_absent', 'no_inherited_descriptors_above_2', 'negative_control_check_fails_on_the_host_view', 'wsl_conf_hardening') { Add-Check ('wsl2_containment_' + $c.id) $(if ($c.status -eq 'NOT_VERIFIED') { 'NOT_VERIFIED' } elseif ($c.ok) { 'PASS' } else { 'FAIL' }) $c.detail } }
+    foreach ($c in @(Get-PropOrDefault $bj 'checks' @())) { if ($c.id -in 'minimal_root_allow_list_self_check_passed', 'af_vsock_denied_by_seccomp', 'ptrace_mount_unshare_denied', 'windows_executable_paths_absent', 'no_inherited_descriptors_above_2', 'negative_control_check_fails_on_the_host_view', 'wsl_conf_hardening') { Add-Check ('wsl2_containment_' + $c.id) $(if ((Get-PropOrDefault $c 'status' '') -eq 'NOT_VERIFIED') { 'NOT_VERIFIED' } elseif (Get-PropOrDefault $c 'ok' $false) { 'PASS' } else { 'FAIL' }) ([string](Get-PropOrDefault $c 'detail' '')) } }
   }
-  Add-Check 'privilege_boundary_dotnet_version_as_unprivileged_uid_in_namespace' $(if ($bj -and $bj.ok) { 'PASS' } else { 'FAIL' }) ($(if ($bj) { ($bj.checks | Where-Object { -not $_.ok } | ForEach-Object { $_.id + ': ' + $_.detail }) -join '; ' } else { $bs }))
+  Add-Check 'privilege_boundary_dotnet_version_as_unprivileged_uid_in_namespace' $(if ($bj -and (Get-PropOrDefault $bj 'ok' $false)) { 'PASS' } else { 'FAIL' }) ($(if ($bj) { (@(Get-PropOrDefault $bj 'checks' @()) | Where-Object { -not (Get-PropOrDefault $_ 'ok' $false) } | ForEach-Object { (Get-PropOrDefault $_ 'id' '?') + ': ' + (Get-PropOrDefault $_ 'detail' '') }) -join '; ' } else { $bs }))
   $pg = (Invoke-Wsl $Distro 'root' @('/usr/bin/env', 'sh', '-c', 'ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | head -1')) -join ''
   Add-Check 'postgresql_single_class_smoke' 'NOT_VERIFIED' $(if ($pg) { 'PostgreSQL is installed, but the first real run needs a reservation and pinned scripts: it is the task LS-001 (docs/local-sdk/examples)' } else { 'PostgreSQL not found in WSL; install it before LS-001' })
 } catch { Add-Check 'selfcheck_error' 'FAIL' $_.Exception.Message }

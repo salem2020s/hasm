@@ -12,6 +12,7 @@ const { CommandSampler, WslHostSampler } = require('./sampler');
 const { adapterCommand } = require('./adapter');
 const { Broker } = require('./broker');
 const { BrokerError } = require('./util');
+const L = require('../lib.js');
 
 function parseArgs(argv) {
   const a = { _: [] };
@@ -22,8 +23,8 @@ function parseArgs(argv) {
   }
   return a;
 }
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new BrokerError(3, `cannot read ${f}: ${e.message}`); } };
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { throw new BrokerError(3, `cannot read ${f}: ${e.message}`); } };
+const readJson = (f) => { try { return JSON.parse(L.readTextFileTolerant(f)); } catch (e) { throw new BrokerError(3, `cannot read ${f}: ${e.message}`); } };
+const readText = (f) => { try { return L.readTextFileTolerant(f); } catch (e) { throw new BrokerError(3, `cannot read ${f}: ${e.message}`); } };
 const intArg = (v, name) => { if (v === undefined) return undefined; if (!/^[0-9]{1,9}$/.test(String(v))) throw new BrokerError(2, `${name} must be an integer`); return Number(v); };
 
 function buildBroker(cfg, env) {
