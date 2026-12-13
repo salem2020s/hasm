@@ -36,3 +36,15 @@ The owner resolved the R3/R5 width conflict in favor of a 182 px expanded naviga
 | 960×600 | 56 / 320 / 578 | [Combined state](navigation-960x600.jpg) |
 
 The protected geometry pins were left intact. The approved shell change for review is the full navigation width 240 → 182 px, with a matching 58 px gain in editor width when the navigation is expanded. [Measurements](navigation-measurements.jsonl) · [Earlier R3 and production comparison](../ui-mod-wave3/README.md#t2--workspace-tool-column)
+
+## F-4 · Cash voucher editor design reference
+
+The bilingual draft follows the approved R5 shell and the shared workbook editor. It places kind, account, date, party, reference, status and total above Lines and History. Save and Close remain outside the tab panels. History contains a discoverable Activity disclosure and the source event order. Amounts, dates and voucher numbers use direction isolation. The 960×600 version folds the navigation and keeps a horizontally scrollable Lines table when needed. The reference illustrates layout and keyboard tab behavior with sample data. The production fixture uses its existing labels, validation, actions and Calculator component.
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1920×1080 | [Reference and app](cash-voucher-ar-1920x1080.jpg) | [Reference and app](cash-voucher-en-1920x1080.jpg) |
+| 1366×768 | [Reference and app](cash-voucher-ar-1366x768.jpg) | [Reference and app](cash-voucher-en-1366x768.jpg) |
+| 960×600 | [Reference and app](cash-voucher-ar-960x600.jpg) | [Reference and app](cash-voucher-en-960x600.jpg) |
+
+The six production workbook journeys cover the editor header, complete first line, and Save/Close with all workspace tools docked. The draft is submitted for design acceptance. [Bilingual reference](cash-voucher-reference.html) · [Owner direction D-613](../../../../OWNER-DIRECTIVE-RECORD-2026-12-13.md#f-4-d-613-odr-2026-12-13-f-4-cash-voucher-editor-reference-cv-ref)
