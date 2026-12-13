@@ -73,13 +73,14 @@ const SCENARIOS = [
   // stage 2 (LW-47): read-only endpoints delivered after stage 1. Request shapes verified in src/backend/Hasm.Api/Company/{ChequeRead,ReceivablesRead,StockBalance}Endpoints.cs
   // (unknown query parameters are refused with 400 there, so only the allowed names are sent). Permissions: company.cheques.view, company.receivables.view,
   // company.stockbalance.view (see docs/PERF-LOAD-STAGE2.md). In production the receivable/payable document-type sets are still empty, so those two reads answer empty pages.
-  { id: "cheque_register_paged", group: "cheques", title: "Cheque register, first page of 50 (company.cheques.view)", pick: () => ({ name: "chequeList", query: { limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
-  { id: "cheque_due_soon", group: "cheques", title: "Cheques due within 30 days of mid-year, page of 50 (company.cheques.view)", pick: (c) => ({ name: "chequeDueSoon", query: { asOf: `${c.year}-06-30`, days: 30, limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
-  { id: "receivables_open_items", group: "receivables", title: "Open receivable items, first page of 50 (company.receivables.view)", pick: () => ({ name: "receivablesOpenItems", query: { kind: "receivable", limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
-  { id: "receivables_ageing", group: "receivables", title: "Receivables ageing at year end, default buckets (company.receivables.view)", pick: (c) => ({ name: "receivablesAgeing", query: { kind: "receivable", asOf: `${c.year}-12-31` } }), rows: (j) => (j && j.rows || []).length },
-  { id: "stock_movement_report", group: "stock", title: "Stock movement report for the year, first page of 50 (company.stockbalance.view)", pick: (c) => ({ name: "stockMovement", query: { ...dateRange(c), limit: 50, offset: 0 } }), rows: (j) => (j && j.rows || []).length },
+  { id: "cheque_register_paged", stage2: true, group: "cheques", title: "Cheque register, first page of 50 (company.cheques.view)", pick: () => ({ name: "chequeList", query: { limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "cheque_due_soon", stage2: true, group: "cheques", title: "Cheques due within 30 days of mid-year, page of 50 (company.cheques.view)", pick: (c) => ({ name: "chequeDueSoon", query: { asOf: `${c.year}-06-30`, days: 30, limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "receivables_open_items", stage2: true, group: "receivables", title: "Open receivable items, first page of 50 (company.receivables.view)", pick: () => ({ name: "receivablesOpenItems", query: { kind: "receivable", limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "receivables_ageing", stage2: true, group: "receivables", title: "Receivables ageing at year end, default buckets (company.receivables.view)", pick: (c) => ({ name: "receivablesAgeing", query: { kind: "receivable", asOf: `${c.year}-12-31` } }), rows: (j) => (j && j.rows || []).length },
+  { id: "stock_movement_report", stage2: true, group: "stock", title: "Stock movement report for the year, first page of 50 (company.stockbalance.view)", pick: (c) => ({ name: "stockMovement", query: { ...dateRange(c), limit: 50, offset: 0 } }), rows: (j) => (j && j.rows || []).length },
 ];
 const SCENARIO_IDS = SCENARIOS.map((s) => s.id);
+const STAGE1_SCENARIO_IDS = SCENARIOS.filter((s) => !s.stage2).map((s) => s.id);
 
 /** Deterministic rotating page offset inside [0, total). */
 function pageOffset(total, size, k) {
@@ -98,7 +99,9 @@ async function collectIds(client, name, key, n) {
 async function runPerf({ client, ctx, warmup, iterations, only = null, log = () => {}, scenarios = SCENARIOS }) {
   const results = [];
   for (const s of scenarios) {
-    if (only && !only.includes(s.id)) continue;
+    // Stage 2 scenarios are opt-in for the stage 1 perf command (review L-7): without --only the stage 1 set is unchanged, so stage 1 runs before and
+    // after LW-47 stay comparable; name them in --only to include them.
+    if (only ? !only.includes(s.id) : s.stage2) continue;
     if (s.needs && !(ctx[s.needs] && ctx[s.needs].length)) { results.push({ id: s.id, group: s.group, title: s.title, skipped: `no ${s.needs} available in the seeded company` }); continue; }
     const times = []; let errors = 0; let lastRows = null;
     for (let k = 1; k <= warmup + iterations; k++) {
@@ -117,4 +120,4 @@ async function runPerf({ client, ctx, warmup, iterations, only = null, log = () 
 
 function hostFacts() { return { platform: os.platform(), arch: os.arch(), cpus: os.cpus().length, cpuModel: (os.cpus()[0] || {}).model || null, totalMemGb: Math.round(os.totalmem() / 2 ** 30), node: process.version }; }
 
-module.exports = { MODES, SCENARIOS, SCENARIO_IDS, assertPerfTarget, parsePerfArgs, runPerf, collectIds, pageOffset, hostFacts, ALLOWED_DB_PORT };
+module.exports = { MODES, SCENARIOS, SCENARIO_IDS, STAGE1_SCENARIO_IDS, assertPerfTarget, parsePerfArgs, runPerf, collectIds, pageOffset, hostFacts, ALLOWED_DB_PORT };
