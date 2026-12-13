@@ -1,3 +1,16 @@
+# Restart handoff addendum 2026-12-13: Cloud lead session (newest section; older sections are HISTORY)
+
+State only; trust GitHub over this text. Every item is traceable to a PR number, SHA or record branch. Post-merge main CI of `69d71623` and of the earlier merges: NOT VERIFIED.
+
+- **main = `69d71623`** (PR #757 merge). Merged: #753 UI consolidation (`9c9b876d`); #755 approval-read-lows (`81ce2f66`, head `2600777214b6`); #756 UI Wave 1 (`5e416322`, head `239c7676`); #758 UI Wave 2 (`208d9a4e`, head `e8b9f72d`); #757 consolidated backend batch 8+9+10 (`69d71623`, head `802a7a8a`, registry header 3168).
+- **Open:** #754 protected Local SDK docs PR (owner merge instruction required; NOT merged; verifier, broker and kit packages not yet folded in).
+- **Branches under review:** `feature/local-sdk-verifier` (`8f686b75`, approved); `feature/local-sdk-kit` (round-4 fixes in progress; three review rounds requested changes, no Critical; WSL2 containment NOT VERIFIED until the owner runs Test-HasmLocalSdkWindows.ps1); `feature/cloud-pg-validate` and `docs/cloud-pg-policy` (round-5 review in progress; protected files CLAUDE.md, docs/CLAUDE-OPERATIONS-REFERENCE.md, docs/SESSION-ROTATION.md need the owner's explicit merge instruction); `docs/owner-package-2026-12-12`; `docs/ui-wave2-plan`.
+- **Decisions and backlog:** D-581 (cloud PostgreSQL admission thresholds) recorded; VERIFICATION-BACKLOG V-20 (suspected flake in SecondAdministratorBootstrapTests, hosted shard 4 job 150848264374), V-21 (ChequeReadService.VisibleAsync scan, fix with V-19), V-22 (UI Wave 2 follow-ups). Next free decision id: D-583 unless a branch took it (re-scan origin).
+- **UI track:** Codex is out of usage; the lead carries it (`docs/COORDINATION.md` sync 2026-12-13).
+- **Next tasks:** (1) check post-merge main CI of `69d71623` first; (2) fold verifier, broker and kit into #754 for the owner merge instruction; (3) finish kit round 4 and cloud-pg review; (4) V-20 test fix; (5) remaining UI-MOD items.
+
+---
+
 # Restart handoff (lead): HANDOVER 2026-12-11 evening (session 6c46f296); older sections below are HISTORY
 
 State only; trust GitHub over this text (`gh api` REST only; `git fetch`, `gh api repos/salem2020s/hasm/pulls`). Owner decisions: `docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md` (all rows, void SQL hash list), `docs/INTEGRATION-STATUS.md` register, `docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md`. Reporting baseline: `docs/ROADMAP-BASELINE-55.md` (55 phases; 31 not merged at start of day).

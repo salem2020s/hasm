@@ -1,0 +1,27 @@
+{
+  "schema": "hasm-local-sdk-reservation/1",
+  "reservation_id": "RSV-20261212T100000Z-ab12",
+  "task_id": "LS-001",
+  "issued_by": "cloud-lead:session_EXAMPLE",
+  "lock_seq": 1,
+  "worker_id": "local-sdk-1",
+  "fencing_token": 1,
+  "base_sha": "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
+  "branch": "local/LS-001-pg-validation",
+  "worktree": "/var/lib/hasm-sdk/workers/ls-001",
+  "allowed_files": ["docs/evidence/ls-001/**"],
+  "forbidden": [],
+  "expected_tests": ["pg-shard-1", "pg-shard-2"],
+  "resources": { "cpu_share": 2, "ram_gib": 6, "disk_gib": 10, "pg_workers": 2, "heavy_build_slot": true },
+  "issued_at": "2026-12-12T10:00:00Z",
+  "claim_deadline": "2026-12-12T10:30:00Z",
+  "expires_at": "2026-12-12T18:00:00Z",
+  "checkpoint_interval_min": 30,
+  "stale_after_min": 60,
+  "acceptance": [
+    "local sharded PostgreSQL validation of the exact head of the named branch ran through the privilege boundary (local-sdk-task pg-run)",
+    "product code is READ-ONLY: only docs/evidence/ls-001/** is written (results summary and the TRX files copied out by the boundary)",
+    "every shard result is recorded with its exit code in docs/evidence/ls-001/RESULT.md and the head SHA is stated"
+  ],
+  "status": "RESERVED"
+}

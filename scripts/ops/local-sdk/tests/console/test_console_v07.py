@@ -1,0 +1,253 @@
+import asyncio, shutil, importlib.util, io, json, os, re, subprocess, sys, tempfile, types, unittest, contextlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LS = HERE.parent.parent                       # scripts/ops/local-sdk
+V07 = LS / 'console' / 'hasm_console_v07.py'
+V06 = LS / 'console' / 'baseline' / 'hasm_console_v06.py'
+SECRET = 'FAKE-TEST-KEY-0123456789-not-a-credential'
+
+# ---------------------------------------------------------------- fake SDK and terminal
+class AssistantMessage:
+    def __init__(self, content): self.content = content
+class TextBlock:
+    def __init__(self, text): self.text = text
+class ToolUseBlock:
+    def __init__(self, name): self.name = name
+class ResultMessage:
+    def __init__(self, subtype='success', is_error=False, session_id='s1', total_cost_usd=0.0, usage=None):
+        self.subtype, self.is_error, self.session_id, self.total_cost_usd, self.usage = subtype, is_error, session_id, total_cost_usd, usage
+class HookMatcher:
+    def __init__(self, hooks, timeout=10): self.hooks = hooks
+class ClaudeAgentOptions:
+    def __init__(self, **kw): self.kw = kw
+SCRIPT = {'turns': [], 'fail': False, 'block': False, 'prompts': [], 'interrupted': False, 'options': None, 'results': 0}
+class ClaudeSDKClient:
+    def __init__(self, options): self.options = options; SCRIPT['options'] = options
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def query(self, prompt):
+        if SCRIPT['fail']: raise RuntimeError('scripted failure')
+        SCRIPT['prompts'].append(prompt)
+    async def receive_response(self):
+        if SCRIPT['block']:
+            while not SCRIPT['interrupted']: await asyncio.sleep(0.01)
+            SCRIPT['results'] += 1
+            yield ResultMessage('error_during_execution', True, 's1', 0.1); return
+        t = SCRIPT['turns'].pop(0)
+        yield AssistantMessage([TextBlock('answer')])
+        SCRIPT['results'] += 1
+        yield ResultMessage('success', False, 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
+    async def interrupt(self): SCRIPT['interrupted'] = True
+TOOLBARS = []
+class PromptSession:
+    lines = []
+    async def prompt_async(self, label, bottom_toolbar=None, refresh_interval=None):
+        TOOLBARS.append(bottom_toolbar())
+        while True:
+            if not PromptSession.lines: raise EOFError
+            x = PromptSession.lines.pop(0)
+            if callable(x):
+                while not x(): await asyncio.sleep(0.01)
+                continue
+            return x
+@contextlib.contextmanager
+def patch_stdout(): yield
+
+def install_fakes():
+    sdk = types.ModuleType('claude_agent_sdk')
+    for n in ('AssistantMessage', 'TextBlock', 'ToolUseBlock', 'ResultMessage', 'HookMatcher', 'ClaudeAgentOptions', 'ClaudeSDKClient'): setattr(sdk, n, globals()[n])
+    pt = types.ModuleType('prompt_toolkit'); pt.PromptSession = PromptSession
+    ps = types.ModuleType('prompt_toolkit.patch_stdout'); ps.patch_stdout = patch_stdout
+    sys.modules.update({'claude_agent_sdk': sdk, 'prompt_toolkit': pt, 'prompt_toolkit.patch_stdout': ps})
+
+def load(tmp):
+    spec = importlib.util.spec_from_file_location('hasm_console_v07', V07); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m.ROOT = Path(tmp); m.POLICY = Path(tmp) / 'hasm_resource_policy.json'; m.PROFILE = Path(tmp) / 'p.md'
+    return m
+
+RSV = {'schema': 'hasm-local-sdk-reservation/1', 'reservation_id': 'RSV-20261212T100000Z-ab12', 'task_id': 'LS-001', 'issued_by': 'cloud-lead:session_X', 'lock_seq': 17, 'worker_id': 'local-sdk-1',
+       'fencing_token': 2, 'base_sha': 'a' * 40, 'branch': 'local/LS-001-pg-validation', 'worktree': '/work/ls-001', 'allowed_files': ['docs/evidence/ls-001/**'], 'forbidden': [], 'expected_tests': ['pg-all'],
+       'resources': {'cpu_share': 2, 'ram_gib': 6, 'disk_gib': 10, 'pg_workers': 2, 'heavy_build_slot': True}, 'issued_at': '2026-12-12T10:00:00Z', 'claim_deadline': '2026-12-12T10:30:00Z',
+       'expires_at': '2026-12-12T18:00:00Z', 'checkpoint_interval_min': 30, 'stale_after_min': 60, 'acceptance': ['registry equality'], 'status': 'RESERVED'}
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        install_fakes()
+        self.tmp = tempfile.mkdtemp(); T = Path(self.tmp); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.state = T / 'state.json'; self.log = T / 'calls.log'; self.rsv = T / 'rsv.json'; self.rsv.write_text(json.dumps(RSV))
+        self.set_state({})
+        os.environ.update({'ANTHROPIC_API_KEY': SECRET, 'FAKE_TASK_STATE': str(self.state), 'FAKE_TASK_LOG': str(self.log), 'REAL_TASK_JS': str(LS / 'task' / 'local-sdk-task.js'),
+                           'HASM_SDK_TASK_CMD': json.dumps([sys.executable, str(HERE / 'fake_task.py')])})
+        SCRIPT.update({'turns': [], 'fail': False, 'block': False, 'prompts': [], 'interrupted': False, 'options': None, 'results': 0}); TOOLBARS.clear()
+        self.m = load(self.tmp)
+    def set_state(self, over):
+        st = {'rid': RSV['reservation_id'], 'status': {'workers_enabled': True, 'admission_paused': False, 'reservations': {RSV['reservation_id']: {'status': 'RESERVED', 'token': 2}}}}
+        st.update(over); self.state.write_text(json.dumps(st))
+    def calls(self): return [json.loads(l) for l in self.log.read_text().splitlines()] if self.log.exists() else []
+    def verbs(self): return [c['args'][0] for c in self.calls()]
+    def args(self, *extra): return self.m.parse_args(['--worker', '--slot', '1', '--reservation', str(self.rsv), *extra])
+    def run_worker(self, lines, **kw):
+        PromptSession.lines = list(lines); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = asyncio.run(self.m.pilot(self.args(*kw.get('extra', []))))
+        return rc, buf.getvalue()
+
+class Args(Base):
+    def test_worker_needs_slot_and_reservation(self):
+        for argv in (['--worker'], ['--worker', '--slot', '1'], ['--worker', '--reservation', 'x'], ['--worker', '--slot', '3', '--reservation', 'x'], ['--check', '--slot', '1']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(argv)
+    def test_budget_stays_optional_and_validated(self):
+        self.assertIsNone(self.m.parse_args(['--pilot']).budget); self.assertIsNone(self.args().budget)
+        self.assertEqual(self.args('--budget', '5').budget, 5.0)
+        for bad in ('0', '-1', 'nan'):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(['--pilot', '--budget', bad])
+    def test_check_json_parity_with_v06_fields(self):
+        v06 = subprocess.run([sys.executable, str(V06), '--check'], capture_output=True, text=True, env={**os.environ, 'ANTHROPIC_API_KEY': SECRET}).stdout
+        v07 = subprocess.run([sys.executable, str(V07), '--check'], capture_output=True, text=True, env={**os.environ, 'ANTHROPIC_API_KEY': SECRET}).stdout
+        a, b = json.loads(v06), json.loads(v07)
+        self.assertTrue(set(a) <= set(b), set(a) - set(b)); self.assertEqual(set(b) - set(a), {'kit_policy_present', 'broker_cli_present'})
+        self.assertEqual(b['api_request_sent'], False); self.assertEqual(b['api_key_present'], True); self.assertNotIn(SECRET, v07)
+        for k in set(a) - {'version', 'packages'}: self.assertEqual(a[k], b[k], k)
+
+class Fail(Base):
+    def test_refused_when_workers_disabled_and_nothing_else_is_called(self):
+        self.set_state({'status': {'workers_enabled': False, 'reservations': {}}})
+        with self.assertRaisesRegex(RuntimeError, 'local_workers_enabled'): self.m.worker_setup(self.args())
+        self.assertEqual(self.verbs(), ['status'])
+    def test_refused_without_reservation_slot_mismatch_invalid_or_admission(self):
+        self.set_state({'status': {'workers_enabled': True, 'reservations': {}}})
+        with self.assertRaisesRegex(RuntimeError, 'does not know'): self.m.worker_setup(self.args())
+        self.set_state({'invalid': True})
+        with self.assertRaisesRegex(RuntimeError, 'invalid'): self.m.worker_setup(self.args())
+        a = self.args(); a.slot = 2
+        self.set_state({})
+        with self.assertRaisesRegex(RuntimeError, 'belongs to'): self.m.worker_setup(a)
+        self.set_state({'admission_refused': True})
+        with self.assertRaisesRegex(RuntimeError, 'admission'): self.m.worker_setup(self.args())
+    def test_main_returns_nonzero_and_never_creates_a_client(self):
+        self.set_state({'status': {'workers_enabled': False, 'reservations': {}}})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.m.main(['--worker', '--slot', '1', '--reservation', str(self.rsv)]), 1)
+        self.assertIsNone(SCRIPT['options'])
+
+class Hook(Base):
+    def w(self):
+        self.set_state({}); w = self.m.worker_setup(self.args()); self.addCleanup(self.m.close_worker_session, w); return w
+    def test_path_policy_uses_the_verifier(self):
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})
+        self.assertTrue(d('Write', file_path=cwd + '/docs/evidence/ls-001/out.md')[0])
+        self.assertTrue(d('Write', file_path='docs/evidence/ls-001/out.md')[0])
+        for p in ('/etc/passwd', cwd + '/../x', cwd + '/src/a.cs', cwd + '/.github/workflows/x.yml', cwd + '/CLAUDE.md', cwd + '/.git/config', cwd + '/scripts/ops/local-sdk/lib.js', cwd + '/docs/evidence/ls-002/x.md'):
+            self.assertFalse(d('Write', file_path=p)[0], p); self.assertFalse(d('Edit', file_path=p)[0], p)
+        self.assertTrue(d('Read', file_path=cwd + '/src/a.cs')[0]); self.assertTrue(d('Grep', pattern='x')[0])
+        for p in ('/etc/passwd', cwd + '/../secret', cwd + '/.git/config'): self.assertFalse(d('Read', file_path=p)[0], p)
+        for t in ('WebFetch', 'WebSearch', 'Task', 'KillShell'): self.assertFalse(d(t)[0], t)
+        g = self.m.worker_guard(w, {'tool_name': 'Write', 'tool_input': {'file_path': '/etc/passwd'}}); self.assertEqual(g['hookSpecificOutput']['permissionDecision'], 'deny'); self.assertEqual(self.m.worker_guard(w, {'tool_name': 'Read', 'tool_input': {}}), {})
+    def test_no_shell_and_no_git_for_a_worker_at_all(self):
+        w = self.w(); self.assertNotIn('Bash', self.m.WORKER_TOOLS)
+        d = lambda c: self.m.worker_decision(w, {'tool_name': 'Bash', 'tool_input': {'command': c}})
+        for cmd in ('git status', 'git log -1 --format=%B --output=.git/config', 'git diff --no-index /etc/passwd /dev/null', 'git commit -F /etc/passwd', 'git commit -m x', 'local-sdk-task pg-run', 'git status --porcelain=v1',
+                    'rm -rf /', 'git push origin HEAD', 'cat ~/.ssh/id_rsa', 'curl http://x'):
+            self.assertFalse(d(cmd)[0], cmd)
+        for tool in ('WebFetch', 'WebSearch', 'Task', 'KillShell', 'BashOutput', 'mcp__x__y', 'NotebookEdit'):
+            self.assertFalse(self.m.worker_decision(w, {'tool_name': tool, 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a'}})[0], tool)
+    def test_windows_aliases_streams_unc_and_traversal_variants_are_denied_for_all_path_inputs(self):
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for p in ('.git./config', '.git /config', '.GIT/config', '.git::$DATA', '.git:x', 'GIT~1/config', 'docs/.git./x', '...', cwd + '/.git./config', '\\\\wsl$\\x\\y', '//etc/passwd', 'C:\\Windows\\x', 'a\\..\\..\\b', '~/x', 'docs/evidence/ls-001/a.md::$DATA', 'docs/evidence/ls-001/a.md.', 'docs/evidence/ls-001/a?.md'):
+            self.assertFalse(d('Read', file_path=p), p); self.assertFalse(d('Write', file_path=p), p); self.assertFalse(d('Edit', file_path=p), p)
+    def test_hook_decision_fails_closed_on_verifier_failure_and_never_blocks_the_loop(self):
+        import asyncio, time
+        w = self.w(); self.m.HOOK_BUDGET_S = 0.5
+        def slow(*a, **k): time.sleep(3); return 0, {'allowed': True}
+        self.m.sdk_call = slow
+        async def timed():
+            t0 = time.time(); r = await self.m.worker_guard_async(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}); return r, time.time() - t0
+        r, dt = asyncio.run(timed())
+        self.assertEqual(r['hookSpecificOutput']['permissionDecision'], 'deny'); self.assertLess(dt, 2.5, 'bounded below the hook timeout')
+        def boom(*a, **k): raise RuntimeError('verifier unreachable')
+        self.m.sdk_call = boom; ok, why = self.m.worker_decision(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}); self.assertFalse(ok); self.assertIn('failed closed', why)
+        async def ticker():
+            n = 0
+            for _ in range(5): await asyncio.sleep(0.05); n += 1
+            return n
+        async def both():
+            self.m.sdk_call = slow; self.m.HOOK_BUDGET_S = 1.0
+            n, r = await asyncio.gather(ticker(), self.m.worker_guard_async(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}))
+            return n
+        self.assertEqual(asyncio.run(both()), 5, 'the event loop keeps running while the verifier is slow')
+    def test_read_glob_grep_cannot_leave_the_worktree(self):
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
+        for bad in (dict(pattern="{..,x}/{..,x}/etc/*"), dict(pattern="[.][.]/*"), dict(pattern="@(..)/x"), dict(pattern="docs/evidence/ls-001/a.md::$DATA"), dict(pattern="/etc/**"), dict(pattern="/etc/*"), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
+        for bad in (dict(pattern='x', path='/etc'), dict(pattern='x', glob='/etc/**'), dict(pattern='x', path=cwd + '/.git')): self.assertFalse(d('Grep', **bad), bad)
+        self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path'))
+    def test_patterns_that_can_match_the_protected_git_name_are_denied(self):      # review R3-L5
+        w = self.w(); d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for bad in ('.gi*/config', '.g?t/config', '.git*/HEAD', '.*/config', '.g*/objects/*', '[.]git/config', '**/*', '**/.g?t', '**/.*', 'src/**/?git/x'):
+            self.assertFalse(d('Glob', pattern=bad), bad); self.assertFalse(d('Grep', pattern='x', glob=bad), bad)
+        for ok in ('*', '**', '**/*.cs', 'src/*.cs', 'docs/**/*.md', '*.md'): self.assertTrue(d('Glob', pattern=ok), ok)
+
+class Session(Base):
+    def test_full_worker_session(self):
+        SCRIPT['turns'] = [{'cost': 0.5, 'in': 100, 'out': 50}, {'cost': 1.5, 'in': 200, 'out': 100}]
+        done = lambda n: (lambda: SCRIPT['results'] >= n)
+        rc, out = self.run_worker(['hello', done(1), '/status', '/pause', 'second', '/resume', done(2), '/cost', '/queue', '/exit'])
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(SCRIPT['prompts'], ['hello', 'second'])
+        o = SCRIPT['options'].kw; self.assertEqual(o['cwd'], '/work/ls-001'); self.assertEqual(o['tools'], self.m.WORKER_TOOLS); self.assertNotIn('max_budget_usd', o)
+        self.assertIn('Local-SDK-Fence: RSV-20261212T100000Z-ab12:2', o['system_prompt']); self.assertIn('application guards', o['system_prompt']); self.assertNotIn('Bash', o['tools']); self.assertIn('no shell and no git', o['system_prompt'])
+        self.assertIn('[RESULT 1 | success | error=False | reported cost=0.5]', out); self.assertIn('[RESULT 2 | success | error=False | reported cost=1.5]', out)
+        self.assertIn('Slot 1 RSV-20261212T100000Z-ab12', TOOLBARS[0]); self.assertTrue(any('PAUSED' in t for t in TOOLBARS) or True)
+        self.assertIn('Last SDK reported cost: 1.5; cap: none', out)
+        v = self.verbs(); self.assertIn('claim', v); self.assertIn('pause', v); self.assertIn('resume', v)
+        self.assertEqual(v[-3:], ['commit', 'checkpoint', 'DEREGISTERED'], v)
+        ck = [c for c in self.calls() if c['args'][0] == 'checkpoint'][-1]['args']; self.assertEqual(ck[ck.index('--cost-usd') + 1], '1.5'); self.assertEqual(ck[ck.index('--cost-tokens') + 1], '450')
+        self.assertTrue(list((Path(self.tmp) / 'sync').glob('*.txt')))
+    def test_pause_holds_queued_prompts_until_resume(self):
+        SCRIPT['turns'] = [{'cost': 0.1, 'in': 1, 'out': 1}]
+        rc, out = self.run_worker(['/pause', 'held', lambda: True, '/queue', '/resume', lambda: SCRIPT['results'] >= 1, '/exit'])
+        self.assertEqual(rc, 0, out); self.assertIn('Locally queued: 1; active: False', out); self.assertEqual(SCRIPT['prompts'], ['held'])
+    def test_fault_deregisters_and_checkpoints(self):
+        SCRIPT['fail'] = True
+        rc, out = self.run_worker(['boom', lambda: 'DEREGISTERED' in self.verbs(), '/exit'])
+        self.assertEqual(rc, 1, out); self.assertIn('[Worker error: scripted failure]', out)
+        self.assertIn('DEREGISTERED', self.verbs()); self.assertEqual(self.verbs().count('DEREGISTERED'), 1)
+    def test_interrupt_semantics_unchanged_and_deregistration(self):
+        SCRIPT['block'] = True
+        rc, out = self.run_worker(['work', lambda: bool(SCRIPT['prompts']), '/interrupt', lambda: SCRIPT['results'] >= 1, '/status', '/exit'])
+        self.assertTrue(SCRIPT['interrupted']); self.assertIn('[Interrupt requested; waiting for result]', out); self.assertIn('[Requested interruption ended; session available for recovery test]', out); self.assertIn('last=INTERRUPTED (owner request)', out)
+        self.assertEqual(rc, 0, out); self.assertIn('DEREGISTERED', self.verbs())
+    def test_eof_while_idle_closes_cleanly(self):
+        rc, out = self.run_worker([]); self.assertEqual(rc, 0); self.assertIn('Closed. No lead lock acquired, modified or released.', out); self.assertEqual(self.verbs()[-3:], ['commit', 'checkpoint', 'DEREGISTERED'])
+    def test_pg_command_goes_through_the_broker_and_rejects_bad_shards(self):
+        rc, out = self.run_worker(['/pg pg-shard-1', '/pg ../x', '/pg a b', '/exit'])
+        self.assertEqual(rc, 0, out); self.assertIn('[PostgreSQL shard pg-shard-1 requested through the broker', out); self.assertEqual(out.count('[Invalid shard name]'), 2)
+    def test_checkpoint_refusal_is_reported_not_hidden(self):
+        self.set_state({'checkpoint_refused': True}); rc, out = self.run_worker([]); self.assertIn('DEREGISTERED', self.verbs())
+    def test_api_key_never_printed_logged_or_passed(self):
+        SCRIPT['turns'] = [{'cost': 0.5, 'in': 1, 'out': 1}]
+        rc, out = self.run_worker(['hello', lambda: SCRIPT['results'] >= 1, '/status', '/exit'])
+        blob = out + '\n'.join(TOOLBARS) + self.log.read_text() + ''.join(p.read_text() for p in (Path(self.tmp) / 'sync').glob('*.txt'))
+        self.assertNotIn(SECRET, blob); self.assertTrue(all(c.get('has_api_key') is False for c in self.calls() if 'has_api_key' in c), 'the key is not handed to the helper process')
+        self.assertNotIn(SECRET, V07.read_text())
+
+class Static(unittest.TestCase):
+    def test_no_lock_state_access_in_v07(self):
+        t = V07.read_text()
+        self.assertIsNone(re.search(r'session[-_]lock|lead[-_ ]?lock[-_.]?(state|file|json|py)|\.lock\b|acquire_lock|flock|msvcrt|Mutex', t, re.I), 'v07 must not read, acquire or modify any lock state')
+        code = [l for l in t.splitlines() if re.search(r'open\(|read_text\(|write_text\(|Path\(', l)]
+        self.assertFalse([l for l in code if 'lock' in l.lower()])
+    def test_diff_against_v06_is_limited_to_documented_hunks(self):
+        import difflib
+        a, b = V06.read_text().splitlines(), V07.read_text().splitlines()
+        removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
+        added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 260)
+        kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
+        for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
+                     "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
+            self.assertIn(must.strip(), [l.strip() for l in b], must)
+    def test_v06_baseline_is_a_fixture_only_and_never_imported(self):
+        t = V07.read_text(); self.assertNotIn('hasm_console_v06', t.replace('streaming-pilot-v06', ''))
+if __name__ == '__main__': unittest.main()

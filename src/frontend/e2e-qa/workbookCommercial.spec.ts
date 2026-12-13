@@ -5,7 +5,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
-import { expectFirstLineAboveBar, expectPairsOnOneLine, headerHeight, measureRestoredEditor } from "./workbookHeader";
+import { expectFirstLineAboveBar, expectLineRowFits, expectPairsOnOneLine, headerHeight, measureRestoredEditor } from "./workbookHeader";
 
 /**
  * Workbook adoption of the commercial document editor (Revision 4, slice R4-7a): the Document tab is folded into a header above the tabs, so the required fields, the seal metadata and Save/Cancel are on screen from every tab
@@ -116,7 +116,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
         await shot(page, api, `saved-${id}`);
       }
       await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
-      if (vp.height >= 768) await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${vp.name}`);   // F9: a COMPLETE first line row, not a partial overlap
+      // A4 (RM-7c-7): asserted at every size incl. 960x600. At 960x600 the header opens collapsed (existing RecordHead behaviour); the loop above expanded it on purpose, so collapse it again (a user choice, nothing is lost: the body stays mounted).
+      if (vp.height === 600) { await headerToggle.focus(); await page.keyboard.press("Enter"); await expect(headerToggle).toHaveAttribute("aria-expanded", "false"); await page.evaluate(() => window.scrollTo(0, 0)); }
+      await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${vp.name}`);   // F9: a COMPLETE first line row, not a partial overlap
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
       expect(writes, "tab switches send nothing").toEqual([]);
     });
@@ -130,6 +132,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
         if (vp.height === 600) {
           await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
           await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${state}`);
+          await expectLineRowFits(page, "line-0", `commercial ${locale} ${state}`, 144);   // M-1: no horizontal clipping in S0/S1/S2 at 960x600
           for (const [id, min] of [["cd-item-0", 192], ["cd-unit-0", 144]] as const) {
             const control = page.locator(`#${id}`);
             await expect(control).toBeInViewport({ ratio: 1 });
@@ -138,6 +141,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
             console.log(`commercial ${locale} ${state} ${id} width=${width}`);
           }
         }
+        if (vp.height > 600) expect(await expectLineRowFits(page, "line-0", `commercial ${locale} ${vp.name} ${state}`), "1366/1920 geometry unchanged: a table row").toBe("table-row");
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {

@@ -350,12 +350,19 @@ try {
     const admin2Totp = secret(admin2Begin.json.secret);
     const admin2File = `${TOTP_FILE}-admin2`;
     expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/confirm", { body: { challenge: admin2Login.json.challenge, code: await nextCode(admin2Totp, admin2File), client: "web" } }), 200, "second administrator MFA enrol confirm");
+    // audit 5.2 review H-1: the approver first SEES the request (approval-show prints it with its payload SHA-256) and approves with that full hash (--confirm-hash); the piped stdin of the harness cannot answer a prompt
+    const approveAsSecond = async (requestId) => {
+      const shown = tool(["approval-show", requestId]);
+      const hash = /Payload SHA-256:\s+([0-9a-f]{64})\s*$/im.exec(shown)?.[1];
+      if (!hash) throw new Error(`approval-show printed no payload hash for ${requestId}`);
+      tool(["approval-approve", requestId, "--operator", S.admin2Login, "--confirm-hash", hash], { HASM_OPERATOR_MFA_CODE: await nextCode(admin2Totp, admin2File) });
+    };
     // every privileged grant: request by one named administrator, approval by the OTHER, then the grant command consumes the approval
     const grantImportApprover = async (login) => {
       const filed = tool(["approval-request", login, companies.a, "--role", "import-approver", "--operator", S.adminLogin], { HASM_OPERATOR_MFA_CODE: await nextCode(totpSecret, TOTP_FILE) });
       const requestId = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(filed)?.[1];
       if (!requestId) throw new Error(`approval-request for ${login} printed no request id`);
-      tool(["approval-approve", requestId, "--operator", S.admin2Login], { HASM_OPERATOR_MFA_CODE: await nextCode(admin2Totp, admin2File) });
+      await approveAsSecond(requestId);
       tool(["grant-import-approver", login, companies.a, "--approval", requestId]);
     };
     await grantImportApprover(S.approverLogin);
@@ -371,7 +378,7 @@ try {
       const filed = tool(["approval-request-access", ...args, "--operator", S.adminLogin], { HASM_OPERATOR_MFA_CODE: await nextCode(totpSecret, TOTP_FILE) });
       const requestId = /Approval request ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(filed)?.[1];
       if (!requestId) throw new Error("approval-request-access printed no request id");
-      tool(["approval-approve", requestId, "--operator", S.admin2Login], { HASM_OPERATOR_MFA_CODE: await nextCode(admin2Totp, admin2File) });
+      await approveAsSecond(requestId);
       return requestId;
     };
     approvalBroker = createServer((req, res) => {
