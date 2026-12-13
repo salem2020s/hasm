@@ -98,7 +98,7 @@ describe("pilot set", () => {
       expect(listCommands(registry, without, "go").some((l) => l.id === c.id), `${c.id} absent without permission`).toBe(false);
       expect(executeCommand(registry, c.id, without, makePorts("now").ports).kind, c.id).toBe("refused-permission");
     }
-    expect(NAVIGATION_COMMANDS.length).toBe(35);                 // every sidebar leaf except the five Go-menu routes and Imports; a new sidebar screen adds a row here on purpose
+    expect(NAVIGATION_COMMANDS.length).toBe(37);                 // every sidebar leaf except the five Go-menu routes and Imports; a new sidebar screen adds a row here on purpose
   });
 
   it("the dashboard is always available to a signed-in session; View commands need their capability, never a company permission", () => {
