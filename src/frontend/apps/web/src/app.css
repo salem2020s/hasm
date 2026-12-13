@@ -1175,3 +1175,15 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
   .dialog .actions > button { flex: 1 1 8rem; }
 }
 
+
+/* Read-only document detail keeps its Close control above the scrollable content. */
+.read-detail-heading { margin-block-end: 0; }
+.read-detail-body { min-block-size: 0; min-inline-size: 0; overflow-y: auto; overflow-wrap: anywhere; padding-block-start: var(--space-2); }
+.read-report-detail { display: flex; flex-direction: column; min-inline-size: 0; }
+dialog.read-report-detail { inline-size: min(36rem, calc(100dvw - var(--space-6))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-6)); border: 0; }
+dialog.read-report-detail:not([open]) { display: none; }
+.read-report-detail::backdrop { background: color-mix(in srgb, var(--color-navy) 55%, transparent); }
+@media (min-width: 76rem) {
+  .read-report-with-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 34%); gap: var(--space-3); align-items: start; }
+  aside.read-report-detail { max-block-size: min(70dvh, 42rem); }
+}
