@@ -424,6 +424,8 @@ echo WORKSPACE_READY
     Write-Host (Wsl-Script ($prep + 'set -e; cd ~/hasm-local/' + $Package + ' && node ' + $Core + ' with-lock --kind heavy --root ' + $LocalRoot + ' --package ' + $Package + ' -- dotnet restore src/backend/Hasm.slnx && echo RESTORED') $U)
     Mark ('restored' + $sfx)
   }
+  # a workspace prepared by an earlier launcher: narrow its recorded scope (never widens; refuses a running package; the workspace is never deleted). A refusal (exit 9) stops the launch.
+  Write-Host (Wsl-Script ('if [ -f ~/hasm-local/kit/tasks/' + $Package + '.allowed ] && [ ! -f ~/hasm-local/kit/tasks/' + $Package + '.deny ]; then node ' + $Core + ' rescope --root ' + $LocalRoot + ' --package ' + $Package + ' ' + $ScopeArgs + ' || exit 9; fi; echo SCOPE_CHECKED') $U)
 }
 
 # ---------- status mode (read-only) ----------
@@ -440,8 +442,6 @@ if ($Launch) {
   $coreCmd = 'node ' + $Core + ' start --root ' + $LocalRoot + ' --package ' + $Package + ' --slot ' + $AgentSlot + ' --require-scope --coordination /home/' + $U + '/hasm-kit/docs/COORDINATION.md ' + $ScopeArgs + ' -- '
   Verify-Isolation
   Prepare-Package
-  # a workspace prepared by an earlier launcher: narrow its recorded scope (never widens; refuses a running package; the workspace is never deleted). A refusal (exit 9) stops the launch.
-  Write-Host (Wsl-Script ('if [ -f ~/hasm-local/kit/tasks/' + $Package + '.allowed ] && [ ! -f ~/hasm-local/kit/tasks/' + $Package + '.deny ]; then node ' + $Core + ' rescope --root ' + $LocalRoot + ' --package ' + $Package + ' ' + $ScopeArgs + ' || exit 9; fi; echo SCOPE_CHECKED') $U)
   Normalize-Runtime
   $run = $coreCmd + $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
   $Host.UI.RawUI.WindowTitle = 'HASM Claude Local ' + $Package + ' (slot ' + $AgentSlot + ')'

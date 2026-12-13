@@ -106,3 +106,31 @@ test('setup --pg-class writes fixed pg-test entries after the node tests; unsafe
   const h = fixture(); const y = sh('setup.sh', ['--task', 'T7', '--origin', h.origin, '--root', h.root, '--allowed', 'tests/ops/*.test.js', '--pg-class', 'OnlyPg', '--no-venv'], { home: h.t });
   assert.equal(y.status, 0, y.stderr); JSON.parse(fs.readFileSync(path.join(h.root, 'T7/.local-worker/commands.json'), 'utf8'));
 });
+
+// ---------- review 2: mandatory scope files, deny list, editable and add-only files ----------
+const kitf = (f, task, ext) => path.join(f.root, 'kit', 'tasks', task + '.' + ext);
+const addOrigin = (f, rel, content) => { fs.mkdirSync(path.dirname(path.join(f.origin, rel)), { recursive: true }); fs.writeFileSync(path.join(f.origin, rel), content); git(f.origin, 'add', '.'); git(f.origin, 'commit', '-q', '-m', 'add ' + rel); git(f.origin, 'update-ref', 'refs/remotes/origin/main', 'HEAD'); };
+test('N-H1: finish refuses a workspace whose .newonly, .deny or .addonly scope file is missing (never a silent skip)', () => {
+  for (const ext of ['newonly', 'deny', 'addonly']) {
+    const f = fixture(); assert.equal(setup(f).status, 0); const d = path.join(f.root, 'T1'); commit(d, 'tests/ops/a.test.js', 'ok\n');
+    assert.equal(sh('finish.sh', ['--dir', d, '--transfer', f.transfer]).status, 0, 'baseline');
+    fs.rmSync(kitf(f, 'T1', ext), { force: true }); const r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer + '2']); assert.equal(r.status, 1, ext); assert.match(r.stderr, /scope file missing.*older launcher/, ext);
+  }
+});
+test('finish: the deny list refuses a path claimed by another package; an exact editable file may be modified inside a new-files-only area', () => {
+  const f = fixture(); addOrigin(f, 'tests/ops/old.test.js', 'old\n'); addOrigin(f, 'docs/api-contracts/keep.md', 'x\n');
+  assert.equal(setup(f, 'T1', ['--newonly', 'tests/ops/*', '--newonly', 'docs/api-contracts/*', '--allowed', 'docs/api-contracts/*', '--editable', 'docs/api-contracts/keep.md']).status, 0); const d = path.join(f.root, 'T1');
+  commit(d, 'tests/ops/old.test.js', 'changed\n'); let r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); assert.equal(r.status, 1); assert.match(r.stderr, /new-files-only area/);
+  git(d, 'reset', '-q', '--hard', 'HEAD~1'); commit(d, 'docs/api-contracts/keep.md', 'edited\n'); commit(d, 'docs/api-contracts/new.md', 'new\n');
+  r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); assert.equal(r.status, 0, r.stderr);
+  const f2 = fixture(); assert.equal(setup(f2).status, 0); fs.writeFileSync(kitf(f2, 'T1', 'deny'), 'tests/ops/x*\n'); const d2 = path.join(f2.root, 'T1'); commit(d2, 'tests/ops/x1.test.js', 'ok\n');
+  r = sh('finish.sh', ['--dir', d2, '--transfer', f2.transfer]); assert.equal(r.status, 1); assert.match(r.stderr, /claimed by another package \(deny tests\/ops\/x\*\)/);
+});
+test('finish: an add-only file (Program.cs) accepts only added Map.../Add... registration lines', () => {
+  const mkf = () => { const f = fixture(); addOrigin(f, 'src/Program.cs', 'var app = Build();\napp.MapOld();\n'); assert.equal(setup(f, 'T1', ['--allowed', 'src/Program.cs', '--addonly', 'src/Program.cs']).status, 0); return f; };
+  const edit = (f, fn) => { const d = path.join(f.root, 'T1'); const p = path.join(d, 'src/Program.cs'); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'p'); return sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); };
+  let f = mkf(); let r = edit(f, (t) => t + 'app.MapReportEndpoints();\nbuilder.Services.AddReportDesigner();\n'); assert.equal(r.status, 0, r.stderr);
+  f = mkf(); r = edit(f, (t) => t + 'Console.WriteLine("x");\n'); assert.equal(r.status, 1); assert.match(r.stderr, /not a single Map/);
+  f = mkf(); r = edit(f, (t) => t.replace('app.MapOld();', 'app.MapNew();')); assert.equal(r.status, 1); assert.match(r.stderr, /deleted or changed lines/);
+  f = mkf(); r = edit(f, (t) => t + Array.from({ length: 13 }, (_, i) => `app.MapN${i}Endpoints();\n`).join('')); assert.equal(r.status, 1); assert.match(r.stderr, /more than 12/);
+});
