@@ -1,5 +1,6 @@
 'use strict';
 // LS-001: the first bounded task. The template carries @PLACEHOLDERS@ for base_sha, times and the issuer session; filled with a fake SHA it must validate with the verifier CLI.
+require('./tmpguard');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

@@ -1,4 +1,4 @@
-import asyncio, importlib.util, io, json, os, re, subprocess, sys, tempfile, types, unittest, contextlib
+import asyncio, shutil, importlib.util, io, json, os, re, subprocess, sys, tempfile, types, unittest, contextlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -74,7 +74,7 @@ RSV = {'schema': 'hasm-local-sdk-reservation/1', 'reservation_id': 'RSV-20261212
 class Base(unittest.TestCase):
     def setUp(self):
         install_fakes()
-        self.tmp = tempfile.mkdtemp(); T = Path(self.tmp)
+        self.tmp = tempfile.mkdtemp(); T = Path(self.tmp); self.addCleanup(shutil.rmtree, self.tmp, True)
         self.state = T / 'state.json'; self.log = T / 'calls.log'; self.rsv = T / 'rsv.json'; self.rsv.write_text(json.dumps(RSV))
         self.set_state({})
         os.environ.update({'ANTHROPIC_API_KEY': SECRET, 'FAKE_TASK_STATE': str(self.state), 'FAKE_TASK_LOG': str(self.log), 'REAL_TASK_JS': str(LS / 'task' / 'local-sdk-task.js'),
@@ -152,10 +152,34 @@ class Hook(Base):
             self.assertFalse(d(cmd)[0], cmd)
         for tool in ('WebFetch', 'WebSearch', 'Task', 'KillShell', 'BashOutput', 'mcp__x__y', 'NotebookEdit'):
             self.assertFalse(self.m.worker_decision(w, {'tool_name': tool, 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a'}})[0], tool)
+    def test_windows_aliases_streams_unc_and_traversal_variants_are_denied_for_all_path_inputs(self):
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for p in ('.git./config', '.git /config', '.GIT/config', '.git::$DATA', '.git:x', 'GIT~1/config', 'docs/.git./x', '...', cwd + '/.git./config', '\\\\wsl$\\x\\y', '//etc/passwd', 'C:\\Windows\\x', 'a\\..\\..\\b', '~/x', 'docs/evidence/ls-001/a.md::$DATA', 'docs/evidence/ls-001/a.md.', 'docs/evidence/ls-001/a?.md'):
+            self.assertFalse(d('Read', file_path=p), p); self.assertFalse(d('Write', file_path=p), p); self.assertFalse(d('Edit', file_path=p), p)
+    def test_hook_decision_fails_closed_on_verifier_failure_and_never_blocks_the_loop(self):
+        import asyncio, time
+        w = self.w(); self.m.HOOK_BUDGET_S = 0.5
+        def slow(*a, **k): time.sleep(3); return 0, {'allowed': True}
+        self.m.sdk_call = slow
+        async def timed():
+            t0 = time.time(); r = await self.m.worker_guard_async(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}); return r, time.time() - t0
+        r, dt = asyncio.run(timed())
+        self.assertEqual(r['hookSpecificOutput']['permissionDecision'], 'deny'); self.assertLess(dt, 2.5, 'bounded below the hook timeout')
+        def boom(*a, **k): raise RuntimeError('verifier unreachable')
+        self.m.sdk_call = boom; ok, why = self.m.worker_decision(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}); self.assertFalse(ok); self.assertIn('failed closed', why)
+        async def ticker():
+            n = 0
+            for _ in range(5): await asyncio.sleep(0.05); n += 1
+            return n
+        async def both():
+            self.m.sdk_call = slow; self.m.HOOK_BUDGET_S = 1.0
+            n, r = await asyncio.gather(ticker(), self.m.worker_guard_async(w, {'tool_name': 'Write', 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a.md'}}))
+            return n
+        self.assertEqual(asyncio.run(both()), 5, 'the event loop keeps running while the verifier is slow')
     def test_read_glob_grep_cannot_leave_the_worktree(self):
         w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
-        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='**/*.cs'), dict(pattern=cwd + '/src/**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
-        for bad in (dict(pattern='/etc/**'), dict(pattern='/etc/*'), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
+        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
+        for bad in (dict(pattern="{..,x}/{..,x}/etc/*"), dict(pattern="[.][.]/*"), dict(pattern="@(..)/x"), dict(pattern="docs/evidence/ls-001/a.md::$DATA"), dict(pattern="/etc/**"), dict(pattern="/etc/*"), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
         for bad in (dict(pattern='x', path='/etc'), dict(pattern='x', glob='/etc/**'), dict(pattern='x', path=cwd + '/.git')): self.assertFalse(d('Grep', **bad), bad)
         self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path'))
 

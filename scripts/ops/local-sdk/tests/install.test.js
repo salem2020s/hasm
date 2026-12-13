@@ -1,5 +1,6 @@
 'use strict';
 // Installer tests: pure logic, bash installer in a sandbox prefix (root), static checks of the PowerShell files (no Windows here: NOT VERIFIED on Windows).
+require('./tmpguard');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -45,7 +46,8 @@ const FOREIGN = IS_ROOT && [['passwd', T.worker], ['passwd', String(T.wuid)], ['
 const made = [];
 if (IS_ROOT && !FOREIGN) { if (spawnSync('/usr/sbin/groupadd', ['-g', String(T.wuid), T.worker]).status === 0) made.push(['groupdel', T.worker]); if (spawnSync('/usr/sbin/useradd', ['-u', String(T.wuid), '-g', String(T.wuid), '-M', '-N', '-s', '/usr/sbin/nologin', T.worker]).status === 0) made.unshift(['userdel', T.worker]); }
 const rt = IS_ROOT && !FOREIGN ? test : (n) => test(n, { skip: IS_ROOT ? 'NOT VERIFIED: a test account is held by an account this run did not create (never forced)' : 'NOT VERIFIED: needs root' });
-test.after(() => { for (const g of [['/usr/sbin/groupdel', T.group], ['/usr/sbin/userdel', T.broker], ['/usr/sbin/groupdel', T.broker]]) if (IS_ROOT && !FOREIGN && has(g[0].endsWith('userdel') ? 'passwd' : 'group', g[1])) spawnSync(g[0], [g[1]]); /* created by the installer in THIS run: none existed at start */ for (const m of made) spawnSync(`/usr/sbin/${m[0]}`, [m[1]]); });
+const doClean = () => { for (const g of [['/usr/sbin/groupdel', T.group], ['/usr/sbin/userdel', T.broker], ['/usr/sbin/groupdel', T.broker]]) if (IS_ROOT && !FOREIGN && has(g[0].endsWith('userdel') ? 'passwd' : 'group', g[1])) spawnSync(g[0], [g[1]]); /* created by the installer in THIS run: none existed at start */ for (const m of made.splice(0)) spawnSync(`/usr/sbin/${m[0]}`, [m[1]]); };
+test.after(doClean); require('./cleanup').onExit(doClean);
 rt('install-wsl: fresh install creates root-owned pinned release, configs with workers disabled', () => {
   const P = tmp(); mkKit(P); const r = inst(P); assert.equal(r.status, 0, r.stderr); const j = lastJson(r); assert.equal(j.workers_enabled, false);
   const root = path.join(P, 'root'); const rel = path.join(root, 'opt/hasm-sdk/releases', j.release);

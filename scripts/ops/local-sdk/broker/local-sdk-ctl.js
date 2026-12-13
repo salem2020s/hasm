@@ -41,22 +41,26 @@ function journal(cfg, event) {
 // Validate (the root-side driver) stores the summary at the FIXED path and records its sha256 and release in the journal. Activate trusts nothing else (review NEW-M5).
 function storeSummary(summary, outFile, cfg) {
   const text = JSON.stringify(summary); const dir = path.dirname(outFile); fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+  const h = crypto.createHash('sha256').update(text).digest('hex');
   const tmp = `${outFile}.tmp.${process.pid}`; fs.writeFileSync(tmp, text, { mode: 0o644, flag: 'w' }); fs.renameSync(tmp, outFile);
-  journal(cfg, { event: 'validation_summary', summary_sha256: crypto.createHash('sha256').update(text).digest('hex'), release: summary.release, overall: summary.overall, file: outFile });
+  // review NEW2-L3: the trusted record of the summary hash is a ROOT-OWNED file next to the summary (the broker uid cannot write it); the journal entry is observability only
+  const rt = `${outFile}.record.json`; const rtmp = `${rt}.tmp.${process.pid}`; fs.writeFileSync(rtmp, JSON.stringify({ schema: 'hasm-local-sdk-summary-record/1', summary_sha256: h, release: summary.release, at: new Date().toISOString() }), { mode: 0o644 }); fs.renameSync(rtmp, rt);
+  try { journal(cfg, { event: 'validation_summary', summary_sha256: h, release: summary.release, overall: summary.overall, file: outFile }); } catch (e) { /* observability only */ }
   return outFile;
 }
 function verifySummaryFile(file, cfg, release, env) {
-  const why = [];
-  let st; try { st = fs.lstatSync(file); } catch (e) { return [`no validation summary at ${file}`]; }
-  if (!st.isFile()) why.push('the summary is not a regular file'); if (st.uid !== 0 && env.HASM_SDK_ENV !== 'test') why.push('the summary is not root-owned'); if (st.mode & 0o022) why.push('the summary is group/other writable');
-  if (env.HASM_SDK_ENV !== 'test') { try { assertRootOwnedPath(file); } catch (e) { why.push(e.message); } }
-  if (why.length) return why;
-  const text = fs.readFileSync(file, 'utf8'); const h = crypto.createHash('sha256').update(text).digest('hex');
-  const jr = new Journal(path.join(cfg.state_dir, 'lease-journal.jsonl')).read();
-  const rec = jr.entries.filter((e) => e.event === 'validation_summary' && e.summary_sha256 === h);
-  if (!rec.length) why.push('the summary was not recorded by Validate (its sha256 is not in the journal)');
+  const why = []; const test = env.HASM_SDK_ENV === 'test';
+  const plain = (f, label) => { let st; try { st = fs.lstatSync(f); } catch (e) { why.push(`no ${label} at ${f}`); return false; } if (!st.isFile()) why.push(`the ${label} is not a regular file`); if (st.uid !== 0 && !test) why.push(`the ${label} is not root-owned`); if (st.mode & 0o022) why.push(`the ${label} is group/other writable`); if (!test) { try { assertRootOwnedPath(f); } catch (e) { why.push(e.message); } } return true; };
+  if (!plain(file, 'validation summary')) return why;
+  const rec = `${file}.record.json`; const haveRec = plain(rec, 'summary record');
+  let text; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return why; } const h = crypto.createHash('sha256').update(text).digest('hex');
+  let r = null; try { r = JSON.parse(fs.readFileSync(rec, 'utf8')); } catch (e) { why.push('the summary record is not JSON'); }
+  if (!haveRec) return why;
+  if (haveRec && r && (r.schema !== 'hasm-local-sdk-summary-record/1' || r.summary_sha256 !== h)) why.push('the summary was not recorded by Validate (its sha256 differs from the root-owned record)');
   let sum; try { sum = JSON.parse(text); } catch (e) { return [...why, 'the summary is not JSON']; }
+  if (haveRec && r && r.release !== sum.release) why.push('the summary record names another release');
   if (!release || sum.release !== release) why.push(`the summary is not bound to the current release (${sum.release} != ${release})`);
+  if (Array.isArray(sum.test_facts) && sum.test_facts.length && !test) why.push('the summary contains test facts (never accepted in production)');
   return [...why, ...checkSummary(sum, Date.now())];
 }
 function checkSummary(sum, now) {

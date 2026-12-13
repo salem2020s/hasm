@@ -27,6 +27,7 @@ if (SAFE_ROOT) fs.chmodSync(ROOT_AREA, 0o755);
 const WORKER_ROOT = SAFE_ROOT ? path.join(ROOT_AREA, 'workers') : fs.mkdtempSync(path.join(os.tmpdir(), 'lsw-')); fs.mkdirSync(WORKER_ROOT, { recursive: true }); fs.chmodSync(WORKER_ROOT, 0o755);
 const WRITABLE = fs.mkdtempSync(path.join(os.tmpdir(), 'lswr-')); fs.chmodSync(WRITABLE, 0o755);
 test.after(() => { if (ROOT_AREA) fs.rmSync(ROOT_AREA, { recursive: true, force: true }); fs.rmSync(WORKER_ROOT, { recursive: true, force: true }); fs.rmSync(WRITABLE, { recursive: true, force: true }); if (SAFE_ROOT) { spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); } });
+const CL = require('./cleanup'); CL.onExit(() => { if (SAFE_ROOT) { if (ROOT_AREA) fs.rmSync(ROOT_AREA, { recursive: true, force: true }); spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); } if (typeof pfMade !== 'undefined' && pfMade) { spawnSync('/usr/sbin/userdel', ['lsdkpf']); spawnSync('/usr/sbin/groupdel', ['lsdkpf']); } });
 const sleepers = []; test.after(() => sleepers.forEach((s) => s.kill()));
 
 const sh = (...a) => spawnSync(a[0], a.slice(1), { encoding: 'utf8' });

@@ -160,34 +160,54 @@ def close_worker_session(w):
     except Exception: w['session'].kill()
 
 
+HOOK_BUDGET_S = 8      # the decision (including the verifier call) must finish below the SDK hook timeout (10 s); on expiry the tool call is DENIED
+
+
+def _bad_component(c):
+    # Windows aliases of a protected name: trailing dots/spaces (".git."), alternate data streams (".git::$DATA"), 8.3 short names ("GIT~1"), case ("GIT"), wildcards
+    base = c.rstrip('. ')
+    return base.lower() == '.git' or c != c.rstrip('. ') or ':' in c or re.search(r'~\d', c) is not None or re.search(r'[*?<>|"]', c) is not None or base == '' and c != ''
+
+
 def worker_decision(w, data):
-    """PreToolUse policy. Returns (allowed, reason). Reads stay inside the worktree; writes must pass the verifier path check (allowed_files, forbidden, built-ins)."""
+    """PreToolUse policy. Returns (allowed, reason); any exception means DENY. Reads stay inside the worktree; writes must pass the verifier path check (allowed_files, forbidden, built-ins)."""
+    try:
+        return _worker_decision(w, data)
+    except Exception as exc:   # fail closed: a failing/slow verifier call, an unexpected input shape
+        return False, f'decision failed closed ({type(exc).__name__})'
+
+
+def _worker_decision(w, data):
     tool, inp = data.get('tool_name'), data.get('tool_input') or {}
     cwd = os.path.normpath(w['cwd'])
     def inside(p):
+        p = str(p)
+        if '\\' in p and sys.platform != 'win32': return None             # backslash paths (UNC, drive, Windows aliases) are not valid worktree paths here
+        if p.startswith('~'): return None                                  # home expansion; UNC/drive/other-root paths fail the containment test below
+        if re.match(r'^[A-Za-z]:', p) and sys.platform != 'win32': return None
         a = os.path.normpath(os.path.join(cwd, p))
         if not (a == cwd or a.startswith(cwd + os.sep)): return None
         rel = os.path.relpath(a, cwd).replace(os.sep, '/')
-        return None if '.git' in rel.split('/') else rel
+        if rel != '.' and any(_bad_component(c) for c in rel.split('/')): return None
+        return rel
+    def safe_pattern(v):
+        # Glob/Grep glob: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream
+        v = str(v)
+        if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
+        comps = v.split('/')
+        return not any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps)
     if tool in READ_TOOLS:
-        for key in ('file_path', 'path', 'pattern', 'glob'):
+        for key in ('file_path', 'path'):
             v = inp.get(key)
-            if v is None: continue
-            v = str(v)
-            if key in ('pattern', 'glob') and tool != 'Glob':
-                if key == 'pattern': continue            # a Grep regex is not a path
-            if '~' in v.split('/')[0] or '..' in v.replace('\\', '/').split('/'): return False, f'{key} escapes the reservation worktree'
-            if re.match(r'^[A-Za-z]:', v) and sys.platform != 'win32': return False, f'{key} names a Windows drive outside the worktree'
-            if os.path.isabs(v) or re.match(r'^[A-Za-z]:', v):
-                static = re.split(r'[*?\[{]', v)[0]          # the literal prefix of an absolute Glob pattern must itself lie inside the worktree
-                if inside(static or '/') is None: return False, f'{key} is outside the reservation worktree'
-            elif inside(re.split(r'[*?\[{]', v)[0] or '.') is None: return False, f'{key} is outside the reservation worktree'
+            if v is not None and inside(v) is None: return False, f'{key} is outside the reservation worktree'
+        pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
+        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive or stream)'
         return True, ''
     if tool in WRITE_TOOLS:
-        p = inp.get('file_path') or inp.get('notebook_path')
-        rel = inside(str(p)) if p else None
-        if rel is None: return False, 'path outside the reservation worktree'
-        rc, d = sdk_call('path-check', '--reservation-b64', w['b64'], '--path', rel)
+        p = inp.get('file_path')
+        rel = inside(p) if p else None
+        if rel is None or rel == '.': return False, 'path outside the reservation worktree'
+        rc, d = sdk_call('path-check', '--reservation-b64', w['b64'], '--path', rel, timeout=HOOK_BUDGET_S - 1)
         return (True, '') if rc == 0 and d.get('allowed') else (False, f'verifier path check refused {rel}: {[r.get("code") for r in d.get("reasons", [])]}')
     return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'
 
@@ -196,6 +216,13 @@ def worker_guard(w, data):
     ok, why = worker_decision(w, data)
     if ok: return {}
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
+
+
+async def worker_guard_async(w, data):
+    # never blocks the event loop and never waits longer than HOOK_BUDGET_S; a timeout DENIES (fail closed)
+    loop = asyncio.get_running_loop()
+    try: return await asyncio.wait_for(loop.run_in_executor(None, worker_guard, w, data), timeout=HOOK_BUDGET_S)
+    except Exception: return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': 'the policy decision timed out (fail closed)'}}
 
 
 def worker_system_prompt(w):
@@ -232,7 +259,7 @@ async def pilot(args):
     cwd = ROOT / 'streaming-pilot-v06' if wctx is None else Path(wctx['cwd'])
     if wctx is None: cwd.mkdir(parents=True, exist_ok=True)
     async def guard(data, tool_use_id, context):
-        return deny_tool(data, tool_use_id, context) if wctx is None else worker_guard(wctx, data)
+        return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
     options = ClaudeAgentOptions(
         model='sonnet', cwd=str(cwd), tools=[] if wctx is None else WORKER_TOOLS, allowed_tools=[] if wctx is None else WORKER_TOOLS, setting_sources=[],
         permission_mode='default', max_turns=4 if wctx is None else 60,

@@ -6,11 +6,11 @@
 # local_workers_enabled=false. It grants no root to workers and never touches CLAUDE.md, .github or tools/verify (it only READS the source checkout).
 set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 1; }
-SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"; WORKER_USER=""; BROKER_UID=59870; BROKER_USER="hasm-broker"; WORKER_UID_N=1000; GROUP_N="hasm-sdk"
+SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"; WORKER_USER=""; BROKER_UID=59870; BROKER_USER="hasm-broker"; WORKER_UID_N=1000; GROUP_N="hasm-sdk"; PF_USER="hasm-prefetch"; PF_UID=59872
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --source) SRC="${2:-}"; shift 2;; --kit-dir) KIT="${2:-}"; shift 2;; --prefix) PREFIX="${2:-}"; shift 2;;
-    --skip-user) SKIP_USER=yes; shift;; --worker-user) WORKER_USER="${2:-}"; shift 2;; --group) GROUP_N="${2:-}"; shift 2;; --broker-user) BROKER_USER="${2:-}"; shift 2;; --broker-uid) BROKER_UID="${2:-}"; shift 2;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
+    --skip-user) SKIP_USER=yes; shift;; --worker-user) WORKER_USER="${2:-}"; shift 2;; --group) GROUP_N="${2:-}"; shift 2;; --prefetch-user) PF_USER="${2:-}"; shift 2;; --prefetch-uid) PF_UID="${2:-}"; shift 2;; --broker-user) BROKER_USER="${2:-}"; shift 2;; --broker-uid) BROKER_UID="${2:-}"; shift 2;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
     *) die "unknown argument: $1";;
   esac
 done
@@ -90,9 +90,9 @@ fi
 BOUND_CFG="${CONF}/pg-boundary.json"
 if [[ ! -e "${BOUND_CFG}" ]]; then
   node -e '
-    const [out, user, uid, state, pins, work, results, worker, bcfg, buid, status] = process.argv.slice(1);
-    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state, broker_config: bcfg, broker_uid: Number(buid), status_root: status }, null, 1) + "\n");' \
-    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers" "${BROKER_CFG}" "${BROKER_UID}" "${STATE}/pg-status"
+    const [out, user, uid, state, pins, work, results, worker, bcfg, buid, status, pfuser, pfuid] = process.argv.slice(1);
+    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state, broker_config: bcfg, broker_uid: Number(buid), status_root: status, prefetch_unpriv: { user: pfuser, uid: Number(pfuid), gid: Number(pfuid) } }, null, 1) + "\n");' \
+    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers" "${BROKER_CFG}" "${BROKER_UID}" "${STATE}/pg-status" "${PF_USER}" "${PF_UID}"
   chown root:root "${BOUND_CFG}.tmp"; chmod 0644 "${BOUND_CFG}.tmp"; mv -f "${BOUND_CFG}.tmp" "${BOUND_CFG}"; note "created ${BOUND_CFG}"
 else note "kept existing ${BOUND_CFG}"; fi
 

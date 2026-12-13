@@ -18,6 +18,10 @@ const configPath = get('--config', '/etc/hasm-sdk/broker.json');
 const kitDir = get('--kit-dir', '/mnt/c/HASM/AgentSDK');
 const summaryOut = get('--summary-out', KIT_DEFAULT_PLACEHOLDER);
 const skipMutation = args.includes('--skip-mutation');
+// TEST-ONLY (HASM_SDK_ENV=test, never in an installed release or production): --skip-suites skips the long suites (their gates are NOT_VERIFIED) and --test-facts <json> sets named gates; every such gate is
+// listed in summary.test_facts and the activation command REFUSES a summary that has any outside the test environment.
+const TESTENV = process.env.HASM_SDK_ENV === 'test'; const skipSuites = TESTENV && args.includes('--skip-suites');
+let testFacts = {}; if (TESTENV && get('--test-facts', null)) { try { testFacts = JSON.parse(get('--test-facts')); } catch (e) { testFacts = {}; } }
 const IS_ROOT = process.getuid && process.getuid() === 0;
 
 const gates = {};
@@ -45,6 +49,8 @@ function pythonTests(name, dir, mod) {
   set(name, verdict(c, r.status === 0), c);
 }
 
+if (skipSuites) { for (const g of ['verifier_tests', 'broker_tests', 'kit_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'console_tests', 'e2e_dry_run']) set(g, 'NOT_VERIFIED', { detail: '--skip-suites (test environment only)' }); }
+else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
@@ -59,7 +65,9 @@ if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   if (!j) set('e2e_dry_run', 'FAIL', { detail: 'no summary' }); else set('e2e_dry_run', j.fail ? 'FAIL' : (j.skipped ? 'NOT_VERIFIED' : 'PASS'), { pass: j.pass, fail: j.fail, skipped: j.skipped });
 }
-if (skipMutation) set('mutation_spot_checks', 'SKIPPED', { detail: '--skip-mutation' });
+}
+if (skipSuites) set('mutation_spot_checks', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only)' });
+else if (skipMutation) set('mutation_spot_checks', 'SKIPPED', { detail: '--skip-mutation' });
 else {
   const r = spawnSync(process.execPath, [path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 1800000 });
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
@@ -102,16 +110,21 @@ function windowsAndBoundaryGates() {
   let w = {}; const b64 = get('--windows-gates', null);
   if (b64) { try { w = JSON.parse(Buffer.from(b64, 'base64').toString('utf8')); } catch (e) { w = {}; } }
   for (const g of ['windows_adapter_hashes', 'windows_adapter_acl']) set(g, w[g] === 'PASS' ? 'PASS' : (w[g] ? 'FAIL' : 'NOT_VERIFIED'), { detail: w[g] || 'not supplied (run Validate-HasmLocalSdk.ps1)' });
-  const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/ops/local-sdk/pg-boundary/selfcheck.js')], { encoding: 'utf8', timeout: 300000, env: { PATH: process.env.PATH } });
+  // review NEW2-M3: the INSTALLED release's selfcheck (a checkout copy always answers "not an installed release"); without an installed release the gate is FAIL, never PASS
+  const cur = path.resolve(path.dirname(configPath), '..', '..', 'opt', 'hasm-sdk', 'current'); const sc = path.join(cur, 'scripts/ops/local-sdk/pg-boundary/selfcheck.js');
+  set('release_installed', fs.existsSync(sc) ? 'PASS' : 'FAIL', { selfcheck: sc });
+  const r = fs.existsSync(sc) ? spawnSync(process.execPath, [sc], { encoding: 'utf8', timeout: 300000, env: { PATH: process.env.PATH } }) : { stdout: '' };
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   set('boundary_selfcheck', j && j.ok ? 'PASS' : 'FAIL', { failed_checks: j ? j.checks.filter((c) => !c.ok).map((c) => c.id) : ['no output (not an installed release?)'] });
-  const inter = j ? j.checks.filter((c) => /interop|negative_control/.test(c.id)) : [];
+  const inter = j ? j.checks.filter((c) => /minimal_root|negative_control|af_vsock|windows_executable|ptrace_mount/.test(c.id)) : [];
+  const wc = j && j.checks.find((c) => c.id === 'wsl_conf_hardening'); set('wsl_conf_hardening', wc && wc.status === 'PASS' ? 'PASS' : 'NOT_VERIFIED', { detail: wc ? wc.detail : 'not run' });   // defence in depth, informational
   const inconclusive = !inter.length || inter.some((c) => c.status === 'NOT_VERIFIED' || !c.ok);
   set('wsl_interop_containment', inter.length && inter.every((c) => c.ok) && !inconclusive ? 'PASS' : (inter.some((c) => !c.ok) ? 'FAIL' : 'NOT_VERIFIED'), { detail: 'WSL2 interop/DrvFs containment of the unprivileged uid is proven only where the negative control can discriminate (the owner machine)' });
 }
 if (KIT) { kitGates(); windowsAndBoundaryGates(); }
 else for (const g of ['windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
 if (!KIT) for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
+for (const [g, st] of Object.entries(testFacts)) { set(g, st, { detail: 'TEST FACT (HASM_SDK_ENV=test only)' }); }
 // The v06 console is the owner's file; v07 is a minimal copy. Parity with v06 behaviour is verified only by the tests against the baseline fixture and by the owner on Windows.
 set('console_v06_parity_on_windows', 'NOT_VERIFIED', { detail: 'the console runs on the owner Windows machine; only the fake-SDK tests and the diff against the baseline fixture were run (docs/LOCAL-SDK-CONSOLE-CHANGES.md)' });
 // Evidence step (never a gate): the kit's own preflight, only if present, only run and recorded.
@@ -133,14 +146,14 @@ const activation_gates = {
   owner_activation: nv('the owner records activation; local_workers_enabled stays false until then'),
 };
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
-const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment'];
-const REQUIRED = KIT ? Object.keys(gates).filter((n) => n !== 'console_v06_parity_on_windows') : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
+const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed'];
+const REQUIRED = KIT ? Object.keys(gates).filter((n) => !['console_v06_parity_on_windows', 'wsl_conf_hardening'].includes(n)) : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
 const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !OWNER_ONLY.includes(n))).map(([n]) => n);
 const unverified = REQUIRED.filter((n) => gates[n].status !== 'PASS' && gates[n].status !== 'FAIL');
 const overall = failing.length ? 'FAIL' : (unverified.length ? 'NOT_VERIFIED' : 'PASS');
-let release = null; try { release = fs.readlinkSync('/opt/hasm-sdk/current').split('/').pop(); } catch (e) { /* not installed */ }
+let release = null; try { release = path.basename(fs.readlinkSync(path.resolve(path.dirname(configPath), '..', '..', 'opt', 'hasm-sdk', 'current'))); } catch (e) { try { release = path.basename(fs.readlinkSync('/opt/hasm-sdk/current')); } catch (e2) { /* not installed */ } }
 const summary = { schema: 'hasm-local-sdk-validation/1', profile, generated_at: new Date().toISOString(), root: !!IS_ROOT, node: process.version, release, local_workers_enabled_at_validation: installedCfg ? !!(installedCfg.policy && installedCfg.policy.local_workers_enabled) : null,
-  gates, evidence, activation_gates, overall, failing, unverified, note: 'Activation gates are never derived from this run. Windows PowerShell parts and the v06 console parity are NOT VERIFIED unless the owner ran the Windows self-check and the parity review.' };
+  test_facts: Object.keys(testFacts), gates, evidence, activation_gates, overall, failing, unverified, note: 'Activation gates are never derived from this run. Windows PowerShell parts and the v06 console parity are NOT VERIFIED unless the owner ran the Windows self-check and the parity review.' };
 process.stderr.write(`\n${'GATE'.padEnd(30)} STATUS\n`);
 for (const [n, g] of Object.entries(gates)) process.stderr.write(`${n.padEnd(30)} ${g.status}${g.pass !== undefined ? `  (pass ${g.pass}, fail ${g.fail}, skipped ${g.skipped})` : ''}\n`);
 for (const [n, g] of Object.entries(activation_gates)) process.stderr.write(`${('activation: ' + n).padEnd(30)} ${g.status}\n`);

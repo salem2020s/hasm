@@ -206,5 +206,5 @@ async function main(argv) {
     default: return out({ ok: false, error: 'usage: local-sdk-task fetch|validate|path-check|commit|status|register|heartbeat|deregister|claim|admit|release|pause|resume|pg-run|brief|checkpoint|complete|cost [--config f]' }, 2);
   }
 }
-if (require.main === module) main(process.argv.slice(2)).catch((e) => out({ ok: false, error: String(e.message).slice(0, 300) }, e.code === 2 ? 2 : 3));
+if (require.main === module) main(process.argv.slice(2)).catch((e) => out({ ok: false, error: String(e.message).slice(0, 300) }, e.code === 2 ? 2 : (e.code === 17 ? 17 : 3)));
 module.exports = { main, pathCheck, relToWorktree, request };

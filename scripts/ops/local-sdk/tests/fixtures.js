@@ -1,4 +1,5 @@
 'use strict';
+require('./tmpguard');
 // Shared test fixtures (no network, temp dirs only).
 const fs = require('fs');
 const os = require('os');
