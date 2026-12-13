@@ -2,7 +2,7 @@
   "schema": 2,
   "updatedAt": "2026-12-13",
   "main": {
-    "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 NOT VERIFIED (Backend run 49078301379 completed with failure, job backend-build-test; cause not analysed here); 8c461e4a NOT VERIFIED (runs in progress when read)",
+    "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 VERIFIED after one re-run (Backend run 49078301379 attempt 1 failed on the timing-flaky unit test NC_T_12, tracked as V-24; attempt 2 and every other run success or skipped); 8c461e4a NOT VERIFIED (runs in progress when read)",
     "head": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
     "note": "Register sync 3 (2026-12-13): see docs/RESTART-HANDOFF.md top section.",
     "previous": {
@@ -48,7 +48,7 @@
       "phase": "Merged 2026-12-13 (see docs/AUTONOMOUS-PROGRESS.md)",
       "mergeCommit": "b6c3e9d9919d375774fc5ce937171ce718eba617",
       "headMerged": "324ba2b8cbb658f64cdeafb92d74eeba2069fb20",
-      "postMergeMainCI": "NOT VERIFIED (Backend run 49078301379 failure, job backend-build-test; other runs success or skipped)"
+      "postMergeMainCI": "VERIFIED after one re-run (attempt 1 Backend failure = flaky NC_T_12, V-24; attempt 2 success; other runs success or skipped)"
     },
     {
       "pr": 762,
