@@ -75,8 +75,35 @@ public class SmtpAlertSenderTests
     public async Task Plaintext_mode_tells_the_transport_that_tls_is_off()
     {
         var t = new FakeTransport();
-        await Make(Good() with { UseTls = false, AllowPlaintext = true }, t).SendAsync(Evt());
+        await Make(Good() with { UseTls = false, AllowPlaintext = true }, t, ch: new AlertChannel(new AlertFakeClock())).SendAsync(Evt());   // plaintext needs a channel (L-2)
         Assert.False(t.Calls[0].Conn.RequireTls);
+    }
+
+    [Fact]
+    public void Plaintext_without_an_alert_channel_is_refused_so_the_warning_cannot_be_lost()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Make(Good() with { UseTls = false, AllowPlaintext = true }, new FakeTransport()));
+        Assert.Equal("smtp_plaintext_requires_alert_channel", ex.Message);
+        Make(Good(), new FakeTransport());   // TLS needs no channel
+    }
+
+    private sealed class ImplicitTlsTransport : ISmtpTransport
+    {
+        public bool SupportsImplicitTls => true;
+        public Task SendAsync(SmtpMail mail, SmtpConnection connection, SmtpCredentials? credentials, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public void Tls_on_port_465_is_refused_unless_the_transport_supports_implicit_tls()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Make(Good() with { Port = 465 }, new FakeTransport()));
+        Assert.Equal("smtp_implicit_tls_unsupported", ex.Message);
+        Assert.Contains("smtp_implicit_tls_unsupported", SmtpAlertValidation.Validate(Good() with { Port = 465 }));
+        Assert.False(((ISmtpTransport)new SystemNetSmtpTransport()).SupportsImplicitTls);
+        Assert.Empty(SmtpAlertValidation.Validate(Good() with { Port = 465 }, transportSupportsImplicitTls: true));
+        _ = new SmtpAlertSender(Good() with { Port = 465 }, new ImplicitTlsTransport(), Creds(), new AlertFakeClock());
+        Assert.Empty(SmtpAlertValidation.Validate(Good() with { Port = 587 }));
+        Assert.Empty(SmtpAlertValidation.Validate(Good() with { Port = 465, UseTls = false, AllowPlaintext = true }));   // plaintext on 465 is the plaintext rule's business
     }
 
     public static IEnumerable<object[]> BadAddresses() => new[]

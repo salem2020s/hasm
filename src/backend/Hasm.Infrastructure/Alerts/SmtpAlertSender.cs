@@ -85,6 +85,9 @@ public sealed class SmtpTransportException(bool transient) : Exception(transient
 public interface ISmtpTransport
 {
     Task SendAsync(SmtpMail mail, SmtpConnection connection, SmtpCredentials? credentials, CancellationToken ct);
+
+    /// <summary>True only for a transport that can open an implicit-TLS connection (port 465, TLS from the first byte). The default is false: TLS on port 465 is then refused at construction (review L-3).</summary>
+    bool SupportsImplicitTls => false;
 }
 
 public sealed record SmtpAlertOptions
@@ -152,8 +155,12 @@ public static class SmtpAlertValidation
         return true;
     }
 
-    /// <summary>Fixed codes of every problem found (never the offending values). Empty = valid. A disabled configuration is reported valid (nothing will be sent).</summary>
-    public static IReadOnlyList<string> Validate(SmtpAlertOptions o)
+    /// <summary>The implicit-TLS SMTP port (TLS from the first byte, no STARTTLS).</summary>
+    public const int ImplicitTlsPort = 465;
+
+    /// <summary>Fixed codes of every problem found (never the offending values). Empty = valid. A disabled configuration is reported valid (nothing will be sent).
+    /// TLS on port 465 is refused (<c>smtp_implicit_tls_unsupported</c>) unless the transport supports implicit TLS: a STARTTLS-only transport would wait for a greeting that never comes until every attempt times out.</summary>
+    public static IReadOnlyList<string> Validate(SmtpAlertOptions o, bool transportSupportsImplicitTls = false)
     {
         var p = new List<string>();
         if (!o.Enabled) return p;
@@ -161,6 +168,7 @@ public static class SmtpAlertValidation
         if (o.Port is < 1 or > 65535) p.Add("smtp_port_invalid");
         if (!o.UseTls && !o.AllowPlaintext) p.Add("smtp_tls_required");
         if (o.UseTls && o.AllowPlaintext) p.Add("smtp_plaintext_setting_conflict");
+        if (o.UseTls && o.Port == ImplicitTlsPort && !transportSupportsImplicitTls) p.Add("smtp_implicit_tls_unsupported");
         if (!IsValidAddress(o.From)) p.Add("smtp_from_invalid");
         if (o.To is null || o.To.Count is < 1 or > 10 || o.To.Any(a => !IsValidAddress(a)) || o.To.Distinct(StringComparer.OrdinalIgnoreCase).Count() != o.To.Count) p.Add("smtp_recipients_invalid");
         if (!IsHeaderSafe(o.SubjectPrefix, 40)) p.Add("smtp_subject_prefix_invalid");
@@ -201,7 +209,7 @@ public sealed class SmtpSendRefusedException(string code) : Exception(code) { pu
 
 /// <summary>
 /// Phase 4.6 S6: SMTP alert sender, INERT (no host, DI, endpoint or scheduler uses it; no real network in tests: <see cref="ISmtpTransport"/> is faked). Disabled by default; enabled configuration is validated fail closed (the constructor throws <see cref="ArgumentException"/> with fixed codes only).
-/// TLS required unless plaintext is explicitly allowed (then a Warning alert is raised on the optional channel at construction). Credentials come ONLY from <see cref="ISecretSource"/>, are read per send, handed to the transport and never stored, logged or put in an exception or result.
+/// TLS required unless plaintext is explicitly allowed (then an alert channel is mandatory and a Warning alert is raised on it at construction); TLS on port 465 needs a transport with implicit TLS. Credentials come ONLY from <see cref="ISecretSource"/>, are read per send, handed to the transport and never stored, logged or put in an exception or result.
 /// Retry: transient failures and timeouts only, exponential backoff (base * 2^(n-1), capped, no jitter so tests are deterministic). A sliding one-hour cap limits mails. Results carry fixed codes only.
 /// </summary>
 public sealed class SmtpAlertSender
@@ -217,11 +225,13 @@ public sealed class SmtpAlertSender
     public SmtpAlertSender(SmtpAlertOptions options, ISmtpTransport transport, ISecretSource secrets, TimeProvider clock, AlertChannel? channel = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(transport); ArgumentNullException.ThrowIfNull(secrets); ArgumentNullException.ThrowIfNull(clock);
-        var problems = SmtpAlertValidation.Validate(options);
+        var problems = SmtpAlertValidation.Validate(options, transport.SupportsImplicitTls).ToList();
+        // Review L-2: the plaintext warning must always be raised, so plaintext without an alert channel is refused (fail closed) instead of running silently.
+        if (options.Enabled && !options.UseTls && options.AllowPlaintext && channel is null) problems.Add("smtp_plaintext_requires_alert_channel");
         if (problems.Count > 0) throw new ArgumentException(string.Join(",", problems));
         opt = options; this.transport = transport; this.secrets = secrets; this.clock = clock;
         this.delay = delay ?? ((d, ct) => Task.Delay(d, ct));
-        if (opt.Enabled && !opt.UseTls) channel?.Raise(AlertSeverity.Warning, "smtp_plaintext_in_use", "SMTP alerts are configured WITHOUT TLS (plaintext explicitly allowed); mail content and credentials can be read on the network.", source: "smtp");
+        if (opt.Enabled && !opt.UseTls) channel!.Raise(AlertSeverity.Warning, "smtp_plaintext_in_use", "SMTP alerts are configured WITHOUT TLS (plaintext explicitly allowed); mail content and credentials can be read on the network.", source: "smtp");
     }
 
     public async Task<SmtpSendResult> SendAsync(AlertEvent alert, CancellationToken ct = default)
