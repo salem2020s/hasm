@@ -23,6 +23,10 @@ public static class PreferenceSetup
                 return options.BuildSystemConnectionString(admin: false);
             },
             sp.GetRequiredService<TimeProvider>()));
+        // Phase 4.1 S5a (user-owned /api/v1/me routes): the READ side of the security notices; the audience comes from a user row verified under the identity keys (wiring gate M-1, D-575)
+        services.AddSingleton(sp => new Hasm.Infrastructure.Security.SecurityNoticeService(
+            () => { var o = HasmDatabaseOptions.FromConfiguration(configuration); o.EnsureValid(requireAdmin: false); return o.BuildSystemConnectionString(admin: false); },
+            sp.GetRequiredService<Hasm.Infrastructure.Security.IdentityKeys>()));
         return services;
     }
 }
@@ -45,6 +49,7 @@ public static class PreferenceEndpoints
         g.MapGet("/{key}", Get);
         g.MapPut("/{key}", Put).WithMetadata(new BodyLimit());
         g.MapDelete("/{key}", Delete);
+        app.MapSecurityNoticeEndpoints();   // Phase 4.1 S5a (read side), same user-owned /api/v1/me family and authentication
     }
 
     private static IResult Error(int status, string code) => Results.Json(new { error = code }, statusCode: status);
