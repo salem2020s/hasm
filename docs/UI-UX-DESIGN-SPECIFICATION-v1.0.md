@@ -148,3 +148,10 @@ In **journal entries only**: «البيان» replaces «الوصف» for the en
 ## 18. Explicit exclusions [APPROVED]
 
 HASM Academy; courses, learning paths, quizzes, certification; training sandbox or training companies; local or cloud AI and any AI runtime or model download; external educational APIs or paid tokens; progress or learning telemetry; per-user educational records.
+
+
+## Adaptive quantity field exception (F-5)
+
+Commercial line editors keep ordinary quantities compact. Text longer than seven characters expands the quantity cell to show the digits, sign and caret. A narrow line card gives the expanded field the remaining content columns and moves Net and Actions to the next row. A wide line table keeps horizontal overflow in its own scroll viewport. The input uses left-to-right tabular digits in either locale and applies the existing parsing and validation rules.
+
+At 1366×768 with the Calculator docked, the short fixture needed about 60 CSS px and received 130 px in Arabic or 118 px in English. The long signed fixture needed about 208.5 px and received 264 px in both locales. See the measured Arabic RTL and English LTR results at 1920×1080, 1366×768 and 960×600. [Quantity width evidence](QA/design-fidelity-audit/evidence/ui-f1-f6/quantity-widths.json)

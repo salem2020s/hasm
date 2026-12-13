@@ -60,7 +60,7 @@ document.body.innerHTML = `
 <header><b>${t("Amal Co", "شركة الأمل")}</b><a href="?lang=${ar ? "en" : "ar"}">${t("العربية", "English")}</a></header>
 <main class="workspace">
 <article>
-<div class="heading"><h1>${t("Cash receipt voucher", "سند قبض نقدي")}</h1><a href="#voucher">${t("Back to vouchers", "العودة إلى السندات")}</a></div>
+<div class="heading"><h1>${t("Cash receipt voucher", "سند قبض نقدي")}</h1><a href="#voucher-list">${t("Back to vouchers", "العودة إلى السندات")}</a></div>
 <section class="card" id="voucher" aria-labelledby="identity">
 <div class="identity"><strong id="identity">${t("Voucher details", "بيانات السند")} · <bdi dir="ltr">RC-0017</bdi></strong><span class="badge">${t("Draft", "مسودة")}</span></div>
 <div class="fields">
@@ -74,22 +74,34 @@ ${field(t("Reference", "المرجع"), 'RC-0017', 'ltr')}
 <details><summary>${t("Note", "ملاحظة")}</summary><p>${t("Receipt recorded for the selected party.", "سُجل القبض للطرف المحدد.")}</p></details>
 </section>
 <div role="tablist" aria-label="${t("Voucher sections", "أقسام السند")}">
-<button id="tab-lines" type="button" role="tab" aria-selected="true" aria-controls="lines">${t("Lines", "البنود")}</button>
+<button id="tab-lines" type="button" role="tab" aria-selected="true" aria-controls="lines">${t("Lines", "الأسطر")}</button>
 <button id="tab-history" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="history">${t("History", "السجل")}</button>
 </div>
 <section class="card" id="lines" role="tabpanel" aria-labelledby="tab-lines">
-<div class="table"><table><thead><tr><th>${t("Account", "الحساب")}</th><th>${t("Description", "الوصف")}</th><th>${t("Amount", "المبلغ")}</th><th>${t("Cost centre", "مركز التكلفة")}</th></tr></thead>
-<tbody><tr><td>${t("Receivables", "الذمم المدينة")}</td><td>${t("March payment", "دفعة مارس")}</td><td><bdi dir="ltr">125.003</bdi></td><td>${t("Main", "الرئيسي")}</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="${t("Voucher lines", "بنود السند")}"><table>
+<thead><tr><th scope="col">#</th><th scope="col">${t("Counter account", "الحساب المقابل")}</th><th scope="col">${t("Amount", "المبلغ")}</th><th scope="col">${t("Description", "الوصف")}</th><th scope="col">${t("Actions", "الإجراءات")}</th></tr></thead>
+<tbody><tr><th scope="row">1</th><td>${t("Receivables", "الذمم المدينة")}</td><td><bdi dir="ltr">125.003</bdi></td><td>${t("March payment", "دفعة مارس")}</td><td><button type="button">${t("Remove line 1", "حذف السطر 1")}</button></td></tr></tbody></table></div>
+<p><button type="button">${t("Add a line", "إضافة سطر")}</button></p>
 </section>
 <section class="card" id="history" role="tabpanel" aria-labelledby="tab-history" hidden><details><summary>${t("Activity", "النشاط")}</summary><p>${t("Draft created.", "تم إنشاء المسودة.")}</p></details><p><bdi dir="ltr">2026-03-31 10:00</bdi> · ${t("Created", "إنشاء")}</p></section>
-<div class="actions"><button type="button" class="primary">${t("Save", "حفظ")}</button><button type="button">${t("Close", "إغلاق")}</button></div>
+<div class="actions">
+<button type="button">${t("Close", "إغلاق")}</button>
+<button type="button" class="primary">${t("Save", "حفظ")}</button>
+<button type="button">${t("Submit", "إرسال")}</button>
+<button type="button">${t("Cancel voucher", "إلغاء السند")}</button>
+</div>
+<section class="card" id="voucher-list" aria-labelledby="voucher-list-title">
+<h2 id="voucher-list-title">${t("Cash vouchers", "السندات النقدية")}</h2>
+<div class="table" tabindex="0" role="region" aria-labelledby="voucher-list-title"><table><thead><tr><th scope="col">${t("Number", "الرقم")}</th><th scope="col">${t("Kind", "النوع")}</th><th scope="col">${t("Date", "التاريخ")}</th><th scope="col">${t("Total", "الإجمالي")}</th><th scope="col">${t("Status", "الحالة")}</th></tr></thead>
+<tbody><tr><th scope="row"><bdi dir="ltr">RC-0017</bdi></th><td>${t("Receipt", "قبض")}</td><td><bdi dir="ltr">2026-03-31</bdi></td><td><bdi dir="ltr">125.003 JOD</bdi></td><td>${t("Draft", "مسودة")}</td></tr></tbody></table></div>
+</section>
 </article>
 <aside aria-label="${t("Workspace tools", "أدوات مساحة العمل")}">
 <h2>${t("Workspace tools", "أدوات مساحة العمل")}</h2><p>${t("Panel width", "عرض اللوحة")} · <bdi dir="ltr">320 px</bdi></p>
 <button type="button">${t("Learning Mode", "وضع التعلّم")}</button> <strong>${t("Information Panel", "لوحة المعلومات")}</strong>
 <p>${t("Voucher status", "حالة السند")} · ${t("Draft", "مسودة")}</p>
 <p>${t("Currency", "العملة")} · <bdi dir="ltr">JOD</bdi></p>
-<div class="calculator"><h2>${t("Calculator", "الحاسبة")}</h2><input aria-label="${t("Calculator display", "شاشة الحاسبة")}" readonly dir="ltr" value="0">
+<div class="calculator" aria-label="${t("Calculator placement preview", "معاينة موضع الحاسبة")}"><h2>${t("Calculator", "الحاسبة")}</h2><input aria-label="${t("Calculator display", "شاشة الحاسبة")}" readonly dir="ltr" value="0">
 <div class="keys" aria-hidden="true">${["7","8","9","÷","4","5","6","×","1","2","3","−","0",".","=","+"].map(v=>`<span>${v}</span>`).join("")}</div></div>
 </aside>
 </main></div></div>`;
