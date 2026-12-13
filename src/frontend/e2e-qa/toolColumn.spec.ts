@@ -194,10 +194,19 @@ test("RM-4 state kept across the move into the bay: typed journal text, calculat
 const tabState = (page: Page) => page.evaluate(() => {
   const t = document.querySelector<HTMLElement>("[data-testid=workspace-tabsection]")!;
   const hdr = document.querySelector<HTMLElement>(".workspace-secondary .workspace-region-header")!.getBoundingClientRect();
-  const tb = t.getBoundingClientRect(); const bay = document.querySelector("[data-testid=workspace-toolbay]")?.getBoundingClientRect();
+  const tb = t.getBoundingClientRect();
+  const bay = document.querySelector("[data-testid=workspace-toolbay]")?.getBoundingClientRect();
+  const column = t.closest(".workspace-secondary")!;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const reserved = Math.ceil(hdr.height + (bay?.height ?? 0) + 2);
+  const dockedRoom = window.innerHeight - (parseFloat(rootStyle.getPropertyValue("--workspace-top")) || 0)
+    - (parseFloat(rootStyle.getPropertyValue("--workspace-footer-height")) || 0);
+  const room = column.classList.contains("is-drawer") ? window.innerHeight : dockedRoom;
+  const rem = parseFloat(rootStyle.fontSize);
+  const budget = Math.min(24 * rem, Math.max(Math.min(8 * rem, room), room - reserved));
   const leaves = Array.from(t.querySelectorAll<HTMLElement>(".info-row, .info-panel p, .info-panel li, .info-panel dd")).filter((e) => e.getBoundingClientRect().height > 0);
   const last = leaves[leaves.length - 1]?.getBoundingClientRect();
-  return { sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
+  return { budget, room, reserved, sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
 });
 for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) for (const screen of ["journal", "accounts"] as const satisfies readonly Screen[]) {
   test(`L3-CLIP information panel last line not clipped ${screen} ${locale} ${vp.name}`, async ({ page }) => {
@@ -213,18 +222,33 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
     expect(s.top, "tab section starts below the header (incl. Panel width row)").toBeGreaterThanOrEqual(s.hdrBottom - 1);
     if (s.bayTop !== null) expect(s.bottom, "tab section ends above the bay").toBeLessThanOrEqual(s.bayTop + 1);
     // Scrolled to the end, the last line is entirely inside the section.
-    await page.evaluate(() => { const t = document.querySelector("[data-testid=workspace-tabsection]")!; t.scrollTop = t.scrollHeight; });
+    const section = page.getByTestId("workspace-tabsection");
+    const start = () => section.evaluate((element) => element.scrollTop);
+    if (s.sh > s.ch) {
+      await section.focus();
+      await section.press("End");
+      await expect.poll(start).toBeGreaterThanOrEqual(s.sh - s.ch - 1);
+    }
     const e = await tabState(page);
     if (e.lastBottom !== null) { expect(e.lastBottom, "last line bottom inside the section after scrolling to the end").toBeLessThanOrEqual(e.bottom + 1); expect(e.lastTop, "last line top inside the section").toBeGreaterThanOrEqual(e.top - 1); }
     // At rest (scrolled to the start) a cut last line is only allowed if the region visibly scrolls: it must then really overflow.
-    await page.evaluate(() => { document.querySelector("[data-testid=workspace-tabsection]")!.scrollTop = 0; });
+    if (s.sh > s.ch) {
+      await section.press("Home");
+      await expect.poll(start).toBe(0);
+    }
     const r = await tabState(page);
     if (r.lastBottom !== null && r.lastBottom > r.bottom + 1) {
       expect(r.sh, "a cut line means a scroll region that overflows").toBeGreaterThan(r.ch);
       expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid=workspace-tabsection]")!).backgroundImage.split("linear-gradient").length - 1), "scroll-edge cue (4 gradient layers) marks the cut edge").toBe(4);
     }
-    // The tool column geometry is unchanged by the cue: the section never exceeds the approved 28vh cap and the bay starts right below it.
-    expect(r.ch, "28vh cap kept").toBeLessThanOrEqual(Math.round(0.28 * r.vh) + 24);   // content-box: cap + the section padding
+    expect(r.ch, "the inspector preserves the measured tool reserve").toBeLessThanOrEqual(r.budget + 1);
+    if (r.sh > r.ch) expect(r.ch, "overflow uses the available inspector budget").toBeGreaterThanOrEqual(r.budget - 1);
+    if (OUT) {
+      const tag = `f3-${screen}-${locale}-${vp.name}`;
+      mkdirSync(OUT, { recursive: true });
+      appendFileSync(`${OUT}/f3-measurements.jsonl`, JSON.stringify({ screen, locale, viewport: vp.name, start: r, end: e }) + "\n");
+      await page.screenshot({ path: `${OUT}/${tag}.png`, animations: "disabled" });
+    }
   });
 }
 

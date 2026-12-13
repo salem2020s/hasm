@@ -199,6 +199,24 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     return () => { ro?.disconnect(); root.style.removeProperty("--workspace-footer-height"); };
   }, [hasFooter]);
 
+  const secondaryBodyEl = useRef<HTMLDivElement>(null);
+  const toolBayEl = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = secondaryBodyEl.current;
+    const bay = toolBayEl.current;
+    const header = body?.previousElementSibling;
+    if (!showSecondary || secondaryFolded || !secVisible || !body || !bay || !header) return;
+    const measure = () => {
+      const reserved = Math.ceil(header.getBoundingClientRect().height + bay.getBoundingClientRect().height + 2);
+      body.style.setProperty("--workspace-column-reserved", `${reserved}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(header);
+    observer?.observe(bay);
+    return () => { observer?.disconnect(); body.style.removeProperty("--workspace-column-reserved"); };
+  }, [showSecondary, secondaryFolded, secVisible, bayOn, wideDrawer]);
+
   if (!ws || !layout) {
     return (<>{topbar(false)}<div className="workspace" data-testid="workspace"><div className="workspace-row"><div className="workspace-main">{children}</div></div></div></>);
   }
@@ -280,11 +298,11 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
         >
           {header(name)}
           {name === "secondary" ? (
-            <div id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
+            <div ref={secondaryBodyEl} id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
               {secVisible && <div className={bayOn ? "workspace-tabsection" : undefined} data-testid="workspace-tabsection"
                 tabIndex={bayOn ? 0 : undefined} role={bayOn ? "region" : undefined} aria-label={bayOn ? specs.secondary?.title : undefined}>{specs.secondary?.content}</div>}
               {bayOn && !collapsed && (
-                <div className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
+                <div ref={toolBayEl} className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
                   {tools && !focus && bayHead(tools.title, tools.onClose, "tool", tools.content)}
                   {bayBottom && bayHead(specs.bottom!.title, () => actions.hide("bottom"), "bottom", specs.bottom!.content)}
                 </div>

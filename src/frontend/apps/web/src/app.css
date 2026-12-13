@@ -735,7 +735,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .workspace-toolbay .calc-actions button { min-block-size: 1.75rem; }
   .workspace-toolbay .calc-display { padding-block: 0; }
   .workspace-toolbay .calc-target { line-height: 1.25; }
-  .workspace-secondary.has-bay .workspace-tabsection { max-block-size: min(7.5rem, 28vh); padding-block: var(--space-1); }
+  .workspace-secondary.has-bay .workspace-tabsection { padding-block: var(--space-1); }
   .workspace-tabsection .info-heading { margin-block: 0; }
   .workspace-tabsection .info-panel:has(.info-list) > .info-heading { /* The active tab already names this panel. */
     position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
@@ -1038,11 +1038,21 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
 
 /* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
-   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height shows its content in the bay instead. ---- */
-.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
+   The tab section uses the space left by the measured column header and tools. At short heights a compact scroll area remains usable and the containing column can scroll to the tools. ---- */
+.workspace-secondary.has-bay {
+  --workspace-column-room: calc(100dvh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px));
+  max-block-size: var(--workspace-column-room);
+}
+.workspace-secondary.has-bay.is-drawer { --workspace-column-room: 100dvh; }
 .workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
-.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
-/* L3-CLIP (UI Wave 2 slice 2): the section keeps its approved 28vh cap (RG-4) and scrolls; a line cut at the cap is the visible cue, so a scroll shadow (tokens only; `local` layers cover it at the scroll ends) marks the edge that still has content and the cut reads as scrolling, not as a defect. No geometry change. */
+.workspace-tabsection {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 24rem)), min(24rem, var(--workspace-column-room)));
+  overflow: auto;
+  padding: var(--space-3);
+}
+/* L3-CLIP: local layers cover the scroll shadows when that edge has no more content. */
 .workspace-tabsection {
   background:
     linear-gradient(var(--color-card) var(--space-1), transparent) center top / 100% var(--space-4) no-repeat local,
@@ -1050,7 +1060,7 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
     linear-gradient(to bottom, var(--color-border), transparent) center top / 100% var(--space-2) no-repeat scroll,
     linear-gradient(to top, var(--color-border), transparent) center bottom / 100% var(--space-2) no-repeat scroll;
 }
-.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-toolbay { flex: 0 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
 .workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
 .workspace-toolbay-tool { min-inline-size: 0; }
 .workspace-toolbay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-inline-size: 0; }
