@@ -84,6 +84,7 @@ public static class UpdateDatabaseSteps
             var copy = UpdateDbNaming.CopyName(c.UpdateId, target.LiveName);
             if (await ops.DatabaseExistsAsync(copy, ct)) throw new UpdateApplyException(UpdateDbCodes.CopyExists);    // never overwritten, never reused
             await ops.CreateCopyAsync(target, copy, ct);
+            await ops.MarkOwnedByUpdateAsync(copy, c.UpdateId, ct);       // only a marked database is ever renamed back or dropped by this update
             await ops.ApplyDatabasePropertiesAsync(target.LiveName, copy, ct);
             var live = await ops.ReadGrantFactsAsync(target.LiveName, ct);
             var copied = await ops.ReadGrantFactsAsync(copy, ct);
@@ -92,9 +93,10 @@ public static class UpdateDatabaseSteps
         },
         async (c, _, ct) =>
         {
-            // drop the copy only when it still carries the COPY name: after a rename-back the copy name no longer exists, and live is never touched here
+            // drop the copy only when it still carries the COPY name AND is marked as created by THIS update: after a rename-back the copy name no longer exists, live is never touched here, and a database that
+            // merely has the copy name (copy_exists refused it) is not ours and stays
             var copy = UpdateDbNaming.CopyName(c.UpdateId, target.LiveName);
-            if (await ops.DatabaseExistsAsync(copy, ct)) await ops.DropDatabaseAsync(copy, ct);
+            if (await ops.DatabaseExistsAsync(copy, ct) && await ops.IsOwnedByUpdateAsync(copy, c.UpdateId, ct)) await ops.DropDatabaseAsync(copy, ct);
         });
 
     private static string GrantsDigest(string intent) => GrantsIntent.Match(intent) is { Success: true } m ? m.Groups[1].Value : throw new UpdateApplyException(UpdateDbCodes.IntentInvalid);
@@ -140,6 +142,7 @@ public static class UpdateDatabaseSteps
         if (!liveExists && !copyExists) throw new UpdateApplyException(UpdateDbCodes.RenameFailed);     // nothing to restore from: the operator decides
         if (copyExists)
         {
+            if (!await ops.IsOwnedByUpdateAsync(copy, c.UpdateId, ct)) throw new UpdateApplyException(UpdateDbCodes.RenameFailed);   // a database with the copy name that this update did not create is never renamed into live
             if (liveExists)
             {
                 if (await ops.DatabaseExistsAsync(retained, ct)) throw new UpdateApplyException(UpdateDbCodes.RenameFailed);   // a retained name is never overwritten

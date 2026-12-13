@@ -35,7 +35,7 @@ public sealed class ApprovalServiceUpdateGate(ApprovalService approvals, AuditTr
     {
         ApprovalPayload payload;
         try { payload = UpdateApprovalPayload.For(context.PackageSha256, context.Platform); }
-        catch (ArgumentException) { return "invalid_payload"; }
+        catch (ArgumentException) { return UpdateDbCodes.InvalidPayload; }
         await using var conn = new NpgsqlConnection(systemConnectionString);
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);

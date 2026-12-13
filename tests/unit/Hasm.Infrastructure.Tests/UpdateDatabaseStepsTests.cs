@@ -26,7 +26,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     // ---------------------------------------------------------------- fixtures
 
     private sealed class PowerLoss() : UpdateJournalException("power_loss");
-    private sealed class FakeDb(string data, List<string> facts) { public string Data { get; set; } = data; public List<string> Facts { get; set; } = facts; public bool Allow { get; set; } = true; public HashSet<string> Revoked { get; } = []; }
+    private sealed class FakeDb(string data, List<string> facts) { public string? Owner { get; set; } public string Data { get; set; } = data; public List<string> Facts { get; set; } = facts; public bool Allow { get; set; } = true; public HashSet<string> Revoked { get; } = []; }
     private sealed class FakeRole(bool login, int limit) { public bool Login { get; set; } = login; public int Limit { get; set; } = limit; }
 
     private sealed class FakeOps : IUpdateDatabaseOps
@@ -82,6 +82,8 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
             if (CorruptCopyFacts) Dbs[copy].Facts.Add("class.public.stray|acl=PUBLIC:r");
             return Task.CompletedTask;
         }
+        public Task MarkOwnedByUpdateAsync(string database, string updateId, CancellationToken ct) { Hit("mark"); Dbs[database].Owner = updateId; return Task.CompletedTask; }
+        public Task<bool> IsOwnedByUpdateAsync(string database, string updateId, CancellationToken ct) { Hit("owned"); return Task.FromResult(Dbs.TryGetValue(database, out var d) && d.Owner == updateId); }
         public Task ApplyDatabasePropertiesAsync(string live, string copy, CancellationToken ct) { Hit("apply-props"); return Task.CompletedTask; }
         public Task<IReadOnlyList<string>> ReadGrantFactsAsync(string database, CancellationToken ct)
         {
@@ -331,6 +333,26 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_database_that_only_carries_the_copy_name_is_refused_never_dropped_and_never_renamed_into_live()
+    {
+        var r = NewRig();
+        var foreign = UpdateDbNaming.CopyName(r.Id, "comp2");
+        r.Ops.Dbs[foreign] = new("foreign", ["db.acl=foreign"]);                              // not created by this update: no marker
+        Assert.Equal(UpdateRunResult.RolledBack, await Engine(r).RunAsync(Ctx(r)));
+        Assert.Equal(UpdateDbCodes.CopyExists, new UpdateApplyJournal(r.State).Observe().FailureCode);
+        Assert.Equal("foreign", r.Ops.Dbs[foreign].Data);                                     // still there, untouched
+        foreach (var t in FakeOps.All) Assert.Equal("old", r.Ops.Dbs[t.LiveName].Data);
+        Assert.True(r.Ops.Roles["rt_sys"].Login && r.Ops.Roles["rt_c1"].Login && r.Ops.Roles["rt_c2"].Login);
+
+        // and a rename-back never takes an unmarked database into the live name
+        var r2 = NewRig(); r2.Migrator.FailTag = "system";
+        r2.Ops.OnCall = op => { if (op == "mark") r2.Ops.Dbs[UpdateDbNaming.CopyName(r2.Id, "sysdb")].Owner = null; };     // the marker is lost (a tampered or foreign database)
+        Assert.Equal(UpdateRunResult.RollbackFailed, await Engine(r2).RunAsync(Ctx(r2)));
+        Assert.Equal("migrated", r2.Ops.Dbs["sysdb"].Data);                                   // live not replaced
+        Assert.False(r2.Ops.Roles["rt_sys"].Login);
+    }
+
+    [Fact]
     public async Task Sessions_that_survive_the_termination_refuse_the_update_before_any_copy()
     {
         var r = NewRig();
@@ -425,6 +447,9 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
             var first = await Engine(r).RunAsync(Ctx(r));
             r.Ops.CrashAtCall = 0;
             if (first == UpdateRunResult.Stopped) await ResumeUntilSettled(r);
+            // the ONE window that can leave a copy-named database is a power loss between CREATE DATABASE and its ownership marker: that orphan is never marked (so it was never renamed or dropped by mistake) and the operator removes it
+            foreach (var t in FakeOps.All)
+                if (r.Ops.Dbs.TryGetValue(UpdateDbNaming.CopyName(r.Id, t.LiveName), out var orphan)) { Assert.Null(orphan.Owner); r.Ops.Dbs.Remove(UpdateDbNaming.CopyName(r.Id, t.LiveName)); }
             AssertRestored(r);
         }
     }

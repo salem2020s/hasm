@@ -25,6 +25,9 @@ public interface IUpdateDatabaseOps
     Task<bool> DatabaseExistsAsync(string database, CancellationToken ct);
     /// <summary>A new database <paramref name="copy"/> with the data of <paramref name="live"/> (a company: TEMPLATE copy; the system database: streamed dump and restore WITH privileges). Refuses <c>copy_exists</c>; a failure drops the half copy.</summary>
     Task CreateCopyAsync(UpdateDbTarget live, string copy, CancellationToken ct);
+    /// <summary>Marks <paramref name="database"/> as created by update <paramref name="updateId"/> (a database comment). Only a marked database is ever renamed back or dropped by the update: a database that merely carries a copy NAME is never ours.</summary>
+    Task MarkOwnedByUpdateAsync(string database, string updateId, CancellationToken ct);
+    Task<bool> IsOwnedByUpdateAsync(string database, string updateId, CancellationToken ct);
     /// <summary>Re-applies the database-level properties of <paramref name="live"/> to <paramref name="copy"/> (M4): owner, ACL (PUBLIC revoked), connection limit, per-database and per-role settings.</summary>
     Task ApplyDatabasePropertiesAsync(string live, string copy, CancellationToken ct);
     /// <summary>The grant facts (M4): database ACL, owner, connection limit and settings, and every schema, table, sequence, function and default-privilege ACL with the owner of every object, as sorted text lines.</summary>

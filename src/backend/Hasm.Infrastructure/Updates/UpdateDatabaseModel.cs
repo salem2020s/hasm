@@ -83,5 +83,5 @@ public static class UpdateDbCodes
     public const string RoleSnapshotUnreadable = "role_snapshot_unreadable", RoleSnapshotInvalid = "role_snapshot_invalid", QuiesceSessionsRemain = "quiesce_sessions_remain", UpdateLockBusy = "update_lock_busy",
         CopyFailed = "copy_failed", CopyExists = "copy_exists", CopyGrantsDiffer = "copy_grants_differ", MigrationFailed = "migration_failed", RoleChangedByUpdate = "role_changed_by_update",
         RollbackGrantsFailed = "rollback_grants_failed", RenameFailed = "rename_failed", ReopenFailed = "update_reopen_check_failed", TargetsUnreadable = "update_targets_unreadable", IntentInvalid = "update_intent_invalid",
-        ApprovalRequired = "approval_required", OperatorProofRequired = "operator_proof_required";
+        ApprovalRequired = "approval_required", OperatorProofRequired = "operator_proof_required", InvalidPayload = "invalid_payload";
 }

@@ -148,6 +148,27 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or BackupException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
     }
 
+    private static string OwnerMarker(string updateId) => "hasm-update:" + updateId;
+
+    public async Task MarkOwnedByUpdateAsync(string database, string updateId, CancellationToken ct)
+    {
+        if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
+        try
+        {
+            await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
+            await ExecAsync(conn, $"COMMENT ON DATABASE {Q(database)} IS {Lit(OwnerMarker(updateId))}", ct);
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+    }
+
+    public async Task<bool> IsOwnedByUpdateAsync(string database, string updateId, CancellationToken ct)
+    {
+        await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
+        await using var cmd = new NpgsqlCommand("SELECT shobj_description(d.oid, 'pg_database') FROM pg_database d WHERE d.datname = @n", conn);
+        cmd.Parameters.AddWithValue("n", database);
+        return await cmd.ExecuteScalarAsync(ct) is string text && string.Equals(text, OwnerMarker(updateId), StringComparison.Ordinal);
+    }
+
     public async Task ApplyDatabasePropertiesAsync(string live, string copy, CancellationToken ct)
     {
         try
