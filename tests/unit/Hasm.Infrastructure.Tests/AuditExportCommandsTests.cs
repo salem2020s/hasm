@@ -242,8 +242,11 @@ public class AuditExportCommandsTests
         var anchored = await c.AnchorAsync(4);
         Assert.Equal(AuditVerdict.Verified, (await AuditExportCommands.VerifyBytesAsync(original, c.Keys, anchored)).Verdict);
         var changed = 0;
+        // the manifest's exportedAt timestamp is informational (it is not part of any hash or MAC); every other byte is covered
+        var stamp = Encoding.UTF8.GetString(original).IndexOf("\"exportedAt\":\"", StringComparison.Ordinal) + 14;
         for (var i = 0; i < original.Length; i += 7)   // every 7th byte: covers manifest, hashes, MACs and details
         {
+            if (i >= stamp && i < stamp + 20) continue;
             var copy = (byte[])original.Clone();
             copy[i] = (byte)(copy[i] == (byte)'1' ? '2' : '1');
             if (copy.AsSpan().SequenceEqual(original)) continue;

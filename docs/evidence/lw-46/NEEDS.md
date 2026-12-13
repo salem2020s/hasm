@@ -16,6 +16,10 @@ No migration, settings table or schema change is needed: S4 reporting and previe
 
 Until then the new commands are refused at start-up ("not classified for independent approval") and that one existing unit test fails. Everything else is implemented and unit-tested through `AuditExportCommands`, which does not depend on the Admin entry point.
 
+## N3. Existing test `AuditExportTests.Export_verifier_never_touches_a_database_or_the_filesystem_and_is_not_wired_into_production` (Cloud)
+
+Its last assertion (no source file other than `AuditExport.cs` mentions `AuditExport`/`AuditExportVerifier`/`AuditExportReport`) was written for the INERT state and now fails by design because S3b wires the export. I may not edit existing tests. Cloud should allow-list the new callers (`AuditExportCommands.cs`, `AuditFileSafety.cs`-free, `Hasm.Admin/Program.cs` via `AuditExportCommands`) in that test; the first half of the test (AuditExport.cs itself has no database, file or process access) still passes.
+
 ## N2. NuGet restore
 
 The worktree had no `obj/project.assets.json` (no restore, no network). See METRICS.md for how builds and tests were run.
