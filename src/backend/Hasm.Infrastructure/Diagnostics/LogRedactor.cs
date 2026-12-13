@@ -37,7 +37,7 @@ public static class LogRedactor
     private static readonly Regex AuthScheme = new(@"\b(?:Bearer|Basic|Negotiate|Digest)\s+[A-Za-z0-9._~+/=\-]+", O | RegexOptions.IgnoreCase, Timeout);
     private static readonly Regex HeaderLine = new(@"\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token|X-Csrf-Token|X-Xsrf-Token)\s*:[^\r\n]*", O | RegexOptions.IgnoreCase, Timeout);
     // name (optionally quoted) then = or : then a quoted value, or an unquoted value running to ; & or end of line (connection strings, query strings, config dumps).
-    private static readonly Regex KeyValue = new(@"(?<q>[""']?)(?<name>[\w.\-]{0,40}(?:" + SensitiveWords + @")[\w.\-]{0,40})\k<q>\s*(?::|=|=>)\s*(?:""(?:[^""\\]|\\.|"""")*""|'(?:[^'\\]|\\.|'')*'|[^;&\r\n]*)", O | RegexOptions.IgnoreCase, Timeout);
+    private static readonly Regex KeyValue = new(@"(?<q>[""']?)(?<name>[\w.\-]{0,40}(?:" + SensitiveWords + @")[\w.\-]{0,40})\k<q>\s*(?::|=|=>)\s*(?<v>""(?:[^""\\]|\\.|"""")*""|'(?:[^'\\]|\\.|'')*'|[^;&\r\n]*)", O | RegexOptions.IgnoreCase, Timeout);
     // pgpass line "host:port:database:user:password" (review L-5): the whole password field (to the end of the line) is replaced; the port must be digits or "*" and the line must start with the host, so timestamps and prose are not touched.
     private static readonly Regex PgPass = new(@"^(?<pre>[ \t]*[^\s:]{1,255}:(?:\d{1,5}|\*):[^:\s]*:[^:\s]*:)[^\r\n]+$", O | RegexOptions.Multiline, Timeout);
     private static readonly Regex TokenBlob = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{32,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
@@ -64,6 +64,8 @@ public static class LogRedactor
             s = Decode(s);
             s = FoldSeparators(s);   // after Decode, so percent-encoded look-alikes are folded too (review L-2)
             Budget();
+            s = Harden(s, Budget);   // S1 revision (TR-4.6-REDACTOR-LIMITS): split, look-alike, JSON-escaped and base64-wrapped key names
+            Budget();
             s = Pem.Replace(s, Redacted);
             s = OtpAuth.Replace(s, Redacted);
             Budget();
@@ -78,6 +80,7 @@ public static class LogRedactor
             Budget();
             s = PgPass.Replace(s, m => m.Groups["pre"].Value + Redacted);
             s = KeyValue.Replace(s, m => m.Groups["q"].Value + m.Groups["name"].Value + m.Groups["q"].Value + "=" + Redacted);
+            s = PgKeyDetail.Replace(s, m => "Key (" + m.Groups["c"].Value + ")=(" + Redacted + ")");   // PostgreSQL "DETAIL: Key (email)=(value) already exists": the value is row data
             Budget();
             s = TokenBlob.Replace(s, m => LooksLikeSecret(m.Value) && !Guid.TryParseExact(m.Value, "D", out _) ? Redacted : m.Value);
             Budget();
@@ -86,6 +89,209 @@ public static class LogRedactor
         }
         catch (RegexMatchTimeoutException) { return Unsafe; }
         catch (Exception) { return Unsafe; }
+    }
+
+    private static readonly Regex PgKeyDetail = new(@"\bKey \((?<c>[^)\r\n]{0,200})\)=\((?<v>[^)\r\n]{0,500})\)", O, Timeout);
+    // A run of line breaks (CR, LF, VT, FF, NEL, LS, PS, and the JSON/C escapes \n and \r written as text) with the spaces and tabs around them; whitespace-only lines inside
+    // the run belong to it (review N-1 of LW-47), so a blank line between two fragments of a split name does not hide it. Used only to find split key names.
+    private static readonly Regex LineBreakRun = new(@"[ \t]*(?:(?:[\r\n\v\f\u0085\u2028\u2029]|\\+[nr])[ \t]*)+", O, Timeout);
+    private static readonly char[] BreakChars = ['\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029'];
+    private static readonly Regex UnicodeEscape = new(@"\\+u([0-9a-fA-F]{4})|\\+x([0-9a-fA-F]{2})", O, Timeout);
+    private static readonly Regex Base64Run = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{16,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
+
+    // Look-alike letters (Cyrillic and Greek) that render like Latin letters; NFKC already folds fullwidth and mathematical alphanumerics.
+    private static readonly Dictionary<char, char> LookAlikes = BuildLookAlikes();
+    private static Dictionary<char, char> BuildLookAlikes()
+    {
+        const string from = "асеорхуіјѕԁһԛԝкАВЕКМНОРСТХІЈЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧαεικνορτυχıѕ";
+        const string to   = "aceopxyijsdhqwkABEKMHOPCTXIJSABEZHIKMNOPTYXaeiknoptyxis";
+        var d = new Dictionary<char, char>();
+        for (var i = 0; i < from.Length && i < to.Length; i++) d[from[i]] = to[i];
+        return d;
+    }
+
+    private static int Count(Regex r, string s) { var n = 0; for (var m = r.Match(s); m.Success; m = m.NextMatch()) n++; return n; }
+
+    /// <summary>
+    /// Detection-driven hardening. The escape and look-alike steps build an alternative VIEW of the text (JSON/hex escapes decoded, look-alikes folded; line breaks KEPT) and adopt it only when it exposes MORE
+    /// sensitive name/value pairs than the text as given (an unquoted value runs to the end of its line, so within one line an earlier pair cannot hide a later one). Key names split over line breaks are found
+    /// per line break, independent of any earlier value (review M-1 of LW-47): a break is removed only when a sensitive name starts before it and that pair's separator lies after it. Text without
+    /// such a break is not altered; a break IS removed (safe-direction over-redaction, documented in docs/PHASE-4.6.md) when an ordinary word before it and a name/value after it happen to form a sensitive name,
+    /// e.g. "user logged in\nkey: rotated" ("inkey: rotated" is redacted). Base64 runs that decode to a credential pair are replaced whole.
+    /// </summary>
+    private static string Harden(string s, Action budget)
+    {
+        var baseCount = -1;
+        int Base() => baseCount < 0 ? baseCount = Count(KeyValue, s) : baseCount;
+        void Adopt(string variant)
+        {
+            if (variant == s) return;
+            budget();
+            var c = Count(KeyValue, variant);
+            if (c > Base()) { s = variant; baseCount = c; }
+        }
+        // The views are CUMULATIVE (a name made of escaped look-alikes needs both steps), each tried for adoption; a split over line breaks is then searched in the most decoded view as well.
+        var w = s;
+        if (w.Contains("\\u", StringComparison.Ordinal) || w.Contains("\\x", StringComparison.Ordinal))
+        {
+            for (var i = 0; i < 2 && UnicodeEscape.IsMatch(w); i++)   // one level of escaping, plus one for double-escaped text
+                w = UnicodeEscape.Replace(w, m => ((char)Convert.ToInt32(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, 16)).ToString());
+            Adopt(w);
+        }
+        var nonAscii = false;
+        foreach (var c in w) if (c > 127) { nonAscii = true; break; }
+        if (nonAscii)
+        {
+            string f;
+            try { f = w.Normalize(NormalizationForm.FormKC); } catch (ArgumentException) { f = w; }
+            var sb = new StringBuilder(f.Length);
+            foreach (var c in f) sb.Append(LookAlikes.TryGetValue(c, out var l) ? l : c);
+            w = sb.ToString();
+            Adopt(w);
+        }
+        if (s.IndexOfAny(BreakChars) >= 0 || s.Contains('\\') || w.IndexOfAny(BreakChars) >= 0 || w.Contains('\\'))
+        {
+            budget();
+            var joinedView = w == s ? s : JoinSplitNames(w, budget);
+            s = joinedView != w ? joinedView : JoinSplitNames(s, budget);
+        }
+        budget();
+        s = Base64Run.Replace(s, m => DecodesToCredential(m.Value) ? Redacted : m.Value);
+        return s;
+    }
+
+    // Characters a key name (optionally quoted) can consist of; a fragment made only of these can be part of a name split over several lines.
+    private static readonly Regex TrailingNameRun = new(@"[\w.\-""']{1,128}$", O, Timeout);
+    private static readonly Regex WholeNameRun = new(@"^[\w.\-""']+$", O, Timeout);
+    private const int MaxSplitCarry = 128;   // a sensitive name is at most 40 + longest word + 40 characters plus quotes
+    private const int MaxSplitHead = 256;    // enough of the next line for the rest of a name and its separator
+
+    /// <summary>
+    /// True when a sensitive pair whose NAME starts in <paramref name="tail"/> (the name characters just before a line break) has its separator in <paramref name="head"/> (the text after the break):
+    /// the break splits a key name. <paramref name="nameStart"/> is the position of that name in <paramref name="tail"/>. Earlier values cannot hide the name because <paramref name="tail"/> holds name characters only.
+    /// </summary>
+    private static bool CrossesBreak(string tail, string head, out int nameStart) => CrossesBreak(tail, head, out nameStart, out _);
+
+    private static bool CrossesBreak(string tail, string head, out int nameStart, out bool quoted)
+    {
+        nameStart = -1; quoted = false;
+        if (tail.Length == 0 || head.Length == 0) return false;
+        if (head.Length > MaxSplitHead) head = head[..MaxSplitHead];
+        if (head.IndexOfAny([':', '=']) < 0) return false;   // no separator after the break: nothing to join
+        var window = tail + head;
+        for (var m = KeyValue.Match(window); m.Success && m.Index < tail.Length; m = m.NextMatch())
+        {
+            var name = m.Groups["name"];
+            if (name.Index < tail.Length && m.Groups["v"].Index > tail.Length) { nameStart = name.Index; quoted = m.Groups["q"].Length > 0; return true; }
+        }
+        return false;
+    }
+
+    private static readonly Regex AlnumRun = new(@"[A-Za-z0-9]{16,}", O, Timeout);
+
+    /// <summary>
+    /// Review P-1: names are short word fragments, so a carried tail never includes a token-like run (16+ letters/digits that are all hex or mix letters and digits, or 24+ with
+    /// upper and lower case, as hex digests, JWT parts and base64 are). Returns the start of the plausible name part of <paramref name="carry"/> (after the last such run).
+    /// Without this, "id &lt;40 hex&gt;\ntoken: 1" would fold the hex value INTO the name "&lt;hex&gt;token" and print it.
+    /// </summary>
+    private static int PlausibleNameStart(string carry)
+    {
+        var start = 0;
+        for (var m = AlnumRun.Match(carry); m.Success; m = m.NextMatch())
+        {
+            var r = m.Value;
+            bool hex = true, digit = false, letter = false, upper = false, lower = false;
+            foreach (var c in r)
+            {
+                if (!char.IsAsciiHexDigit(c)) hex = false;
+                if (char.IsAsciiDigit(c)) digit = true; else letter = true;
+                if (char.IsAsciiLetterUpper(c)) upper = true; else if (char.IsAsciiLetterLower(c)) lower = true;
+            }
+            if (hex || (digit && letter) || (r.Length >= 24 && upper && lower)) start = m.Index + m.Length;
+        }
+        return start;
+    }
+
+    /// <summary>Removes exactly the line breaks that split a sensitive key name (see <see cref="CrossesBreak"/>), including every break inside a name split over more than two lines; other breaks stay.</summary>
+    private static string JoinSplitNames(string s, Action budget)
+    {
+        var breaks = LineBreakRun.Matches(s);
+        if (breaks.Count == 0) return s;
+        var marked = new bool[breaks.Count];
+        var any = false;
+        var carry = "";
+        var carryBreaks = new List<(int Break, int Position)>();
+        var segStart = 0;
+        for (var i = 0; i < breaks.Count; i++)
+        {
+            if ((i & 63) == 63) budget();
+            var seg = s[segStart..breaks[i].Index];
+            if (string.IsNullOrWhiteSpace(seg)) { }                           // nothing between two breaks: the name (if any) continues (N-1)
+            else if (WholeNameRun.IsMatch(seg)) carry += seg;                  // a pure name fragment continues the name of the previous line
+            else { var t = TrailingNameRun.Match(seg); carry = t.Success ? t.Value : ""; carryBreaks.Clear(); }
+            var cut = Math.Max(carry.Length - MaxSplitCarry, PlausibleNameStart(carry));
+            if (cut > 0)
+            {
+                carry = carry[cut..];
+                carryBreaks = carryBreaks.Where(b => b.Position - cut > 0).Select(b => (b.Break, b.Position - cut)).ToList();
+            }
+            var nextStart = breaks[i].Index + breaks[i].Length;
+            var nextEnd = i + 1 < breaks.Count ? breaks[i + 1].Index : s.Length;
+            if (CrossesBreak(carry, s[nextStart..nextEnd], out var nameStart, out var quoted))
+            {
+                var join = carryBreaks.Where(b => b.Position > nameStart).Select(b => b.Break).Append(i).ToList();
+                // Review P-2: a written \n or \r (no real line break) splits a name only inside a quoted (JSON-like) key; elsewhere it is far more likely a path (C:\data\new_file).
+                if (quoted || join.All(b => breaks[b].Value.IndexOfAny(BreakChars) >= 0))
+                {
+                    foreach (var b in join) marked[b] = true;
+                    any = true;
+                }
+            }
+            carryBreaks.Add((i, carry.Length));
+            segStart = nextStart;
+        }
+        if (!any) return s;
+        var sb = new StringBuilder(s.Length);
+        var at = 0;
+        for (var i = 0; i < breaks.Count; i++)
+        {
+            if (!marked[i]) continue;
+            sb.Append(s, at, breaks[i].Index - at);
+            at = breaks[i].Index + breaks[i].Length;
+        }
+        sb.Append(s, at, s.Length - at);
+        return sb.ToString();
+    }
+
+    /// <summary>True when two CONSECUTIVE lines joined (as a split key name would be) expose a sensitive pair that neither line shows alone. Used by the bundle writer, which scans line by line. Never throws (a timeout counts as "yes": the caller then redacts the joined text).</summary>
+    internal static bool JoinedLinesExposePair(string first, string second)
+    {
+        if (first.Length == 0 || second.Length == 0 || first.Length + second.Length > 8192) return false;
+        try
+        {
+            // M-1: the name is searched in the trailing name characters of the first line only, so an earlier value on that line cannot swallow it.
+            var tail = TrailingNameRun.Match(first);
+            var t = tail.Success ? tail.Value[PlausibleNameStart(tail.Value)..] : "";
+            return (t.Length > 0 && CrossesBreak(t, second, out _))
+                || Count(KeyValue, first + second) > Count(KeyValue, first) + Count(KeyValue, second);
+        }
+        catch (RegexMatchTimeoutException) { return true; }
+        catch (Exception) { return true; }
+    }
+
+    private static bool DecodesToCredential(string run)
+    {
+        try
+        {
+            var b = run.TrimEnd('=').Replace('-', '+').Replace('_', '/');
+            b = b.PadRight((b.Length + 3) / 4 * 4, '=');
+            var buf = new byte[b.Length / 4 * 3];
+            if (!Convert.TryFromBase64String(b, buf, out var n) || n < 8) return false;
+            var text = new UTF8Encoding(false, true).GetString(buf, 0, n);
+            foreach (var ch in text) if (char.IsControl(ch) && ch is not ('\t' or '\r' or '\n')) return false;
+            return KeyValue.IsMatch(text);
+        }
+        catch (Exception ex) when (ex is not RegexMatchTimeoutException) { return false; }
     }
 
     /// <summary>Percent-encoded text is decoded once (so an encoded secret is matched by the same patterns) and the decoded form is what is scanned and kept; invalid sequences keep the original.</summary>
