@@ -455,11 +455,34 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 286)   # 260 (worker) + 26 supervised hook-up lines outside the block
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 296)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines (describe_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
             self.assertIn(must.strip(), [l.strip() for l in b], must)
     def test_v06_baseline_is_a_fixture_only_and_never_imported(self):
         t = V07.read_text(); self.assertNotIn('hasm_console_v06', t.replace('streaming-pilot-v06', ''))
+class ToolDisplay(unittest.TestCase):
+    class B:   # minimal stand-ins for SDK blocks
+        def __init__(self, **kw): self.__dict__.update(kw)
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self._tmp, True)
+        global V; V = load(self._tmp)
+    def test_pilot_keeps_unexpected_tool_request_wording(self):
+        self.assertEqual(V.describe_tool_use(self.B(name='Bash', input={'command': 'ls'}), tools_allowed=False), '[Unexpected tool request denied: Bash]')
+    def test_worker_and_supervised_show_a_request_not_a_denial(self):
+        for name, inp, want in (('Bash', {'command': 'dotnet build  --no-restore'}, '[tool request: Bash dotnet build --no-restore]'),
+                                ('Read', {'file_path': 'src/a.cs'}, '[tool request: Read src/a.cs]'), ('Grep', {'pattern': 'x', 'path': 'src'}, '[tool request: Grep x]')):
+            line = V.describe_tool_use(self.B(name=name, input=inp), tools_allowed=True)
+            self.assertEqual(line, want); self.assertNotIn('denied', line)
+    def test_long_and_multiline_input_is_one_short_line(self):
+        line = V.describe_tool_use(self.B(name='Bash', input={'command': 'echo ' + 'a' * 500 + '\nrm x'}), tools_allowed=True)
+        self.assertNotIn('\n', line); self.assertLessEqual(len(line), 175)
+    def test_tool_result_only_errors_are_shown(self):
+        self.assertEqual(V.describe_tool_result(self.B(is_error=False, content='ok')), '')
+        self.assertEqual(V.describe_tool_result(self.B(is_error=None, content='ok')), '')
+        e = V.describe_tool_result(self.B(is_error=True, content=[{'type': 'text', 'text': 'verifier path check refused x'}]))
+        self.assertEqual(e, '[tool refused or failed: verifier path check refused x]')
+
+
 if __name__ == '__main__': unittest.main()

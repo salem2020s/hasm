@@ -568,6 +568,28 @@ def supervised_system_prompt(s):
             'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
             'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
+def _one_line(v, n=140):
+    t = ' '.join(str(v).split())
+    return t if len(t) <= n else t[:n - 3] + '...'
+
+
+def describe_tool_use(b, tools_allowed):
+    """Display line for a tool request. In the tool-free pilot every tool request is unexpected; in worker/supervised mode a request is normal (the PreToolUse guard decides), so it is shown as a request, never as a denial."""
+    name = getattr(b, 'name', '?')
+    if not tools_allowed: return f'[Unexpected tool request denied: {name}]'
+    inp = getattr(b, 'input', None) or {}
+    what = inp.get('command') or inp.get('file_path') or inp.get('pattern') or inp.get('path') or ''
+    return f'[tool request: {name}{(" " + _one_line(what)) if what else ""}]'
+
+
+def describe_tool_result(b):
+    """Display line for a tool result: only an error result is shown (a guard denial arrives as an error result carrying the guard's reason); a successful result stays silent."""
+    if not getattr(b, 'is_error', False): return ''
+    c = getattr(b, 'content', '')
+    if isinstance(c, list): c = ' '.join(str(x.get('text', '')) if isinstance(x, dict) else str(x) for x in c)
+    return f'[tool refused or failed: {_one_line(c)}]'
+
+
 # ---- end supervised mode
 
 
@@ -612,6 +634,10 @@ async def pilot(args):
     from prompt_toolkit.patch_stdout import patch_stdout
     from claude_agent_sdk import (ClaudeSDKClient, ClaudeAgentOptions, HookMatcher,
                                   AssistantMessage, TextBlock, ToolUseBlock, ResultMessage)
+    try:
+        from claude_agent_sdk import UserMessage, ToolResultBlock
+    except ImportError:   # older SDK: tool results are not displayed, tool requests still are
+        UserMessage = ToolResultBlock = None
     if not os.environ.get('ANTHROPIC_API_KEY'):
         raise RuntimeError('ANTHROPIC_API_KEY missing')
     wctx = worker_setup(args) if args.worker else None   # fails closed; registers this slot with the broker
@@ -675,7 +701,10 @@ async def pilot(args):
                             if isinstance(msg, AssistantMessage):
                                 for b in msg.content:
                                     if isinstance(b, TextBlock): print(b.text)
-                                    elif isinstance(b, ToolUseBlock): print(f'[Unexpected tool request denied: {b.name}]')
+                                    elif isinstance(b, ToolUseBlock): print(describe_tool_use(b, tools_allowed=(wctx is not None or sctx is not None)))
+                            elif UserMessage is not None and isinstance(msg, UserMessage) and isinstance(msg.content, list):
+                                for b in msg.content:
+                                    if isinstance(b, ToolResultBlock) and (line := describe_tool_result(b)): print(line)
                             elif isinstance(msg, ResultMessage):
                                 if session is not None and msg.session_id != session:
                                     raise RuntimeError('Unexpected SDK session ID')
