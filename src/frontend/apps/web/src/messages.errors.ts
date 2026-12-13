@@ -132,6 +132,15 @@ const ar2 = dual({
   counter_account_not_postable: "الحساب المقابل حساب مجموعة ولا يقبل الترحيل.",
   counter_account_inactive: "الحساب المقابل غير نشط.",
   counter_account_currency_not_base: "الحساب المقابل يجب أن يكون بالعملة الأساسية.",
+  // attachment scan evidence and storage quota (Phase 3.12, company 0072; owner Q3=B: a file without positive scan evidence is never served)
+  attachment_quarantined: "تعذّر تنزيل الملف لأنه لم يثبت بعد أنه سليم من البرمجيات الخبيثة؛ يبقى محجوباً إلى أن يؤكد الفحص سلامته.",
+  scanner_not_enabled: "فحص البرمجيات الخبيثة غير مفعّل، فلا يمكن إعادة فحص الملف.",
+  no_release_request: "لا يوجد طلب إفراج مفتوح لهذا الملف.",
+  positive_required: "يجب أن تكون القيمة أكبر من صفر.",
+  quota_request_refused: "رُفض طلب زيادة حصة التخزين.",
+  quota_decision_refused: "رُفض قرار طلب حصة التخزين.",
+  quota_lower_refused: "رُفض تخفيض حصة التخزين.",
+  quota_request_not_found: "طلب حصة التخزين غير موجود.",
 });
 
 const en2 = dual({
@@ -254,6 +263,15 @@ const en2 = dual({
   counter_account_not_postable: "The counter account is a group account and cannot be posted to.",
   counter_account_inactive: "The counter account is not active.",
   counter_account_currency_not_base: "The counter account must be in the base currency.",
+  // attachment scan evidence and storage quota (Phase 3.12, company 0072; owner Q3=B: a file without positive scan evidence is never served)
+  attachment_quarantined: "The file cannot be downloaded because it has not been confirmed free of malware. It stays blocked until a scan confirms it is safe.",
+  scanner_not_enabled: "Malware scanning is not enabled, so the file cannot be rescanned.",
+  no_release_request: "There is no open release request for this file.",
+  positive_required: "The value must be greater than zero.",
+  quota_request_refused: "The storage quota increase request was refused.",
+  quota_decision_refused: "The decision on the storage quota request was refused.",
+  quota_lower_refused: "The storage quota reduction was refused.",
+  quota_request_not_found: "The storage quota request was not found.",
 });
 
 export const serviceErrorsAr: Record<string, string> = {

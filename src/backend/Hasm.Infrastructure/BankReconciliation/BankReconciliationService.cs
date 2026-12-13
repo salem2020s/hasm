@@ -50,7 +50,7 @@ public static class BankReconciliationAuditEvents
 }
 
 /// <summary>
-/// Phase 3.20 slice (a): statement import with evidence-based classification and manual review (no line is discarded), one open reconciliation session per bank account, matches and reversal flags (company migration of tools/schema/company-0074-bank-reconciliation.cjs; NOT AUTHORIZED, branch only). INERT: nothing calls
+/// Phase 3.20 slice (a): statement import with evidence-based classification and manual review (no line is discarded), one open reconciliation session per bank account, matches and reversal flags (company migration of tools/schema/company-0074-bank-reconciliation.cjs; authorized at the exact hash by owner A-2 of 2026-12-13; inert, no production activation). INERT: nothing calls
 /// it in production; it posts NOTHING and writes off NOTHING (differences, fees and adjustments are separate approved documents, an open owner question), has no tolerance and no bank file parser (formats are an open owner question: the
 /// caller supplies already-parsed lines). <b>No authorization here by design</b>: the later management slice wraps it. PostgreSQL judges every invariant (see the migration); this service never trusts itself for them.
 /// </summary>
