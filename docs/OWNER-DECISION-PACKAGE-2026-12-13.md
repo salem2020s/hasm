@@ -1,5 +1,7 @@
 # Owner decision package, 2026-12-13 (DRAFT, consolidated; nothing here is decided)
 
+SUPERSEDED by `docs/OWNER-DECISION-REPORT-2026-12-13.md` (re-verified report; rows A-1..A-5, P-4, T-1, N-1 and X-3 below are already decided or within the lead's authority).
+
 Status: compiled from existing records only (base `origin/main` `0077a055`; refreshes `docs/OWNER-PACKAGE-2026-12-12.md` from `origin/docs/owner-package-2026-12-12`). It decides nothing, invents no accounting rule and changes no protected file. "Recommendation" repeats what a cited record states; it is labelled "recommendation, not a decision"; "none recorded" means the sources name none. Every item stays fail-closed until answered. Sources on unmerged branches are branch-qualified. Trust GitHub over this text. Reply with one letter per row id.
 
 ## Dropped as already answered or authorized (verified in the repository)
