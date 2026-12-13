@@ -90,7 +90,7 @@ test('export: wrong branch names are refused (main, release, another task, not u
 });
 test('export: an extra commit outside the base (a merge, a foreign parent, or a base that is not the parent) is refused', () => {
   let x = layout(); try { // merge of a side branch
-    good(x.wt); g(x.wt, 'checkout', '-q', '-b', 'side', x.base); commit(x.wt, { 'docs/evidence/ls-001/s.txt': 's\n' }); g(x.wt, 'checkout', '-q', BRANCH);
+    good(x.wt); g(x.wt, 'checkout', '-q', '-b', 'side', x.base); commit(x.wt, { 'README.md': 's\n' }); g(x.wt, 'checkout', '-q', BRANCH);
     g(x.wt, ...WORKER, 'merge', '-q', '--no-ff', '-m', 'merge' + fence(), 'side'); assert.equal(refused(x, 'NOT_LINEAR').code, 'NOT_LINEAR');
   } finally { x.cleanup(); }
   x = layout(); try { // the base moved: the branch was started from a different commit than the reservation base
