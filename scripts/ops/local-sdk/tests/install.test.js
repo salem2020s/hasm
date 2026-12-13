@@ -151,3 +151,12 @@ test('powershell: parser check with pwsh or Windows PowerShell when available (N
     const r = spawnSync(PARSER.exe, ['-NoProfile', '-Command', `$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${PARSER.conv(path.join(INST, f))}',[ref]$null,[ref]$e)|Out-Null;if($e){$e|%{$_.Message};exit 1}`], { encoding: 'utf8' }); assert.equal(r.status, 0, f + r.stdout);
   }
 });
+test('docs consistency: every mutant id named in the design doc exists in the mutation gate; locked mode is described as conditional (the repository has no packages.lock.json); no "used automatically" claims', () => {
+  const root = path.resolve(__dirname, '..', '..', '..', '..'); const design = fs.readFileSync(path.join(root, 'docs/LOCAL-SDK-EXECUTION-DESIGN.md'), 'utf8'); const inst = fs.readFileSync(path.join(root, 'docs/LOCAL-SDK-INSTALL.md'), 'utf8');
+  const mut = fs.readFileSync(path.join(__dirname, 'mutation-check.js'), 'utf8'); const ids = new Set([...mut.matchAll(/id: '([a-z0-9-]+)'/g)].map((m) => m[1]));
+  for (const m of design.matchAll(/mutants? `([a-z0-9-]+)`(?:, `([a-z0-9-]+)`)*/g)) assert.ok(ids.has(m[1]), `design names a mutant that does not exist: ${m[1]}`);
+  for (const m of design.matchAll(/`([a-z0-9]+(?:-[a-z0-9]+){2,})`/g)) if (/^(io-uring|clone-newuser|x32-guard|usr-lib-wsl|inherited-fds|root-left|stray-path|killed-reported|drain-limit|git-wildcard|mount-allow|seccomp-removed|cache-manifest|selfcheck-from|hook-timeout|root-write|caller-summary|locked-mode)/.test(m[1])) assert.ok(ids.has(m[1]), `unknown mutant ${m[1]}`);
+  assert.ok(!/used automatically/i.test(inst + design), 'no "used automatically" claim');
+  for (const t of [inst, design]) assert.match(t, /no `packages\.lock\.json`|has none today|has no `packages\.lock\.json`/);
+  const code = fs.readFileSync(path.join(root, 'scripts/ops/local-sdk/pg-boundary/boundary.js'), 'utf8'); assert.ok(code.includes("locked ? '--locked-mode'"), 'the documented locked mode exists in code');
+});

@@ -55,6 +55,7 @@ const MUTANTS = [
   { id: 'killed-reported-as-timeout', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'const fired = step.timeout_s && (Date.now() - t0) >= step.timeout_s * 1000 - 250;', to: 'const fired = true;' },
   { id: 'drain-limit-removed', file: 'scripts/ops/local-sdk/pg-boundary/drain.js', test: 'boundary.test.js', from: 'if (now() - t0 >= limitMs) {', to: 'if (false) {' },
   { id: 'git-wildcard-pattern-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if c != '*' or recursive: return False", to: 'pass' },
+  { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
@@ -65,7 +66,7 @@ function run(root, test) {
     const r = spawnSync(py, ['-W', 'ignore', '-m', 'unittest', path.basename(test, '.py')], { cwd: dir, encoding: 'utf8', env: { ...process.env, HASM_SDK_ENV: 'test' }, timeout: 960000 }); const n = /Ran (\d+) tests?/.exec(r.stderr || ''); const f = /failures=(\d+)/.exec(r.stderr || ''); const e = /errors=(\d+)/.exec(r.stderr || '');
     const fail = (f ? Number(f[1]) : 0) + (e ? Number(e[1]) : 0); return { pass: Math.max(0, (n ? Number(n[1]) : 0) - fail), fail: r.status === 0 ? 0 : Math.max(1, fail), skipped: 0, status: r.status };
   }
-  const r = spawnSync('/usr/bin/timeout', ['-k', '15', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=20000', path.join(root, 'scripts/ops/local-sdk/tests', test)], { encoding: 'utf8', env: { ...process.env, LSB_BROKER_DIR: '', LSB_BOUNDARY_DIR: '' }, timeout: 960000 });
+  const r = spawnSync('/usr/bin/timeout', ['-k', '15', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', path.join(root, 'scripts/ops/local-sdk/tests', test)], { encoding: 'utf8', env: { ...process.env, LSB_BROKER_DIR: '', LSB_BOUNDARY_DIR: '' }, timeout: 960000 });
   const m = (k) => Number((/^# (?:pass|fail) (\d+)/m.exec(r.stdout.replace(new RegExp(`^# (?!${k})\\w+ \\d+$`, 'gm'), '')) || [])[1] || 0);
   const num = (k) => { const x = new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.stdout); return x ? Number(x[1]) : 0; };
   return { pass: num('pass'), fail: num('fail'), skipped: num('skipped'), status: r.status, timed_out: r.status === 124 || r.status === null, cancelled: num('cancelled'), total: num('tests'), _m: m };
@@ -78,10 +79,10 @@ for (const m of MUTANTS.filter((x) => !process.env.MUT_ONLY || x.id === process.
   const base = baseCache[m.test] || (baseCache[m.test] = run(tmp, m.test));
   if (!src.includes(m.from)) { results.push({ id: m.id, status: 'ERROR', detail: 'mutation anchor not found' }); fs.rmSync(tmp, { recursive: true, force: true }); continue; }
   fs.writeFileSync(f, src.replace(m.from, m.to));
-  const mut = run(tmp, m.test);
+  const mut = run(tmp, m.test); if (mut.cancelled > 0) mut.fail += mut.cancelled;      // a cancelled (hung) test of a MUTANT counts as a failure; a cancelled baseline is an ERROR below
   const incomplete = (x) => x.timed_out || x.cancelled > 0 || (x.total !== undefined && x.total !== x.pass + x.fail + x.skipped);
   // the baseline must be complete; a mutant run may be cut short only when it already FAILED (a mutant that crashes or hangs the suite is killed), never when it looks green
-  if (incomplete(base) || (mut.fail === 0 && (incomplete(mut) || (base.total !== undefined && mut.total !== base.total)))) { results.push({ id: m.id, status: 'ERROR', detail: 'the test run was incomplete (timed out, cancelled, or fewer tests ran than in the baseline): a partial result is never counted as survived or killed' }); CL.killTestProcesses(0); CL.scrubFixtures(); fs.rmSync(tmp, { recursive: true, force: true }); continue; }
+  if (incomplete(base) || (mut.fail === 0 && (incomplete(mut) || (base.total !== undefined && mut.total !== base.total)))) { results.push({ id: m.id, status: 'ERROR', detail: 'the test run was incomplete (timed out, cancelled, or fewer tests ran than in the baseline): a partial result is never counted as survived or killed', base: { pass: base.pass, fail: base.fail, cancelled: base.cancelled, total: base.total }, mutant: { pass: mut.pass, fail: mut.fail, cancelled: mut.cancelled, total: mut.total } }); CL.killTestProcesses(0); CL.scrubFixtures(); fs.rmSync(tmp, { recursive: true, force: true }); continue; }
   const skippedAll = base.pass === 0;
   results.push({ id: m.id, test: m.test, baseline: { pass: base.pass, fail: base.fail, skipped: base.skipped }, mutant: { pass: mut.pass, fail: mut.fail }, killed: base.fail === 0 && mut.fail > 0, status: skippedAll ? 'NOT_VERIFIED' : (base.fail === 0 && mut.fail > 0 ? 'KILLED' : 'SURVIVED') });
   const left = CL.killTestProcesses(0).length;      // review R3-L4: a mutant that removes a kill mechanism leaves processes by construction: they are killed (pid + start time) and counted

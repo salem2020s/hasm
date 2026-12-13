@@ -675,6 +675,20 @@ rtp('NEW2-M1: a real prefetch (offline, empty classlib) restores as the prefetch
   assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')).filter((n) => n.startsWith('prefetch-')), [], 'the temporary tree is removed');
   refused(() => B.prefetch({ cfg, repo, baseSha: sha, netPrivate: true }), /never overwritten/);
 });
+test('locked mode: the prefetch plan restores with --locked-mode when told (lock file in the trusted base copy), otherwise --force-evaluate', () => {
+  const cfg = { ...mkCfg(), prefetch_unpriv: { user: 'lsdkpf', uid: 59904, gid: 59904 } };
+  assert.ok(B.prefetchPlan(cfg, 'a'.repeat(40), '/var/lib/x/pf', '/c', { locked: true }).steps[0].argv.includes('--locked-mode'));
+  const un = B.prefetchPlan(cfg, 'a'.repeat(40), '/var/lib/x/pf', '/c').steps[0].argv; assert.ok(un.includes('--force-evaluate') && !un.includes('--locked-mode'));
+});
+rtp('locked mode: a packages.lock.json that does not match the project makes the prefetch FAIL CLOSED (nothing is cached)', () => {
+  if (!fs.existsSync('/usr/bin/dotnet')) return;
+  const cfg = { ...mkCfg(), prefetch_unpriv: PF }; B.ensureUnprivUser(cfg); const repo = path.join(ROOT_AREA, 'repo-pf3'); fs.mkdirSync(path.join(repo, 'src/backend/P'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tests'), { recursive: true }); fs.writeFileSync(path.join(repo, 'tests/k.txt'), 'k');
+  fs.writeFileSync(path.join(repo, 'src/backend/Hasm.slnx'), '<Solution><Project Path="P/P.csproj" /></Solution>'); fs.writeFileSync(path.join(repo, 'src/backend/P/P.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup></Project>');
+  fs.writeFileSync(path.join(repo, 'src/backend/P/packages.lock.json'), JSON.stringify({ version: 1, dependencies: { 'net10.0': { Bogus: { type: 'Direct', requested: '[1.0.0, )', resolved: '1.0.0', contentHash: 'AAAA' } } } }));
+  const g = (...a) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'b'); const sha = g('rev-parse', 'HEAD').stdout.trim();
+  fs.mkdirSync(cfg.pin_root, { recursive: true, mode: 0o755 }); let msg = ''; try { B.prefetch({ cfg, repo, baseSha: sha, netPrivate: true }); } catch (e) { msg = e.message; } console.log('# locked-mode refusal:', msg.slice(0, 200).replace(/\n/g, ' '));
+  assert.match(msg, /restore-trusted-base failed/); assert.match(msg, /NU1004|locked|lock file/i, 'refused BECAUSE of the lock file mismatch'); assert.ok(!fs.existsSync(path.join(cfg.pin_root, `${sha}.nuget`)), 'no cache is created');
+});
 rt('NEW2-L1: every unprivileged step has a wall-clock limit; the whole PID namespace is killed so a sleeping step cannot hold the drain', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const sig = String(8000 + Math.floor(Math.random() * 900));
   const st = B.unprivArgv(cfg, ['/bin/sh', '-c', `sleep ${sig} & sleep ${sig}`], { timeout_s: 2 }); const t0 = Date.now(); const r = B.runStep(st, {}); const dt = Date.now() - t0;

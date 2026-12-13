@@ -502,7 +502,7 @@ function prefetch({ cfg, repo, baseSha, env = process.env, netPrivate = false })
   const tmp = fs.mkdtempSync(path.join(assertRootOwnedPath(cfg.work_root), 'prefetch-')); fs.chmodSync(tmp, 0o711);   // unlistable (0711) and its random name is unknown to anyone else
   try {
     const plan = preparePrefetchTree(cfg, repo, baseSha, tmp, cache, { netPrivate });
-    for (const st of plan.steps) { const r = runStep(st, {}); if (r.status !== 0) throw new BrokerError(3, `${st.id} failed (exit ${r.status}): ${String(r.stderr || '').slice(-200)}`); }
+    for (const st of plan.steps) { const r = runStep(st, {}); if (r.status !== 0) throw new BrokerError(3, `${st.id} failed (exit ${r.status}): ${(String(r.stderr || '') + String(r.stdout || '')).slice(-300)}`); }
     // the namespace (and every process of the prefetch uid) is gone: root now fixes ownership, hashes EVERY file by descriptor walk and pins it in a root-owned manifest
     spawnSync('/usr/bin/chown', ['-R', '0:0', plan.packages]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan.packages]);
     const files = hashTree(plan.packages);
