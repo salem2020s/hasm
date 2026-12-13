@@ -149,8 +149,10 @@ function prepareBase({ repo, baseSha, pinRoot }) {
   const dest = path.join(root, baseSha);
   if (fs.existsSync(dest)) throw refuse(`${dest} exists; a pinned base is never overwritten`);
   fs.mkdirSync(dest, { mode: 0o755 });
-  const paths = [PINNED_FILES_DIR, ...EXTRA_PINNED];
   const env = { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  // optional pinned files (the grading tool, the registry) are exported only when base_sha contains them (git archive fails on a missing pathspec); verifyPins and shardTool decide later
+  const inBase = (f) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'core.fsmonitor=false', 'cat-file', '-e', `${baseSha}:${f}`], { env }).status === 0;
+  const paths = [PINNED_FILES_DIR, ...EXTRA_PINNED.filter(inBase)];
   const ar = spawnSync('/usr/bin/git', ['-C', repo, '-c', 'core.fsmonitor=false', 'archive', '--format=tar', baseSha, ...paths], { env, maxBuffer: 256 * 1024 * 1024 });
   if (ar.status !== 0) { fs.rmSync(dest, { recursive: true, force: true }); throw refuse(`git archive failed: ${String(ar.stderr).slice(0, 200)}`); }
   const tar = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', dest], { input: ar.stdout, env });
