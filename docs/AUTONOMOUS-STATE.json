@@ -2,10 +2,14 @@
   "schema": 2,
   "updatedAt": "2026-12-13",
   "main": {
-    "verifiedHead": "8afdad7a (all push workflow runs completed success or skipped, verified via gh api actions/runs); 7d159597 NOT VERIFIED (Backend and E2E full-stack in progress when read)",
-    "head": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
-    "note": "Register sync 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
+    "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 NOT VERIFIED (Backend run 49078301379 completed with failure, job backend-build-test; cause not analysed here); 8c461e4a NOT VERIFIED (runs in progress when read)",
+    "head": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
+    "note": "Register sync 3 (2026-12-13): see docs/RESTART-HANDOFF.md top section.",
     "previous": {
+      "verifiedHead": "8afdad7a (all push workflow runs completed success or skipped, verified via gh api actions/runs); 7d159597 NOT VERIFIED at that read (since verified, see above)",
+      "head": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
+      "note": "Register sync 2026-12-13: see docs/RESTART-HANDOFF.md history.",
+      "previous": {
       "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
       "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
       "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
@@ -22,7 +26,8 @@
         }
       }
     }
-  },
+    }
+},
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
     "traceability": "docs/RELEASE1-TRACEABILITY.md",
@@ -32,11 +37,32 @@
   },
   "mergedRecently": [
     {
+      "pr": 764,
+      "phase": "V-19/V-21 cheque read fixes",
+      "mergeCommit": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
+      "headMerged": "adb824c877b1e0f2ffb5cddfbd81a6c2b03d287b",
+      "postMergeMainCI": "NOT VERIFIED (runs in progress when read)"
+    },
+    {
+      "pr": 763,
+      "phase": "Merged 2026-12-13 (see docs/AUTONOMOUS-PROGRESS.md)",
+      "mergeCommit": "b6c3e9d9919d375774fc5ce937171ce718eba617",
+      "headMerged": "324ba2b8cbb658f64cdeafb92d74eeba2069fb20",
+      "postMergeMainCI": "NOT VERIFIED (Backend run 49078301379 failure, job backend-build-test; other runs success or skipped)"
+    },
+    {
+      "pr": 762,
+      "phase": "UI Wave 2 follow-ups",
+      "mergeCommit": "702d27de668b9a988647cc6237d851c31bf14517",
+      "headMerged": "c3331a4fd72ff22e9880e34d288b46f2ebcdb080",
+      "postMergeMainCI": "VERIFIED (all runs success or skipped)"
+    },
+    {
       "pr": 761,
       "phase": "Cloud PostgreSQL execution policy and cloud-validate.sh (protected files)",
       "mergeCommit": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
       "headMerged": "ef1891a45c25726e2b40340d491f1b36fbf12b0c",
-      "postMergeMainCI": "NOT VERIFIED (Backend and E2E full-stack in progress when read)"
+      "postMergeMainCI": "VERIFIED (all runs success or skipped)"
     },
     {
       "pr": 754,
