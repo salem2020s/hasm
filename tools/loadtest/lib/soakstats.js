@@ -1,12 +1,16 @@
 "use strict";
 // Stage 2 statistics over soak samples. Nearest-rank percentiles (stage 1 `percentile`, never interpolated), warm-up exclusion by INTENDED start,
 // status accounting, throughput buckets. No threshold, no verdict.
-const { percentile } = require("./stats");
 const { REFUSAL_STATUSES } = require("./soak");
 
 const r3 = (x) => (x === null ? null : Math.round(x * 1000) / 1000);
+// Sorted ONCE; nearest rank exactly as stage 1 `percentile`. No argument spread (Math.max(...values)) anywhere: a spread over a few hundred thousand
+// samples exceeds the engine's argument limit and would throw after a soak of hours (review M-2); the maximum is the last sorted element.
 function pct(values) {
-  return { p50: r3(percentile(values, 50)), p90: r3(percentile(values, 90)), p95: r3(percentile(values, 95)), p99: r3(percentile(values, 99)), max: values.length ? r3(Math.max(...values)) : null };
+  if (!values.length) return { p50: null, p90: null, p95: null, p99: null, max: null };
+  const s = Float64Array.from(values).sort();
+  const at = (p) => s[Math.min(Math.max(1, Math.ceil((p / 100) * s.length)), s.length) - 1];
+  return { p50: r3(at(50)), p90: r3(at(90)), p95: r3(at(95)), p99: r3(at(99)), max: r3(s[s.length - 1]) };
 }
 const isOk = (st) => st >= 200 && st < 300;
 const classify = (st) => (isOk(st) ? "ok" : REFUSAL_STATUSES.has(st) ? "refused" : "error");   // status 0 (network error or timeout) is an error
