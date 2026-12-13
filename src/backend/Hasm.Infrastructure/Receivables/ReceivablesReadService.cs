@@ -52,8 +52,8 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
         if (limit < 1 || limit > MaxLimit) return ConfigResult<OpenItemPage>.Invalid([new FieldError("limit", "out_of_range")]);
         try
         {
-            var all = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct)).Where(i => i.OpenAmount > 0m).ToList();
-            return ConfigResult<OpenItemPage>.Ok(new OpenItemPage(kind!, [.. all.Skip(offset).Take(limit)], all.Count, offset, limit));
+            var (items, total) = await reader.PageOpenAsync(companyId, docTypes, partyId, branchId, VisibleBranches(eff), offset, limit, ct);
+            return ConfigResult<OpenItemPage>.Ok(new OpenItemPage(kind!, items, total, offset, limit));
         }
         catch (OpenItemException) { return ConfigResult<OpenItemPage>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
     }
@@ -68,14 +68,17 @@ public sealed class ReceivablesReadService(AccessService access, OpenItemReader 
         if (config.Validate() is { } bad) return ConfigResult<AgeingResult>.Invalid([new FieldError("buckets", bad)]);
         try
         {
-            var items = Visible(eff, await reader.ListAsync(companyId, docTypes, partyId, branchId, ct));
+            var items = await reader.ListAsync(companyId, docTypes, partyId, branchId, VisibleBranches(eff), ct);
             return ConfigResult<AgeingResult>.Ok(new AgeingResult(kind!, AgeingCalculator.Build(items, asOf, config)));
         }
         catch (OpenItemException) { return ConfigResult<AgeingResult>.Fail(ConfigStatus.Conflict, "invariant_violation"); }
     }
 
-    private static IEnumerable<OpenItem> Visible(EffectivePermissions eff, IEnumerable<OpenItem> items) =>
-        eff.HasCompanyWide(PermissionCatalog.Codes.ReceivablesView) ? items : items.Where(i => eff.Has(PermissionCatalog.Codes.ReceivablesView, ScopeTarget.Branch(i.BranchId)));
+    /// <summary>null = every branch (company-wide grant); otherwise the branch ids the caller holds (possibly none), applied in SQL so rows of other branches are never read, validated, counted or aged.</summary>
+    private static IReadOnlyCollection<Guid>? VisibleBranches(EffectivePermissions eff) =>
+        eff.HasCompanyWide(PermissionCatalog.Codes.ReceivablesView) ? null
+            : [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.ReceivablesView)).Select(g => g.ScopeId!.Value)
+                .Distinct().Where(b => eff.Has(PermissionCatalog.Codes.ReceivablesView, ScopeTarget.Branch(b)))];
 }
 
 /// <summary>Machine labels of the ageing columns in order: <c>current</c>, one <c>from-to</c> band per bound, <c>over_N</c> (default bounds: current, 1-30, 31-60, 61-90, over_90). Display text is the client's.</summary>
