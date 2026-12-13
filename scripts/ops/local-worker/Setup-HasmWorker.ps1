@@ -160,6 +160,45 @@ function Normalize-Runtime {
   if ($r -notmatch 'NORMALIZED_OK') { Fail 'runtime-state normalisation failed (NORMALIZE_FAIL); nothing was launched' }
 }
 
+# Safety guard (launch mode only): Verify-Isolation runs "wsl.exe --terminate", which would kill a RUNNING Local session.
+# This probe runs INSIDE the worker distro and prints exactly CLEAR only when no console / Agent-SDK / workspace process exists.
+# Anything else (BUSY, UNREADABLE, no output, a failing wsl.exe) refuses to continue and terminates nothing (fail closed).
+$IdleProbe = @'
+set -u
+cd / 2>/dev/null || true
+PROC="${HASM_PROBE_PROC:-/proc}"
+WSROOT="${HOME:-/nonexistent}/hasm-local"
+[ -d "$PROC" ] && [ -r "$PROC" ] || { echo "UNREADABLE: process table not readable"; exit 0; }
+n=0; busy=""
+for d in "$PROC"/[0-9]*; do
+  pid="${d##*/}"
+  [ "$pid" = "$$" ] && continue
+  [ "$pid" = "$PPID" ] && continue
+  [ -d "$d" ] || continue
+  n=$((n+1))
+  # per-argument match (NUL separated); multi-line arguments (such as this script passed to bash -c) are ignored, so the probe never matches itself
+  while IFS= read -r -d '' a; do
+    case "$a" in
+      *$'\n'*) ;;
+      */hasm_console_v07.py|hasm_console_v07.py|*claude_agent_sdk*|*claude-agent-sdk*) busy="$busy $pid(arg:${a##*/})";;
+    esac
+  done < <(cat "$d/cmdline" 2>/dev/null)
+  cw=$(readlink "$d/cwd" 2>/dev/null || true)
+  case "$cw" in "$WSROOT"|"$WSROOT"/*) busy="$busy $pid(cwd:$cw)";; esac
+done
+[ "$n" -gt 0 ] || { echo "UNREADABLE: no process enumerated"; exit 0; }
+if [ -n "$busy" ]; then echo "BUSY:$busy"; else echo "CLEAR"; fi
+exit 0
+'@
+function Assert-WorkerIdle {
+  Info 'checking that no Local session is running in the worker distro (nothing is terminated)'
+  $out = ''
+  try { $out = Wsl-Script $IdleProbe $U } catch { Fail 'idle probe could not run; refusing to continue (nothing terminated)' }
+  $lines = @(($out -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if (($lines -contains 'CLEAR') -and -not ($lines | Where-Object { $_ -match '^(BUSY|UNREADABLE)' })) { Info 'idle probe: CLEAR'; return }
+  Fail ('a Local session or workspace process is running (or the probe is inconclusive): ' + ($lines -join ' | ') + '. NOTHING was terminated or started. Finish it with /finish or wait, then relaunch.')
+}
+
 function Verify-Isolation {
   Info 'verifying isolation of the worker distro'
   & wsl.exe --terminate $Worker | Out-Null
@@ -221,12 +260,14 @@ $AllowedM2 = @('src/backend/Hasm.Infrastructure/Receivables/*', 'src/backend/Has
 $AllowedM3 = @('src/backend/Hasm.Infrastructure/Recurring/*', 'src/backend/Hasm.Infrastructure/BankReconciliation/*', 'src/backend/Hasm.Infrastructure/PrintTemplates/*', 'src/backend/Hasm.Api/Company/*Recurring*', 'src/backend/Hasm.Api/Company/*Reconciliation*', 'src/backend/Hasm.Api/Company/*PrintTemplate*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Recurring*', 'tests/integration/Hasm.Api.Tests/*Reconciliation*', 'tests/integration/Hasm.Api.Tests/*PrintTemplate*', 'tests/integration/Hasm.Database.IntegrationTests/*Recurring*', 'tests/integration/Hasm.Database.IntegrationTests/*Reconciliation*', 'tests/integration/Hasm.Database.IntegrationTests/*PrintTemplate*', 'docs/api-contracts/*', 'docs/PHASE-3.20*.md', 'docs/PHASE-3.21*.md', 'docs/PHASE-3.26*.md', 'docs/evidence/lw-m3/*')
 $AllowedM4 = @('src/backend/Hasm.Infrastructure/Purchasing/*', 'src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs', 'src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs', 'src/backend/Hasm.Infrastructure/Sales/SalesModel.cs', 'src/backend/Hasm.Infrastructure/Sales/Sales*Skeleton*', 'src/backend/Hasm.Infrastructure/Commercial/*', 'src/backend/Hasm.Api/Company/*Purchase*', 'src/backend/Hasm.Api/Company/*Sales*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Purchase*', 'tests/integration/Hasm.Api.Tests/*Sales*', 'tests/integration/Hasm.Database.IntegrationTests/*Purchase*', 'tests/integration/Hasm.Database.IntegrationTests/*Sales*', 'docs/api-contracts/*', 'docs/PHASE-3.15.md', 'docs/PHASE-3.16.md', 'docs/evidence/lw-m4/*')
 $AllowedM6 = @('src/backend/Hasm.Api/Company/OperationalReportEndpoints*.cs', 'src/backend/Hasm.Api/Company/StockValuationEndpoints*.cs', 'src/backend/Hasm.Api/Company/ReceivablesStatementEndpoints*.cs', 'src/backend/Hasm.Api/Company/ChequeReportEndpoints*.cs', 'src/backend/Hasm.Api/Company/ReportDesignerEndpoints*.cs', 'src/backend/Hasm.Api/Program.cs', 'src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.Infrastructure/Inventory/*Valuation*', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Database.IntegrationTests/*', 'tests/integration/Hasm.Api.Tests/*', 'src/frontend/e2e-fullstack/specs/*', 'docs/api-contracts/operational-reports.md', 'docs/api-contracts/stock-valuation-export.md', 'docs/api-contracts/receivables-statement.md', 'docs/api-contracts/cheque-report.md', 'docs/api-contracts/report-designer.md', 'docs/E2E-FULLSTACK.md', 'docs/evidence/lw-m6/*')
+$AllowedM12 = @('src/backend/Hasm.Infrastructure/PrintTemplates/Layout/*', 'src/backend/Hasm.Infrastructure/PrintTemplates/Barcode/*', 'src/backend/Hasm.Infrastructure/PrintTemplates/Documents/*', 'src/backend/Hasm.Api/Company/PrintEndpoints.cs', 'src/backend/Hasm.Api/Company/PrintTemplateEndpoints.cs', 'src/backend/Hasm.Api/Company/PrintSetup.cs', 'tests/unit/Hasm.Infrastructure.Tests/Print*.cs', 'tests/unit/Hasm.Infrastructure.Tests/Barcode*.cs', 'tests/integration/Hasm.Database.IntegrationTests/DocumentPrint*.cs', 'tests/integration/Hasm.Database.IntegrationTests/PrintEndpoint*.cs', 'tests/integration/Hasm.Api.Tests/Print*.cs', 'docs/api-contracts/print-templates.md', 'src/backend/Hasm.Api/Company/BankReconciliationEndpoints.cs', 'src/backend/Hasm.Api/Company/BankReconciliationApiSetup.cs', 'src/backend/Hasm.Api/Company/RecurringEndpoints.cs', 'src/backend/Hasm.Api/Company/RecurringApiSetup.cs', 'src/backend/Hasm.Infrastructure/BankReconciliation/Api/*', 'src/backend/Hasm.Infrastructure/Recurring/Api/*', 'tests/unit/Hasm.Infrastructure.Tests/BankReconciliationApi*.cs', 'tests/unit/Hasm.Infrastructure.Tests/RecurringApi*.cs', 'tests/integration/Hasm.Database.IntegrationTests/BankReconciliationEndpoint*.cs', 'tests/integration/Hasm.Database.IntegrationTests/RecurringEndpoint*.cs', 'tests/integration/Hasm.Database.IntegrationTests/ReconciliationIsolation*.cs', 'tests/integration/Hasm.Database.IntegrationTests/RecurringIsolation*.cs', 'tests/integration/Hasm.Api.Tests/BankReconciliationApi*.cs', 'tests/integration/Hasm.Api.Tests/RecurringApi*.cs', 'docs/api-contracts/bank-reconciliation.md', 'docs/api-contracts/recurring-documents.md', 'tools/loadtest/stage3.js', 'tools/loadtest/lib/stage3/*', 'tools/loadtest/tests/stage3-*.test.js', 'docs/PERF-LOAD-STAGE3.md', 'src/backend/Hasm.Infrastructure/Installer/Execution/*', 'src/backend/Hasm.Infrastructure/Installer/Uninstall/*', 'src/backend/Hasm.Infrastructure/Diagnostics/SupportBundleDataSource.cs', 'src/backend/Hasm.Infrastructure/Alerts/AlertDispatchWorker.cs', 'src/backend/Hasm.Infrastructure/Alerts/AlertDispatchRegistration.cs', 'tests/unit/Hasm.Infrastructure.Tests/InstallExecut*.cs', 'tests/unit/Hasm.Infrastructure.Tests/InstallTransaction*.cs', 'tests/unit/Hasm.Infrastructure.Tests/InstallFailure*.cs', 'tests/unit/Hasm.Infrastructure.Tests/UninstallExecut*.cs', 'tests/unit/Hasm.Infrastructure.Tests/UninstallPreservation*.cs', 'tests/unit/Hasm.Infrastructure.Tests/SupportBundleDataSource*.cs', 'tests/unit/Hasm.Infrastructure.Tests/AlertDispatch*.cs', 'tests/integration/Hasm.Database.IntegrationTests/SupportBundleDataSource*.cs', 'docs/evidence/lw-m12/*')
 $Pkgs = @{
   'LW-M1' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M1.md'; Allowed = $AllowedM1; Phases = '(3.8E, then 3.23, then 4.4)'; Dir = 'lw-m1' }
   'LW-M2' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M2.md'; Allowed = $AllowedM2; Phases = '(P1 3.17 R4/R5, then P2 3.8C S2.0, then P3 4.2 L4b/L4c)'; Dir = 'lw-m2' }
   'LW-M3' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M3.md'; Allowed = $AllowedM3; Phases = '(P1 3.21, then P2 3.20, then P3 3.26, then P4 5.1 plan)'; Dir = 'lw-m3' }
   'LW-M4' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M4.md'; Allowed = $AllowedM4; Phases = '(P1 3.15 S3, then P2 3.16 S3, then P3 contracts and PG tests)'; Dir = 'lw-m4' }
   'LW-M6' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M6.md'; Allowed = $AllowedM6; Phases = '(P1 3.23 operational reports, P2 3.8E stock valuation, P3 3.17 statement and exports, P4 3.19 cheque report, P5 3.25 report designer backend, P6 V-7 e2e scenarios)'; Dir = 'lw-m6' }
+  'LW-M12' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M12.md'; Allowed = $AllowedM12; Phases = '(M-A LW-M8 print API, M-B LW-M9 reconciliation/recurring API, M-C LW-M10 load harness, M-D LW-M11 install executors; milestone by milestone, in this order)'; Dir = 'lw-m12' }
 }
 if (-not $Pkgs.ContainsKey($Package)) { Fail ('unknown package ' + $Package + '; known: ' + (($Pkgs.Keys | Sort-Object) -join ', ')) }
 $Pk = $Pkgs[$Package]
@@ -276,6 +317,7 @@ echo WORKSPACE_READY
 # ---------- launch mode ----------
 if ($Launch) {
   foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
+  Assert-WorkerIdle
   Verify-Isolation
   Prepare-Package
   Normalize-Runtime

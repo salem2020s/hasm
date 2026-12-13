@@ -160,3 +160,54 @@ test('mutation: putting .claude back in the presence list or dropping .ssh is ca
   const a = SRC.replace('for p in .ssh ', 'for p in .ssh .claude '); assert.notEqual(a, SRC); assert.ok(staticChecks(a).includes('presence list too weak'));
   const b = SRC.replace('for p in .ssh .config/gh', 'for p in .config/gh'); assert.notEqual(b, SRC); assert.ok(staticChecks(b).some((x) => x === 'missing .ssh' || x === 'presence list too weak' || x === 'missing .ssh'));
 });
+
+// ---- idle probe (safety guard before Verify-Isolation in -Launch mode): run for real with bash over a fake process table ----
+const PROBE = hereString(SRC, 'IdleProbe');
+function fakeProc(procs) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-'));
+  const home = path.join(root, 'home'); fs.mkdirSync(path.join(home, 'hasm-local', 'LW-M12'), { recursive: true });
+  const proc = path.join(root, 'proc'); fs.mkdirSync(proc);
+  for (const [pid, p] of Object.entries(procs)) {
+    const d = path.join(proc, pid); fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, 'cmdline'), p.args.join('\0') + '\0');
+    fs.symlinkSync(p.cwd === 'ws' ? path.join(home, 'hasm-local', 'LW-M12') : (p.cwd || '/'), path.join(d, 'cwd'));
+  }
+  return { proc, home };
+}
+function probe(procs, rawProc) {
+  const f = rawProc ? { proc: rawProc, home: os.tmpdir() } : fakeProc(procs);
+  const r = spawnSync('bash', ['-c', PROBE], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: f.home, HASM_PROBE_PROC: f.proc } });
+  return { code: r.status, out: (r.stdout + r.stderr).trim() };
+}
+test('idle probe: present, called before Verify-Isolation in launch mode only', () => {
+  assert.ok(PROBE, 'IdleProbe here-string exists');
+  assert.match(SRC, /if \(\$Launch\) \{[\s\S]*?  Assert-WorkerIdle\r?\n  Verify-Isolation/);
+  assert.equal((SRC.match(/Assert-WorkerIdle/g) || []).length, 2, 'defined once, called once');
+});
+test('idle probe: CLEAR only for an unrelated process table', () => {
+  const r = probe({ 1: { args: ['/sbin/init'] }, 20: { args: ['bash', '-l'], cwd: '/home/x' }, 30: { args: ['sleep', '1'] } });
+  assert.equal(r.out, 'CLEAR'); assert.equal(r.code, 0);
+});
+test('idle probe: the live console command line is BUSY', () => {
+  const r = probe({ 1: { args: ['/sbin/init'] }, 40: { args: ['/home/u/hasm-local/.venv/bin/python', '/home/u/hasm-local/kit/hasm_console_v07.py', '--supervised', '--workdir', '/home/u/hasm-local/LW-M6', '--autocontinue', 'unlimited'] } });
+  assert.match(r.out, /^BUSY:.*40\(arg:hasm_console_v07\.py\)/);
+});
+test('idle probe: Agent SDK process and a workspace child are BUSY', () => {
+  assert.match(probe({ 1: { args: ['init'] }, 41: { args: ['/x/site-packages/claude_agent_sdk/_bundled/claude', '--print'] } }).out, /^BUSY:.*41/);
+  assert.match(probe({ 1: { args: ['init'] }, 42: { args: ['dotnet', 'test'], cwd: 'ws' } }).out, /^BUSY:.*42\(cwd:/);
+});
+test('idle probe: unreadable or empty process table fails closed (never CLEAR)', () => {
+  assert.match(probe(null, '/nonexistent-proc').out, /^UNREADABLE/);
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-empty-'));
+  assert.match(probe(null, empty).out, /^UNREADABLE/);
+});
+test('idle probe: its own script text is never matched (exact-argument rule)', () => {
+  const r = probe({ 1: { args: ['init'] }, 50: { args: ['bash', '-c', PROBE] } });
+  assert.equal(r.out, 'CLEAR');
+});
+test('LW-M12 entry exists with the union allow-list and without Cloud-owned/protected files', () => {
+  assert.match(SRC, /'LW-M12' = @\{ Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M12\.md'/);
+  const m = SRC.match(/\$AllowedM12 = @\(([^\n]*)\)/); assert.ok(m);
+  for (const bad of ['Program.cs', 'PermissionCatalog', 'errorCodes', 'backend.yml', '.github', 'tools/verify', 'CLAUDE.md', 'Migrations', 'src/frontend', 'Updates/', 'Hasm.Admin', 'Reporting']) assert.ok(!m[1].includes(bad), bad);
+  assert.ok(m[1].includes("'tools/loadtest/stage3.js'") && m[1].includes("'docs/evidence/lw-m12/*'"));
+});
