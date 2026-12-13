@@ -92,7 +92,7 @@ public class AccessApprovalFollowupTests : AccessTestBase
         var admin = await NewAdmin(company);
         var member = await NewMember(company, admin);
         var (id, requester) = await Approved(AccessChangeApprovals.RoleAssignment(company, admin.Id, PresetRoles.CompanyAdministratorId, member.Id, ScopeKind.Company, null));
-        await Exec($"UPDATE {U.Table} SET {U.State} = 1 WHERE {U.Id} = @u", ("u", requester.Id));          // the requester was disabled after filing
+        Assert.Equal(SetStateOutcome.Changed, await Store.SetStateAsync(null, requester.Id, UserState.Disabled));   // the KEYED path: the integrity tag stays valid, so only the state check can refuse
 
         var result = await Gated.AssignRoleAsync(admin.Id, company, member.Id, PresetRoles.CompanyAdministratorId, ScopeKind.Company, null, default, id);
         Fails(result, AccessStatus.Forbidden, "requester_no_longer_eligible");
