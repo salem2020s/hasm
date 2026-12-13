@@ -449,3 +449,5 @@ Max three concurrent agents globally including the lead (fewer when sufficient);
 
 Lead defaults applied under existing owner decisions (not owner text; unchanged by this record): S8d Q4 recovery-test window 35 days, configurable downwards only; Q5 existing notification means suffice while the gate is closed, the external channel of T2 D2 is an activation condition.
 
+
+Cloud PostgreSQL execution policy (state only, owner 2026-12-12): the policy is prepared on branch `docs/cloud-pg-policy` (stacked on `feature/cloud-pg-validate`) for explicit owner approval and is not in force until merged; the technical reference is `docs/CLOUD-PG-VALIDATION.md`.
