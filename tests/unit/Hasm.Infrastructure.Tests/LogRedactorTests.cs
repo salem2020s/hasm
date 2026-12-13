@@ -270,8 +270,10 @@ public class LogRedactorTests
         // change in who relies on its guarantees) is added here deliberately after review, never silently.
         // Users: WindowsServiceHost.cs (S2 service-mode file sink), RedactingLoggerProvider.cs (S2 P1, every non-service run mode of
         // Hasm.Api), SupportBundle.cs (S5), Program.cs = Hasm.Admin/Program.cs (S2 P3: printed failure messages; Hasm.Api/Program.cs
-        // does not reference the redactor directly).
-        Assert.Equal(new[] { "Program.cs", "RedactingLoggerProvider.cs", "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
+        // does not reference the redactor directly); S6/S5 (LW-47, reviewed in docs/review-records/LW-47-review.md M-4):
+        // AlertChannel.cs and SmtpAlertSender.cs (alert message and mail body), SupportBundleSections.cs (health and schema sections).
+        Assert.Equal(new[] { "AlertChannel.cs", "Program.cs", "RedactingLoggerProvider.cs", "SmtpAlertSender.cs", "SupportBundle.cs", "SupportBundleSections.cs", "WindowsServiceHost.cs" },
+            hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
