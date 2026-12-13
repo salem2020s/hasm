@@ -70,6 +70,14 @@ const SCENARIOS = [
   { id: "lookup_party_by_id", group: "lookup", title: "Single party by id", needs: "partyIds", pick: (c, k) => ({ name: "partyGet", params: { id: c.partyIds[k % c.partyIds.length] } }), rows: (j) => (j ? 1 : 0) },
   // F-180 pattern: the UI looks one record up by loading the unpaged collection (no limit). Measured as the cost a by-id read would remove.
   { id: "lookup_item_via_full_collection", group: "lookup", title: "One item looked up by reading the item collection with no limit (F-180 pattern; server default page)", pick: () => ({ name: "items" }), rows: (j) => (j && j.items || []).length },
+  // stage 2 (LW-47): read-only endpoints delivered after stage 1. Request shapes verified in src/backend/Hasm.Api/Company/{ChequeRead,ReceivablesRead,StockBalance}Endpoints.cs
+  // (unknown query parameters are refused with 400 there, so only the allowed names are sent). Permissions: company.cheques.view, company.receivables.view,
+  // company.stockbalance.view (see docs/PERF-LOAD-STAGE2.md). In production the receivable/payable document-type sets are still empty, so those two reads answer empty pages.
+  { id: "cheque_register_paged", group: "cheques", title: "Cheque register, first page of 50 (company.cheques.view)", pick: () => ({ name: "chequeList", query: { limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "cheque_due_soon", group: "cheques", title: "Cheques due within 30 days of mid-year, page of 50 (company.cheques.view)", pick: (c) => ({ name: "chequeDueSoon", query: { asOf: `${c.year}-06-30`, days: 30, limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "receivables_open_items", group: "receivables", title: "Open receivable items, first page of 50 (company.receivables.view)", pick: () => ({ name: "receivablesOpenItems", query: { kind: "receivable", limit: 50, offset: 0 } }), rows: (j) => (j && j.items || []).length },
+  { id: "receivables_ageing", group: "receivables", title: "Receivables ageing at year end, default buckets (company.receivables.view)", pick: (c) => ({ name: "receivablesAgeing", query: { kind: "receivable", asOf: `${c.year}-12-31` } }), rows: (j) => (j && j.rows || []).length },
+  { id: "stock_movement_report", group: "stock", title: "Stock movement report for the year, first page of 50 (company.stockbalance.view)", pick: (c) => ({ name: "stockMovement", query: { ...dateRange(c), limit: 50, offset: 0 } }), rows: (j) => (j && j.rows || []).length },
 ];
 const SCENARIO_IDS = SCENARIOS.map((s) => s.id);
 
