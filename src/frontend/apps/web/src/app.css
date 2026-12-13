@@ -818,7 +818,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .workspace-main { container: work / inline-size; }           /* ... and, while a panel is docked, to the narrower editor column (display: contents otherwise: no box, no container) */
 
 /* 1. Navigation folds first: a 56px icon rail; any click on it (or the top-bar menu button) opens the full menu as the modal drawer. */
-.app-shell.is-compact-nav { --sidebar-width: 3.5rem; }
+.app-shell.is-compact-nav { --sidebar-width: var(--sidebar-rail-width); }
 .is-compact-nav .app-main { grid-column: 2; }
 .is-compact-nav .app-sidebar:not(.is-open) { overflow: hidden; }
 .is-compact-nav .app-sidebar:not(.is-open) .sidebar-brand { padding-inline: 0.25rem; display: flex; justify-content: center; }

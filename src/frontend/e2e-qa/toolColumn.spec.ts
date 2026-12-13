@@ -286,3 +286,28 @@ for (const locale of ["ar", "en"] as const) {
     console.log("TOOL-COLUMN", JSON.stringify({ locale, ...geometry, restoredWidth: 384 }));
   });
 }
+
+for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) {
+  test(`approved navigation and tool widths ${locale} ${vp.name}`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await enter(page, locale, "journal");
+    await toggle(page, "learning");
+    await toggle(page, "info");
+    await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+
+    const compact = vp.width === 960;
+    const nav = await measure(page);
+    expect(nav.navMode).toBe(compact ? "compact" : "full");
+    expect(nav.nav?.w).toBe(compact ? 56 : 182);
+    expect(nav.secondary?.w).toBe(320);
+    expect(nav.editor?.w).toBeGreaterThanOrEqual(560);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+    if (OUT) {
+      const tag = `f1-${locale}-${vp.name}`;
+      mkdirSync(OUT, { recursive: true });
+      appendFileSync(`${OUT}/f1-measurements.jsonl`, JSON.stringify({ locale, viewport: vp.name, ...nav }) + "\n");
+      await page.screenshot({ path: `${OUT}/${tag}.png`, animations: "disabled" });
+    }
+  });
+}

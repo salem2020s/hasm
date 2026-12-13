@@ -24,3 +24,15 @@ The previous visual reference kept a fixed 28% height budget. The proposed panel
 | 1920×1080 | [Journal](information-panel-1920x1080.jpg) |
 | 1366×768 | [Journal](information-panel-1366x768.jpg) |
 | 960×600 | [Journal](information-panel-960x600.jpg) |
+
+## F-1 · Navigation and tools
+
+The owner resolved the R3/R5 width conflict in favor of a 182 px expanded navigation, a 56 px icon rail, and a 320 px default tool column. The existing 240–640 px slider, saved width and usable editor threshold remain in effect. The prior 240 px expanded scope measured 1,354 px of combined-state editor width at 1920 and 800 px at 1366. The new width yields 1,412 and 858 px. At 960, the icon rail and 578 px editor are unchanged. The six cases confirm these values in both languages and verify that the page does not scroll horizontally.
+
+| Window | Nav / tools / editor (CSS px) | Arabic and English production evidence |
+|---|---|---|
+| 1920×1080 | 182 / 320 / 1412 | [Combined state](navigation-1920x1080.jpg) |
+| 1366×768 | 182 / 320 / 858 | [Combined state](navigation-1366x768.jpg) |
+| 960×600 | 56 / 320 / 578 | [Combined state](navigation-960x600.jpg) |
+
+The protected geometry pins were left intact. The approved shell change for review is the full navigation width 240 → 182 px, with a matching 58 px gain in editor width when the navigation is expanded. [Measurements](navigation-measurements.jsonl) · [Earlier R3 and production comparison](../ui-mod-wave3/README.md#t2--workspace-tool-column)

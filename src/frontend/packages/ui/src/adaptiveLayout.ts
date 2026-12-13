@@ -3,7 +3,7 @@
  * the mode of every region comes out. No DOM, no React, no timers, so every width / height / panel / tool combination is unit-testable.
  *
  * The decision uses the size the shell ACTUALLY has (not the viewport breakpoint) and follows the approved folding order:
- *   1. navigation folds first: the 15rem sidebar becomes a 56px icon rail when the editor would get less than 620px beside a panel (560px with no panel);
+ *   1. navigation folds first: the 182px sidebar becomes a 56px icon rail when the editor would get less than 620px beside a panel (560px with no panel);
  *   2. the inline-end TOOL COLUMN (Learning Mode / Information tabs above a docked tool bay, R3 `#rail`) folds next: if, even with the rail, the editor would get less than MIN_EDITOR px,
  *      the column leaves the layout and becomes a modal drawer (a wide column therefore never squeezes the editor);
  *   3. a column the user folded stays a 44px strip.
@@ -14,8 +14,8 @@
  * `width: null` means "not measured" (no layout engine, first paint): nothing folds, which is the behaviour before this slice; `height: null`/undefined means the same for the height rule.
  */
 export const ADAPTIVE_LIMITS = {
-  /** Sidebar widths in CSS px (15rem full, icon rail compact). */
-  navFull: 240,
+  /** Sidebar widths in CSS px (182px expanded, 56px collapsed). */
+  navFull: 182,
   navCompact: 56,
   /** Width of a folded (collapsed) secondary panel strip. */
   foldedStrip: 44,
