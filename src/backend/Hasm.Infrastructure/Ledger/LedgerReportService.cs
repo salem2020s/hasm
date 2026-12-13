@@ -422,6 +422,16 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
         return ConfigResult<TrialBalanceView>.Ok(await reports.TrialBalanceAsync(companyId, new ReportScope(from, to, branchId, costCenterId, allowed, ccs, excludeClosing), includeZero, ct));
     }
 
+    /// <summary>The company-wide trial balance TOTALS and the partial-scope flag from ONE permission read (aggregation, 3.24): the flag can never disagree with the amounts.</summary>
+    public async Task<ConfigResult<Hasm.Infrastructure.Reporting.ScopedTrialBalance>> TrialBalanceScopedAsync(Guid userId, Guid companyId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, PermissionCatalog.Codes.LedgerReportsView, ct);
+        if (!ok) return Denied<Hasm.Infrastructure.Reporting.ScopedTrialBalance>();
+        if (Validate<Hasm.Infrastructure.Reporting.ScopedTrialBalance>(from, to, null, allowed, ccs) is { } bad) return bad;
+        var view = await reports.TrialBalanceAsync(companyId, new ReportScope(from, to, null, null, allowed, ccs, false), false, ct);
+        return ConfigResult<Hasm.Infrastructure.Reporting.ScopedTrialBalance>.Ok(new(view, allowed is not null || ccs is not null));
+    }
+
     /// <summary>True when the caller may see the ledger reports of the company only for some branches or cost centres (a figure is then a partial scope, not the company total).</summary>
     public async Task<bool> IsPartialScopeAsync(Guid userId, Guid companyId, CancellationToken ct = default)
     {

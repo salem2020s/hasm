@@ -10,7 +10,8 @@ public class AggregationReportTests
     private static TrialBalanceView Tb(string cur, decimal d) => new(F, T, cur, [], 0m, d, d, 0m, true);
 
     private static AggregationReportService Svc(Dictionary<Guid, ConfigResult<TrialBalanceView>> map, params Guid[] partial) =>
-        new((u, c, f, t, ct) => Task.FromResult(map.TryGetValue(c, out var r) ? r : ConfigResult<TrialBalanceView>.Fail(ConfigStatus.Forbidden, "forbidden")), (u, c, ct) => Task.FromResult(partial.Contains(c)));
+        new((u, c, f, t, ct) => Task.FromResult(!map.TryGetValue(c, out var r) ? ConfigResult<ScopedTrialBalance>.Fail(ConfigStatus.Forbidden, "forbidden")
+            : r.IsOk ? ConfigResult<ScopedTrialBalance>.Ok(new(r.Value!, partial.Contains(c))) : new ConfigResult<ScopedTrialBalance>(r.Status, r.Code, default, r.Fields)));
 
     [Fact]
     public async Task Sums_authorized_companies_and_hides_unauthorized_ones()
@@ -59,5 +60,15 @@ public class AggregationReportTests
         Guid a = Guid.NewGuid();
         var bad = Svc(new() { [a] = ConfigResult<TrialBalanceView>.Invalid([new("to", "invalid_range")]) });
         Assert.Equal(ConfigStatus.Invalid, (await bad.TrialBalanceAsync(Guid.NewGuid(), [a], T, F)).Status);
+    }
+
+    [Fact]
+    public async Task A_company_without_a_base_currency_is_never_summed()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        var s = Svc(new() { [a] = ConfigResult<TrialBalanceView>.Ok(Tb("", 10m)), [b] = ConfigResult<TrialBalanceView>.Ok(Tb("", 5m)) });
+        var r = await s.TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
+        Assert.Equal((ConfigStatus.Conflict, "base_currency_not_set"), (r.Status, r.Code));
+        Assert.Null(r.Value);
     }
 }
