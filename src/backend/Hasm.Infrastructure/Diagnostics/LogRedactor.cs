@@ -64,6 +64,8 @@ public static class LogRedactor
             s = Decode(s);
             s = FoldSeparators(s);   // after Decode, so percent-encoded look-alikes are folded too (review L-2)
             Budget();
+            s = Harden(s, Budget);   // S1 revision (TR-4.6-REDACTOR-LIMITS): split, look-alike, JSON-escaped and base64-wrapped key names
+            Budget();
             s = Pem.Replace(s, Redacted);
             s = OtpAuth.Replace(s, Redacted);
             Budget();
@@ -86,6 +88,78 @@ public static class LogRedactor
         }
         catch (RegexMatchTimeoutException) { return Unsafe; }
         catch (Exception) { return Unsafe; }
+    }
+
+    private static readonly Regex LineBreakRun = new(@"[ \t]*[\r\n]+[ \t]*", O, Timeout);
+    private static readonly Regex UnicodeEscape = new(@"\\+u([0-9a-fA-F]{4})|\\+x([0-9a-fA-F]{2})", O, Timeout);
+    private static readonly Regex Base64Run = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{16,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
+
+    // Look-alike letters (Cyrillic and Greek) that render like Latin letters; NFKC already folds fullwidth and mathematical alphanumerics.
+    private static readonly Dictionary<char, char> LookAlikes = BuildLookAlikes();
+    private static Dictionary<char, char> BuildLookAlikes()
+    {
+        const string from = "асеорхуіјѕԁһԛԝкАВЕКМНОРСТХІЈЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧαεικνορτυχıѕ";
+        const string to   = "aceopxyijsdhqwkABEKMHOPCTXIJSABEZHIKMNOPTYXaeiknoptyxis";
+        var d = new Dictionary<char, char>();
+        for (var i = 0; i < from.Length && i < to.Length; i++) d[from[i]] = to[i];
+        return d;
+    }
+
+    private static int Count(Regex r, string s) { var n = 0; for (var m = r.Match(s); m.Success; m = m.NextMatch()) n++; return n; }
+
+    /// <summary>
+    /// Detection-driven hardening. Each step builds an alternative VIEW of the text (line breaks removed, look-alikes folded, JSON/hex escapes decoded) and adopts it only when it exposes MORE sensitive name/value pairs than the text as given;
+    /// ordinary text is therefore never altered (an adopted view has lost its line breaks or look-alike letters, which only happens when a hidden credential was found). Base64 runs that decode to a credential pair are replaced whole.
+    /// </summary>
+    private static string Harden(string s, Action budget)
+    {
+        var baseCount = -1;
+        int Base() => baseCount < 0 ? baseCount = Count(KeyValue, s) : baseCount;
+        string Adopt(string variant)
+        {
+            if (variant == s) return s;
+            budget();
+            var c = Count(KeyValue, variant);
+            if (c > Base()) { s = variant; baseCount = c; }
+            return s;
+        }
+        // The views are CUMULATIVE (a split name made of escaped look-alikes needs all three steps), each tried for adoption.
+        var w = s;
+        if (w.Contains('\n') || w.Contains('\r')) { w = LineBreakRun.Replace(w, ""); Adopt(w); }
+        if (w.Contains("\\u", StringComparison.Ordinal) || w.Contains("\\x", StringComparison.Ordinal))
+        {
+            for (var i = 0; i < 2 && UnicodeEscape.IsMatch(w); i++)   // one level of escaping, plus one for double-escaped text
+                w = UnicodeEscape.Replace(w, m => ((char)Convert.ToInt32(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, 16)).ToString());
+            Adopt(w);
+        }
+        var nonAscii = false;
+        foreach (var c in w) if (c > 127) { nonAscii = true; break; }
+        if (nonAscii)
+        {
+            string f;
+            try { f = w.Normalize(NormalizationForm.FormKC); } catch (ArgumentException) { f = w; }
+            var sb = new StringBuilder(f.Length);
+            foreach (var c in f) sb.Append(LookAlikes.TryGetValue(c, out var l) ? l : c);
+            Adopt(sb.ToString());
+        }
+        budget();
+        s = Base64Run.Replace(s, m => DecodesToCredential(m.Value) ? Redacted : m.Value);
+        return s;
+    }
+
+    private static bool DecodesToCredential(string run)
+    {
+        try
+        {
+            var b = run.TrimEnd('=').Replace('-', '+').Replace('_', '/');
+            b = b.PadRight((b.Length + 3) / 4 * 4, '=');
+            var buf = new byte[b.Length / 4 * 3];
+            if (!Convert.TryFromBase64String(b, buf, out var n) || n < 8) return false;
+            var text = new UTF8Encoding(false, true).GetString(buf, 0, n);
+            foreach (var ch in text) if (char.IsControl(ch) && ch is not ('\t' or '\r' or '\n')) return false;
+            return KeyValue.IsMatch(text);
+        }
+        catch (Exception ex) when (ex is not RegexMatchTimeoutException) { return false; }
     }
 
     /// <summary>Percent-encoded text is decoded once (so an encoded secret is matched by the same patterns) and the decoded form is what is scanned and kept; invalid sequences keep the original.</summary>
