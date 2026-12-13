@@ -79,7 +79,7 @@ public static class SupportBundle
         }
     }
 
-    /// <summary>OPTIONAL extension (TR-4.6-BUNDLE-CONTENTS): the same document and format with extra named sections (health, schema levels) after the normal entries. The extras pass the same name rule, redaction and bounds. <see cref="BuildPlain"/> itself is unchanged, so the existing path is byte-identical.</summary>
+    /// <summary>OPTIONAL extension (TR-4.6-BUNDLE-CONTENTS): the same document and format with extra named sections (health, schema levels) after the normal entries. The extras pass the same name rule, redaction and bounds. For no extras the output equals <see cref="BuildPlain"/>; that path is byte-identical to the earlier writer for ordinary input (two adjacent lines that split a key name are now emitted redacted as one line).</summary>
     public static byte[] BuildPlainWithSections(IEnumerable<SupportBundleEntry> entries, IEnumerable<SupportBundleEntry>? extraSections, DateTimeOffset createdUtc) =>
         BuildPlain(extraSections is null ? entries : entries.Concat(extraSections), createdUtc);
 
