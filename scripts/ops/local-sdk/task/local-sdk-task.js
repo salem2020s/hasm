@@ -11,8 +11,48 @@ const L = require('../lib.js');
 
 const DEFAULT_CONFIG = '/etc/hasm-sdk/broker.json';
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/bin/git'].find((x) => fs.existsSync(x)) || 'git';
-const GENV = { PATH: '/usr/bin:/bin:/usr/local/bin', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', HOME: process.env.HOME || '/nonexistent', LANG: 'C' };
-const git = (cwd, ...a) => spawnSync(GIT, ['-C', cwd, '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', env: GENV, maxBuffer: 64 * 1024 * 1024 });
+// ---- git: ONLY through gitSafe (review NEW-H1). The repository config is attacker data: it is read DIRECTLY and refused unless every key is on the verifier collector's
+// allow-list (copied from scripts/ops/local-sdk-verify.js, which this package must not edit), and git runs with neutralised config/env and fixed argv built here.
+const CONFIG_ALLOW = new Set(['core.repositoryformatversion', 'core.filemode', 'core.bare', 'core.logallrefupdates', 'core.ignorecase', 'core.precomposeunicode', 'core.symlinks', 'user.name', 'user.email', 'gc.auto', 'gc.autodetach', 'receive.fsckobjects']);
+const CONFIG_ALLOW_SUB = new Set(['remote.url', 'remote.fetch', 'branch.remote', 'branch.merge']);
+function checkConfigText(text, label) {
+  if (text.indexOf('\0') >= 0) throw new Error(`${label}: binary config refused`);
+  let section = null; let sub = null;
+  for (const raw of text.split(/\r?\n/)) {
+    if (/^\s*$/.test(raw) || /^\s*[#;]/.test(raw)) continue;
+    let m = /^\s*\[([A-Za-z0-9-]+)(?:\s+"([^"\\]*)")?\]\s*$/.exec(raw);
+    if (m) { section = m[1].toLowerCase(); sub = m[2] === undefined ? null : m[2]; if (section === 'include' || section === 'includeif') throw new Error(`${label}: include sections refused`); continue; }
+    m = /^\s*([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*?))?\s*$/.exec(raw);
+    if (!m || section === null) throw new Error(`${label}: unparsable config line refused`);
+    if (m[2] !== undefined && /\\$/.test(m[2])) throw new Error(`${label}: continuation lines refused`);
+    const key = m[1].toLowerCase();
+    const ok = sub === null ? CONFIG_ALLOW.has(`${section}.${key}`) : CONFIG_ALLOW_SUB.has(`${section}.${key}`) && (section === 'remote' || section === 'branch');
+    if (!ok) throw new Error(`${label}: config key ${section}.${key} is not on the allow-list: refused`);
+  }
+}
+function gitDirs(wt) {
+  const dot = path.join(wt, '.git'); let st; try { st = fs.lstatSync(dot); } catch (e) { return [wt]; }   // a bare repository is its own git dir
+  const dirs = [];
+  if (st.isDirectory()) dirs.push(dot);
+  else { const m = /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, 'utf8')); if (!m) throw new Error('.git file unreadable'); const g = path.resolve(wt, m[1].trim()); dirs.push(g); try { dirs.push(path.resolve(g, fs.readFileSync(path.join(g, 'commondir'), 'utf8').trim())); } catch (e) { /* no commondir */ } }
+  return dirs;
+}
+function checkRepoConfig(wt) {
+  for (const g of gitDirs(wt)) for (const f of ['config', 'config.worktree']) {
+    const p = path.join(g, f); let st; try { st = fs.lstatSync(p); } catch (e) { continue; }
+    if (!st.isFile() || st.size > 1 << 20) throw new Error(`${f}: not a regular file or too large: refused`);
+    checkConfigText(fs.readFileSync(p, 'utf8'), f);
+  }
+}
+const GENV = { PATH: '/usr/bin:/bin:/usr/local/bin', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_PAGER: 'cat', GIT_OPTIONAL_LOCKS: '0', HOME: '/nonexistent', LANG: 'C', LC_ALL: 'C' };
+const PRE = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.pager=cat', '-c', 'diff.external=', '-c', 'log.showSignature=false',
+  '-c', 'commit.gpgsign=false', '-c', 'status.submoduleSummary=false', '-c', 'core.commitGraph=false', '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=user'];
+const checked = new Set();
+function gitSafe(cwd, ...a) {
+  if (!checked.has(cwd)) { checkRepoConfig(cwd); checked.add(cwd); }
+  return spawnSync(GIT, [...PRE, '-C', cwd, ...a], { encoding: 'utf8', env: GENV, maxBuffer: 64 * 1024 * 1024 });
+}
+const git = gitSafe;
 const out = (o, code = 0) => { process.stdout.write(JSON.stringify({ schema: 'hasm-local-sdk-task/1', ...o }) + '\n'); process.exitCode = code; };
 
 function parse(argv) { const a = { _: [] }; for (let i = 0; i < argv.length; i++) { const t = argv[i]; if (t.startsWith('--')) { const n = argv[i + 1]; if (n === undefined || n.startsWith('--')) a[t.slice(2)] = true; else { a[t.slice(2)] = n; i++; } } else a._.push(t); } return a; }
@@ -42,6 +82,17 @@ function relToWorktree(wt, p) {
   return path.relative(root, abs).split(path.sep).join('/');
 }
 
+// Worker-side checks use the ROOT-HELD reservation (review NEW-L6): the file the console passes (a Windows-user-writable file) only names the reservation; the broker's stored
+// copy decides. A supplied copy that differs materially from the stored one is refused. `--trust-supplied` exists only for tests (HASM_SDK_ENV=test).
+async function rootRsv(a, ask) {
+  const { rsv: supplied } = readRsvArg(a);
+  if (a['trust-supplied']) { if (process.env.HASM_SDK_ENV !== 'test') throw Object.assign(new Error('--trust-supplied is refused outside the test environment'), { code: 17 }); return { rsv: supplied, live: { status: 'IN_PROGRESS', token: Number(a['test-token'] || supplied.fencing_token) } }; }
+  const r = await ask({ op: 'reservation', reservation_id: supplied.reservation_id });
+  if (!r.ok) throw Object.assign(new Error(`the broker does not hold this reservation: ${r.error || 'unknown'}`), { code: 17 });
+  const strip = (x) => JSON.stringify({ ...x, status: undefined });
+  if (strip(r.reservation) !== strip(supplied) && JSON.stringify(Object.keys(r.reservation).sort().map((k) => [k, k === 'status' ? 0 : r.reservation[k]])) !== JSON.stringify(Object.keys(supplied).sort().map((k) => [k, k === 'status' ? 0 : supplied[k]]))) throw Object.assign(new Error('the reservation file differs from the broker copy (refused)'), { code: 17 });
+  return { rsv: r.reservation, live: { status: r.status, token: r.token } };
+}
 async function main(argv) {
   const a = parse(argv); const cmd = a._[0]; const cfg = a.config || DEFAULT_CONFIG;
   const sock = () => socketPath(cfg);
@@ -64,7 +115,7 @@ async function main(argv) {
     }
     case 'validate': { const { rsv } = readRsvArg(a); const reasons = L.validateReservation(rsv, Date.now()); return out({ ok: reasons.length === 0, reasons }, reasons.length ? 16 : 0); }
     case 'path-check': {
-      const { rsv } = readRsvArg(a); const rel = relToWorktree(rsv.worktree, need(a, 'path'));
+      const { rsv } = await rootRsv(a, ask); const rel = relToWorktree(rsv.worktree, need(a, 'path'));
       if (rel === null) return out({ allowed: false, reasons: [{ code: 'PATH_OUTSIDE_WORKTREE', detail: String(a.path).slice(0, 200) }] }, 17);
       const reasons = pathCheck(rsv, rel); return out({ allowed: reasons.length === 0, path: rel, reasons }, reasons.length ? 17 : 0);
     }
@@ -93,7 +144,7 @@ async function main(argv) {
       for (;;) { const r = await ask({ op: 'pg_result', reservation_id: rid, shard }); if (!r.pending && r.result) return out({ ok: true, result: r.result }, r.result.exit === 0 ? 0 : 1); if (Date.now() >= until) return out({ ok: true, pending: true, queued: q.queued }); await new Promise((x) => setTimeout(x, 2000)); }
     }
     case 'brief': {
-      const { rsv } = readRsvArg(a); const st = (await ask({ op: 'status' })).status; const live = st && st.reservations && st.reservations[rsv.reservation_id];
+      const { rsv } = await rootRsv(a, ask); const st = (await ask({ op: 'status' })).status; const live = st && st.reservations && st.reservations[rsv.reservation_id];
       if (!live || live.status !== 'IN_PROGRESS') return out({ ok: false, error: 'the reservation is not IN_PROGRESS in the broker (claim it first)' }, 17);
       const token = live.token; const f = need(a, 'out');
       const md = [`# Local SDK task brief: ${rsv.task_id} (${rsv.reservation_id})`, '',
@@ -102,13 +153,37 @@ async function main(argv) {
         `- Expected tests: ${rsv.expected_tests.join(', ')}`, `- Resources: ${JSON.stringify(rsv.resources)}`, `- Expires at: ${rsv.expires_at}; checkpoint at least every ${rsv.checkpoint_interval_min} minutes`, '',
         '## Allowed files (everything else is denied by the path hook and rejected by the verifier)', ...rsv.allowed_files.map((g) => `- \`${g}\``), '',
         '## FORBIDDEN (always, in addition to the built-in list)', ...(rsv.forbidden.length ? rsv.forbidden.map((g) => `- \`${g}\``) : ['- (none beyond the built-in list: .github/**, CLAUDE.md, tools/verify/**, scripts/ops/local-sdk/** and similar protected paths)']), '',
-        '## Fencing trailer (REQUIRED in every commit message, exactly one line)', '```', `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, '```', 'A commit without this trailer, or with another token, is rejected as a stale or foreign worker.', '',
-        '## Rules', '- No GitHub writes except pushing the reservation branch; no sudo, no root, no network beyond the allowed tools.', '- Tests run through `local-sdk-task pg-run --reservation-id ' + rsv.reservation_id + ' --shard <shard>` (never directly against a database).',
-        '- Cost is only reported, there is no fixed budget; do not stop for cost reasons.', `- Checkpoint command: \`local-sdk-task checkpoint --reservation <file> --reservation-id ${rsv.reservation_id} --push\``, ''].join('\n');
+        '## Fencing trailer', '```', `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, '```', 'The broker adds this trailer to every commit it makes for you; a commit without it, or with another token, is rejected as a stale or foreign worker.', '',
+        '## Rules', '- No GitHub writes except pushing the reservation branch; no sudo, no root, no network beyond the allowed tools.', '- You have NO shell and NO git: you edit files only. The console commits your allowed changes (with the fencing trailer, built by the broker) at every checkpoint, and runs tests through the broker (`/pg <shard>`).',
+        '- Cost is only reported, there is no fixed budget; do not stop for cost reasons.', `- Checkpoints: automatic every 25 minutes and on exit (the console runs commit + checkpoint)`, ''].join('\n');
       try { fs.writeFileSync(f, md, { mode: 0o600 }); } catch (e) { /* the text is also returned inline */ } return out({ ok: true, text: md, brief: f, fencing_token: token, trailer: `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, allowed_files: rsv.allowed_files, worktree: rsv.worktree, branch: rsv.branch });
     }
+    case 'commit': {   // the ONLY way a worker's edits become a commit: stage ONLY paths the verifier allows, fixed argv, message and fencing trailer built here (review NEW-H1)
+      const { rsv, live } = await rootRsv(a, ask); const wt = rsv.worktree;
+      if (!live || live.status !== 'IN_PROGRESS') return out({ ok: false, error: 'the reservation is not IN_PROGRESS in the broker' }, 17);
+      const msg = a.message === undefined || a.message === true ? `${rsv.task_id}: checkpoint` : String(a.message);
+      if (!/^[A-Za-z0-9 .,:;_()\/-]{1,200}$/.test(msg)) return out({ ok: false, error: 'commit message must be 1-200 plain characters' }, 17);
+      const br = gitSafe(wt, 'symbolic-ref', '--short', 'HEAD').stdout.trim(); if (br !== rsv.branch) return out({ ok: false, error: `HEAD is on ${br}, not on the reservation branch ${rsv.branch}` }, 17);
+      const stt = gitSafe(wt, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'); if (stt.status !== 0) throw new Error('git status failed');
+      const entries = stt.stdout.split('\0').filter(Boolean).map((e) => ({ xy: e.slice(0, 2), p: e.slice(3) }));
+      if (!entries.length) return out({ ok: true, committed: false, note: 'nothing to commit' });
+      const refused = [];
+      for (const e of entries) {
+        if (e.p.startsWith('-') || /[\x00-\x1f]/.test(e.p)) { refused.push({ path: e.p.slice(0, 80), code: 'PATH_UNSAFE' }); continue; }
+        const r = L.checkDiff(rsv, { entries: [{ status: e.xy.includes('D') ? 'D' : (e.xy === '??' || e.xy.includes('A') ? 'A' : 'M'), mode_old: '100644', mode_new: '100644', path: e.p }], base_sha: rsv.base_sha, base_is_ancestor: true, head_sha: '0'.repeat(40) }, rsv.branch);
+        for (const x of r) refused.push({ path: e.p.slice(0, 120), code: x.code });
+      }
+      if (refused.length) return out({ ok: false, committed: false, refused }, 16);   // nothing was staged
+      const add = gitSafe(wt, 'add', '-A', '--', ...entries.map((e) => e.p)); if (add.status !== 0) throw new Error(`git add failed: ${add.stderr.trim().slice(0, 150)}`);
+      const raw = gitSafe(wt, 'diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-ext-diff', '--no-textconv'); const head0 = gitSafe(wt, 'rev-parse', 'HEAD').stdout.trim();
+      const post = L.checkDiff(rsv, { entries: L.parseRawDiffZ(raw.stdout), base_sha: rsv.base_sha, base_is_ancestor: true, head_sha: head0 }, rsv.branch).filter((x) => x.code !== 'MISSING_FACTS');   // modes (symlinks, executables) are checked on the STAGED result
+      if (post.length) { gitSafe(wt, 'reset', '-q'); return out({ ok: false, committed: false, refused: post.map((x) => ({ code: x.code, detail: x.detail })) }, 16); }
+      const cm = gitSafe(wt, '-c', 'user.name=local-sdk-worker', '-c', 'user.email=local-sdk-worker@invalid', 'commit', '--no-verify', '--no-gpg-sign', '--no-edit', '-m', msg, '-m', `Local-SDK-Fence: ${rsv.reservation_id}:${live.token}`);
+      if (cm.status !== 0) throw new Error(`git commit failed: ${(cm.stderr + cm.stdout).trim().slice(0, 150)}`);
+      return out({ ok: true, committed: true, head: gitSafe(wt, 'rev-parse', 'HEAD').stdout.trim(), paths: entries.length, trailer: `Local-SDK-Fence: ${rsv.reservation_id}:${live.token}` });
+    }
     case 'checkpoint': {
-      const { rsv } = readRsvArg(a); const wt = rsv.worktree; const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
+      const { rsv } = await rootRsv(a, ask); const wt = rsv.worktree; const cost = { tokens: Number(a['cost-tokens'] || 0), usd: Number(a['cost-usd'] || 0) };
       const head = git(wt, 'rev-parse', 'HEAD').stdout.trim(); if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('cannot read HEAD of the worktree');
       const raw = git(wt, 'diff', '--raw', '-z', '--no-abbrev', `${rsv.base_sha}..${head}`); if (raw.status !== 0) throw new Error('git diff failed');
       const anc = git(wt, 'merge-base', '--is-ancestor', rsv.base_sha, head).status === 0;
@@ -128,7 +203,7 @@ async function main(argv) {
     }
     case 'complete': { const r = await ask({ op: 'complete', reservation_id: need(a, 'reservation-id'), head: need(a, 'head'), fencing_token: Number(need(a, 'fencing-token')) }); return out(r, r.ok ? 0 : 17); }
     case 'cost': return out(await ask({ op: 'cost', reservation_id: need(a, 'reservation-id'), tokens: Number(need(a, 'tokens')), cost_usd: Number(need(a, 'usd')) }));
-    default: return out({ ok: false, error: 'usage: local-sdk-task fetch|validate|path-check|status|register|heartbeat|deregister|claim|admit|release|pause|resume|pg-run|brief|checkpoint|complete|cost [--config f]' }, 2);
+    default: return out({ ok: false, error: 'usage: local-sdk-task fetch|validate|path-check|commit|status|register|heartbeat|deregister|claim|admit|release|pause|resume|pg-run|brief|checkpoint|complete|cost [--config f]' }, 2);
   }
 }
 if (require.main === module) main(process.argv.slice(2)).catch((e) => out({ ok: false, error: String(e.message).slice(0, 300) }, e.code === 2 ? 2 : 3));

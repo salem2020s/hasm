@@ -10,13 +10,14 @@ def out(o, code=0):
     print(json.dumps({'schema': 'hasm-local-sdk-task/1', **o})); sys.exit(code)
 cmd = args[0] if args else ''
 if cmd == 'path-check':
-    r = subprocess.run(['node', os.environ['REAL_TASK_JS']] + args, capture_output=True, text=True)
+    r = subprocess.run(['node', os.environ['REAL_TASK_JS']] + args + ['--trust-supplied'], capture_output=True, text=True, env={**os.environ, 'HASM_SDK_ENV': 'test'})
     print(r.stdout.strip().splitlines()[-1]); sys.exit(r.returncode)
 if cmd == 'status': out({'ok': True, 'status': st['status']})
 if cmd == 'validate': out({'ok': not st.get('invalid'), 'reasons': []}, 0 if not st.get('invalid') else 16)
 if cmd == 'claim':
     st['status']['reservations'][st['rid']]['status'] = 'IN_PROGRESS'; json.dump(st, open(st_file, 'w')); out({'ok': True})
 if cmd == 'brief': out({'ok': True, 'text': '# brief for ' + st['rid'], 'trailer': 'Local-SDK-Fence: %s:2' % st['rid'], 'brief': args[-1]})
+if cmd == 'commit': out({'ok': True, 'committed': False, 'note': 'nothing to commit'}) if not st.get('commit_refused') else out({'ok': False, 'refused': [{'code': 'FILE_NOT_ALLOWED'}]}, 16)
 if cmd == 'checkpoint':
     out({'ok': not st.get('checkpoint_refused'), 'pushed': True, 'sync_text': '[LOCAL-SYNC]\nreservation: %s\n' % st['rid'], 'verdict': {}}, 0 if not st.get('checkpoint_refused') else 17)
 if cmd in ('pause', 'resume'):

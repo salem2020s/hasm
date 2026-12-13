@@ -13,9 +13,10 @@ const get = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const profile = get('--profile', 'linux-ci');
 if (!['linux-ci', 'windows-wsl-kit'].includes(profile)) { console.error('ERROR: --profile must be linux-ci or windows-wsl-kit'); process.exit(2); }
 const KIT = profile === 'windows-wsl-kit';
+const KIT_DEFAULT_PLACEHOLDER = KIT ? '/var/lib/hasm-sdk/validation-summary.json' : null;
 const configPath = get('--config', '/etc/hasm-sdk/broker.json');
 const kitDir = get('--kit-dir', '/mnt/c/HASM/AgentSDK');
-const summaryOut = get('--summary-out', null);
+const summaryOut = get('--summary-out', KIT_DEFAULT_PLACEHOLDER);
 const skipMutation = args.includes('--skip-mutation');
 const IS_ROOT = process.getuid && process.getuid() === 0;
 
@@ -96,8 +97,21 @@ function kitGates() {
   };
   conf('lock', 'kit_lock_conformance'); conf('sampler', 'kit_sampler_conformance');
 }
-if (KIT) kitGates();
-else for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
+function windowsAndBoundaryGates() {
+  // Windows-side checks computed by Validate-HasmLocalSdk.ps1 (adapter hashes, adapter ACL) arrive as base64 JSON; ABSENT = not verified (activation then refuses)
+  let w = {}; const b64 = get('--windows-gates', null);
+  if (b64) { try { w = JSON.parse(Buffer.from(b64, 'base64').toString('utf8')); } catch (e) { w = {}; } }
+  for (const g of ['windows_adapter_hashes', 'windows_adapter_acl']) set(g, w[g] === 'PASS' ? 'PASS' : (w[g] ? 'FAIL' : 'NOT_VERIFIED'), { detail: w[g] || 'not supplied (run Validate-HasmLocalSdk.ps1)' });
+  const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/ops/local-sdk/pg-boundary/selfcheck.js')], { encoding: 'utf8', timeout: 300000, env: { PATH: process.env.PATH } });
+  let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
+  set('boundary_selfcheck', j && j.ok ? 'PASS' : 'FAIL', { failed_checks: j ? j.checks.filter((c) => !c.ok).map((c) => c.id) : ['no output (not an installed release?)'] });
+  const inter = j ? j.checks.filter((c) => /interop|negative_control/.test(c.id)) : [];
+  const inconclusive = !inter.length || inter.some((c) => c.status === 'NOT_VERIFIED' || !c.ok);
+  set('wsl_interop_containment', inter.length && inter.every((c) => c.ok) && !inconclusive ? 'PASS' : (inter.some((c) => !c.ok) ? 'FAIL' : 'NOT_VERIFIED'), { detail: 'WSL2 interop/DrvFs containment of the unprivileged uid is proven only where the negative control can discriminate (the owner machine)' });
+}
+if (KIT) { kitGates(); windowsAndBoundaryGates(); }
+else for (const g of ['windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
+if (!KIT) for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
 // The v06 console is the owner's file; v07 is a minimal copy. Parity with v06 behaviour is verified only by the tests against the baseline fixture and by the owner on Windows.
 set('console_v06_parity_on_windows', 'NOT_VERIFIED', { detail: 'the console runs on the owner Windows machine; only the fake-SDK tests and the diff against the baseline fixture were run (docs/LOCAL-SDK-CONSOLE-CHANGES.md)' });
 // Evidence step (never a gate): the kit's own preflight, only if present, only run and recorded.
@@ -119,8 +133,9 @@ const activation_gates = {
   owner_activation: nv('the owner records activation; local_workers_enabled stays false until then'),
 };
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
-const REQUIRED = KIT ? Object.keys(gates).filter((n) => n !== 'console_v06_parity_on_windows') : Object.keys(gates).filter((n) => !KIT_GATES.includes(n) && n !== 'console_v06_parity_on_windows');
-const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !KIT_GATES.includes(n))).map(([n]) => n);
+const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment'];
+const REQUIRED = KIT ? Object.keys(gates).filter((n) => n !== 'console_v06_parity_on_windows') : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
+const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !OWNER_ONLY.includes(n))).map(([n]) => n);
 const unverified = REQUIRED.filter((n) => gates[n].status !== 'PASS' && gates[n].status !== 'FAIL');
 const overall = failing.length ? 'FAIL' : (unverified.length ? 'NOT_VERIFIED' : 'PASS');
 let release = null; try { release = fs.readlinkSync('/opt/hasm-sdk/current').split('/').pop(); } catch (e) { /* not installed */ }
@@ -130,6 +145,6 @@ process.stderr.write(`\n${'GATE'.padEnd(30)} STATUS\n`);
 for (const [n, g] of Object.entries(gates)) process.stderr.write(`${n.padEnd(30)} ${g.status}${g.pass !== undefined ? `  (pass ${g.pass}, fail ${g.fail}, skipped ${g.skipped})` : ''}\n`);
 for (const [n, g] of Object.entries(activation_gates)) process.stderr.write(`${('activation: ' + n).padEnd(30)} ${g.status}\n`);
 process.stderr.write(`OVERALL: ${overall}${unverified.length ? ` (not PASS: ${unverified.join(', ')})` : ''}\n`);
-if (summaryOut && KIT && IS_ROOT) { try { fs.mkdirSync(path.dirname(summaryOut), { recursive: true }); fs.writeFileSync(summaryOut, JSON.stringify(summary), { mode: 0o644 }); } catch (e) { process.stderr.write(`could not store the summary: ${e.message}\n`); } }
+if (summaryOut && KIT && IS_ROOT && installedCfg) { try { require(path.join(REPO, 'scripts/ops/local-sdk/broker/local-sdk-ctl.js')).storeSummary(summary, summaryOut, installedCfg); process.stderr.write(`summary stored (and recorded in the journal): ${summaryOut}\n`); } catch (e) { process.stderr.write(`could not store the summary: ${e.message}\n`); } }
 process.stdout.write(JSON.stringify(summary) + '\n');
 process.exitCode = overall === 'PASS' ? 0 : (overall === 'FAIL' ? 1 : 4);

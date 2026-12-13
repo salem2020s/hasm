@@ -10,7 +10,7 @@ const PROBE_MUTEX = 'Global\\HASM-BuildLock-v1-Probe';
 const DEFAULTS = {
   schema: 'hasm-local-sdk-broker-config/1',
   state_dir: null,
-  admission: { socket_path: null, allowed_uids: [], max_request_bytes: 4096, rate_per_minute: 60, handler_timeout_s: 120, max_concurrent: 4, socket_group: null },
+  admission: { socket_path: null, allowed_uids: [], max_request_bytes: 4096, rate_per_minute: 60, handler_timeout_s: 120, max_concurrent: 4, socket_group: null, pg_status_dir: null },
   task: { repo: null, cloud_login: null, coordination_branch: 'local-sdk-coordination', brief_dir: null },
   test_mode: false,   // root-owned flag that alone allows the test-flock provider (together with HASM_SDK_ENV=test); never true in production
   lock: { provider: 'command', name: DEFAULT_MUTEX, command: [], timeout_ms: 5000, heavy_timeout_ms: 600000, flock_path: null, adapter: null },
@@ -61,6 +61,7 @@ function normalizeConfig(raw) {
   if (a.socket_path !== null && (typeof a.socket_path !== 'string' || !path.isAbsolute(a.socket_path) || Buffer.byteLength(a.socket_path) > 100)) errs.push('admission.socket_path must be an absolute path of at most 100 bytes');
   if (!Array.isArray(a.allowed_uids) || !a.allowed_uids.every((u) => Number.isInteger(u) && u >= 1000)) errs.push('admission.allowed_uids must be a list of uids >= 1000 (never root)');
   if (!int(a.max_request_bytes, 256, 65536) || !int(a.rate_per_minute, 1, 6000) || !int(a.handler_timeout_s, 1, 600) || !int(a.max_concurrent, 1, 16)) errs.push('admission limits invalid');
+  if (a.pg_status_dir !== null && !(typeof a.pg_status_dir === 'string' && path.isAbsolute(a.pg_status_dir))) errs.push('admission.pg_status_dir must be absolute');
   if (a.socket_group !== null && !(typeof a.socket_group === 'string' && /^[a-z_][a-z0-9_-]{0,31}$/.test(a.socket_group))) errs.push('admission.socket_group invalid');
   const tk = c.task;
   if (tk.repo !== null && !(typeof tk.repo === 'string' && path.isAbsolute(tk.repo))) errs.push('task.repo must be absolute');

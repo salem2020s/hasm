@@ -16,6 +16,7 @@ const rec = (name, ok, detail = '', status) => { steps.push({ name, status: stat
 const git = (repo, ...a) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8' });
 const codes = (r) => r.verdict.reasons.map((x) => x.code).join(',');
 
+let CREATED_USER = false;
 async function main() {
   const IS_ROOT = process.getuid && process.getuid() === 0;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lse2e-')); fs.chmodSync(work, 0o755);
@@ -46,10 +47,10 @@ async function main() {
     const adm = await ctx.b.admit({ agent_id: 'local-sdk-1', job_id: 'e2e-job', reservation_id: rid, pg_workers: 2, fencing_token: 2 }); rec('admission (2 pg workers, healthy sample)', adm.admitted === true, JSON.stringify(adm));
     // 3 pg boundary dry
     if (IS_ROOT) {
-      const cfgU = { user: 'lsdktest', uid: 59871, gid: 59871 };
+      const cfgU = { user: 'lsdktest', uid: 59901, gid: 59901 };
       const pins = path.join(area, 'pins'); fs.mkdirSync(pins, { mode: 0o755 }); fs.mkdirSync(path.join(area, 'work'), { mode: 0o755 });
       B.prepareBase({ repo, baseSha: BASE, pinRoot: pins });
-      fs.mkdirSync(path.join(area, 'results'), { mode: 0o755 }); fs.writeFileSync(path.join(area, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); B.ensureUnprivUser({ unpriv: cfgU });
+      fs.mkdirSync(path.join(area, 'results'), { mode: 0o755 }); fs.writeFileSync(path.join(area, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); CREATED_USER = spawnSync('/usr/bin/getent', ['passwd', 'lsdktest']).status !== 0; B.ensureUnprivUser({ unpriv: cfgU });
       const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: cfgU, pin_root: pins, work_root: path.join(area, 'work'), worker_root: wbase, results_root: path.join(area, 'results'), broker_state_dir: path.join(bdir, 'state'), broker_config: path.join(area, 'broker.json'), test_mode: true, dry_run: true, self_dir_check: false };
       const cf = path.join(area, 'b.json'); fs.writeFileSync(cf, JSON.stringify(cfg));
       const r = B.execute(cf, ['--reservation-id', rid, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
@@ -100,7 +101,7 @@ async function main() {
   } catch (e) { rec('unexpected error', false, e.stack || e.message); } finally {
     worker.kill();
     fs.rmSync(work, { recursive: true, force: true }); if (area) fs.rmSync(area, { recursive: true, force: true });
-    if (IS_ROOT) { spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); }
+    if (IS_ROOT && CREATED_USER) { spawnSync('/usr/sbin/userdel', ['lsdktest']); spawnSync('/usr/sbin/groupdel', ['lsdktest']); }
   }
   const fail = steps.filter((s) => s.status === 'FAIL').length; const skipped = steps.filter((s) => s.status === 'SKIPPED').length;
   process.stdout.write(JSON.stringify({ gate: 'e2e_dry_run', status: fail ? 'FAIL' : (skipped ? 'PASS_WITH_SKIPPED' : 'PASS'), pass: steps.filter((s) => s.status === 'PASS').length, fail, skipped, steps }) + '\n');

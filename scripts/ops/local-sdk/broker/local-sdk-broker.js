@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // CLI `local-sdk-broker`: node scripts/ops/local-sdk/broker/local-sdk-broker.js --config <file> <command> [options]
-// Commands: status | pause | resume | shutdown [--wait <s>] | register | heartbeat | deregister | admit | release | heavy | recover | reserve | claim | checkpoint | pause | reclaim | complete | sweep
+// Commands (pause/resume = admission; pause-reservation = lifecycle pause of one reservation): status | pause | resume | shutdown [--wait <s>] | register | heartbeat | deregister | admit | release | heavy | recover | reserve | claim | checkpoint | pause | reclaim | complete | sweep
 // Output: one JSON line. Exit codes: 0 ok; 2 usage; 3 input/internal (fail closed); 14 stale fence; 17 policy/resource refusal; 18 lock busy; 19 workers disabled;
 // lifecycle verdict commands pass the verifier exit codes (10-17) through.
 const fs = require('fs');
@@ -62,7 +62,7 @@ async function run(argv, env = process.env) {
     case 'reserve': return verdict(await b.reserve({ text: readText(need('reservation')), facts: a.facts ? readJson(a.facts) : {}, authoring: a.authoring === true }));
     case 'claim': return verdict(await b.claim({ reservation_id: need('reservation-id'), claim: readJson(need('claim')), facts: a.facts ? readJson(a.facts) : {} }));
     case 'checkpoint': return verdict(await b.checkpoint({ reservation_id: need('reservation-id'), checkpoint: readJson(need('checkpoint')), remote_head: need('remote-head'), facts: a.facts ? readJson(a.facts) : {} }));
-    case 'pause': return verdict(await b.pause({ reservation_id: need('reservation-id') }));
+    case 'pause-reservation': return verdict(await b.pause({ reservation_id: need('reservation-id') }));
     case 'reclaim': return verdict(await b.reclaim({ reservation_id: need('reservation-id'), reclaim: readJson(need('reclaim-facts')), lock: readJson(need('lock-json')) }));
     case 'complete': return verdict(await b.complete({ reservation_id: need('reservation-id'), head: need('head'), fencing_token: intArg(need('fencing-token'), 'fencing-token') }));
     case 'sweep': return { out: await b.sweep(), exit: 0 };
@@ -71,7 +71,7 @@ async function run(argv, env = process.env) {
 }
 async function main(argv) {
   let res;
-  try { res = await run(argv); } catch (e) {
+  try { res = await run(argv, require('./util').effectiveEnv(process.env, __dirname)); } catch (e) {
     const code = e instanceof BrokerError ? e.code : 3;
     res = { out: { schema: 'hasm-local-sdk-broker-result/1', error: e.message, code }, exit: [2, 3, 14, 17, 18, 19].includes(code) ? code : 3 };
   }

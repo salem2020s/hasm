@@ -7,6 +7,7 @@
 const path = require('path');
 const B = require('./boundary');
 const a = process.argv.slice(2);
+const ENV = require('../broker/util').effectiveEnv(process.env, __dirname);
 const out = (o, code) => { process.stdout.write(JSON.stringify(o) + '\n'); process.exit(code); };
 if (a[0] === '--_inner') {
   try {
@@ -18,9 +19,9 @@ if (a[0] === '--_inner') {
 let cfg;
 let rest = a;
 if (a[0] === '--config') {
-  if (process.env.HASM_SDK_ENV !== 'test') out({ refused: 'CONFIG_REFUSED: --config is not accepted in production; the installed root-owned config is used' }, 17);
+  if (ENV.HASM_SDK_ENV !== 'test') out({ refused: 'CONFIG_REFUSED: --config is not accepted in production; the installed root-owned config is used' }, 17);
   cfg = a[1]; rest = a.slice(2);
 } else cfg = B.installedConfigPath();
 if (!cfg) out({ refused: 'CONFIG_REFUSED: this copy is not an installed release (no installed config path)' }, 17);
-const r = B.execute(path.resolve(cfg), rest);
+const r = B.execute(path.resolve(cfg), rest, ENV);
 out(r.summary, r.exit);

@@ -87,10 +87,10 @@ def deny_tool(data, tool_use_id=None, context=None):
 
 
 # ---- v0.7: delegated-worker integration (all state lives in the broker; this console only calls the reviewed CLI with argv lists, JSON in/out, fail closed) ----
-WORKER_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash']
-READ_TOOLS, WRITE_TOOLS = ('Read', 'Glob', 'Grep'), ('Write', 'Edit', 'NotebookEdit')
-BASH_ARG = r'(?: [A-Za-z0-9_./=:@%+,~-]+| "[^"`$\\\n;|&<>]*")*'
-BASH_ALLOWED = re.compile(r'^(?:git (?:status|diff|log|show|add|commit|rev-parse)' + BASH_ARG + r'|local-sdk-task (?:pg-run|checkpoint|status)' + BASH_ARG + r')$')
+# Review NEW-H1: a worker has NO shell and NO git. It can only read inside the worktree and edit files that pass the verifier path check; commits, pushes and PostgreSQL runs
+# are made by this console through the broker commands (local-sdk-task commit/checkpoint/pg-run), never by worker-controlled command lines.
+WORKER_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit']
+READ_TOOLS, WRITE_TOOLS = ('Read', 'Glob', 'Grep'), ('Write', 'Edit')
 
 
 def sdk_cmd(tool):
@@ -170,19 +170,26 @@ def worker_decision(w, data):
         rel = os.path.relpath(a, cwd).replace(os.sep, '/')
         return None if '.git' in rel.split('/') else rel
     if tool in READ_TOOLS:
-        p = inp.get('file_path') or inp.get('path')
-        if p is None: return True, ''
-        return (True, '') if inside(str(p)) is not None else (False, 'path outside the reservation worktree')
+        for key in ('file_path', 'path', 'pattern', 'glob'):
+            v = inp.get(key)
+            if v is None: continue
+            v = str(v)
+            if key in ('pattern', 'glob') and tool != 'Glob':
+                if key == 'pattern': continue            # a Grep regex is not a path
+            if '~' in v.split('/')[0] or '..' in v.replace('\\', '/').split('/'): return False, f'{key} escapes the reservation worktree'
+            if re.match(r'^[A-Za-z]:', v) and sys.platform != 'win32': return False, f'{key} names a Windows drive outside the worktree'
+            if os.path.isabs(v) or re.match(r'^[A-Za-z]:', v):
+                static = re.split(r'[*?\[{]', v)[0]          # the literal prefix of an absolute Glob pattern must itself lie inside the worktree
+                if inside(static or '/') is None: return False, f'{key} is outside the reservation worktree'
+            elif inside(re.split(r'[*?\[{]', v)[0] or '.') is None: return False, f'{key} is outside the reservation worktree'
+        return True, ''
     if tool in WRITE_TOOLS:
         p = inp.get('file_path') or inp.get('notebook_path')
         rel = inside(str(p)) if p else None
         if rel is None: return False, 'path outside the reservation worktree'
         rc, d = sdk_call('path-check', '--reservation-b64', w['b64'], '--path', rel)
         return (True, '') if rc == 0 and d.get('allowed') else (False, f'verifier path check refused {rel}: {[r.get("code") for r in d.get("reasons", [])]}')
-    if tool == 'Bash':
-        cmd = str(inp.get('command', ''))
-        return (True, '') if BASH_ALLOWED.match(cmd) else (False, 'command not in the worker allow-list (git status/diff/log/show/add/commit, local-sdk-task pg-run/checkpoint/status)')
-    return False, f'tool {tool} is not allowed for a worker'
+    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'
 
 
 def worker_guard(w, data):
@@ -192,8 +199,8 @@ def worker_guard(w, data):
 
 
 def worker_system_prompt(w):
-    return ('Delegated worker of the HASM Local SDK. Tool restrictions are application guards, not a sandbox. Work only inside the reservation worktree. EVERY commit message MUST contain exactly this trailer line '
-            '(use a second -m argument): ' + w['trailer'] + '\n\n' + w['brief'])
+    return ('Delegated worker of the HASM Local SDK. Tool restrictions are application guards, not a sandbox. Work only inside the reservation worktree. You have no shell and no git: edit files only; '
+            'the console commits your allowed changes with this trailer, built by the broker: ' + w['trailer'] + '\n\n' + w['brief'])
 
 
 def usage_tokens(msg):
@@ -204,6 +211,8 @@ def usage_tokens(msg):
 
 def worker_checkpoint(w, tokens, cost, final=False):
     # verifier check-diff + fence check, push of the reservation branch only, broker checkpoint with cumulative cost facts; the [LOCAL-SYNC] text is written to a file for the owner
+    rc0, c0 = sdk_call('commit', '--reservation-b64', w['b64'], '--message', 'final' if final else 'checkpoint')   # the broker stages ONLY verifier-allowed paths and adds the fencing trailer
+    if rc0 != 0 and c0.get('refused'): return False, {'ok': False, 'error': f'commit refused: {c0.get("refused")}', 'sync_text': ''}
     rc, d = sdk_call('checkpoint', '--reservation-b64', w['b64'], '--push', '--cost-tokens', str(int(tokens)), '--cost-usd', str(float(cost or 0)), '--tests', 'final checkpoint' if final else 'periodic checkpoint')
     try:
         out = ROOT / 'sync'; out.mkdir(parents=True, exist_ok=True)
@@ -312,7 +321,7 @@ async def pilot(args):
         ckpt_task = asyncio.create_task(checkpoints()) if wctx is not None else None
         if wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
         else: print(f'HASM {VERSION} | WORKER slot {args.slot} | reservation {wctx["rid"]} | admitted by the broker | no lead-lock access')
-        print('/status /cost /queue /clear /interrupt /exit' + ('' if wctx is None else ' /pause /resume'))
+        print('/status /cost /queue /clear /interrupt /exit' + ('' if wctx is None else ' /pause /resume /pg <shard>'))
         try:
             with patch_stdout():
                 while True:
@@ -334,6 +343,15 @@ async def pilot(args):
                         if wctx is not None:
                             try: print(json.dumps(sdk_call('status')[1].get('status')))
                             except Exception as exc: print(f'[Broker status unavailable: {exc}]')
+                        continue
+                    if line.startswith('/pg ') and wctx is not None:
+                        shard = line[4:].strip()
+                        if not re.fullmatch(r'[A-Za-z0-9._-]{1,64}', shard): print('[Invalid shard name]'); continue
+                        print(f'[PostgreSQL shard {shard} requested through the broker; waiting for the result]')
+                        try:
+                            rc, d = await asyncio.get_running_loop().run_in_executor(None, lambda: sdk_call('pg-run', '--reservation-id', wctx['rid'], '--shard', shard, '--wait', '3600', timeout=3700))
+                            print(f'[PG RESULT {shard} | exit={d.get("result", {}).get("exit", "pending")} | ok={d.get("ok")}]')
+                        except Exception as exc: print(f'[PG error: {exc}]')
                         continue
                     if line in ('/pause', '/resume') and wctx is not None:
                         paused = line == '/pause'

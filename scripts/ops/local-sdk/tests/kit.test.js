@@ -196,30 +196,45 @@ test('L6: a caller-supplied process list must be live processes of the agent uid
   const cli = fs.readFileSync(path.join(__dirname, '..', 'broker', 'local-sdk-broker.js'), 'utf8'); assert.ok(!/processes/.test(cli), 'the CLI never accepts a process list');
 });
 
-// ------------------------------------------------------------- ctl: activate (only after a passing validation), deactivate, rollback, pin
-const goodSummary = (over = {}) => ({ schema: 'hasm-local-sdk-validation/1', profile: 'windows-wsl-kit', overall: 'PASS', generated_at: new Date().toISOString(), gates: Object.fromEntries(CTL.NON_ACTIVATION_REQUIRED.map((g) => [g, { status: 'PASS' }])), ...over });
+// ------------------------------------------------------------- ctl: activate (only from the summary Validate stored, bound to the release), deactivate, rollback, pin (review NEW-M5)
+const goodSummary = (over = {}) => ({ schema: 'hasm-local-sdk-validation/1', profile: 'windows-wsl-kit', overall: 'PASS', release: 'rel1', generated_at: new Date().toISOString(), gates: Object.fromEntries(CTL.NON_ACTIVATION_REQUIRED.map((g) => [g, { status: 'PASS' }])), ...over });
 function ctlEnv() {
   const d = F.tmp(); const cfg = path.join(d, 'broker.json'); const state = path.join(d, 'state'); fs.mkdirSync(state);
-  fs.writeFileSync(cfg, JSON.stringify({ state_dir: state, policy: { local_workers_enabled: false } })); const sum = path.join(d, 'sum.json');
-  return { d, cfg, state, sum, run: (args, extra = {}) => CTL.main(['--config', cfg, '--backups', path.join(d, 'bk'), ...args], { HASM_SDK_ENV: 'test', ...extra }) };
+  const c = { state_dir: state, policy: { local_workers_enabled: false } }; fs.writeFileSync(cfg, JSON.stringify(c)); const sum = path.join(d, 'sum.json');
+  return { d, cfg, state, sum, c, store: (s) => CTL.storeSummary(s, sum, c), run: (args, extra = {}) => CTL.main(['--config', cfg, '--backups', path.join(d, 'bk'), ...args], { HASM_SDK_ENV: 'test', ...extra }) };
 }
 const capture = async (fn) => { const w = process.stdout.write.bind(process.stdout); let o = ''; process.stdout.write = (c) => { o += c; return true; }; try { const code = await fn(); return { code, json: JSON.parse(o.trim().split('\n').pop()) }; } finally { process.stdout.write = w; } };
-test('activate: refused without the explicit flag, without a summary, with any non-PASS gate, an old or workers-enabled summary; accepted only on a full PASS (journaled, backed up)', async () => {
+test('activate: refused without the flag, without a stored summary, with any non-PASS gate, an old/foreign/unrecorded/writable summary or another release; accepted only on a full recorded PASS (journaled, backed up)', async () => {
   const e = ctlEnv(); const run = (a) => capture(() => e.run(a));
-  let r = await run(['activate', '--summary', e.sum]); assert.equal(r.code, 17); assert.match(r.json.error, /--confirm-activation/);
-  r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 17); assert.match(r.json.error, /no readable validation summary/);
-  for (const [why, sum, re] of [['skipped gate', (() => { const s = goodSummary(); s.gates.mutation_spot_checks = { status: 'SKIPPED' }; return s; })(), /mutation_spot_checks is SKIPPED/], ['not verified', (() => { const s = goodSummary(); s.gates.boundary_tests = { status: 'NOT_VERIFIED' }; return s; })(), /boundary_tests is NOT_VERIFIED/],
-    ['fail', goodSummary({ overall: 'FAIL' }), /overall is FAIL/], ['old', goodSummary({ generated_at: new Date(Date.now() - 48 * 3600e3).toISOString() }), /older than 24 hours/], ['ci profile', goodSummary({ profile: 'linux-ci' }), /windows-wsl-kit/], ['absent gate', (() => { const s = goodSummary(); delete s.gates.kit_lock_conformance; return s; })(), /absent/]]) {
-    fs.writeFileSync(e.sum, JSON.stringify(sum)); r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 17, why); assert.match(r.json.error, re, why);
-    assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false, why);
-  }
-  fs.writeFileSync(e.sum, JSON.stringify(goodSummary())); r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.code, 0, JSON.stringify(r.json)); assert.equal(r.json.changed, true);
+  let r = await run(['activate', '--summary', e.sum, '--release', 'rel1']); assert.equal(r.code, 17); assert.match(r.json.error, /--confirm-activation/);
+  r = await run(['activate', '--confirm-activation', '--summary', e.sum, '--release', 'rel1']); assert.equal(r.code, 17); assert.match(r.json.error, /no validation summary/);
+  const refuse = async (why, sum, re, mutate) => { e.store(sum); if (mutate) mutate(); const q = await run(['activate', '--confirm-activation', '--summary', e.sum, '--release', 'rel1']); assert.equal(q.code, 17, why); assert.match(q.json.error, re, why); assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false, why); };
+  await refuse('skipped gate', (() => { const s = goodSummary(); s.gates.mutation_spot_checks = { status: 'SKIPPED' }; return s; })(), /mutation_spot_checks is SKIPPED/);
+  await refuse('not verified', (() => { const s = goodSummary(); s.gates.boundary_tests = { status: 'NOT_VERIFIED' }; return s; })(), /boundary_tests is NOT_VERIFIED/);
+  await refuse('windows gate failed', (() => { const s = goodSummary(); s.gates.windows_adapter_acl = { status: 'FAIL' }; return s; })(), /windows_adapter_acl is FAIL/);
+  await refuse('interop containment unverified', (() => { const s = goodSummary(); s.gates.wsl_interop_containment = { status: 'NOT_VERIFIED' }; return s; })(), /wsl_interop_containment is NOT_VERIFIED/);
+  await refuse('fail', goodSummary({ overall: 'FAIL' }), /overall is FAIL/); await refuse('old', goodSummary({ generated_at: new Date(Date.now() - 48 * 3600e3).toISOString() }), /older than 24 hours/);
+  await refuse('ci profile', goodSummary({ profile: 'linux-ci' }), /windows-wsl-kit/); await refuse('absent gate', (() => { const s = goodSummary(); delete s.gates.kit_lock_conformance; return s; })(), /absent/);
+  await refuse('other release', goodSummary({ release: 'rel0' }), /not bound to the current release/);
+  await refuse('forged: not recorded by Validate', goodSummary(), /not recorded by Validate/, () => fs.writeFileSync(e.sum, JSON.stringify({ ...goodSummary(), note: 'edited after Validate' })));
+  await refuse('group/other writable', goodSummary(), /writable/, () => fs.chmodSync(e.sum, 0o666));
+  e.store(goodSummary()); fs.chmodSync(e.sum, 0o644); r = await run(['activate', '--confirm-activation', '--summary', e.sum, '--release', 'rel1']); assert.equal(r.code, 0, JSON.stringify(r.json)); assert.equal(r.json.changed, true);
   assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, true); assert.ok(fs.existsSync(r.json.backup));
-  assert.ok(new Journal(path.join(e.state, 'lease-journal.jsonl')).read().entries.some((x) => x.event === 'activation'));
-  r = await run(['activate', '--confirm-activation', '--summary', e.sum]); assert.equal(r.json.changed, false);
+  const ev = new Journal(path.join(e.state, 'lease-journal.jsonl')).read().entries.map((x) => x.event); assert.ok(ev.includes('validation_summary') && ev.includes('activation'));
+  r = await run(['activate', '--confirm-activation', '--summary', e.sum, '--release', 'rel1']); assert.equal(r.json.changed, false);
+});
+test('activate: in production no --summary, no --config, no --release and no test environment can force it; an installed release ignores HASM_SDK_ENV=test', async () => {
+  const e = ctlEnv(); e.store(goodSummary());
+  for (const args of [['activate', '--confirm-activation', '--summary', e.sum], ['activate', '--confirm-activation', '--config', e.cfg], ['activate', '--confirm-activation', 'extra']]) { const r = await capture(() => CTL.main(args, { HASM_SDK_ENV: 'production' })); assert.equal(r.code, 17, args.join(' ')); assert.match(r.json.error, /CONFIG_REFUSED|ACTIVATION_REFUSED/); }
+  assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false);
+  const U = require('../broker/util.js'); assert.equal(U.effectiveEnv({ HASM_SDK_ENV: 'test' }, '/opt/hasm-sdk/releases/0123456789abcdef/scripts/ops/local-sdk/broker').HASM_SDK_ENV, 'production'); assert.equal(U.effectiveEnv({ HASM_SDK_ENV: 'test' }, '/home/x/checkout/scripts/ops/local-sdk/broker').HASM_SDK_ENV, 'test');
+  const R = path.resolve(__dirname, '..', '..', '..', '..'); const inst = F.tmp('lsinst2-'); const rel = path.join(inst, 'opt/hasm-sdk/releases/0123456789abcdef'); fs.mkdirSync(path.dirname(rel), { recursive: true }); fs.cpSync(path.join(R, 'scripts/ops/local-sdk'), path.join(rel, 'scripts/ops/local-sdk'), { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(rel, 'scripts/ops/local-sdk/broker/local-sdk-ctl.js'), 'activate', '--confirm-activation', '--config', e.cfg, '--summary', e.sum], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } });
+  assert.equal(r.status, 17); assert.match(r.stdout, /CONFIG_REFUSED/); assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false);
+  const b = spawnSync(process.execPath, [path.join(rel, 'scripts/ops/local-sdk/broker/local-sdk-broker.js'), '--config', e.cfg, 'status'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); assert.notEqual(b.status, 0, 'an installed broker applies the root-ownership check even when HASM_SDK_ENV=test is inherited'); assert.match(b.stdout, /root-owned|not usable|writable|refused/);
 });
 test('deactivate and rollback: workers go back to false (idempotent); rollback restores the backup but never leaves workers enabled', async () => {
-  const e = ctlEnv(); const run = (a) => capture(() => e.run(a)); fs.writeFileSync(e.sum, JSON.stringify(goodSummary())); await run(['activate', '--confirm-activation', '--summary', e.sum]);
+  const e = ctlEnv(); const run = (a) => capture(() => e.run(a)); e.store(goodSummary()); await run(['activate', '--confirm-activation', '--summary', e.sum, '--release', 'rel1']);
   let r = await run(['deactivate']); assert.equal(r.json.changed, true); assert.equal(JSON.parse(fs.readFileSync(e.cfg, 'utf8')).policy.local_workers_enabled, false); r = await run(['deactivate']); assert.equal(r.json.changed, false);
   const bdir = path.join(e.d, 'bk'); const t = '20260101T000000Z-owner'; fs.mkdirSync(path.join(bdir, t)); fs.writeFileSync(path.join(bdir, t, 'broker.json'), JSON.stringify({ state_dir: e.state, policy: { local_workers_enabled: true, pg_workers_default: 1 } }));
   r = await run(['rollback', '--timestamp', t]); assert.equal(r.code, 0, JSON.stringify(r.json)); const c = JSON.parse(fs.readFileSync(e.cfg, 'utf8')); assert.equal(c.policy.pg_workers_default, 1); assert.equal(c.policy.local_workers_enabled, false);
@@ -234,11 +249,13 @@ rt('drain: only <rid>__<shard>.req names are used, content is never read, the re
   const { drainOnce, NAME_RE } = require('../pg-boundary/drain.js'); const area = fs.mkdtempSync('/var/lib/hasm-lsdr-'); fs.chmodSync(area, 0o755);
   try {
     const state = path.join(area, 'state'); fs.mkdirSync(path.join(state, 'pg-queue'), { recursive: true }); fs.chmodSync(state, 0o750); fs.chmodSync(path.join(state, 'pg-queue'), 0o750);
-    const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: 59871, gid: 59871 }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_state_dir: state, broker_config: '/e', test_mode: true };
+    const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: { user: 'lsdktest', uid: 59871, gid: 59871 }, pin_root: '/a', work_root: '/b', worker_root: '/c', results_root: '/d', broker_state_dir: state, broker_config: '/e', status_root: path.join(area, 'pg-status'), test_mode: true };
     const cf = path.join(area, 'c.json'); fs.writeFileSync(cf, JSON.stringify(cfg)); const q = path.join(state, 'pg-queue');
     const rid = 'RSV-20261212T100000Z-ab12'; fs.writeFileSync(path.join(q, `${rid}__pg-all.req`), '{"shard":"../../etc/passwd"}'); fs.writeFileSync(path.join(q, 'evil;rm.req'), 'x'); fs.writeFileSync(path.join(q, `${rid}__a b.req`), 'x');
+    fs.mkdirSync(path.join(area, 'pg-status'), { mode: 0o755 }); const victim = path.join(area, 'victim.txt'); fs.writeFileSync(victim, 'root-owned data'); fs.symlinkSync(victim, path.join(q, `${rid}__pg-all.done`));   // a planted link in the broker-writable queue
     const calls = []; const out = drainOnce(cf, { HASM_SDK_ENV: 'test' }, (c, argv) => { calls.push(argv); return { exit: 17, summary: { refused: 'x' } }; });
-    assert.deepEqual(calls, [['--reservation-id', rid, '--shard', 'pg-all']]); assert.equal(out.length, 1); assert.ok(!fs.existsSync(path.join(q, `${rid}__pg-all.req`))); const done = JSON.parse(fs.readFileSync(path.join(q, `${rid}__pg-all.done`), 'utf8')); assert.equal(done.exit, 17);
+    assert.deepEqual(calls, [['--reservation-id', rid, '--shard', 'pg-all']]); assert.equal(out.length, 1); assert.ok(!fs.existsSync(path.join(q, `${rid}__pg-all.req`))); const done = JSON.parse(fs.readFileSync(path.join(area, 'pg-status', rid, 'pg-all.done'), 'utf8')); assert.equal(done.exit, 17); assert.equal(fs.readFileSync(victim, 'utf8'), 'root-owned data', 'root never wrote through the planted symlink'); assert.equal(fs.statSync(path.join(area, 'pg-status', rid, 'pg-all.done')).uid, 0);
+    const fifo = path.join(q, `${rid}__fifo.req`); spawnSync('/usr/bin/mkfifo', [fifo]); const out2 = drainOnce(cf, { HASM_SDK_ENV: 'test' }, () => { throw new Error('must not run'); }); assert.ok(out2.some((o) => o.refused), 'a FIFO request is refused and removed, never opened');
     assert.ok(NAME_RE.test(`${rid}__pg-all.req`) && !NAME_RE.test(`${rid}__../x.req`));
   } finally { fs.rmSync(area, { recursive: true, force: true }); }
 });
@@ -248,11 +265,11 @@ const TASK = path.join(__dirname, '..', 'task', 'local-sdk-task.js');
 const task = (...a) => { const r = spawnSync(process.execPath, [TASK, ...a], { encoding: 'utf8' }); return { code: r.status, j: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
 test('task: validate / path-check use the verifier (allowed_files, forbidden, built-in protected paths, traversal, outside worktree)', () => {
   const d = F.tmp(); const rsv = F.rsvAt(Date.now(), { worktree: '/work/ls-001' }); const f = path.join(d, 'r.json'); fs.writeFileSync(f, JSON.stringify(rsv));
-  assert.equal(task('validate', '--reservation', f).code, 0);
-  const ok = (p) => task('path-check', '--reservation', f, '--path', p).code === 0;
+  assert.equal(task('validate', '--reservation', f).code, 0);   // validate needs no broker
+  const ok = (p) => task('path-check', '--reservation', f, '--path', p, '--trust-supplied').code === 0;
   assert.ok(ok('docs/evidence/ls-001/a.md')); assert.ok(ok('/work/ls-001/docs/evidence/ls-001/a.md'));
   for (const p of ['src/a.cs', '.github/workflows/x.yml', 'CLAUDE.md', 'tools/verify/a.js', 'scripts/ops/local-sdk/lib.js', '../etc/passwd', '/etc/passwd', 'docs/evidence/ls-001/../../x', '.git/config', 'docs/evidence/ls-001/a.md::$DATA']) assert.equal(ok(p), false, p);
-  const b64 = Buffer.from(JSON.stringify(rsv)).toString('base64'); assert.equal(task('path-check', '--reservation-b64', b64, '--path', 'docs/evidence/ls-001/x').code, 0);
+  const b64 = Buffer.from(JSON.stringify(rsv)).toString('base64'); assert.equal(task('path-check', '--reservation-b64', b64, '--path', 'docs/evidence/ls-001/x', '--trust-supplied').code, 0);
   fs.writeFileSync(f, JSON.stringify({ ...rsv, allowed_files: ['**'] })); assert.equal(task('validate', '--reservation', f).code, 16);
 });
 test('task: the CLI has no GitHub write path (fetch is a read-only git fetch; no gh, no API call, no push other than the reservation branch)', () => {
@@ -263,4 +280,59 @@ test('task fetch --file stages a reservation file; brief and checkpoint need the
   const d = F.tmp(); const f = path.join(d, 'r.json'); fs.writeFileSync(f, JSON.stringify(F.rsvAt(Date.now()))); const r = task('fetch', '--file', f, '--out', path.join(d, 'in')); assert.equal(r.code, 0); assert.equal(r.j.staged.length, 1);
   const cfg = path.join(d, 'b.json'); fs.writeFileSync(cfg, JSON.stringify({ admission: { socket_path: path.join(d, 'none.sock') } }));
   const b = task('brief', '--config', cfg, '--reservation', f, '--out', path.join(d, 'b.md')); assert.equal(b.code, 3); assert.match(b.j.error, /cannot reach the broker/);
+});
+
+// ------------------------------------------------------------- review NEW-H1: the worker never runs git; the broker-side `commit` stages ONLY verifier-allowed paths with fixed argv
+const gitq = (cwd, ...a) => spawnSync('/usr/bin/git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8' });
+function mkWt() {
+  const d = F.tmp('lswt-'); gitq(d, 'init', '-q', '-b', 'local/LS-001-pg-validation'); fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src/a.cs'), 'x'); gitq(d, 'add', '-A'); gitq(d, 'commit', '-q', '-m', 'base');
+  const base = gitq(d, 'rev-parse', 'HEAD').stdout.trim(); const rsv = F.rsvAt(Date.now(), { base_sha: base, worktree: d, branch: 'local/LS-001-pg-validation' });
+  const f = path.join(F.tmp(), 'r.json'); fs.writeFileSync(f, JSON.stringify(rsv)); return { d, rsv, f, base };
+}
+const commitCli = (f, extra = []) => { const r = spawnSync(process.execPath, [TASK, 'commit', '--reservation', f, '--trust-supplied', ...extra], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); return { code: r.status, j: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
+test('task commit: stages only verifier-allowed paths, adds the fencing trailer itself, refuses everything else without staging anything', () => {
+  const w = mkWt(); fs.mkdirSync(path.join(w.d, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(w.d, 'docs/evidence/ls-001/x.md'), 'ok');
+  let r = commitCli(w.f); assert.equal(r.code, 0, JSON.stringify(r.j)); assert.equal(r.j.committed, true); assert.match(gitq(w.d, 'log', '-1', '--format=%B').stdout, new RegExp(`Local-SDK-Fence: ${w.rsv.reservation_id}:2`));
+  const head = gitq(w.d, 'rev-parse', 'HEAD').stdout.trim();
+  fs.writeFileSync(path.join(w.d, 'docs/evidence/ls-001/y.md'), 'ok'); fs.writeFileSync(path.join(w.d, 'src/b.cs'), 'evil');
+  r = commitCli(w.f); assert.equal(r.code, 16); assert.ok(r.j.refused.some((x) => x.code === 'FILE_NOT_ALLOWED' && x.path === 'src/b.cs')); assert.equal(gitq(w.d, 'rev-parse', 'HEAD').stdout.trim(), head); assert.equal(gitq(w.d, 'diff', '--cached', '--name-only').stdout.trim(), '', 'nothing was staged');
+  fs.rmSync(path.join(w.d, 'src/b.cs')); fs.symlinkSync('/etc/passwd', path.join(w.d, 'docs/evidence/ls-001/link.md'));
+  r = commitCli(w.f); assert.equal(r.code, 16, JSON.stringify(r.j)); assert.equal(gitq(w.d, 'diff', '--cached', '--name-only').stdout.trim(), '', 'a symlink is unstaged again'); assert.equal(gitq(w.d, 'rev-parse', 'HEAD').stdout.trim(), head);
+  fs.rmSync(path.join(w.d, 'docs/evidence/ls-001/link.md'));
+  for (const m of ['bad\nmsg', '$(id)', 'x'.repeat(300)]) { const q = commitCli(w.f, ['--message', m]); assert.notEqual(q.code, 0, m); }
+});
+test('task commit/checkpoint refuse a malicious repo config (core.fsmonitor, hooks, aliases, include) and never run planted hooks; the verifier allow-list is reused', () => {
+  const marker = path.join(F.tmp(), 'pwned'); const w = mkWt(); fs.mkdirSync(path.join(w.d, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(w.d, 'docs/evidence/ls-001/x.md'), 'ok');
+  fs.writeFileSync(path.join(w.d, '.git/hooks/pre-commit'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 }); fs.writeFileSync(path.join(w.d, '.git/hooks/commit-msg'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
+  let r = commitCli(w.f); assert.equal(r.code, 0, JSON.stringify(r.j)); assert.ok(!fs.existsSync(marker), 'planted hooks never ran');
+  for (const bad of [`[core]\n\tfsmonitor = touch ${marker}`, `[alias]\n\tx = !touch ${marker}`, `[include]\n\tpath = /etc/passwd`, `[core]\n\thooksPath = /tmp`, '[diff]\n\texternal = /bin/true']) {
+    const cfg = fs.readFileSync(path.join(w.d, '.git/config'), 'utf8'); fs.writeFileSync(path.join(w.d, 'docs/evidence/ls-001/z.md'), String(Math.random()));
+    fs.appendFileSync(path.join(w.d, '.git/config'), `\n${bad}\n`); r = commitCli(w.f); assert.notEqual(r.code, 0, bad); assert.match(r.j.error || '', /allow-list|include|unparsable/, bad); assert.ok(!fs.existsSync(marker), bad);
+    fs.writeFileSync(path.join(w.d, '.git/config'), cfg);
+  }
+  const ck = spawnSync(process.execPath, [TASK, 'checkpoint', '--reservation', w.f, '--trust-supplied'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); assert.ok(!fs.existsSync(marker));
+});
+test('task: --trust-supplied and the test environment are refused in an installed release; the console never passes them', () => {
+  const t = fs.readFileSync(TASK, 'utf8'); assert.match(t, /--trust-supplied is refused outside the test environment/);
+  assert.ok(!/trust-supplied/.test(fs.readFileSync(path.join(__dirname, '..', 'console', 'hasm_console_v07.py'), 'utf8')));
+});
+rt('NEW-M5: in an INSTALLED release (production) a caller --summary is refused outright and a missing stored summary refuses; nothing changes', () => {
+  const R = path.resolve(__dirname, '..', '..', '..', '..'); const pfx = fs.mkdtempSync('/var/lib/hasm-lskit-pfx-'); fs.chmodSync(pfx, 0o755);
+  try {
+    const rel = path.join(pfx, 'opt/hasm-sdk/releases/0123456789abcdef'); fs.mkdirSync(rel, { recursive: true }); fs.cpSync(path.join(R, 'scripts/ops/local-sdk'), path.join(rel, 'scripts/ops/local-sdk'), { recursive: true });
+    fs.mkdirSync(path.join(pfx, 'etc/hasm-sdk'), { recursive: true }); const st = path.join(pfx, 'var/lib/hasm-sdk/state'); fs.mkdirSync(st, { recursive: true });
+    const cfg = path.join(pfx, 'etc/hasm-sdk/broker.json'); fs.writeFileSync(cfg, JSON.stringify({ state_dir: st, policy: { local_workers_enabled: false } })); spawnSync('/usr/bin/chmod', ['-R', 'go-w', pfx]);
+    const forged = path.join(pfx, 'forged.json'); fs.writeFileSync(forged, JSON.stringify(goodSummary({ release: '0123456789abcdef' })));
+    const ctl = path.join(rel, 'scripts/ops/local-sdk/broker/local-sdk-ctl.js'); const run = (args, env) => { const r = spawnSync(process.execPath, [ctl, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } }); return { code: r.status, j: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
+    for (const env of [{}, { HASM_SDK_ENV: 'production' }, { HASM_SDK_ENV: 'test' }]) {
+      let r = run(['activate', '--confirm-activation', '--summary', forged], env); assert.equal(r.code, 17); assert.match(r.j.error, /--summary is not accepted in production/, JSON.stringify(env));
+      r = run(['activate', '--confirm-activation'], env); assert.equal(r.code, 17); assert.match(r.j.error, /no validation summary/, JSON.stringify(env));
+    }
+    assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).policy.local_workers_enabled, false);
+    // END TO END in the installed layout: the driver's storeSummary (root-owned file at the FIXED path + journal record) makes the SAME command succeed
+    fs.mkdirSync(path.join(pfx, 'opt/hasm-sdk'), { recursive: true }); fs.symlinkSync(rel, path.join(pfx, 'opt/hasm-sdk/current'));
+    const fixed = path.join(pfx, 'var/lib/hasm-sdk/validation-summary.json'); CTL.storeSummary(goodSummary({ release: '0123456789abcdef' }), fixed, { state_dir: st });
+    spawnSync('/usr/bin/chmod', ['-R', 'go-w', pfx]);
+    const r = run(['activate', '--confirm-activation'], { HASM_SDK_ENV: 'test' }); assert.equal(r.code, 0, JSON.stringify(r.j)); assert.equal(r.j.changed, true); assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).policy.local_workers_enabled, true);
+  } finally { fs.rmSync(pfx, { recursive: true, force: true }); }
 });

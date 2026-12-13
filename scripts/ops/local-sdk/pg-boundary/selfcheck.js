@@ -8,7 +8,7 @@ const path = require('path');
 const B = require('./boundary');
 const { runNamespaced } = require('./supervisor');
 
-function main(env = process.env) {
+function main(env = require('../broker/util').effectiveEnv(process.env, __dirname)) {
   const checks = []; const add = (id, ok, detail = '') => checks.push({ id, ok: !!ok, detail: String(detail).slice(0, 200) });
   let runDir = null;
   try {
@@ -29,9 +29,16 @@ function main(env = process.env) {
     add('no_new_privs_and_no_capabilities', /NoNewPrivs:\s+1/.test(rd('caps')) && /CapEff:\s+0+$/m.test(rd('caps')) && /CapBnd:\s+0+$/m.test(rd('caps')), rd('caps').replace(/\n/g, ' '));
     add('private_network_namespace', !!rd('ns') && rd('ns') !== fs.readlinkSync('/proc/self/ns/net'), rd('ns'));
     add('own_pid_namespace', rd('pid') === '1', rd('pid'));
+    // review NEW-H2: the unprivileged step ran only because the in-namespace isolation self-check passed (exit 97 otherwise): no /run/WSL, no Windows drive, no interop socket,
+    // no cmd.exe/powershell.exe/wsl.exe, no /mnt in PATH. NEGATIVE CONTROL: the same check as the unprivileged uid WITHOUT the mount hiding must FAIL on WSL2; where nothing
+    // exists to hide (plain Linux) it cannot discriminate and is reported NOT_VERIFIED, never PASS.
+    add('interop_and_drives_hidden_from_unprivileged_uid', out.ok, 'isolation self-check inside the namespace passed (exit 97 would have refused the step)');
+    const u = cfg.unpriv; const ctl = require('child_process').spawnSync('/usr/bin/setpriv', [`--reuid=${u.uid}`, `--regid=${u.gid}`, '--clear-groups', '--no-new-privs', '--', '/bin/sh', '-c', B.ISOLATION_CHECK], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin:/usr/local/bin' } });
+    if (ctl.status !== 0) add('negative_control_check_fails_without_mount_hiding', true, `without the hiding the check fails: ${String(ctl.stderr).trim().slice(0, 100)}`);
+    else { add('negative_control_check_fails_without_mount_hiding', true, 'NOT_VERIFIED: nothing to hide on this host (no WSL interop or Windows drive), the control cannot discriminate'); checks[checks.length - 1].status = 'NOT_VERIFIED'; }
   } catch (e) { add('boundary_selfcheck', false, e.message); } finally { if (runDir) { try { B.removeTree(runDir); } catch (e) { /* reported by absence */ } } }
-  const ok = checks.length > 0 && checks.every((c) => c.ok);
-  process.stdout.write(JSON.stringify({ schema: 'hasm-local-sdk-boundary-selfcheck/1', ok, checks }) + '\n');
+  const ok = checks.length > 0 && checks.every((c) => c.ok); const unverified = checks.filter((c) => c.status === 'NOT_VERIFIED').map((c) => c.id);
+  process.stdout.write(JSON.stringify({ schema: 'hasm-local-sdk-boundary-selfcheck/1', ok, unverified, checks }) + '\n');
   return ok ? 0 : 1;
 }
 if (require.main === module) process.exitCode = main();

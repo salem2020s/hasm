@@ -17,7 +17,10 @@ $acl = Test-OwnerOnlyAcl (Join-Path $Target 'adapters')
 $win['windows_adapter_acl'] = if ($acl.Count -eq 0) { 'PASS' } else { "FAIL: writable by $($acl -join ', ')" }
 $win['v06_backup_present'] = if (Get-ChildItem -LiteralPath $Target -Filter 'hasm_console_v06.py.bak-*' -ErrorAction SilentlyContinue) { 'PASS' } else { 'NOT_VERIFIED (no v06 backup found; run the installer)' }
 $srcWsl = ConvertTo-WslPath $Distro $Source; $kitWsl = ConvertTo-WslPath $Distro $Target
-$out = Invoke-Wsl $Distro 'root' @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk-validate.sh", '--profile', 'windows-wsl-kit', '--kit-dir', $kitWsl) 2>&1
+# the Windows-side checks are handed to the root-side driver, which stores them IN the summary (activation depends on them) at the fixed path and records its sha256 in the journal
+$wg = @{ windows_adapter_hashes = $(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' }); windows_adapter_acl = $(if ($acl.Count -eq 0) { 'PASS' } else { 'FAIL' }) }
+$wgB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($wg | ConvertTo-Json -Compress)))
+$out = Invoke-Wsl $Distro 'root' @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk-validate.sh", '--profile', 'windows-wsl-kit', '--kit-dir', $kitWsl, '--windows-gates', $wgB64) 2>&1
 $json = ($out | Where-Object { $_ -match '^\{"schema":"hasm-local-sdk-validation/1"' } | Select-Object -Last 1)
 $out | Where-Object { $_ -ne $json } | ForEach-Object { Write-Host $_ }
 if (-not $json) { Write-Host 'No validation summary was produced.'; exit 3 }

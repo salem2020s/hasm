@@ -144,10 +144,20 @@ class Hook(Base):
         for p in ('/etc/passwd', cwd + '/../secret', cwd + '/.git/config'): self.assertFalse(d('Read', file_path=p)[0], p)
         for t in ('WebFetch', 'WebSearch', 'Task', 'KillShell'): self.assertFalse(d(t)[0], t)
         g = self.m.worker_guard(w, {'tool_name': 'Write', 'tool_input': {'file_path': '/etc/passwd'}}); self.assertEqual(g['hookSpecificOutput']['permissionDecision'], 'deny'); self.assertEqual(self.m.worker_guard(w, {'tool_name': 'Read', 'tool_input': {}}), {})
-    def test_bash_allow_list(self):
-        w = self.w(); d = lambda c: self.m.worker_decision(w, {'tool_name': 'Bash', 'tool_input': {'command': c}})[0]
-        for ok in ('git status', 'git diff --stat', 'git add docs/evidence/ls-001/a.md', 'git commit -m "msg" -m "Local-SDK-Fence: RSV-20261212T100000Z-ab12:2"', 'local-sdk-task pg-run --reservation-id RSV-20261212T100000Z-ab12 --shard pg-all'): self.assertTrue(d(ok), ok)
-        for bad in ('rm -rf /', 'git push origin HEAD', 'git status; id', 'git log | sh', 'git commit -m "$(id)"', 'git add . && curl x', 'sudo git status', 'curl http://x', 'git status\nid', 'git commit -m "a`id`"', 'dotnet test', 'cat /etc/passwd'): self.assertFalse(d(bad), bad)
+    def test_no_shell_and_no_git_for_a_worker_at_all(self):
+        w = self.w(); self.assertNotIn('Bash', self.m.WORKER_TOOLS)
+        d = lambda c: self.m.worker_decision(w, {'tool_name': 'Bash', 'tool_input': {'command': c}})
+        for cmd in ('git status', 'git log -1 --format=%B --output=.git/config', 'git diff --no-index /etc/passwd /dev/null', 'git commit -F /etc/passwd', 'git commit -m x', 'local-sdk-task pg-run', 'git status --porcelain=v1',
+                    'rm -rf /', 'git push origin HEAD', 'cat ~/.ssh/id_rsa', 'curl http://x'):
+            self.assertFalse(d(cmd)[0], cmd)
+        for tool in ('WebFetch', 'WebSearch', 'Task', 'KillShell', 'BashOutput', 'mcp__x__y', 'NotebookEdit'):
+            self.assertFalse(self.m.worker_decision(w, {'tool_name': tool, 'tool_input': {'file_path': w['cwd'] + '/docs/evidence/ls-001/a'}})[0], tool)
+    def test_read_glob_grep_cannot_leave_the_worktree(self):
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='**/*.cs'), dict(pattern=cwd + '/src/**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
+        for bad in (dict(pattern='/etc/**'), dict(pattern='/etc/*'), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
+        for bad in (dict(pattern='x', path='/etc'), dict(pattern='x', glob='/etc/**'), dict(pattern='x', path=cwd + '/.git')): self.assertFalse(d('Grep', **bad), bad)
+        self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path'))
 
 class Session(Base):
     def test_full_worker_session(self):
@@ -157,12 +167,12 @@ class Session(Base):
         self.assertEqual(rc, 0, out)
         self.assertEqual(SCRIPT['prompts'], ['hello', 'second'])
         o = SCRIPT['options'].kw; self.assertEqual(o['cwd'], '/work/ls-001'); self.assertEqual(o['tools'], self.m.WORKER_TOOLS); self.assertNotIn('max_budget_usd', o)
-        self.assertIn('Local-SDK-Fence: RSV-20261212T100000Z-ab12:2', o['system_prompt']); self.assertIn('application guards', o['system_prompt'])
+        self.assertIn('Local-SDK-Fence: RSV-20261212T100000Z-ab12:2', o['system_prompt']); self.assertIn('application guards', o['system_prompt']); self.assertNotIn('Bash', o['tools']); self.assertIn('no shell and no git', o['system_prompt'])
         self.assertIn('[RESULT 1 | success | error=False | reported cost=0.5]', out); self.assertIn('[RESULT 2 | success | error=False | reported cost=1.5]', out)
         self.assertIn('Slot 1 RSV-20261212T100000Z-ab12', TOOLBARS[0]); self.assertTrue(any('PAUSED' in t for t in TOOLBARS) or True)
         self.assertIn('Last SDK reported cost: 1.5; cap: none', out)
         v = self.verbs(); self.assertIn('claim', v); self.assertIn('pause', v); self.assertIn('resume', v)
-        self.assertEqual(v[-2:], ['checkpoint', 'DEREGISTERED'], v)
+        self.assertEqual(v[-3:], ['commit', 'checkpoint', 'DEREGISTERED'], v)
         ck = [c for c in self.calls() if c['args'][0] == 'checkpoint'][-1]['args']; self.assertEqual(ck[ck.index('--cost-usd') + 1], '1.5'); self.assertEqual(ck[ck.index('--cost-tokens') + 1], '450')
         self.assertTrue(list((Path(self.tmp) / 'sync').glob('*.txt')))
     def test_pause_holds_queued_prompts_until_resume(self):
@@ -180,7 +190,10 @@ class Session(Base):
         self.assertTrue(SCRIPT['interrupted']); self.assertIn('[Interrupt requested; waiting for result]', out); self.assertIn('[Requested interruption ended; session available for recovery test]', out); self.assertIn('last=INTERRUPTED (owner request)', out)
         self.assertEqual(rc, 0, out); self.assertIn('DEREGISTERED', self.verbs())
     def test_eof_while_idle_closes_cleanly(self):
-        rc, out = self.run_worker([]); self.assertEqual(rc, 0); self.assertIn('Closed. No lead lock acquired, modified or released.', out); self.assertEqual(self.verbs()[-2:], ['checkpoint', 'DEREGISTERED'])
+        rc, out = self.run_worker([]); self.assertEqual(rc, 0); self.assertIn('Closed. No lead lock acquired, modified or released.', out); self.assertEqual(self.verbs()[-3:], ['commit', 'checkpoint', 'DEREGISTERED'])
+    def test_pg_command_goes_through_the_broker_and_rejects_bad_shards(self):
+        rc, out = self.run_worker(['/pg pg-shard-1', '/pg ../x', '/pg a b', '/exit'])
+        self.assertEqual(rc, 0, out); self.assertIn('[PostgreSQL shard pg-shard-1 requested through the broker', out); self.assertEqual(out.count('[Invalid shard name]'), 2)
     def test_checkpoint_refusal_is_reported_not_hidden(self):
         self.set_state({'checkpoint_refused': True}); rc, out = self.run_worker([]); self.assertIn('DEREGISTERED', self.verbs())
     def test_api_key_never_printed_logged_or_passed(self):

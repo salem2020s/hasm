@@ -60,6 +60,11 @@ function signalIdentity(pid, start, sig) {
   if (!identityAlive(pid, start)) return false;
   try { process.kill(pid, sig); return true; } catch (e) { return false; }
 }
+// An INSTALLED release (…/opt/hasm-sdk/releases/<hash>/scripts/ops/local-sdk/…) ignores HASM_SDK_ENV=test from the inherited environment (review NEW-L5; WSLENV can carry
+// it into `wsl.exe -u root`): its effective environment is production, so root-ownership checks, the production mutex and the fixed config path always apply.
+const INSTALLED_RE = /\/opt\/hasm-sdk\/releases\/[0-9a-f]{16}\/scripts\/ops\/local-sdk(\/|$)/;
+const isInstalledRelease = (dir) => INSTALLED_RE.test(String(dir));
+const effectiveEnv = (env, dir) => (isInstalledRelease(dir) ? { ...env, HASM_SDK_ENV: 'production' } : env);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 
@@ -83,4 +88,4 @@ function assertRootOwnedPath(p, opts = {}) {
   return real;
 }
 
-module.exports = { procUid, signalIdentity, assertRootOwnedPath, BrokerError, EXIT, sha256, sha256File, fsyncDir, atomicWriteJson, appendLineSync, procInfo, procStart, identityAlive, sleep, iso };
+module.exports = { isInstalledRelease, effectiveEnv, procUid, signalIdentity, assertRootOwnedPath, BrokerError, EXIT, sha256, sha256File, fsyncDir, atomicWriteJson, appendLineSync, procInfo, procStart, identityAlive, sleep, iso };

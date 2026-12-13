@@ -21,7 +21,7 @@ function adapterManifest(dir) {
   return { schema: 'hasm-local-sdk-adapter-manifest/1', files };
 }
 // New config. Policy values come from the owner's kit file; workers are disabled; the lock is the ONE production mutex through the hash-verified release adapter.
-function buildConfig({ kitPolicy, stateDir, releaseAdapterDir, manifest, workerUids = [1000], socketPath, repo = null, cloudLogin = null }) {
+function buildConfig({ kitPolicy, stateDir, releaseAdapterDir, manifest, workerUids = [1000], socketPath, group = 'hasm-sdk', pgStatusDir = null, repo = null, cloudLogin = null }) {
   const m = mapToBroker(kitPolicy);
   const ad = (n) => ({ file: path.join(releaseAdapterDir, ADAPTERS[n]), sha256: manifest.files[ADAPTERS[n]] });
   return {
@@ -29,7 +29,7 @@ function buildConfig({ kitPolicy, stateDir, releaseAdapterDir, manifest, workerU
     lock: { provider: 'command', name: DEFAULT_MUTEX, command: [], timeout_ms: 5000, heavy_timeout_ms: 600000, flock_path: null, adapter: ad('mutex') },
     sampler: { provider: 'wsl-host', command: [], max_age_s: m.sampler.max_age_s, samples: 2, interval_s: m.sampler.interval_s, low_window_s: m.sampler.low_window_s, high_window_s: m.sampler.high_window_s, adapter: ad('sampler') },
     policy: m.policy,
-    admission: { socket_path: socketPath, allowed_uids: workerUids, max_request_bytes: 4096, rate_per_minute: 60, handler_timeout_s: 120, max_concurrent: 4, socket_group: 'hasm-sdk' },
+    admission: { socket_path: socketPath, allowed_uids: workerUids, max_request_bytes: 4096, rate_per_minute: 60, handler_timeout_s: 120, max_concurrent: 4, socket_group: group, pg_status_dir: pgStatusDir },
     task: { repo, cloud_login: cloudLogin, coordination_branch: 'local-sdk-coordination', brief_dir: null },
   };
 }
@@ -51,7 +51,7 @@ function main(argv) {
     if (argv[0] === 'adapter-manifest') { console.log(JSON.stringify(adapterManifest(argv[1]))); return 0; }
     if (argv[0] === 'build-config') {
       const k = readKit(get('--kit')); const manifest = adapterManifest(get('--adapters'));
-      const fresh = buildConfig({ kitPolicy: k.policy, stateDir: get('--state-dir'), releaseAdapterDir: get('--release-adapters'), manifest, workerUids: (get('--worker-uid') || '1000').split(',').map(Number), socketPath: get('--socket') });
+      const fresh = buildConfig({ kitPolicy: k.policy, stateDir: get('--state-dir'), releaseAdapterDir: get('--release-adapters'), manifest, workerUids: (get('--worker-uid') || '1000').split(',').map(Number), socketPath: get('--socket'), group: get('--group') || 'hasm-sdk', pgStatusDir: get('--pg-status') || null });
       let existing = null; const ex = get('--existing'); if (ex && fs.existsSync(ex)) existing = JSON.parse(fs.readFileSync(ex, 'utf8'));
       const d = mergeDecision(existing, fresh);
       console.log(JSON.stringify({ action: d.action, tuned: d.tuned, ignored_kit_keys: k.ignored_keys, config: d.config, fresh })); return 0;

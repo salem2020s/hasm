@@ -5,6 +5,7 @@
 //   deactivate                                                    sets it back to false (idempotent)
 //   rollback [--timestamp <t>]                                    deactivates, restores broker.json from /var/backups/hasm-sdk/<t> (latest when omitted)
 //   pin-adapters                                                  re-pins the adapter sha256 values in the config from the installed release manifest
+//   prefetch --base-sha <sha> --repo <root-owned clone>           fills the root-owned NuGet cache of a pinned base (the only network step; trusted base code)
 //   serve                                                         runs the unprivileged admission listener (as the broker user) and the pg queue drain; foreground; SIGTERM = graceful stop
 // Every command prints ONE JSON line and exits 0, 17 (refused) or 3 (error). The config is the installed root-owned file; --config is accepted only with HASM_SDK_ENV=test.
 const fs = require('fs');
@@ -18,7 +19,8 @@ const REL = /^(.*)\/opt\/hasm-sdk\/releases\/([0-9a-f]{16})\/scripts\/ops\/local
 const PREFIX = REL ? (REL[1] || '') : null;
 const parse = (argv) => { const a = { _: [] }; for (let i = 0; i < argv.length; i++) { const t = argv[i]; if (t.startsWith('--')) { const n = argv[i + 1]; if (n === undefined || n.startsWith('--')) a[t.slice(2)] = true; else { a[t.slice(2)] = n; i++; } } else a._.push(t); } return a; };
 const MAX_AGE_MS = 24 * 3600 * 1000;
-const NON_ACTIVATION_REQUIRED = ['verifier_tests', 'broker_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'kit_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'kit_install', 'kit_policy', 'kit_lock_conformance', 'kit_sampler_conformance'];
+const NON_ACTIVATION_REQUIRED = ['verifier_tests', 'broker_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'kit_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'kit_install', 'kit_policy', 'kit_lock_conformance', 'kit_sampler_conformance',
+  'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment'];
 
 function paths(a, env) {
   const test = env.HASM_SDK_ENV === 'test';
@@ -36,6 +38,27 @@ function journal(cfg, event) {
   const existed = fs.existsSync(jf); new Journal(jf).append(event);
   if (!existed || fs.statSync(jf).uid !== owner.uid) fs.chownSync(jf, owner.uid, owner.gid);     // the unprivileged broker keeps appending to its own journal
 }
+// Validate (the root-side driver) stores the summary at the FIXED path and records its sha256 and release in the journal. Activate trusts nothing else (review NEW-M5).
+function storeSummary(summary, outFile, cfg) {
+  const text = JSON.stringify(summary); const dir = path.dirname(outFile); fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+  const tmp = `${outFile}.tmp.${process.pid}`; fs.writeFileSync(tmp, text, { mode: 0o644, flag: 'w' }); fs.renameSync(tmp, outFile);
+  journal(cfg, { event: 'validation_summary', summary_sha256: crypto.createHash('sha256').update(text).digest('hex'), release: summary.release, overall: summary.overall, file: outFile });
+  return outFile;
+}
+function verifySummaryFile(file, cfg, release, env) {
+  const why = [];
+  let st; try { st = fs.lstatSync(file); } catch (e) { return [`no validation summary at ${file}`]; }
+  if (!st.isFile()) why.push('the summary is not a regular file'); if (st.uid !== 0 && env.HASM_SDK_ENV !== 'test') why.push('the summary is not root-owned'); if (st.mode & 0o022) why.push('the summary is group/other writable');
+  if (env.HASM_SDK_ENV !== 'test') { try { assertRootOwnedPath(file); } catch (e) { why.push(e.message); } }
+  if (why.length) return why;
+  const text = fs.readFileSync(file, 'utf8'); const h = crypto.createHash('sha256').update(text).digest('hex');
+  const jr = new Journal(path.join(cfg.state_dir, 'lease-journal.jsonl')).read();
+  const rec = jr.entries.filter((e) => e.event === 'validation_summary' && e.summary_sha256 === h);
+  if (!rec.length) why.push('the summary was not recorded by Validate (its sha256 is not in the journal)');
+  let sum; try { sum = JSON.parse(text); } catch (e) { return [...why, 'the summary is not JSON']; }
+  if (!release || sum.release !== release) why.push(`the summary is not bound to the current release (${sum.release} != ${release})`);
+  return [...why, ...checkSummary(sum, Date.now())];
+}
 function checkSummary(sum, now) {
   const why = [];
   if (!sum || sum.schema !== 'hasm-local-sdk-validation/1') return ['not a validation summary (schema)'];
@@ -52,12 +75,14 @@ async function run(argv, env = process.env) {
     case 'activate': {
       if (a['confirm-activation'] !== true) throw new BrokerError(17, 'ACTIVATION_REFUSED: pass --confirm-activation (PowerShell: -ConfirmActivation); nothing was changed');
       const cfg = readCfg(p.config, env); if (cfg.policy.local_workers_enabled === true) return { out: { activated: true, changed: false, note: 'already enabled' } };
+      if (a.summary !== undefined && env.HASM_SDK_ENV !== 'test') throw new BrokerError(17, 'ACTIVATION_REFUSED: --summary is not accepted in production; only the summary stored by Validate at the fixed path is read');
       const sf = a.summary || `${PREFIX}/var/lib/hasm-sdk/validation-summary.json`;
-      let sum; try { if (env.HASM_SDK_ENV !== 'test') assertRootOwnedPath(sf); sum = JSON.parse(fs.readFileSync(sf, 'utf8')); } catch (e) { throw new BrokerError(17, `ACTIVATION_REFUSED: no readable validation summary (${e.code || e.message}); run Validate-HasmLocalSdk.ps1 first`); }
-      const why = checkSummary(sum, now); if (why.length) throw new BrokerError(17, `ACTIVATION_REFUSED: ${why.join('; ')}`, { reasons: why });
+      let release = a.release && env.HASM_SDK_ENV === 'test' ? a.release : null; if (!release && PREFIX !== null) { try { release = path.basename(fs.readlinkSync(`${PREFIX}/opt/hasm-sdk/current`)); } catch (e) { release = null; } }
+      const why = verifySummaryFile(sf, cfg, release, env); if (why.length) throw new BrokerError(17, `ACTIVATION_REFUSED: ${why.join('; ')}`, { reasons: why });
+      let sum = JSON.parse(fs.readFileSync(sf, 'utf8'));
       const b = backup(p, p.config, `${stamp()}-pre-activation`);
       cfg.policy.local_workers_enabled = true; writeCfg(p.config, cfg);
-      journal(cfg, { event: 'activation', summary_sha256: sha256(JSON.stringify(sum)), workers_enabled: true, backup: b });
+      journal(cfg, { event: 'activation', summary_sha256: sha256(fs.readFileSync(sf, 'utf8')), workers_enabled: true, backup: b });
       return { out: { activated: true, changed: true, backup: b } };
     }
     case 'deactivate': {
@@ -83,6 +108,10 @@ async function run(argv, env = process.env) {
       if (changed.length) { backup(p, p.config, `${stamp()}-pre-pin`); writeCfg(p.config, cfg); }
       return { out: { pinned: changed } };
     }
+    case 'prefetch': {   // human step: the ONLY network step, trusted base code only (see boundary.js prefetch)
+      const B = require('../pg-boundary/boundary'); const cf = `${PREFIX}/etc/hasm-sdk/pg-boundary.json`;
+      const r = B.prefetch({ cfg: B.loadBoundaryConfig(cf, env), repo: String(a.repo), baseSha: String(a['base-sha']), env }); return { out: { prefetched: true, ...r } };
+    }
     case 'serve': return { serve: true, p };
     default: throw new BrokerError(2, 'usage: local-sdk-ctl activate --confirm-activation | deactivate | rollback [--timestamp t] | pin-adapters | serve');
   }
@@ -97,9 +126,9 @@ function serve(p, env) {
   process.on('SIGTERM', stop); process.on('SIGINT', stop); front.on('exit', () => { clearInterval(t); process.exit(0); });
   process.stdout.write(JSON.stringify({ serving: true, socket: cfg.admission.socket_path, front_pid: front.pid }) + '\n');
 }
-async function main(argv, env = process.env) {
+async function main(argv, env = require('./util').effectiveEnv(process.env, __dirname)) {
   try { const r = await run(argv, env); if (r.serve) { serve(r.p, env); return null; } process.stdout.write(JSON.stringify({ schema: 'hasm-local-sdk-result/1', ...r.out }) + '\n'); return 0; }
   catch (e) { const code = e instanceof BrokerError ? e.code : 3; process.stdout.write(JSON.stringify({ schema: 'hasm-local-sdk-result/1', error: e.message, code, ...(e.extra || {}) }) + '\n'); return code === 2 ? 2 : code === 17 ? 17 : 3; }
 }
 if (require.main === module) main(process.argv.slice(2)).then((c) => { if (c !== null) process.exitCode = c; });
-module.exports = { run, main, checkSummary, NON_ACTIVATION_REQUIRED };
+module.exports = { run, main, checkSummary, storeSummary, verifySummaryFile, NON_ACTIVATION_REQUIRED };

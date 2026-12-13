@@ -32,6 +32,7 @@ const OPS = {
   resume_admission: { req: {}, opt: {} },
   pg_request: { req: { reservation_id: 'rid', shard: 'shard' }, opt: {} },
   pg_result: { req: { reservation_id: 'rid', shard: 'shard' }, opt: {} },
+  reservation: { req: { reservation_id: 'rid' }, opt: {} },
   cost: { req: { reservation_id: 'rid', tokens: 'num', cost_usd: 'num' }, opt: {} },
 };
 function validate(req, maxBytes) {
@@ -95,8 +96,12 @@ async function handle(req, peer, broker, cfg, now = Date.now) {
       try { fs.writeFileSync(f, JSON.stringify({ reservation_id: r.reservation_id, shard: r.shard, at: iso(now()), uid: peer.uid }), { flag: 'wx', mode: 0o640 }); } catch (er) { if (er.code === 'EEXIST') throw new BrokerError(17, 'PG_REQUEST_PENDING'); throw er; }
       return ok({ queued: safeName(r.reservation_id, r.shard) });
     }
+    case 'reservation': {   // the ROOT-HELD copy: worker-side checks must use this, never a reservation file the worker can edit
+      const e = broker.readState().reservations[r.reservation_id]; if (!e) throw new BrokerError(17, 'RESERVATION_UNKNOWN');
+      return ok({ reservation: e.rsv, status: e.status, token: e.token, raw_sha256: e.raw_sha256 });
+    }
     case 'pg_result': {
-      const f = path.join(cfg.state_dir, 'pg-queue', `${safeName(r.reservation_id, r.shard)}.done`);
+      const f = path.join(ad.pg_status_dir || path.join(cfg.state_dir, 'pg-status'), r.reservation_id, `${r.shard}.done`);   // written by root into a ROOT-OWNED directory only
       const o = readJsonSafe(f); const pending = fs.existsSync(path.join(cfg.state_dir, 'pg-queue', `${safeName(r.reservation_id, r.shard)}.req`));
       return ok({ pending, result: o });
     }
@@ -118,7 +123,8 @@ async function main(argv, stdin, env = process.env) {
   return { out, code };
 }
 if (require.main === module) {
+  const env0 = require('./util').effectiveEnv(process.env, __dirname);
   let buf = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { buf += d; if (buf.length > 1 << 20) process.exit(17); });
-  process.stdin.on('end', async () => { const r = await main(process.argv.slice(2), buf); process.stdout.write(JSON.stringify(r.out) + '\n'); process.exitCode = r.code === 0 ? 0 : 17; });
+  process.stdin.on('end', async () => { const r = await main(process.argv.slice(2), buf, env0); process.stdout.write(JSON.stringify(r.out) + '\n'); process.exitCode = r.code === 0 ? 0 : 17; });
 }
 module.exports = { handle, validate, OPS, main };

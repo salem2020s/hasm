@@ -6,7 +6,7 @@ reading anything; (2) a per-uid rate limit; (3) at most max_request_bytes are re
 (argv array, NO shell, scrubbed environment, request on stdin); (5) the one-line answer is returned. No request field is ever executed or interpolated.
 Usage: admission-front.py --config <broker.json> [--once]
 """
-import json, os, socket, stat, struct, subprocess, sys, threading, time
+import json, os, re, socket, stat, struct, subprocess, sys, threading, time
 
 def load(path):
     with open(path, 'rb') as f:
@@ -52,17 +52,20 @@ def serve(cfg_path, once=False, ready=None, stop=None):
     s.settimeout(0.5)
     handler = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'admission.js')
     node = os.environ.get('HASM_NODE', 'node')
-    env = {'PATH': '/usr/bin:/bin:/usr/local/bin', 'HASM_SDK_ENV': os.environ.get('HASM_SDK_ENV', '')}
+    hsenv = os.environ.get('HASM_SDK_ENV', '')
+    if re.search(r'/opt/hasm-sdk/releases/[0-9a-f]{16}/scripts/ops/local-sdk(/|$)', os.path.abspath(__file__)): hsenv = 'production'   # an installed release ignores a test environment
+    env = {'PATH': '/usr/bin:/bin:/usr/local/bin', 'HASM_SDK_ENV': hsenv}
     hits = {}
     lock = threading.Lock()
-    sem = threading.Semaphore(maxc)
+    sem = threading.Semaphore(maxc); busy_sem = threading.Semaphore(32)
 
-    def reply(conn, obj):
+    def reply(conn, obj, drain=True):
         try:
+            conn.settimeout(2)
             conn.sendall((json.dumps(obj) + '\n').encode())
             conn.shutdown(socket.SHUT_WR)                      # the client reads the answer even if it is still writing; a refused oversized request is drained, never executed
-            drained = 0
-            while drained < (1 << 20):
+            drained = 0; t_end = time.time() + 2
+            while drain and drained < (1 << 20) and time.time() < t_end:
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
@@ -72,12 +75,14 @@ def serve(cfg_path, once=False, ready=None, stop=None):
 
     def one(conn):
         try:
-            conn.settimeout(5)
+            deadline = time.time() + 5                         # total per-connection deadline: a half-open or slow-loris client frees its slot
+            conn.settimeout(2)
             pid, uid, gid = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))
             if uid not in allowed:                                   # PEER-UID CHECK (mutation-checked)
                 return
             buf = b''
             while b'\n' not in buf and len(buf) <= max_bytes:
+                if time.time() > deadline: raise TimeoutError('request deadline')
                 chunk = conn.recv(min(4096, max_bytes + 1 - len(buf)))
                 if not chunk:
                     break
@@ -117,7 +122,17 @@ def serve(cfg_path, once=False, ready=None, stop=None):
         except socket.timeout:
             continue
         if not sem.acquire(blocking=False):
-            reply(conn, {'ok': False, 'error': 'BUSY', 'code': 17}); conn.close(); continue
+            # BUSY is answered by a short-lived helper thread (bounded: 2 s, at most 32 at once; beyond that the connection is simply closed): the accept loop never waits for a client
+            if busy_sem.acquire(blocking=False):
+                def busy_reply(c=conn):
+                    try: reply(c, {'ok': False, 'error': 'BUSY', 'code': 17})
+                    finally:
+                        try: c.close()
+                        except OSError: pass
+                        busy_sem.release()
+                threading.Thread(target=busy_reply, daemon=True).start()
+            else: conn.close()
+            continue
         t = threading.Thread(target=one, args=(conn,), daemon=True); t.start()
         handled += 1
         if once:

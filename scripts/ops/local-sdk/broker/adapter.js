@@ -28,6 +28,8 @@ function adapterCommand(adapter, env = process.env) {
     if (env.HASM_SDK_ENV !== 'test') throw new BrokerError(17, 'adapter.interpreter is refused outside HASM_SDK_ENV=test');
     return [...adapter.interpreter, text];
   }
-  return [POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(text, 'utf16le').toString('base64')];
+  // AllSigned (not Bypass): the script text itself is passed as -EncodedCommand (not subject to the policy) and is hash-pinned; every module it loads (the signed Microsoft.PowerShell.*
+  // ones, from the system module path set by the script itself) must be signed, so an unsigned user module is refused by the policy as well as not being on the path (review NEW-M3).
+  return [POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'AllSigned', '-EncodedCommand', Buffer.from(text, 'utf16le').toString('base64')];
 }
 module.exports = { adapterCommand, readVerified, POWERSHELL };

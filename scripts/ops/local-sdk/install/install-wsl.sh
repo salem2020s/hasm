@@ -6,11 +6,11 @@
 # local_workers_enabled=false. It grants no root to workers and never touches CLAUDE.md, .github or tools/verify (it only READS the source checkout).
 set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 1; }
-SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"; WORKER_USER=""; BROKER_UID=59870; BROKER_USER="hasm-broker"; WORKER_UID_N=1000
+SRC=""; KIT="/mnt/c/HASM/AgentSDK"; PREFIX=""; SKIP_USER=no; UID_N=59871; USER_N="hasm-pgtest"; WORKER_USER=""; BROKER_UID=59870; BROKER_USER="hasm-broker"; WORKER_UID_N=1000; GROUP_N="hasm-sdk"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --source) SRC="${2:-}"; shift 2;; --kit-dir) KIT="${2:-}"; shift 2;; --prefix) PREFIX="${2:-}"; shift 2;;
-    --skip-user) SKIP_USER=yes; shift;; --worker-user) WORKER_USER="${2:-}"; shift 2;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
+    --skip-user) SKIP_USER=yes; shift;; --worker-user) WORKER_USER="${2:-}"; shift 2;; --group) GROUP_N="${2:-}"; shift 2;; --broker-user) BROKER_USER="${2:-}"; shift 2;; --broker-uid) BROKER_UID="${2:-}"; shift 2;; --uid) UID_N="${2:-}"; shift 2;; --user) USER_N="${2:-}"; shift 2;;
     *) die "unknown argument: $1";;
   esac
 done
@@ -18,6 +18,7 @@ done
 [[ -n "${SRC}" && -d "${SRC}/scripts/ops/local-sdk" ]] || die "--source must be a checkout containing scripts/ops/local-sdk."
 [[ "${UID_N}" =~ ^[0-9]+$ && "${UID_N}" -ge 1000 ]] || die "--uid must be a number >= 1000."
 [[ "${USER_N}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--user is not a valid account name."
+[[ "${GROUP_N}" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "${BROKER_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "${BROKER_UID}" =~ ^[0-9]+$ && "${BROKER_UID}" -ge 59000 ]] || die "--group/--broker-user/--broker-uid invalid (uid must be in the reserved range >= 59000)."
 [[ -z "${WORKER_USER}" || "${WORKER_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--worker-user is not a valid account name."
 [[ -f "${KIT}/hasm_resource_policy.json" ]] || die "the owner's ${KIT}/hasm_resource_policy.json was not found (it is read, backed up and mapped; never overwritten)."
 for c in node sha256sum install cp find; do command -v "$c" >/dev/null 2>&1 || die "$c is required."; done
@@ -57,20 +58,20 @@ fi
 ( cd "${REL}" && sha256sum --quiet -c SHA256SUMS ) || die "installed release does not match its SHA256SUMS."
 
 # --- 3. accounts, directories, configuration (create when missing, never overwrite)
-getent group hasm-sdk >/dev/null 2>&1 || groupadd -r hasm-sdk
+getent group "${GROUP_N}" >/dev/null 2>&1 || groupadd -r "${GROUP_N}"
 getent group "${BROKER_UID}" >/dev/null 2>&1 || groupadd -g "${BROKER_UID}" "${BROKER_USER}"
-getent passwd "${BROKER_UID}" >/dev/null 2>&1 || useradd -u "${BROKER_UID}" -g "${BROKER_UID}" -G hasm-sdk -M -N -s /usr/sbin/nologin "${BROKER_USER}"
+getent passwd "${BROKER_UID}" >/dev/null 2>&1 || useradd -u "${BROKER_UID}" -g "${BROKER_UID}" -G "${GROUP_N}" -M -N -s /usr/sbin/nologin "${BROKER_USER}"
 if [[ -z "${WORKER_USER}" ]]; then WORKER_USER="$(getent passwd 1000 | cut -d: -f1 || true)"; fi
-if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then WORKER_UID_N="$(id -u "${WORKER_USER}")"; [[ "${WORKER_UID_N}" -ge 1000 ]] || die "the worker user must be an unprivileged account (uid >= 1000), not ${WORKER_USER} (uid ${WORKER_UID_N})."; usermod -aG hasm-sdk "${WORKER_USER}"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of hasm-sdk (log in again for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
-install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/pins" "${STATE}/work" "${STATE}/results"
-install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/state" "${STATE}/state/inbox" "${STATE}/state/pg-queue"
-install -d -m 0750 -o "${BROKER_UID}" -g hasm-sdk "${STATE}/sock"
-install -d -m 0775 -o root -g hasm-sdk "${STATE}/workers"
+if [[ -n "${WORKER_USER}" ]] && getent passwd "${WORKER_USER}" >/dev/null 2>&1; then WORKER_UID_N="$(id -u "${WORKER_USER}")"; [[ "${WORKER_UID_N}" -ge 1000 ]] || die "the worker user must be an unprivileged account (uid >= 1000), not ${WORKER_USER} (uid ${WORKER_UID_N})."; usermod -aG "${GROUP_N}" "${WORKER_USER}"; note "worker user ${WORKER_USER} (uid ${WORKER_UID_N}) is a member of ${GROUP_N} (log in again for the group to apply)"; else note "no worker user found: pass --worker-user"; fi
+install -d -m 0755 -o root -g root "${CONF}" "${P}/var" "${P}/var/lib" "${STATE}" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/pg-status"   # pg-status: written ONLY by root (drain), read by the broker
+install -d -m 0750 -o "${BROKER_UID}" -g "${GROUP_N}" "${STATE}/state" "${STATE}/state/inbox" "${STATE}/state/pg-queue"
+install -d -m 0750 -o "${BROKER_UID}" -g "${GROUP_N}" "${STATE}/sock"
+install -d -m 0775 -o root -g "${GROUP_N}" "${STATE}/workers"
 LOGIC="${REL}/scripts/ops/local-sdk/install/install-logic.js"
 # the owner's kit policy is only READ; a copy is kept in the backup directory (never written back, never overwritten)
 install -d -m 0755 "${BACKUPS}/${TS}"; cp -p "${KIT}/hasm_resource_policy.json" "${BACKUPS}/${TS}/hasm_resource_policy.json"; note "backed up ${KIT}/hasm_resource_policy.json to ${BACKUPS}/${TS}"
 BROKER_CFG="${CONF}/broker.json"
-OUT="$(node "${LOGIC}" build-config --kit "${KIT}" --state-dir "${STATE}/state" --existing "${BROKER_CFG}" --adapters "${REL}/scripts/ops/local-sdk/install/adapters" --release-adapters "${INSTALL}/current/scripts/ops/local-sdk/install/adapters" --socket "${STATE}/sock/admission.sock" --worker-uid "${WORKER_UID_N}")" || die "the owner's hasm_resource_policy.json was refused (fail closed): see the message above."
+OUT="$(node "${LOGIC}" build-config --kit "${KIT}" --state-dir "${STATE}/state" --existing "${BROKER_CFG}" --adapters "${REL}/scripts/ops/local-sdk/install/adapters" --release-adapters "${INSTALL}/current/scripts/ops/local-sdk/install/adapters" --socket "${STATE}/sock/admission.sock" --worker-uid "${WORKER_UID_N}" --group "${GROUP_N}" --pg-status "${STATE}/pg-status")" || die "the owner's hasm_resource_policy.json was refused (fail closed): see the message above."
 ACTION="$(printf '%s' "${OUT}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).action))')"
 if [[ "${ACTION}" == create ]]; then
   printf '%s' "${OUT}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.stringify(JSON.parse(s).config,null,1)+"\n"))' > "${BROKER_CFG}.tmp"
@@ -89,9 +90,9 @@ fi
 BOUND_CFG="${CONF}/pg-boundary.json"
 if [[ ! -e "${BOUND_CFG}" ]]; then
   node -e '
-    const [out, user, uid, state, pins, work, results, worker, bcfg, buid] = process.argv.slice(1);
-    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state, broker_config: bcfg, broker_uid: Number(buid) }, null, 1) + "\n");' \
-    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers" "${BROKER_CFG}" "${BROKER_UID}"
+    const [out, user, uid, state, pins, work, results, worker, bcfg, buid, status] = process.argv.slice(1);
+    require("fs").writeFileSync(out, JSON.stringify({ schema: "hasm-local-sdk-pg-boundary-config/1", unpriv: { user, uid: Number(uid), gid: Number(uid) }, pin_root: pins, work_root: work, worker_root: worker, results_root: results, broker_state_dir: state, broker_config: bcfg, broker_uid: Number(buid), status_root: status }, null, 1) + "\n");' \
+    "${BOUND_CFG}.tmp" "${USER_N}" "${UID_N}" "${STATE}/state" "${STATE}/pins" "${STATE}/work" "${STATE}/results" "${STATE}/workers" "${BROKER_CFG}" "${BROKER_UID}" "${STATE}/pg-status"
   chown root:root "${BOUND_CFG}.tmp"; chmod 0644 "${BOUND_CFG}.tmp"; mv -f "${BOUND_CFG}.tmp" "${BOUND_CFG}"; note "created ${BOUND_CFG}"
 else note "kept existing ${BOUND_CFG}"; fi
 

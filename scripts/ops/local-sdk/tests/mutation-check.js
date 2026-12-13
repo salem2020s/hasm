@@ -22,11 +22,26 @@ const MUTANTS = [
   { id: 'peer-uid-check-removed', file: 'scripts/ops/local-sdk/broker/admission-front.py', test: 'admission.test.js', from: '            if uid not in allowed:                                   # PEER-UID CHECK (mutation-checked)\n                return\n', to: '            pass\n' },
   // owner decision 2: the dry-run Probe mutex name is accepted as a lock name
   { id: 'probe-mutex-name-accepted', file: 'scripts/ops/local-sdk/broker/config.js', test: 'kit.test.js', from: "if (/probe/i.test(String(l.name))) errs.push(", to: "if (false && /probe/i.test(String(l.name))) errs.push(" },
+  // review NEW-H1: git option/command pass-through for the worker (the console allows a git command again)
+  { id: 'worker-git-passthrough', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'", to: "    if tool == 'Bash' and str(inp.get('command', '')).startswith('git '): return True, ''\n    return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'" },
+  // review NEW-H1: the repository config allow-list check of the broker-side git is skipped (core.fsmonitor and friends would run)
+  { id: 'repo-config-check-skipped', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: 'if (!checked.has(cwd)) { checkRepoConfig(cwd); checked.add(cwd); }', to: 'if (!checked.has(cwd)) { checked.add(cwd); }' },
+  // review NEW-H2: the mount hiding of WSL interop / Windows drives is removed (the self-check then refuses the step)
+  { id: 'mount-hiding-removed', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'for d in /run/WSL /var/run/WSL /mnt /run/user /media; do', to: 'for d in /nonexistent-hide; do' },
+  // review NEW-M1: root writes the pg result into the broker-writable queue directory again (symlink follow)
+  { id: 'root-write-through-broker-dir', file: 'scripts/ops/local-sdk/pg-boundary/drain.js', test: 'kit.test.js', from: "writeStatus(cfg.status_root, m[1], m[2], { exit: r.exit, summary: r.summary, at: new Date().toISOString() });", to: "fs.writeFileSync(path.join(dir, n.replace(/\\.req$/, '.done')), JSON.stringify({ exit: r.exit, summary: r.summary }));" },
+  // review NEW-M5: a caller-supplied --summary is accepted in production
+  { id: 'caller-summary-accepted', file: 'scripts/ops/local-sdk/broker/local-sdk-ctl.js', test: 'kit.test.js', from: "if (a.summary !== undefined && env.HASM_SDK_ENV !== 'test') throw", to: "if (false) throw" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
 }
 function run(root, test) {
+  if (test.endsWith('.py')) {
+    const py = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x)); const dir = path.join(root, 'scripts/ops/local-sdk/tests', path.dirname(test));
+    const r = spawnSync(py, ['-W', 'ignore', '-m', 'unittest', path.basename(test, '.py')], { cwd: dir, encoding: 'utf8', env: { ...process.env, HASM_SDK_ENV: 'test' }, timeout: 300000 }); const n = /Ran (\d+) tests?/.exec(r.stderr || ''); const f = /failures=(\d+)/.exec(r.stderr || ''); const e = /errors=(\d+)/.exec(r.stderr || '');
+    const fail = (f ? Number(f[1]) : 0) + (e ? Number(e[1]) : 0); return { pass: Math.max(0, (n ? Number(n[1]) : 0) - fail), fail: r.status === 0 ? 0 : Math.max(1, fail), skipped: 0, status: r.status };
+  }
   const r = spawnSync(process.execPath, ['--test', '--test-timeout=20000', path.join(root, 'scripts/ops/local-sdk/tests', test)], { encoding: 'utf8', env: { ...process.env, LSB_BROKER_DIR: '', LSB_BOUNDARY_DIR: '' }, timeout: 240000 });
   const m = (k) => Number((/^# (?:pass|fail) (\d+)/m.exec(r.stdout.replace(new RegExp(`^# (?!${k})\\w+ \\d+$`, 'gm'), '')) || [])[1] || 0);
   const num = (k) => { const x = new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.stdout); return x ? Number(x[1]) : 0; };

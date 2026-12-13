@@ -35,11 +35,17 @@ test('merge: an existing config is never replaced; differences are only reported
 test('paths: Windows to WSL conversion', () => { assert.equal(I.winToWsl('C:\\HASM\\AgentSDK'), '/mnt/c/HASM/AgentSDK'); assert.throws(() => I.winToWsl('/x')); });
 
 // ------------------------------------------------------------- bash installer in a sandbox prefix
-const inst = (P, extra = []) => { if (!fs.existsSync(path.join(P, 'kit', 'hasm_resource_policy.json'))) mkKit(P); return spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', 'lsinstw', ...extra], { encoding: 'utf8' }); };
+const inst = (P, extra = []) => { if (!fs.existsSync(path.join(P, 'kit', 'hasm_resource_policy.json'))) mkKit(P); return spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', T.worker, '--group', T.group, '--broker-user', T.broker, '--broker-uid', String(T.buid), ...extra], { encoding: 'utf8' }); };
 const lastJson = (r) => JSON.parse(r.stdout.trim().split('\n').pop());
-const rt = IS_ROOT ? test : (n) => test(n, { skip: 'NOT VERIFIED: needs root' });
-// a throwaway unprivileged worker account for the sandbox installs (the installer refuses uid < 1000 and adds the worker to the hasm-sdk group)
-if (IS_ROOT) { spawnSync('/usr/sbin/groupadd', ['-g', '59892', 'lsinstw']); spawnSync('/usr/sbin/useradd', ['-u', '59892', '-g', '59892', '-M', '-N', '-s', '/usr/sbin/nologin', 'lsinstw']); test.after(() => { spawnSync('/usr/sbin/userdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['lsinstw']); spawnSync('/usr/sbin/groupdel', ['hasm-sdk']); spawnSync('/usr/sbin/userdel', ['hasm-broker']); spawnSync('/usr/sbin/groupdel', ['hasm-broker']); }); }
+// Review NEW-M4: the sandbox installs use TEST names/uids (59900-59999) for the worker, the broker and the group; they never touch the production names (hasm-broker, hasm-sdk, uid 59870/59871) and
+// delete ONLY what this run created. If a test name or uid is held by an account this run did not create, the sandbox-install tests are skipped (NOT VERIFIED), never forced.
+const T = { worker: 'lsinstw', wuid: 59915, group: 'lsdkinsg', broker: 'lsdkinsb', buid: 59916 };
+const has = (...a) => spawnSync('/usr/bin/getent', a, { encoding: 'utf8' }).status === 0;
+const FOREIGN = IS_ROOT && [['passwd', T.worker], ['passwd', String(T.wuid)], ['group', T.worker], ['group', String(T.wuid)], ['group', T.group], ['passwd', T.broker], ['passwd', String(T.buid)], ['group', T.broker], ['group', String(T.buid)]].some((x) => has(...x));
+const made = [];
+if (IS_ROOT && !FOREIGN) { if (spawnSync('/usr/sbin/groupadd', ['-g', String(T.wuid), T.worker]).status === 0) made.push(['groupdel', T.worker]); if (spawnSync('/usr/sbin/useradd', ['-u', String(T.wuid), '-g', String(T.wuid), '-M', '-N', '-s', '/usr/sbin/nologin', T.worker]).status === 0) made.unshift(['userdel', T.worker]); }
+const rt = IS_ROOT && !FOREIGN ? test : (n) => test(n, { skip: IS_ROOT ? 'NOT VERIFIED: a test account is held by an account this run did not create (never forced)' : 'NOT VERIFIED: needs root' });
+test.after(() => { for (const g of [['/usr/sbin/groupdel', T.group], ['/usr/sbin/userdel', T.broker], ['/usr/sbin/groupdel', T.broker]]) if (IS_ROOT && !FOREIGN && has(g[0].endsWith('userdel') ? 'passwd' : 'group', g[1])) spawnSync(g[0], [g[1]]); /* created by the installer in THIS run: none existed at start */ for (const m of made) spawnSync(`/usr/sbin/${m[0]}`, [m[1]]); });
 rt('install-wsl: fresh install creates root-owned pinned release, configs with workers disabled', () => {
   const P = tmp(); mkKit(P); const r = inst(P); assert.equal(r.status, 0, r.stderr); const j = lastJson(r); assert.equal(j.workers_enabled, false);
   const root = path.join(P, 'root'); const rel = path.join(root, 'opt/hasm-sdk/releases', j.release);
@@ -66,11 +72,11 @@ rt('install-wsl: the owner policy is mapped, backed up (never modified), a bad p
   assert.ok(fs.readFileSync(pf).equals(orig), 'the owner file is untouched'); const bk = fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).filter((x) => /^\d{8}T/.test(x)); assert.ok(bk.some((x) => fs.existsSync(path.join(P, 'root/var/backups/hasm-sdk', x, 'hasm_resource_policy.json'))));
   assert.equal(spawnSync('git', ['-C', REPO, 'status', '--porcelain'], { encoding: 'utf8' }).stdout, before); fs.rmSync(P, { recursive: true, force: true });
   const Q = tmp(); mkKit(Q, { mutexName: 'Global\\X' }); const r2 = inst(Q); assert.notEqual(r2.status, 0); assert.match(r2.stderr + r2.stdout, /not part of the owner policy/); assert.ok(!fs.existsSync(path.join(Q, 'root/etc/hasm-sdk/broker.json')));
-  const Z = tmp(); fs.mkdirSync(path.join(Z, 'kit')); assert.notEqual(spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(Z, 'kit'), '--prefix', path.join(Z, 'root'), '--skip-user', '--worker-user', 'lsinstw'], { encoding: 'utf8' }).status, 0, 'no policy file = refused');
+  const Z = tmp(); fs.mkdirSync(path.join(Z, 'kit')); assert.notEqual(spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(Z, 'kit'), '--prefix', path.join(Z, 'root'), '--skip-user', '--worker-user', T.worker, '--group', T.group, '--broker-user', T.broker, '--broker-uid', String(T.buid)], { encoding: 'utf8' }).status, 0, 'no policy file = refused');
 });
 rt('install-wsl: a changed source creates a new release and keeps the previous one (rollback)', () => {
   const P = tmp(); mkKit(P); const S = path.join(P, 'src'); fs.cpSync(path.join(REPO, 'scripts/ops/local-sdk'), path.join(S, 'scripts/ops/local-sdk'), { recursive: true }); fs.cpSync(path.join(REPO, 'docs/local-sdk'), path.join(S, 'docs/local-sdk'), { recursive: true });
-  const run = () => spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', S, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', 'lsinstw'], { encoding: 'utf8' });
+  const run = () => spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', S, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--worker-user', T.worker, '--group', T.group, '--broker-user', T.broker, '--broker-uid', String(T.buid)], { encoding: 'utf8' });
   const a = lastJson(run()); fs.appendFileSync(path.join(S, 'scripts/ops/local-sdk/broker/util.js'), '\n// change\n'); const b = lastJson(run());
   assert.notEqual(a.release, b.release); assert.ok(fs.existsSync(path.join(P, 'root/opt/hasm-sdk/releases', a.release))); assert.ok(fs.readdirSync(path.join(P, 'root/var/backups/hasm-sdk')).some((x) => x.startsWith('previous-release-')));
   fs.rmSync(P, { recursive: true, force: true });
@@ -120,6 +126,17 @@ test('powershell: install never overwrites an owner-modified file (.new), backs 
 });
 test('powershell: the mutex adapter speaks protocol v1 ops, holds the mutex until release or EOF, accepts only the production name', () => {
   const m = ps('adapters/hasm-mutex-adapter.ps1'); for (const op of ["'acquire'", "'release'", "'probe'", "'info'"]) assert.ok(m.includes(op), op); assert.match(m, /AbandonedMutexException/); assert.match(m, /System\.Threading\.Mutex/); assert.match(m, /Global\\HASM-BuildLock-v1/);
+});
+test('powershell adapters (review NEW-M3): system module path first, strict mode, only module-qualified cmdlets, no user-writable import, AllSigned', () => {
+  for (const f of ['adapters/hasm-mutex-adapter.ps1', 'adapters/hasm-sampler-adapter.ps1']) {
+    const t = stripPs(ps(f)); const code = t.split('\n').filter((l) => l.trim());
+    assert.match(code[0], /\$env:PSModulePath = \[System\.IO\.Path\]::Combine\(\$PSHOME, ''\)/, `${f}: PSModulePath is the first statement`); assert.match(code[1], /Set-StrictMode -Version Latest/);
+    const bare = (t.match(/(?<![\\\w-])(?:Get|Set|New|Out|Test|Join|Split|Convert[A-Za-z]*|Remove|Add|Write|Read|Start|Invoke|Import|Select|Where|ForEach)-[A-Za-z]+/g) || []).filter((x) => x !== 'Set-StrictMode');
+    assert.deepEqual(bare, [], `${f}: unqualified cmdlets ${bare}`); assert.ok(!/Import-Module|Add-Type|\.\s+\$|Invoke-Expression|\[Reflection\.Assembly\]::Load/i.test(t), f);
+  }
+  const a = require('../broker/adapter.js'); const argv = a.adapterCommand({ file: path.join(INST, 'adapters/hasm-mutex-adapter.ps1'), sha256: require('crypto').createHash('sha256').update(fs.readFileSync(path.join(INST, 'adapters/hasm-mutex-adapter.ps1'))).digest('hex') }, { HASM_SDK_ENV: 'test' });
+  assert.deepEqual(argv.slice(1, 6), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'AllSigned', '-EncodedCommand']); assert.ok(!argv.includes('Bypass'));
+  const t = ps('Test-HasmLocalSdkWindows.ps1'); assert.match(t, /adapter_ignores_shadowing_module_on_psmodulepath/); assert.match(t, /negative_control_check_fails_without_mount_hiding/); assert.match(t, /-EncodedCommand \$b64/);
 });
 test('powershell: the sampler adapter fails closed, takes no path and executes nothing', () => {
   const s = ps('adapters/hasm-sampler-adapter.ps1'); assert.ok(!/KitSampler|param\(/.test(s)); assert.match(s, /status = 'error'/); assert.match(s, /exit 3/);
