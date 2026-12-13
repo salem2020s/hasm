@@ -7,7 +7,7 @@ import { currencyDecimals, formatAmountText } from "../../format";
 import { toLatinDigits } from "../../ledgerCommon";
 import { AmountCell, ReportFormatProvider } from "../../reportComponents";
 import { useScreenRefresh } from "../../screenRefresh";
-import { EntityFields, ReadError, ReadFilters, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
+import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
 type ReceivablesTab = "open_items" | "ageing";
 interface Filters extends EntityFilters { kind: ReceivableKind; asOf: string; buckets: string }
@@ -95,8 +95,8 @@ function OpenItems({ active, lookups }: { active: boolean; lookups: ReadLookups 
         })}
       </DataTable>
       {previous && <>
-        <Pagination pager={pager} total={previous.total} loading={loading} maxOffset={100000} testId="receivables-open-items-pager" />
-        {previous.total > 100000 + limit && <p className="hint">{t("cr.offset_limit")}</p>}
+        <Pagination pager={pager} total={previous.total} loading={loading} maxOffset={maxReadOffset} testId="receivables-open-items-pager" />
+        {previous.total > maxReadOffset + limit && <p className="hint">{t("cr.offset_limit")}</p>}
       </>}
     </>}
   </>;

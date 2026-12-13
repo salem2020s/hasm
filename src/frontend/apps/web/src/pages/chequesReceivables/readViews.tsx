@@ -8,6 +8,7 @@ import { localName } from "../../ledgerCommon";
 import { useDisplayFormat } from "../../useDisplayFormat";
 
 export interface EntityFilters { branchId: string; partyId: string }
+export const maxReadOffset = 100_000;
 export const noEntities: EntityFilters = { branchId: "", partyId: "" };
 
 type ReadResult<T> = { request: () => Promise<T>; result: T; error?: never } | { request: () => Promise<T>; result?: never; error: unknown };
@@ -20,7 +21,7 @@ export function useReadView<T>(request: () => Promise<T>, enabled: boolean) {
   const reportError = useRef(handleError);
   reportError.current = handleError;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) { setDelivery(undefined); return; }
     let live = true;
     void request().then(
       (result) => { if (live) setDelivery({ request, result }); },
@@ -46,7 +47,7 @@ export function ReadError({ error, retry }: { error: unknown; retry: () => void 
 
 export function readFieldErrors(t: (key: string) => string, error: unknown) {
   const fields = fieldErrors(t, error, "cr");
-  if (error instanceof ApiError && error.code === "ageing_buckets_invalid") fields.buckets = t("cr.error.ageing_buckets_invalid");
+  if (error instanceof ApiError && (error.code === "ageing_buckets_invalid" || error.details.fields?.some(({ code }) => code === "ageing_buckets_invalid"))) fields.buckets = t("cr.error.ageing_buckets_invalid");
   return fields;
 }
 

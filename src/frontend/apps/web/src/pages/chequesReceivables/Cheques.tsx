@@ -1,4 +1,4 @@
-import { type ChequeDirection, type ChequeRecord, type ChequeState } from "@hasm/api-client";
+import { ApiError, type ChequeDirection, type ChequeRecord, type ChequeState } from "@hasm/api-client";
 import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
@@ -7,7 +7,7 @@ import { currencyDecimals, formatAmountText, formatDateTime } from "../../format
 import { toLatinDigits } from "../../ledgerCommon";
 import { Amount, AmountCell, ReportFormatProvider } from "../../reportComponents";
 import { useScreenRefresh } from "../../screenRefresh";
-import { EntityFields, ReadError, ReadFilters, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
+import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
 const DIRECTION = ["incoming", "outgoing"] as const;
 const STATES = ["portfolio", "deposited", "under_collection", "collected", "returned", "cancelled", "endorsed"] as const;
@@ -31,19 +31,23 @@ export function ChequesPage() {
   const [tab, setTab] = useState<ChequeTab>("register");
   const [detail, setDetail] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
   const lookups = useReadLookups("company.cheques.view");
   function open(id: string, button: HTMLButtonElement) { opener.current = button; setDetail(id); }
-  function close() {
+  const close = useCallback(() => {
     setDetail(null);
-    requestAnimationFrame(() => { if (opener.current?.isConnected) opener.current.focus(); });
-  }
-  return <section aria-labelledby="page-title">
+    requestAnimationFrame(() => {
+      const target = opener.current?.isConnected ? opener.current : section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      target?.focus();
+    });
+  }, []);
+  return <section ref={section} aria-labelledby="page-title">
     <PageHeader title={t("nav.cheques")} />
     <ReportFormatProvider>
       <div className={detail ? "read-report-with-detail" : undefined}>
         <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { setTab(value as ChequeTab); setDetail(null); }} tabs={[
-          { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} /> },
-          { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} /> },
+          { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} onForbidden={close} /> },
+          { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} onForbidden={close} /> },
         ]} />
         {detail && <ChequeDetailView id={detail} lookups={lookups} onClose={close} />}
       </div>
@@ -51,11 +55,12 @@ export function ChequesPage() {
   </section>;
 }
 
-function ChequeList({ kind, active, lookups, onOpen }: {
+function ChequeList({ kind, active, lookups, onOpen, onForbidden }: {
   kind: ChequeTab;
   active: boolean;
   lookups: ReadLookups;
   onOpen: (id: string, button: HTMLButtonElement) => void;
+  onForbidden: () => void;
 }) {
   const { t } = useI18n();
   const { api } = useAuth();
@@ -77,6 +82,7 @@ function ChequeList({ kind, active, lookups, onOpen }: {
   }, [api, due, applied, offset, limit]);
   const { data, previous, error, loading, retry } = useReadView(request, active);
   useScreenRefresh(retry, active);
+  useEffect(() => { if (active && error instanceof ApiError && error.status === 403) onForbidden(); }, [active, error, onForbidden]);
   const errors = readFieldErrors(t, error);
   const update = <K extends keyof Filters>(key: K, value: Filters[K]) => setDraft((current) => ({ ...current, [key]: value }));
   function apply(value: Filters) { pager.reset(); setApplied({ ...value }); }
@@ -141,8 +147,8 @@ function ChequeList({ kind, active, lookups, onOpen }: {
         })}
       </DataTable>
       {previous && <>
-        <Pagination pager={pager} total={previous.total} loading={loading} maxOffset={100000} testId={`cheques-${kind}-pager`} />
-        {previous.total > 100000 + limit && <p className="hint">{t("cr.offset_limit")}</p>}
+        <Pagination pager={pager} total={previous.total} loading={loading} maxOffset={maxReadOffset} testId={`cheques-${kind}-pager`} />
+        {previous.total > maxReadOffset + limit && <p className="hint">{t("cr.offset_limit")}</p>}
       </>}
     </>}
   </div>;
