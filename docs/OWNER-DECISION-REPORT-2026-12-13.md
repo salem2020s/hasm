@@ -1,6 +1,6 @@
 # Owner decision report, 2026-12-13 (consolidated and re-verified; NOTHING here is decided)
 
-ANSWERED 2026-12-13: the owner answered all 41 items; the decisions are recorded in [the owner directive record](OWNER-DIRECTIVE-RECORD-2026-12-13.md) (D-586 to D-626). The text below is the unchanged question report.
+ANSWERED 2026-12-13: the owner answered all 41 items; the decisions are recorded in [the owner directive record](OWNER-DIRECTIVE-RECORD-2026-12-13.md) (D-586 to D-626). The text below is the question report, unchanged except that the destructive line-ending command in G-2 is WITHDRAWN (D-621). The "P0 (owner)" priority of G-1 to G-6 is superseded by C-2 (D-589: Local SDK is a high-priority optional workstream, not a blocker).
 
 Status: DRAFT for the owner. Supersedes `docs/OWNER-DECISION-PACKAGE-2026-12-13.md` (26-row draft) and `docs/OWNER-PACKAGE-2026-12-12.md`. Compiled 2026-12-13 by an implementation agent from repository records only, on branch `docs/owner-report-2026-12-13` (base `origin/main` `1e3dc3bb`, plus the input branches `origin/docs/owner-package-2026-12-13` and `origin/docs/ls-broker-push-design`). It decides nothing, invents no accounting rule and edits no protected file. "Recommendation" is always labelled "recommendation, not a decision" and appears only where an approved document supports it; otherwise "no recommendation: evidence missing". Every open item stays fail-closed until answered. Line numbers (`file:line`) refer to this branch's copy. Trust GitHub over this text; anything not re-checked is marked NOT VERIFIED.
 
@@ -240,7 +240,7 @@ Send the outputs to the lead; they decide which audit-A fixes are urgent.
 
 ### G-2. Update and install (available after PR #767 merges)
 - `git -C C:\HASM\Repository pull --ff-only origin main`
-- Only if G-1 showed `w/crlf` for a `.sh` file: `git -C C:\HASM\Repository ls-files "*.sh" | ForEach-Object { Remove-Item (Join-Path C:\HASM\Repository $_) }; git -C C:\HASM\Repository checkout -- '*.sh'`
+- WITHDRAWN 2026-12-13 (owner directive G-2, D-621, ODR-2026-12-13-G-2: "Never delete or overwrite modified local scripts to fix line endings without verifying clean state or preserving changes"): the former command here deleted and re-checked out every `.sh` file without a clean-state check. Do NOT run it. A replacement will be provided only in a form that first requires `git -C C:\HASM\Repository status --porcelain` to be empty, or that preserves local modifications first.
 - Dry run: `powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Repository\scripts\ops\local-sdk\install\Install-HasmLocalSdk.ps1 -WhatIf`
 - Install: `powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Repository\scripts\ops\local-sdk\install\Install-HasmLocalSdk.ps1`
 - Then (group membership, audit A F-08): `wsl.exe --terminate Ubuntu-24.04; wsl.exe -d Ubuntu-24.04 --exec /usr/bin/id`

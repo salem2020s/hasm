@@ -71,7 +71,7 @@ Audit log (append-only, broker-owned `/var/lib/hasm-sdk/state/push-audit.jsonl`,
 - Cloud intake: only through a normal PR from `local/<task>` to `main`; all Autonomous merge policy gates unchanged; nothing is merged because it was pushed.
 
 ## 9. Owner checklist (NOT applied; each step is owner-only)
-- [ ] 1. Confirm the plan supports: branch rulesets for `refs/heads/local/**`, tag rulesets, push restriction by actor (if not, accept the detection-only gap in section 7).
+- [ ] 1. Confirm the plan supports: branch rulesets for `refs/heads/local/**`, tag rulesets, push restriction by actor (if not, accept the detection-only gap in section 7). **SUPERSEDED 2026-12-13 by D-598 (ODR-2026-12-13-D-4): detection-only is insufficient for unrestricted automatic push; if the boundary cannot be enforced server-side, manual push stays.**
 - [ ] 2. Choose the credential type (recommendation: GitHub App, section 4).
 - [ ] 3. (b) Create a NEW GitHub App (not the Claude App) with only Repository permission Contents: Read and write and Metadata: Read; no webhooks, no user authorization; install it on this repository only; generate one private key; record the App id and installation id.
 - [ ] 3a. (a) alternative: create a machine user, invite as collaborator with write, create a fine-grained PAT (this repo, Contents: write, 30-day expiry).
@@ -99,7 +99,7 @@ P1-P3 need no owner action and can start after design acceptance; P4-P7 depend o
 
 ## 12. Open owner questions (recommendation, not a decision)
 1. Credential type: recommend GitHub App (b), fallback PAT (a); no deploy key.
-2. Does the plan allow push/branch/tag rulesets for the machine actor? Recommend checking first; if not, accept detection-only for non-`local/**` refs.
+2. Does the plan allow push/branch/tag rulesets for the machine actor? Recommend checking first; if not, accept detection-only for non-`local/**` refs. **ANSWERED 2026-12-13 by D-598: verify plan support and actual server-side enforcement; detection-only is insufficient for unrestricted automatic push, so manual push stays if the boundary cannot be enforced (this recommendation is superseded).**
 3. Machine identity name and a clear label (recommend `hasm-local-sdk[bot]` for the App).
 4. Size cap per push (recommend 50 MiB) and rate limit (recommend 10 pushes per hour).
 5. Token/key rotation interval (recommend 90 days key, 1 h tokens; PAT 30 days).
