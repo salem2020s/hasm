@@ -68,6 +68,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     public async Task<UpdateRunResult> RunAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
         Validate();
+        using var held = Journal.AcquireLock();       // single writer for the whole run; the empty-journal check below is made INSIDE the lock (no TOCTOU)
         try
         {
             if (Journal.Observe().Records != 0) throw new UpdateApplyException("update_journal_exists");   // a finished or interrupted update is resumed or archived by the operator, never overwritten
@@ -81,6 +82,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     public async Task<UpdateRunResult> ResumeAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
         Validate();
+        using var held = Journal.AcquireLock();
         try
         {
             var s = Journal.Observe();
@@ -140,6 +142,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     /// <summary>Compensates every step that has an intent (the failed or in-flight one included, because it may be half done) in reverse order of the step list, skipping the steps whose compensation is already journaled.</summary>
     public async Task<UpdateRunResult> RollbackAsync(UpdateRunContext ctx, CancellationToken ct = default)
     {
+        using var held = Journal.AcquireLock();
         try
         {
             var s = Journal.Observe();
@@ -166,6 +169,7 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
     /// <summary>The operator's commit (D-176): only in state Applied. It writes the commit record; installing the package's trust list is the caller's hook BEFORE this call and is never done by verification or rollback.</summary>
     public void Commit()
     {
+        using var held = Journal.AcquireLock();
         var s = Journal.Observe();
         if (s.Outcome != UpdateOutcome.Applied) throw new UpdateApplyException("update_not_applied");
         Journal.Append("committed", UpdateJournalPhase.Committed);

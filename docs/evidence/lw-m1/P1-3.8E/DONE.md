@@ -6,5 +6,5 @@ Files: `Inventory/StockValuationReport.cs`, `tests/unit/.../StockValuationReport
 
 Tests run: `StockValuationReportTests` 5/5 passed; whole `Hasm.Infrastructure.Tests` 4807/4807 passed. Integration project builds with 0 errors.
 
-NOT VERIFIED: PostgreSQL tests; paging consistency under concurrent back-dated posting (documented limitation: pages are not one snapshot).
+NOT VERIFIED: PostgreSQL tests; concurrent posting during an export (since fixed: one repeatable-read snapshot, test StockValuationSnapshotTests written, not run).
 Defects fixed: none found. Open questions: N-4.

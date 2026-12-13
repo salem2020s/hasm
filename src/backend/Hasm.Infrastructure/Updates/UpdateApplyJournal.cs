@@ -37,13 +37,48 @@ public sealed class UpdateApplyJournal
 
     private readonly string path;
     /// <summary>Test seam for power-loss simulation: called with (record number, true before the bytes are written / false after they are durable); it may throw an <see cref="UpdateJournalException"/>.</summary>
-    public Action<int, bool>? Fault { get; set; }
+    internal Action<int, bool>? Fault { get; set; }
 
-    public UpdateApplyJournal(string stateDirectory)
+    public const string LockFileName = "update.lock";
+    private readonly string stateDir;
+    private FileStream? lockStream;
+    private int lockDepth;
+
+    /// <param name="createDirectory">False for a read-only observer (<c>update-status</c>): the state directory is then never created (a missing one reads as an empty journal).</param>
+    public UpdateApplyJournal(string stateDirectory, bool createDirectory = true)
     {
         UpdateWorkspace.RequireAbsolute(stateDirectory);
-        UpdateWorkspace.CreatePrivateDirectory(Path.GetFullPath(stateDirectory));
-        path = Path.Combine(Path.GetFullPath(stateDirectory), FileName);
+        stateDir = Path.GetFullPath(stateDirectory);
+        if (createDirectory) UpdateWorkspace.CreatePrivateDirectory(stateDir);
+        path = Path.Combine(stateDir, FileName);
+    }
+
+    /// <summary>
+    /// The single-writer lock of the state directory: an exclusive open (no sharing) of <c>update.lock</c>, released by the operating system when the process dies, so a crash never leaves a stale lock. Another holder, in this or another process, is refused
+    /// <c>update_in_progress</c>. Re-entrant for the SAME journal object (the engine and the command that wraps it); every mutating command and every journal append holds it, and the "journal is empty" check is made inside it.
+    /// </summary>
+    public IDisposable AcquireLock()
+    {
+        if (lockDepth == 0)
+        {
+            UpdateWorkspace.CreatePrivateDirectory(stateDir);
+            try { lockStream = new FileStream(Path.Combine(stateDir, LockFileName), UpdateWorkspace.PrivateFile(FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)); }
+            catch (IOException) { throw new UpdateApplyException("update_in_progress"); }
+        }
+        lockDepth++;
+        return new LockHandle(this);
+    }
+
+    private void ReleaseLock()
+    {
+        if (--lockDepth > 0) return;
+        lockStream?.Dispose(); lockStream = null;
+    }
+
+    private sealed class LockHandle(UpdateApplyJournal owner) : IDisposable
+    {
+        private bool done;
+        public void Dispose() { if (done) return; done = true; owner.ReleaseLock(); }
     }
 
     public string FilePath => path;
@@ -85,6 +120,7 @@ public sealed class UpdateApplyJournal
     public UpdateJournalRecord Append(string step, UpdateJournalPhase phase, string detail = "")
     {
         if (detail.Contains('\n') || detail.Contains('\r') || detail.Length > 2000) throw new UpdateJournalException("journal_detail_invalid");
+        using var held = AcquireLock();                   // read-modify-write of the chain under the exclusive state lock
         var (records, torn, valid) = Read();
         var n = records.Count + 1;
         var prev = records.Count == 0 ? Genesis : records[^1].Hash;
@@ -93,7 +129,7 @@ public sealed class UpdateApplyJournal
         Fault?.Invoke(n, true);
         try
         {
-            using var fs = new FileStream(path, new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.Read, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            using var fs = new FileStream(path, UpdateWorkspace.PrivateFile(FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read));
             if (torn) fs.SetLength(valid);                // drop the torn tail BEFORE appending after it
             fs.Seek(0, SeekOrigin.End);
             fs.Write(line);

@@ -79,7 +79,7 @@ public static class UpdateApplyCommands
 
     private static int Status(Parsed p, TextWriter o)
     {
-        var s = new UpdateApplyJournal(p.StateDir!).Observe();
+        var s = new UpdateApplyJournal(p.StateDir!, createDirectory: false).Observe();
         o.WriteLine($"Update state: {s.Outcome}. Records: {s.Records}. Steps done: {s.DoneSteps.Count}/{s.IntentSteps.Count} started.");
         if (s.InFlight is not null) o.WriteLine($"Interrupted in step: {s.InFlight}.");
         if (s.FailedStep is not null) o.WriteLine($"Failed step: {s.FailedStep} ({s.FailureCode}).");
@@ -98,7 +98,10 @@ public static class UpdateApplyCommands
         var previous = UpdateActivePointer.Read(install) ?? p.InstalledVersion;
         var env = new UpdateEnvironment(InstalledVersion: previous, Platform: p.Platform);
         var ctx = new UpdateRunContext(id, state, install, p.Package!, trust, env, p.Platform!, previous);
-        var result = new UpdateApplyEngine(new UpdateApplyJournal(state), ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
+        var journal = new UpdateApplyJournal(state);
+        using var held = journal.AcquireLock();       // held for the whole command
+        if (journal.Observe().Records == 0) RequireNoForeignMarker(state, null);   // PHASE-4.4: every mutating command checks the update.open marker (an existing journal is refused by the engine as update_journal_exists)
+        var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
         return Report(result, o, e);
     }
 
@@ -106,12 +109,25 @@ public static class UpdateApplyCommands
     {
         var state = Path.GetFullPath(p.StateDir!); var install = Path.GetFullPath(p.InstallDir!);
         var journal = new UpdateApplyJournal(state);
+        using var held = journal.AcquireLock();       // refuses (update_in_progress) while another process runs or rolls back; held for the whole command
         var first = journal.Read().Records.FirstOrDefault() ?? throw new UpdateApplyException("update_journal_empty");
         var id = first.Detail.Split(';')[0].Replace("id=", "", StringComparison.Ordinal);
         if (!UpdateWorkspace.IsSafeId(id)) throw new UpdateJournalException("journal_corrupt");
+        RequireNoForeignMarker(state, id);
+        // D-176: after UpdateApplied only the restore procedures are offered; "rollback" never resumes forward (an Applied or Committed journal, or one past the point of no return, is refused with a non-zero exit)
+        var st = journal.Observe();
+        if (st.Outcome is UpdateOutcome.Applied or UpdateOutcome.Committed || st.PastPointOfNoReturn) throw new UpdateApplyException("rollback_not_offered");
         var ctx = new UpdateRunContext(id, state, install, "", new UpdateTrust(1, [])   /* rollback verifies nothing: it only compensates from the journal */, null, "", UpdateActivePointer.Read(install));
-        var result = new UpdateApplyEngine(journal, ports.Plan()).ResumeAsync(ctx).GetAwaiter().GetResult();
+        var result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
         return Report(result, o, e);
+    }
+
+    /// <summary>The <c>update.open</c> marker of ANOTHER update (not <paramref name="ownId"/>) refuses the command: it is never taken over or deleted.</summary>
+    private static void RequireNoForeignMarker(string state, string? ownId)
+    {
+        var m = Path.Combine(state, UpdateFileSteps.MarkerName);
+        if (!File.Exists(m)) return;
+        if (ownId is null || File.ReadAllText(m).Trim() != ownId) throw new UpdateApplyException("update_in_progress");
     }
 
     private static int Report(UpdateRunResult r, TextWriter o, TextWriter e)

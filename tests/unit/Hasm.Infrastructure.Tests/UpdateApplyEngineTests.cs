@@ -642,4 +642,150 @@ public sealed class UpdateApplyEngineTests : IDisposable
         Assert.Equal(UpdateOutcome.RolledBack, new UpdateApplyJournal(s2.State).Observe().Outcome);
         Assert.Equal("1.1.0", UpdateActivePointer.Read(s2.Install));
     }
+
+    // ---------------------------------------------------------------- review LW-M1: M-2, M-3, M-4, L-1, L-2
+
+    private static string CodeOfRun(string[] args, UpdateApplyPorts? ports, out int exit)
+    {
+        using var o = new StringWriter(); using var e = new StringWriter();
+        exit = UpdateApplyCommands.Run(args, o, e, ports);
+        return o + e.ToString();
+    }
+
+    [Fact]
+    public void A_second_holder_of_the_state_lock_is_refused_and_the_lock_is_released_when_the_first_ends()
+    {
+        var s = NewSite();
+        var first = new UpdateApplyJournal(s.State);
+        var second = new UpdateApplyJournal(s.State);
+        using (first.AcquireLock())
+        {
+            using (first.AcquireLock()) { }                                       // re-entrant for the same journal object
+            Assert.Equal("update_in_progress", Assert.Throws<UpdateApplyException>(() => second.AcquireLock()).Code);
+            Assert.Equal("update_in_progress", Assert.Throws<UpdateApplyException>(() => second.Append("x", UpdateJournalPhase.Begin)).Code);   // appends are single writer too
+        }
+        using (second.AcquireLock()) { }
+        second.Append("begin", UpdateJournalPhase.Begin, "id=x");
+    }
+
+    [Fact]
+    public async Task Two_concurrent_applies_on_one_state_directory_never_both_run_and_the_journal_stays_valid()
+    {
+        var s = NewSite(); var pkg = Package();
+        var inside = new ManualResetEventSlim(); var release = new ManualResetEventSlim();
+        var slow = new OkBackup(() => { inside.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(30))); });
+        var running = Task.Run(() => Engine(s, Plan(slow)).RunAsync(Ctx(s, pkg)));
+        Assert.True(inside.Wait(TimeSpan.FromSeconds(30)));                       // the first run is inside its backup step, holding the lock
+        var second = await Assert.ThrowsAsync<UpdateApplyException>(() => Engine(s, Plan()).RunAsync(new UpdateRunContext(Guid.NewGuid().ToString("N"), s.State, s.Install, pkg, Trust(), null, "win-x64", "1.1.0")));
+        Assert.Equal("update_in_progress", second.Code);
+        release.Set();
+        Assert.Equal(UpdateRunResult.Applied, await running);
+        Assert.Equal(UpdateOutcome.Applied, new UpdateApplyJournal(s.State).Observe().Outcome);   // the chain verifies end to end
+        Assert.Equal("1.2.0", UpdateActivePointer.Read(s.Install));
+    }
+
+    [Fact]
+    public async Task The_rollback_command_refuses_while_another_process_holds_the_lock_and_never_removes_that_runs_marker()
+    {
+        var s = NewSite(); var pkg = Package();
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(s, Plan(), (rec, before) => { if (rec == 11 && before) throw new PowerLoss(); }).RunAsync(Ctx(s, pkg)));
+        var marker = Path.Combine(s.State, UpdateFileSteps.MarkerName);
+        Assert.True(File.Exists(marker));
+        var ports = new UpdateApplyPorts(new OkBackup(), new Health(true), [], [], []);
+        var args = new[] { "update-rollback", "--state-dir", s.State, "--install-dir", s.Install };
+        var holder = new UpdateApplyJournal(s.State);
+        using (holder.AcquireLock())                                              // a live run holds the state directory
+        {
+            var text = CodeOfRun(args, ports, out var exit);
+            Assert.Equal(UpdateApplyCommands.Failed, exit);
+            Assert.Contains("update_in_progress", text);
+            Assert.True(File.Exists(marker));                                      // the marker of the live run is untouched
+            Assert.Equal(UpdateOutcome.InProgress, new UpdateApplyJournal(s.State, createDirectory: false).Observe().Outcome);
+        }
+        CodeOfRun(args, ports, out _);                                            // once the holder is gone the rollback proceeds
+        Assert.Equal(UpdateOutcome.RolledBack, new UpdateApplyJournal(s.State).Observe().Outcome);
+    }
+
+    [Fact]
+    public void The_mutating_commands_refuse_another_updates_marker()
+    {
+        var s = NewSite(); var pkg = Package();
+        var trustFile = Path.Combine(root, "trust-m.json");
+        File.WriteAllBytes(trustFile, JsonSerializer.SerializeToUtf8Bytes(new { version = 1, keys = new[] { new { keyId = publisher.Id, publicKeyPem = publisher.Pem, status = "active" } } }, Json));
+        var ports = new UpdateApplyPorts(new OkBackup(), new Health(true), [], [], []);
+        var marker = Path.Combine(s.State, UpdateFileSteps.MarkerName);
+        File.WriteAllText(marker, new string('9', 32) + "\n");
+        var text = CodeOfRun(["update-apply", pkg, "--trust", trustFile, "--state-dir", s.State, "--install-dir", s.Install, "--platform", "win-x64"], ports, out var exit);
+        Assert.Equal(UpdateApplyCommands.Failed, exit); Assert.Contains("update_in_progress", text);
+        Assert.False(File.Exists(Path.Combine(s.State, UpdateApplyJournal.FileName)));                       // nothing was journaled
+        Assert.Equal(new string('9', 32), File.ReadAllText(marker).Trim());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_rollback_command_refuses_an_applied_or_committed_update_and_never_moves_it_forward(bool commit)
+    {
+        var s = NewSite(); var pkg = Package();
+        var engine = Engine(s, Plan());
+        Assert.Equal(UpdateRunResult.Applied, await engine.RunAsync(Ctx(s, pkg)));
+        if (commit) engine.Commit();
+        var before = File.ReadAllText(Path.Combine(s.State, UpdateApplyJournal.FileName));
+        var ports = new UpdateApplyPorts(new OkBackup(), new Health(true), [], [], []);
+        var text = CodeOfRun(["update-rollback", "--state-dir", s.State, "--install-dir", s.Install], ports, out var exit);
+        Assert.NotEqual(UpdateApplyCommands.Ok, exit);
+        Assert.Contains("rollback_not_offered", text);
+        Assert.DoesNotContain("Update applied", text);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(s.State, UpdateApplyJournal.FileName)));          // journal untouched
+        Assert.Equal("1.2.0", UpdateActivePointer.Read(s.Install));                                         // active version untouched
+    }
+
+    [Fact]
+    public void Status_is_read_only_and_never_creates_the_state_directory()
+    {
+        var st = Path.Combine(root, "never-created");
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Ok, UpdateApplyCommands.Run(["update-status", "--state-dir", st], o, e));
+        Assert.Contains("None", o.ToString());
+        Assert.False(Directory.Exists(st));
+    }
+
+    private static UpdateApplyJournal Seed(string state, string tag)
+    {
+        var j = new UpdateApplyJournal(state);
+        j.Append("begin", UpdateJournalPhase.Begin, "id=" + tag);
+        j.Append("a", UpdateJournalPhase.Intent, "i-" + tag);
+        j.Append("a", UpdateJournalPhase.Done);
+        return j;
+    }
+
+    [Fact]
+    public void A_record_spliced_in_from_another_journal_is_refused_because_of_the_previous_hash_link()
+    {
+        var a = NewSite(); var b = NewSite();
+        Seed(a.State, "aaaa"); Seed(b.State, "bbbb");
+        var fa = Path.Combine(a.State, UpdateApplyJournal.FileName); var fb = Path.Combine(b.State, UpdateApplyJournal.FileName);
+        var la = File.ReadAllLines(fa); var lb = File.ReadAllLines(fb);
+        la[1] = lb[1];                                                            // same N, valid own hash, but chained to journal B's first record
+        File.WriteAllLines(fa, la);
+        Assert.Equal("journal_corrupt", Assert.Throws<UpdateJournalException>(() => new UpdateApplyJournal(a.State).Read()).Code);
+    }
+
+    [Fact]
+    public void A_package_whose_bytes_change_between_verification_and_extraction_is_refused_by_digest_and_by_size()
+    {
+        var good = Package();
+        var sameSize = Package(shipped: [("payload/win-x64/api.bin", Encoding.UTF8.GetBytes("backend-binary-BYTES")), ("payload/win-x64/web/index.html", Encoding.UTF8.GetBytes("<html/>")), ("notes/release-notes.en.md", Encoding.UTF8.GetBytes("# n"))]);
+        var longer = Package(shipped: [("payload/win-x64/api.bin", [.. Payload, .. new byte[] { 1, 2, 3 }]), ("payload/win-x64/web/index.html", Encoding.UTF8.GetBytes("<html/>")), ("notes/release-notes.en.md", Encoding.UTF8.GetBytes("# n"))]);
+        Assert.Equal(Payload.Length, "backend-binary-BYTES".Length);
+        foreach (var swapped in new[] { sameSize, longer })
+        {
+            var staging = Path.Combine(root, "stg-swap" + ++counter);
+            var id = new string('3', 32);
+            // verification sees the good package; the extraction then reads the tampered bytes (a file replaced under us)
+            var ex = Assert.Throws<UpdatePackageException>(() => UpdateStaging.Extract(good, Trust(), null, staging, id, _ => new MemoryStream(File.ReadAllBytes(swapped))));
+            Assert.Equal("package_digest_mismatch", ex.Code);
+            Assert.False(Directory.Exists(Path.Combine(staging, id)));              // the staging folder is removed
+        }
+    }
 }

@@ -63,7 +63,7 @@ public static class StockValuationDocument
 /// <summary>
 /// Authorized entry point of the stock valuation export. The export is restricted INSIDE the query to the warehouses where the caller holds BOTH <c>company.stockbalance.view</c> and
 /// <c>company.stockbalance.export</c> (the existing, preset-free export permission); none: forbidden. Rows are read in pages of the deterministic report order (item code, warehouse code) so none is held in memory;
-/// the ledger is append-only and the figures are by effective date, so the pages agree unless a back-dated entry is posted during the export (documented limitation).
+/// the count, the total value and all pages are read from ONE repeatable-read snapshot (D-339, like the movement export), so the Total row equals the sum of the detail rows whatever is posted during the export; the document owns the snapshot and releases it when disposed.
 /// </summary>
 public sealed class StockValuationReportService(AccessService access, StockDocumentService documents, StockBalanceService balances)
 {
@@ -77,16 +77,22 @@ public sealed class StockValuationReportService(AccessService access, StockDocum
         var allowed = all.Where(w => eff.Has(PermissionCatalog.Codes.StockBalanceView, ScopeTarget.Warehouse(w.Id)) && eff.Has(PermissionCatalog.Codes.StockBalanceExport, ScopeTarget.Warehouse(w.Id))).Select(w => w.Id).ToList();
         if (allowed.Count == 0) return Denied<ReportDocument>();
         var f = filter with { VisibleWarehouses = allowed, Offset = 0, Limit = 1 };
-        var head = await balances.BalancesAsync(company, f, ct);
-        async IAsyncEnumerable<StockBalanceRow> Stream([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        // ONE repeatable-read snapshot for the count, the total value and every page of rows (D-339): the Total row always equals the sum of the detail rows and no row is skipped or duplicated, whatever is posted meanwhile
+        var snap = await balances.OpenBalancesAsync(company, ct);
+        try
         {
-            for (var offset = 0; offset < head.Total; offset += PageSize)
+            var head = await snap.PageAsync(f, ct);
+            async IAsyncEnumerable<StockBalanceRow> Stream([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
             {
-                var page = await balances.BalancesAsync(company, f with { Offset = offset, Limit = PageSize }, token);
-                if (page.Items.Count == 0) yield break;
-                foreach (var r in page.Items) yield return r;
+                for (var offset = 0; offset < head.Total; offset += PageSize)
+                {
+                    var page = await snap.PageAsync(f with { Offset = offset, Limit = PageSize }, token);
+                    if (page.Items.Count == 0) yield break;
+                    foreach (var r in page.Items) yield return r;
+                }
             }
+            return ConfigResult<ReportDocument>.Ok(StockValuationDocument.From(head.Total, head.TotalValue, Stream, filter.AsOf, snap.DisposeAsync));
         }
-        return ConfigResult<ReportDocument>.Ok(StockValuationDocument.From(head.Total, head.TotalValue, Stream, filter.AsOf));
+        catch { await snap.DisposeAsync(); throw; }
     }
 }

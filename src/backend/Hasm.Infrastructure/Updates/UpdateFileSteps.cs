@@ -21,7 +21,7 @@ public static class UpdateActivePointer
         var dir = Path.GetFullPath(installDirectory);
         var target = Path.Combine(dir, FileName);
         var tmp = Path.Combine(dir, $".{FileName}.{updateId}.tmp");
-        using (var fs = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+        using (var fs = new FileStream(tmp, UpdateWorkspace.PrivateFile(FileMode.Create, FileAccess.Write, FileShare.None)))
         {
             fs.Write(Encoding.UTF8.GetBytes(version + "\n"));
             fs.Flush(true);
@@ -54,7 +54,7 @@ public static class UpdateFileSteps
                 if (File.ReadAllText(p).Trim() == c.UpdateId) return Task.CompletedTask;    // our own marker (resume)
                 throw new UpdateApplyException("update_in_progress");
             }
-            using var fs = new FileStream(p, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            using var fs = new FileStream(p, UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None));
             fs.Write(Encoding.UTF8.GetBytes(c.UpdateId + "\n"));
             fs.Flush(true);
             return Task.CompletedTask;

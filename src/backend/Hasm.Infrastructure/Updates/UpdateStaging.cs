@@ -19,7 +19,11 @@ public sealed record UpdateStagingResult(UpdateManifest Manifest, string Signing
 /// </summary>
 public static class UpdateStaging
 {
-    public static UpdateStagingResult Extract(string packagePath, UpdateTrust installedTrust, UpdateEnvironment? environment, string stagingRoot, string updateId)
+    public static UpdateStagingResult Extract(string packagePath, UpdateTrust installedTrust, UpdateEnvironment? environment, string stagingRoot, string updateId) =>
+        Extract(packagePath, installedTrust, environment, stagingRoot, updateId, null);
+
+    /// <summary><paramref name="afterVerified"/> is a test seam: it receives the verified package stream and returns the stream the entries are then read from (simulates a package whose bytes change between verification and extraction).</summary>
+    internal static UpdateStagingResult Extract(string packagePath, UpdateTrust installedTrust, UpdateEnvironment? environment, string stagingRoot, string updateId, Func<Stream, Stream>? afterVerified)
     {
         if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
         UpdateWorkspace.RequireAbsolute(stagingRoot);
@@ -39,7 +43,8 @@ public static class UpdateStaging
             {
                 fs.Position = 0;
                 var files = new List<string>();
-                using var zip = new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true);
+                var source = afterVerified is null ? fs : afterVerified(fs);
+                using var zip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
                 foreach (var entry in verified.Manifest.Entries)
                 {
                     var zipEntry = zip.GetEntry(entry.Path) ?? throw new UpdatePackageException("package_entry_missing");
@@ -63,7 +68,7 @@ public static class UpdateStaging
         try
         {
             using var src = zipEntry.Open();
-            using var dst = new FileStream(target, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            using var dst = new FileStream(target, UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None));
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buf = new byte[81920];
             long read = 0;
@@ -104,6 +109,14 @@ public static class UpdateWorkspace
         var full = Path.GetFullPath(Path.Combine(fullRoot, relative));
         if (!full.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) throw new UpdatePackageException("package_path_invalid");
         return full;
+    }
+
+    /// <summary>File options for an owner-only file: the Unix create mode is set only on Unix (it is not applicable on Windows, where the directory ACL of the installation applies).</summary>
+    public static FileStreamOptions PrivateFile(FileMode mode, FileAccess access, FileShare share)
+    {
+        var o = new FileStreamOptions { Mode = mode, Access = access, Share = share };
+        if (!OperatingSystem.IsWindows()) o.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return o;
     }
 
     public static void CreatePrivateDirectory(string path)
