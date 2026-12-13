@@ -7,6 +7,7 @@ using AB = Hasm.Infrastructure.SystemDatabase.SystemSchema.AdminBootstrap;
 using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
 using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserMfa;
 using Us = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+using UT = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTotp;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -52,6 +53,11 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
     }
 
     private string Code(byte[] secret, long offset = 0) => Totp.Compute(secret, Totp.StepFor(Clock.GetUtcNow()) + offset);
+    /// <summary>V-20: the offline tool verifies against the WALL clock (window +-1 around the step current when it runs), while the test Clock is frozen in the past. A step captured once at the top of a long test goes stale when a 30 s boundary passes, and a code needs the strictly-increasing replay guard of its secret: three consecutive codes of one secret (-1, 0, +1) fit the window only if no boundary passes at all. Code for the CURRENT wall step (offset 0 tolerates one boundary between computing and using it: window [T-1, T+1] contains the step it was computed in).</summary>
+    private static string WallCode(byte[] secret) => Totp.Compute(secret, Totp.StepFor(DateTimeOffset.UtcNow));
+    private Task<long?> LastStepOf(Guid userId) => Scalar<long?>($"SELECT {UT.LastStep} FROM {UT.Table} WHERE {UT.UserId} = @u AND {UT.State} = 1", ("u", userId));
+    /// <summary>Test-only setup between two uses of one secret that are NOT about replay: rewinds the stored last accepted step of the user's active secret to NULL so that the next wall-step code is acceptable again. Only used where the preceding use is proven consumed (LastStepOf) or no code was consumed; the replay guard itself is covered by MfaLoginTests/MfaEnrolmentTests.</summary>
+    private Task RewindLastStepAsync(Guid userId) => Exec($"UPDATE {UT.Table} SET {UT.LastStep} = NULL WHERE {UT.UserId} = @u AND {UT.State} = 1", ("u", userId));
     private Task<long> Markers() => Scalar<long>($"SELECT count(*) FROM {AB.Table}");
     private Task<long> Events(short code) => Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = @e", ("e", code));
     private Task<bool> IsAdmin(Guid user) => Scalar<bool>($"SELECT {Us.IsIdentityAdministrator} FROM {Us.Table} WHERE {Us.Id} = @u", ("u", user));
@@ -315,14 +321,13 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         var pending = await FileMfa.CreatePendingAsync(second.Id, secret2, null);
         Assert.True(await FileMfa.ActivatePendingAsync(second.Id, pending, Totp.StepFor(Clock.GetUtcNow()) - 10, null, consumeEnrolmentCode: true));
         var env = ToolEnv();
-        var real = Totp.StepFor(DateTimeOffset.UtcNow);
 
         // usage and proof: no code in the environment and no terminal, a wrong code, a plain user, an unknown person: all refused, nothing filed
         Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", first.Login)).Exit);
         Assert.Equal(2, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "commercial-document-closer", "--operator", first.Login)).Exit);   // not a privileged role: no request
         env["HASM_OPERATOR_MFA_CODE"] = "000000";
         Assert.Equal(1, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", first.Login)).Exit);
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret1);                                                          // secret1's last accepted step is the frozen test clock's (far in the past): any wall step is newer
         Assert.Equal(1, (await AdminTool.RunWith(Options, env, "approval-request", member.Login, company.ToString(), "--role", "import-approver", "--operator", member.Login)).Exit);   // a plain user is no administrator
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table}"));
 
@@ -332,7 +337,7 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
 
         // not yet approved: the grant refuses; the second administrator approves; the grant then works exactly once
         Assert.Equal(9, (await AdminTool.RunWith(Options, env, "grant-import-approver", member.Login, company.ToString(), "--approval", request.ToString())).Exit);
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real);
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret2);                                                          // used once by secret2: its last accepted step is the frozen clock's
         // audit 5.2 review H-1: the approver sees the request first. approval-show is read-only and prints the logins, the role and the payload hash; approve needs the hash confirmed
         var apTable = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table;
         var snapshotSql = $"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Status}::bigint * 1000000 + {Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Revision} FROM {apTable}";
@@ -408,14 +413,13 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         var (first, secret1, second, secret2, company, executor) = await TwoAdministratorsAsync();
         var other = await MemberAsync(company, "other");
         var env = ToolEnv();                                                                                        // no HASM_OPERATOR_MFA_CODE in this environment
-        var real = Totp.StepFor(DateTimeOffset.UtcNow);
         var auth = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table;
-        // the first administrator's last accepted step was consumed by the bootstrap: exactly one more code (real + 1) is usable for them; the second administrator has the whole window
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        // the bootstrap consumed a step of the FROZEN test clock (2026-11-09), not a wall step: every wall-step code is newer than both administrators' last accepted step. The tool checks the wall clock, window +-1.
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret1);
         var a = await AdminTool.RunWith(Options, env, "approval-request-access", "membership", company.ToString(), "--executor", executor.Login, "--user", other.Login, "--operator", first.Login);
         Assert.True(a.Exit == 0, a.All);
         var idA = Guid.Parse(System.Text.RegularExpressions.Regex.Match(a.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value);
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real - 1);
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret2);                                                          // first use of secret2 (its last step is the frozen clock's): nothing to rewind
         var b = await AdminTool.RunWith(Options, env, "approval-request-access", "membership", company.ToString(), "--executor", executor.Login, "--user", first.Login, "--operator", second.Login);
         Assert.True(b.Exit == 0, b.All);
         var idB = Guid.Parse(System.Text.RegularExpressions.Regex.Match(b.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value);
@@ -433,10 +437,17 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idA)));
 
         // self-approval through the tool: the requester (second) with the correct hash and a valid code is refused by the framework
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real);
+        // proven consumed below; between this and the previous use no code of secret2 was spent again (approval-show and the hash refusals never verify a code)
+        var afterFiling = await LastStepOf(second.Id);
+        Assert.NotNull(afterFiling);
+        Assert.True(afterFiling > Totp.StepFor(Clock.GetUtcNow()) + 1000, "filing consumed a WALL step of secret2");                      // the filing code really was consumed (replay state advanced past the frozen clock)
+        await RewindLastStepAsync(second.Id);                                                                        // setup only: not about replay; lets a new wall-step code be used without three consecutive steps in one window
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret2);
         var self = await AdminTool.RunWith(Options, env, "approval-approve", idB.ToString(), "--operator", second.Login, "--confirm-hash", hashB);
         Assert.Equal(9, self.Exit);
         Assert.Contains("self_approval", self.All);
+        Assert.NotNull(await LastStepOf(second.Id));                                                                 // the refused self-approval DID consume its code (the proof is taken before the framework refuses)
+        Assert.True(await LastStepOf(second.Id) > Totp.StepFor(Clock.GetUtcNow()) + 1000);
         Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idB)));
 
         // an integrity-failed row (payload altered behind the service's back): shown as failed (exit 1) and refused (exit 9) BEFORE any code is asked for
@@ -450,8 +461,9 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         Assert.Contains("approval_integrity_failed", brokenApprove.All);
         Assert.Equal((short)0, await Scalar<short>(statusSql, ("i", idB)));
 
-        // a proper approval works with the one code the earlier refusals did not consume; then the request is not Pending any more
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret2, real + 1);
+        // a proper approval works with a code that was not consumed by the earlier refusals (the integrity and hash refusals ask for none; the self-approval spent one, rewound as setup above); then the request is not Pending any more
+        await RewindLastStepAsync(second.Id);
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret2);
         var ok = await AdminTool.RunWith(Options, env, "approval-approve", idA.ToString(), "--operator", second.Login, "--confirm-hash", hashA);
         Assert.True(ok.Exit == 0, ok.All);
         Assert.Equal((short)1, await Scalar<short>(statusSql, ("i", idA)));
@@ -465,9 +477,8 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
     {
         var (first, secret1, _, _, company, executor) = await TwoAdministratorsAsync();
         var env = ToolEnv();
-        var real = Totp.StepFor(DateTimeOffset.UtcNow);
         var unknownRole = Guid.NewGuid();
-        env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
+        env["HASM_OPERATOR_MFA_CODE"] = WallCode(secret1);
         var filed = await AdminTool.RunWith(Options, env, "approval-request-access", "mfa-policy-downgrade", company.ToString(), "--executor", executor.Login, "--policy", "roles", "--from-revision", "1", "--roles", $"{PresetRoles.CompanyAdministratorId},{unknownRole}", "--operator", first.Login);
         Assert.True(filed.Exit == 0, filed.All);
         var id = System.Text.RegularExpressions.Regex.Match(filed.Out, "Approval request ([0-9a-f-]{36})").Groups[1].Value;
