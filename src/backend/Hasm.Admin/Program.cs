@@ -802,7 +802,7 @@ try
                 // F-393: owner-only file from creation, no write through a link, never replaced without --overwrite (atomic replace); a relative --out is resolved against the current directory.
                 var written = await ReportFileWriter.WriteAsync(args[2], text, overwrite: args.Length == 4);
                 if (written.Outcome == ReportFileWriter.Outcome.AlreadyExists) { Console.Error.WriteLine("The --out file already exists; nothing was written (pass --overwrite to replace it)."); return Failed; }
-                if (written.Outcome != ReportFileWriter.Outcome.Written) { Console.Error.WriteLine($"The --out file could not be written ({(written.Outcome == ReportFileWriter.Outcome.Failed ? written.Error : "missing folder, directory or no permission")}); nothing was written."); return Failed; }
+                if (written.Outcome != ReportFileWriter.Outcome.Written) { Console.Error.WriteLine($"The --out file could not be written ({(written.Outcome == ReportFileWriter.Outcome.Failed ? LogRedactor.RedactText(written.Error) : "missing folder, directory or no permission")}); nothing was written."); return Failed; }
             }
             return result.Refused ? AuditFailed : Ok;
         }
@@ -1065,7 +1065,7 @@ catch (Exception ex)
 {
     // Never print connection strings or secrets; scrub the message and omit stack traces.
     // For provisioning failures the company is marked Failed centrally; its database is never dropped.
-    Console.Error.WriteLine($"{command} failed: {ex.GetType().Name}: {options.Scrub(ex.Message)}");
+    Console.Error.WriteLine($"{command} failed: {ex.GetType().Name}: {LogRedactor.RedactText(options.Scrub(ex.Message))}");
     return Failed;
 }
 
