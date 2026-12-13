@@ -93,6 +93,10 @@ async function rootRsv(a, ask) {
   if (strip(r.reservation) !== strip(supplied) && JSON.stringify(Object.keys(r.reservation).sort().map((k) => [k, k === 'status' ? 0 : r.reservation[k]])) !== JSON.stringify(Object.keys(supplied).sort().map((k) => [k, k === 'status' ? 0 : supplied[k]]))) throw Object.assign(new Error('the reservation file differs from the broker copy (refused)'), { code: 17 });
   return { rsv: r.reservation, live: { status: r.status, token: r.token } };
 }
+// V-23: the [LOCAL-SYNC] comment text carries the strict `Local-SDK-Fence: <reservation_id>:<token>` line the verifier contract requires for checkpoint comments.
+function syncText(rsv, token, head, branch, checkpoint, cost, ok) {
+  return ['[LOCAL-SYNC]', `reservation: ${rsv.reservation_id}`, `token: ${token}`, `head: ${head}`, `branch: ${branch}`, `time: ${checkpoint.time}`, `cost: tokens=${cost.tokens} usd=${cost.usd} (reported, no cap)`, `tests: ${checkpoint.tests}`, `result: ${ok ? 'accepted' : 'REFUSED'}`, `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join('\n');
+}
 async function main(argv) {
   const a = parse(argv); const cmd = a._[0]; const cfg = a.config || DEFAULT_CONFIG;
   const sock = () => socketPath(cfg);
@@ -197,7 +201,7 @@ async function main(argv) {
       const remote = a.push ? head : ((git(wt, 'ls-remote', 'origin', `refs/heads/${rsv.branch}`).stdout.split('\t')[0]) || head);
       const checkpoint = { head, time: new Date().toISOString().slice(0, 19) + 'Z', cost, tests: String(a.tests || 'not run'), resources: { cpu_share: 0, ram_gib: 0, disk_gib: 0, pg_workers: Math.min(rsv.resources.pg_workers, st.pg_workers_active || 0), heavy_build_slot: false } };
       const r = await ask({ op: 'checkpoint', reservation_id: rsv.reservation_id, checkpoint, remote_head: remote });
-      const sync = ['[LOCAL-SYNC]', `reservation: ${rsv.reservation_id}`, `token: ${live.token}`, `head: ${head}`, `branch: ${rsv.branch}`, `time: ${checkpoint.time}`, `cost: tokens=${cost.tokens} usd=${cost.usd} (reported, no cap)`, `tests: ${checkpoint.tests}`, `result: ${r.ok ? 'accepted' : 'REFUSED'}`, ''].join('\n');
+      const sync = syncText(rsv, live.token, head, rsv.branch, checkpoint, cost, r.ok);
       if (a['sync-out']) fs.writeFileSync(a['sync-out'], sync, { mode: 0o600 });
       return out({ ok: !!r.ok, pushed: !!a.push, head, verdict: r.verdict, sync_text: sync }, r.ok ? 0 : 17);
     }
@@ -207,4 +211,4 @@ async function main(argv) {
   }
 }
 if (require.main === module) main(process.argv.slice(2)).catch((e) => out({ ok: false, error: String(e.message).slice(0, 300) }, e.code === 2 ? 2 : (e.code === 17 ? 17 : 3)));
-module.exports = { main, pathCheck, relToWorktree, request };
+module.exports = { main, syncText, pathCheck, relToWorktree, request };

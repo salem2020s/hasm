@@ -529,14 +529,16 @@ rt('R3-M1 negative controls: a filter LACKING one rule (io_uring, clone(CLONE_NE
     'clone(CLONE_NEW*) allowed': cut('prog += [ins(0x15, 0, len(clone_blk), NR_CLONE)] + clone_blk'),
     'clone3 allowed': cut('prog += [ins(0x15, 0, 1, NR_CLONE3), ins(0x06, 0, 0, RET_ENOSYS)]'),
     'x32 guard missing': cut('prog += [ins(0x35, 0, 1, 0x40000000), ins(0x06, 0, 0, RET_ERRNO)]'),
-    'AF_VSOCK allowed (socket rule missing)': cut('prog += [ins(0x15, 0, len(fam_block), NR_SOCKET)] + fam_block'),
+    'AF_VSOCK allowed (socket rule missing)': cut('prog += family_block(NR_SOCKET)'),
+    'AF_VSOCK allowed through socketpair (rule missing)': cut('prog += family_block(NR_SOCKETPAIR)'),
+    'open_tree_attr/listmount/statmount/lsm_* allowed': cut('open_tree_attr=467, listmount=458, statmount=457, lsm_get_self_attr=459, lsm_set_self_attr=460, lsm_list_modules=461, '),
     'setns/pidfd allowed': cut('setns=308,', 'setns=9999,'),
   };
   for (const [name, fn] of Object.entries(cases)) { if (name.startsWith('x32') && process.arch !== 'x64') continue; const r = argvVariant(cfg, fn); assert.equal(r.status, 97, `${name}: expected exit 97, got ${r.status}: ${r.stderr.slice(-200)}`); }
 });
-rt('R3-M2: a plain /usr/lib/wsl directory (as on every WSL2 distribution) does NOT refuse the steps; a host mount beneath it is invisible (non-recursive /usr bind); a recursive bind that exposes a mount => exit 97', () => {
+rt('R3-M2: a plain /usr/lib/wsl directory (as on every WSL2 distribution) does NOT refuse the steps; a host mount beneath it is invisible (non-recursive /usr bind); a recursive bind that exposes a mount => exit 97', (t) => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg);
-  if (fs.existsSync('/usr/lib/wsl')) return;      // never touch a real WSL layout
+  if (fs.existsSync('/usr/lib/wsl')) return t.skip('NOT VERIFIED: a real /usr/lib/wsl exists on this host (never touched); this is Linux-only evidence from a plain Linux layout');      // never touch a real WSL layout
   const mounted = []; let ok = false;
   try {
     fs.mkdirSync('/usr/lib/wsl/lib', { recursive: true }); fs.mkdirSync('/usr/lib/wsl/drivers', { recursive: true });
@@ -596,8 +598,8 @@ rt('R3-L4: the teardown kills leftover processes of the reserved test uids by pi
   const since = Math.min(...seen.map((i) => i.start)); assert.ok(C.killTestProcesses(since).length >= 2); const u2 = Date.now() + 3000; while (Date.now() < u2 && C.testProcesses(since).length) spawnSync('/bin/sleep', ['0.1']);
   assert.deepEqual(C.testProcesses(since).map((i) => i.pid), [], 'nothing of uids 59900-59999 remains');
 });
-rt('R3-L4: fixtures left by a SIGKILLed run (test-named account in the reserved range, hasm-ls*-* directory) are detected and scrubbed; names outside the fixture patterns are never touched', () => {
-  const C = require('./cleanup'); if (getent('passwd', '59990').status === 0 || getent('passwd', 'lsdkscrub').status === 0) return;
+rt('R3-L4: fixtures left by a SIGKILLed run (test-named account in the reserved range, hasm-ls*-* directory) are detected and scrubbed; names outside the fixture patterns are never touched', (t) => {
+  const C = require('./cleanup'); if (getent('passwd', '59990').status === 0 || getent('passwd', 'lsdkscrub').status === 0) return t.skip('NOT VERIFIED: the scrub fixture account already exists on this host');
   const keep = fs.mkdtempSync('/var/lib/hasm-keepme-'); const fx = fs.mkdtempSync('/var/lib/hasm-lsdr-');
   try {
     assert.equal(sh('/usr/sbin/useradd', '-M', '-N', '-u', '59990', '-s', '/usr/sbin/nologin', 'lsdkscrub').status, 0);
@@ -620,8 +622,8 @@ test('NEW2-M2/M2: plan facts (restore: private netns + cache source + no proxy; 
   const cfg = mkCfg(); const auth = { rsv: { worktree: path.join(WORKER_ROOT, 'wt'), base_sha: 'a'.repeat(40) }, workers: 1 };
   fs.mkdirSync(path.join(WORKER_ROOT, 'wt'), { recursive: true }); const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, auth, { base: '/var/lib/x/base' }, '/var/lib/x/run');
   const rs = plan.outer.find((x) => x.id === 'restore-as-unpriv'); assert.ok(rs.argv.includes('--net')); assert.ok(rs.argv.includes('--source') && rs.argv.includes(path.join(cfg.pin_root, `${'a'.repeat(40)}.nuget`)));
-  assert.ok(!JSON.stringify(rs.env).match(/PROXY|TOKEN|KEY|SECRET/i)); assert.ok(!plan.outer.some((x) => x.pipe_to)); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('/bin/bash'));
-  for (const st of [...plan.outer, ...plan.inner].filter((x) => x.who === 'unpriv')) { assert.ok(st.argv.includes('--mount') && st.argv.includes('--pid') && st.argv.includes(SB.ISOLATE_SH) && st.argv.includes(SB.SECCOMP_PY), st.id); assert.ok(st.timeout_ms >= 1000, 'wall-clock timeout'); assert.ok(!st.argv.some((x) => /^--net$/.test(x)) || st.id === 'restore-as-unpriv'); }
+  assert.ok(!JSON.stringify(rs.env).match(/PROXY|TOKEN|KEY|SECRET/i)); assert.ok(!plan.outer.some((x) => x.pipe_to)); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('/bin/bash')); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('--net'), 'R4-L3: the copy-tree step runs in its own empty network namespace');
+  for (const st of [...plan.outer, ...plan.inner].filter((x) => x.who === 'unpriv')) { assert.ok(st.argv.includes('--mount') && st.argv.includes('--pid') && st.argv.includes(SB.ISOLATE_SH) && st.argv.includes(SB.SECCOMP_PY), st.id); assert.ok(st.timeout_ms >= 1000, 'wall-clock timeout'); assert.ok(!st.argv.some((x) => /^--net$/.test(x)) || st.id === 'restore-as-unpriv' || st.id === 'copy-tree-as-unpriv'); }
   for (const must of ['pivot_root', 'umount -l /.old', 'mount --make-rprivate /', 'mount -t tmpfs', 'ISOLATION_SELFCHECK_FAILED', '--no-new-privs', 'prlimit', 'seccomp.py', 'bind_ro "$d"']) assert.ok(SB.ISOLATE_SH.includes(must), must);
   for (const must of ['/proc/self/mountinfo', '9p', 'drvfs', 'virtiofs', 'binfmt_misc', 'AF_VSOCK', 'WSL', 'cmd.exe', '/dev/']) assert.ok(SB.ISOLATION_CHECK.includes(must), must);
   const pcfg = { ...cfg, prefetch_unpriv: { user: 'lsdkpf', uid: 59904, gid: 59904 } }; const pf = B.prefetchPlan(pcfg, 'a'.repeat(40), '/var/lib/x/pf', '/c'); assert.ok(!pf.steps[0].argv.includes('--net'), 'prefetch is the ONLY step with network'); assert.ok(pf.steps[0].argv.includes('59904'), 'a DISTINCT uid'); assert.ok(!pf.steps[0].argv.includes(String(UID)));
@@ -665,8 +667,8 @@ rtp('NEW2-M1: the prefetch layout: the base copy is ROOT-OWNED read-only, the ou
   refused(() => B.prefetch({ cfg: { ...cfg, prefetch_unpriv: { ...PF, uid: UID, gid: GID } }, repo, baseSha: sha }), /DISTINCT|differ|does not match/); fs.rmSync(tmp, { recursive: true, force: true });
   refused(() => B.prefetch({ cfg: mkCfg(), repo, baseSha: sha }), /prefetch_unpriv is not configured/);
 });
-rtp('NEW2-M1: a real prefetch (offline, empty classlib) restores as the prefetch uid, root pins every package in the manifest and moves it to a root-owned cache that verifies', () => {
-  if (!fs.existsSync('/usr/bin/dotnet')) return;
+rtp('NEW2-M1: a real prefetch (offline, empty classlib) restores as the prefetch uid, root pins every package in the manifest and moves it to a root-owned cache that verifies', (t) => {
+  if (!fs.existsSync('/usr/bin/dotnet')) return t.skip('NOT VERIFIED: /usr/bin/dotnet is not installed');
   const cfg = { ...mkCfg(), prefetch_unpriv: PF }; B.ensureUnprivUser(cfg); const repo = path.join(ROOT_AREA, 'repo-pf2'); fs.mkdirSync(path.join(repo, 'src/backend/P'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tests'), { recursive: true });
   fs.writeFileSync(path.join(repo, 'src/backend/Hasm.slnx'), '<Solution><Project Path="P/P.csproj" /></Solution>'); fs.writeFileSync(path.join(repo, 'src/backend/P/P.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'); fs.writeFileSync(path.join(repo, 'tests/x.txt'), 'x');
   const g = (...a) => spawnSync('/usr/bin/git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'b'); const sha = g('rev-parse', 'HEAD').stdout.trim();
@@ -680,8 +682,8 @@ test('locked mode: the prefetch plan restores with --locked-mode when told (lock
   assert.ok(B.prefetchPlan(cfg, 'a'.repeat(40), '/var/lib/x/pf', '/c', { locked: true }).steps[0].argv.includes('--locked-mode'));
   const un = B.prefetchPlan(cfg, 'a'.repeat(40), '/var/lib/x/pf', '/c').steps[0].argv; assert.ok(un.includes('--force-evaluate') && !un.includes('--locked-mode'));
 });
-rtp('locked mode: a packages.lock.json that does not match the project makes the prefetch FAIL CLOSED (nothing is cached)', () => {
-  if (!fs.existsSync('/usr/bin/dotnet')) return;
+rtp('locked mode: a packages.lock.json that does not match the project makes the prefetch FAIL CLOSED (nothing is cached)', (t) => {
+  if (!fs.existsSync('/usr/bin/dotnet')) return t.skip('NOT VERIFIED: /usr/bin/dotnet is not installed');
   const cfg = { ...mkCfg(), prefetch_unpriv: PF }; B.ensureUnprivUser(cfg); const repo = path.join(ROOT_AREA, 'repo-pf3'); fs.mkdirSync(path.join(repo, 'src/backend/P'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tests'), { recursive: true }); fs.writeFileSync(path.join(repo, 'tests/k.txt'), 'k');
   fs.writeFileSync(path.join(repo, 'src/backend/Hasm.slnx'), '<Solution><Project Path="P/P.csproj" /></Solution>'); fs.writeFileSync(path.join(repo, 'src/backend/P/P.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup></Project>');
   fs.writeFileSync(path.join(repo, 'src/backend/P/packages.lock.json'), JSON.stringify({ version: 1, dependencies: { 'net10.0': { Bogus: { type: 'Direct', requested: '[1.0.0, )', resolved: '1.0.0', contentHash: 'AAAA' } } } }));
@@ -696,4 +698,24 @@ rt('NEW2-L1: every unprivileged step has a wall-clock limit; the whole PID names
   const t1 = Date.now(); while (Date.now() - t1 < 800) { /* teardown */ }
   const alive = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).some((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0')[1] === sig; } catch (e) { return false; } }); assert.equal(alive, false, 'no process of the step survived');
   assert.ok(B.DEFAULT_LIMITS.step_timeout_s >= 3600 && B.DEFAULT_LIMITS.run_timeout_s >= B.DEFAULT_LIMITS.step_timeout_s);
+});
+
+// ------------------------------------------------------------- follow-ups R4-L2 / R4-L3: the architecture check, socketpair and the newer mount/LSM calls of the seccomp filter
+const bpfCases = (cases) => { const r = spawnSync('python3', ['-I', path.join(__dirname, 'helpers', 'bpf_eval.py'), path.join(BOUNDARY_DIR, 'seccomp-exec.py')], { input: JSON.stringify(cases), encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+const NATIVE = ['x64', 'arm64'].includes(process.arch);
+(NATIVE ? test : (n) => test(n, { skip: 'NOT VERIFIED: seccomp filter is defined for x86_64 and aarch64 only' }))('R4-L2: the filter KILLS any non-native architecture (i386/x32-style entry), whatever the number; native calls are still decided by number', () => {
+  const probe = bpfCases([[0, 0, 0]]); const A = probe.audit; const NR = probe.nr; const nr = probe.names;
+  const foreign = [0x40000003 /* AUDIT_ARCH_I386 */, ((A ^ 0x40000000) >>> 0) /* the other word size / ABI flag */, 0x40000028 /* ARM */, 0];
+  const cases = []; for (const arch of foreign) for (const n of [0, 1, 359, NR.NR_SOCKET, nr.mount]) cases.push([arch, n, 40]);
+  const out = bpfCases(cases).out; out.forEach((o, i) => assert.equal(o, 'KILL', `foreign arch ${cases[i]} must be killed, got ${o}`));
+  const nat = bpfCases([[A, NR.NR_SOCKET, 40], [A, NR.NR_SOCKET, 1], [A, NR.NR_SOCKETPAIR, 40], [A, NR.NR_SOCKETPAIR, 1], [A, NR.NR_SOCKETPAIR, 2], [A, NR.NR_SOCKETPAIR, 0], [A, NR.NR_SOCKET, 17],
+    [A, nr.open_tree_attr, 0], [A, nr.listmount, 0], [A, nr.statmount, 0], [A, nr.lsm_get_self_attr, 0], [A, nr.lsm_set_self_attr, 0], [A, nr.lsm_list_modules, 0], [A, 0x40000000 + NR.NR_SOCKET, 1], [A, 100000, 0]]).out;
+  assert.deepEqual(nat, ['ERRNO1', 'ALLOW', 'ERRNO1', 'ALLOW', 'ALLOW', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ERRNO1', 'ALLOW']);
+});
+(process.arch === 'x64' ? test : (n) => test(n, { skip: 'NOT VERIFIED: int 0x80 compat entry exists on x86_64 only' }))('R4-L2 live: an i386 socket(AF_VSOCK) through `int 0x80` is killed by SIGSYS under the filter (unfiltered control: the call is not refused by the kernel with ENOSYS)', (t) => {
+  const helper = path.join(__dirname, 'helpers', 'int80_socket.py'); const filt = path.join(BOUNDARY_DIR, 'seccomp-exec.py');
+  const ctl = spawnSync('python3', ['-I', helper], { encoding: 'utf8' });
+  if (ctl.status !== 0 || !/^-?\d+$/.test(ctl.stdout.trim()) || Number(ctl.stdout.trim()) === -38) return t.skip('NOT VERIFIED: this kernel has no 32-bit compat entry (control int 0x80 returned ENOSYS/failed); the BPF-program test above still covers the arch check');
+  const r = spawnSync('python3', ['-I', filt, '--', 'python3', '-I', helper], { encoding: 'utf8' });
+  assert.equal(r.signal, 'SIGSYS', `expected SIGSYS, got status ${r.status} signal ${r.signal} stdout ${r.stdout}`); assert.equal(r.stdout.trim(), '');
 });
