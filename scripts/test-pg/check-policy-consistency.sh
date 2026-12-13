@@ -31,6 +31,9 @@ grep -q 'git show origin/main:scripts/test-pg/cloud-validate.sh' scripts/ops/loc
 if grep -n 'GATE_CPU_PSI_MAX' "${S}" "${D}" >/dev/null; then bad "the CPU-PSI tolerance constant still exists"; else ok "no CPU-PSI tolerance constant"; fi
 grep -q 'CPG-GAP-1' "${D}" && grep -q 'CPG-GAP-2' "${D}" && ok "known gaps are tracked in the document" || bad "known gaps missing"
 grep -q 'run-isolated.sh` directly: there is no targeted' docs/S3E-MUTATION-PROCEDURE.md && ok "S3E mutation procedure points to the sanctioned Cloud path" || bad "S3E mutation procedure still tells agents to call run-isolated.sh on Cloud"
+pc="$(sed -n 's/^PSI_CPU_MAX=\([0-9]*\).*/\1/p' "${S}")"; pm="$(sed -n 's/.*PSI_MEM_MAX=\([0-9]*\).*/\1/p' "${S}" | head -1)"; pi="$(sed -n 's/.*PSI_IO_MAX=\([0-9]*\).*/\1/p' "${S}" | head -1)"
+grep -q '^## Pressure thresholds' "${D}" && grep -q "of CPU at or above ${pc}, memory at or above ${pm}, or I/O at or above ${pi}" "${D}" && grep -q "lead-chosen defaults" "${D}" && ok "pressure thresholds ${pc}/${pm}/${pi} documented and equal to the script" || bad "pressure thresholds in the document differ from the script"
+grep -q "PSI_MAX" "${S}" && bad "stale PSI_MAX constant in the script" || ok "no stale PSI_MAX in the script"
 grep -q '^## Scalability principle' "${D}" && ok "scalability principle section exists" || bad "scalability principle section missing"
 grep -q 'not tied to agent count' CLAUDE.md && ok "CLAUDE.md states capacity is not tied to agent count" || bad "CLAUDE.md capacity line missing"
 if grep -n -i -E '(workers?|capacity)[^.]{0,40}(equal|proportional|scales?|per|one per)[^.]{0,20}(agents?)|(one|1) (postgres(ql)? )?worker (per|for each) agent' CLAUDE.md "${D}" docs/CLAUDE-OPERATIONS-REFERENCE.md | grep -v -i -E 'not tied|never' >/dev/null; then bad "a document ties worker count to agent count"; else ok "no document ties worker count to agent count"; fi
