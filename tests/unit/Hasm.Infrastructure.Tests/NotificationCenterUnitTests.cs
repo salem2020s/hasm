@@ -195,4 +195,19 @@ public class NotificationCenterUnitTests
         Assert.Equal([2, 3], InboxAdapter.Filter(marked, x => x > 1));
         Assert.False((await InboxAdapter.CollectAsync(InboxAdapter.Marked(page, total: 3), _ => Task.FromResult<InboxItem?>(null))).Truncated);
     }
+
+    [Fact]
+    public void NC_S7_the_cheque_alert_has_a_stable_id_and_marks_overdue_versus_due_soon()
+    {
+        var id = Guid.NewGuid(); var branch = Guid.NewGuid();
+        var c = new Hasm.Infrastructure.Cheques.ChequeView(id, Hasm.Infrastructure.Ledger.ChequeDirection.Incoming, Hasm.Infrastructure.Ledger.ChequeState.Portfolio, branch, "Bank", "N-1", null, "JOD", 12.500m,
+            new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 10), 1, Guid.NewGuid(), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        var overdue = ChequeDueAlertSource.ToAlert(new Hasm.Infrastructure.Cheques.ChequeDueItem(c, -2));
+        var soon = ChequeDueAlertSource.ToAlert(new Hasm.Infrastructure.Cheques.ChequeDueItem(c, 0));
+        Assert.Equal(id.ToString("N"), overdue.Key); Assert.Equal(overdue.Key, soon.Key);
+        Assert.Equal(InboxSources.Cheque, overdue.Source);
+        Assert.Equal("overdue", overdue.Fields["status"]); Assert.Equal("-2", overdue.Fields["daysToDue"]);
+        Assert.Equal("dueSoon", soon.Fields["status"]);
+        Assert.Equal("12.500", soon.Fields["amount"]); Assert.Equal("2026-12-10", soon.Fields["dueDate"]); Assert.Null(soon.Fields["partyId"]);
+    }
 }
