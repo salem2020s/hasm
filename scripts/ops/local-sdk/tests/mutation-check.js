@@ -71,9 +71,39 @@ const MUTANTS = [
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
   { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
+  // F-01/F-04 (Windows encodings): the kit policy reader no longer tolerates a BOM / UTF-16, the JSON text keeps a BOM, the console forwards a BOM reservation
+  { id: 'kit-policy-bom-not-tolerated', file: 'scripts/ops/local-sdk/broker/kit-policy.js', test: 'kit.test.js', from: 'parseKitPolicy(L.readTextFileTolerant(file))', to: "parseKitPolicy(fs.readFileSync(file, 'utf8'))" },
+  { id: 'utf16le-bom-not-decoded', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return", to: "if (false) return" },
+  { id: 'reservation-json-bom-not-stripped', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "  text = stripBom(text);\n", to: "" },
+  { id: 'console-reservation-bom-not-handled', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "'utf-16' if raw[:2] in (b'\\xff\\xfe', b'\\xfe\\xff') else 'utf-8-sig'", to: "'utf-8'" },
+  // F-05: DNS (host resolver copy) must be given ONLY to the networked prefetch step, never to a worker step
+  { id: 'dns-for-every-step', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'preflight.test.js', from: 'dns: dns === true,', to: 'dns: true,' },
+  { id: 'dns-default-in-script', file: 'scripts/ops/local-sdk/pg-boundary/sandbox.js', test: 'preflight.test.js', from: 'if [ "$DNS" = yes ]; then', to: 'if true; then' },
+  // F-14: --prefix with the production account names must be refused
+  { id: 'prefix-creates-real-accounts', file: 'scripts/ops/local-sdk/install/install-wsl.sh', test: 'preflight.test.js', from: 'if [[ -n "${PREFIX}" && "${PREFIX_REAL}" != yes ]]; then', to: 'if false; then' },
+  // preflight: an old dotnet (9) is accepted as the .NET 10 SDK
+  { id: 'preflight-dotnet-version-ignored', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'preflight.test.js', from: 'major.includes(MIN.dotnet)', to: 'major.length > 0' },
+  // lifecycle fixes: fenceCheck export (F-01), broker-derived facts (F-02), live status fact (F-03)
+  { id: 'fence-check-export-removed', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: 'fenceOf, checkFence, fenceCheck,', to: 'fenceOf, checkFence,' },
+  { id: 'broker-trusts-worker-checkpoint-facts', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'const derived = r0 ? await this.deriveFacts(this._derived(r0), hint) : null;', to: 'const derived = r0 ? hint : null;' },
+  { id: 'derived-head-not-compared', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'if (checkpoint && derived.git && checkpoint.head !== derived.git.head_sha) reasons.push(', to: 'if (false) reasons.push(' },
+  { id: 'live-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (typeof facts.live_status !== 'string' || facts.live_status !== 'IN_PROGRESS') reasons.push(", to: 'if (false) reasons.push(' },
+  { id: 'attested-file-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (rsv.status !== 'RESERVED') reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status", to: "if (false) reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status" },
+  // review H1: git must never run against the worker-owned repository or read its config; the snapshot environment must forbid lazy fetch and every protocol
+  { id: 'snapshot-config-copied-from-worktree', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "fs.writeFileSync(path.join(snap, 'config'), SNAP_CONFIG);", to: "fs.copyFileSync(path.join(dirs.commonDir, 'config'), path.join(snap, 'config'));" },
+  { id: 'snapshot-lazy-fetch-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_NO_LAZY_FETCH: '1'", to: "GIT_NO_LAZY_FETCH: '0'" },
+  { id: 'snapshot-protocols-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_ALLOW_PROTOCOL: 'none'", to: "GIT_ALLOW_PROTOCOL: 'ext:file:ssh'" },
+  { id: 'process-ledger-ignored', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '|| hasRunId(pid) || ledgerHas(pid); }', to: '|| hasRunId(pid); }' },
+  // F-08: the residue cleanup of uids 59900-59999 kills processes of other runs; unknown flags start a full validation
+  { id: 'cleanup-kills-foreign-processes', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '&& isOurs(i.pid) === wantOurs) out.push(i);', to: ') out.push(i);' },
+  // (no mutant for the driver's usage check: with it removed the mutated driver would start a real validation from inside its own test, recursively; the usage test in kit.test.js covers it directly)
+  // review N1/N2 (delta): a FIFO swapped over .git/HEAD must never block the broker; a worktree with alternates or a .git pointer file is refused
+  { id: 'snapshot-reads-block-on-fifo', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: ' | fs.constants.O_NONBLOCK);', to: ');' },
+  { id: 'snapshot-alternates-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw", to: "if (false) throw" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
+  for (const f of ['scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk-validate.sh']) fs.cpSync(path.join(SRC, f), path.join(dst, f));   // the verifier CLI (F-03) and the validate entry point (F-08) are exercised by kit.test.js
 }
 function run(root, test) {
   if (test.endsWith('.py')) {

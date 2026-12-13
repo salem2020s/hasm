@@ -252,6 +252,26 @@ class Session(Base):
         self.assertNotIn(SECRET, blob); self.assertTrue(all(c.get('has_api_key') is False for c in self.calls() if 'has_api_key' in c), 'the key is not handed to the helper process')
         self.assertNotIn(SECRET, V07.read_text())
 
+class Encodings(Base):
+    def _b64_sent(self):
+        import base64
+        return [base64.b64decode(c['args'][2]).decode('utf-8') for c in self.calls() if c['args'][0] == 'validate']
+    def test_reservation_with_utf8_bom_or_utf16_bom_is_forwarded_as_clean_utf8(self):
+        txt = json.dumps(RSV)
+        for raw in (b'\xef\xbb\xbf' + txt.encode('utf-8'), b'\xff\xfe' + txt.encode('utf-16-le'), b'\xfe\xff' + txt.encode('utf-16-be'), txt.encode('utf-8')):
+            self.rsv.write_bytes(raw); self.log.unlink(missing_ok=True); self.set_state({})
+            try: w = self.m.worker_setup(self.args())
+            except Exception as e: self.fail(f'{raw[:3]!r}: {e}')
+            self.m.close_worker_session(w)
+            self.assertEqual(self._b64_sent(), [txt], raw[:3])
+    def test_invalid_reservation_bytes_still_fail(self):
+        for raw in (b'', b'\xff\xfe\x00', b'{'):
+            self.rsv.write_bytes(raw)
+            with self.assertRaises(Exception): self.m.worker_setup(self.args())
+    def test_subprocess_calls_decode_as_utf8_not_the_locale(self):
+        t = V07.read_text()
+        self.assertEqual(t.count("encoding='utf-8', errors='replace'"), 2)
+
 class Static(unittest.TestCase):
     def test_no_lock_state_access_in_v07(self):
         t = V07.read_text()
