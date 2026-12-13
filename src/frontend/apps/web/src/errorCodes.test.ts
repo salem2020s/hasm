@@ -90,9 +90,12 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\//, /^Sales\/SalesDocument(Management)?Service\.cs$/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/];
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//, /^Installer\//, /^Updates\//, /^Approvals\//, /^Cheques\//, /^Receivables\//, /^Sales\/SalesDocument(Management)?Service\.cs$/, /^DataMigration\//, /^Licensing\//, /^Diagnostics\/SupportBundle\.cs$/, /^Diagnostics\/KeyRotationCheck\.cs$/];
 const INTERNAL_API_TRIPWIRE = /\b(StatusTokenVerifier|StatusTokenPayload|StatusTokenVerdict|ActivationResponseData|CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService|PostgresPreflight|PreflightMessages|PreflightConsole|UpdatePackageVerifier|UpdatePackageException|UpdateTrust|UpdateSigningKeys|FirstGrantService|SecondAdministratorBootstrapService|OperatorMfaProof|WindowsPathRules|InstallLayout|AclPolicy|AclPrincipals|PreservationRules|LayoutCheck|AclPlan|PreservedSetMarker|ExistingAreaClassifier|SettingsContentGuard|InstallerWritablePaths|ExistingFolderGate|InstallJournalChain|IAclReader|ChequeRegisterService|ChequePolicyService|AllocationService|AgeingReport|SalesDocumentService|SalesDocumentManagementService|LicenceStateService|LicenceEnforcement|TrialCounter|EntitlementVerifier|CanonicalMigrationReader|MigrationStageMachine|MigrationDutyProfileRules|MigrationReconciliation|MigrationTemplates|MigrationAnalyzer|MigrationAnalysisResult|MigrationReferenceValidator|ApprovalDescriber|MigrationTemplateWriter|UpdateLivePreflightReader|UpdateSpaceCheck|UpdateRoleSnapshotCheck|UpdateAdminPrivilegeCheck|SupportBundle\w*)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  ...Object.fromEntries([
+    "ok_permissions_not_checked", "permissions_open", "unreadable_or_invalid",
+  ].map((c) => [c, "STATUS code printed by the Hasm.Admin key-rotation-check command (Diagnostics/KeyRotationCheck, Phase 4.6 S7): command-line output of an operator tool, never an API error code and never serialised to a client (link_refused is already translated)"])),
   ...Object.fromEntries([
     "status_token_key_invalid", "status_token_key_revoked", "status_token_malformed", "status_token_not_applicable", "status_token_not_yet_valid", "status_token_window_invalid", "status_token_signature_invalid", "status_token_stale", "status_token_unknown_key", "status_token_verification_error", "status_token_wrong_activation", "status_token_wrong_key_binding", "status_token_wrong_licence",
   ].map((c) => [c, "status token verifier and activation response acceptance (Licensing/StatusTokenVerifier, State/LicenceStateService, Phase 4.2 L1 remainder and L6 client part, D-566/D-569): refusal codes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet (the activation client and status endpoint slices translate); translate when an endpoint exposes them"])),
@@ -172,6 +175,9 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries([
+    "open_item_inconsistent",
+  ].map((c) => [c, "INTERNAL code of the SQL open-item reader (Receivables/OpenItemReader.PageOpenAsync, V-19): carried only by OpenItemException, which the receivables read endpoints map to the translated 409 invariant_violation; it is never serialised to a client"])),
   ...Object.fromEntries([
     "activation_response_mismatch",
   ].map((c) => [c, "REFUSAL code of the inert activation response acceptance (Licensing/State/LicenceStateService.AcceptActivationResponse, Phase 4.2 L6 client part): returned as a result value (new(false, code)), not thrown by a service, so the thrown-code list does not hold it; no Hasm.Api endpoint exists yet and the activation client slice must translate it before exposing it (status_token_* and license_* refusals sit in INTERNAL_SERVICE_CODES)"])),

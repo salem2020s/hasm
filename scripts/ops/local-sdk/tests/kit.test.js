@@ -338,3 +338,16 @@ rt('NEW-M5: in an INSTALLED release (production) a caller --summary is refused o
     const r = run(['activate', '--confirm-activation'], { HASM_SDK_ENV: 'test' }); assert.equal(r.code, 0, JSON.stringify(r.j)); assert.equal(r.j.changed, true); assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).policy.local_workers_enabled, true);
   } finally { fs.rmSync(pfx, { recursive: true, force: true }); }
 });
+
+// V-23: the checkpoint [LOCAL-SYNC] text round-trips through the verifier's fence check (right token passes, a stale token is rejected).
+test('V-23: checkpoint sync text carries the Local-SDK-Fence line and passes the verifier fence check; a stale token is rejected', () => {
+  const T = require('../task/local-sdk-task.js'); const L = require('../lib.js');
+  const rsv = F.rsvAt(Date.now(), { branch: 'local/LS-001-pg-validation' }); const tok = rsv.fencing_token;
+  const mk = (t) => T.syncText(rsv, t, 'a'.repeat(40), rsv.branch, { time: '2026-12-13T00:00:00Z', tests: 'unit' }, { tokens: 1, usd: 0 }, true);
+  assert.match(mk(tok), new RegExp(`^Local-SDK-Fence: ${rsv.reservation_id}:${tok}$`, 'm'));
+  const facts = (body) => ({ commits: [], comments: [{ id: 1, body }] });
+  assert.deepEqual(L.checkFence(rsv, facts(mk(tok)), tok), [], 'right token passes');
+  assert.ok(L.checkFence(rsv, facts(mk(tok - 1)), tok).some((r) => r.code === 'STALE_WORKER'), 'stale fence token rejected');
+  assert.ok(L.checkFence(rsv, facts(mk(tok)), tok + 1).some((r) => r.code === 'STALE_WORKER'), 'superseded reservation rejected');
+  assert.ok(L.checkFence(rsv, facts(mk(tok).replace(/Local-SDK-Fence:.*\n/, '')), tok).some((r) => r.code === 'FENCE_MISSING'), 'a text without the fence line is rejected');
+});

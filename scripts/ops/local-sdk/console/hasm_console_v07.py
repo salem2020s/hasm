@@ -15,6 +15,7 @@ import fnmatch
 import re
 import shutil
 import subprocess
+import unicodedata
 import sys
 import time
 from collections import deque
@@ -164,6 +165,9 @@ def close_worker_session(w):
 HOOK_BUDGET_S = 8      # the decision (including the verifier call) must finish below the SDK hook timeout (10 s); on expiry the tool call is DENIED
 
 
+def _unprintable(v): return any(unicodedata.category(ch) in ('Cc', 'Cf', 'Zl', 'Zp', 'Zs', 'Cs', 'Co', 'Cn') or ch.isspace() or ch == ',' for ch in str(v))   # L-4: controls, format, separators (incl. space), surrogate/private/unassigned, comma
+
+
 def _bad_component(c):
     # Windows aliases of a protected name: trailing dots/spaces (".git."), alternate data streams (".git::$DATA"), 8.3 short names ("GIT~1"), case ("GIT"), wildcards
     base = c.rstrip('. ')
@@ -191,18 +195,24 @@ def _worker_decision(w, data):
         rel = os.path.relpath(a, cwd).replace(os.sep, '/')
         if rel != '.' and any(_bad_component(c) for c in rel.split('/')): return None
         return rel
+    def anchored(v):
+        # an explicit directory prefix: the first path component is a literal (no wildcard) and there is a further component
+        comps = str(v).split('/')
+        return len(comps) > 1 and comps[0] not in ('', '.', '..') and '*' not in comps[0]
     def safe_pattern(v):
-        # Glob/Grep glob: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream
+        # Glob/Grep glob, FAIL CLOSED: relative, no expansion forms, traversal, home, drive or stream; always under a literal directory prefix ('src/**/*.cs') so no wildcard
+        # (first component, '**') can reach the worktree's '.git'; a component that can match '.git' ('.gi*', '.g?t', '.*') is refused; only a bare '*' under a prefix is tolerated.
         v = str(v)
+        if _unprintable(v): return False   # R5-L1/L-4: the real tool splits a glob on whitespace and commas (and control characters): each part would be a separate pattern
         if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
         comps = v.split('/')
         if any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps): return False
-        # a wildcard component that can MATCH the protected name '.git' (".gi*", ".g?t", ".*") would enumerate it: refused, except a bare '*' / '**' (which only lists its name);
-        # '**' followed by any component that can match '.git' ("**/*") would walk into it: refused. Equivalent to path-checking every possible result of the expansion.
+        anc = anchored(v)
+        if not anc: return False   # R5-L1: gitignore semantics match a slash-free pattern ('config', 'HEAD', '*.sample') at ANY depth, .git included: a literal directory prefix is always required
         recursive = False
         for c in comps:
             if c == '**': recursive = True; continue
-            if re.search(r'[*?]', c) and fnmatch.fnmatchcase('.git', c.lower()):
+            if '*' in c and fnmatch.fnmatchcase('.git', c.lower()):      # ('?' and classes never reach here: _bad_component refused them)
                 if c != '*' or recursive: return False
         return True
     if tool in READ_TOOLS:
@@ -210,7 +220,13 @@ def _worker_decision(w, data):
             v = inp.get(key)
             if v is not None and inside(v) is None: return False, f'{key} is outside the reservation worktree'
         pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
-        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive or stream)'
+        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive, stream, or a wildcard that could reach .git)'
+        for key in ('file_path', 'path'):
+            if inp.get(key) is not None and (re.search(r'[*?]', str(inp[key])) or _unprintable(inp[key])): return False, f'{key} must not contain wildcards, whitespace, control characters or commas'
+        if tool == 'Grep':
+            # a Grep without a path (or rooted at the worktree without an anchored glob) would search the whole tree including .git
+            if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'
+            if inside(inp['path']) == '.' and not (pat is not None and anchored(pat)): return False, 'Grep at the worktree root needs a glob under an explicit directory prefix (for example src/**)'
         return True, ''
     if tool in WRITE_TOOLS:
         p = inp.get('file_path')

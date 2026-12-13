@@ -34,6 +34,9 @@ public static class OpenItemRules
 public interface IOpenItemAllocations
 {
     Task<IReadOnlyDictionary<Guid, decimal>> TotalsAsync(Guid companyId, IReadOnlyCollection<Guid> documentIds, CancellationToken ct = default);
+
+    /// <summary>A SQL scalar expression (numeric) of the allocated total of the document whose id is the SQL expression <paramref name="documentIdSql"/>, equal to what <see cref="TotalsAsync"/> reports (V-19: lets the reader page and filter in SQL). Null = not expressible in SQL: the reader then falls back to the in-memory read.</summary>
+    string? AllocatedSql(string documentIdSql) => null;
 }
 
 /// <summary>No allocation record exists in the product (R3 is unbuilt): every document has an allocated total of zero.</summary>
@@ -41,6 +44,7 @@ public sealed class OpenItemAllocations : IOpenItemAllocations
 {
     public static readonly OpenItemAllocations None = new();
     private OpenItemAllocations() { }
+    public string? AllocatedSql(string documentIdSql) => "0::numeric";
     public Task<IReadOnlyDictionary<Guid, decimal>> TotalsAsync(Guid companyId, IReadOnlyCollection<Guid> documentIds, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(new Dictionary<Guid, decimal>());
 }

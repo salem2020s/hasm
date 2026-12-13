@@ -140,7 +140,7 @@ class Hook(Base):
         self.assertTrue(d('Write', file_path='docs/evidence/ls-001/out.md')[0])
         for p in ('/etc/passwd', cwd + '/../x', cwd + '/src/a.cs', cwd + '/.github/workflows/x.yml', cwd + '/CLAUDE.md', cwd + '/.git/config', cwd + '/scripts/ops/local-sdk/lib.js', cwd + '/docs/evidence/ls-002/x.md'):
             self.assertFalse(d('Write', file_path=p)[0], p); self.assertFalse(d('Edit', file_path=p)[0], p)
-        self.assertTrue(d('Read', file_path=cwd + '/src/a.cs')[0]); self.assertTrue(d('Grep', pattern='x')[0])
+        self.assertTrue(d('Read', file_path=cwd + '/src/a.cs')[0]); self.assertTrue(d('Grep', pattern='x', path=cwd + '/src')[0])
         for p in ('/etc/passwd', cwd + '/../secret', cwd + '/.git/config'): self.assertFalse(d('Read', file_path=p)[0], p)
         for t in ('WebFetch', 'WebSearch', 'Task', 'KillShell'): self.assertFalse(d(t)[0], t)
         g = self.m.worker_guard(w, {'tool_name': 'Write', 'tool_input': {'file_path': '/etc/passwd'}}); self.assertEqual(g['hookSpecificOutput']['permissionDecision'], 'deny'); self.assertEqual(self.m.worker_guard(w, {'tool_name': 'Read', 'tool_input': {}}), {})
@@ -178,15 +178,35 @@ class Hook(Base):
         self.assertEqual(asyncio.run(both()), 5, 'the event loop keeps running while the verifier is slow')
     def test_read_glob_grep_cannot_leave_the_worktree(self):
         w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
-        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
+        for ok in (dict(file_path=cwd + '/src/a.cs'), dict(path=cwd + '/src'), dict(pattern='src/**/*.cs'), dict(pattern='src/*.cs', path=cwd)): self.assertTrue(d('Glob', **ok), ok)
         for bad in (dict(pattern="{..,x}/{..,x}/etc/*"), dict(pattern="[.][.]/*"), dict(pattern="@(..)/x"), dict(pattern="docs/evidence/ls-001/a.md::$DATA"), dict(pattern="/etc/**"), dict(pattern="/etc/*"), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
         for bad in (dict(pattern='x', path='/etc'), dict(pattern='x', glob='/etc/**'), dict(pattern='x', path=cwd + '/.git')): self.assertFalse(d('Grep', **bad), bad)
-        self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path'))
+        self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path', path=cwd + '/src'))
     def test_patterns_that_can_match_the_protected_git_name_are_denied(self):      # review R3-L5
         w = self.w(); d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
         for bad in ('.gi*/config', '.g?t/config', '.git*/HEAD', '.*/config', '.g*/objects/*', '[.]git/config', '**/*', '**/.g?t', '**/.*', 'src/**/?git/x'):
             self.assertFalse(d('Glob', pattern=bad), bad); self.assertFalse(d('Grep', pattern='x', glob=bad), bad)
-        for ok in ('*', '**', '**/*.cs', 'src/*.cs', 'docs/**/*.md', '*.md'): self.assertTrue(d('Glob', pattern=ok), ok)
+        for ok in ('src/*.cs', 'docs/**/*.md', 'src/*.md', 'src/*', 'src/**/*.cs'): self.assertTrue(d('Glob', pattern=ok), ok)
+    def test_r4_l1_wildcards_that_reach_git_and_unrestricted_grep_are_denied(self):      # review R4-L1 (fail closed)
+        w = self.w(); cwd = w['cwd']; d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for bad in ('**/config', '*/config', '*/hooks/*', '**', '*/**', '*', '**/*.cs', '*/*', '?/config', '.g?t', '.g?t/config', '[.]git/config', '.gi*', '.gi*/x', '{.git,x}/config',
+                    '@(.git)/config', '+(.git)/config', '!(x)/config', '.*', '*git/config', '**/.git/**', 'src/.g?t/x', 'src/**/.gi*'):
+            self.assertFalse(d('Glob', pattern=bad), bad); self.assertFalse(d('Grep', pattern='x', path=cwd + '/src', glob=bad), bad)
+        # Grep needs a path inside the worktree; at the worktree root only with a glob under an explicit literal prefix
+        self.assertFalse(d('Grep', pattern='x')); self.assertFalse(d('Grep', pattern='x', glob='src/**')); self.assertFalse(d('Grep', pattern='x', path='.'))
+        self.assertFalse(d('Grep', pattern='x', path=cwd)); self.assertFalse(d('Grep', pattern='x', path=cwd, glob='*.cs')); self.assertFalse(d('Grep', pattern='x', path='*'))
+        self.assertTrue(d('Grep', pattern='x', path=cwd, glob='src/**/*.cs')); self.assertTrue(d('Grep', pattern='x', path='src'))
+        self.assertFalse(d('Glob', pattern='x', path=cwd + '/*'))
+        # R5-L1: the real tool splits a glob on whitespace/commas/control characters; slash-free patterns match at any depth (gitignore semantics)
+        for bad in ('src/a,.git/config', 'src/** *', 'src/**,*', 'src/x,**/config', 'src/x,*/config', 'src/a\t.git/config', 'src/a\n*/config', 'src/a\r**', 'src/a\x0b*/x', 'src/a\x00',
+                    'config', 'HEAD', '*.sample', '*.md', '*.cs', 'conf*', 'hooks', 'src', '.'):
+            self.assertFalse(d('Glob', pattern=bad), repr(bad)); self.assertFalse(d('Grep', pattern='x', path=cwd + '/src', glob=bad), repr(bad))
+        # L-4: every C0/C1 control, format, line/paragraph/space separator character is refused in globs and paths
+        for ch in ('\x01', '\x1f', '\x7f', '\x85', '\x9f', '\xa0', '\u00ad', '\u200b', '\u200e', '\u2028', '\u2029', '\u2003', '\u3000', '\ufeff', '\ue000', '\ud800'):
+            self.assertFalse(d('Glob', pattern='src/a' + ch + 'b/**'), repr(ch)); self.assertFalse(d('Grep', pattern='x', path=cwd + '/src', glob='src/a' + ch), repr(ch))
+            self.assertFalse(d('Grep', pattern='x', path=cwd + '/src' + ch), repr(ch)); self.assertFalse(d('Read', file_path=cwd + '/src/a' + ch + '.cs'), repr(ch))
+        for bad in ('src a', 'src,.git', 'src\t', 'src\n.git'):
+            self.assertFalse(d('Grep', pattern='x', path=cwd + '/' + bad), repr(bad)); self.assertFalse(d('Read', file_path=cwd + '/' + bad), repr(bad))
 
 class Session(Base):
     def test_full_worker_session(self):

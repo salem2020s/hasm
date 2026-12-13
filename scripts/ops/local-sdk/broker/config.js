@@ -1,5 +1,5 @@
 'use strict';
-// Broker configuration: strict allow-list, defaults from docs/LOCAL-SDK-QUEUE.md section 10, fail closed on anything unknown.
+// Broker configuration: strict allow-list, defaults from section 10 of the Local SDK queue document (docs/LOCAL-SDK-QUEUE.md), fail closed on anything unknown.
 const fs = require('fs');
 const path = require('path');
 const { BrokerError, assertRootOwnedPath } = require('./util');

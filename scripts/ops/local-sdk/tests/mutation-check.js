@@ -55,7 +55,22 @@ const MUTANTS = [
   { id: 'killed-reported-as-timeout', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: 'const fired = step.timeout_s && (Date.now() - t0) >= step.timeout_s * 1000 - 250;', to: 'const fired = true;' },
   { id: 'drain-limit-removed', file: 'scripts/ops/local-sdk/pg-boundary/drain.js', test: 'boundary.test.js', from: 'if (now() - t0 >= limitMs) {', to: 'if (false) {' },
   { id: 'git-wildcard-pattern-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if c != '*' or recursive: return False", to: 'pass' },
+  // follow-up L-4: the non-printable/separator character check is removed (also for path inputs)
+  { id: 'unprintable-chars-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "def _unprintable(v): return any(", to: "def _unprintable(v): return False and any(" },
+  // follow-up R4-L2/L3: the seccomp architecture check, the socketpair family rule and the new mount/LSM call numbers
+  { id: 'seccomp-arch-check-removed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'prog = [LD_ARCH, ins(0x15, 1, 0, AUDIT), ins(0x06, 0, 0, RET_KILL), LD_NR]', to: 'prog = [LD_NR]' },
+  { id: 'seccomp-socketpair-allowed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'prog += family_block(NR_SOCKETPAIR)\n', to: '' },
+  { id: 'seccomp-new-mount-lsm-calls-allowed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'open_tree_attr=467, listmount=458, statmount=457, lsm_get_self_attr=459, lsm_set_self_attr=460, lsm_list_modules=461, ', to: '' },
+  { id: 'copy-tree-in-host-netns', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "{ env: { PATH: '/usr/bin:/bin' }, net: 'private', ro: [src], rw: [copy] }) },", to: "{ env: { PATH: '/usr/bin:/bin' }, ro: [src], rw: [copy] }) }," },
+  // follow-up R5-L1: whitespace/comma/control characters in a glob are accepted again (the tool splits on them)
+  { id: 'glob-separators-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if _unprintable(v): return False", to: 'pass' },
+  { id: 'slash-free-glob-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "        if not anc: return False   # R5-L1", to: "        if False: return False   # R5-L1" },
+  // follow-up R4-L1: a wildcard first component (`*/config`, `**`) is accepted without an explicit literal directory prefix; Grep without a path is accepted
+  { id: 'unanchored-wildcard-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: '        anc = anchored(v)\n', to: '        anc = True\n' },
+  { id: 'grep-without-path-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'\n            if inside(inp['path']) == '.'", to: "if inside(inp.get('path') or 'src') == '.'" },
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
+  // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
+  { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

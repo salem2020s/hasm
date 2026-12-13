@@ -270,4 +270,49 @@ public class ChequeReceivablesReadTests : CommercialTestBase
         Assert.Equal(docsBefore, await DocCount());
         Assert.Equal(footprint, await Sql<string>("SELECT string_agg(c.relname || ':' || (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r'"));
     }
+
+    /// <summary>Allocation source whose SQL and in-memory answers agree: the listed documents carry a fixed allocated total (V-19 tests).</summary>
+    private sealed class FixedAllocations(IReadOnlyDictionary<Guid, decimal> fixedTotals) : IOpenItemAllocations
+    {
+        public Task<IReadOnlyDictionary<Guid, decimal>> TotalsAsync(Guid companyId, IReadOnlyCollection<Guid> documentIds, CancellationToken ct = default) => Task.FromResult(fixedTotals);
+        public string? AllocatedSql(string documentIdSql) => $"(CASE {string.Join(" ", fixedTotals.Select(kv => $"WHEN {documentIdSql} = '{kv.Key}'::uuid THEN {kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}::numeric"))} ELSE 0::numeric END)";
+    }
+
+    [PostgresFact]
+    public async Task Open_items_page_in_sql_isolate_hidden_broken_rows_and_count_exactly()
+    {
+        await Prepare();
+        b1 = await NewBranchId("RW1"); b2 = await NewBranchId("RW2"); partyA = await NewCustomerId("RWA");
+        var (item, unit) = await NewItemAndUnit("RW1"); var approver = await NewApprover();
+        await Sql($@"CREATE FUNCTION zz_seal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+            CREATE TRIGGER r_aa_zz_seal BEFORE UPDATE ON {CD.Table} FOR EACH ROW EXECUTE FUNCTION zz_seal();");
+        await SetSeal("{Date} + 30", "30");
+        var d1 = await NewApproved(b1, partyA, "rw-doc-0001", approver, CommercialTestType.Name, (item, unit, 2m));
+        var d2 = await NewApproved(b1, partyA, "rw-doc-0002", approver, CommercialTestType.Name, (item, unit, 3m));
+        var d3 = await NewApproved(b1, partyA, "rw-doc-0003", approver, CommercialTestType.Name, (item, unit, 5m));      // fully allocated: not open
+        var hidden = await NewApproved(b2, partyA, "rw-doc-0004", approver, CommercialTestType.Name, (item, unit, 7m));  // the broken row of the branch the caller does not hold
+        var all = await Holder([PermissionCatalog.Codes.ReceivablesView], ScopeKind.Company, null);
+        var only1 = await Holder([PermissionCatalog.Codes.ReceivablesView], ScopeKind.Branch, b1);
+        var types = new Types([CommercialTestType.Name], [CommercialTestType.Other]);
+        ReceivablesReadService Svc(Dictionary<Guid, decimal> alloc) => new(Rbac, new OpenItemReader(Resolver, new FixedAllocations(alloc)), types);
+
+        var svc = Svc(new() { [d3.Id] = d3.TotalGross!.Value, [hidden.Id] = hidden.TotalGross!.Value + 1m });          // hidden: allocated exceeds the amount
+        // the branch-scoped caller never sees, counts or trips over the hidden broken row; total is the exact open count
+        var p = Ok(await svc.OpenItemsAsync(only1.Id, Company.Id, "receivable", null, null, 0, 1));
+        Assert.Equal([d1.Id], p.Items.Select(x => x.DocumentId)); Assert.Equal(2, p.Total);
+        Assert.Equal([d2.Id], Ok(await svc.OpenItemsAsync(only1.Id, Company.Id, "receivable", null, null, 1, 1)).Items.Select(x => x.DocumentId));
+        var past = Ok(await svc.OpenItemsAsync(only1.Id, Company.Id, "receivable", null, null, 5, 10));                   // page past the end: no rows, exact total
+        Assert.Empty(past.Items); Assert.Equal(2, past.Total);
+        Assert.Equal(d1.TotalGross, Ok(await svc.OpenItemsAsync(only1.Id, Company.Id, "receivable", null, null, 0, 50)).Items[0].OpenAmount);
+        Assert.Equal(d1.TotalGross + d2.TotalGross, Assert.Single(Ok(await svc.AgeingAsync(only1.Id, Company.Id, "receivable", new DateOnly(2026, 8, 20), null, null, null)).Report.CurrencyTotals).Total);
+        // a caller who can see the broken row fails closed, also when it is not on the requested page
+        Assert.Equal(ConfigStatus.Conflict, (await svc.OpenItemsAsync(all.Id, Company.Id, "receivable", null, null, 0, 1)).Status);
+        Assert.Equal(ConfigStatus.Conflict, (await svc.AgeingAsync(all.Id, Company.Id, "receivable", new DateOnly(2026, 8, 20), null, null, null)).Status);
+        // company-wide caller with no broken row: partially allocated item is open for the exact remainder, filters keep totals exact
+        var ok = Svc(new() { [d3.Id] = d3.TotalGross!.Value, [d2.Id] = 1m });
+        var all2 = Ok(await ok.OpenItemsAsync(all.Id, Company.Id, "receivable", null, null, 0, 50));
+        Assert.Equal(3, all2.Total); Assert.Equal([d1.Id, d2.Id, hidden.Id], all2.Items.Select(x => x.DocumentId));
+        Assert.Equal(d2.TotalGross!.Value - 1m, all2.Items[1].OpenAmount);
+        Assert.Equal(1, Ok(await ok.OpenItemsAsync(all.Id, Company.Id, "receivable", null, b2, 0, 50)).Total);
+    }
 }

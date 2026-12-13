@@ -2,22 +2,32 @@
   "schema": 2,
   "updatedAt": "2026-12-13",
   "main": {
-    "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
-    "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
-    "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
+    "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 VERIFIED after one re-run (Backend run 49078301379 attempt 1 failed on the timing-flaky unit test NC_T_12, tracked as V-24; attempt 2 and every other run success or skipped); 8c461e4a NOT VERIFIED (runs in progress when read)",
+    "head": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
+    "note": "Register sync 3 (2026-12-13): see docs/RESTART-HANDOFF.md top section.",
     "previous": {
-      "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
-      "head": "5cb22548",
-      "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
-      "latestVerifiedGreenBackend": "NOT VERIFIED",
+      "verifiedHead": "8afdad7a (all push workflow runs completed success or skipped, verified via gh api actions/runs); 7d159597 NOT VERIFIED at that read (since verified, see above)",
+      "head": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
+      "note": "Register sync 2026-12-13: see docs/RESTART-HANDOFF.md history.",
       "previous": {
-        "updatedAt": "2026-12-09",
-        "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
-        "head": "c9cfdc37",
-        "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+      "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
+      "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
+      "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
+      "previous": {
+        "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
+        "head": "5cb22548",
+        "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
+        "latestVerifiedGreenBackend": "NOT VERIFIED",
+        "previous": {
+          "updatedAt": "2026-12-09",
+          "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+          "head": "c9cfdc37",
+          "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+        }
       }
     }
-  },
+    }
+},
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
     "traceability": "docs/RELEASE1-TRACEABILITY.md",
@@ -26,6 +36,55 @@
     "generator": "tools/roadmap (node tools/roadmap/generate.js --check)"
   },
   "mergedRecently": [
+    {
+      "pr": 764,
+      "phase": "V-19/V-21 cheque read fixes",
+      "mergeCommit": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
+      "headMerged": "adb824c877b1e0f2ffb5cddfbd81a6c2b03d287b",
+      "postMergeMainCI": "NOT VERIFIED (runs in progress when read)"
+    },
+    {
+      "pr": 763,
+      "phase": "Merged 2026-12-13 (see docs/AUTONOMOUS-PROGRESS.md)",
+      "mergeCommit": "b6c3e9d9919d375774fc5ce937171ce718eba617",
+      "headMerged": "324ba2b8cbb658f64cdeafb92d74eeba2069fb20",
+      "postMergeMainCI": "VERIFIED after one re-run (attempt 1 Backend failure = flaky NC_T_12, V-24; attempt 2 success; other runs success or skipped)"
+    },
+    {
+      "pr": 762,
+      "phase": "UI Wave 2 follow-ups",
+      "mergeCommit": "702d27de668b9a988647cc6237d851c31bf14517",
+      "headMerged": "c3331a4fd72ff22e9880e34d288b46f2ebcdb080",
+      "postMergeMainCI": "VERIFIED (all runs success or skipped)"
+    },
+    {
+      "pr": 761,
+      "phase": "Cloud PostgreSQL execution policy and cloud-validate.sh (protected files)",
+      "mergeCommit": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
+      "headMerged": "ef1891a45c25726e2b40340d491f1b36fbf12b0c",
+      "postMergeMainCI": "VERIFIED (all runs success or skipped)"
+    },
+    {
+      "pr": 754,
+      "phase": "Local SDK / Cloud operating-model docs (protected files)",
+      "mergeCommit": "8afdad7a8a68efc87754c1cdb668a3314b2d9b47",
+      "headMerged": "bc9b044e184ec44d0c22e24f2e8827001412b6a0",
+      "postMergeMainCI": "VERIFIED (all runs success or skipped)"
+    },
+    {
+      "pr": 760,
+      "phase": "Local SDK execution package (not activated)",
+      "mergeCommit": "9d8424cd364c2f90c5f354d61fd0eebcae7bc873",
+      "headMerged": "f5dad611762f6745536c3a06fd28c10f5f4f4869",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
+    {
+      "pr": 759,
+      "phase": "docs: progress, state, handoff after merges 755-758",
+      "mergeCommit": "cb65498a92dd6cc68c396439461182cf76166a34",
+      "headMerged": "ce1e5dc7cc4965430136536e6b6324ea3625f0d8",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
     {
       "pr": 757,
       "phase": "consolidated backend batch 8+9+10",
