@@ -12,5 +12,8 @@ The tax engine (`TaxReportManagementService`) has only `company.tax.view` + docu
 ## N-3 (P1) Program.cs lines
 One service line (`AddHasmReportEndpoints`) and one map line (`MapHasmReportEndpoints`) for the WHOLE package (all later groups register inside `Lw6ReportSetup`), instead of one line per group: smaller merge surface with PR #793.
 
+## N-5 (P2) valuation route
+`StockBalanceEndpoints.cs` is outside the write scope, so the file export is the NEW route `GET /stock-balances/valuation?format=` (not `format=` on `/stock-balances` as the earlier contract text intended). Cloud: if the single-route form is preferred, a 6-line hunk in `StockBalanceEndpoints.Balances` can delegate to `StockValuationEndpoints`; Codex must call the new route meanwhile (contract updated).
+
 ## N-4 (P1) tax JSON lists excluded document ids
 The JSON screen lists `excludedDocumentIds` (an authorized viewer of the documents already sees those ids; needed so an operator can find a tampered snapshot). Exports carry the COUNT only (contract). The contract file states this.

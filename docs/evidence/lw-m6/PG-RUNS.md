@@ -6,5 +6,6 @@ Command form: `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <
 |---|---|---|---|---|
 | P1 | OperationalReportEndpointTests | 5 | PASS 5/5 | run together with the tax class: `--class OperationalReportEndpointTests --class OperationalTaxReportEndpointTests --expect ...=5 --expect ...=3`, TRX total 8 passed, 0 failed, 0 skipped |
 | P1 | OperationalTaxReportEndpointTests | 3 | PASS 3/3 | same run |
+| P2 | StockValuationEndpointTests | 5 | PASS 5/5 | `--class StockValuationEndpointTests --expect StockValuationEndpointTests=5` |
 
 Mutation check P1: with the 403-before-400 pre-check disabled (`HoldsAnywhereAsync` returning true), exactly the two `Authentication_..._in_that_order` tests failed (Forbidden expected, BadRequest actual); reverted, rerun not needed because the code is byte-identical to the green run.

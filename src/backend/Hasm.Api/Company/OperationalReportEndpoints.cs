@@ -20,12 +20,14 @@ public static class Lw6ReportSetup
     {
         services.AddSingleton(sp => new TaxReportService(sp.GetRequiredService<CompanyDatabaseResolver>()));
         services.AddSingleton(sp => new TaxReportManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TaxReportService>()));
+        services.AddSingleton(sp => new Hasm.Infrastructure.Inventory.StockValuationReportService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<Hasm.Infrastructure.Inventory.StockDocumentService>(), sp.GetRequiredService<Hasm.Infrastructure.Inventory.StockBalanceService>()));
         return services;
     }
 
     public static void MapHasmReportEndpoints(this WebApplication app)
     {
         app.MapOperationalReportEndpoints();
+        app.MapStockValuationEndpoints();
     }
 }
 

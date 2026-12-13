@@ -5,7 +5,7 @@ Setup re-verification (2026-12-13): HEAD = origin/main `1ecefbaa` (not re-fetche
 | Phase | State |
 |---|---|
 | P1 operational reports endpoints | DONE (8 PostgreSQL tests green, see P1/RESULTS.md) |
-| P2 stock valuation | NOT STARTED |
+| P2 stock valuation | DONE (5 PostgreSQL tests green, see P2/RESULTS.md) |
 | P3 receivables statement + exports | NOT STARTED |
 | P4 cheque register export | NOT STARTED |
 | P5 report designer (a-d) | NOT STARTED |
