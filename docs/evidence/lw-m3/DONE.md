@@ -1,5 +1,12 @@
 # LW-M3 DONE (honest status)
 
+## 3.26 print template backend: DONE (code + unit tests), no endpoints/UI/wiring
+New files: `PrintTemplates/PrintTemplateRendering.cs`, `PrintTemplates/PrintTemplateLifecycle.cs`, `tests/unit/.../PrintTemplateRenderingTests.cs` (126 test cases incl. theories). `PrintTemplateService.cs` untouched.
+Verified (seen): build ok; `PrintTemplateRenderingTests` 126/126; whole `Hasm.Infrastructure.Tests` 5038/5038.
+Defects found by my own tests: (a) test banned-token false positive ("Expression" in "RegularExpressions") fixed in the test; no production defect surfaced. Hardening made while writing: regex enumeration moved inside the timeout guard.
+Mutation check (seen): removing HTML encoding and the publish-time validation made 8 tests fail; restored, green.
+NOT VERIFIED: PostgreSQL behaviour of the adapter `PrintTemplateServicePort`; real browser/printer rendering; Arabic shaping/layout; any PDF output.
+
 ## 3.20 bank reconciliation service layer: DONE (code + unit tests), NOT activated
 New files: `BankReconciliation/ReconciliationSessionRules.cs`, `BankReconciliation/ReconciliationSessionManager.cs`, `tests/unit/.../ReconciliationSessionManagerTests.cs` (56 tests). No existing file changed (so no minimal-diff list).
 Conditions: C1 principal+permission seam, C2 hash+retain original bytes, C3 statement number only from the source (evidenced in every raw record), C4 explicit state machine with no forced closure, C5 scan at review and close plus open-flag gate. Existing PostgreSQL enforcement of C4/C5 is untouched.

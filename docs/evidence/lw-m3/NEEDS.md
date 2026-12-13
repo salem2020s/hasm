@@ -1,5 +1,14 @@
 # LW-M3 NEEDS (questions and blockers for Cloud / owner)
 
+## 3.26
+- N-326-1 Rendering engine: no engine decision found (D-048 is the standing authorization). I defined a closed JSON node vocabulary (`text`, `el` with 19 layout tags and 5 attributes, `each` over allow-listed lists, `{{path}}` placeholders only). Confirm or replace; the Codex designer UI must target this body format (contract not yet written under docs/api-contracts).
+- N-326-2 Data dictionaries per document type are a seam; none is registered (nothing can be published or rendered until a later slice registers one, e.g. `sales_invoice`). Field lists need the document owners.
+- N-326-3 Values are strings only: number/date/currency formatting (NUMBER-FORMATTING-POLICY) is the caller's responsibility before rendering; I did not invent formatting.
+- N-326-4 Permission codes (`company.printtemplates.design|publish|retire|print`) live in `PrintTemplatePermissions`, not PermissionCatalog (same reason as N-320-1); the activation slice registers them, in no preset.
+- N-326-5 Bodies already stored by the existing `PrintTemplateService.AddVersionAsync` (opaque JSON object) are not validated by that service: the lifecycle is the only validating path. Direct use of the old service bypasses the validator; sealing re-validates, and reprint re-checks the hash. Cloud may want AddVersion made internal at wiring time.
+- N-326-6 PDF output and PaperSize layout (A4/A5/Thermal) are not part of this slice (HTML/text only); no endpoints or API contract were produced (the brief allows them, but nothing is wired and the body format is awaiting confirmation per N-326-1).
+- N-326-7 Bidi policy: U+202A..U+202E are stripped from values/text, isolates kept for Arabic; confirm.
+
 ## 3.20
 - N-320-1 Permission codes for import/match/review/close/acknowledge/decide live in `ReconciliationPermissions` (new file), NOT in `PermissionCatalog`: adding constants there may trip catalogue, translation or routing tests; the activation slice must register them (in no preset until approved). `DecideLine` is defined but the manager has no decide-line operation yet (the service method exists; add when wiring).
 - N-320-2 MT940 and CAMT.053 imports are refused by the manager: the parsed model (`ImportedStatementLine`) has no per-record source text, but 0074 requires a non-empty `RawRecord` per line, and inventing one from parsed fields would be fabricated evidence. Needs a lead decision (extend the parsers to keep the raw record text, or accept a canonical rendering).
