@@ -3,7 +3,9 @@ namespace Hasm.Database.IntegrationTests;
 /// <summary>The four tables of company migration 0049 (Phase 3.13 S4a) and, since S4d3-5e, the table of company migration 0051 and, since S4d3-5g, the two tables of company migration 0052 and, since S4d-6c, the two tables of company migration 0053 (the runtime-privilege catalog lists it, so the placeholder list of the old-data migration tests carries it too; migration 0050 adds no table). Like <see cref="FlowModeTestTables"/>: the old-data migration tests create them as empty placeholders while the old schema is under test and drop them just before the migrator applies 0049.</summary>
 internal static class CommercialAccountingTestTables
 {
-    internal static string[] All { get; } =
+    internal static string[] All => [.. Pre0072, .. Since0072];
+
+    private static string[] Pre0072 { get; } =
     [
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingDraft.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingDraftLine.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersion.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersionLine.Table,
@@ -23,5 +25,23 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.SalesDocumentHeader.Table,   // Phase 3.16 S1 (migration 0068, owner-authorized 2026-12-11)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.AllocationRecord.Table,   // Phase 3.17 R3 (migration 0070)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.Cheque.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequeTransition.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.ChequePolicyVersion.Table,   // Phase 3.19 (migration 0071)
+    ];
+
+    /// <summary>The tables of company migrations 0072 to 0075 (attachment scan and quota, recurring run ledger, bank reconciliation, print templates): the runtime-access check requires them, so a drill below 0072 creates them as empty placeholders.</summary>
+    internal static string[] Since0072 { get; } =
+    [
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentQuotaLimit.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScanEvent.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.RecurringRun.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankStatementImport.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankStatementLine.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankLineReview.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankReconciliationSession.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankMatch.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.BankMatchFlag.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplate.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateVersion.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.PrintTemplateSeal.Table,
     ];
 }

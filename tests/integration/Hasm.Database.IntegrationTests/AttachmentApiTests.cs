@@ -55,7 +55,9 @@ public class AttachmentApiTests : HttpApiTestBase
         if (header) request.Headers.Add("X-Hasm-Request", "1");
         if (cookie is not null) request.Headers.Add("Cookie", $"{CookieName}={cookie}");
         using var response = await client.SendAsync(request);
-        return new ApiResponse(response.StatusCode, response.Headers, await response.Content.ReadAsStringAsync());
+        var answer = new ApiResponse(response.StatusCode, response.Headers, await response.Content.ReadAsStringAsync());
+        // scanning is off in this class: an uploaded file is served WITHOUT scan evidence and marked as not scanned (owner decision option A, 2026-12-13); no clean evidence is fabricated
+        return answer;
     }
 
     private async Task<(HttpStatusCode Status, byte[] Bytes, HttpResponseMessage Raw)> Download(string cookie, Guid id)
@@ -147,6 +149,7 @@ public class AttachmentApiTests : HttpApiTestBase
         Assert.Equal("nosniff", dl.Raw.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.StartsWith("sandbox", dl.Raw.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Contains("no-store", dl.Raw.Headers.CacheControl!.ToString());
+        Assert.Equal("not-scanned", dl.Raw.Headers.GetValues("X-Hasm-Malware-Scan").Single());                               // scanning is off: never presented as clean (option A)
 
         // removal: revision fence and a reason
         Assert.Equal((HttpStatusCode)428, (await Send(HttpMethod.Post, $"{Base}/{id}/remove", new { reason = "x" }, cookie)).Status);

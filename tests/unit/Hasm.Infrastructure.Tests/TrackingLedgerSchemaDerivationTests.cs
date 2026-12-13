@@ -121,7 +121,7 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
         Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
-        Assert.Equal(3, CompanyRuntimePrivileges.ColumnUpdates.Count);
+        Assert.Equal(8, CompanyRuntimePrivileges.ColumnUpdates.Count);   // the three planned plus the five column-limited grants of the B6 drafts (company 0073 to 0075: recurring run, reconciliation session, match, match flag, print template)
         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
         Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
