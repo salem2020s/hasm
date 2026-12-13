@@ -83,3 +83,18 @@ test('describeRange on a real temp repo + validation', () => {
   assert.deepEqual(r.errors, ['binary file: docs/x/bin']);
   fs.rmSync(d, { recursive: true, force: true });
 });
+
+test('CODEOWNERS (any location), .gitattributes, .gitmodules are always protected', () => {
+  const r2 = Object.assign({}, res, { allowed: ['CODEOWNERS', 'docs/', 'x/'] });
+  for (const p of ['CODEOWNERS', 'docs/CODEOWNERS', '.github/CODEOWNERS', 'docs/x/.gitattributes', 'x/y/CODEOWNERS', '.gitattributes', 'x/.gitmodules']) {
+    const r = B.validateDelivery(r2, chg(p)); assert.equal(r.ok, false, p); assert.ok(r.errors.some(e => /protected/.test(e)), p);
+  }
+});
+test('expiry fails closed', () => {
+  for (const ex of [undefined, '', 'not-a-date', null, 123]) assert.equal(B.validateDelivery(Object.assign({}, res, { expires: ex }), mk()).ok, false, String(ex));
+  assert.equal(B.validateDelivery(Object.assign({}, res, { expires: '2000-01-01T00:00:00Z' }), mk()).ok, false);
+});
+test('redaction: ssh url credentials, bare Bearer, JSON token fields, key=value', () => {
+  const out = JSON.stringify(B.redact(['ssh://git:pw@host/x', 'Bearer abc.def-123', '{"token":"s3cr3t"}', '{"password": "p4ss"}', 'api_key=zzz', 'https://u:t@h/x']));
+  for (const leak of ['pw@', 'abc.def', 's3cr3t', 'p4ss', 'zzz', 'u:t@']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
+});

@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
-const PROTECTED = /^(CLAUDE\.md|\.github(\/|$)|tools\/verify(\/|$)|tools\/schema(\/|$)|\.claude(\/|$)|docs\/SESSION-ROTATION\.md|docs\/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src\/backend\/Hasm\.Infrastructure\/(CompanyDatabase|SystemDatabase)\/Migrations(\/|$))|(^|\/)(migrations|\.local-worker)(\/|$)/i;
+const PROTECTED = /^(CLAUDE\.md|\.github(\/|$)|tools\/verify(\/|$)|tools\/schema(\/|$)|\.claude(\/|$)|docs\/SESSION-ROTATION\.md|docs\/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src\/backend\/Hasm\.Infrastructure\/(CompanyDatabase|SystemDatabase)\/Migrations(\/|$))|(^|\/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules)(\/|$)/i;
 const SAFE_PATH = /^[A-Za-z0-9._@+\-\/]+$/;
 const SAFE_BRANCH = /^local\/[A-Za-z0-9][A-Za-z0-9._-]{0,48}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -32,7 +32,8 @@ function validateDelivery(res, d, opts = {}) {
   if (d.branch !== res.branch) e('branch differs from reservation');
   if (!SHA.test(res.base_sha || '') || d.base !== res.base_sha) e('base differs from reserved base');
   if (!SHA.test(d.head || '') || d.head === d.base) e('invalid or empty head');
-  if (res.expires && Date.parse(res.expires) < now) e('reservation expired');
+  const exp = typeof res.expires === 'string' ? Date.parse(res.expires) : NaN;
+  if (!(exp >= now)) e('reservation expired or expires missing/unparsable (fails closed)');
   if (!res.fencing || d.fencing !== res.fencing) e('fencing token mismatch');
   if (d.merges !== 0) e('merge commits are not allowed');
   if (!Array.isArray(d.authors) || d.authors.length === 0 || d.authors.some(a => a !== IDENTITY)) e('commit identity is not the fixed identity');
@@ -70,29 +71,39 @@ function pushRefspec(d) {
   return `${d.head}:refs/heads/${d.branch}`;
 }
 
-// Optional helper: builds the change list from a local repository (read-only git, no network).
+// Builds the change list from a local repository (read-only git, no network). EVERY commit of base..head is inspected (parent..commit),
+// so a protected/out-of-scope/binary/oversized file that is added in one commit and removed in a later one is still seen (and refused).
+const BLOB_READ_LIMIT = 8 * 1024 * 1024;
 function describeRange(repo, base, head) {
   if (!SHA.test(base) || !SHA.test(head)) throw new Error('bad sha');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const raw = git('diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', base, head).split('\0');
+  const commits = git('rev-list', '--reverse', '--topo-order', `${base}..${head}`).split('\n').filter(Boolean);
   const changes = [];
-  for (let i = 0; i + 1 < raw.length; i += 2) {
-    if (!raw[i]) continue;
-    const [om, nm, , nsha, st] = raw[i].slice(1).split(' ');
-    const p = raw[i + 1];
-    let size = 0, binary = false, lfs = false;
-    if (st !== 'D' && nm !== '160000') {
-      const blob = execFileSync('git', ['-C', repo, 'cat-file', 'blob', nsha], { maxBuffer: 64 * 1024 * 1024 });
-      size = blob.length; binary = blob.includes(0);
-      lfs = blob.slice(0, 60).toString('latin1').startsWith('version https://git-lfs.github.com/spec');
+  for (const c of commits) {
+    const parents = git('rev-list', '--parents', '-n', '1', c).trim().split(' ').slice(1);
+    if (parents.length !== 1) { changes.push({ status: 'X', path: 'commit-' + c, oldMode: '', newMode: '', size: 0, commit: c }); continue; } // merge or root: refused by validation
+    const raw = git('diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', parents[0], c).split('\0');
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      if (!raw[i]) continue;
+      const [om, nm, , nsha, st] = raw[i].slice(1).split(' ');
+      const p = raw[i + 1];
+      let size = 0, binary = false, lfs = false;
+      if (st !== 'D' && nm !== '160000') {
+        size = Number(git('cat-file', '-s', nsha).trim());
+        if (size <= BLOB_READ_LIMIT) {
+          const blob = execFileSync('git', ['-C', repo, 'cat-file', 'blob', nsha], { maxBuffer: 64 * 1024 * 1024 });
+          binary = blob.includes(0);
+          lfs = blob.slice(0, 60).toString('latin1').startsWith('version https://git-lfs.github.com/spec');
+        } else binary = true;                                  // too large to inspect: refused by the size cap anyway
+      }
+      changes.push({ status: st[0], path: p, oldMode: om, newMode: nm, size, binary, lfs, commit: c });
     }
-    changes.push({ status: st[0], path: p, oldMode: om, newMode: nm, size, binary, lfs });
   }
   const authors = git('log', '--format=%an <%ae>%n%cn <%ce>', `${base}..${head}`).split('\n').filter(Boolean);
   return {
     base, head, changes, authors: [...new Set(authors)],
     merges: git('rev-list', '--merges', `${base}..${head}`).split('\n').filter(Boolean).length,
-    commits: Number(git('rev-list', '--count', `${base}..${head}`).trim()),
+    commits: commits.length,
   };
 }
 
@@ -102,8 +113,9 @@ function redact(v) {
   if (typeof v === 'string') {
     return v
       .replace(/(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '[REDACTED]')
-      .replace(/(https?:\/\/)[^\s\/:@]+(:[^\s\/@]*)?@/gi, '$1[REDACTED]@')
-      .replace(/(authorization|token|password|secret)(["']?\s*[:=]\s*)(bearer\s+)?[^\s,"'}]+/gi, '$1$2[REDACTED]')
+      .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@]+@/gi, '$1[REDACTED]@')
+      .replace(/(authorization|token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)(bearer\s+)?[^\s,"'}]+/gi, '$1$2[REDACTED]')
+      .replace(/\bbearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer [REDACTED]')
       .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[REDACTED]');
   }
   if (Array.isArray(v)) return v.map(redact);

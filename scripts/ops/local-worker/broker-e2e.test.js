@@ -34,6 +34,10 @@ function deliver(task, files, o = {}) {
     if (txt && txt.symlink) { const f = path.join(work, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.symlinkSync(txt.symlink, f); } else put(rel, txt);
   }
   g(work, 'add', '-A'); g(work, 'commit', '-qm', 'work ' + task);
+  for (const step of (o.steps || [])) {                      // further commits; a null value removes the file
+    for (const [rel, txt] of Object.entries(step)) { if (txt === null) fs.rmSync(path.join(work, rel)); else put(rel, txt); }
+    g(work, 'add', '-A'); g(work, 'commit', '-qm', 'step ' + task);
+  }
   const head = g(work, 'rev-parse', 'HEAD');
   const bf = `${task}-${n}.bundle`, bp = path.join(outbox, bf);
   g(work, 'bundle', 'create', bp, 'local/' + task, '^' + BASE);
@@ -102,6 +106,111 @@ test('dry run (pushEnabled false) pushes nothing', () => {
   const d = deliver('t14', { 'docs/x/a.md': 'x\n' });
   const r = B.runOnce(cfg({ pushEnabled: false })); assert.equal(r.find(x => x.request === d.name).status, 'dry-run');
   assert.equal(originRef('refs/heads/local/t14'), null);
+});
+
+test('INTERMEDIATE commits are validated: add-then-remove of a protected file, of an out-of-scope file and of a >cap binary are rejected', () => {
+  const wf = '.github/workflows/evil.yml';
+  expectReject(deliver('t20', { [wf]: 'on: push\n' }, { res: { allowed: ['.github/', 'docs/x/'] }, steps: [{ [wf]: null, 'docs/x/ok.md': 'fine\n' }] }), /protected path/);
+  expectReject(deliver('t21', { 'src/b.js': 'x\n' }, { steps: [{ 'src/b.js': null, 'docs/x/ok.md': 'fine\n' }] }), /outside allow-list/);
+  const big = crypto.randomBytes(3 * 1024 * 1024);
+  expectReject(deliver('t22', { 'docs/x/big.bin': big }, { steps: [{ 'docs/x/big.bin': null, 'docs/x/ok.md': 'fine\n' }] }), /binary file|too large/);
+  assert.equal(originRef('refs/heads/local/t20'), null);
+});
+test('a legitimate multi-commit delivery is still accepted', () => {
+  const d = deliver('t23', { 'docs/x/a.md': '1\n' }, { steps: [{ 'docs/x/b.md': '2\n' }, { 'docs/x/a.md': '3\n' }] });
+  assert.equal(run().find(x => x.request === d.name).status, 'delivered'); assert.equal(originRef('refs/heads/local/t23'), d.head);
+});
+test('expiry fails closed: unparsable or missing expires rejected', () => {
+  expectReject(deliver('t24', { 'docs/x/a.md': 'x\n' }, { res: { expires: 'not-a-date' } }), /expires/);
+  expectReject(deliver('t25', { 'docs/x/a.md': 'x\n' }, { res: { expires: undefined } }), /expires/);
+});
+test('request base must equal the reserved base', () => expectReject(deliver('t26', { 'docs/x/a.md': 'x\n' }, { req: { base: 'c'.repeat(40) } }), /base differs/));
+test('fast-forward check (distinct fencing): a divergent second delivery is refused', () => {
+  const a = deliver('t27', { 'docs/x/a.md': '1\n' }); assert.equal(run()[0].status, 'delivered');
+  const b = deliver('t27', { 'docs/x/a.md': '2 diverges\n' }, { res: { fencing: 'F2-t27' } });
+  expectReject(b, /not a fast-forward/); assert.equal(originRef('refs/heads/local/t27'), a.head);
+});
+test('fsck on import: a bundle with a corrupt (unsorted) tree is refused at import', () => {
+  const ent = (mode, name, sha) => Buffer.concat([Buffer.from(mode + ' ' + name + '\0'), Buffer.from(sha, 'hex')]);
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, env, input: 'x\n' }).toString().trim();
+  const tree = execFileSync('git', ['hash-object', '-w', '-t', 'tree', '--literally', '--stdin'], { cwd: work, env, input: Buffer.concat([ent('100644', 'b.md', blob), ent('100644', 'a.md', blob)]) }).toString().trim();
+  const commit = g(work, 'commit-tree', tree, '-p', BASE, '-m', 'corrupt');
+  g(work, 'branch', '-f', 'local/t28', commit);
+  const bp = path.join(outbox, 't28.bundle'); g(work, 'bundle', 'create', bp, 'local/t28', '^' + BASE);
+  fs.writeFileSync(path.join(resDir, 't28.json'), JSON.stringify({ id: 'R-t28', task: 't28', base_sha: BASE, branch: 'local/t28', allowed: ['docs/x/', 'a.md', 'b.md'], expires: '2099-01-01T00:00:00Z', fencing: 'F-t28' }));
+  fs.writeFileSync(path.join(outbox, 't28.request.json'), JSON.stringify({ version: 1, task: 't28', reservation: 'R-t28', fencing: 'F-t28', base: BASE, head: commit, bundle: 't28.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex') }));
+  const r = run(); assert.equal(r.find(x => x.request === 't28').status, 'rejected'); 
+  assert.ok(/bundle import failed/.test(JSON.stringify(lastReject().detail)));
+});
+test('main-changed alarm: a push that moves main on origin is flagged', () => {
+  const hook = path.join(origin, 'hooks', 'post-receive');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\ngit update-ref refs/heads/main refs/heads/local/t29\n', { mode: 0o755 });
+  try {
+    const d = deliver('t29', { 'docs/x/a.md': 'x\n' });
+    const r = run().find(x => x.request === d.name); assert.equal(r.status, 'delivered');
+    assert.equal(receipt(d.name, 'delivered').mainUnchanged, false);
+    assert.ok(B.readAudit(cfg()).some(e => e.detail && e.detail.alarm && /main changed/.test(e.detail.alarm)));
+  } finally { fs.unlinkSync(hook); g(origin, 'update-ref', 'refs/heads/main', MAIN0); }
+});
+test('ls-remote matches the exact ref only (foreign tail-matching ref ignored)', () => {
+  const c = cfg(); B.ensureRepo(c);
+  g(origin, 'update-ref', 'refs/heads/local/x/refs/heads/main', originRef('refs/heads/local/t1'));
+  try { assert.equal(B.lsRemote(c, 'refs/heads/main').sha, MAIN0); assert.equal(B.lsRemote(c, 'refs/heads/nothere').sha, null); }
+  finally { g(origin, 'update-ref', '-d', 'refs/heads/local/x/refs/heads/main'); }
+});
+test('bundle replaced by a symlink is refused (O_NOFOLLOW)', () => {
+  const d = deliver('t30', { 'docs/x/a.md': 'x\n' });
+  const req = JSON.parse(fs.readFileSync(path.join(outbox, d.name + '.request.json'), 'utf8'));
+  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep); fs.symlinkSync(keep, bp);
+  try { expectReject(d, /bundle refused|symlink/); } finally { fs.unlinkSync(bp); fs.renameSync(keep, bp); }
+});
+test('oversize bundle refused by the cap (checked on the copy)', () => {
+  const d = deliver('t31', { 'docs/x/a.md': 'x\n' });
+  const r = B.runOnce(cfg({ caps: { bundleBytes: 100 } })); assert.equal(r.find(x => x.request === d.name).status, 'rejected');
+  assert.ok(/bundle refused|size out of range/.test(JSON.stringify(lastReject().detail))); assert.equal(originRef('refs/heads/local/t31'), null);
+});
+test('transient origin failure is retried, not marked done; exhausted retries become rejected', () => {
+  const d = deliver('t32', { 'docs/x/a.md': 'x\n' });
+  const bad = { remote: path.join(root, 'does-not-exist.git') };
+  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
+  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'retry');
+  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'rejected');
+  const e = deliver('t33', { 'docs/x/a.md': 'x\n' });
+  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
+  assert.equal(run().find(x => x.request === e.name).status, 'delivered', 'retried successfully once origin is reachable');
+  assert.equal(originRef('refs/heads/local/t33'), e.head); assert.equal(originRef('refs/heads/local/t32'), null);
+});
+test('stale lock handling: dead owner or old timestamp is taken over; a live recent owner blocks', () => {
+  const lock = path.join(state, 'broker.lock');
+  fs.writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, ts: Date.now() })); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, 'garbage'); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, ts: Date.now() - 10 * 3600 * 1000 })); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, ts: Date.now() })); assert.throws(() => run(), /another broker instance/); fs.unlinkSync(lock);
+});
+test('quarantine: delivered copies removed, old rejected copies pruned', () => {
+  const q = path.join(state, 'quarantine');
+  const old = path.join(q, '1-old'); fs.mkdirSync(old, { recursive: true }); const t = new Date(Date.now() - 30 * 86400000); fs.utimesSync(old, t, t);
+  const d = deliver('t34', { 'docs/x/a.md': 'x\n' }); assert.equal(run().find(x => x.request === d.name).status, 'delivered');
+  assert.equal(fs.existsSync(old), false);
+  assert.ok(!fs.readdirSync(q).some(n => n.endsWith('-t34')), 'delivered quarantine copy is removed');
+  assert.ok(fs.readdirSync(q).some(n => n.endsWith('-t24')), 'rejected copies are kept for forensics');
+});
+test('audit truncation and deletion are detected (anchor + receipts)', () => {
+  const c = cfg(); const audit = path.join(state, 'audit.jsonl'); const anchor = path.join(state, 'audit.anchor'); const txt = fs.readFileSync(audit, 'utf8');
+  assert.equal(B.verifyAudit(c).ok, true);
+  fs.writeFileSync(audit, txt.trim().split('\n').slice(0, 3).join('\n') + '\n'); assert.equal(B.verifyAudit(c).ok, false); assert.throws(() => run(), /audit chain broken/);
+  fs.writeFileSync(audit, ''); assert.equal(B.verifyAudit(c).ok, false);
+  fs.unlinkSync(audit); assert.equal(B.verifyAudit(c).ok, false);
+  const a = fs.readFileSync(anchor, 'utf8'); fs.unlinkSync(anchor); fs.writeFileSync(audit, txt); assert.equal(B.verifyAudit(c).ok, false);   // anchor deleted
+  fs.unlinkSync(audit); assert.equal(B.verifyAudit(c).ok, false);                                                                          // both deleted, receipts exist
+  fs.writeFileSync(audit, txt); fs.writeFileSync(anchor, a); assert.equal(B.verifyAudit(c).ok, true);
+});
+test('config: BOM tolerated, credentials in the remote URL rejected', () => {
+  const f = path.join(root, 'bom.json'); const base = { outbox, state, repo: 'r', reservations: resDir };
+  fs.writeFileSync(f, '﻿' + JSON.stringify(Object.assign({ remote: 'https://github.com/x/y.git' }, base))); assert.equal(B.loadConfig(f).remote, 'https://github.com/x/y.git');
+  for (const r of ['https://u:tok@github.com/x.git', 'https://tok@github.com/x.git', 'ssh://git:pw@host/x.git']) { fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: r }, base))); assert.throws(() => B.loadConfig(f), /credentials/, r); }
+  fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: 'git@github.com:x/y.git' }, base))); assert.equal(B.loadConfig(f).pushEnabled, false);
 });
 test('continuation: next authorized package from the repository queue only', () => {
   const nextFile = path.join(state, 'next-package.json');

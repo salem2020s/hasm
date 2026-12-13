@@ -14,15 +14,19 @@ const sha256File = f => crypto.createHash('sha256').update(fs.readFileSync(f)).d
 const sha256Str = s => crypto.createHash('sha256').update(s).digest('hex');
 
 function loadConfig(p) {
-  const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const c = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));   // tolerate a UTF-8 BOM (Windows PowerShell 5.1 Set-Content -Encoding UTF8)
   for (const k of ['outbox', 'state', 'repo', 'remote', 'reservations']) if (typeof c[k] !== 'string' || !c[k]) throw new Error('config.' + k + ' is required');
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^\/?#]*@/i.test(c.remote)) throw new Error('config.remote must not contain credentials (user/password in the URL)');
   c.pushEnabled = c.pushEnabled === true;                       // default false: validate only (dry run)
   c.caps = Object.assign({}, core.DEFAULT_CAPS, c.caps || {});
   c.settleMs = Number.isFinite(c.settleMs) ? c.settleMs : 2000;
+  c.maxAttempts = Number.isInteger(c.maxAttempts) && c.maxAttempts > 0 ? c.maxAttempts : 5;
+  c.lockStaleMs = Number.isFinite(c.lockStaleMs) ? c.lockStaleMs : 2 * 3600 * 1000;
+  c.quarantineDays = Number.isFinite(c.quarantineDays) ? c.quarantineDays : 14;
   c.queuePath = c.queuePath || 'docs/local-worker/QUEUE.json';
   return c;
 }
-const dirs = c => ({ quarantine: path.join(c.state, 'quarantine'), receipts: path.join(c.state, 'receipts'), done: path.join(c.state, 'done'), audit: path.join(c.state, 'audit.jsonl'), lock: path.join(c.state, 'broker.lock') });
+const dirs = c => ({ quarantine: path.join(c.state, 'quarantine'), receipts: path.join(c.state, 'receipts'), done: path.join(c.state, 'done'), audit: path.join(c.state, 'audit.jsonl'), anchor: path.join(c.state, 'audit.anchor'), lock: path.join(c.state, 'broker.lock') });
 function ensure(c) { const d = dirs(c); fs.mkdirSync(c.state, { recursive: true }); for (const k of ['quarantine', 'receipts', 'done']) fs.mkdirSync(d[k], { recursive: true }); return d; }
 
 // ---- audit (hash chain; fail closed when the chain is broken) ----
@@ -33,13 +37,26 @@ function readAudit(c) {
 }
 function audit(c, ev) {
   const entries = readAudit(c);
-  const v = core.verifyChain(entries);
+  const v = verifyAudit(c);
   if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt + ': refusing to continue');
   const e = core.appendEntry(entries, ev);
-  fs.appendFileSync(dirs(c).audit, JSON.stringify(e) + '\n');
+  const d = dirs(c);
+  fs.appendFileSync(d.audit, JSON.stringify(e) + '\n');
+  const tmp = d.anchor + '.tmp';                                // separately stored head anchor: detects truncation/deletion of the log
+  fs.writeFileSync(tmp, JSON.stringify({ seq: e.seq, hash: e.hash }) + '\n'); fs.renameSync(tmp, d.anchor);
   return e;
 }
-function verifyAudit(c) { return core.verifyChain(readAudit(c)); }
+function verifyAudit(c) {
+  const d = dirs(c); const entries = readAudit(c);
+  const v = core.verifyChain(entries);
+  if (!v.ok) return v;
+  if (fs.existsSync(d.anchor)) {
+    let a; try { a = JSON.parse(fs.readFileSync(d.anchor, 'utf8')); } catch (_) { return { ok: false, brokenAt: 'anchor unreadable' }; }
+    if (!Number.isInteger(a.seq) || entries.length < a.seq + 1 || entries[a.seq].hash !== a.hash) return { ok: false, brokenAt: 'log truncated or replaced (anchor seq ' + a.seq + ')' };
+  } else if (entries.length > 0) return { ok: false, brokenAt: 'anchor missing' };
+  if (entries.length === 0 && fs.existsSync(d.receipts) && fs.readdirSync(d.receipts).length > 0) return { ok: false, brokenAt: 'log missing while receipts exist' };
+  return v;
+}
 
 // ---- git helpers (no shell, minimal environment, output redacted) ----
 function git(c, args, opts = {}) {
@@ -57,12 +74,32 @@ function ensureRepo(c) {
   const r = git(c, ['remote', 'add', 'origin', c.remote]);
   if (r.code) throw new Error('git remote add failed: ' + r.err);
 }
-const lsRemote = (c, ref) => { const r = git(c, ['ls-remote', 'origin', ref]); if (r.code) return { error: r.err }; const m = r.out.split('\n').filter(Boolean).map(l => l.split(/\s+/)); return { sha: m.length ? m[0][0] : null }; };
+const lsRemote = (c, ref) => { const r = git(c, ['ls-remote', 'origin', ref]); if (r.code) return { error: r.err }; const m = r.out.split('\n').filter(Boolean).map(l => l.split(/\s+/)).filter(x => x[1] === ref && SHA.test(x[0])); return { sha: m.length ? m[0][0] : null }; };
 
 // ---- one request ----
-function reject(c, ctx, errors) {
-  audit(c, { event: 'rejected', task: ctx.task, reservation: ctx.reservation, detail: { request: ctx.name, errors } });
-  return receipt(c, ctx, 'rejected', { errors });
+function reject(c, ctx, errors, transient) {
+  audit(c, { event: 'rejected', task: ctx.task, reservation: ctx.reservation, detail: { request: ctx.name, errors, transient: transient === true } });
+  return receipt(c, ctx, transient ? 'retry' : 'rejected', { errors });
+}
+// bounded, symlink-refusing read/copy: open with O_NOFOLLOW, fstat the descriptor, copy at most cap bytes and re-check the size AFTER the copy
+function safeCopy(src, dst, cap) {
+  let fd;
+  try { fd = fs.openSync(src, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); } catch (e) { return { error: e.code === 'ELOOP' ? 'is a symlink' : 'cannot open (' + e.code + ')' }; }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return { error: 'not a regular file' };
+    if (st.size > cap) return { error: 'size out of range' };
+    const out = dst ? fs.openSync(dst, 'wx') : null; const chunks = []; const buf = Buffer.alloc(1024 * 1024); let total = 0;
+    try {
+      for (;;) {
+        const n = fs.readSync(fd, buf, 0, buf.length, null); if (n === 0) break;
+        total += n; if (total > cap) return { error: 'size out of range (grew during copy)' };
+        if (out !== null) fs.writeSync(out, buf, 0, n); else chunks.push(Buffer.from(buf.subarray(0, n)));
+      }
+    } finally { if (out !== null) fs.closeSync(out); }
+    if (fs.lstatSync(src).isSymbolicLink()) return { error: 'is a symlink' };
+    return { bytes: total, data: out === null ? Buffer.concat(chunks) : null };
+  } finally { fs.closeSync(fd); }
 }
 function receipt(c, ctx, status, extra) {
   const a = readAudit(c); const last = a[a.length - 1];
@@ -74,13 +111,24 @@ function receipt(c, ctx, status, extra) {
 }
 
 function processRequest(c, name) {
+  const ctx = { name };
+  const r = processInner(c, name, ctx);
+  // delivered/dry-run copies are not kept; rejected ones stay for forensics until pruneQuarantine removes them
+  if (r && (r.status === 'delivered' || r.status === 'dry-run') && ctx.qdir) { try { fs.rmSync(ctx.qdir, { recursive: true, force: true }); } catch (_) {} }
+  return r;
+}
+function pruneQuarantine(c) {
+  const q = dirs(c).quarantine; if (!fs.existsSync(q)) return;
+  const limit = Date.now() - c.quarantineDays * 86400000;
+  for (const n of fs.readdirSync(q)) { const p = path.join(q, n); try { if (fs.lstatSync(p).mtimeMs < limit) fs.rmSync(p, { recursive: true, force: true }); } catch (_) {} }
+}
+function processInner(c, name, ctx) {
   const d = ensure(c);
   const reqFile = path.join(c.outbox, name + '.request.json');
-  const ctx = { name };
   audit(c, { event: 'request', detail: { request: name } });
-  const st = fs.lstatSync(reqFile);
-  if (!st.isFile() || st.size > 64 * 1024) return reject(c, ctx, ['request is not a small regular file']);
-  const reqBytes = fs.readFileSync(reqFile);
+  const rq = safeCopy(reqFile, null, 64 * 1024);
+  if (rq.error) return reject(c, ctx, ['request is not a small regular file: ' + rq.error]);
+  const reqBytes = rq.data;
   const reqHash = sha256Str(reqBytes.toString('latin1'));
   let req;
   try { req = JSON.parse(reqBytes.toString('utf8')); } catch (_) { return reject(c, ctx, ['request is not valid JSON']); }
@@ -95,18 +143,20 @@ function processRequest(c, name) {
 
   // quarantine copy (regular file only, size cap before copying), then work only on the copy
   const src = path.join(c.outbox, req.bundle);
-  let sst; try { sst = fs.lstatSync(src); } catch (_) { return reject(c, ctx, ['bundle file missing']); }
-  if (!sst.isFile()) return reject(c, ctx, ['bundle is not a regular file (symlink or directory refused)']);
-  if (sst.size > c.caps.bundleBytes) return reject(c, ctx, ['bundle size out of range']);
-  const qdir = path.join(d.quarantine, `${Date.now()}-${req.task}`); fs.mkdirSync(qdir, { recursive: true });
-  const qb = path.join(qdir, 'in.bundle'); fs.copyFileSync(src, qb);
+  if (!fs.existsSync(src) && !fs.lstatSync(src, { throwIfNoEntry: false })) return reject(c, ctx, ['bundle file missing']);
+  const qdir = path.join(d.quarantine, `${Date.now()}-${req.task}`); fs.mkdirSync(qdir, { recursive: true }); ctx.qdir = qdir;
+  const qb = path.join(qdir, 'in.bundle');
+  const cp = safeCopy(src, qb, c.caps.bundleBytes);
+  if (cp.error) return reject(c, ctx, ['bundle refused (' + cp.error + ')']);
   const bundleBytes = fs.statSync(qb).size;
+  if (bundleBytes !== cp.bytes || bundleBytes > c.caps.bundleBytes) return reject(c, ctx, ['bundle size out of range']);
   if (sha256File(qb) !== req.bundleSha256) return reject(c, ctx, ['bundle hash differs from the request (tampered or incomplete)']);
   if (Number.isFinite(req.bundleBytes) && req.bundleBytes !== bundleBytes) return reject(c, ctx, ['bundle size differs from the request']);
 
   // trusted reservation (obtained from Cloud out of band, never from the worker)
   let res;
   try { res = JSON.parse(fs.readFileSync(path.join(c.reservations, req.task + '.json'), 'utf8')); } catch (_) { return reject(c, ctx, ['no trusted reservation for this task']); }
+  if (req.base !== res.base_sha) return reject(c, ctx, ['request base differs from the reserved base']);
   if (res.branch !== ctx.branch || (req.reservation && res.id !== req.reservation)) return reject(c, ctx, ['request does not match the reservation (task/branch/id)']);
   // replay: a consumed (task, fencing) pair is refused
   if (audit_consumed(c, req.task, res.fencing)) return reject(c, ctx, ['reservation already consumed (replay)']);
@@ -114,12 +164,24 @@ function processRequest(c, name) {
   // git: refresh read-only view of origin, verify bundle, import into a private ref namespace
   ensureRepo(c);
   const f = git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/main:refs/hasm/main', '+refs/heads/local/*:refs/hasm/local/*']);
-  if (f.code) return reject(c, ctx, ['cannot read origin: ' + f.err]);
+  if (f.code) return reject(c, ctx, ['cannot read origin: ' + f.err], true);
   if (git(c, ['cat-file', '-e', res.base_sha + '^{commit}']).code) return reject(c, ctx, ['reserved base is not known on origin']);
   const v = git(c, ['bundle', 'verify', qb]);
   if (v.code) return reject(c, ctx, ['git bundle verify failed: ' + v.err.split('\n')[0]]);
   const heads = git(c, ['bundle', 'list-heads', qb]); const refs = heads.out.split('\n').filter(Boolean).map(l => l.split(/\s+/));
   if (heads.code || refs.length !== 1 || refs[0][1] !== 'refs/heads/' + ctx.branch || refs[0][0] !== req.head) return reject(c, ctx, ['bundle must contain exactly refs/heads/' + ctx.branch + ' at the declared head']);
+  // git does not fsck objects arriving from a bundle on fetch, so the bundle is first unpacked into a throw-away repository (base objects via alternates)
+  // and checked with fsck --strict; only a clean bundle is imported into the broker repository.
+  const chk = path.join(qdir, 'chk.git');
+  const ci = git(c, ['init', '--bare', '-q', chk], { noRepo: true });
+  if (ci.code) return reject(c, ctx, ['cannot create the check repository: ' + ci.err], true);
+  fs.mkdirSync(path.join(chk, 'objects', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(chk, 'objects', 'info', 'alternates'), path.resolve(c.repo, 'objects') + '\n');
+  const gc = (args) => git(c, ['-C', chk, ...args], { noRepo: true });
+  const un = gc(['fetch', '--no-tags', '--quiet', qb, `+refs/heads/${ctx.branch}:refs/hasm/incoming/${req.task}`]);
+  if (un.code) return reject(c, ctx, ['bundle import failed (unpack): ' + un.err.split('\n')[0]]);
+  const fk = gc(['fsck', '--strict', '--no-dangling', '--no-progress']);
+  if (fk.code) return reject(c, ctx, ['bundle import failed (fsck): ' + (fk.err || fk.out).split('\n')[0]]);
   const imp = git(c, ['-c', 'transfer.fsckObjects=true', 'fetch', '--no-tags', '--quiet', qb, `+refs/heads/${ctx.branch}:refs/hasm/incoming/${req.task}`]);
   if (imp.code) return reject(c, ctx, ['bundle import failed: ' + imp.err.split('\n')[0]]);
   if (git(c, ['rev-parse', 'refs/hasm/incoming/' + req.task]).out !== req.head) return reject(c, ctx, ['imported head differs from the declared head']);
@@ -135,7 +197,7 @@ function processRequest(c, name) {
 
   // fast-forward check against the remote branch
   const cur = lsRemote(c, 'refs/heads/' + ctx.branch);
-  if (cur.error) return reject(c, ctx, ['ls-remote failed: ' + cur.error]);
+  if (cur.error) return reject(c, ctx, ['ls-remote failed: ' + cur.error], true);
   if (cur.sha === req.head) { audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, note: 'already on origin (idempotent)' } }); return receipt(c, ctx, 'delivered', { files, note: 'already on origin' }); }
   if (cur.sha) {
     git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/' + ctx.branch + ':refs/hasm/remote-current']);
@@ -148,7 +210,7 @@ function processRequest(c, name) {
   if (!/^[0-9a-f]{40}:refs\/heads\/local\/[A-Za-z0-9._-]+$/.test(spec) || spec.startsWith('+')) return reject(c, ctx, ['internal: unsafe refspec']);
   const mainBefore = lsRemote(c, 'refs/heads/main').sha;
   const p = git(c, ['push', '--porcelain', 'origin', spec], { timeout: 600000 });
-  if (p.code) return reject(c, ctx, ['push refused: ' + p.err.split('\n').slice(-3).join(' | ')]);
+  if (p.code) return reject(c, ctx, ['push refused: ' + p.err.split('\n').slice(-3).join(' | ')], true);
   const after = lsRemote(c, 'refs/heads/' + ctx.branch);
   const mainAfter = lsRemote(c, 'refs/heads/main').sha;
   if (after.sha !== req.head) return reject(c, ctx, ['push NOT confirmed: origin has ' + after.sha]);
@@ -189,29 +251,46 @@ function pending(c) {
     const m = /^(.+)\.request\.json$/.exec(f); if (!m || !SAFE_NAME.test(m[1])) continue;
     const p = path.join(c.outbox, f); let s; try { s = fs.lstatSync(p); } catch (_) { continue; }
     if (!s.isFile() || now - s.mtimeMs < c.settleMs) continue;
-    const key = m[1] + '.' + sha256File(p).slice(0, 16);
+    let key; try { key = m[1] + '.' + sha256File(p).slice(0, 16); } catch (_) { continue; }
     if (fs.existsSync(path.join(d.done, key))) continue;
     out.push({ name: m[1], key });
   }
   return out;
 }
+function acquireLock(d, c) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { fs.writeFileSync(d.lock, JSON.stringify({ pid: process.pid, ts: Date.now() }), { flag: 'wx' }); return; } catch (_) {}
+    let o = null; try { o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); } catch (_) {}
+    let alive = false;
+    if (o && Number.isInteger(o.pid)) { try { process.kill(o.pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
+    const fresh = o && Number.isFinite(o.ts) && Date.now() - o.ts < c.lockStaleMs;
+    if (alive && fresh) break;                                   // a live, recent owner: never steal
+    try { fs.unlinkSync(d.lock); } catch (_) {}                  // dead owner, unparsable or too old: stale
+  }
+  throw new Error('another broker instance holds ' + d.lock);
+}
 function runOnce(c) {
   const d = ensure(c);
   const v = verifyAudit(c); if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt);
-  try { fs.writeFileSync(d.lock, String(process.pid), { flag: 'wx' }); } catch (_) { throw new Error('another broker instance holds ' + d.lock); }
+  acquireLock(d, c);
   const results = [];
   try {
+    pruneQuarantine(c);
     for (const p of pending(c)) {
-      let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'error', error: core.redact(String(e.message)) }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error } }); } catch (_) {} }
-      fs.writeFileSync(path.join(d.done, p.key), r.status + '\n');
-      results.push(Object.assign({ request: p.name }, { status: r.status }));
+      let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'retry', error: core.redact(String(e.message)) }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error, transient: true } }); } catch (_) {} }
+      if (r.status === 'retry') {                                // transient (origin unreachable, push failed): retried, never marked done until exhausted
+        const af = path.join(d.done, p.key + '.attempts'); const n = (fs.existsSync(af) ? Number(fs.readFileSync(af, 'utf8')) || 0 : 0) + 1;
+        fs.writeFileSync(af, String(n));
+        if (n >= c.maxAttempts) { fs.writeFileSync(path.join(d.done, p.key), 'rejected (retries exhausted)\n'); r = { status: 'rejected' }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: 'retries exhausted after ' + n } }); } catch (_) {} }
+      } else fs.writeFileSync(path.join(d.done, p.key), r.status + '\n');
+      results.push({ request: p.name, status: r.status });
     }
   } finally { try { fs.unlinkSync(d.lock); } catch (_) {} }
   return results;
 }
 function watch(c, intervalMs) { const tick = () => { try { const r = runOnce(c); if (r.length) console.log(JSON.stringify(r)); } catch (e) { console.error('broker:', core.redact(e.message)); } }; tick(); return setInterval(tick, intervalMs); }
 
-module.exports = { loadConfig, runOnce, processRequest, verifyAudit, readAudit, transition, pending, dirs, watch };
+module.exports = { lsRemote, ensureRepo, pruneQuarantine, loadConfig, runOnce, processRequest, verifyAudit, readAudit, transition, pending, dirs, watch };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const cmd = a[0]; const ci = a.indexOf('--config');

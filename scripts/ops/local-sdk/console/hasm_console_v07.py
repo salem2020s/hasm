@@ -252,7 +252,7 @@ def _worker_decision(w, data):
 # pattern guard below (bash_decision; everything else is refused with a hint to ask the owner for /run). Human slash commands: /test /run /commit /finish.
 # Application guards, not an OS sandbox: code the model runs (node, python, dotnet test) runs as the owner's WSL user; finish.sh is the mechanical scope check at delivery.
 # PROTECTED_RE is mirrored byte for byte by PROTECTED in scripts/ops/local-worker/finish.sh (grep -Ei; a test compares both strings)
-PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker)(/|$)', re.I)
+PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules)(/|$)', re.I)
 SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
 COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # phase 1 implements only node-test; the others refuse
 IDENTITY = ('Claude Local', 'claude-local@hasm.invalid')

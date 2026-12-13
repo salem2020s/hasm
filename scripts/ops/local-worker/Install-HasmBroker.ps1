@@ -27,7 +27,7 @@ $state = Join-Path $Root 'state'; $res = Join-Path $Root 'reservations'
 if (-not $Repo) { $Repo = Join-Path $Root 'broker.git' }
 New-Item -ItemType Directory -Force -Path $Root, $state, $res, $Outbox | Out-Null
 $cfg = [ordered]@{ outbox = $Outbox; state = $state; repo = $Repo; remote = $Remote; reservations = $res; pushEnabled = [bool]$EnablePush; authorizationRef = $AuthorizationRef }
-($cfg | ConvertTo-Json) | Set-Content -Path (Join-Path $Root 'config.json') -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $Root 'config.json'), ($cfg | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))   # UTF-8 without BOM (the broker also tolerates a BOM)
 if (-not $NoTask) {
   $node = (Get-Command node).Source
   $arg = '"' + (Join-Path $here 'broker-run.js') + '" watch --config "' + (Join-Path $Root 'config.json') + '" --interval 15'
