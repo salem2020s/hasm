@@ -432,7 +432,7 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
         return ConfigResult<Hasm.Infrastructure.Reporting.ScopedTrialBalance>.Ok(new(view, allowed is not null || ccs is not null));
     }
 
-    /// <summary>True when the caller may see the ledger reports of the company only for some branches or cost centres (a figure is then a partial scope, not the company total).</summary>
+    /// <summary>True when the caller may see the ledger reports of the company only for some branches or cost centres (a figure is then a partial scope, not the company total). SUPERSEDED for production use by <see cref="TrialBalanceScopedAsync"/> (flag and amounts from ONE permission read, so they cannot disagree): no production caller remains; kept only because DimensionSummaryTests exercises the real-grant classification (review N2).</summary>
     public async Task<bool> IsPartialScopeAsync(Guid userId, Guid companyId, CancellationToken ct = default)
     {
         var (ok, allowed, ccs) = await ScopeAsync(userId, companyId, PermissionCatalog.Codes.LedgerReportsView, ct);
