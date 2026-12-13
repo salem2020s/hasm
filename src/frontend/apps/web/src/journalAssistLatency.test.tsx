@@ -32,6 +32,8 @@ describe("100-line journal", () => {
     expect(screen.getAllByLabelText(A("jrn.debit"))).toHaveLength(100);
     const off = [typeInLine50(), typeInLine50(), typeInLine50()].sort((a, b) => a - b)[1]!;    // median of three: guide not started, nobody subscribed
     expect(built).toBe(0);                                                                      // typing amounts constructs nothing (events are committed on leaving the field)
+    // Load the lazy host before exercising guide controls; latency is measured only while typing.
+    await import("./learning/assistant/GuidedHost");
     await openPanel();
     await userEvent.click(await screen.findByTestId("guide-primary"));
     for (let i = 0; i < 3; i++) await userEvent.click(screen.getByTestId("guide-skip"));        // now at the amount step: subscribed and highlighting
