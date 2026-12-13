@@ -25,3 +25,7 @@ The title, separate width row, native 240–640 slider and content-sized column 
 | 1920×1080 | [R3 and production](tool-column-ar-1920x1080.jpg) | [R3 and production](tool-column-en-1920x1080.jpg) |
 | 1366×768 | [R3 and production](tool-column-ar-1366x768.jpg) | [R3 and production](tool-column-en-1366x768.jpg) |
 | 960×600 | [R3 and production](tool-column-ar-960x600.jpg) | [R3 and production](tool-column-en-960x600.jpg) |
+
+## T3 · Stock tracking
+
+All 12 profiles passed across the confirmed main’s tracking behavior in both locales, all three window sizes, and tracking enabled and disabled. The stock document and stocktake tracking editors both sit outside their Lines scrollports. Keyboard toggling switches the stock document panel to the correct line and closes it. The stocktake Reason field retains its readable width and Tab from the Note disclosure reaches the textarea. The saved serial item is identified in the search placeholder and `PHONE-X` occupies one line in the tracking balances table. The confirmed implementation already met these criteria. [Measurements](tracking-recheck.json) · [Arabic 960×600](tracking-960x600-ar.jpg) · [English 960×600](tracking-960x600-en.jpg) · [Reviewed tracking references](../s5-tracking-ui/README.md)
