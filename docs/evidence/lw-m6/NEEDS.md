@@ -15,5 +15,11 @@ One service line (`AddHasmReportEndpoints`) and one map line (`MapHasmReportEndp
 ## N-5 (P2) valuation route
 `StockBalanceEndpoints.cs` is outside the write scope, so the file export is the NEW route `GET /stock-balances/valuation?format=` (not `format=` on `/stock-balances` as the earlier contract text intended). Cloud: if the single-route form is preferred, a 6-line hunk in `StockBalanceEndpoints.Balances` can delegate to `StockValuationEndpoints`; Codex must call the new route meanwhile (contract updated).
 
+## N-6 (P3) no receivables export permission
+No `company.receivables.export` code exists: the ageing and statement exports are authorized by `company.receivables.view` (branch-scoped, inside the service) plus the shared export gate. Cloud / owner: decide on a dedicated export code (Cloud-owned `PermissionCatalog.cs`).
+
+## N-7 (P3) statement has no production entry source
+`GET /receivables/statement` is built and tested but answers 501 `statement_source_not_registered` in production. Needed to activate: an `IStatementEntrySource` implementation (signed movements of approved documents + allocations of one party/currency up to `to`, branch-scoped authorization) which requires (a) the sign convention per receivable/payable document type (PHASE-3.17 Q-PT-4, owned by the 3.15/3.16 type registrations), (b) a reader of SETTLED documents (the current readers return open items only) and (c) dated allocations (R3, Q-PT-3). Not in this package's write scope (`Receivables/*` is another package's area) and an owner/Cloud rule, never guessed. Unblock: Cloud supplies the source once 3.15/3.16 register types; no change is needed in the endpoint, the documents or the contract.
+
 ## N-4 (P1) tax JSON lists excluded document ids
 The JSON screen lists `excludedDocumentIds` (an authorized viewer of the documents already sees those ids; needed so an operator can find a tampered snapshot). Exports carry the COUNT only (contract). The contract file states this.

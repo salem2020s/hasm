@@ -21,6 +21,8 @@ public static class Lw6ReportSetup
         services.AddSingleton(sp => new TaxReportService(sp.GetRequiredService<CompanyDatabaseResolver>()));
         services.AddSingleton(sp => new TaxReportManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TaxReportService>()));
         services.AddSingleton(sp => new Hasm.Infrastructure.Inventory.StockValuationReportService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<Hasm.Infrastructure.Inventory.StockDocumentService>(), sp.GetRequiredService<Hasm.Infrastructure.Inventory.StockBalanceService>()));
+        // production registers NO statement entry source (Q-PT-4: sign convention and classification belong to the 3.15/3.16 registrations); a test or a later registration replaces this one
+        services.AddSingleton<Hasm.Infrastructure.Reporting.IStatementEntrySource>(Hasm.Infrastructure.Reporting.NoStatementEntrySource.Instance);
         return services;
     }
 
@@ -28,6 +30,7 @@ public static class Lw6ReportSetup
     {
         app.MapOperationalReportEndpoints();
         app.MapStockValuationEndpoints();
+        app.MapReceivablesStatementEndpoints();
     }
 }
 

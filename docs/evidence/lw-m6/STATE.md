@@ -6,7 +6,7 @@ Setup re-verification (2026-12-13): HEAD = origin/main `1ecefbaa` (not re-fetche
 |---|---|
 | P1 operational reports endpoints | DONE (8 PostgreSQL tests green, see P1/RESULTS.md) |
 | P2 stock valuation | DONE (5 PostgreSQL tests green, see P2/RESULTS.md) |
-| P3 receivables statement + exports | NOT STARTED |
+| P3 receivables statement + exports | DONE with limitation: ageing export live; statement route fail-closed 501 (no production entry source, NEEDS N-7) |
 | P4 cheque register export | NOT STARTED |
 | P5 report designer (a-d) | NOT STARTED |
 | P6 V-7 scenarios | NOT STARTED |

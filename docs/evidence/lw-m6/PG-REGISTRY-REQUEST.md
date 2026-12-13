@@ -7,3 +7,4 @@ Classes added by LW-M6, with the count Local verified. The exact line format is 
 | OperationalReportEndpointTests | tests/integration/Hasm.Database.IntegrationTests/OperationalReportEndpointTests.cs | 5 |
 | OperationalTaxReportEndpointTests | tests/integration/Hasm.Database.IntegrationTests/OperationalTaxReportEndpointTests.cs | 3 |
 | StockValuationEndpointTests | tests/integration/Hasm.Database.IntegrationTests/StockValuationEndpointTests.cs | 5 |
+| ReceivablesStatementEndpointTests | tests/integration/Hasm.Database.IntegrationTests/ReceivablesStatementEndpointTests.cs | 3 |
