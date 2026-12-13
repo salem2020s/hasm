@@ -214,18 +214,19 @@ public class AuditExportTests
     }
 
     [Fact]
-    public void Export_verifier_never_touches_a_database_or_the_filesystem_and_is_not_wired_into_production()
+    public void Export_verifier_never_touches_a_database_or_the_filesystem_and_is_wired_only_through_AuditExportCommands()
     {
         var root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "src", "backend", "Hasm.slnx"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
         var src = File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Audit", "AuditExport.cs"));
         var code = Regex.Replace(src, @"//[^\n]*", "");
-        foreach (var banned in new[] { "Npgsql", "File.", "Directory.", "Process.", "HttpClient", "DELETE", "UPDATE " }) Assert.DoesNotContain(banned, code);
+        foreach (var banned in new[] { "Npgsql", "File.", "Directory.", "Process.", "HttpClient", "DELETE", "UPDATE ", "Socket", "WebRequest", "Environment.", "FileStream", "FileInfo" }) Assert.DoesNotContain(banned, code);
         var re = new Regex(@"\b(AuditExport|AuditExportVerifier|AuditExportReport)\b"); var sep = Path.DirectorySeparatorChar;
         var hits = Directory.EnumerateFiles(Path.Combine(root!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep) && !p.EndsWith("AuditExport.cs"))
-            .Where(p => re.IsMatch(File.ReadAllText(p))).ToList();
-        Assert.Empty(hits);
+            .Where(p => re.IsMatch(File.ReadAllText(p))).Select(p => Path.GetRelativePath(Path.Combine(root!, "src", "backend"), p).Replace('\\', '/')).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        // Phase 4.6 S3b: the ONLY production caller is the offline command layer (audit-export, audit-export-verify, audit-copy); an exact list, so any new caller fails this test and needs review
+        Assert.Equal(["Hasm.Infrastructure/Audit/AuditExportCommands.cs"], hits);
     }
 }

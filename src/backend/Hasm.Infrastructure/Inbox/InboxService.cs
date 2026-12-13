@@ -71,7 +71,7 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // fail closed for this source only: excluded and named, never guessed (SR-NC-8); the reason stays in the server log
-                logger?.LogWarning(ex, "inbox source {Source} unavailable", key(s));
+                logger?.LogWarning("inbox source {Source} unavailable ({Error})", key(s), ex.GetType().Name);   // type only (S2 P2): exception text may carry values
                 return (Key: key(s), Result: (InboxSourceResult<T>?)null);
             }
         }).ToList();

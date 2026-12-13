@@ -67,7 +67,7 @@ public sealed class AuditVerifier(string connectionString, AuditKeyRing keys, IC
         var cps = cpRead.Checkpoints;
         var cpBySeq = new Dictionary<long, AuditCheckpoint>();
         var lastValidCpSeq = (long?)null;
-        VerifyCheckpointChain(stream.Key, cps, cpBySeq, Add, ref lastValidCpSeq);
+        VerifyCheckpointChain(stream.Key, cps, keys, cpBySeq, Add, ref lastValidCpSeq);
         if (cpRead.UnreadableLines > 0)
             Add("checkpoint_unreadable", FindingSeverity.Incomplete, null, $"{cpRead.UnreadableLines} checkpoint line(s) could not be read.");
 
@@ -202,7 +202,12 @@ public sealed class AuditVerifier(string connectionString, AuditKeyRing keys, IC
         return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
-    private void VerifyCheckpointChain(string streamKey, IReadOnlyList<AuditCheckpoint> cps, Dictionary<long, AuditCheckpoint> bySeq,
+    /// <summary>
+    /// Checks the protected checkpoint chain of one stream: increasing sequence numbers (<c>checkpoint_order</c>, Failure), the PrevMac chain (<c>checkpoint_chain_broken</c>, Failure), the key
+    /// (<c>checkpoint_key_missing</c>, Incomplete) and the MAC (<c>checkpoint_mac_invalid</c>, Failure). Only checkpoints that pass every check enter <paramref name="bySeq"/> and <paramref name="lastValidSeq"/>.
+    /// Pure (no database, no file): shared by <see cref="AuditVerifier"/> and the offline export verification (<c>AuditExportCommands.VerifyBytesAsync</c>) so both apply the checkpoint evidence identically.
+    /// </summary>
+    internal static void VerifyCheckpointChain(string streamKey, IReadOnlyList<AuditCheckpoint> cps, AuditKeyRing keys, Dictionary<long, AuditCheckpoint> bySeq,
         Action<string, FindingSeverity, long?, string> add, ref long? lastValidSeq)
     {
         byte[] expectedPrev = AuditCheckpoint.GenesisPrevMac(streamKey);
