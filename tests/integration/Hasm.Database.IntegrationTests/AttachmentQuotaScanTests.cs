@@ -628,7 +628,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var plain = Ok(await Up(name: "plain.pdf"));
         Assert.EndsWith(" scan=off", await LastDetail(AttachmentAuditEvents.Uploaded));                                    // the upload audit records that the file was NOT scanned
         var r = Ok(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, false));
-        Assert.Equal((Pdf, true), (r.Bytes, r.Unscanned));                                                                  // served, the bytes verified, marked as not scanned
+        Assert.True(Pdf.AsSpan().SequenceEqual(r.Bytes)); Assert.True(r.Unscanned);                                                                  // served, the bytes verified, marked as not scanned
         Assert.Null(await ScanState(plain.Id));                                                                             // nothing is written: never labelled clean, no pending row
         Assert.Equal(0L, await Events(AttachmentAuditEvents.ScanRecorded));                                               // no scan result is claimed
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {EVN.Table}"));
