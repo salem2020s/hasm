@@ -64,7 +64,7 @@ if ($PSCmdlet.ShouldProcess($Target, 'install console, adapters and WSL side')) 
     if ($installedBefore -and $installedBefore -eq $cur) { Copy-Item -LiteralPath $f.FullName -Destination $dst -Force; $manifest['files'][$f.Name] = $newHash; $report.Add("updated $($f.Name) (backup in $backupDir)") }
     else { Copy-Item -LiteralPath $f.FullName -Destination "$dst.new" -Force; $report.Add("KEPT owner-modified $($f.Name); new version written as $($f.Name).new (backup in $backupDir)") }
   }
-  $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+  [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))   # UTF-8 WITHOUT BOM (5.1 Set-Content -Encoding UTF8 writes one)
   $bad = Test-OwnerOnlyAcl $adapterDst
   if ($bad.Count -gt 0) { throw "the adapters folder is writable by: $($bad -join ', ')" }
 }

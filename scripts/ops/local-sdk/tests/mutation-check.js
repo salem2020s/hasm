@@ -71,6 +71,11 @@ const MUTANTS = [
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
   { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
+  // F-01/F-04 (Windows encodings): the kit policy reader no longer tolerates a BOM / UTF-16, the JSON text keeps a BOM, the console forwards a BOM reservation
+  { id: 'kit-policy-bom-not-tolerated', file: 'scripts/ops/local-sdk/broker/kit-policy.js', test: 'kit.test.js', from: 'parseKitPolicy(L.readTextFileTolerant(file))', to: "parseKitPolicy(fs.readFileSync(file, 'utf8'))" },
+  { id: 'utf16le-bom-not-decoded', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return", to: "if (false) return" },
+  { id: 'reservation-json-bom-not-stripped', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "  text = stripBom(text);\n", to: "" },
+  { id: 'console-reservation-bom-not-handled', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "'utf-16' if raw[:2] in (b'\\xff\\xfe', b'\\xfe\\xff') else 'utf-8-sig'", to: "'utf-8'" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

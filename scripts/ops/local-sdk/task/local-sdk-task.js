@@ -57,10 +57,10 @@ const out = (o, code = 0) => { process.stdout.write(JSON.stringify({ schema: 'ha
 
 function parse(argv) { const a = { _: [] }; for (let i = 0; i < argv.length; i++) { const t = argv[i]; if (t.startsWith('--')) { const n = argv[i + 1]; if (n === undefined || n.startsWith('--')) a[t.slice(2)] = true; else { a[t.slice(2)] = n; i++; } } else a._.push(t); } return a; }
 function need(a, k) { if (a[k] === undefined || a[k] === true) throw Object.assign(new Error(`--${k} is required`), { code: 2 }); return a[k]; }
-function readRsv(file) { const text = fs.readFileSync(file, 'utf8'); const rsv = L.parseJsonText(text, 'reservation'); return { rsv, text }; }
+function readRsv(file) { const text = L.readTextFileTolerant(file); const rsv = L.parseJsonText(text, 'reservation'); return { rsv, text }; }
 // --reservation <file> (WSL path) or --reservation-b64 <base64 of the file text>, so a Windows console never has to share a path with WSL
-function readRsvArg(a) { if (a['reservation-b64'] && a['reservation-b64'] !== true) { const text = Buffer.from(String(a['reservation-b64']), 'base64').toString('utf8'); return { rsv: L.parseJsonText(text, 'reservation'), text }; } return readRsv(need(a, 'reservation')); }
-function socketPath(cfgFile) { const c = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); const p = c.admission && c.admission.socket_path; if (!p) throw new Error('admission.socket_path is not configured'); return p; }
+function readRsvArg(a) { if (a['reservation-b64'] && a['reservation-b64'] !== true) { const text = L.decodeTextTolerant(Buffer.from(String(a['reservation-b64']), 'base64')); return { rsv: L.parseJsonText(text, 'reservation'), text }; } return readRsv(need(a, 'reservation')); }
+function socketPath(cfgFile) { const c = JSON.parse(L.readTextFileTolerant(cfgFile)); const p = c.admission && c.admission.socket_path; if (!p) throw new Error('admission.socket_path is not configured'); return p; }
 function request(sock, obj, timeoutMs = 130000) {
   return new Promise((res, rej) => {
     const c = net.connect(sock); let b = ''; const t = setTimeout(() => { c.destroy(); rej(new Error('admission request timed out')); }, timeoutMs);
