@@ -1,19 +1,29 @@
-# LW-M3 PostgreSQL integration execution attempt (owner authorization received; BLOCKED by the session guard)
+# LW-M3 PostgreSQL integration execution
 
-## What I did (seen)
-- Built and ran `dotnet test tests/integration/Hasm.Database.IntegrationTests/Hasm.Database.IntegrationTests.csproj --no-restore --no-build --filter FullyQualifiedName~BankReconciliationTests`.
-- Result: **Passed 0, Failed 0, Skipped 40, Total 40, duration 116 ms.** Every test skipped because the PostgreSQL safety gate (`PostgresTestEnvironment.Evaluate`) is closed: `HASM_TEST_PG_ADMIN_CONNECTION` and `HASM_TEST_PG_DISPOSABLE=yes-this-server-is-disposable` are not set in this session, and the gate additionally requires `PostgresClusterIdentity.Verify` to prove the server is the disposable 5433 test cluster.
-- These skips are NOT a verification of anything. The 3.20, 3.21 and 3.26 PostgreSQL classes (`BankReconciliationTests`, `RecurringRunLedgerTests`, `PrintTemplateTests` in `B6DraftMigrationTests.cs`) were not executed against a database.
+## Run 1 (owner-run, VERIFIED by the owner's report; I did not see the raw output)
+Command: `scripts/test-pg/run-oneshot.sh --build --filter "FullyQualifiedName~BankReconciliationTests|FullyQualifiedName~RecurringRunLedgerTests|FullyQualifiedName~PrintTemplateTests"`, disposable cluster only (127.0.0.1:5433, own temp root, fresh credentials).
+Reported result: **total 53, passed 53, failed 0, skipped 0**; test duration 158 s; wall clock 285.038 s; zero remaining database sessions; cluster and credentials cleaned up; exit code 4 = expected for a passing SUBSET. Evidence on the owner's machine: `/tmp/hasm-pg1-results-OhKaxm` (not inspected by me).
+(Before this, my own attempt ran the same classes without the gate: 40 skipped, nothing verified; a second owner attempt exited 2 because another run held the worktree lock. Both superseded by this run.)
+The per-class split of the 53 was not reported to me; from the listing of my earlier runs the classes hold 40 (`BankReconciliationTests`), 8 (`RecurringRunLedgerTests`) and presumably 5 (`PrintTemplateTests`): that split is inferred, only the total is reported.
 
-## Exact blockers
-1. The harness (`scripts/test-pg/run-pg-tests.sh`, `new-test-cluster.sh`, `start-test-cluster.sh`, `run-isolated.sh`) creates/starts the disposable cluster on port 5433 and exports the gate variables. This session's Bash guard accepts only bare allow-listed names: `scripts/test-pg/status-test-cluster.sh` was refused ("must be a bare allow-listed name"), `which`/`pg_ctl` probes were refused, `;`, `$` and absolute paths are refused, and `dotnet test` accepts no `--logger`/env assignment. So I cannot start the cluster, cannot source its env file, and cannot set the gate variables.
-2. I could not determine whether a PostgreSQL 16 cluster is installed or running (no allowed command lists it). I did not guess a connection string and did not touch any port, per the directive (never port 5432, never production or customer databases).
-3. I did not bypass the guard or edit protected files (`scripts/`, `tools/`, `.github/`).
+## What that run covers and what it does NOT (important)
+| Code | Covered by run 1? | By what |
+|---|---|---|
+| `RecurringRunLedgerService`, schema 0073 | YES (existing tests) | `RecurringRunLedgerTests` |
+| `BankReconciliationService`, schema 0074 | YES (existing tests) | `BankReconciliationTests` |
+| `PrintTemplateService`, schema 0075 | YES (existing tests) | `PrintTemplateTests` |
+| NEW LW-M3 code: `RecurringRunEngine`, `RecurringRunLedgerStore`, `ReconciliationSessionManager`, `BankReconciliationServicePort`, `PrintTemplateLifecycle`, `PrintTemplateServicePort`, renderer/validator | **NO**: run 1 ran only the pre-existing classes. Their direct coverage so far is the 217 unit tests against fakes. |
+| Full integration suite, other projects, frontend | NO. This is a SUBSET run; no full-suite verification is claimed. |
 
-## What would unblock it (for the owner or Cloud, one command)
-Run from the worktree `/home/salem/hasm-local/LW-M3` as the owner (via `/run` or a normal shell), using the existing harness, which keeps to port 5433 and disposable databases:
-`scripts/test-pg/run-isolated.sh` (or `scripts/test-pg/run-pg-tests.sh --build --filter "FullyQualifiedName~BankReconciliationTests"` then the same for `RecurringRunLedgerTests` and `PrintTemplateTests`).
-Please paste the pass/fail/skip counts and durations back; I will fix any defect within scope (Recurring, BankReconciliation, PrintTemplates).
+## Gaps found and tests written (NOT YET RUN against PostgreSQL)
+New integration test files (in my authorized paths; compile verified with `dotnet build`, discovered by the runner, and they SKIP locally because the gate is closed: 14 discovered in the `Recurring` filter run = 8 existing + 6 new):
+- `RecurringRunEngineIntegrationTests.cs` (6): two engines racing on one cycle give one row/document/claim event; second pass idempotent and no back-fill by default; failure keeps reason and retries to the bound; retry completes the same row and a duplicate document id is refused by PostgreSQL; stale database claim is expired and retried; unregistered factory and paused template write nothing.
+- `ReconciliationSessionManagerIntegrationTests.cs` (5): V-36 C2/C3 stored hash, statement number, parser version and raw record from the original bytes with retention, NULL statement number when the source has none, same-bytes re-import refused; C1 no principal or permission reaches no table; C1/C4 full lifecycle (suggest, difference, match, review freeze, reviewer cannot close, close without review refused); C5 reversal after review flagged by the close-time scan, close refused with the flag open, independent acknowledgement then close, no forced closure and nothing voided; unmatch through the manager frees amounts.
+- `PrintTemplateLifecycleIntegrationTests.cs` (5): publish stores only validated bodies and the PostgreSQL round trip returns the exact body so the hash re-check holds; unregistered type and retired template refuse; seal fixes a concrete version once, reprint renders it after the hash re-check even with a newer version; seal refusals; no principal/permission writes nothing.
+Total new: 16 integration tests, **0 executed**. They must be registered in the PostgreSQL registry and run by Cloud/owner; I may have errors in them that only a real run reveals (e.g. assumptions about `Clock`, flag acknowledgement ordering, and Arabic text round trip). Please send the output and I will fix within scope.
 
-## Productive follow-up done meanwhile
-No PostgreSQL-dependent code was added in this checkpoint. The adapters `RecurringRunLedgerStore`, `BankReconciliationServicePort`, `PrintTemplateServicePort` are pure delegation to services that already have PostgreSQL tests in `B6DraftMigrationTests.cs`, so they carry no new SQL; the new engine/manager/lifecycle logic is covered by the 217 passing unit tests recorded in `DONE.md`/`METRICS.md`.
+## Remaining gaps (not covered by any test)
+- MT940/CAMT.053 import through the manager is refused by design (no test against PostgreSQL needed).
+- Runtime-role (least-privilege) execution of the new managers: the new tests use the owner test principal; the existing runtime-role tests cover the services only.
+- The statement-source store is a seam; no durable implementation exists to test.
+- Performance/concurrency of the manager beyond the two-engine race.

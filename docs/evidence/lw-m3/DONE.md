@@ -1,5 +1,7 @@
 # LW-M3 DONE (honest status)
 
+PostgreSQL addendum (see PG-EXECUTION.md): the pre-existing 0073/0074/0075 service classes passed 53/53 in an owner-run subset; the NEW code (engine, manager, lifecycle, adapters) has only unit coverage (fakes) plus 16 newly written, compiled but NOT yet executed PostgreSQL integration tests. Wherever "NOT VERIFIED: PostgreSQL behaviour of the adapters" appears below, it still holds for the new code.
+
 ## 5.1 stage 3 load validation: DONE as a written plan only
 `docs/evidence/lw-m3/5.1-stage3-plan.md`: scenario catalogue (read, write, mixed, contention, overlays, capacity, endurance), proposed thresholds (all marked as proposals pending OD-PERF), data-volume model S0 to S3, run procedure, operator checklist, requests to Cloud. No code in `tools/` (protected). NOT VERIFIED: everything in it (nothing was implemented or run).
 
