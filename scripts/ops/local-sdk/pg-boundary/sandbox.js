@@ -10,7 +10,7 @@
 // Wall clock (review NEW2-L1): the script ends in `timeout -s KILL <s>` as the namespace init; when it expires (or the step ends) init exits and the kernel kills the whole PID namespace. A parent-death signal
 // would not do: the kernel clears it when setpriv changes the uid.
 // Honest residual: a binfmt_misc handler registered with the F flag (WSLInterop) cannot be hidden by a mount namespace; the defence is that the interop socket, /init and /run/WSL do not
-// exist in this root, the environment is scrubbed and AF_VSOCK is denied; whether that holds on WSL2 is NOT VERIFIED (the owner self-check; wsl.conf [interop] enabled=false is recommended).
+// exist in this root, the environment is scrubbed and AF_VSOCK is denied; whether that holds on WSL2 is NOT VERIFIED (the owner self-check; wsl.conf [interop] enabled=false is recommended ONLY for a separate worker distro, never for the single kit distro that needs interop).
 const fs = require('fs');
 const path = require('path');
 
@@ -37,7 +37,7 @@ for p in /usr/lib/wsl/lib /usr/lib/wsl/drivers; do if [ -d "$p" ] && [ -n "$(ls 
 # the root contains NOTHING but the expected mounts, their parent directories and the generated files (no relocated automount, no stray directory)
 find / -xdev -mindepth 1 | awk -v expf="/.expect" 'BEGIN { while ((getline l < expf) > 0) { ok[l] = 1; n = split(l, a, "/"); p = ""; for (i = 2; i <= n; i++) { p = p "/" a[i]; anc[p] = 1 } } }
   { if (($0 in ok) || ($0 in anc)) next
-    if ($0 ~ "^/etc(/(passwd|group|nsswitch[.]conf|hosts|ld[.]so[.]cache|os-release|lsb-release))?$") next
+    if ($0 ~ "^/etc(/(passwd|group|nsswitch[.]conf|hosts|resolv[.]conf|ld[.]so[.]cache|os-release|lsb-release))?$") next
     if ($0 ~ "^/([.]expect|[.]seccomp[.]py|[.]probe[.]py|bin|sbin|lib|lib64)$") next
     print "unexpected path " $0; bad = 1 }
   END { exit bad }' >&2 || fail "the root holds an unexpected path"
@@ -53,7 +53,7 @@ python3 -I /.probe.py >/dev/null || fail "the seccomp probe failed (a denied sys
 exit 0`;
 
 const ISOLATE_SH = `set -eu
-NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; tsec="$9"; RW="\${10}"; RO="\${11}"; CHECK="\${12}"; SECCOMP="\${13}"; PROBE="\${14}"; shift 14
+NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; tsec="$9"; RW="\${10}"; RO="\${11}"; CHECK="\${12}"; SECCOMP="\${13}"; PROBE="\${14}"; DNS="\${15}"; shift 15
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mkdir -p "$NR"
@@ -70,6 +70,9 @@ mkdir -p "$NR/etc" "$NR/dev" "$NR/proc" "$NR/tmp" "$NR/.old"
 printf 'root:x:0:0:root:/nonexistent:/usr/sbin/nologin\\nworker:x:%s:%s::/nonexistent:/usr/sbin/nologin\\n' "$uid" "$gid" > "$NR/etc/passwd"
 printf 'root:x:0:\\nworker:x:%s:\\n' "$gid" > "$NR/etc/group"
 printf 'passwd: files\\ngroup: files\\nhosts: files\\n' > "$NR/etc/nsswitch.conf"; printf '127.0.0.1 localhost\\n' > "$NR/etc/hosts"
+# DNS (F-05) ONLY for the networked prefetch step (DNS=yes, never for a worker step and never with a private network namespace): glibc must consult DNS and needs the host resolver list.
+# A plain read-only COPY of the host /etc/resolv.conf (a regular file, not a bind, not a symlink: nothing of the host is reachable through it). NOT VERIFIED on a real WSL2 restore.
+if [ "$DNS" = yes ]; then printf 'passwd: files\\ngroup: files\\nhosts: files dns\\n' > "$NR/etc/nsswitch.conf"; if [ -r /etc/resolv.conf ]; then cat /etc/resolv.conf > "$NR/etc/resolv.conf"; chmod 0644 "$NR/etc/resolv.conf"; fi; fi
 for f in /etc/ld.so.cache /etc/os-release /etc/lsb-release; do if [ -f "$f" ]; then cp "$f" "$NR$f"; fi; done
 if [ -d /etc/ssl/certs ]; then bind_ro /etc/ssl/certs; fi
 if [ -d /etc/alternatives ]; then bind_ro /etc/alternatives; fi      # /usr/bin entries such as awk are symlinks into it
@@ -96,10 +99,11 @@ setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-
 exec timeout -s KILL "$tsec" prlimit --nproc="$nproc" --nofile="$nofile" --fsize="$fsize" --cpu="$cpu" --core=0 -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- python3 -I /.seccomp.py -- "$@"`;
 
 // argv of one sandboxed unprivileged step. `rw`/`ro` are the ONLY host paths that exist inside (same absolute paths); `net: 'private'` adds an empty network namespace.
-function sandboxArgv(cfg, argv, { net, rw = [], ro = [], limits, timeoutS = 7200 } = {}) {
+function sandboxArgv(cfg, argv, { net, dns = false, rw = [], ro = [], limits, timeoutS = 7200 } = {}) {
+  if (dns && net === 'private') throw new Error('dns needs the host network (it is only for the prefetch step)');
   const u = cfg.unpriv; const l = limits;
   for (const p of [...rw, ...ro]) if (typeof p !== 'string' || !path.isAbsolute(p) || /[\n\0]/.test(p)) throw new Error(`bind path invalid: ${p}`);
   return ['/usr/bin/unshare', '--mount', '--pid', '--fork', '--kill-child', ...(net === 'private' ? ['--net'] : []), '--', ...closeFdsArgv(['/bin/sh', '-c', ISOLATE_SH, 'sh',
-    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), String(timeoutS), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, PROBE_PY, ...argv])];
+    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), String(timeoutS), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, PROBE_PY, dns ? 'yes' : 'no', ...argv])];
 }
 module.exports = { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, PROBE_PY, CLOSE_FDS_PY, closeFdsArgv, sandboxArgv };

@@ -169,12 +169,14 @@ public class CashPresetRolesToolTests : ApprovalToolTestBase
         var company = await PrepareAsync();
         var env = ToolEnv();
         var member = await MemberAsync(company, "cli-cash");
+        var consumed = new List<(string Request, string Role)>();
         foreach (var (name, roleName, preset) in new[] { ("cash-account-manager", "Cash Account Manager", PresetRoles.CashAccountManagerId), ("cash-account-sensitive-viewer", "Cash Account Sensitive Viewer", PresetRoles.CashAccountSensitiveViewerId) })
         {
             var refusedWithout = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString());
             Assert.Equal(9, refusedWithout.Exit);
             Assert.Equal(0L, await RoleCount(member.Id, company, preset));
             var request = (await ApprovedGrantAsync(company, preset, member.Id)).ToString();
+            consumed.Add((request, roleName.ToLowerInvariant()));
             var grant = await AdminTool.RunWith(Options, env, $"grant-{name}", member.Login, company.ToString(), "--approval", request);
             Assert.True(grant.Exit == 0, grant.All);
             Assert.Contains($"The {roleName} role was granted (company-wide).", grant.Out);
@@ -192,7 +194,10 @@ public class CashPresetRolesToolTests : ApprovalToolTestBase
             foreach (var text in new[] { grant.All, again.All, revoke.All, missing.All }) { Assert.DoesNotContain(Options.AdminPassword!, text); Assert.DoesNotContain(Options.SystemDatabaseName!, text); }
         }
         var audit = SystemSchema.AccessAudit.Table;
-        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        // review L-1 (5.2 follow-ups): the grant events end with the consumed request id; each of the two grants names ITS OWN request, the removal events carry no approval
+        foreach (var (request, role) in consumed)
+            Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline {role} delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}; approval: {request}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}; approval: %' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
         Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % removal; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
     }
 }
