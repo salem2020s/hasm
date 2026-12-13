@@ -10,7 +10,7 @@
 | `dotnet build src/backend/Hasm.Admin/Hasm.Admin.csproj --no-restore` | Build succeeded, 0 warnings, 0 errors (after owner-run restore) |
 | `dotnet test tests/unit/Hasm.Infrastructure.Tests ... --filter AuditExportCommandsTests\|AuditRetentionReportTests` | 36 passed, 0 failed |
 | `dotnet test tests/unit/Hasm.Infrastructure.Tests` (whole project) | 4518 passed, 2 failed, 4520 total |
-| `dotnet build tests/integration/Hasm.Database.IntegrationTests` | NOT possible: not restored; the integration test file is therefore NOT compiled locally |
+| `dotnet build tests/integration/Hasm.Database.IntegrationTests --no-restore` (after a second owner-run restore) | Build succeeded, 0 errors (230 pre-existing warnings); `AuditExportDatabaseTests` compiles but was NOT run |
 
 The 2 failures are both pre-existing tests that conflict with the new wiring by design and that I may not edit (see NEEDS.md): `PrivilegeRoutingTests.Every_command_of_the_admin_tool_is_classified...` (N1: five commands need entries in `ApprovalRouting.AdminCommands`) and `AuditExportTests.Export_verifier_never_touches_a_database_or_the_filesystem_and_is_not_wired_into_production` (N3).
 
