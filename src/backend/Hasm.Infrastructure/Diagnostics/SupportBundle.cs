@@ -70,6 +70,10 @@ public static class SupportBundle
         return JsonSerializer.SerializeToUtf8Bytes(doc);
     }
 
+    /// <summary>OPTIONAL extension (TR-4.6-BUNDLE-CONTENTS): the same document and format with extra named sections (health, schema levels) after the normal entries. The extras pass the same name rule, redaction and bounds. <see cref="BuildPlain"/> itself is unchanged, so the existing path is byte-identical.</summary>
+    public static byte[] BuildPlainWithSections(IEnumerable<SupportBundleEntry> entries, IEnumerable<SupportBundleEntry>? extraSections, DateTimeOffset createdUtc) =>
+        BuildPlain(extraSections is null ? entries : entries.Concat(extraSections), createdUtc);
+
     /// <summary>After a tail cut the first line may have lost its key name (so its value would no longer be recognised): drop everything up to and including the first newline; no newline left means nothing is kept.</summary>
     internal static string DropPartialFirstLine(string text)
     {
