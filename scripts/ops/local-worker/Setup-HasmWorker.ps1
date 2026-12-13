@@ -12,6 +12,8 @@
 param(
   [switch]$Launch,
   [switch]$Interactive,
+  [string]$Package = 'LW-M1',
+  [string]$BriefRef = 'origin/main',
   [string]$SourceDistro = 'Ubuntu-24.04',
   [string]$LinuxUser = '',
   [string]$Root = 'C:\HASM\wsl'
@@ -21,7 +23,6 @@ $Worker = 'HASM-Worker'
 $Tar = Join-Path $Root 'hasm-worker.tar'
 $TarPartial = $Tar + '.partial'
 $State = Join-Path $Root 'setup-state.txt'
-$FirstMessage = 'Start package LW-M1: read .local-worker/TASK.md and the allocation policy appended below it; work phase by phase (3.8E, then 3.23, then 4.4) writing PLAN.md for each, keep docs/evidence/lw-m1/STATE.md current, record blockers in NEEDS.md and continue, finish with the metrics and ALL_TASKS_COMPLETE.'
 
 function Fail([string]$m) { Write-Host ('SETUP STOPPED: ' + $m) -ForegroundColor Red; exit 1 }
 function Info([string]$m) { Write-Host ('[hasm-worker] ' + $m) }
@@ -65,7 +66,6 @@ if ($LinuxUser -notmatch '^[a-z_][a-z0-9_-]{0,31}$' -or $LinuxUser -eq 'root') {
 $U = $LinuxUser
 Info ('Linux user: ' + $U)
 
-$ws = '/home/' + $U + '/hasm-local/LW-M1'
 $py = '/home/' + $U + '/hasm-local/.venv/bin/python'
 $console = '/home/' + $U + '/hasm-local/kit/hasm_console_v07.py'
 
@@ -122,12 +122,66 @@ hits=$( { find "$HOME" -maxdepth 1 -type f -name '.*' ; find "$HOME" -maxdepth 5
   Info 'isolation OK, key forwarded (not printed)'
 }
 
+
+# ---------- packages (allowed paths come from the assignment; the brief is read from the ref given by -BriefRef) ----------
+$AllowedM1 = @('src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.Infrastructure/Inventory/*Report*', 'src/backend/Hasm.Infrastructure/Costing/*Report*', 'src/backend/Hasm.Infrastructure/Updates/*', 'src/backend/Hasm.Api/Company/*Report*', 'src/backend/Hasm.Admin/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Update*', 'docs/api-contracts/*', 'docs/PHASE-3.8E*.md', 'docs/PHASE-3.23.md', 'docs/PHASE-4.4.md', 'docs/evidence/lw-m1/*')
+$AllowedM2 = @('src/backend/Hasm.Infrastructure/Receivables/*', 'src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs', 'src/backend/Hasm.Infrastructure/Licensing/*', 'src/backend/Hasm.Infrastructure/Inventory/*Tracking*', 'src/backend/Hasm.Infrastructure/Costing/*Tracking*', 'src/backend/Hasm.Api/Company/*Receivable*', 'src/backend/Hasm.Api/Company/*OpenItem*', 'src/backend/Hasm.Api/Company/*Credit*', 'src/backend/Hasm.Api/Licensing/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Receivable*', 'tests/integration/Hasm.Api.Tests/*Credit*', 'tests/integration/Hasm.Database.IntegrationTests/*Receivable*', 'tests/integration/Hasm.Database.IntegrationTests/*Credit*', 'tests/integration/Hasm.Database.IntegrationTests/*Tracking*', 'tests/integration/Hasm.Database.IntegrationTests/*Licence*', 'docs/api-contracts/*', 'docs/PHASE-3.17.md', 'docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md', 'docs/PHASE-4.2-L4B*.md', 'docs/evidence/lw-m2/*')
+$Pkgs = @{
+  'LW-M1' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M1.md'; Allowed = $AllowedM1; Phases = '(3.8E, then 3.23, then 4.4)'; Dir = 'lw-m1' }
+  'LW-M2' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M2.md'; Allowed = $AllowedM2; Phases = '(P1 3.17 R4/R5, then P2 3.8C S2.0, then P3 4.2 L4b/L4c)'; Dir = 'lw-m2' }
+}
+if (-not $Pkgs.ContainsKey($Package)) { Fail ('unknown package ' + $Package + '; known: ' + (($Pkgs.Keys | Sort-Object) -join ', ')) }
+$Pk = $Pkgs[$Package]
+$ws = '/home/' + $U + '/hasm-local/' + $Package
+$FirstMessage = 'Start package ' + $Package + ': read .local-worker/TASK.md and the allocation policy appended below it; work phase by phase ' + $Pk.Phases + ' writing PLAN.md for each, keep docs/evidence/' + $Pk.Dir + '/STATE.md current, record blockers in NEEDS.md and continue, finish with the metrics and ALL_TASKS_COMPLETE.'
+$sfx = if ($Package -eq 'LW-M1') { '' } else { ':' + $Package }
+
+function Prepare-Package {
+  if (-not (Done ('kit' + $sfx))) {
+    $kit = @'
+set -e
+[ -d ~/hasm-kit/.git ] || { echo "KIT_MISSING: ~/hasm-kit is not a git clone in this distro"; exit 3; }
+[ -x ~/hasm-local/.venv/bin/python ] || { echo "VENV_MISSING: ~/hasm-local/.venv"; exit 3; }
+git -C ~/hasm-kit remote set-url origin https://github.com/salem2020s/hasm.git
+git -C ~/hasm-kit fetch -q origin main
+case "__REF__" in origin/main) ;; *) git -C ~/hasm-kit fetch -q origin "__REF__" 2>/dev/null || git -C ~/hasm-kit fetch -q origin '+refs/heads/*:refs/remotes/origin/*';; esac
+git -C ~/hasm-kit checkout -q --detach origin/main
+git -C ~/hasm-kit show "__REF__:__BRIEF__" > ~/__PKG__-brief.md
+git -C ~/hasm-kit show origin/main:docs/LOCAL-WORKER-ALLOCATION.md >> ~/__PKG__-brief.md
+echo "BRIEF_READY from __REF__ ($(wc -l < ~/__PKG__-brief.md) lines), kit at $(git -C ~/hasm-kit rev-parse --short HEAD)"
+'@
+    $kit = $kit.Replace('__REF__', $BriefRef).Replace('__BRIEF__', $Pk.Brief).Replace('__PKG__', $Package)
+    Write-Host (Wsl-Script $kit $U)
+    Mark ('kit' + $sfx)
+  }
+  if (-not (Done ('workspace' + $sfx))) {
+    $args2 = ($Pk.Allowed | ForEach-Object { "--allowed '" + $_ + "'" }) -join ' '
+    $wsx = @'
+set -e
+if [ -f ~/hasm-local/__PKG__/.local-worker/TASK.md ]; then echo "WORKSPACE_EXISTS (kept)"; else
+  bash ~/hasm-kit/scripts/ops/local-worker/setup.sh --task __PKG__ --no-venv --brief ~/__PKG__-brief.md __ALLOWED__
+fi
+test -f ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_MISSING"; exit 3; }
+grep -q -- '--autocontinue' ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_TOO_OLD (no --autocontinue)"; exit 3; }
+echo WORKSPACE_READY
+'@
+    Write-Host (Wsl-Script $wsx.Replace('__ALLOWED__', $args2).Replace('__PKG__', $Package) $U)
+    Mark ('workspace' + $sfx)
+  }
+  if (-not (Done ('restored' + $sfx))) {
+    Info 'restoring dependencies (dotnet restore)'
+    Write-Host (Wsl-Script ('set -e; cd ~/hasm-local/' + $Package + ' && dotnet restore Hasm.slnx && echo RESTORED') $U)
+    Mark ('restored' + $sfx)
+  }
+}
+
 # ---------- launch mode ----------
 if ($Launch) {
-  foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened', 'kit', 'workspace', 'restored') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
+  foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
   Verify-Isolation
+  Prepare-Package
   $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
-  Info 'starting Claude Local on LW-M1 (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.'
+  Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.')
   $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
   try {
     if ($Interactive) {
@@ -234,46 +288,7 @@ echo HARDENED
 # 6. isolation check before anything else runs in the copy
 Verify-Isolation
 
-# 7. kit at origin/main, brief from main
-if (-not (Done 'kit')) {
-  $kit = @'
-set -e
-[ -d ~/hasm-kit/.git ] || { echo "KIT_MISSING: ~/hasm-kit is not a git clone in this distro"; exit 3; }
-[ -x ~/hasm-local/.venv/bin/python ] || { echo "VENV_MISSING: ~/hasm-local/.venv"; exit 3; }
-git -C ~/hasm-kit remote set-url origin https://github.com/salem2020s/hasm.git
-git -C ~/hasm-kit fetch -q origin main
-git -C ~/hasm-kit checkout -q --detach origin/main
-git -C ~/hasm-kit show origin/main:docs/local-worker/ASSIGNMENT-LW-M1.md > ~/lwm1-brief.md
-git -C ~/hasm-kit show origin/main:docs/LOCAL-WORKER-ALLOCATION.md >> ~/lwm1-brief.md
-echo "BRIEF_READY at $(git -C ~/hasm-kit rev-parse --short HEAD)"
-'@
-  Write-Host (Wsl-Script $kit $U)
-  Mark 'kit'
-}
-
-# 8. LW-M1 workspace (an existing one is kept)
-if (-not (Done 'workspace')) {
-  $allowed = @('src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.Infrastructure/Inventory/*Report*', 'src/backend/Hasm.Infrastructure/Costing/*Report*', 'src/backend/Hasm.Infrastructure/Updates/*', 'src/backend/Hasm.Api/Company/*Report*', 'src/backend/Hasm.Admin/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Update*', 'docs/api-contracts/*', 'docs/PHASE-3.8E*.md', 'docs/PHASE-3.23.md', 'docs/PHASE-4.4.md', 'docs/evidence/lw-m1/*')
-  $args2 = ($allowed | ForEach-Object { "--allowed '" + $_ + "'" }) -join ' '
-  $wsx = @'
-set -e
-if [ -f ~/hasm-local/LW-M1/.local-worker/TASK.md ]; then echo "WORKSPACE_EXISTS (kept)"; else
-  bash ~/hasm-kit/scripts/ops/local-worker/setup.sh --task LW-M1 --no-venv --brief ~/lwm1-brief.md __ALLOWED__
-fi
-test -f ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_MISSING"; exit 3; }
-grep -q -- '--autocontinue' ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_TOO_OLD (no --autocontinue)"; exit 3; }
-echo WORKSPACE_READY
-'@
-  Write-Host (Wsl-Script $wsx.Replace('__ALLOWED__', $args2) $U)
-  Mark 'workspace'
-}
-
-# 9. dependencies restored once
-if (-not (Done 'restored')) {
-  Info 'restoring dependencies (dotnet restore)'
-  Write-Host (Wsl-Script 'set -e; cd ~/hasm-local/LW-M1 && dotnet restore Hasm.slnx && echo RESTORED' $U)
-  Mark 'restored'
-}
+Prepare-Package
 
 Write-Host ''
 Write-Host 'SETUP COMPLETE. Isolation verified. Launch with this single line:' -ForegroundColor Green
