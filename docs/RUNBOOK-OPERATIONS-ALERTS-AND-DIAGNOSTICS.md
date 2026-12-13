@@ -21,7 +21,8 @@ Related runbook / دليل ذو صلة: `docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-B
 * A secret written as ordinary prose with no key name and no recognisable pattern (for example "the code is hunter2") cannot be detected.
 * Recovery word lists (mnemonics) without a key name are not detected.
 * A quoted value inside free text (for example a rejected input echoed in a validation message) is removed only by the dedicated SQL/validation entry points and for exceptions, not by the general text entry point. Therefore: log messages and alert messages must be fixed text; variable data should reach an alert only as an exception object.
-* Look-alike characters outside the built-in folding table, a key name split by anything other than line breaks (with surrounding spaces or tabs), in the support bundle a key name split over three or more log lines (the bundle checks pairs of adjacent lines), and base64 runs shorter than 16 characters are not covered.
+* Over-redaction (safe direction): an ordinary word at the end of a line can be joined with a name/value on the next line, e.g. `user logged in` + `key: rotated` is shown redacted.
+* Look-alike characters outside the built-in folding table, a key name split by anything other than line breaks (any line-break character or a written `\n`/`\r` escape, with blank lines and surrounding spaces or tabs), in the support bundle a key name split over three or more log lines (the bundle checks pairs of adjacent lines), and base64 runs shorter than 16 characters are not covered.
 **Operator rule.** Never type secrets into free-text fields that are logged. If you suspect a secret reached a log, treat it as exposed: rotate it (see the key rotation runbook) and keep the log restricted.
 
 ### 1.2 العربية
@@ -31,7 +32,8 @@ Related runbook / دليل ذو صلة: `docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-B
 * السر المكتوب كنص عادي بلا اسم مفتاح ولا نمط معروف (مثل «الرمز هو hunter2») لا يمكن اكتشافه.
 * قوائم كلمات الاسترداد (mnemonics) بلا اسم مفتاح لا تُكتشف.
 * القيمة المقتبسة داخل نص حر (مثل مُدخل مرفوض تعيده رسالة التحقق) لا تُحذف إلا عبر نقاط الدخول المخصّصة لنصوص SQL والتحقق وعند معالجة الاستثناءات، ولا تُحذف عبر نقطة معالجة النص العامة. لذلك يجب أن تكون رسائل السجل ورسائل التنبيه نصًا ثابتًا، وألّا تصل البيانات المتغيّرة إلى التنبيه إلا في كائن استثناء.
-* الحروف المشابهة شكلًا خارج جدول الحروف المعتمد، واسم المفتاح المقسوم بغير فواصل الأسطر (مع ما حولها من مسافات)، واسم المفتاح المقسوم على ثلاثة أسطر أو أكثر داخل حزمة الدعم (إذ تفحص الحزمة كل سطرين متجاورين)، وسلاسل base64 الأقصر من 16 محرفًا غير مشمولة.
+* إخفاء زائد (في الاتجاه الآمن): قد تُضمّ كلمة عادية في نهاية سطر إلى اسم وقيمة في السطر التالي، فمثلًا يظهر `user logged in` مع `key: rotated` مُخفًى.
+* الحروف المشابهة شكلًا خارج جدول الحروف المعتمد، واسم المفتاح المقسوم بغير فواصل الأسطر (أي محرف فاصل أسطر أو تهريب `\n`/`\r` مكتوب نصًا، مع الأسطر الفارغة وما حولها من مسافات)، واسم المفتاح المقسوم على ثلاثة أسطر أو أكثر داخل حزمة الدعم (إذ تفحص الحزمة كل سطرين متجاورين)، وسلاسل base64 الأقصر من 16 محرفًا غير مشمولة.
 **قاعدة للمشغّل.** لا تكتب أسرارًا في حقول نصية حرة تُسجَّل. وإذا اشتبهت في وصول سر إلى سجل فاعتبره مكشوفًا: غيّره (انظر دليل تدوير المفاتيح) وأبقِ السجل مقيّد الوصول.
 
 ---

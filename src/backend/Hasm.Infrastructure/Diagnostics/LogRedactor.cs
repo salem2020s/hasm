@@ -92,7 +92,10 @@ public static class LogRedactor
     }
 
     private static readonly Regex PgKeyDetail = new(@"\bKey \((?<c>[^)\r\n]{0,200})\)=\((?<v>[^)\r\n]{0,500})\)", O, Timeout);
-    private static readonly Regex LineBreakRun = new(@"[ \t]*[\r\n]+[ \t]*", O, Timeout);
+    // A run of line breaks (CR, LF, VT, FF, NEL, LS, PS, and the JSON/C escapes \n and \r written as text) with the spaces and tabs around them; whitespace-only lines inside
+    // the run belong to it (review N-1 of LW-47), so a blank line between two fragments of a split name does not hide it. Used only to find split key names.
+    private static readonly Regex LineBreakRun = new(@"[ \t]*(?:(?:[\r\n\v\f\u0085\u2028\u2029]|\\+[nr])[ \t]*)+", O, Timeout);
+    private static readonly char[] BreakChars = ['\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029'];
     private static readonly Regex UnicodeEscape = new(@"\\+u([0-9a-fA-F]{4})|\\+x([0-9a-fA-F]{2})", O, Timeout);
     private static readonly Regex Base64Run = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{16,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
 
@@ -112,8 +115,9 @@ public static class LogRedactor
     /// <summary>
     /// Detection-driven hardening. The escape and look-alike steps build an alternative VIEW of the text (JSON/hex escapes decoded, look-alikes folded; line breaks KEPT) and adopt it only when it exposes MORE
     /// sensitive name/value pairs than the text as given (an unquoted value runs to the end of its line, so within one line an earlier pair cannot hide a later one). Key names split over line breaks are found
-    /// per line break, independent of any earlier value (review M-1 of LW-47): a break is removed only when a sensitive name starts before it and that pair's separator lies after it. Ordinary text is therefore
-    /// never altered. Base64 runs that decode to a credential pair are replaced whole.
+    /// per line break, independent of any earlier value (review M-1 of LW-47): a break is removed only when a sensitive name starts before it and that pair's separator lies after it. Text without
+    /// such a break is not altered; a break IS removed (safe-direction over-redaction, documented in docs/PHASE-4.6.md) when an ordinary word before it and a name/value after it happen to form a sensitive name,
+    /// e.g. "user logged in\nkey: rotated" ("inkey: rotated" is redacted). Base64 runs that decode to a credential pair are replaced whole.
     /// </summary>
     private static string Harden(string s, Action budget)
     {
@@ -145,7 +149,7 @@ public static class LogRedactor
             w = sb.ToString();
             Adopt(w);
         }
-        if (s.Contains('\n') || s.Contains('\r'))
+        if (s.IndexOfAny(BreakChars) >= 0 || s.Contains('\\') || w.IndexOfAny(BreakChars) >= 0 || w.Contains('\\'))
         {
             budget();
             var joinedView = w == s ? s : JoinSplitNames(w, budget);
@@ -195,7 +199,8 @@ public static class LogRedactor
         {
             if ((i & 63) == 63) budget();
             var seg = s[segStart..breaks[i].Index];
-            if (seg.Length > 0 && WholeNameRun.IsMatch(seg)) carry += seg;   // a pure name fragment continues the name of the previous line
+            if (string.IsNullOrWhiteSpace(seg)) { }                           // nothing between two breaks: the name (if any) continues (N-1)
+            else if (WholeNameRun.IsMatch(seg)) carry += seg;                  // a pure name fragment continues the name of the previous line
             else { var t = TrailingNameRun.Match(seg); carry = t.Success ? t.Value : ""; carryBreaks.Clear(); }
             if (carry.Length > MaxSplitCarry)
             {
