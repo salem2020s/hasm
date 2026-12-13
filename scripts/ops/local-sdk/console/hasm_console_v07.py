@@ -201,10 +201,12 @@ def _worker_decision(w, data):
         # of a multi-component pattern ('*/config', '*/hooks/*', '*/**') or a '**' anywhere needs an explicit literal directory prefix ('src/**/*.cs');
         # a component that can match '.git' ('.gi*', '.g?t', '.*') is refused everywhere; only a bare '*' directly under a literal prefix is tolerated.
         v = str(v)
+        if re.search(r'[\s\x00-\x1f\x7f,]', v): return False   # R5-L1: the real tool splits a glob on whitespace and commas (and control characters): each part would be a separate pattern
         if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
         comps = v.split('/')
         if any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps): return False
         anc = anchored(v)
+        if not anc: return False   # R5-L1: gitignore semantics match a slash-free pattern ('config', 'HEAD', '*.sample') at ANY depth, .git included: a literal directory prefix is always required
         if not anc and (len(comps) > 1 or '**' in comps):
             if any(re.search(r'[*?]', c) for c in comps): return False
         recursive = False
@@ -220,7 +222,7 @@ def _worker_decision(w, data):
         pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
         if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive, stream, or a wildcard that could reach .git)'
         for key in ('file_path', 'path'):
-            if inp.get(key) is not None and re.search(r'[*?]', str(inp[key])): return False, f'{key} must not contain wildcards'
+            if inp.get(key) is not None and re.search(r'[*?\s\x00-\x1f\x7f,]', str(inp[key])): return False, f'{key} must not contain wildcards, whitespace, control characters or commas'
         if tool == 'Grep':
             # a Grep without a path (or rooted at the worktree without an anchored glob) would search the whole tree including .git
             if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'

@@ -60,8 +60,11 @@ const MUTANTS = [
   { id: 'seccomp-socketpair-allowed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'prog += family_block(NR_SOCKETPAIR)\n', to: '' },
   { id: 'seccomp-new-mount-lsm-calls-allowed', file: 'scripts/ops/local-sdk/pg-boundary/seccomp-exec.py', test: 'boundary.test.js', from: 'open_tree_attr=467, listmount=458, statmount=457, lsm_get_self_attr=459, lsm_set_self_attr=460, lsm_list_modules=461, ', to: '' },
   { id: 'copy-tree-in-host-netns', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "{ env: { PATH: '/usr/bin:/bin' }, net: 'private', ro: [src], rw: [copy] }) },", to: "{ env: { PATH: '/usr/bin:/bin' }, ro: [src], rw: [copy] }) }," },
+  // follow-up R5-L1: whitespace/comma/control characters in a glob are accepted again (the tool splits on them)
+  { id: 'glob-separators-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if re.search(r'[\\s\\x00-\\x1f\\x7f,]', v): return False", to: 'pass' },
+  { id: 'slash-free-glob-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "        if not anc: return False   # R5-L1", to: "        if False: return False   # R5-L1" },
   // follow-up R4-L1: a wildcard first component (`*/config`, `**`) is accepted without an explicit literal directory prefix; Grep without a path is accepted
-  { id: 'unanchored-wildcard-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: 'if not anc and (len(comps) > 1 or \'**\' in comps):', to: 'if False:' },
+  { id: 'unanchored-wildcard-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: '        anc = anchored(v)\n', to: '        anc = True\n' },
   { id: 'grep-without-path-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'\n            if inside(inp['path']) == '.'", to: "if inside(inp.get('path') or 'src') == '.'" },
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
