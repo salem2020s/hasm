@@ -14,6 +14,7 @@ Everything else, in particular `scripts/**`, `.github/**`, `tools/**`, `CLAUDE.m
 
 ## Run
 `node --test tests/ops/classify-changes.test.js` (Node 22+). Do not wire it into CI or `local-ci.sh` (protected; separate Cloud follow-up).
+Setup (WSL): `bash <kit>/scripts/ops/local-worker/setup.sh --task LW-001 --allowed tests/ops/classify-changes.test.js --allowed 'docs/evidence/lw-001/*' --test tests/ops/classify-changes.test.js --brief <kit>/docs/local-worker/TASK-LW-001-classify-changes-test.md`; the owner runs the test with `/test` (or the model with Bash `node --test tests/ops/classify-changes.test.js`).
 
 ## Report (last message of the session)
 Files added, the test count and the full output of the command, the head SHA, anything surprising in the script's behaviour. Do not claim passes that were not executed.

@@ -240,8 +240,9 @@ def _worker_decision(w, data):
     return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'
 
 # ---- supervised mode (owner directive 2026-12-13; docs/LOCAL-WORKER-SUPERVISED.md). No broker, no reservation, no local_workers_enabled, no lead lock: the owner watches the
-# session. The model gets Read/Glob/Grep (the worker containment rules plus a symlink check) and Write/Edit only on the task allow-list; NO shell, git or network. Tests and
-# commits are HUMAN slash commands (/test, /commit) running fixed argv arrays (no shell) inside WSL. Application guards, not an OS sandbox; every decision fails closed.
+# session. The model gets Read/Glob/Grep (the worker containment rules plus a symlink check), Write/Edit only on the task allow-list, and Bash only for commands that pass the
+# pattern guard below (bash_decision; everything else is refused with a hint to ask the owner for /run). Human slash commands: /test /run /commit /finish.
+# Application guards, not an OS sandbox: code the model runs (node, python, dotnet test) runs as the owner's WSL user; finish.sh is the mechanical scope check at delivery.
 PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github/|tools/verify/|\.claude/|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|src/backend/Hasm\.Infrastructure/Migrations|tools/schema/)|(^|/)migrations(/|$)', re.I)
 SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
 COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # phase 1 implements only node-test; the others refuse
@@ -257,7 +258,10 @@ def allowed_write(s, rel):
 
 def _supervised_decision(s, data):
     tool, inp = data.get('tool_name'), data.get('tool_input') or {}
-    if tool not in READ_TOOLS + WRITE_TOOLS: return False, f'tool {tool} is not allowed in supervised mode (no shell, no git, no network, no MCP)'
+    if tool == 'Bash':
+        if set(inp) - {'command', 'description', 'timeout'}: return False, 'Bash options other than command/description/timeout are not allowed (no background, no sandbox override)'
+        return bash_decision(s, inp.get('command'))
+    if tool not in READ_TOOLS + WRITE_TOOLS: return False, f'tool {tool} is not allowed in supervised mode (no network, no MCP, no agents)'
     real_root = os.path.realpath(s['cwd'])
     for key in ('file_path', 'path'):
         v = inp.get(key)
@@ -285,7 +289,8 @@ def supervised_setup(args, here=None):
         raise RuntimeError('REFUSED: --workdir must be on the native WSL filesystem (not /mnt, no traversal, no spaces)')
     cwd = wd if m else linux
     if m is None and os.path.realpath(cwd) != cwd: raise RuntimeError('REFUSED: --workdir must not be or contain a symlink')
-    here = here or Path(__file__).resolve().parents[4]
+    me = Path(__file__).resolve(); here = here or (me.parents[4] if len(me.parents) > 4 else me.parent)
+    if str(me).startswith(os.path.realpath(cwd) + os.sep): raise RuntimeError('REFUSED: this console must not run from inside --workdir')
     if os.path.realpath(cwd) == os.path.realpath(str(here)): raise RuntimeError('REFUSED: --workdir is the repository checkout of this console')
     lw = Path(cwd) / '.local-worker'
     need = {n: lw / n for n in ('allowed-paths.txt', 'BASE_SHA', 'TASK.md', 'commands.json')}
@@ -310,7 +315,7 @@ def run_argv(s, argv, timeout, clean=False):
     # argv array, no shell; inside WSL through `wsl.exe --exec` on Windows; env -C sets the workdir; the API key is never handed over
     pre = ['/usr/bin/env'] + (['-i'] if clean else []) + ['-C', s['linux']] + (['PATH=/usr/local/bin:/usr/bin:/bin'] if clean else [])
     cmd = (['wsl.exe', '-d', s['distro'], '--exec'] if s['distro'] else []) + pre + list(argv)
-    env = {k: v for k, v in os.environ.items() if k not in ('ANTHROPIC_API_KEY', 'WSLENV')}
+    env = {k: v for k, v in os.environ.items() if k not in secret_env_names()}
     r = subprocess.run(cmd, capture_output=True, timeout=timeout, shell=False, env=env, stdin=subprocess.DEVNULL)
     return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
 
@@ -365,10 +370,204 @@ def supervised_commit(s, note=''):
     return True, f'committed {len(items)} file(s): {", ".join(items)}\nNext (owner): {how}'
 
 
+SECRET_ENV = re.compile(r'(^ANTHROPIC_API_KEY$|TOKEN|KEY|SECRET|PASSW|CREDENTIAL|^GH_|^GITHUB_|^AWS_|^AZURE_|^NPM_CONFIG__AUTH|^NUGET_|^WSLENV$|^GIT_CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS)|^GIT_ASKPASS$|^SSH_)', re.I)
+
+
+def secret_env_names(environ=None):
+    names = {n for n in (environ if environ is not None else os.environ) if SECRET_ENV.search(n)}
+    return sorted(names | {'ANTHROPIC_API_KEY', 'GH_TOKEN', 'GITHUB_TOKEN', 'WSLENV'})
+
+
+def bash_prefix(s):
+    # prepended to every allowed Bash command (hook updatedInput): secrets unset in the tool shell, cwd forced to the workdir
+    names = ' '.join(n for n in secret_env_names() if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', n))
+    return f"unset {names} 2>/dev/null; cd -- '{s['linux']}' || exit 1; "
+
+
+HARD_DENY_CMDS = {'curl', 'wget', 'ssh', 'scp', 'sftp', 'sudo', 'su', 'doas', 'pkexec', 'gh', 'nc', 'ncat', 'netcat', 'telnet', 'ftp', 'rsync', 'socat', 'git-credential', 'chown', 'chmod', 'mount', 'dd'}
+HARD_DENY_RE = re.compile(r'(^|[\s;&|(`\'"=])(' + '|'.join(sorted(HARD_DENY_CMDS)) + r')(?=$|[\s;&|)`\'"])|(^|[\s\'"=:,])~|\$\{?HOME|(^|[\s\'"=:,<>])/(mnt|etc|root|proc|home|run|var|tmp)\b|(?<![A-Za-z0-9_-])\.(ssh|config|aws|gnupg)\b|\.git-credentials|'
+                          r'\.git/config|\.git/hooks|\.local-worker|\bpython3?\b[^|;&]*\s-[A-Za-z]*c\b|\s-m\s*http|\bgit\b[^|;&]*\s(push|remote|config|fetch|pull|clone|credential|submodule|filter-branch)\b', re.I)
+SECRET_PATH = ('.git', '.local-worker', '.ssh', '.config', '.git-credentials', '.aws', '.netrc', '.gnupg', '.docker', '.kube', '.npmrc', '.nuget')
+BUILD_DIRS = ('bin', 'obj', 'node_modules', 'TestResults', 'coverage', 'dist', '.vite')
+
+
+def hard_denied(cmd):
+    return not isinstance(cmd, str) or HARD_DENY_RE.search(cmd) is not None or any(ord(c) < 32 and c not in '\t' for c in cmd)
+
+
+def shell_words(cmd):
+    """Conservative tokenizer: returns segments [{'argv': [...], 'glob': [...], 'redir': [(op, target)]}] split on single '|'. Raises ValueError on anything else
+    (; & && || $ ` \\ ( ) { } ! # newline, here-documents, process substitution, unterminated quotes)."""
+    segs, words, globs, redir = [], [], [], []
+    cur, has, g, pend, i, n = '', False, False, None, 0, len(cmd)
+    def flush():
+        nonlocal cur, has, g, pend
+        if not has: return
+        if pend: redir.append((pend, cur)); pend = None
+        else: words.append(cur); globs.append(g)
+        cur, has, g = '', False, False
+    while i < n:
+        c = cmd[i]
+        if c == "'":
+            j = cmd.find("'", i + 1)
+            if j < 0: raise ValueError('unterminated quote')
+            cur += cmd[i + 1:j]; has = True; i = j + 1; continue
+        if c == '"':
+            j = cmd.find('"', i + 1)
+            if j < 0: raise ValueError('unterminated quote')
+            q = cmd[i + 1:j]
+            if re.search(r'[$`\\!]', q): raise ValueError('$, backtick, backslash or ! inside double quotes')
+            cur += q; has = True; i = j + 1; continue
+        if c in ' \t': flush(); i += 1; continue
+        if c == '|':
+            if cmd[i + 1:i + 2] == '|': raise ValueError('|| is not allowed')
+            flush()
+            if pend or not words: raise ValueError('empty pipeline segment')
+            segs.append({'argv': words, 'glob': globs, 'redir': redir}); words, globs, redir = [], [], []; i += 1; continue
+        if c in '<>':
+            fd = ''
+            if has and not g and cur in ('1', '2') and cmd[i - 1] == cur: fd, cur, has = cur, '', False
+            flush()
+            if pend: raise ValueError('redirection without target')
+            if cmd[i:i + 2] in ('<<', '<(', '>(', '<>', '>|'): raise ValueError('here-documents, process substitution and clobber are not allowed')
+            op = fd + ('>>' if cmd[i:i + 2] == '>>' else c); i += len(op) - len(fd)
+            if cmd[i:i + 2] in ('&1', '&2') and c == '>': redir.append((op + cmd[i:i + 2], None)); i += 2; continue
+            pend = op; continue
+        if c in ';&()`$\\{}!#\n\r' or ord(c) < 32 or unicodedata.category(c) in ('Cc', 'Cf', 'Zl', 'Zp', 'Co', 'Cs', 'Cn') or (c.isspace()): raise ValueError(f'character {c!r} is not allowed')
+        if c == '~' and not has: raise ValueError('~ is not allowed')
+        if c in '*?[]': g = True
+        cur += c; has = True; i += 1
+    flush()
+    if pend: raise ValueError('redirection without target')
+    if not words: raise ValueError('empty command')
+    segs.append({'argv': words, 'glob': globs, 'redir': redir})
+    return segs
+
+
+def bad_word(w, glob=False):
+    if w == '/dev/null': return None
+    if re.search(r'(^|[=:,])[/~]', w) or re.match(r'^-[A-Za-z0-9]+/', w): return f'{w!r}: absolute or home paths are not allowed'
+    comps = re.split(r'[/=:,]', w)
+    if '..' in comps: return f'{w!r}: .. is not allowed'
+    if any(c.lower().rstrip('. ') in SECRET_PATH for c in comps): return f'{w!r}: protected location'
+    if glob and any(c.startswith('.') or c.startswith('[') for c in comps): return f'{w!r}: a wildcard that can reach hidden paths'
+    return None
+
+
+def _git_rule(s, a):
+    sub = a[1] if len(a) > 1 else ''
+    if sub in ('status', 'diff', 'log', 'show'):
+        return None if not any(x.startswith(('--output', '--ext-diff', '--textconv', '-c', '--exec', '--git-dir', '--work-tree')) and x not in ('-c', '--cc') for x in a[2:]) else 'git option not allowed'
+    if sub == 'add':
+        paths = [x for x in a[2:] if x != '--']
+        return None if paths and all(not x.startswith('-') and allowed_write(s, x) for x in paths) else 'git add takes only explicit paths on the task allow-list'
+    if sub == 'commit':
+        rest, k = a[2:], 0
+        while k < len(rest):
+            if rest[k] == '-m' and k + 1 < len(rest): k += 2; continue
+            if rest[k] in ('-q', '--quiet'): k += 1; continue
+            return 'git commit allows only -m <message> and -q'
+        return None if '-m' in rest else 'git commit needs -m <message>'
+    if sub == 'restore': return None if all(x in ('--staged', '--worktree', '--') or not x.startswith('-') for x in a[2:]) and len(a) > 2 else 'git restore [--staged] -- <paths> only'
+    if sub == 'checkout': return None if len(a) > 3 and a[2] == '--' and not any(x.startswith('-') for x in a[3:]) else 'only git checkout -- <paths>'
+    if sub == 'branch': return None if a[2:] == ['--show-current'] else 'only git branch --show-current'
+    return f'git {sub} is not allowed (status, diff, log, show, add, commit, restore, checkout --, branch --show-current)'
+
+
+def _cmd_rule(s, a):
+    c = a[0]
+    if c in ('ls', 'cat', 'head', 'tail', 'wc', 'grep', 'diff', 'pwd'): return None
+    if c == 'rg': return None if not any(x.startswith(('--pre', '-z', '--search-zip')) for x in a) else 'rg --pre/--search-zip not allowed'
+    if c == 'sort': return None if not any(x.startswith(('--compress', '-o', '--output')) for x in a) else 'sort output/compress options not allowed'
+    if c == 'find': return None if not any(x in ('-exec', '-execdir', '-ok', '-okdir', '-delete') or x.startswith(('-fprint', '-fls')) for x in a) else 'find -exec/-delete/-fprint not allowed'
+    if c == 'sed':
+        opts = [x for x in a[1:] if x.startswith('-')]; scripts = [x for x in a[1:] if not x.startswith('-')][:1]
+        if any(o not in ('-n', '-E', '-r') for o in opts): return 'sed: only -n/-E (never -i)'
+        return None if scripts and re.fullmatch(r's/[^/]*/[^/]*/[gI0-9]*|[0-9]+(,[0-9]+)?p', scripts[0]) else 'sed: only s/a/b/[g] or N,Mp scripts'
+    if c == 'node': return None if len(a) > 1 and not any(x in ('-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '-i', '--interactive') or x.startswith(('--eval', '--print', '--require', '--import', '--loader', '--inspect')) for x in a[1:]) else 'node: no eval/print/require/import/inspect flags'
+    if c == 'npm':
+        sub = a[1] if len(a) > 1 else ''
+        if sub in ('test', 't', 'run', 'run-script'): return None
+        if sub in ('ci', 'install', 'i') and ('--offline' in a or '--prefer-offline' in a and sub == 'ci'): return None
+        return 'npm: only test, run <script>, ci/install --offline (ask the owner for /run otherwise)'
+    if c == 'npx': return None if '--no-install' in a or '--no' in a else 'npx needs --no-install'
+    if c == 'dotnet':
+        sub = a[1] if len(a) > 1 else ''
+        if sub in ('--info', '--version', '--list-sdks'): return None
+        if sub in ('build', 'test', 'format'): return None if '--no-restore' in a else f'dotnet {sub} needs --no-restore (restore uses the network: ask the owner to run /run dotnet restore)'
+        return f'dotnet {sub}: ask the owner to run it with /run'
+    if c in ('python3', 'python'):
+        if len(a) > 2 and a[1] == '-m' and a[2] in ('pytest', 'unittest'): return None
+        return None if len(a) > 1 and not a[1].startswith('-') and a[1].endswith('.py') else 'python3: only <script.py> or -m pytest|unittest'
+    if c == 'pytest': return None
+    if c == 'git': return _git_rule(s, a)
+    if c == 'mkdir': return None if all(x == '-p' or not x.startswith('-') for x in a[1:]) and len(a) > 1 else 'mkdir [-p] <dirs>'
+    if c in ('cp', 'mv'):
+        ps = [x for x in a[1:] if not x.startswith('-')]
+        if any(x.startswith('-') and x not in ('-f', '-v', '-n', '-p') for x in a[1:]) or len(ps) < 2: return f'{c}: options -f -v -n -p only, source and target needed'
+        if not allowed_write(s, ps[-1]) or (c == 'mv' and not all(allowed_write(s, x) for x in ps[:-1])): return f'{c}: the target (and for mv the sources) must be on the task allow-list'
+        return None
+    if c == 'rm':
+        ps = [x for x in a[1:] if not x.startswith('-')]; rec = any(x.startswith('-') and 'r' in x.lower() for x in a[1:])
+        if any(x.startswith('-') and x not in ('-f', '-r', '-rf', '-fr', '-R', '-v') for x in a[1:]) or not ps: return 'rm: options -f -r only, explicit paths needed'
+        build = lambda x: any(p in BUILD_DIRS for p in x.strip('/').split('/'))
+        return None if all(x not in ('.', '', '*') and (build(x) or (not rec and allowed_write(s, x))) for x in ps) else 'rm: only allowed files, or build output directories (bin, obj, node_modules, TestResults, ...)'
+    return None if False else f'{c} is not on the auto-allow list'
+
+
+def bash_decision(s, cmd):
+    """Supervised Bash guard, FAIL CLOSED: auto-allow only simple allow-listed commands; hard-deny network, privilege, secret and outside paths; anything else -> ask the owner (/run)."""
+    if not isinstance(cmd, str) or not cmd.strip(): return False, 'empty command'
+    if hard_denied(cmd): return False, 'HARD-DENIED (network, privilege, credentials, git remote/config, or a path outside the workdir); not available even through /run'
+    try: segs = shell_words(cmd)
+    except ValueError as exc: return False, f'not a simple command ({exc}); ask the owner to run it with /run <command>'
+    for seg in segs:
+        a = seg['argv']
+        if '/' in a[0] or '=' in a[0]: return False, 'the command must be a bare allow-listed name (no paths, no variable assignments)'
+        skip = {k + 1 for k, x in enumerate(a) if a[0] == 'git' and x == '-m'}
+        for k, (w, gl) in enumerate(zip(a, seg['glob'])):
+            if k in skip: continue
+            why = bad_word(w, gl)
+            if why: return False, why
+        for op, tgt in seg['redir']:
+            if tgt is None: continue
+            if op.endswith('<'):
+                why = bad_word(tgt)
+                if why: return False, why
+            elif tgt != '/dev/null' and not allowed_write(s, tgt): return False, f'redirection target {tgt!r} must be /dev/null or on the task allow-list'
+        why = _cmd_rule(s, a)
+        if why: return False, why + '; ask the owner to run it with /run <command> if it is needed'
+    return True, ''
+
+
+async def supervised_guard_async(s, data):
+    out = await worker_guard_async(s, data)
+    if out == {} and isinstance(data, dict) and data.get('tool_name') == 'Bash':
+        inp = dict(data['tool_input']); inp['command'] = bash_prefix(s) + inp['command']; inp['timeout'] = 600000
+        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'updatedInput': inp}}
+    return out
+
+
+def run_owner(s, cmd, out_limit=8000):
+    # /run: the owner's explicit approval of one command; still refuses the hard-deny set; bash -c inside the workdir, secrets scrubbed, 600 s timeout
+    if hard_denied(cmd): raise RuntimeError('HARD-DENIED even for /run (network, privilege, credentials, git remote/config, outside paths)')
+    try: rc, out = run_argv(s, ['bash', '--noprofile', '--norc', '-c', cmd], 600)
+    except subprocess.TimeoutExpired: rc, out = 124, 'TIMEOUT after 600s'
+    if len(out) > out_limit: out = '[... truncated ...]\n' + out[-out_limit:]
+    return rc, f'$ {cmd}\nexit={rc}\n{out}'
+
+
+def supervised_finish(s):
+    fin = s['finish'] or 'scripts/ops/local-worker/finish.sh'
+    rc, out = run_argv(s, ['bash', fin, '--dir', s['linux']], 600)
+    return rc == 0, out
+
+
 def supervised_system_prompt(s):
     return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
-            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. No shell, no git, no network. Never read or write secrets. The owner runs the approved tests with '
-            '/test and commits with /commit; never claim a test passed unless its /test output shows it.\n\n' + s['brief'])
+            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
+            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; no network, no credentials, no push. If a needed command is refused, '
+            'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
 # ---- end supervised mode
 
 
@@ -420,9 +619,9 @@ async def pilot(args):
     cwd = ROOT / 'streaming-pilot-v06' if wctx is None else Path(wctx['cwd'])
     if sctx is not None: cwd = Path(sctx['cwd'])
     elif wctx is None: cwd.mkdir(parents=True, exist_ok=True)
-    tools = [] if wctx is None and sctx is None else WORKER_TOOLS
+    tools = WORKER_TOOLS + ['Bash'] if sctx is not None else [] if wctx is None else WORKER_TOOLS
     async def guard(data, tool_use_id, context):
-        if sctx is not None: return await worker_guard_async(sctx, data)
+        if sctx is not None: return await supervised_guard_async(sctx, data)
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
     options = ClaudeAgentOptions(
         model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
@@ -513,7 +712,7 @@ async def pilot(args):
         if sctx is not None: print(f'HASM {VERSION} | SUPERVISED {sctx["task"]} | {sctx["cwd"]} | allowed: {", ".join(sctx["allowed"])} | no broker, no lead-lock access')
         elif wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
         else: print(f'HASM {VERSION} | WORKER slot {args.slot} | reservation {wctx["rid"]} | admitted by the broker | no lead-lock access')
-        print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /commit [message]' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
+        print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /run <command> /commit [message] /finish' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
         try:
             with patch_stdout():
                 while True:
@@ -551,8 +750,14 @@ async def pilot(args):
                         except Exception as exc: print(f'[Broker {line[1:]} error: {exc}]')
                         if not paused: wake.set()
                         print(f'[{"Paused: queued prompts are held, the running turn finishes" if paused else "Resumed"}]'); continue
-                    if sctx is not None and (line == '/test' or line.startswith('/test ') or line == '/commit' or line.startswith('/commit ')):
+                    if sctx is not None and line.split(' ')[0] in ('/test', '/commit', '/run', '/finish'):
                         if busy: print('[Refused while the model is working; wait for its result]'); continue
+                        if line == '/finish':
+                            ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_finish, sctx); print(f'[FINISH {"done" if ok else "REFUSED"}]\n{text}'); continue
+                        if line.startswith('/run '):
+                            try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_owner, sctx, line[5:])
+                            except Exception as exc: print(f'[RUN refused: {exc}]'); continue
+                            print(text); pending.append(f'Output of the owner-run command:\n{text}'); wake.set(); continue
                         if line.startswith('/commit'):
                             ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_commit, sctx, line[7:]); print(f'[COMMIT {"done" if ok else "not done"}] {text}'); continue
                         ids = line[5:].split() or [e.get('id') for e in sctx['commands']]

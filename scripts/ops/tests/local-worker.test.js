@@ -19,7 +19,7 @@ function fixture() {
   return { t, origin, root: path.join(t, 'root'), transfer: path.join(t, 'transfer') };
 }
 function setup(f, task = 'T1', extra = []) {
-  return sh('setup.sh', ['--task', task, '--origin', f.origin, '--root', f.root, '--allowed', 'tests/ops/*.test.js', '--allowed', 'docs/evidence/t1/*', ...extra], { home: f.t });
+  return sh('setup.sh', ['--task', task, '--origin', f.origin, '--root', f.root, '--allowed', 'tests/ops/*.test.js', '--allowed', 'docs/evidence/t1/*', '--test', 'tests/ops/a.test.js', '--no-venv', ...extra], { home: f.t });
 }
 const commit = (dir, rel, content, msg = 'work') => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), content); git(dir, 'add', rel); git(dir, 'commit', '-q', '-m', msg); };
 
@@ -32,8 +32,14 @@ test('setup: isolated clone, no push path, no credential helper, no hooks, fixed
   assert.equal(git(d, 'config', '--get', 'user.email'), 'claude-local@hasm.invalid');
   assert.equal(git(d, 'rev-parse', '--abbrev-ref', 'HEAD'), 'local/T1');
   assert.deepEqual(fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8').trim().split('\n'), ['tests/ops/*.test.js', 'docs/evidence/t1/*']);
-  const s = JSON.parse(fs.readFileSync(path.join(d, '.claude/settings.local.json'), 'utf8')).permissions.deny;
-  for (const must of ['Bash(git push:*)', 'Read(~/.ssh/**)', 'Read(/mnt/c/**)', 'Edit(CLAUDE.md)', 'Bash(sudo:*)']) assert.ok(s.includes(must), must);
+  assert.ok(!fs.existsSync(path.join(d, '.claude')), 'no Claude Code CLI settings: the SDK console guard replaces them');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.local-worker/commands.json'), 'utf8')).commands, [{ id: 'test-1', kind: 'node-test', argv: ['node', '--test', 'tests/ops/a.test.js'], timeout_s: 600, network: false }]);
+  assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish.sh'));
+  for (const k of ['finish.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
+  assert.ok(fs.existsSync(path.join(d, '.local-worker/TASK.md')));
+  assert.match(fs.readFileSync(path.join(d, '.local-worker/STARTED_AT'), 'utf8'), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
+  assert.match(r.stdout, /\$env:WSLENV='ANTHROPIC_API_KEY\/u'; wsl\.exe -d \S+ --cd \S+ --exec \S+\/\.venv\/bin\/python \S+\/kit\/hasm_console_v07\.py --supervised --workdir \S+T1/);
+  assert.equal(git(d, 'status', '--porcelain'), '', 'kit files are excluded from the clone status');
   assert.match(fs.readFileSync(path.join(d, '.git/info/exclude'), 'utf8'), /\.local-worker\//);
 });
 
@@ -44,6 +50,7 @@ test('setup refuses: existing dir, root under /mnt, bad task id, missing or unsa
   assert.equal(sh('setup.sh', ['--task', '../x', '--origin', f.origin, '--root', f.root, '--allowed', 'a'], { home: f.t }).status, 2);
   assert.equal(sh('setup.sh', ['--task', 'T3', '--origin', f.origin, '--root', f.root], { home: f.t }).status, 2);
   assert.equal(sh('setup.sh', ['--task', 'T4', '--origin', f.origin, '--root', f.root, '--allowed', '../x'], { home: f.t }).status, 2);
+  for (const bad of ['../x.test.js', 'a b.js', 'x.js;id', '/tmp/x.js']) assert.equal(sh('setup.sh', ['--task', 'T5', '--origin', f.origin, '--root', f.root, '--allowed', 'a', '--test', bad, '--no-venv'], { home: f.t }).status, 2, bad);
 });
 
 test('finish: exports a verifiable bundle for an in-scope linear commit; the owner can fetch it', () => {

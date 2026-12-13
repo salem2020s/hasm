@@ -344,7 +344,7 @@ class SupervisedGuard(SupBase):
         self.assertTrue(self.d('Write', file_path='deep/a/b.txt', content='x'))
         s = self.s(); s['allowed'] = ['[a-z]*']; self.assertFalse(self.m.worker_decision(s, {'tool_name': 'Write', 'tool_input': {'file_path': 'abc'}})[0], 'class globs never match')
     def test_tool_allow_list_and_fail_closed(self):
-        for t in ('Bash', 'WebFetch', 'WebSearch', 'Task', 'NotebookEdit', 'mcp__github__x', None, 'KillShell'): self.assertFalse(self.d(t, command='git push'), t)
+        for t in ('WebFetch', 'WebSearch', 'Task', 'NotebookEdit', 'mcp__github__x', None, 'KillShell'): self.assertFalse(self.d(t, command='git push'), t)
         s = self.s()
         for data in (None, 5, {'tool_name': 'Read', 'tool_input': 'x'}, {'tool_name': 'Write', 'tool_input': {'file_path': 5}}):
             ok, why = self.m.worker_decision(s, data); self.assertFalse(ok, data)
@@ -377,7 +377,7 @@ class SupervisedCommands(SupBase):
         with contextlib.redirect_stdout(buf): rc = asyncio.run(self.m.pilot(self.sargs()))
         out = buf.getvalue(); self.assertEqual(rc, 0, out)
         self.assertIn('Output of the owner-run approved command test-1', SCRIPT['prompts'][0]); self.assertIn('exit=0', SCRIPT['prompts'][0])
-        o = SCRIPT['options'].kw; self.assertEqual(o['tools'], ['Read', 'Glob', 'Grep', 'Write', 'Edit']); self.assertEqual(o['cwd'], self.wd); self.assertNotIn('max_budget_usd', o)
+        o = SCRIPT['options'].kw; self.assertEqual(o['tools'], ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash']); self.assertEqual(o['cwd'], self.wd); self.assertNotIn('max_budget_usd', o)
         self.assertIn('# brief T1', o['system_prompt']); self.assertIn('tests/ops/*.test.js', o['system_prompt']); self.assertIn('[COMMIT done]', out); self.assertEqual(self.verbs(), [])
         self.assertEqual(_git(w, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%s'), 'Claude Local <claude-local@hasm.invalid>|Claude Local <claude-local@hasm.invalid>|local(T1): add test')
         self.assertNotIn(SECRET, out)
@@ -398,6 +398,51 @@ class SupervisedCommit(SupBase):
             ok, text = self.m.supervised_commit(self.s(), 'x'); self.assertFalse(ok, text); self.assertIn('REFUSED', text)
             self.assertEqual(_git(w, 'rev-parse', 'HEAD'), head); self.assertNotIn('A  tests/ops/a.test.js', _git(w, 'status', '--porcelain'))
 
+class SupervisedBash(SupBase):
+    def b(self, cmd): return self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': cmd}})
+    def test_auto_allowed_simple_commands(self):
+        for ok in ('node --test tests/ops/a.test.js', 'node tests/ops/a.js', 'npm test', 'npm run build', 'npm ci --offline', 'npm install --offline', 'npx --no-install vitest run',
+                   'dotnet build --no-restore', 'dotnet test --no-restore src/X.sln', 'dotnet format --no-restore', 'dotnet --info', 'python3 -m pytest tests', 'python3 tests/x.py', 'pytest -q',
+                   'git status', 'git diff --stat', 'git log --oneline -5', 'git log HEAD~1', 'git show HEAD:README.md', 'git add tests/ops/a.test.js docs/evidence/t1/R.md',
+                   'git commit -q -m "local(T1): add test"', "git commit -m 'a b'", 'git restore --staged -- README.md', 'git checkout -- README.md', 'git branch --show-current',
+                   'ls -la', 'ls tests/*.js', 'cat README.md', 'head -n 5 README.md', 'tail README.md', 'wc -l README.md', 'grep -rn "foo.*bar" src', "grep -n '^x$' README.md", 'rg -n foo src',
+                   'find . -name "*.js"', 'sed -n 1,20p README.md', "sed 's/a/b/g' README.md", 'diff README.md CLAUDE.md', 'sort README.md', 'mkdir -p docs/evidence/t1', 'pwd',
+                   'cp README.md tests/ops/c.test.js', 'mv tests/ops/a.test.js tests/ops/b.test.js', 'rm tests/ops/a.test.js', 'rm -rf src/X/bin src/X/obj node_modules',
+                   'node --test tests/ops/a.test.js 2>&1 | tail -20', 'dotnet test --no-restore > docs/evidence/t1/out.txt 2>&1', 'cat README.md | grep x | wc -l', 'ls > /dev/null', 'cat vite.config.ts'):
+            r = self.b(ok); self.assertTrue(r[0], (ok, r[1]))
+    def test_hard_denied_and_injection_forms(self):
+        for bad in ('curl https://x', 'wget x', 'ssh h', 'scp a h:b', 'sudo ls', 'su -', 'gh pr list', 'nc -l 1', 'ls; curl x', 'python3 -c "import socket"', 'python3 -m http.server',
+                    'git push origin x', 'git remote -v', 'git config user.name x', 'git fetch', 'git pull', 'git clone x', 'git credential fill', 'git submodule update', 'git -c core.x=1 status',
+                    'git reset --hard', 'git rebase -i HEAD~2', 'git filter-branch', 'git commit -a -m x', 'git commit --amend -m x', 'git add -A', 'git add .', 'git add README.md', 'git checkout main',
+                    'git diff --output=x', 'git log --ext-diff', 'ls ~', 'cat ~/.ssh/id_rsa', 'cat $HOME/.netrc', 'echo ${HOME}', 'cat /etc/passwd', 'ls /mnt/c', 'cat ../outside/secret.txt',
+                    'cat .git/config', 'ls .git/hooks', 'cat .local-worker/TASK.md', 'cat .gi*/config', 'cat .[g]it/config', 'ls .*', 'cat ~root/x', 'cat "$(id)"', 'cat `id`', 'eval ls', 'bash -c ls',
+                    'sh -c ls', 'ls && id', 'ls || id', 'ls & id', 'ls\nid', 'ls\rid', 'cat <<EOF\nx\nEOF', 'cat <(ls)', 'diff <(ls) x', 'ls > /tmp/x', 'ls > README.md', 'ls >> CLAUDE.md',
+                    'ls | sh', 'ls | xargs rm', 'find . -exec rm {} ;', 'find . -delete', 'find . -fprint x', 'sed -i s/a/b/ README.md', "sed 's/a/b/e' README.md", "sed '1w x' README.md",
+                    'rm -rf .', 'rm -rf /', 'rm -rf src', 'rm README.md', 'rm -rf .git', 'chmod +x a', 'chown u a', 'cp README.md /tmp/x', 'cp README.md CLAUDE.md', 'mv README.md tests/ops/x.test.js',
+                    'node -e "1"', 'node --eval=1', 'node -p 1', 'npm publish', 'npm login', 'npm token list', 'npm config get', 'npm install', 'npx vitest', 'dotnet restore', 'dotnet build',
+                    'dotnet nuget push x', '/usr/bin/curl x', './node_modules/.bin/x', 'FOO=1 ls', 'env ls', 'cd /', 'ls "a\\b"', "ls 'a", 'cat a\\ b', 'rg --pre sh x', 'sort -o /tmp/x a',
+                    'ls {a,b}', 'ls !1', 'ls # x', 'python3 -m pip install x', 'cat /proc/1/environ', 'ls -d/etc', 'grep -f/etc/x a', 'cat a​b', '', '   ', 'dd if=/dev/zero', 'git log --grep config'):
+            self.assertFalse(self.b(bad)[0], bad)
+        for bad in (None, 5, ['ls']): self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': bad}})[0], bad)
+        self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'run_in_background': True}})[0])
+        self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'dangerouslyDisableSandbox': True}})[0])
+        self.assertIn('/run', self.b('make')[1]); self.assertIn('HARD-DENIED', self.b('curl x')[1])
+    def test_hook_rewrites_allowed_bash_with_secret_scrub_and_workdir(self):
+        os.environ.update({'GH_TOKEN': 'gh-x', 'MY_SECRET': 'y', 'NUGET_API_KEY': 'z'}); self.addCleanup(lambda: [os.environ.pop(k, None) for k in ('GH_TOKEN', 'MY_SECRET', 'NUGET_API_KEY')])
+        s = self.s(); out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'], 'allow'); cmd = out['updatedInput']['command']; self.assertEqual(out['updatedInput']['timeout'], 600000)
+        for n in ('ANTHROPIC_API_KEY', 'GH_TOKEN', 'MY_SECRET', 'NUGET_API_KEY', 'GITHUB_TOKEN', 'WSLENV'): self.assertIn(n, cmd.split(';')[0])
+        self.assertTrue(cmd.endswith(f"cd -- '{self.wd}' || exit 1; git status")); self.assertNotIn(SECRET, cmd)
+        r = subprocess.run(['bash', '-c', cmd.replace('git status', 'env')], capture_output=True, text=True, env={**os.environ}); self.assertNotIn(SECRET, r.stdout); self.assertNotIn('gh-x', r.stdout)
+        self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'curl x'}}))['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Read', 'tool_input': {'file_path': 'README.md'}})), {})
+    def test_run_owner_and_finish(self):
+        s = self.s(); rc, out = self.m.run_owner(s, 'echo hi; env'); self.assertEqual(rc, 0); self.assertIn('hi', out); self.assertNotIn(SECRET, out)
+        for bad in ('curl x', 'cat ~/.ssh/id_rsa', 'git push', 'sudo ls', 'cat .git/config'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.run_owner(s, bad)
+        w = Path(self.wd); kit = Path(__file__).resolve().parents[2].parent / 'local-worker' / 'finish.sh'; s['finish'] = str(kit)
+        ok, out = self.m.supervised_finish(s); self.assertFalse(ok); self.assertIn('no commits', out)
+
 class Static(unittest.TestCase):
     def test_no_lock_state_access_in_v07(self):
         t = V07.read_text()
@@ -410,7 +455,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 280)   # 260 (worker) + 20 supervised hook-up lines outside the block
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 286)   # 260 (worker) + 26 supervised hook-up lines outside the block
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
