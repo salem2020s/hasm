@@ -94,8 +94,36 @@ function scrubFixtures(only) {      // `only` = { accounts: [...], dirs: [...] }
   for (const d of r.dirs) { try { const st = fs.lstatSync(d); if (st.isDirectory() && st.uid === 0) fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
   return r;
 }
+// ---- stale-run scrub (cancellation / SIGKILL recovery). Every run records an owner file (pid + start time + pre-existing accounts) in its private base directory (tmpguard.js). A run whose owner is
+// GONE (pid absent or start time different) is dead: only the entries of ITS OWN ledgers are removed (fixture directories recorded in fixture-ledger.jsonl, test-uid processes recorded in
+// process-ledger.jsonl, the base directory). Live runs are never touched. Fixture accounts (test-only names in the reserved uid range) are removed only when NO run is alive and only those absent from
+// the pre-existing set of a dead run; production names and uids can never match FIX_ACCOUNT. `opts` is injectable for tests: { tmpRoot, varLib, accounts:false }.
+function writeOwner(base) { try { fs.writeFileSync(path.join(base, 'owner.json'), JSON.stringify({ pid: process.pid, start: (procInfo(process.pid) || {}).start || 0, run: RUN_ID, pre_accounts: [...preAccounts()] })); } catch (e) { /* best effort */ } }
+function scrubStale(opts = {}) {
+  const os = require('os'); const tmpRoot = opts.tmpRoot || process.env.LSDK_TMP_ROOT || os.tmpdir(); const varLib = opts.varLib || process.env.LSDK_VARLIB || '/var/lib'; const me = process.getuid ? process.getuid() : -1;
+  const rep = { dead_runs: [], live_runs: 0, dirs: [], processes: [], accounts: [] }; const pres = [];
+  let names = []; try { names = fs.readdirSync(tmpRoot).filter((n) => /^lsrun-/.test(n)); } catch (e) { return rep; }
+  for (const n of names) {
+    const base = path.join(tmpRoot, n); let o; try { const st = fs.lstatSync(base); if (!st.isDirectory() || st.uid !== me) continue; o = JSON.parse(fs.readFileSync(path.join(base, 'owner.json'), 'utf8')); } catch (e) { continue; }
+    const cur = procInfo(o.pid); if (cur && cur.start === o.start && cur.state !== 'Z') { rep.live_runs += 1; continue; }
+    rep.dead_runs.push(n); pres.push(new Set(o.pre_accounts || []));
+    const lines = (f) => { try { return fs.readFileSync(path.join(base, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (e) { return []; } };
+    for (const e of lines('process-ledger.jsonl')) { const i = procInfo(e.pid); if (i && i.start === e.start && i.uid >= TEST_UID_MIN && i.uid <= TEST_UID_MAX && i.state !== 'Z') { try { process.kill(i.pid, 'SIGKILL'); rep.processes.push(i.pid); } catch (x) { /* gone */ } } }
+    for (const e of lines('fixture-ledger.jsonl')) {
+      const d = e.dir; if (typeof d !== 'string' || path.dirname(d) !== varLib || !FIX_DIR.test(path.basename(d))) continue;   // only the exact fixture prefixes directly under var/lib
+      try { const st = fs.lstatSync(d); if (st.isDirectory() && st.uid === me) { fs.rmSync(d, { recursive: true, force: true }); rep.dirs.push(d); } } catch (x) { /* already gone */ }
+    }
+    try { fs.rmSync(base, { recursive: true, force: true }); } catch (x) { /* best effort */ }
+  }
+  if (opts.accounts !== false && process.env.LSDK_SCRUB_ACCOUNTS !== '0' && me === 0 && rep.dead_runs.length && !rep.live_runs) {
+    const { spawnSync } = require('child_process');
+    for (const a of fixtureResidue().accounts) if (pres.some((p) => !p.has(a))) { spawnSync('/usr/sbin/userdel', [a]); spawnSync('/usr/sbin/groupdel', [a]); rep.accounts.push(a); }
+  }
+  return rep;
+}
+if (require.main === module && process.argv[2] === '--scrub-stale') { const r = scrubStale(); process.stdout.write(`${JSON.stringify(r)}\n`); process.exitCode = 0; }
 const STARTED = (procInfo(process.pid) || {}).start || 0;
 function runAll() { if (ran) return; ran = true; try { killTestProcesses(STARTED); } catch (e) { /* best effort */ } for (const f of fns.splice(0).reverse()) { try { f(); } catch (e) { /* best effort */ } } }
 process.on('exit', runAll);
 for (const sg of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sg, () => { runAll(); process.exit(143); });
-module.exports = { RUN_ID, isOurs, startTracker, recordDir, foreignProcesses, onExit: (f) => { ran = false; fns.push(f); }, runAll, testProcesses, killTestProcesses, fixtureResidue, scrubFixtures, TEST_UID_MIN, TEST_UID_MAX };
+module.exports = { RUN_ID, scrubStale, writeOwner, isOurs, startTracker, recordDir, foreignProcesses, onExit: (f) => { ran = false; fns.push(f); }, runAll, testProcesses, killTestProcesses, fixtureResidue, scrubFixtures, TEST_UID_MIN, TEST_UID_MAX };

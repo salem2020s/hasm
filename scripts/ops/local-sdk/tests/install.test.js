@@ -103,7 +103,7 @@ const PS_FILES = ['HasmSdkCommon.ps1', 'Install-HasmLocalSdk.ps1', 'Validate-Has
 const stripPs = (t) => t.replace(/<#[\s\S]*?#>/g, '').replace(/#.*$/gm, '').replace(/'[^']*'/g, "''");
 test('powershell: every entry point exists with the documented parameters and defaults', () => {
   for (const f of PS_FILES) assert.ok(fs.existsSync(path.join(INST, f)), f);
-  const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\$Target = 'C:\\HASM\\AgentSDK'/); assert.match(i, /SupportsShouldProcess/); assert.match(i, /install-wsl\.sh/); assert.match(i, /'root'/); assert.match(i, /hasm_console_v06\.py\.bak-/); assert.match(i, /Set-OwnerOnlyAcl/);
+  const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\$Target = 'C:\\HASM\\AgentSDK'/); assert.match(i, /SupportsShouldProcess/); assert.match(i, /install-wsl\.sh/); assert.match(i, /Invoke-HasmGuarded/); assert.match(ps('HasmSdkCommon.ps1'), /'root'/); assert.match(i, /hasm_console_v06\.py\.bak-/); assert.match(i, /Set-OwnerOnlyAcl/);
   const v = ps('Validate-HasmLocalSdk.ps1'); assert.match(v, /local-sdk-validate\.sh/); assert.match(v, /windows-wsl-kit/); assert.match(v, /exit 1/); assert.match(v, /Assert-AdapterHashes/);
   assert.match(ps('Activate-HasmLocalSdk.ps1'), /\[switch\]\$ConfirmActivation/); assert.match(ps('Activate-HasmLocalSdk.ps1'), /exit 17/); assert.match(ps('Activate-HasmLocalSdk.ps1'), /'activate', '--confirm-activation'/);
   assert.match(ps('Start-HasmLocalSdk.ps1'), /workers_enabled\\?":true/); assert.match(ps('Start-HasmLocalSdk.ps1'), /hasm_console_v07\.py/);
@@ -120,15 +120,23 @@ test('powershell: balanced braces/parentheses and no destructive commands or pri
     assert.ok(!/Remove-Item|Set-ExecutionPolicy|Start-Process\s+.*-Verb\s+RunAs|net\s+user|Add-LocalGroupMember|icacls|Everyone|BUILTIN\\Users|Authenticated Users/i.test(t), f + ' destructive/privilege command');
     assert.ok(!/CLAUDE\.md|\.github|tools[\\/]verify/.test(t), f + ' mentions protected paths');
   }
-  assert.match(ps('HasmSdkCommon.ps1'), /SetAccessRuleProtection\(\$true, \$false\)/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-18/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-32-544/);
+  assert.match(ps('HasmSdkCommon.ps1'), /D:PAI\(A;OICI;FA;;;\$MeSid\)\(A;OICI;FA;;;SY\)\(A;OICI;FA;;;BA\)/);
 });
-test('powershell: Set-OwnerOnlyAcl reads and writes ONLY the DACL (no Set-Acl with a fresh security object, which needs SeSecurityPrivilege), enforcement unchanged', () => {
-  const raw = ps('HasmSdkCommon.ps1'); const m = /function Set-OwnerOnlyAcl\b[\s\S]*?\n\}/.exec(raw); assert.ok(m, 'function present'); const body = m[0].split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+test('powershell: Set-OwnerOnlyAcl reads and writes ONLY the DACL and REPLACES it by the exact SDDL (PR 778 L1/L3); Test-OwnerOnlyAcl compares against the same exact DACL', () => {
+  const raw = ps('HasmSdkCommon.ps1'); const fnBody = (name) => { const m = new RegExp(`function ${name}\\b[\\s\\S]*?\\n\\}`).exec(raw); assert.ok(m, name + ' present'); return m[0].split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'); };
+  const body = fnBody('Set-OwnerOnlyAcl');
   assert.ok(!/\bSet-Acl\b/.test(body), 'Set-Acl would persist beyond the DACL (SeSecurityPrivilege for a non-elevated administrator)');
   assert.match(body, /GetAccessControl\(\[System\.Security\.AccessControl\.AccessControlSections\]::Access\)/); assert.match(body, /\.SetAccessControl\(\$acl\)/);
-  assert.match(body, /SetAccessRuleProtection\(\$true, \$false\)/); assert.match(body, /RemoveAccessRuleSpecific/);
-  for (const sid of ['S-1-5-18', 'S-1-5-32-544']) assert.ok(body.includes(sid), sid); assert.ok(/WindowsIdentity\]::GetCurrent\(\)\.User/.test(body));
-  assert.ok((body.match(/AddAccessRule/g) || []).length === 1 && /FullControl/.test(body) && !/Everyone|BUILTIN\\Users|Authenticated/.test(body));
+  // L1: the DACL is replaced as a whole; enumerating GetAccessRules (which skips conditional ACEs: a planted one would survive) in ANY form is forbidden
+  assert.ok(!/GetAccessRules|RemoveAccessRule|SetAccessRuleProtection|AddAccessRule/.test(body), 'no rule-by-rule editing: it skips conditional ACEs');
+  assert.match(body, /SetSecurityDescriptorSddlForm\(\(Get-OwnerOnlySddl \$me\), \[System\.Security\.AccessControl\.AccessControlSections\]::Access\)/);
+  assert.ok(/WindowsIdentity\]::GetCurrent\(\)\.User\.Value/.test(body));
+  assert.ok(raw.includes('return "D:PAI(A;OICI;FA;;;$MeSid)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"'), 'the exact SDDL (three allow ACEs, protected, nothing else)');
+  assert.ok(!/Everyone|BUILTIN\\Users|Authenticated|WD\)|;;;AU|;;;BU/.test(fnBody('Get-OwnerOnlySddl') + body));
+  // L3 (surviving mutant GetAccessRules($false, ...)): the verifier must not use the rule enumeration either; it compares the stored SDDL text
+  const t = fnBody('Test-OwnerOnlyAcl'); assert.ok(!/GetAccessRules|Get-Acl|\.Access\b/.test(t), 'the verifier sees conditional ACEs only through the SDDL text');
+  assert.match(t, /GetSecurityDescriptorSddlForm\(\[System\.Security\.AccessControl\.AccessControlSections\]::Access\)/); assert.match(t, /Compare-OwnerOnlySddl \$sddl \$me/);
+  const c = fnBody('Compare-OwnerOnlySddl'); assert.match(c, /unexpected ACE/); assert.match(c, /missing ACE/); assert.match(c, /protected flag missing/);
 });
 test('powershell: install never overwrites an owner-modified file (.new), backs up first, never touches v06 beyond a copy, verifies adapter hashes', () => {
   const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\.new/); assert.ok(i.indexOf('Copy-Item -LiteralPath $dst -Destination (Join-Path $backupDir') < i.indexOf('Copy-Item -LiteralPath $f.FullName -Destination $dst -Force'));

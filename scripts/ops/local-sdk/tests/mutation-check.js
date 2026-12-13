@@ -102,6 +102,23 @@ const MUTANTS = [
   // review N1/N2 (delta): a FIFO swapped over .git/HEAD must never block the broker; a worktree with alternates or a .git pointer file is refused
   { id: 'snapshot-reads-block-on-fifo', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: ' | fs.constants.O_NONBLOCK);', to: ');' },
   { id: 'snapshot-alternates-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw", to: "if (false) throw" },
+  // launcher hardening (owner 2026-12-13): single-instance lock, cancellation propagation, ext4 placement, live progress, exact DACL (add-only block)
+  { id: 'guard-lock-not-taken', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'if ! /usr/bin/flock -n 9; then', to: 'if false; then' },
+  { id: 'guard-signal-run-noop', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'local sig="$1" e p s list; list="$(all_members)"; kill -"${sig}" -- "-${CHILD}" 2>/dev/null', to: 'return 0' },
+  { id: 'guard-stdin-eof-ignored', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'kill -TERM "${SELF_PID}" 2>/dev/null; exit 0', to: 'exit 0' },
+  { id: 'guard-orphans-not-tracked', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'do group_members >> "${KNOWN}"; sleep 1; done', to: 'do sleep 1; done' },
+  { id: 'guard-post-cleanup-skipped', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'if [[ -f "${PJ}" ]]; then', to: 'if false; then' },
+  { id: 'scrub-touches-live-runs', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'launcher.test.js', from: "if (cur && cur.start === o.start && cur.state !== 'Z') { rep.live_runs += 1; continue; }", to: 'if (false) { rep.live_runs += 1; continue; }' },
+  { id: 'scrub-removes-any-ledger-dir', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'launcher.test.js', from: "path.dirname(d) !== varLib || !FIX_DIR.test(path.basename(d))", to: 'false' },
+  { id: 'preflight-ext4-ignored', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'launcher.test.js', from: 'if ((f && BAD_FS.test(f.type)) || onMnt) bad.push', to: 'if (false) bad.push' },
+  { id: 'preflight-ext4-source-skipped', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'launcher.test.js', from: 'if (opts.source) add(opts.source,', to: 'if (false) add(opts.source,' },
+  { id: 'progress-heartbeat-silent', file: 'scripts/ops/local-sdk/tests/progress.js', test: 'launcher.test.js', from: 'if (st && st.suite) {', to: 'if (false) {' },
+  { id: 'acl-sddl-extra-ace', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'launcher.test.js', from: '(A;OICI;FA;;;BA)"', to: '(A;OICI;FA;;;BA)(A;OICI;FA;;;WD)"' },
+  { id: 'acl-extra-ace-not-reported', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'install.test.js', from: '$find.Add("unexpected ACE $a")', to: '$null = $a' },
+  { id: 'acl-set-by-rule-enumeration', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'install.test.js', from: '  $acl.SetSecurityDescriptorSddlForm((Get-OwnerOnlySddl $me), [System.Security.AccessControl.AccessControlSections]::Access)\n', to: '  foreach ($existing in @($acl.GetAccessRules($false, $false, [System.Security.Principal.SecurityIdentifier]))) { [void]$acl.RemoveAccessRuleSpecific($existing) }\n' },
+  { id: 'make-root-clone-not-exact-commit', file: 'scripts/ops/local-sdk/install/make-root-clone.sh', test: 'launcher.test.js', from: 'worktree add --detach --force -q "${W}" "${WT}"', to: 'worktree add --detach --force -q "${W}" HEAD' },
+  { id: 'install-runs-from-windows-path', file: 'scripts/ops/local-sdk/install/Install-HasmLocalSdk.ps1', test: 'launcher.test.js', from: "'bash', '@SRC@/scripts/ops/local-sdk/install/install-wsl.sh', '--source', '@SRC@',", to: "'bash', \"$srcWsl/scripts/ops/local-sdk/install/install-wsl.sh\", '--source', $srcWsl," },
+  { id: 'validate-lock-not-entered', file: 'scripts/ops/local-sdk/install/Validate-HasmLocalSdk.ps1', test: 'launcher.test.js', from: "$launcherLock = Enter-HasmLauncherLock $Target 'validate'", to: '$launcherLock = $null' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

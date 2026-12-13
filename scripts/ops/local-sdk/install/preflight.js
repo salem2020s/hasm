@@ -102,14 +102,46 @@ function runChecks(sys = realSys, opts = {}) {
     add('root_owned_clone', st.status === 0 && own[0] === 'root' && !drv && !/[2367]$/.test(own[1] || '0'), st.status !== 0 ? `MISSING: ${opts.clone}` : `${opts.clone}: owner ${own[0]}, mode ${own[1]}, fs ${fst.stdout.trim()}${drv ? ' (drvfs cannot be the clone)' : ''}`,
       `sudo bash ${opts.source ? path.join(opts.source, 'scripts/ops/local-sdk/install/make-root-clone.sh') : 'scripts/ops/local-sdk/install/make-root-clone.sh'} --from /mnt/c/HASM/Repository --to ${opts.clone}`, 'required', `stat -c '%U %a %n' ${opts.clone}`);
   }
+  // ext4 placement (owner requirement 2026-12-13): every directory a workload reads code from or writes heavily to must be on the Linux file system (ext4) or tmpfs, never on a Windows-mounted drive
+  // (9p/drvfs/fuseblk/ntfs: slow, and Windows warns about I/O-intensive operations there). Read-only: only `stat -f` and a read of the boundary config.
+  add('workload_on_ext4', ...workloadOnExt4(sys, opts));
   return out;
+}
+// Fixed directories of the installed SDK + what the boundary config names + the code that is executed (source/clone) + TMPDIR. The transfer directory and the kit directory stay on Windows BY DESIGN
+// (small files exchanged with the Windows side) and are only reported; they are NOT workload directories and are never accepted as one.
+const BAD_FS = /^(9p|v9fs|drvfs|fuseblk|fuse|ntfs|ntfs3|cifs|smb|smb2|smbfs|vboxsf|virtiofs|plan9)/i;
+const WINDOWS_BY_DESIGN = [['/mnt/c/HASM/transfer', 'bundle transfer directory: a few small files exchanged with the Windows side'], ['/mnt/c/HASM/AgentSDK', 'kit directory: owner policy, adapters and console that the Windows side needs']];
+function workloadDirs(sys, opts = {}) {
+  const state = opts.stateDir || '/var/lib/hasm-sdk'; const list = [];
+  const add = (dir, what) => { if (dir && typeof dir === 'string' && !list.some((x) => x.dir === dir)) list.push({ dir, what }); };
+  add(`${state}/work`, 'worker worktrees and PostgreSQL data directories (work_root)'); add(`${state}/workers`, 'worker home directories'); add(`${state}/pins`, 'pinned base trees and the NuGet package caches (<sha>.nuget)');
+  add(`${state}/results`, 'build/test results and output'); add(`${state}/clone`, 'root-owned clone of the repository'); add(`${state}/src`, 'per-commit source checkouts (what install/validate execute)');
+  add('/opt/hasm-sdk', 'the installed release'); add('/var/lib', 'test fixture directories (hasm-ls*)');
+  add(sys.env.TMPDIR || '/tmp', 'TMPDIR (per-run private test directory)'); add('/tmp', 'temporary files');
+  try { const c = JSON.parse(sys.read('/etc/hasm-sdk/pg-boundary.json') || 'null'); if (c) for (const k of ['pin_root', 'work_root', 'worker_root', 'results_root']) add(c[k], `boundary config ${k}`); } catch (e) { /* unreadable config: the fixed directories above still apply */ }
+  if (opts.source) add(opts.source, 'source tree the installer/validator EXECUTES (must not be a Windows drive)'); if (opts.clone) add(opts.clone, 'root-owned clone');
+  return list;
+}
+function fsTypeOf(sys, dir) {   // nearest existing ancestor; null when unreadable
+  for (let d = dir; ; d = path.dirname(d)) { const r = sys.exec('/usr/bin/stat', ['-f', '-c', '%T', d]); if (r.status === 0 && r.stdout.trim()) return { type: r.stdout.trim(), at: d }; if (d === '/' || d === '.') return null; }
+}
+function workloadOnExt4(sys, opts = {}) {
+  const bad = []; const seen = [];
+  for (const w of workloadDirs(sys, opts)) {
+    const f = fsTypeOf(sys, w.dir); const onMnt = /^\/mnt\/[a-z]\//i.test(w.dir) || /^\/mnt\/wsl\//i.test(w.dir);
+    if ((f && BAD_FS.test(f.type)) || onMnt) bad.push(`${w.dir} (${w.what}) is on ${f ? f.type : 'a /mnt drive'}`); else seen.push(`${w.dir}=${f ? f.type : 'unknown'}`);
+  }
+  const allowed = WINDOWS_BY_DESIGN.map(([d, why]) => `${d} (stays on Windows by design: ${why})`).join('; ');
+  const ok = !bad.length;
+  return [ok, ok ? `all workload directories are on ext4/tmpfs (${seen.join(', ')}); allowed on Windows: ${allowed}` : `${bad.join('; ')}; allowed on Windows only: ${allowed}`,
+    'move the directory to the Linux file system (for example under /var/lib/hasm-sdk); sources: sudo bash scripts/ops/local-sdk/install/make-root-clone.sh --from <windows checkout> --worktree <commit>', 'required', 'stat -f -c "%T %n" /var/lib/hasm-sdk /opt/hasm-sdk /tmp'];
 }
 
 // which checks block which step: install needs only the installer prerequisites; validate also dotnet; the first pg shard (pg) and the prefetch need the rest.
-const STEP = { install: ['root', 'node', 'wsl2', 'distro_name', 'line_endings', 'tool_unshare', 'tool_setpriv', 'tool_prlimit', 'tool_timeout', 'tool_tar', 'python3', 'git', 'wsl_conf_interop_automount'],
-  validate: ['root', 'node', 'dotnet', 'python3', 'git', 'wsl2', 'distro_name', 'line_endings', 'tool_unshare', 'tool_setpriv', 'tool_prlimit', 'tool_timeout', 'tool_tar', 'wsl_conf_interop_automount', 'interop_powershell'],
-  pg: ['root', 'node', 'dotnet', 'postgres_binaries', 'postgres_account', 'runuser', 'tool_nsenter', 'python3'],
-  prefetch: ['root', 'node', 'dotnet', 'git', 'root_owned_clone'] };
+const STEP = { install: ['workload_on_ext4', 'root', 'node', 'wsl2', 'distro_name', 'line_endings', 'tool_unshare', 'tool_setpriv', 'tool_prlimit', 'tool_timeout', 'tool_tar', 'python3', 'git', 'wsl_conf_interop_automount'],
+  validate: ['workload_on_ext4', 'root', 'node', 'dotnet', 'python3', 'git', 'wsl2', 'distro_name', 'line_endings', 'tool_unshare', 'tool_setpriv', 'tool_prlimit', 'tool_timeout', 'tool_tar', 'wsl_conf_interop_automount', 'interop_powershell'],
+  pg: ['workload_on_ext4', 'root', 'node', 'dotnet', 'postgres_binaries', 'postgres_account', 'runuser', 'tool_nsenter', 'python3'],
+  prefetch: ['workload_on_ext4', 'root', 'node', 'dotnet', 'git', 'root_owned_clone'] };
 function evaluate(checks, step) { const ids = STEP[step]; const sel = ids ? checks.filter((c) => ids.includes(c.id)) : checks; return { blocking: sel.filter((c) => !c.ok && c.severity === 'required'), all: checks }; }
 function format(checks, step) {
   const lines = []; const { blocking } = evaluate(checks, step);
@@ -127,4 +159,4 @@ function main(argv = process.argv.slice(2), sys = realSys) {
   return blocking.length ? 1 : 0;
 }
 if (require.main === module) process.exitCode = main();
-module.exports = { realSys, runChecks, evaluate, format, main, parseIni, MIN, STEP };
+module.exports = { workloadOnExt4, workloadDirs, BAD_FS, realSys, runChecks, evaluate, format, main, parseIni, MIN, STEP };

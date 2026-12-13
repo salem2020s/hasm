@@ -19,7 +19,7 @@ test('ps contract (static): the lint catches the ORIGINAL bug (return $bad in bo
   const asm = (s) => s.replace(/(function Assert-AdapterHashes[\s\S]*?)return , \(\[string\[\]\]\$bad\.ToArray\(\)\)/, '$1return $bad');
   assert.ok(mut(asm).some((x) => x.rule === 'R1' && x.fn === 'Assert-AdapterHashes'), 'bare return in Assert-AdapterHashes');
   assert.ok(mut((s) => s.replace(/(function Get-ForeignWriterNames[\s\S]*?)return , \(\[string\[\]\]\$bad\.ToArray\(\)\)/, '$1return $bad')).some((x) => x.rule === 'R1'), 'bare return of a List');
-  assert.ok(mut((s) => s.replace('return , ([string[]](Get-ForeignWriterNames', 'return ([string[]](Get-ForeignWriterNames')).some((x) => x.rule === 'R1' && x.fn === 'Test-OwnerOnlyAcl'), 'comma removed');
+  assert.ok(mut((s) => s.replace('return , ([string[]](Compare-OwnerOnlySddl', 'return ([string[]](Compare-OwnerOnlySddl')).some((x) => x.rule === 'R1' && x.fn === 'Test-OwnerOnlyAcl'), 'comma removed');
   const f = { ...orig }; f['install/Install-HasmLocalSdk.ps1'] = f['install/Install-HasmLocalSdk.ps1'].replace('$bad = Test-OwnerOnlyAcl $adapterDst', '$bad = @(Test-OwnerOnlyAcl $adapterDst)');
   assert.ok(lint(f).some((x) => x.rule === 'R2'), 'wrapped helper');
   const g = { ...orig }; g['install/Validate-HasmLocalSdk.ps1'] = '$kids = Get-ChildItem x\nif ($kids.Count -gt 0) { }\n'; assert.ok(lint(g).some((x) => x.rule === 'R3'), '.Count on unwrapped pipeline');

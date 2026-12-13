@@ -13,6 +13,9 @@ const USAGE = 'usage: local-sdk-validate.sh [--profile linux-ci|windows-wsl-kit]
   if (bad) { process.stderr.write(`${bad === 'help requested' ? '' : 'ERROR: ' + bad + '\n'}${USAGE}`); process.exit(2); }
 }
 require('./tmpguard');   // one private TMPDIR and the per-run fixture ledger shared (through the environment) with every suite this driver starts
+const PROGRESS = require('./progress');
+require('./cleanup').scrubStale();   // a previous run that was cancelled or killed (SIGKILL cannot run handlers) left its ledger: remove ONLY the entries of runs whose owner is gone
+PROGRESS.startHeartbeat();
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -37,7 +40,7 @@ let testFacts = {}; if (TESTENV && get('--test-facts', null)) { try { testFacts 
 const IS_ROOT = process.getuid && process.getuid() === 0;
 
 const gates = {};
-const set = (name, status, detail = {}) => { gates[name] = { status, ...detail }; };
+const set = (name, status, detail = {}) => { gates[name] = { status, ...detail }; PROGRESS.finish(name, status, detail); };
 const parseTap = (out) => { const n = (k) => { const m = new RegExp(`^# ${k} (\\d+)`, 'm').exec(out); return m ? Number(m[1]) : 0; }; return { pass: n('pass'), fail: n('fail'), skipped: n('skipped'), tests: n('tests') }; };
 // Review M5: a suite with ANY skipped test is never PASS. Skipped = NOT_VERIFIED (FAIL in the kit profile, where nothing may be skipped); no pass at all = FAIL.
 function verdict(c, exitOk) {
@@ -46,6 +49,7 @@ function verdict(c, exitOk) {
   return 'PASS';
 }
 function nodeTests(name, files) {
+  PROGRESS.start(name);
   const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
   if (missing.length) return set(name, 'FAIL', { detail: `missing: ${missing.join(',')}` });
   // `timeout` puts itself in its own process group and signals the WHOLE group on expiry: node --test alone would die and leave its test subprocess (and the unprivileged processes) running (review R3-L4)
@@ -54,6 +58,7 @@ function nodeTests(name, files) {
   set(name, verdict(c, r.status === 0), { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) SKIPPED (NOT VERIFIED: usually need root, pwsh or a tool that is absent)` : undefined });
 }
 function pythonTests(name, dir, mod) {
+  PROGRESS.start(name);
   const py = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x));
   if (!py) return set(name, 'NOT_VERIFIED', { detail: 'python3 not found' });
   const r = spawnSync(py, ['-W', 'ignore', '-m', 'unittest', mod], { cwd: dir, encoding: 'utf8', timeout: 600000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
@@ -67,13 +72,14 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js', 'scripts/ops/local-sdk/tests/ps-native-helpers.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', 'scripts/ops/local-sdk/tests/launcher.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js', 'scripts/ops/local-sdk/tests/ps-native-helpers.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');
 if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g].root_required_tests = 'NOT VERIFIED: not running as root; the root-required tests were skipped'; if (gates[g].status === 'PASS') gates[g].status = 'NOT_VERIFIED'; } }
 
 {
+  PROGRESS.start('e2e_dry_run');
   const r = spawnSync(process.execPath, [path.join(T, 'e2e-dry-run.js')], { encoding: 'utf8', timeout: 600000 });
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   if (!j) set('e2e_dry_run', 'FAIL', { detail: 'no summary' }); else set('e2e_dry_run', j.fail ? 'FAIL' : (j.skipped ? 'NOT_VERIFIED' : 'PASS'), { pass: j.pass, fail: j.fail, skipped: j.skipped });
@@ -82,6 +88,7 @@ if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g
 if (skipSuites) set('mutation_spot_checks', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only)' });
 else if (skipMutation) set('mutation_spot_checks', 'SKIPPED', { detail: '--skip-mutation' });
 else {
+  PROGRESS.start('mutation_spot_checks');
   const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '6000', process.execPath, path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 6100000 });
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   set('mutation_spot_checks', j ? j.status : 'FAIL', j ? { killed: j.results.map((x) => `${x.id}:${x.status}`) } : { detail: 'no summary' });

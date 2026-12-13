@@ -4,7 +4,7 @@
 // Rules:  R1 a function must not `return` a variable it initialised as a collection (@(), List) unless with the unary comma (`return , ...`); the comma-contract helpers must have `return ,`;
 //         R2 the helpers that follow the comma contract must not be called inside @(...) / $(...) (the result would be nested);
 //         R3 a variable assigned directly from a pipeline-producing cmdlet (Get-ChildItem, Where-Object, Select-Object, ...) without @() must not be used with .Count/.Length.
-const COMMA_FUNCS = ['Test-OwnerOnlyAcl', 'Assert-AdapterHashes', 'Get-ForeignWriterNames'];
+const COMMA_FUNCS = ['Test-OwnerOnlyAcl', 'Assert-AdapterHashes', 'Get-ForeignWriterNames', 'Compare-OwnerOnlySddl'];
 const PIPE_CMDLETS = /\b(Get-ChildItem|Where-Object|Select-Object|ForEach-Object|Get-Content|Get-Process|Sort-Object|Group-Object)\b/;
 function functionsOf(text) {
   const out = []; const re = /^\s*function\s+([A-Za-z][\w-]*)[^{\n]*\{/gm; let m;
