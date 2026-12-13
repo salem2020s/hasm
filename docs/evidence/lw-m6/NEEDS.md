@@ -21,5 +21,8 @@ No `company.receivables.export` code exists: the ageing and statement exports ar
 ## N-7 (P3) statement has no production entry source
 `GET /receivables/statement` is built and tested but answers 501 `statement_source_not_registered` in production. Needed to activate: an `IStatementEntrySource` implementation (signed movements of approved documents + allocations of one party/currency up to `to`, branch-scoped authorization) which requires (a) the sign convention per receivable/payable document type (PHASE-3.17 Q-PT-4, owned by the 3.15/3.16 type registrations), (b) a reader of SETTLED documents (the current readers return open items only) and (c) dated allocations (R3, Q-PT-3). Not in this package's write scope (`Receivables/*` is another package's area) and an owner/Cloud rule, never guessed. Unblock: Cloud supplies the source once 3.15/3.16 register types; no change is needed in the endpoint, the documents or the contract.
 
+## N-8 (P4) no cheque export permission
+No `company.cheques.export` exists: the report is authorized by `company.cheques.view` (branch-scoped) plus the shared export gate. Cloud / owner: decide whether a dedicated code is wanted. Also: the report needs the whole result in memory (bounded at 100,000 cheques by the read service's offset ceiling); a streaming reader would need a change in `Cheques/*` (outside this package).
+
 ## N-4 (P1) tax JSON lists excluded document ids
 The JSON screen lists `excludedDocumentIds` (an authorized viewer of the documents already sees those ids; needed so an operator can find a tampered snapshot). Exports carry the COUNT only (contract). The contract file states this.
