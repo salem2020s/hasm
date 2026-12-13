@@ -24,11 +24,13 @@ public static class Lw6ReportSetup
         services.AddSingleton(sp => new Hasm.Infrastructure.Reporting.ChequeReportService(sp.GetRequiredService<Hasm.Infrastructure.Cheques.ChequeReadService>()));
         // production registers NO statement entry source (Q-PT-4: sign convention and classification belong to the 3.15/3.16 registrations); a test or a later registration replaces this one
         services.AddSingleton<Hasm.Infrastructure.Reporting.IStatementEntrySource>(Hasm.Infrastructure.Reporting.NoStatementEntrySource.Instance);
+        services.AddHasmReportDesigner();
         return services;
     }
 
     public static void MapHasmReportEndpoints(this WebApplication app)
     {
+        app.MapReportDesignerEndpoints();
         app.MapOperationalReportEndpoints();
         app.MapStockValuationEndpoints();
         app.MapReceivablesStatementEndpoints();
