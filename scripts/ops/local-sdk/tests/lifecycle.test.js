@@ -256,6 +256,36 @@ test('F-02/H1: the snapshot is minimal and the git environment is hardened (no l
   assert.ok(!/remote|extensions|promisor|ssh|hook/i.test(G.SNAP_CONFIG), 'no remote, extension or command in the snapshot config');
   const src = fs.readFileSync(path.join(__dirname, '..', 'broker', 'git-collect.js'), 'utf8'); assert.match(src, /fs\.writeFileSync\(path\.join\(snap, 'config'\), SNAP_CONFIG\)/);
 });
+const GC_PATH = path.join(__dirname, '..', 'broker', 'git-collect.js');
+const derive = (d, base, ms = 8000) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(GC_PATH)}).collectSnapshot(${JSON.stringify(d)},${JSON.stringify(base)}).then((g)=>console.log('OK '+g.git.head_sha),(e)=>{console.log('ERR '+e.message);process.exit(1)})`], { encoding: 'utf8', timeout: ms });
+test('F-02/N1: a FIFO swapped over .git/HEAD, a loose ref, packed-refs or .git itself never blocks the broker (open non-blocking, check the open descriptor); a symlink is refused', () => {
+  for (const target of ['HEAD', 'refs/heads/local/LS-001-pg-validation', 'packed-refs']) {
+    const w = { d: F.tmp('lsf-') }; gq(w.d, 'init', '-q', '-b', 'local/LS-001-pg-validation'); fs.writeFileSync(path.join(w.d, 'a'), 'x'); gq(w.d, 'add', '-A'); gq(w.d, 'commit', '-q', '-m', 'base'); const base = gq(w.d, 'rev-parse', 'HEAD').stdout.trim();
+    fs.writeFileSync(path.join(w.d, 'a'), 'y'); gq(w.d, 'commit', '-qam', 'two');
+    if (target === 'packed-refs') gq(w.d, 'pack-refs', '--all');   // the branch now lives ONLY in packed-refs
+    const f = path.join(w.d, '.git', target); fs.rmSync(f, { force: true }); fs.mkdirSync(path.dirname(f), { recursive: true }); assert.equal(spawnSync('/usr/bin/mkfifo', [f]).status, 0);
+    const r = derive(w.d, base); assert.equal(r.status, 1, `${target}: must be refused promptly, not hang (${r.error && r.error.code}) ${r.stdout}`); assert.match(r.stdout, /^ERR /);
+  }
+  const w2 = { d: F.tmp('lsf-') }; gq(w2.d, 'init', '-q'); gq(w2.d, 'commit', '-q', '--allow-empty', '-m', 'b'); const b2 = gq(w2.d, 'rev-parse', 'HEAD').stdout.trim(); gq(w2.d, 'commit', '-q', '--allow-empty', '-m', 'c');
+  const hp = path.join(w2.d, '.git', 'HEAD'); const real = fs.readFileSync(hp, 'utf8'); fs.rmSync(hp); fs.writeFileSync(path.join(w2.d, 'elsewhere'), real); fs.symlinkSync(path.join(w2.d, 'elsewhere'), hp);
+  assert.equal(derive(w2.d, b2).status, 1, 'a symlinked HEAD is refused');
+});
+test('F-02/N2: only a plain clone is accepted (a .git file with gitdir/commondir pointers is refused) and a worktree object store with alternates is refused', async () => {
+  const w = await mkReal(fenced()); const alt = path.join(w.d, '.git', 'objects', 'info', 'alternates'); fs.mkdirSync(path.dirname(alt), { recursive: true }); fs.writeFileSync(alt, '/tmp\n');
+  assert.equal(derive(w.d, w.base).status, 1, 'alternates refused');
+  const v = await w.ctx.b.checkpoint(w.ck()); assert.notEqual(v.exit, 0);
+  fs.rmSync(alt); const dotgit = path.join(w.d, '.git'); const moved = path.join(F.tmp(), 'gd'); fs.renameSync(dotgit, moved); fs.writeFileSync(dotgit, `gitdir: ${moved}\n`);
+  assert.equal(derive(w.d, w.base).status, 1, 'a .git file is refused');
+});
+test('F-02/N3 positive control: the hostile scenario REALLY executes the planted command in a repository that trusts its own config (so the defence tests above are meaningful), and does not through the snapshot', async () => {
+  const w = await mkReal(fenced()); const marker = path.join(F.tmp(), 'ran'); fs.appendFileSync(path.join(w.d, '.git', 'config'), HOSTILE_CFG(marker));
+  const tree = gq(w.d, 'rev-parse', `${w.head}^{tree}`).stdout.trim(); fs.rmSync(path.join(w.d, '.git', 'objects', tree.slice(0, 2), tree.slice(2)), { force: true });
+  // control: plain git on the worker repository (what the pre-fix collector did) with a lazy-fetch-capable config
+  spawnSync('/usr/bin/git', ['-C', w.d, '-c', 'safe.directory=*', 'diff-tree', '-r', '--raw', w.base, w.head], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, HOME: '/nonexistent', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' } });
+  const executed = fs.existsSync(marker); fs.rmSync(marker, { force: true });
+  assert.equal(derive(w.d, w.base).status, 1); assert.ok(!fs.existsSync(marker), 'the snapshot path never runs the planted command');
+  assert.ok(executed, 'POSITIVE CONTROL: the plain-git path executes the planted command with this git version; if this fails the hostile tests no longer prove anything');
+});
 test('F-02: more than 500 commits since base is refused (bounded output)', async () => {
   const w = await mkReal(fenced()); for (let i = 0; i < 501; i++) gq(w.d, 'commit', '-q', '--allow-empty', '-m', `c${i}\n\nLocal-SDK-Fence: ${w.rsv.reservation_id}:2`);
   const head = gq(w.d, 'rev-parse', 'HEAD').stdout.trim(); const v = await w.ctx.b.checkpoint({ ...w.ck(), checkpoint: cp(w.ctx.clk, head), remote_head: head });

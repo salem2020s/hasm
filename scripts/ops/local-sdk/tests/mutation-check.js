@@ -97,6 +97,9 @@ const MUTANTS = [
   // F-08: the residue cleanup of uids 59900-59999 kills processes of other runs; unknown flags start a full validation
   { id: 'cleanup-kills-foreign-processes', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '&& isOurs(i.pid) === wantOurs) out.push(i);', to: ') out.push(i);' },
   // (no mutant for the driver's usage check: with it removed the mutated driver would start a real validation from inside its own test, recursively; the usage test in kit.test.js covers it directly)
+  // review N1/N2 (delta): a FIFO swapped over .git/HEAD must never block the broker; a worktree with alternates or a .git pointer file is refused
+  { id: 'snapshot-reads-block-on-fifo', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: ' | fs.constants.O_NONBLOCK);', to: ');' },
+  { id: 'snapshot-alternates-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw", to: "if (false) throw" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

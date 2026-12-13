@@ -94,17 +94,19 @@ const SNAP_PRE = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=fa
   '-c', 'core.commitGraph=false', '-c', 'gc.auto=0', '-c', 'diff.ignoreSubmodules=none'];
 const MAX_FILE = 1 << 20; const MAX_COMMITS = 500;
 function readRegular(file, max = MAX_FILE) {
-  const st = fs.lstatSync(file); if (!st.isFile() || st.size > max) throw new L.InputError(`${path.basename(file)}: not a regular file or too large`);
-  return fs.readFileSync(file, 'utf8');
+  // review N1: open first (never block on a FIFO, never follow a symlink), then check the OPEN descriptor and read from it: nothing can be swapped between the check and the read
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const st = fs.fstatSync(fd); if (!st.isFile() || st.size > max) throw new L.InputError(`${path.basename(file)}: not a regular file or too large`);
+    const buf = Buffer.alloc(st.size); let n = 0; while (n < st.size) { const r = fs.readSync(fd, buf, n, st.size - n, n); if (r <= 0) break; n += r; }
+    return buf.toString('utf8', 0, n);
+  } finally { fs.closeSync(fd); }
 }
 function gitDirsOf(wt) {
   const dot = path.join(wt, '.git'); const st = fs.lstatSync(dot);
   if (st.isDirectory()) return { gitDir: dot, commonDir: dot };
-  if (!st.isFile()) throw new L.InputError('.git is neither a directory nor a file');
-  const m = /^gitdir: (.+)$/m.exec(readRegular(dot, 4096)); if (!m) throw new L.InputError('.git file unreadable');
-  const g = path.resolve(wt, m[1].trim()); let common = g;
-  try { common = path.resolve(g, readRegular(path.join(g, 'commondir'), 4096).trim()); } catch (e) { /* no commondir */ }
-  return { gitDir: g, commonDir: common };
+  // review N2: only a plain clone is accepted; a `.git` FILE (gitdir/commondir pointers) could point at any readable path
+  throw new L.InputError('the reservation worktree must be a plain clone (.git is a directory)');
 }
 const REF_OK = (r) => /^refs\/[A-Za-z0-9._\/-]{1,200}$/.test(r) && !r.includes('..') && !r.includes('//') && !r.endsWith('/') && !r.endsWith('.lock') && !/\/\./.test(r);
 function resolveHeadSha(dirs) {
@@ -130,6 +132,7 @@ async function collectSnapshot(wt, base) {
   if (!HEX40.test(base)) throw new L.InputError('base must be 40 hex');
   const dirs = gitDirsOf(wt); const head = resolveHeadSha(dirs);
   const objs = path.join(dirs.commonDir, 'objects'); const ost = fs.lstatSync(objs);
+  if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw new L.InputError('the worktree object directory has alternates: refused');   // review N2: no chained object stores
   if (!ost.isDirectory() || objs.includes('\n')) throw new L.InputError('the object directory is not a plain directory');
   const snap = fs.mkdtempSync(path.join(os.tmpdir(), 'lssnap-'));
   try {
