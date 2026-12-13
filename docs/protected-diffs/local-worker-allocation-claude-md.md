@@ -1,6 +1,6 @@
 # Protected change request: CLAUDE.md section "Claude Local permanent allocation" (owner directive 2026-12-13)
 
-`CLAUDE.md` is a protected file: it changes only on the owner's explicit, recorded instruction covering exactly this text. Status: PREPARED, NOT APPLIED. The operating policy is already in force through `docs/LOCAL-WORKER-ALLOCATION.md` (not protected) and `docs/COORDINATION.md` section (l). The patch appends one section at the end of `CLAUDE.md` (append-only, no existing line changed); `local-worker-allocation-claude-md.patch` applies with `git apply`.
+`CLAUDE.md` is a protected file: it changes only on the owner's explicit, recorded instruction covering exactly this text. Status: APPLIED in PR #781 after the owner's explicit authorization of 2026-12-13 ("I approve the specific append-only CLAUDE.md policy change proposed in PR #781 ... subject to verification of the exact reviewed patch hash"); the patch file hash was verified as `07a1a87ea0a18c846d9f718a5c632a976939334bd7498f77298f816e1047dbc3` before applying (the same value presented to the owner). The operating policy is already in force through `docs/LOCAL-WORKER-ALLOCATION.md` (not protected) and `docs/COORDINATION.md` section (l). The patch appends one section at the end of `CLAUDE.md` (append-only, no existing line changed); `local-worker-allocation-claude-md.patch` applies with `git apply`.
 
 Text to append:
 

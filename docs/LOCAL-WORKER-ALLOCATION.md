@@ -1,6 +1,6 @@
 # Claude Local: permanent work-allocation policy and phase reservations (owner directive 2026-12-13)
 
-Status: policy ACTIVE as an operating rule of the lead; the one-paragraph instruction for `CLAUDE.md` is a protected change prepared in `docs/protected-diffs/local-worker-allocation-claude-md.md` and waits for the owner's explicit authorization. Nothing here changes a merge gate, a security boundary or an owner-reserved decision.
+Status: policy ACTIVE. Its `CLAUDE.md` section (protected, append-only) was authorized by the owner on 2026-12-13 against the verified patch hash recorded in `docs/protected-diffs/local-worker-allocation-claude-md.md` and is applied by PR #781. Nothing here changes a merge gate, a security boundary or an owner-reserved decision.
 
 ## 1. Policy
 1. **Claude Local is a permanent development worker**, not a tester that receives leftovers. Allocation of the roadmap starts with substantial phases RESERVED for Local; Cloud and Codex take the remainder.
