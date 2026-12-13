@@ -1,5 +1,7 @@
 # Owner decision package, 2026-12-12 (DRAFT, consolidated; nothing here is decided)
 
+SUPERSEDED by `docs/OWNER-DECISION-PACKAGE-2026-12-13.md` (refreshed answer sheet; several items here are already authorized or answered).
+
 Status: a compilation of open owner items from existing records only. It decides nothing, invents no accounting rule and changes no protected file. "Recommendation" repeats what the cited record recommends; where a record names none the cell says so. Every item stays fail-closed (inert, disabled or unchanged behaviour) until the owner answers. Sources are branch-qualified because several records are not on `main` yet. Trust GitHub over this text.
 
 ## 1. Audit 5.2 security follow-ups M-1, M-2, M-3 (access policy; not routine under D-048)
