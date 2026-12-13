@@ -56,11 +56,15 @@ public class AuditExportDatabaseTests : AuditTestBase
         var slice = await Source.ReadRangeAsync(stream, 2, 4, CancellationToken.None);
         Assert.Equal([2L, 3L, 4L], slice.Select(r => r.Seq));
         _ = AuditExport.Write(stream, slice, DateTimeOffset.UtcNow);   // throws when the slice is not linked
-        var acc = new AuditRetentionAccumulator(DateTimeOffset.UtcNow, 1);
+        // the rows carry the timestamps of the test's FakeClock (the application supplies every timestamp), so "now" for the retention math is that clock, not the wall clock
+        var acc = new AuditRetentionAccumulator(Clock.GetUtcNow(), 1);
         await foreach (var row in Source.ReadRowInfoAsync(stream, CancellationToken.None)) acc.Add(row);
         Assert.Equal(count, acc.Report().Count);
         Assert.Equal(1L, acc.Report().FirstSeq); Assert.Equal(count, acc.Report().LastSeq);
         Assert.Equal(0, acc.Preview().WouldRemoveCount);   // everything is fresh
+        var later = new AuditRetentionAccumulator(new[] { Clock.GetUtcNow(), DateTimeOffset.UtcNow }.Max().AddDays(30), 1);   // a month after both clocks every row is old: the preview would remove all but the newest record, never the head
+        await foreach (var row in Source.ReadRowInfoAsync(stream, CancellationToken.None)) later.Add(row);
+        Assert.Equal(count - 1, later.Preview().WouldRemoveCount);
 
         Assert.Equal(count, await EventCount(stream));
         Assert.Equal(before, await Hashes(stream));

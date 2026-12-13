@@ -75,9 +75,10 @@ public class AuditExportRuntimeRoleTests : ChartTestBase
 
         var runtime = new PostgresAuditRecordSource(await RuntimeConnection());
         var (o, e) = (new StringWriter(), new StringWriter());
-        Assert.Equal(0, await AuditExportCommands.RunRetentionReportAsync(stream, runtime, TimeProvider.System, o, e));
-        Assert.Equal(0, await AuditExportCommands.RunRetentionPreviewAsync(new AuditPreviewArgs(stream, 1), runtime, TimeProvider.System, o, e));
-        var acc = new AuditRetentionAccumulator(DateTimeOffset.UtcNow, 1);
+        // the rows carry the timestamps of the test's FakeClock, so the retention math uses that clock, not the wall clock
+        Assert.Equal(0, await AuditExportCommands.RunRetentionReportAsync(stream, runtime, Clock, o, e));
+        Assert.Equal(0, await AuditExportCommands.RunRetentionPreviewAsync(new AuditPreviewArgs(stream, 1), runtime, Clock, o, e));
+        var acc = new AuditRetentionAccumulator(Clock.GetUtcNow(), 1);
         await foreach (var row in runtime.ReadRowInfoAsync(stream, CancellationToken.None)) acc.Add(row);
         Assert.Equal(rowsBefore, acc.Report().Count);
         Assert.Equal(0, acc.Preview().WouldRemoveCount);   // everything is fresh
