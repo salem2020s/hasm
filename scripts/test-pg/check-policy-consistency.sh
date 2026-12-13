@@ -7,8 +7,10 @@ S=scripts/test-pg/cloud-validate.sh; D=docs/CLOUD-PG-VALIDATION.md; fails=0
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }; ok() { echo "ok:   $1"; }
 for f in CLAUDE.md docs/CLAUDE-OPERATIONS-REFERENCE.md docs/SESSION-ROTATION.md docs/RESTART-HANDOFF.md docs/LOCAL-CI-PARITY.md .claude/agents/hasm-implementer.md .claude/agents/hasm-reviewer.md .claude/skills/hasm-session-resume/SKILL.md .claude/skills/hasm-next-task/SKILL.md; do
   grep -q 'docs/CLOUD-PG-VALIDATION.md' "${f}" && ok "${f} points to ${D}" || bad "${f} does not point to ${D}"; done
-for f in .claude/agents/hasm-implementer.md .claude/agents/hasm-reviewer.md .claude/skills/hasm-session-resume/SKILL.md .claude/skills/hasm-next-task/SKILL.md; do
-  grep -q 'never run run-isolated.sh/dotnet test against PostgreSQL directly there; never bypass admission/limits' "${f}" && ok "${f} carries the inheritance line" || bad "${f} lacks the inheritance line"; done
+LINE='PostgreSQL validation on the Cloud VM: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly there; never bypass admission/limits.'
+for f in CLAUDE.md .claude/agents/hasm-implementer.md .claude/agents/hasm-reviewer.md .claude/skills/hasm-session-resume/SKILL.md .claude/skills/hasm-next-task/SKILL.md; do
+  grep -qF "${LINE}" "${f}" && ok "${f} carries the inheritance line" || bad "${f} lacks the full inheritance line (with the 'on the Cloud VM' qualifier)"; done
+grep -q 'on the Cloud VM only `scripts/test-pg/cloud-validate.sh`' docs/SESSION-ROTATION.md && ok "SESSION-ROTATION step 4a carries the Cloud VM qualifier" || bad "SESSION-ROTATION step 4a lacks the Cloud VM qualifier"
 for flag in --sha --shards --workers --only-shards --run-id --attempt --admission-wait --keep-worktrees; do
   grep -q -- "${flag})" "${S}" && ok "flag ${flag} exists in ${S}" || bad "flag ${flag} not in ${S}"; done
 for flag in $(grep -o -- '--[a-z][a-z-]*' "${D}" CLAUDE.md docs/CLAUDE-OPERATIONS-REFERENCE.md | sed 's/.*://' | sort -u | grep -E '^--(sha|shards|workers|only-shards|run-id|attempt|admission-wait|keep-worktrees|build|filter|recover|force)$'); do
@@ -34,6 +36,8 @@ grep -q 'run-isolated.sh` directly: there is no targeted' docs/S3E-MUTATION-PROC
 pc="$(sed -n 's/^PSI_CPU_MAX=\([0-9]*\).*/\1/p' "${S}")"; pm="$(sed -n 's/.*PSI_MEM_MAX=\([0-9]*\).*/\1/p' "${S}" | head -1)"; pi="$(sed -n 's/.*PSI_IO_MAX=\([0-9]*\).*/\1/p' "${S}" | head -1)"
 grep -q '^## Pressure thresholds' "${D}" && grep -q "of CPU at or above ${pc}, memory at or above ${pm}, or I/O at or above ${pi}" "${D}" && grep -q "lead-chosen defaults" "${D}" && ok "pressure thresholds ${pc}/${pm}/${pi} documented and equal to the script" || bad "pressure thresholds in the document differ from the script"
 grep -q "PSI_MAX" "${S}" && bad "stale PSI_MAX constant in the script" || ok "no stale PSI_MAX in the script"
+if grep -n -E '1 at 65-85|1 worker when CPU utilisation is between 65 and 85|one worker at 65|65-85 percent CPU' CLAUDE.md "${D}" docs/CLAUDE-OPERATIONS-REFERENCE.md "${S}" | grep -v -i -E 'no one-worker admission|no new' >/dev/null; then bad "a document or the script still allows a one-worker admission between 65 and 85 percent"; else ok "strict 65 percent admission rule stated consistently (no one-worker admission band)"; fi
+grep -q 'strictly BELOW 65 percent' "${D}" && grep -q 'strictly below 65 percent' CLAUDE.md && ok "document and CLAUDE.md state the strict admission rule" || bad "strict admission rule missing in the document or CLAUDE.md"
 grep -q '^## Scalability principle' "${D}" && ok "scalability principle section exists" || bad "scalability principle section missing"
 grep -q 'not tied to agent count' CLAUDE.md && ok "CLAUDE.md states capacity is not tied to agent count" || bad "CLAUDE.md capacity line missing"
 if grep -n -i -E '(workers?|capacity)[^.]{0,40}(equal|proportional|scales?|per|one per)[^.]{0,20}(agents?)|(one|1) (postgres(ql)? )?worker (per|for each) agent' CLAUDE.md "${D}" docs/CLAUDE-OPERATIONS-REFERENCE.md | grep -v -i -E 'not tied|never' >/dev/null; then bad "a document ties worker count to agent count"; else ok "no document ties worker count to agent count"; fi

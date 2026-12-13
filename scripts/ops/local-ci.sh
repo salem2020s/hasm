@@ -131,7 +131,7 @@ run_check() { case "$1" in
         if [ -n "$(git status --porcelain)" ]; then
           echo "postgres-integration on the Cloud VM validates only the committed and pushed HEAD $head_sha; the working tree has uncommitted or untracked changes that would NOT be tested: commit and push first. NOT VERIFIED (docs/CLOUD-PG-VALIDATION.md)"; return 78
         fi
-        git fetch -q origin main 2>/dev/null || true
+        git fetch -q origin main 2>/dev/null || { echo "git fetch of origin main failed: a possibly stale wrapper would be used; NOT VERIFIED (docs/CLOUD-PG-VALIDATION.md)"; return 78; }
         if ! git merge-base --is-ancestor "$head_sha" origin/main 2>/dev/null && [ -z "${HASM_CLOUD_TRUSTED_REF:-}" ]; then
           echo "postgres-integration on the Cloud VM validates only pushed commits: HEAD $head_sha is not contained in origin/main and HASM_CLOUD_TRUSTED_REF (lead only) is not set; NOT VERIFIED (docs/CLOUD-PG-VALIDATION.md)"; return 78
         fi

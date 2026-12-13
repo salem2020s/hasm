@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Mutation tests of scripts/test-pg/check-policy-consistency.sh: the checker must pass on a copy of the repository files it reads, and FAIL when a mandatory wording is removed.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R="$(cd "${HERE}/../.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+fails=0; n=0
+mk() {   # fresh copy of exactly the files the checker reads
+  rm -rf "${T}/c"; mkdir -p "${T}/c/docs" "${T}/c/.claude" "${T}/c/scripts/ops" "${T}/c/scripts/test-pg"
+  for f in CLAUDE.md docs/CLOUD-PG-VALIDATION.md docs/CLAUDE-OPERATIONS-REFERENCE.md docs/SESSION-ROTATION.md docs/RESTART-HANDOFF.md docs/LOCAL-CI-PARITY.md docs/DEVELOPMENT.md docs/S3E-MUTATION-PROCEDURE.md scripts/ops/local-ci.sh scripts/test-pg/cloud-validate.sh scripts/test-pg/check-policy-consistency.sh; do cp "${R}/${f}" "${T}/c/${f}"; done
+  cp -r "${R}/.claude/agents" "${R}/.claude/skills" "${T}/c/.claude/"
+}
+run() { bash "${T}/c/scripts/test-pg/check-policy-consistency.sh" >/dev/null 2>&1; }
+mk; if run; then n=$((n + 1)); echo "ok   - the checker passes on an unmodified copy"; else n=$((n + 1)); fails=$((fails + 1)); echo "FAIL - the checker fails on an unmodified copy"; fi
+mut() {   # mut <name> <file> <sed-expression>: the checker MUST fail on the mutated copy
+  mk; sed -i "$3" "${T}/c/$2"; n=$((n + 1))
+  if cmp -s "${R}/$2" "${T}/c/$2"; then fails=$((fails + 1)); echo "FAIL - mutation '$1' changed nothing"; return; fi
+  if run; then fails=$((fails + 1)); echo "FAIL - checker does not notice: $1"; else echo "ok   - checker notices: $1"; fi
+}
+mut "qualifier removed from CLAUDE.md"            CLAUDE.md '0,/PostgreSQL validation on the Cloud VM: only via/s//PostgreSQL validation: only via/'
+mut "qualifier removed from the implementer agent" .claude/agents/hasm-implementer.md 's/PostgreSQL validation on the Cloud VM: only via/PostgreSQL validation: only via/'
+mut "qualifier removed from the reviewer agent"    .claude/agents/hasm-reviewer.md 's/PostgreSQL validation on the Cloud VM: only via/PostgreSQL validation: only via/'
+mut "qualifier removed from the resume skill"      .claude/skills/hasm-session-resume/SKILL.md 's/PostgreSQL validation on the Cloud VM: only via/PostgreSQL validation: only via/'
+mut "qualifier removed from the next-task skill"   .claude/skills/hasm-next-task/SKILL.md 's/PostgreSQL validation on the Cloud VM: only via/PostgreSQL validation: only via/'
+mut "qualifier removed from SESSION-ROTATION 4a"   docs/SESSION-ROTATION.md 's/on the Cloud VM only `scripts/on only `scripts/'
+mut "old one-worker band wording reintroduced"     docs/CLOUD-PG-VALIDATION.md '0,/default 2 workers, started only/s//default 2 workers, 1 worker when CPU utilisation is between 65 and 85 percent, started only/'
+mut "strict admission rule removed from CLAUDE.md" CLAUDE.md 's/strictly below 65 percent/below 65 percent/'
+mut "local-ci stops using main's wrapper"          scripts/ops/local-ci.sh 's/git show origin\/main:scripts\/test-pg\/cloud-validate.sh/cat scripts\/test-pg\/cloud-validate.sh/'
+echo "${n} checks, ${fails} failed"; [[ "${fails}" == 0 ]]
