@@ -1043,6 +1043,8 @@ public class LicenceStateTests
 
     private static bool InStateFolder(string f) => f.Replace('\\', '/').Contains("/Hasm.Infrastructure/Licensing/State/");
 
+    private static bool InGateFolder(string f) => f.Replace('\\', '/').Contains("/Hasm.Infrastructure/Licensing/Gate/");
+
     private static readonly Regex Registration = new(@"IServiceCollection|ServiceDescriptor|\bAdd(Keyed)?(Singleton|Scoped|Transient)\b|\bTryAdd\w*|AddHostedService|IHostedService|BackgroundService|Microsoft\.Extensions|\bMap(Get|Post|Put|Patch|Delete|Group)\b|WebApplication|Npgsql|\bFile\.|\bDirectory\.|HttpClient|\bProcess\.|Environment\.", RegexOptions.Compiled);
     private static readonly Regex Namespace = new(@"Licensing\.State\b|\bnamespace\s+Hasm\.Infrastructure\.Licensing\b[\s\S]*\bState\s*\.\s*[A-Z]", RegexOptions.Compiled);
 
@@ -1055,11 +1057,15 @@ public class LicenceStateTests
         var names = StateTypeNames();
         Assert.Contains("LicenceStateService", names); Assert.Contains("TrialCounterModel", names);
         var typeRx = new Regex(@"\b(" + string.Join("|", names.Select(Regex.Escape)) + @")\b");
-        var outside = ProductionFiles().Where(f => !InStateFolder(f)).Where(f => { var t = File.ReadAllText(f); return Namespace.IsMatch(t) || typeRx.IsMatch(t); }).Select(Path.GetFileName).ToList();
+        var outside = ProductionFiles().Where(f => !InStateFolder(f) && !InGateFolder(f)).Where(f => { var t = File.ReadAllText(f); return Namespace.IsMatch(t) || typeRx.IsMatch(t); }).Select(Path.GetFileName).ToList();
         Assert.Empty(outside);
         var inside = ProductionFiles().Where(InStateFolder).ToList();
         Assert.Equal(4, inside.Count);
         Assert.Empty(inside.Where(f => Registration.IsMatch(Regex.Replace(File.ReadAllText(f), @"//[^\n]*|///[^\n]*", ""))).Select(Path.GetFileName));
+        // L4b/L4c (D-595): the Gate folder may consume State types (the only widening), but is held to the same no-wiring/no-IO rule and the exact 4-file count
+        var gate = ProductionFiles().Where(InGateFolder).ToList();
+        Assert.Equal(4, gate.Count);
+        Assert.Empty(gate.Where(f => Registration.IsMatch(Regex.Replace(File.ReadAllText(f), @"//[^\n]*|///[^\n]*", ""))).Select(Path.GetFileName));
     }
 
     [Fact]
