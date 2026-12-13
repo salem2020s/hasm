@@ -170,9 +170,11 @@ public static class LogRedactor
     /// True when a sensitive pair whose NAME starts in <paramref name="tail"/> (the name characters just before a line break) has its separator in <paramref name="head"/> (the text after the break):
     /// the break splits a key name. <paramref name="nameStart"/> is the position of that name in <paramref name="tail"/>. Earlier values cannot hide the name because <paramref name="tail"/> holds name characters only.
     /// </summary>
-    private static bool CrossesBreak(string tail, string head, out int nameStart)
+    private static bool CrossesBreak(string tail, string head, out int nameStart) => CrossesBreak(tail, head, out nameStart, out _);
+
+    private static bool CrossesBreak(string tail, string head, out int nameStart, out bool quoted)
     {
-        nameStart = -1;
+        nameStart = -1; quoted = false;
         if (tail.Length == 0 || head.Length == 0) return false;
         if (head.Length > MaxSplitHead) head = head[..MaxSplitHead];
         if (head.IndexOfAny([':', '=']) < 0) return false;   // no separator after the break: nothing to join
@@ -180,9 +182,34 @@ public static class LogRedactor
         for (var m = KeyValue.Match(window); m.Success && m.Index < tail.Length; m = m.NextMatch())
         {
             var name = m.Groups["name"];
-            if (name.Index < tail.Length && m.Groups["v"].Index > tail.Length) { nameStart = name.Index; return true; }
+            if (name.Index < tail.Length && m.Groups["v"].Index > tail.Length) { nameStart = name.Index; quoted = m.Groups["q"].Length > 0; return true; }
         }
         return false;
+    }
+
+    private static readonly Regex AlnumRun = new(@"[A-Za-z0-9]{16,}", O, Timeout);
+
+    /// <summary>
+    /// Review P-1: names are short word fragments, so a carried tail never includes a token-like run (16+ letters/digits that are all hex or mix letters and digits, or 24+ with
+    /// upper and lower case, as hex digests, JWT parts and base64 are). Returns the start of the plausible name part of <paramref name="carry"/> (after the last such run).
+    /// Without this, "id &lt;40 hex&gt;\ntoken: 1" would fold the hex value INTO the name "&lt;hex&gt;token" and print it.
+    /// </summary>
+    private static int PlausibleNameStart(string carry)
+    {
+        var start = 0;
+        for (var m = AlnumRun.Match(carry); m.Success; m = m.NextMatch())
+        {
+            var r = m.Value;
+            bool hex = true, digit = false, letter = false, upper = false, lower = false;
+            foreach (var c in r)
+            {
+                if (!char.IsAsciiHexDigit(c)) hex = false;
+                if (char.IsAsciiDigit(c)) digit = true; else letter = true;
+                if (char.IsAsciiLetterUpper(c)) upper = true; else if (char.IsAsciiLetterLower(c)) lower = true;
+            }
+            if (hex || (digit && letter) || (r.Length >= 24 && upper && lower)) start = m.Index + m.Length;
+        }
+        return start;
     }
 
     /// <summary>Removes exactly the line breaks that split a sensitive key name (see <see cref="CrossesBreak"/>), including every break inside a name split over more than two lines; other breaks stay.</summary>
@@ -202,18 +229,23 @@ public static class LogRedactor
             if (string.IsNullOrWhiteSpace(seg)) { }                           // nothing between two breaks: the name (if any) continues (N-1)
             else if (WholeNameRun.IsMatch(seg)) carry += seg;                  // a pure name fragment continues the name of the previous line
             else { var t = TrailingNameRun.Match(seg); carry = t.Success ? t.Value : ""; carryBreaks.Clear(); }
-            if (carry.Length > MaxSplitCarry)
+            var cut = Math.Max(carry.Length - MaxSplitCarry, PlausibleNameStart(carry));
+            if (cut > 0)
             {
-                var cut = carry.Length - MaxSplitCarry;
                 carry = carry[cut..];
                 carryBreaks = carryBreaks.Where(b => b.Position - cut > 0).Select(b => (b.Break, b.Position - cut)).ToList();
             }
             var nextStart = breaks[i].Index + breaks[i].Length;
             var nextEnd = i + 1 < breaks.Count ? breaks[i + 1].Index : s.Length;
-            if (CrossesBreak(carry, s[nextStart..nextEnd], out var nameStart))
+            if (CrossesBreak(carry, s[nextStart..nextEnd], out var nameStart, out var quoted))
             {
-                marked[i] = any = true;
-                foreach (var (b, p) in carryBreaks) if (p > nameStart) marked[b] = true;
+                var join = carryBreaks.Where(b => b.Position > nameStart).Select(b => b.Break).Append(i).ToList();
+                // Review P-2: a written \n or \r (no real line break) splits a name only inside a quoted (JSON-like) key; elsewhere it is far more likely a path (C:\data\new_file).
+                if (quoted || join.All(b => breaks[b].Value.IndexOfAny(BreakChars) >= 0))
+                {
+                    foreach (var b in join) marked[b] = true;
+                    any = true;
+                }
             }
             carryBreaks.Add((i, carry.Length));
             segStart = nextStart;
@@ -239,7 +271,8 @@ public static class LogRedactor
         {
             // M-1: the name is searched in the trailing name characters of the first line only, so an earlier value on that line cannot swallow it.
             var tail = TrailingNameRun.Match(first);
-            return (tail.Success && CrossesBreak(tail.Value, second, out _))
+            var t = tail.Success ? tail.Value[PlausibleNameStart(tail.Value)..] : "";
+            return (t.Length > 0 && CrossesBreak(t, second, out _))
                 || Count(KeyValue, first + second) > Count(KeyValue, first) + Count(KeyValue, second);
         }
         catch (RegexMatchTimeoutException) { return true; }

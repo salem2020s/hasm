@@ -127,4 +127,38 @@ public class RedactorSplitKeyTests
         var o = LogRedactor.RedactText(input);
         Assert.False(o.Contains(Secret, StringComparison.OrdinalIgnoreCase), "leaked: " + o);
     }
+
+    // Review P-1: a token-like value at the end of a line is never folded into a sensitive name on the next line.
+    private const string Hex40 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b";
+    private const string Hex64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    private const string Jwtish = "ey" + "JhbGciOiJIUzI1NiJ9." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0." + "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV";   // fake, assembled so the source scan sees no token literal
+    private const string B64Tail = "VGhpc0lzQVNlY3JldFZhbHVlRm9yVGVzdHM";
+
+    [Theory]
+    [InlineData("id " + Hex40 + "\ntoken: 1", Hex40)]
+    [InlineData("id " + Hex64 + "\ntoken: 1", Hex64)]
+    [InlineData("id " + Hex40 + "\\ntoken: 1", Hex40)]
+    [InlineData("id " + Hex64 + "\\ntoken: 1", Hex64)]
+    [InlineData("{\"id\":\"" + Hex64 + "\\ntoken\": \"1\"}", Hex64)]
+    [InlineData("auth " + Jwtish + "\npassword=1", "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV")]
+    [InlineData("blob " + B64Tail + "\nsecret: 1", B64Tail)]
+    [InlineData("v=" + Hex40 + "\u2028api_key=1", Hex40)]
+    public void A_token_like_value_before_a_break_is_never_folded_into_a_name(string input, string value)
+    {
+        var o = LogRedactor.RedactText(input);
+        Assert.DoesNotContain(value, o);
+        Assert.DoesNotContain(value[..16], o);
+    }
+
+    [Fact]
+    public void A_split_name_after_a_token_like_value_on_an_earlier_line_is_still_found()
+        => CleanAnyBreak("id " + Hex40 + "\npass\nword=" + Secret);
+
+    // Review P-2: a written \n in a Windows path is not a line break unless it is inside a quoted key.
+    [Theory]
+    [InlineData(@"C:\data\tokens\new_file=3", @"C:\data\tokens\new_file")]
+    [InlineData(@"D:\keys\new\readme.txt", @"D:\keys\new\readme.txt")]
+    [InlineData(@"\\server\pass\new_word: x", @"\\server\pass\new_word")]
+    public void Windows_paths_with_a_written_backslash_n_are_not_joined(string path, string kept)
+        => Assert.Contains(kept, LogRedactor.RedactText(path));
 }
