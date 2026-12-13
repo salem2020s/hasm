@@ -98,6 +98,18 @@ The existing pinned-command dialog and routine import wizard use the approved sh
 
 All 62 import QA cases and all eight pinned-command QA cases passed. The pinned dialog tests open it, reach and apply Save, and cover Arabic and English at 1920×1080, 1366×768, 960×600 and phone size. The import cases cover mapping, error reports, history, filters and contextual entry, including reduced windows.
 
+## Real-backend handover
+
+Claude owns the exact-head runs below. The branch-scoped browser cases above use mock transport. Earlier disposable tests stopped before their browser cases, first at `Hasm.Admin provision-company` with `Connection is not open`, then during Docker startup for lack of disk. The native preflight only started and stopped a disposable PostgreSQL instance and created its test roles. No result from those attempts constitutes real-backend validation.
+
+| Scenario | Preconditions and role | Expected result |
+|---|---|---|
+| E2E-017 cheque register, due soon, open items and ageing | The official HTTPS harness provisions a disposable test company and a main branch. Sign in as an ordinary company member. Use a custom role with `company.cheques.view` and `company.receivables.view` assigned to that branch. The fixture starts with that member ungranted and the register and open-item data empty. | All four reads initially return 403. With the grant they return 200 and empty results. Register responses use `no-store`, an unknown cheque returns 404, and the real browser opens the corresponding tabs with their empty states. |
+| S7 cheque alert source integration | Pair the review candidate with the held S7 backend in disposable validation infrastructure when Claude schedules that gate. Use the existing PostgreSQL integration test below. Seed overdue and due-soon open cheques on the granted branch, open cheques on another branch, and far-future or terminal cheques. Use ordinary readers with one branch grant or with no cheque permission. | The source returns the same eligible rows as Due soon, with stable IDs and exact string amounts. Other branches, terminal states and far-future records do not affect the granted reader’s result. A reader without cheque permission receives no cheque alerts. |
+| S7 mixed alert browser flow | Use the same staged S7 backend and an ordinary branch-scoped cheque reader. Add a low-stock fixture the same user is permitted to see. Open the Alerts tab and exercise both accessible and inaccessible cheque IDs through the existing company session. Keep fixtures and preferences isolated per run. | The list shows both alert types, with due time and exact amount for cheques. The existing summary supplies unread counts and the digest, and opening a row does not mark it seen. The allowed link opens cheque details. A missing or branch-refused detail shows the same localized unavailable state. |
+
+[E2E-017 scenario](../../../../../src/frontend/e2e-fullstack/specs/e2e-017-cheques-receivables.spec.ts) · [S7 integration test at the held backend head](https://github.com/salem2020s/hasm/blob/881647b583bbabf51133f093d96108ed03f88d2f/tests/integration/Hasm.Database.IntegrationTests/NotificationCenterChequeTests.cs) · [Backend responsibility transfer](https://github.com/salem2020s/hasm/issues/741#issuecomment-7671222904)
+
 ## Validation boundary
 
 Screenshots and geometry use the production Web bundle with synthetic API responses. The local native Tauri build is **NOT RUN** because this executor lacks Cargo and cannot provision GTK 3 and WebKitGTK dependencies. Hosted `desktop-build` on the exact candidate remains mandatory. Native Windows acceptance is **NOT VERIFIED**.
