@@ -65,3 +65,6 @@ Proposed change (protected file, NOT applied, needs your explicit instruction): 
 | C-4 step 2, C-6 | - | NOT authorized | - |
 | C-7 | - | patch to be prepared, independently verified and presented for approval | labels requested separately |
 Labels (`ci-change-approved`) are never applied by an agent; they are requested from the owner per PR.
+
+## C-7 decision (owner, 2026-12-13): DEFERRED, NOT authorized
+The owner declined the protected patch (final patch sha256 1bb796062f5bcfa5b0a53fb24e2602fcb1c25690e44f957585b33416a8271330, branch `claude/c7-merge-gate-patch`, independent verification record on `docs/review-c7` 9373f557): the cosmetic benefit does not justify the residual shared-head API consistency and race-condition risk. The existing fail-closed merge gate is preserved unchanged. The late-label failure on an already merged PR (run 49146518102) is accepted as harmless noise; the practical mitigation is to apply `ci-change-approved` before the merge. No further C-7 work unless the owner reopens it. A separate existing gap (quoted `"if"` keys not caught by the guard on `main`) is recorded as a follow-up for the owner's next protected-CI package.
