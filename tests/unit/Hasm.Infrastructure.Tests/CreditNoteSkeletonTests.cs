@@ -74,9 +74,10 @@ public class CreditNoteSkeletonTests
     [Fact] public void Inconsistent_original_amounts_are_refused() => Assert.Equal(NoteCapRule.OriginalInvalid, NoteCapRule.Check(Credit(1m), Orig(-1m)));
 
     [Fact]
-    public void Debit_note_requires_link_party_and_currency_but_is_not_capped_by_the_remaining_amount()
+    public void Debit_note_requires_link_party_and_currency_and_is_capped_by_the_remaining_amount_per_Q_R4_default()
     {
-        Assert.Null(NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Party, "JOD", 1_000m), Orig(10m)));
+        Assert.Equal(NoteCapRule.ExceedsRemaining, NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Party, "JOD", 1_000m), Orig(10m)));
+        Assert.Null(NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Party, "JOD", 10m), Orig(10m)));
         Assert.Equal(NoteCapRule.PartyMismatch, NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Guid.NewGuid(), "JOD", 1m), Orig()));
         Assert.Equal(NoteCapRule.CurrencyMismatch, NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Party, "USD", 1m), Orig()));
         Assert.Equal(NoteCapRule.OriginalMissing, NoteCapRule.Check(new NoteDraft(ReceivableNoteTypes.DebitNote, Party, "JOD", 1m), null));

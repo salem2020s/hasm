@@ -52,7 +52,7 @@ public static class NoteCapRule
 
     /// <summary>
     /// The refusal code, or null when the note is acceptable. Fail closed in this order: unsupported note type, missing original, original not a sales invoice, not approved, inconsistent original amounts, party and currency mismatch (the same party and the same
-    /// currency, exact string match ignoring case: a cross-currency note is refused, no rate is applied), non-positive amount. A CREDIT note above the remaining amount is refused (over-credit). A DEBIT note is not capped (it increases the receivable; capping it would invent a rule).
+    /// currency, exact string match ignoring case: a cross-currency note is refused, no rate is applied), non-positive amount. A note (credit or debit) above the remaining amount is refused: the literal Q-R4 default has no credit/debit distinction (OPEN owner question; fail closed until answered).
     /// A partial note (amount below the remaining) is allowed, and the sum of notes is limited by the remaining amount at each issue.
     /// </summary>
     public static string? Check(NoteDraft note, NoteOriginal? original)
@@ -65,7 +65,7 @@ public static class NoteCapRule
         if (note.PartyId == Guid.Empty || note.PartyId != original.PartyId) return PartyMismatch;
         if (string.IsNullOrWhiteSpace(note.Currency) || string.IsNullOrWhiteSpace(original.Currency) || !string.Equals(note.Currency.Trim(), original.Currency.Trim(), StringComparison.OrdinalIgnoreCase)) return CurrencyMismatch;
         if (note.Amount <= 0m) return AmountInvalid;
-        if (note.NoteType == ReceivableNoteTypes.CreditNote && note.Amount > Remaining(original)) return ExceedsRemaining;
+        if (note.Amount > Remaining(original)) return ExceedsRemaining;   // PHASE-3.17 Q-R4 literal default: notes (credit AND debit) are capped by the original's remaining amount; OPEN owner question, fail closed meanwhile
         return null;
     }
 }

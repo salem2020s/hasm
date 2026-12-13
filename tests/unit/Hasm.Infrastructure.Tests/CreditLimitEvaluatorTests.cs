@@ -145,6 +145,22 @@ public class ReceivableCreditLimitCheckTests
     private static CreditLimitRequest Req(decimal? limit, decimal total, string cur = "JOD") => new(Guid.NewGuid(), "sales_invoice", Guid.NewGuid(), Guid.NewGuid(), PartyPaymentMode.Credit, limit, total, cur, "JOD", 1m);
     private static CreditExposureItem Open(decimal a) => new(Guid.NewGuid(), CommercialStatus.Approved, "JOD", a);
 
+    private sealed class ThrowingSource : IReceivableExposureSource
+    {
+        public Task<IReadOnlyList<CreditExposureItem>> ExposureAsync(Guid companyId, Guid customerId, Guid excludeDocumentId, CancellationToken ct) => throw new InvalidOperationException("invariant_violation");
+    }
+
+    [Fact]
+    public async Task Exposure_reader_failure_never_blocks_under_warn_only_and_is_recorded_and_fails_closed_under_Refuse()
+    {
+        var sink = new Sink();
+        Assert.Equal(CreditLimitOutcome.NotEvaluated, await new ReceivableCreditLimitCheck(new ThrowingSource(), sink).DecideAsync(Guid.NewGuid(), Req(100m, 1m), CancellationToken.None));
+        var w = Assert.Single(sink.Warnings);
+        Assert.Equal(CreditLimitStatus.Indeterminate, w.Decision.Status);
+        Assert.Equal("credit_limit_exposure_unavailable", w.Decision.Reason);
+        await Assert.ThrowsAsync<CreditLimitExceededException>(() => new ReceivableCreditLimitCheck(new ThrowingSource(), null, CreditLimitPolicy.Refuse).DecideAsync(Guid.NewGuid(), Req(100m, 1m), CancellationToken.None));
+    }
+
     [Fact]
     public async Task Warn_only_never_refuses_and_returns_NotEvaluated_but_records_an_exceeded_warning()
     {

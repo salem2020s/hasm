@@ -52,6 +52,7 @@ public sealed class CreditLimitExceededException(CreditLimitDecision decision) :
 /// </summary>
 public sealed class ReceivableCreditLimitCheck(IReceivableExposureSource exposure, ICreditLimitWarningSink? sink = null, CreditLimitPolicy policy = CreditLimitPolicies.Default) : ICreditLimitCheck
 {
+    public const string ExposureUnavailableCode = "credit_limit_exposure_unavailable";
     private readonly ICreditLimitWarningSink warnings = sink ?? NullCreditLimitWarningSink.Instance;
 
     public Task<CreditLimitOutcome> EvaluateAsync(CompanyAuditedWork work, CreditLimitRequest request, CancellationToken ct) => DecideAsync(work.CompanyId, request, ct);
@@ -59,7 +60,16 @@ public sealed class ReceivableCreditLimitCheck(IReceivableExposureSource exposur
     /// <summary>The same logic without the work object (testable).</summary>
     public async Task<CreditLimitOutcome> DecideAsync(Guid companyId, CreditLimitRequest request, CancellationToken ct)
     {
-        var items = request.CreditLimit is null ? [] : await exposure.ExposureAsync(companyId, request.CustomerId, request.DocumentId, ct);
+        IReadOnlyList<CreditExposureItem> items;
+        try { items = request.CreditLimit is null ? [] : await exposure.ExposureAsync(companyId, request.CustomerId, request.DocumentId, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // exposure source failure: warn-only never blocks an approval (Q-R6 "no refusal"): record Indeterminate and do not evaluate; under Refuse fail closed
+            var unavailable = new CreditLimitDecision(CreditLimitStatus.Indeterminate, ExposureUnavailableCode, null, null, null, null, null);
+            await warnings.RecordAsync(new CreditLimitWarning(companyId, request.DocumentId, request.CustomerId, unavailable, policy), ct);
+            if (policy == CreditLimitPolicy.Refuse) throw new CreditLimitExceededException(unavailable);
+            return CreditLimitOutcome.NotEvaluated;
+        }
         var decision = CreditLimitEvaluator.Evaluate(new CreditLimitEvaluationInput(request.CreditLimit, request.DocumentCurrency, request.BaseCurrency, request.DocumentGrossTotal, request.RateToBase, items));
         if (decision.Status is CreditLimitStatus.Exceeded or CreditLimitStatus.Indeterminate)
         {

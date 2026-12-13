@@ -141,8 +141,11 @@ public sealed class TrialStartupReconciler(ITrialLineageRegistry registry, ILoca
         var result = TrialFloorReconciler.Reconcile(input);
         try
         {
-            foreach (var (lineage, value) in result.RegistryRaises) registry.TryRaise(lineage, value);
-            if (result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise);
+            var failed = false;
+            foreach (var (lineage, value) in result.RegistryRaises) if (!registry.TryRaise(lineage, value)) failed = true;
+            if ((result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) && !local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise)) failed = true;
+            // a monotone raise that could not be persisted must not leave the evidence marked consistent (a later company drop could lose that floor)
+            if (failed) return result with { Findings = [.. result.Findings, new(TrialFindings.ReconciliationUnavailable, null, null, true)] };
         }
         catch (Exception) { return result with { Findings = [.. result.Findings, new(TrialFindings.ReconciliationUnavailable, null, null, true)] }; }
         return result;

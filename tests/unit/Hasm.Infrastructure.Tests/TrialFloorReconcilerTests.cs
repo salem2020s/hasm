@@ -171,15 +171,15 @@ public class TrialFloorReconcilerTests
     private sealed class Registry(params SystemLineageRecord[] records) : ITrialLineageRegistry
     {
         public List<(Guid, long)> Raises { get; } = [];
-        public bool Throw;
+        public bool Throw; public bool Fail;
         public IReadOnlyList<SystemLineageRecord> Lineages() => Throw ? throw new InvalidOperationException() : records;
-        public bool TryRaise(Guid lineageId, long highWater) { Raises.Add((lineageId, highWater)); return true; }
+        public bool TryRaise(Guid lineageId, long highWater) { Raises.Add((lineageId, highWater)); return !Fail; }
     }
     private sealed class Local(long? floor, DateTimeOffset? time) : ILocalTrialFloorStore
     {
-        public (long, DateTimeOffset?)? Raised;
+        public (long, DateTimeOffset?)? Raised; public bool Fail;
         public long? Floor() => floor; public DateTimeOffset? HighWaterTime() => time;
-        public bool TryRaise(long f, DateTimeOffset? t) { Raised = (f, t); return true; }
+        public bool TryRaise(long f, DateTimeOffset? t) { Raised = (f, t); return !Fail; }
     }
     private sealed class EvidenceSource(params CompanyTrialEvidence[] e) : ICompanyTrialEvidenceSource { public IReadOnlyList<CompanyTrialEvidence> Evidence() => e; }
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
@@ -194,6 +194,18 @@ public class TrialFloorReconcilerTests
         Assert.Equal([(l, 50L)], reg.Raises);
         Assert.Equal((50L, (DateTimeOffset?)Now), loc.Raised);
         Assert.All(reg.Raises, x => Assert.True(x.Item2 > 10));   // never a lower value than stored
+    }
+
+    [Fact]
+    public void A_raise_that_could_not_be_persisted_is_a_blocking_finding_and_the_evidence_is_not_consistent()
+    {
+        var c = Guid.NewGuid(); var l = Guid.NewGuid();
+        var reg = new Registry(new SystemLineageRecord(l, c, 10)) { Fail = true };
+        var r = new TrialStartupReconciler(reg, new Local(5, Now.AddDays(-1)), new EvidenceSource(Co(c, l, 50, 50)), new FixedClock(Now)).Run();
+        Assert.False(r.Consistent); Assert.True(Has(r, TrialFindings.ReconciliationUnavailable));
+        var loc = new Local(5, Now.AddDays(-1)) { Fail = true };
+        var r2 = new TrialStartupReconciler(new Registry(new SystemLineageRecord(l, c, 10)), loc, new EvidenceSource(Co(c, l, 50, 50)), new FixedClock(Now)).Run();
+        Assert.False(r2.Consistent); Assert.True(Has(r2, TrialFindings.ReconciliationUnavailable));
     }
 
     [Fact]
