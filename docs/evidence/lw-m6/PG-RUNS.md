@@ -11,5 +11,6 @@ Command form: `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <
 | P4 | ChequeReportEndpointTests | 4 | PASS 4/4 | first attempt did not compile (missing using), then green; unit class ChequeReportDocumentsTests 4/4 |
 | P5 | ReportDesignerRunTests | 6 | PASS 6/6 | two test bugs fixed on the way, then green |
 | P5 | ReportDesignerIsolationTests | 5 | PASS 5/5 | green first run |
+| final | all seven classes in one run | 31 | PASS 31/31, 0 failed, 0 skipped, executed = expected per class | regression after the designer size-limit fix |
 
 Mutation check P1: with the 403-before-400 pre-check disabled (`HoldsAnywhereAsync` returning true), exactly the two `Authentication_..._in_that_order` tests failed (Forbidden expected, BadRequest actual); reverted, rerun not needed because the code is byte-identical to the green run.

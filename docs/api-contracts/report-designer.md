@@ -1,6 +1,6 @@
 # Contract: visual report designer backend (Phase 3.25 a, b, c, e; LW-M6/P5)
 
-Base `/api/v1/company/report-designer`. All routes need a session with a selected company (401 / 409 `company_not_selected`), answer `Cache-Control: no-store`, take the company ONLY from the session, refuse unknown query parameters (400 `invalid_request`) and unknown or duplicated body properties (400 `design_invalid_json`). Bodies are limited to 70,000 bytes (413 `payload_too_large`); a design is at most 64 KiB (`design_too_large`). Mutations need the anti-CSRF header like every POST.
+Base `/api/v1/company/report-designer`. All routes need a session with a selected company (401 / 409 `company_not_selected`), answer `Cache-Control: no-store`, take the company ONLY from the session, refuse unknown query parameters (400 `invalid_request`) and unknown or duplicated body properties (400 `design_invalid_json`). A design body (save, new version) is limited to 70,000 bytes by the handler and about 74 KB by the server; every other body (`share`, `disable`, `run`, `export`) to 16 KiB (413 `payload_too_large` or the server's 413); a design is at most 64 KiB (`design_too_large`). Bodies of `run` and `export` are optional (`{}` or empty). Mutations need the anti-CSRF header like every POST.
 
 **Availability.** While no real design store is registered every route answers `501 report_designer_not_enabled` (after authentication). The store needs the company migration requested in `docs/evidence/lw-m6/P5/MIGRATION-REQUEST-1.md`. The UI must treat 501 as "feature not available".
 

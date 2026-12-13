@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Hasm.Api.Access;
+using Hasm.Api.Hosting;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Cash;
 using Hasm.Infrastructure.Commercial;
@@ -56,13 +57,17 @@ public static class ReportDesignerEndpoints
         g.MapGet("/definitions", Definitions);
         g.MapGet("/designs", List);
         g.MapGet("/designs/{id:guid}", Get);
-        g.MapPost("/designs", Save);
-        g.MapPost("/designs/{id:guid}/versions", NewVersion);
-        g.MapPost("/designs/{id:guid}/share", Share);
-        g.MapPost("/designs/{id:guid}/disable", Disable);
-        g.MapPost("/designs/{id:guid}/run", Run);
-        g.MapPost("/designs/{id:guid}/export", Export);
+        // The design itself (a document: up to 64 KiB) has its own limit; every other body is a small action body (16 KiB). All bodies are JSON documents read and parsed strictly by the handler, declared with Accepts.
+        g.MapPost("/designs", Save).WithMetadata(new BodyLimit()).Accepts<JsonElement>("application/json");
+        g.MapPost("/designs/{id:guid}/versions", NewVersion).WithMetadata(new BodyLimit()).Accepts<JsonElement>("application/json");
+        g.MapPost("/designs/{id:guid}/share", Share).WithMetadata(RequestLimits.Action).Accepts<JsonElement>("application/json");
+        g.MapPost("/designs/{id:guid}/disable", Disable).WithMetadata(RequestLimits.Action).Accepts<JsonElement>("application/json");
+        g.MapPost("/designs/{id:guid}/run", Run).WithMetadata(RequestLimits.Action).Accepts<JsonElement>(true, "application/json");
+        g.MapPost("/designs/{id:guid}/export", Export).WithMetadata(RequestLimits.Action).Accepts<JsonElement>(true, "application/json");
     }
+
+    /// <summary>The server-enforced limit of a design body (a request above it is refused by the server before the handler); the handler's own check answers the documented 413.</summary>
+    private sealed class BodyLimit : Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata { public long? MaxRequestBodySize => MaxBody + 4096; }
 
     private static string D(DateTimeOffset d) => d.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
