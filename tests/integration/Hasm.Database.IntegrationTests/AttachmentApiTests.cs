@@ -55,7 +55,10 @@ public class AttachmentApiTests : HttpApiTestBase
         if (header) request.Headers.Add("X-Hasm-Request", "1");
         if (cookie is not null) request.Headers.Add("Cookie", $"{CookieName}={cookie}");
         using var response = await client.SendAsync(request);
-        return new ApiResponse(response.StatusCode, response.Headers, await response.Content.ReadAsStringAsync());
+        var answer = new ApiResponse(response.StatusCode, response.Headers, await response.Content.ReadAsStringAsync());
+        // owner decision A-1 Q3=B: no scan evidence, no download; with scanning off these tests give the stored file clean evidence (a real pending row moved to clean) unless a test changes the state itself
+        if (answer.Status is HttpStatusCode.Created or HttpStatusCode.OK && answer.Body.StartsWith('{') && answer.Json.TryGetProperty("id", out var uploaded) && uploaded.TryGetGuid(out var uploadedId)) await Sql(ScanEvidenceSql.MarkClean(uploadedId));
+        return answer;
     }
 
     private async Task<(HttpStatusCode Status, byte[] Bytes, HttpResponseMessage Raw)> Download(string cookie, Guid id)

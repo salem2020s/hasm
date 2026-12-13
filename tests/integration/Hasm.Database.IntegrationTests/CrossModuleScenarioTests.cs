@@ -81,6 +81,7 @@ public class CrossModuleIsolationScenarioTests : StockReversalTestBase
         var cookie = await SignIn(Admin);                                                                                       // selects THIS company
         var up = await Upload(cookie, party);
         Assert.True(up.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{up.Status} {up.Body}");
+        await Sql(ScanEvidenceSql.MarkClean(up.Json.GetProperty("id").GetGuid()));                                              // owner decision A-1 Q3=B: a download needs scan evidence (scanning is off here)
         var year = (await Calendar.ListAsync(Company.Id)).Single().Id;
         return new Seeded(Company, Admin, cookie, year, StockAcc.Id, posting.JournalEntryId!.Value, W1.Id, Fifo.Id, list.Id, party, doc.Id, up.Json.GetProperty("id").GetGuid());
     }

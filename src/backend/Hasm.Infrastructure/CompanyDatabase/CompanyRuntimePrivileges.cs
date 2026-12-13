@@ -233,6 +233,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.Cheque.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.19 (company 0071, owner-authorized 2026-12-11): the cheque register; UPDATE only of the state (PostgreSQL guard: one revision, rule function, same-transaction transition record); never DELETE or TRUNCATE
         (CompanySchema.ChequeTransition.Table, ["SELECT", "INSERT"]),   // Phase 3.19: the append-only transition log (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
         (CompanySchema.ChequePolicyVersion.Table, ["SELECT", "INSERT"]),   // Phase 3.19: per-company cheque policy versions, append-only; empty means disabled (fail closed)
+        (CompanySchema.AttachmentQuotaLimit.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.12 remainder (company migration, NOT AUTHORIZED, branch only): stored quota limit requests; a pending row is decided once by UPDATE and PostgreSQL enforces the independent approval; never DELETE or TRUNCATE
+        (CompanySchema.AttachmentScan.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.12 remainder: per-attachment scan state and the two-person quarantine release; revision-fenced, transitions enforced by PostgreSQL, never DELETE or TRUNCATE; inert
+        (CompanySchema.AttachmentScanEvent.Table, ["SELECT", "INSERT"]),   // Phase 3.12 remainder: append-only transition history written by a trigger of the scan row (requester, reason and time of every release request survive a rejection or re-scan); never UPDATE, DELETE or TRUNCATE
     ];
 
     /// <summary>

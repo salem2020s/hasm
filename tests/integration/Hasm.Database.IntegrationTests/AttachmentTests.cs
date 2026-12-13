@@ -47,6 +47,8 @@ public class AttachmentTests : InventoryTestBase
 
     private Task<ConfigResult<AttachmentView>> Up(byte[]? bytes = null, string type = "application/pdf", bool sensitive = false, string name = "contract.pdf") =>
         Svc.UploadAsync(Admin.Id, Company.Id, "local_party", party, name, type, bytes ?? Pdf, sensitive);
+    /// <summary>Owner decision A-1 Q3=B: a file without scan evidence is never served, so the files these tests read are given clean evidence first (scanning is off in this class).</summary>
+    private async Task<ConfigResult<AttachmentContent>> Open(Guid id, bool allowSensitive) { await Sql(ScanEvidenceSql.MarkClean(id)); return await Svc.OpenAsync(Admin.Id, Company.Id, id, allowSensitive); }
     private string StoredPath(Guid id) => Directory.GetFiles(Path.Combine(dir, Company.Id.ToString("N")), "*.att").Select(p => (p, n: Path.GetFileName(p))).Single(x => x.n == Sql<string>($"SELECT {AT.StorageName} FROM {AT.Table} WHERE {AT.Id} = '{id}'").GetAwaiter().GetResult()).p;
     private Task<long> Events(short type) => Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {type}");
 
@@ -64,12 +66,12 @@ public class AttachmentTests : InventoryTestBase
         Assert.Equal("k1", await Sql<string>($"SELECT {AT.KeyId} FROM {AT.Table} WHERE {AT.Id} = '{sensitive.Id}'"));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {AT.Table} WHERE {AT.Id} = '{normal.Id}' AND {AT.KeyId} IS NULL"));
         Assert.Equal(2L, await Events(AttachmentAuditEvents.Uploaded));
-        var opened = Ok(await Svc.OpenAsync(Admin.Id, Company.Id, sensitive.Id, allowSensitive: true));
+        var opened = Ok(await Open(sensitive.Id, true));
         Assert.Contains("SECRET", Encoding.ASCII.GetString(opened.Bytes));
         Assert.Equal(1L, await Events(AttachmentAuditEvents.SensitiveDownloaded));                                           // a sensitive read is audited
-        Ok(await Svc.OpenAsync(Admin.Id, Company.Id, normal.Id, allowSensitive: false));
+        Ok(await Open(normal.Id, false));
         Assert.Equal(1L, await Events(AttachmentAuditEvents.SensitiveDownloaded));                                           // a normal read is not
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, sensitive.Id, allowSensitive: false), ConfigStatus.Forbidden, "forbidden");
+        Fails(await Open(sensitive.Id, false), ConfigStatus.Forbidden, "forbidden");
         Assert.Equal(2, (await Svc.ListAsync(Company.Id, "local_party", party, true, false)).Count);
         Assert.Single(await Svc.ListAsync(Company.Id, "local_party", party, false, false));                                  // sensitive entries are hidden from a caller without the permission
     }
@@ -134,30 +136,30 @@ public class AttachmentTests : InventoryTestBase
         var plain = Ok(await Up());
         var s1 = Ok(await Up(Pdf.Concat(Encoding.ASCII.GetBytes(" ONE")).ToArray(), sensitive: true, name: "one.pdf"));
         var s2 = Ok(await Up(Pdf.Concat(Encoding.ASCII.GetBytes(" TWO")).ToArray(), sensitive: true, name: "two.pdf"));
-        Ok(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, true));
+        Ok(await Open(plain.Id, true));
 
         var p = StoredPath(plain.Id);
         var original = await File.ReadAllBytesAsync(p);
         var tampered = (byte[])original.Clone(); tampered[^1] ^= 1;
         await File.WriteAllBytesAsync(p, tampered);
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, true), ConfigStatus.Conflict, "integrity_failure");          // plaintext hash mismatch
+        Fails(await Open(plain.Id, true), ConfigStatus.Conflict, "integrity_failure");          // plaintext hash mismatch
         await File.WriteAllBytesAsync(p, original);
-        Ok(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, true));
+        Ok(await Open(plain.Id, true));
 
         var f1 = StoredPath(s1.Id); var bytes1 = await File.ReadAllBytesAsync(f1);
         var flipped = (byte[])bytes1.Clone(); flipped[flipped.Length / 2] ^= 1;
         await File.WriteAllBytesAsync(f1, flipped);
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, s1.Id, true), ConfigStatus.Conflict, "integrity_failure");             // ciphertext tampering
+        Fails(await Open(s1.Id, true), ConfigStatus.Conflict, "integrity_failure");             // ciphertext tampering
         await File.WriteAllBytesAsync(f1, await File.ReadAllBytesAsync(StoredPath(s2.Id)));
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, s1.Id, true), ConfigStatus.Conflict, "integrity_failure");             // another attachment's valid ciphertext: the context binds it to its own id
+        Fails(await Open(s1.Id, true), ConfigStatus.Conflict, "integrity_failure");             // another attachment's valid ciphertext: the context binds it to its own id
         await File.WriteAllBytesAsync(f1, bytes1);
-        Ok(await Svc.OpenAsync(Admin.Id, Company.Id, s1.Id, true));
+        Ok(await Open(s1.Id, true));
 
         File.Delete(p);
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, true), ConfigStatus.Conflict, "integrity_failure");          // the file went missing
+        Fails(await Open(plain.Id, true), ConfigStatus.Conflict, "integrity_failure");          // the file went missing
         Assert.Equal(4L, await Events(AttachmentAuditEvents.IntegrityFailure));
         ring.Unavailable = true;
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, s2.Id, true), ConfigStatus.Conflict, "encryption_key_unavailable");     // a missing key fails closed and is not an integrity accusation
+        Fails(await Open(s2.Id, true), ConfigStatus.Conflict, "encryption_key_unavailable");     // a missing key fails closed and is not an integrity accusation
         Assert.Equal(4L, await Events(AttachmentAuditEvents.IntegrityFailure));
     }
 
@@ -175,7 +177,7 @@ public class AttachmentTests : InventoryTestBase
         var removed = Ok(await Svc.RemoveAsync(Admin.Id, Company.Id, a.Id, 1, "uploaded by mistake", true));
         Assert.Equal((true, 2L, "uploaded by mistake"), (removed.IsRemoved, removed.Revision, removed.RemovalReason));
         Fails(await Svc.RemoveAsync(Admin.Id, Company.Id, a.Id, 2, "again", true), ConfigStatus.Conflict, "already_removed");
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, a.Id, true), ConfigStatus.NotFound, "attachment_not_found");
+        Fails(await Open(a.Id, true), ConfigStatus.NotFound, "attachment_not_found");
         Assert.Empty(await Svc.ListAsync(Company.Id, "local_party", party, true, false));
         Assert.Single(await Svc.ListAsync(Company.Id, "local_party", party, true, true));
         Assert.True(File.Exists(path));                                                                                     // bytes retained (retention policy is an owner decision)
@@ -275,7 +277,7 @@ public class AttachmentTests : InventoryTestBase
         var after = await Svc.VerifyAsync(Admin.Id, Company.Id);
         Assert.False(after.IsClean);
         Assert.Equal([gone.Id], after.KeyUnavailable);
-        Assert.Contains(" KEPT", Encoding.ASCII.GetString(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, kept.Id, true)).Bytes));   // the rewrapped file is unaffected
+        Assert.Contains(" KEPT", Encoding.ASCII.GetString(Ok(await Open(kept.Id, true)).Bytes));   // the rewrapped file is unaffected
     }
 
     [PostgresFact]
@@ -297,8 +299,8 @@ public class AttachmentTests : InventoryTestBase
         Assert.Equal(new RewrapOutcome(0, 3, 0), await Svc.RewrapAsync(Admin.Id, Company.Id));                              // idempotent
 
         Assert.True(ring.Remove("k1"));                                                                                     // the old key is retired
-        for (var i = 0; i < 3; i++) Assert.Contains($" S{i}", Encoding.ASCII.GetString(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, secrets[i].Id, true)).Bytes));
-        Ok(await Svc.OpenAsync(Admin.Id, Company.Id, plain.Id, true));
+        for (var i = 0; i < 3; i++) Assert.Contains($" S{i}", Encoding.ASCII.GetString(Ok(await Open(secrets[i].Id, true)).Bytes));
+        Ok(await Open(plain.Id, true));
         var newer = Ok(await Up(sensitive: true, name: "new.pdf"));
         Assert.Equal("k2", await Sql<string>($"SELECT {AT.KeyId} FROM {AT.Table} WHERE {AT.Id} = '{newer.Id}'"));          // new files use the active key
 
@@ -372,9 +374,9 @@ public class AttachmentTests : InventoryTestBase
         var path = StoredPath(secret.Id);
         var full = await File.ReadAllBytesAsync(path);
         await File.WriteAllBytesAsync(path, full[..(full.Length / 2)]);
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, secret.Id, true), ConfigStatus.Conflict, "integrity_failure");
+        Fails(await Open(secret.Id, true), ConfigStatus.Conflict, "integrity_failure");
         await File.WriteAllBytesAsync(path, [1, 2, 3]);
-        Fails(await Svc.OpenAsync(Admin.Id, Company.Id, secret.Id, true), ConfigStatus.Conflict, "integrity_failure");
+        Fails(await Open(secret.Id, true), ConfigStatus.Conflict, "integrity_failure");
         Assert.Equal(2L, await Events(AttachmentAuditEvents.IntegrityFailure));
         await File.WriteAllBytesAsync(path, full);
 
