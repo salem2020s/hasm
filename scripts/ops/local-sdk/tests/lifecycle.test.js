@@ -188,3 +188,64 @@ test('state machine: every transition is journaled', async () => {
   const { ctx, w } = await mk(); await ctx.b.checkpoint(ckArgs(w, ctx)); await ctx.b.pause({ reservation_id: F.RID });
   const ev = ctx.b.journal.read().entries.map((e) => e.event); for (const e of ['reservation_reserve', 'reservation_claim', 'reservation_checkpoint', 'reservation_pause']) assert.ok(ev.includes(e), e);
 });
+
+// ------------------------------------------------------------- F-02: facts are DERIVED from the reservation worktree (real git, the broker's real deriver)
+const { spawnSync } = require('child_process');
+const gq = (cwd, ...a) => spawnSync('/usr/bin/git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+async function mkReal(commitMsg) {
+  const d = F.tmp('lsw-'); gq(d, 'init', '-q', '-b', 'local/LS-001-pg-validation'); fs.writeFileSync(path.join(d, 'a.txt'), 'x'); gq(d, 'add', '-A'); gq(d, 'commit', '-q', '-m', 'base');
+  const base = gq(d, 'rev-parse', 'HEAD').stdout.trim();
+  const ctx = F.mkBroker({ realDerive: true }); const rsv = F.rsvAt(ctx.clk.t - 1000, { base_sha: base, worktree: d }); const text = JSON.stringify(rsv);
+  assert.equal((await ctx.b.reserve({ text, facts: F.attFacts(text) })).exit, 0);
+  const sl = F.spawnSleeper(); sleepers.push(sl); await ctx.b.register('local-sdk-1', sl.pid, sl.start);
+  const c = await ctx.b.claim({ reservation_id: rsv.reservation_id, claim: { reservation_id: rsv.reservation_id, fencing_token: 2, base_sha: base, worker_id: 'local-sdk-1', claimed_at: F.iso(ctx.clk.t) }, facts: { lock: F.attFacts(text).lock, claim_server_time: F.iso(ctx.clk.t) } });
+  assert.equal(c.exit, 0, JSON.stringify(c.verdict.reasons));
+  fs.mkdirSync(path.join(d, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(d, 'docs/evidence/ls-001/r.md'), 'ok'); gq(d, 'add', '-A'); gq(d, 'commit', '-q', '-m', commitMsg(rsv.reservation_id));
+  const head = gq(d, 'rev-parse', 'HEAD').stdout.trim();
+  return { ctx, d, rsv, head, base, ck: (over = {}) => ({ reservation_id: rsv.reservation_id, checkpoint: cp(ctx.clk, head), remote_head: head, ...over }) };
+}
+const fenced = (tok = 2) => (rid) => `work\n\nLocal-SDK-Fence: ${rid}:${tok}\n`;
+test('F-02: checkpoint with NO facts from the worker succeeds; the broker derives commits and comments from the worktree', async () => {
+  const w = await mkReal(fenced()); const v = await w.ctx.b.checkpoint(w.ck()); assert.equal(v.exit, 0, JSON.stringify(v.verdict.reasons)); assert.equal(w.ctx.b.readState().reservations[w.rsv.reservation_id].last_checkpoint.head, w.head);
+});
+test('F-02: a tampered worker hint is never trusted (unfenced real commit + a hint claiming a perfect fence is refused)', async () => {
+  const w = await mkReal((rid) => 'no fence here');
+  const hint = { commits: [{ sha: w.head, message: fenced()(w.rsv.reservation_id) }], comments: [], git: { entries: [], base_sha: w.base, head_sha: w.head, base_is_ancestor: true } };
+  const v = await w.ctx.b.checkpoint(w.ck({ facts: hint })); assert.notEqual(v.exit, 0); assert.ok(codes(v).includes('FENCE_MISSING'), codes(v).join());
+});
+test('F-02: a hint with a stale or foreign token cannot make a correct checkpoint fail either (hint ignored both ways)', async () => {
+  const w = await mkReal(fenced()); const v = await w.ctx.b.checkpoint(w.ck({ facts: { commits: [{ sha: w.head, message: fenced(1)(w.rsv.reservation_id) }], comments: [{ id: 1, body: '[LOCAL-SYNC]\nbad' }] } })); assert.equal(v.exit, 0, JSON.stringify(v.verdict.reasons));
+});
+test('F-02: a real commit with a stale token is refused (STALE_WORKER)', async () => {
+  const w = await mkReal(fenced(1)); const v = await w.ctx.b.checkpoint(w.ck()); assert.equal(v.exit, 14); assert.ok(codes(v).includes('STALE_WORKER'));
+});
+test('F-02: checkpoint head different from the worktree HEAD is refused (HEAD_MISMATCH)', async () => {
+  const w = await mkReal(fenced()); const other = 'c'.repeat(40); const v = await w.ctx.b.checkpoint({ ...w.ck(), checkpoint: cp(w.ctx.clk, other), remote_head: other }); assert.ok(codes(v).includes('HEAD_MISMATCH'), codes(v).join());
+});
+test('F-02: no worktree -> clear refusal, not a crash; oversized hint is irrelevant', async () => {
+  const w = await mkReal(fenced()); fs.rmSync(w.d, { recursive: true, force: true });
+  const v = await w.ctx.b.checkpoint(w.ck({ facts: { commits: new Array(3000).fill({ sha: w.head, message: 'x'.repeat(100) }), comments: [] } })); assert.notEqual(v.exit, 0);
+  assert.ok(v.verdict.reasons.some((x) => x.code === 'MISSING_FACTS' && /worktree .* does not exist/.test(x.detail)), JSON.stringify(v.verdict.reasons));
+});
+test('F-02: hardened derivation refuses git attacks in the worker-controlled worktree (replace refs, grafts, hostile config) and never runs a planted hook/fsmonitor', async () => {
+  for (const attack of ['replace', 'graft', 'fsmonitor', 'include']) {
+    const w = await mkReal(fenced()); const marker = path.join(F.tmp(), 'ran');
+    if (attack === 'replace') gq(w.d, 'replace', w.base, w.head);
+    if (attack === 'graft') fs.writeFileSync(path.join(w.d, '.git', 'info', 'grafts'), `${w.head}\n`);
+    if (attack === 'fsmonitor') fs.appendFileSync(path.join(w.d, '.git', 'config'), `[core]\n\tfsmonitor = touch ${marker}\n`);
+    if (attack === 'include') fs.appendFileSync(path.join(w.d, '.git', 'config'), `[include]\n\tpath = /etc/passwd\n`);
+    fs.mkdirSync(path.join(w.d, '.git', 'hooks'), { recursive: true }); fs.writeFileSync(path.join(w.d, '.git', 'hooks', 'post-checkout'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
+    const v = await w.ctx.b.checkpoint(w.ck()); assert.notEqual(v.exit, 0, attack); assert.ok(codes(v).includes('MISSING_FACTS'), `${attack}: ${codes(v).join()}`); assert.ok(!fs.existsSync(marker), attack);
+  }
+});
+test('F-02: more than 500 commits since base is refused (bounded output)', async () => {
+  const w = await mkReal(fenced()); for (let i = 0; i < 501; i++) gq(w.d, 'commit', '-q', '--allow-empty', '-m', `c${i}\n\nLocal-SDK-Fence: ${w.rsv.reservation_id}:2`);
+  const head = gq(w.d, 'rev-parse', 'HEAD').stdout.trim(); const v = await w.ctx.b.checkpoint({ ...w.ck(), checkpoint: cp(w.ctx.clk, head), remote_head: head });
+  assert.notEqual(v.exit, 0); assert.ok(v.verdict.reasons.some((x) => /more than 500 commits/.test(x.detail)), JSON.stringify(v.verdict.reasons));
+});
+test('F-02: the broker uid can derive facts from a worktree owned by ANOTHER uid (safe.directory is named on the command line only)', { skip: !(process.getuid && process.getuid() === 0 && fs.existsSync('/usr/bin/setpriv')) && 'needs root and setpriv (NOT VERIFIED)' }, async () => {
+  const w = await mkReal(fenced()); spawnSync('/bin/chmod', ['-R', 'a+rX', w.d]); spawnSync('/bin/chmod', ['a+rx', path.dirname(w.d), process.env.TMPDIR || '/tmp']);
+  const GC = path.join(__dirname, '..', 'broker', 'git-collect.js');
+  const r = spawnSync('/usr/bin/setpriv', ['--reuid=58831', '--regid=58831', '--clear-groups', process.execPath, '-e', `const g=require(${JSON.stringify(GC)}).collectGit(${JSON.stringify(w.d)},${JSON.stringify(w.base)},null,{resolveHead:true});console.log(JSON.stringify({head:g.git.head_sha,n:g.commits.length}))`], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.deepEqual(JSON.parse(r.stdout), { head: w.head, n: 1 });
+});

@@ -71,9 +71,16 @@ const MUTANTS = [
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
   { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
+  // lifecycle fixes: fenceCheck export (F-01), broker-derived facts (F-02), live status fact (F-03)
+  { id: 'fence-check-export-removed', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: 'fenceOf, checkFence, fenceCheck,', to: 'fenceOf, checkFence,' },
+  { id: 'broker-trusts-worker-checkpoint-facts', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'const derived = r0 ? this.deriveFacts(this._derived(r0), hint) : null;', to: 'const derived = r0 ? hint : null;' },
+  { id: 'derived-head-not-compared', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'if (checkpoint && derived.git && checkpoint.head !== derived.git.head_sha) reasons.push(', to: 'if (false) reasons.push(' },
+  { id: 'live-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (typeof facts.live_status !== 'string' || facts.live_status !== 'IN_PROGRESS') reasons.push(", to: 'if (false) reasons.push(' },
+  { id: 'attested-file-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (rsv.status !== 'RESERVED') reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status", to: "if (false) reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
+  fs.cpSync(path.join(SRC, 'scripts/ops/local-sdk-verify.js'), path.join(dst, 'scripts/ops/local-sdk-verify.js'));   // the verifier CLI is exercised by kit.test.js (F-03)
 }
 function run(root, test) {
   if (test.endsWith('.py')) {

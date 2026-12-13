@@ -6,7 +6,9 @@ process.env.HASM_SDK_ENV = 'test';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const net = require('net');
+const { spawn, spawnSync } = require('child_process');
+const ADM = require('../broker/admission.js');
 const F = require('./fixtures.js');
 const L = F.L;
 const B = require('../pg-boundary/boundary.js');
@@ -30,7 +32,7 @@ async function main() {
   const area = IS_ROOT ? fs.mkdtempSync('/var/lib/hasm-lsdk-e2e-') : null;
   if (area) fs.chmodSync(area, 0o755);
   const bdir = area ? path.join(area, 'broker') : path.join(work, 'broker'); fs.mkdirSync(bdir, { recursive: true, mode: 0o755 });
-  const ctx = F.mkBroker({ dir: bdir, clk });
+  const ctx = F.mkBroker({ dir: bdir, clk, realDerive: true });   // F-02: the broker derives the checkpoint facts from the worktree itself
   const worker = F.spawnSleeper();
   const wbase = area ? path.join(area, 'workers') : work; fs.mkdirSync(wbase, { recursive: true, mode: 0o755 });
   const wt = path.join(wbase, 'wt'); git(work, 'clone', '-q', repo, wt);
@@ -57,9 +59,10 @@ async function main() {
       rec('pg boundary dry run (pins verified, plan built, nothing executed)', r.exit === 0 && r.summary.dry_run === true, JSON.stringify(r.summary).slice(0, 200));
       const bad = B.execute(cf, ['--reservation-id', rid, '--shard', 'pg-all', '--extra'], { HASM_SDK_ENV: 'test' }); rec('pg boundary refuses an extra argument (exit 17)', bad.exit === 17);
     } else { rec('pg boundary dry run', false, 'NOT VERIFIED: needs root', 'SKIPPED'); }
+    git(wt, 'checkout', '-q', '-b', R1.r.branch);   // the worktree is on the reservation branch, as the owner prepares it
     // 4 worker commit and scope check with the verifier library
     fs.mkdirSync(path.join(wt, 'docs/evidence/ls-001'), { recursive: true }); fs.writeFileSync(path.join(wt, 'docs/evidence/ls-001/result.md'), 'ok\n');
-    git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', `evidence\n\nLocal-SDK-Fence: ${rid}:2`); const head = git(wt, 'rev-parse', 'HEAD').stdout.trim();
+    git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', `evidence\n\nLocal-SDK-Fence: ${rid}:2`); let head = git(wt, 'rev-parse', 'HEAD').stdout.trim();
     const entries = L.parseRawDiffZ(git(wt, 'diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', BASE, head).stdout);
     const d = L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: head, base_is_ancestor: true, entries }, R1.r.branch);
     rec('verifier library: diff within allowed files', d.length === 0, d.map((x) => x.code).join(','));
@@ -67,15 +70,40 @@ async function main() {
     const e2 = L.parseRawDiffZ(git(wt, 'diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', BASE, bad).stdout);
     rec('verifier library: protected file outside scope rejected', L.checkDiff({ ...R1.r, status: 'IN_PROGRESS' }, { base_sha: BASE, head_sha: bad, base_is_ancestor: true, entries: e2 }, R1.r.branch).length > 0);
     git(wt, 'reset', '-q', '--hard', head);
-    // 5 checkpoint
-    const cp = (tok = 2) => ({ reservation_id: rid, checkpoint: { head, time: F.iso(clk.t), tests: 'dry run', cost: { tokens: 10, usd: 0.01 }, resources: { cpu_share: 1, ram_gib: 1, disk_gib: 1, pg_workers: 2, heavy_build_slot: false } }, remote_head: head, facts: { commits: [{ sha: head, message: `x\n\nLocal-SDK-Fence: ${rid}:${tok}` }], comments: [] } });
-    v = await ctx.b.checkpoint(cp()); rec('checkpoint accepted (fence + resources from the broker)', v.exit === 0, codes(v));
+    // 5 checkpoint: the facts (commit list, comments) are DERIVED by the broker from the worktree; a tampered worker hint is ignored
+    const mkCp = (tok = 2, hint = true) => ({ reservation_id: rid, checkpoint: { head, time: F.iso(clk.t), tests: 'dry run', cost: { tokens: 10, usd: 0.01 }, resources: { cpu_share: 1, ram_gib: 1, disk_gib: 1, pg_workers: 2, heavy_build_slot: false } }, remote_head: head, ...(hint ? { facts: { commits: [{ sha: head, message: `x\n\nLocal-SDK-Fence: ${rid}:${tok + 7}` }], comments: [{ id: 1, body: 'noise' }] } } : {}) });
+    v = await ctx.b.checkpoint(mkCp()); rec('checkpoint accepted: facts derived from the worktree, a tampered worker hint is ignored', v.exit === 0, codes(v));
+    // 5b the REAL worker command `local-sdk-task commit` + `checkpoint --push` end to end through an admission socket (the earlier dry run bypassed it: F-01)
+    {
+      const sock = path.join(work, 'a.sock'); const uid = process.getuid(); ctx.cfg.admission.allowed_uids = [uid];
+      const srv = net.createServer((c) => { let b = ''; c.on('data', (d) => { b += d; if (b.includes('\n')) { const line = b.split('\n')[0]; b = ''; ADM.handle(JSON.parse(line), { uid }, ctx.b, ctx.cfg).then((o) => c.end(JSON.stringify(o) + '\n'), (e) => c.end(JSON.stringify({ ok: false, error: String(e.message), code: e.code }) + '\n')); } }); });
+      await new Promise((r) => srv.listen(sock, r));
+      const cfgF = path.join(work, 'task.json'); fs.writeFileSync(cfgF, JSON.stringify({ admission: { socket_path: sock } })); const rf = path.join(work, 'r1.json'); fs.writeFileSync(rf, R1.text);
+      const TASK = path.join(__dirname, '..', 'task', 'local-sdk-task.js');
+      const runTask = (...a) => new Promise((res) => { const c = spawn(process.execPath, [TASK, ...a, '--config', cfgF], { env: { PATH: process.env.PATH, HASM_SDK_ENV: 'test' } }); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', (code) => { let j = null; try { j = JSON.parse(o); } catch (e) { /* not json */ } res({ code, j, o }); }); });
+      try {
+        fs.writeFileSync(path.join(wt, 'docs/evidence/ls-001/second.md'), 'ok\n');
+        const c = await runTask('commit', '--reservation', rf, '--message', 'LS-001: second evidence'); rec('task commit through the broker copy of the reservation', c.code === 0 && c.j && c.j.committed === true, c.o);
+        const syncF = path.join(work, 'sync.txt');
+        const k = await runTask('checkpoint', '--reservation', rf, '--push', '--tests', 'dry run', '--cost-tokens', '20', '--cost-usd', '0.02', '--sync-out', syncF);
+        rec('task checkpoint --push runs end to end (fenceCheck export, broker-derived facts, no worker facts sent)', k.code === 0 && k.j && k.j.ok === true && k.j.pushed === true, k.o);
+        const sync = fs.existsSync(syncF) ? fs.readFileSync(syncF, 'utf8') : '';
+        rec('[LOCAL-SYNC] text carries the strict Local-SDK-Fence line of the live token', sync.includes(`Local-SDK-Fence: ${rid}:2`) && sync.includes('result: accepted'), sync.slice(0, 120));
+        const pushedHead = git(repo, 'rev-parse', R1.r.branch).stdout.trim(); const wtHead = git(wt, 'rev-parse', 'HEAD').stdout.trim();
+        rec('the reservation branch was pushed to the origin at the worktree head', pushedHead === wtHead && ctx.b.readState().reservations[rid].last_checkpoint.head === wtHead, `${pushedHead} ${wtHead}`);
+        head = wtHead;
+        fs.writeFileSync(path.join(wt, 'docs/evidence/ls-001/third.md'), 'x\n'); git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', 'unfenced manual commit');
+        const bad = await runTask('checkpoint', '--reservation', rf, '--tests', 'dry run', '--cost-tokens', '30', '--cost-usd', '0.03');
+        rec('task checkpoint refuses a worktree commit without the fence trailer (exit 16)', bad.code === 16, bad.o.slice(0, 200));
+        git(wt, 'reset', '-q', '--hard', head);
+      } finally { srv.close(); }
+    }
     // 6 pause / resume
     v = await ctx.b.pause({ reservation_id: rid }); rec('pause releases pg workers and bumps the token to 3', v.exit === 0 && v.verdict.facts.token === 3 && Object.keys(ctx.b.readState().jobs).length === 0, codes(v));
     clk.adv(120000);
     v = await ctx.b.claim({ reservation_id: rid, claim: { reservation_id: rid, fencing_token: 3, base_sha: BASE, worker_id: 'local-sdk-1', claimed_at: F.iso(clk.t) }, facts: { lock: LOCK, claim_server_time: F.iso(clk.t) } }); rec('resume claim with the new token', v.exit === 0, codes(v));
     // 7 stale worker
-    v = await ctx.b.checkpoint(cp(2)); rec('stale worker (old fence token 2) rejected with exit 14', v.exit === 14, codes(v));
+    v = await ctx.b.checkpoint(mkCp(2, false)); rec('stale worker (old fence token 2) rejected with exit 14', v.exit === 14, codes(v));
     let st = null; try { await ctx.b.admit({ agent_id: 'local-sdk-1', job_id: 'stale', reservation_id: rid, pg_workers: 1, fencing_token: 2 }); } catch (e) { st = e.code; } rec('stale worker admission rejected with 14', st === 14);
     // 8 crash recovery of an orphaned lease
     const pgw = F.spawnSleeper();

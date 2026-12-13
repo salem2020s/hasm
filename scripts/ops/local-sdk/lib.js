@@ -535,5 +535,5 @@ function finish(command, reasons, facts, opts = {}) {
 }
 
 module.exports = { SKEW_SEC, EXIT, PRIORITY, R, InputError, parseJsonText, ts, loadSchema, checkSchema, validGlob, globToRegex, matchGlob, unsafePath,
-  BUILTIN_FORBIDDEN, validateReservation, activeStatus, checkAttestation, enforcementFacts, checkClaim, parseRawDiffZ, checkDiff, fenceOf, checkFence,
+  BUILTIN_FORBIDDEN, validateReservation, activeStatus, checkAttestation, enforcementFacts, checkClaim, parseRawDiffZ, checkDiff, fenceOf, checkFence, fenceCheck,
   checkLock, checkCheckpoint, checkReclaim, finish, sha256, MAX_JSON_BYTES };

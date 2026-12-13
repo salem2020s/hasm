@@ -9,3 +9,9 @@ if (!process.env.LSDK_TMPGUARD) {
   process.env.TMPDIR = base; process.env.LSDK_TMPGUARD = base;
   require('./cleanup').onExit(() => { if (!process.env.LSDK_KEEP_TMP) fs.rmSync(base, { recursive: true, force: true }); });
 }
+// F-08: every directory a test creates under /var/lib with a Local SDK test prefix is recorded in the run's ledger, so the residue scrub removes only what THIS run created.
+if (!fs.mkdtempSync.__lsdkLedger) {
+  const orig = fs.mkdtempSync;
+  const patched = function (prefix, ...rest) { const d = orig.call(fs, prefix, ...rest); try { if (typeof d === 'string' && /^\/var\/lib\/hasm-ls/.test(d)) require('./cleanup').recordDir(d); } catch (e) { /* best effort */ } return d; };
+  patched.__lsdkLedger = true; fs.mkdtempSync = patched;
+}
