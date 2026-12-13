@@ -6,7 +6,7 @@
 #   --full    every check, regardless of changed paths
 #   --only    run exactly the named check(s)        --list  show checks, whether selected, and parity (no execution)
 # Prints PASS/FAIL/SKIPPED(reason)/DURATION per check; exit 1 on any FAIL. A SKIPPED check is never reported as passed (see docs/LOCAL-CI-PARITY.md).
-# Safety: never uses port 5432 or any existing database; PostgreSQL tests only via scripts/test-pg/run-isolated.sh (private namespace, own 5433 cluster). No secrets.
+# Safety: never uses port 5432 or any existing database; PostgreSQL tests only via scripts/test-pg/run-isolated.sh (private namespace, own 5433 cluster); on the Cloud VM via scripts/test-pg/cloud-validate.sh. No secrets.
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
 cd "$ROOT"
@@ -124,7 +124,18 @@ run_check() { case "$1" in
       dotnet restore src/backend/Hasm.slnx && dotnet build src/backend/Hasm.slnx --no-restore --configuration Release && dotnet test src/backend/Hasm.slnx --no-build --configuration Release;;
   postgres-integration)
       need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 78; }
-      bash scripts/test-pg/run-isolated.sh "$ROOT" --build;;
+      if [ -d /root/.ccr ] || [ "${HASM_CLOUD_VM:-}" = 1 ]; then
+        # Cloud VM (owner policy 2026-12-12, docs/CLOUD-PG-VALIDATION.md): the only PostgreSQL entry point is cloud-validate.sh, for the PUSHED HEAD commit.
+        # HASM_CLOUD_TRUSTED_REF is lead-only (a batch/PR branch with an independent review record bound to this SHA); everything else must be on origin/main.
+        head_sha=$(git rev-parse HEAD) || return 1
+        git fetch -q origin main 2>/dev/null || true
+        if ! git merge-base --is-ancestor "$head_sha" origin/main 2>/dev/null && [ -z "${HASM_CLOUD_TRUSTED_REF:-}" ]; then
+          echo "postgres-integration on the Cloud VM validates only pushed commits: HEAD $head_sha is not contained in origin/main and HASM_CLOUD_TRUSTED_REF (lead only) is not set; NOT VERIFIED (see docs/CLOUD-PG-VALIDATION.md)"; return 78
+        fi
+        bash scripts/test-pg/cloud-validate.sh --sha "$head_sha" ${HASM_CLOUD_TRUSTED_REF:+--trusted-ref "$HASM_CLOUD_TRUSTED_REF"}
+      else
+        bash scripts/test-pg/run-isolated.sh "$ROOT" --build
+      fi;;
   e2e-fullstack)
       need dotnet && need node && need openssl && need certutil && need psql && need flock && fe_install || return $?
       { [ "$(id -u)" = 0 ] && need unshare && unshare --net -- true 2>/dev/null && [ -x /usr/lib/postgresql/16/bin/initdb ]; } || { echo "needs root, unshare --net and PostgreSQL 16 server binaries"; return 78; }
