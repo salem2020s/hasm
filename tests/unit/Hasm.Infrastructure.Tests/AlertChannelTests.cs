@@ -166,4 +166,38 @@ public class AlertChannelTests
         var src = File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Alerts", "AlertChannel.cs"));
         foreach (var banned in new[] { "Npgsql", "System.IO", "File.", "HttpClient", "Socket", "Process." }) Assert.DoesNotContain(banned, src);
     }
+    [Fact]
+    public void A_repeat_of_any_message_delivered_in_the_window_is_a_duplicate_A_B_A()
+    {
+        var ch = new AlertChannel(new AlertFakeClock());
+        Assert.Equal(AlertRaiseOutcome.Delivered, ch.Raise(AlertSeverity.Warning, "disk.full", "A").Outcome);
+        Assert.Equal(AlertRaiseOutcome.Delivered, ch.Raise(AlertSeverity.Warning, "disk.full", "B").Outcome);
+        Assert.Equal(AlertRaiseOutcome.SuppressedDuplicate, ch.Raise(AlertSeverity.Warning, "disk.full", "A").Outcome);
+        Assert.Equal(2, ch.Recent().Count);
+    }
+
+    [Fact]
+    public void Expired_codes_with_unreported_suppressions_are_evicted_instead_of_pinning_their_slots()
+    {
+        var clock = new AlertFakeClock();
+        var ch = new AlertChannel(clock, new AlertChannelOptions { MaxTrackedCodes = 1, BurstPerCodeInWindow = 1 });
+        Assert.Equal(AlertRaiseOutcome.Delivered, ch.Raise(AlertSeverity.Warning, "x", "m1").Outcome);
+        Assert.Equal(AlertRaiseOutcome.SuppressedRateLimit, ch.Raise(AlertSeverity.Warning, "x", "m2").Outcome);   // x now has Suppressed = 1
+        clock.Advance(TimeSpan.FromSeconds(61));
+        Assert.Equal(AlertRaiseOutcome.Delivered, ch.Raise(AlertSeverity.Warning, "y", "a").Outcome);   // x is evicted, y gets its own slot
+        Assert.Equal(1, ch.DiscardedSuppressedCounts);
+        // y holds the only slot, so w goes to the overflow bucket, which is still unused: delivered (before the fix y itself had used the overflow bucket)
+        Assert.Equal(AlertRaiseOutcome.Delivered, ch.Raise(AlertSeverity.Warning, "w", "c").Outcome);
+    }
+
+    [Fact]
+    public void Truncation_never_splits_a_surrogate_pair()
+    {
+        var ch = new AlertChannel(new AlertFakeClock(), new AlertChannelOptions { MaxMessageChars = 16 });
+        var e = ch.Raise(AlertSeverity.Warning, "t", new string('a', 15) + "\U0001F600" + "tail").Event!;
+        Assert.Equal(new string('a', 15) + "...[TRUNCATED]", e.Message);
+        foreach (var c in e.Message) Assert.False(char.IsSurrogate(c));
+        var whole = ch.Raise(AlertSeverity.Warning, "t2", new string('a', 14) + "\U0001F600" + "tail").Event!;
+        Assert.Equal(new string('a', 14) + "\U0001F600" + "...[TRUNCATED]", whole.Message);
+    }
 }

@@ -41,8 +41,10 @@ public sealed class AlertChannel(TimeProvider clock, AlertChannelOptions? option
     private readonly Queue<AlertEvent> recent = new();
     private IAlertSubscriber[] subscribers = [];
     private long subscriberFailures;
+    private long discardedSuppressedCounts;
 
-    private sealed class CodeState { public DateTimeOffset WindowStart; public int Delivered; public string? LastMessage; public int Suppressed; }
+    // Messages delivered in the current window (at most BurstPerCodeInWindow, oldest evicted first): a repeat of ANY of them is a duplicate, not only of the last one (review L-4).
+    private sealed class CodeState { public DateTimeOffset WindowStart; public int Delivered; public readonly Queue<string> Messages = new(); public int Suppressed; }
 
     private static AlertChannelOptions Validated(AlertChannelOptions o)
     {
@@ -61,6 +63,9 @@ public sealed class AlertChannel(TimeProvider clock, AlertChannelOptions? option
 
     /// <summary>Contained failures of subscribers since creation (their exception text is never kept).</summary>
     public long SubscriberFailures => Interlocked.Read(ref subscriberFailures);
+
+    /// <summary>Suppressed-event counts that could not be reported because their code's expired state was evicted to make room for another code (review L-4); bounded tracking, nothing is lost silently.</summary>
+    public long DiscardedSuppressedCounts => Interlocked.Read(ref discardedSuppressedCounts);
 
     public IDisposable Subscribe(IAlertSubscriber subscriber)
     {
@@ -99,10 +104,11 @@ public sealed class AlertChannel(TimeProvider clock, AlertChannelOptions? option
         {
             var key = TrackKey(safeCode, now);
             if (!states.TryGetValue(key, out var st)) states[key] = st = new CodeState { WindowStart = now };
-            if (now - st.WindowStart >= opt.Window || now < st.WindowStart) { st.WindowStart = now; st.Delivered = 0; st.LastMessage = null; }
-            if (st.LastMessage is not null && string.Equals(st.LastMessage, text, StringComparison.Ordinal)) { st.Suppressed = Math.Min(st.Suppressed + 1, int.MaxValue - 1); return new(AlertRaiseOutcome.SuppressedDuplicate, null); }
+            if (now - st.WindowStart >= opt.Window || now < st.WindowStart) { st.WindowStart = now; st.Delivered = 0; st.Messages.Clear(); }
+            if (st.Messages.Contains(text, StringComparer.Ordinal)) { st.Suppressed = Math.Min(st.Suppressed + 1, int.MaxValue - 1); return new(AlertRaiseOutcome.SuppressedDuplicate, null); }
             if (st.Delivered >= opt.BurstPerCodeInWindow) { st.Suppressed = Math.Min(st.Suppressed + 1, int.MaxValue - 1); return new(AlertRaiseOutcome.SuppressedRateLimit, null); }
-            st.Delivered++; st.LastMessage = text;
+            st.Delivered++; st.Messages.Enqueue(text);
+            while (st.Messages.Count > opt.BurstPerCodeInWindow) st.Messages.Dequeue();
             evt = new AlertEvent(sev, safeCode, text, now, safeSource, st.Suppressed); st.Suppressed = 0;
             recent.Enqueue(evt);
             while (recent.Count > opt.RecentCapacity) recent.Dequeue();
@@ -121,7 +127,13 @@ public sealed class AlertChannel(TimeProvider clock, AlertChannelOptions? option
         if (states.ContainsKey(code)) return code;
         if (states.Count >= opt.MaxTrackedCodes)
         {
-            foreach (var k in states.Where(kv => now - kv.Value.WindowStart >= opt.Window && kv.Value.Suppressed == 0).Select(kv => kv.Key).ToList()) states.Remove(k);
+            // Every expired window is evicted, also one with an unreported suppressed count (that count is added to DiscardedSuppressedCounts); otherwise codes
+            // that once had suppressions would pin their slots forever and every new code would share the overflow bucket (review L-4).
+            foreach (var k in states.Where(kv => now - kv.Value.WindowStart >= opt.Window || now < kv.Value.WindowStart).Select(kv => kv.Key).ToList())
+            {
+                Interlocked.Add(ref discardedSuppressedCounts, states[k].Suppressed);
+                states.Remove(k);
+            }
             if (states.Count >= opt.MaxTrackedCodes) return OverflowBucket;
         }
         return code;
@@ -134,7 +146,10 @@ public sealed class AlertChannel(TimeProvider clock, AlertChannelOptions? option
             var text = LogRedactor.RedactText(message);
             if (ex is not null) text = (text.Length == 0 ? "" : text + " | ") + LogRedactor.RedactException(ex);
             text = LogRedactor.Neutralise(text);
-            return text.Length > opt.MaxMessageChars ? text[..opt.MaxMessageChars] + "...[TRUNCATED]" : text;
+            if (text.Length <= opt.MaxMessageChars) return text;
+            var cut = opt.MaxMessageChars;
+            if (char.IsHighSurrogate(text[cut - 1]) && char.IsLowSurrogate(text[cut])) cut--;   // never split a surrogate pair (review L-4)
+            return text[..cut] + "...[TRUNCATED]";
         }
         catch (Exception) { return LogRedactor.Unsafe; }
     }
