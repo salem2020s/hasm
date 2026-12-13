@@ -1,0 +1,83 @@
+'use strict';
+// Supervised Claude Local worker kit (scripts/ops/local-worker/setup.sh and finish.sh): real git, scratch repositories, no network.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync, execFileSync } = require('node:child_process');
+const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+const KIT = path.resolve(__dirname, '..', 'local-worker');
+const sh = (script, args, opts = {}) => spawnSync('bash', [path.join(KIT, script), ...args], { encoding: 'utf8', env: { ...process.env, HOME: opts.home || process.env.HOME }, cwd: opts.cwd });
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+
+function fixture() {
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-'));
+  const origin = path.join(t, 'origin'); fs.mkdirSync(origin);
+  git(origin, 'init', '-q', '-b', 'main'); git(origin, 'config', 'user.email', 'o@example.invalid'); git(origin, 'config', 'user.name', 'o');
+  fs.mkdirSync(path.join(origin, 'tests/ops'), { recursive: true }); fs.mkdirSync(path.join(origin, '.github'), { recursive: true });
+  fs.writeFileSync(path.join(origin, 'README.md'), 'x\n'); fs.writeFileSync(path.join(origin, 'CLAUDE.md'), 'rules\n'); fs.writeFileSync(path.join(origin, '.github/w.yml'), 'a: 1\n');
+  git(origin, 'add', '.'); git(origin, 'commit', '-q', '-m', 'init'); git(origin, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  // a clone sees the default branch as origin/main
+  return { t, origin, root: path.join(t, 'root'), transfer: path.join(t, 'transfer') };
+}
+function setup(f, task = 'T1', extra = []) {
+  return sh('setup.sh', ['--task', task, '--origin', f.origin, '--root', f.root, '--allowed', 'tests/ops/*.test.js', '--allowed', 'docs/evidence/t1/*', ...extra], { home: f.t });
+}
+const commit = (dir, rel, content, msg = 'work') => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), content); git(dir, 'add', rel); git(dir, 'commit', '-q', '-m', msg); };
+
+test('setup: isolated clone, no push path, no credential helper, no hooks, fixed identity, allow-list written', () => {
+  const f = fixture(); const r = setup(f); assert.equal(r.status, 0, r.stderr);
+  const d = path.join(f.root, 'T1');
+  assert.match(git(d, 'remote', 'get-url', '--push', 'origin'), /^no-push:/);
+  assert.equal(git(d, 'config', '--get', 'credential.helper'), '');
+  assert.equal(git(d, 'config', '--get', 'core.hooksPath'), '/dev/null');
+  assert.equal(git(d, 'config', '--get', 'user.email'), 'claude-local@hasm.invalid');
+  assert.equal(git(d, 'rev-parse', '--abbrev-ref', 'HEAD'), 'local/T1');
+  assert.deepEqual(fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8').trim().split('\n'), ['tests/ops/*.test.js', 'docs/evidence/t1/*']);
+  const s = JSON.parse(fs.readFileSync(path.join(d, '.claude/settings.local.json'), 'utf8')).permissions.deny;
+  for (const must of ['Bash(git push:*)', 'Read(~/.ssh/**)', 'Read(/mnt/c/**)', 'Edit(CLAUDE.md)', 'Bash(sudo:*)']) assert.ok(s.includes(must), must);
+  assert.match(fs.readFileSync(path.join(d, '.git/info/exclude'), 'utf8'), /\.local-worker\//);
+});
+
+test('setup refuses: existing dir, root under /mnt, bad task id, missing or unsafe allowed globs', () => {
+  const f = fixture(); assert.equal(setup(f).status, 0);
+  assert.equal(setup(f).status, 2, 'existing dir never overwritten');
+  assert.equal(sh('setup.sh', ['--task', 'T2', '--origin', f.origin, '--root', '/mnt/c/x', '--allowed', 'a'], { home: f.t }).status, 2);
+  assert.equal(sh('setup.sh', ['--task', '../x', '--origin', f.origin, '--root', f.root, '--allowed', 'a'], { home: f.t }).status, 2);
+  assert.equal(sh('setup.sh', ['--task', 'T3', '--origin', f.origin, '--root', f.root], { home: f.t }).status, 2);
+  assert.equal(sh('setup.sh', ['--task', 'T4', '--origin', f.origin, '--root', f.root, '--allowed', '../x'], { home: f.t }).status, 2);
+});
+
+test('finish: exports a verifiable bundle for an in-scope linear commit; the owner can fetch it', () => {
+  const f = fixture(); assert.equal(setup(f).status, 0); const d = path.join(f.root, 'T1');
+  commit(d, 'tests/ops/classify.test.js', 'ok\n');
+  const r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); assert.equal(r.status, 0, r.stderr);
+  const m = /bundle=(\S+) sha256=([0-9a-f]{64}) head=([0-9a-f]{40})/.exec(r.stdout); assert.ok(m, r.stdout);
+  assert.equal(execFileSync('sha256sum', [m[1]], { encoding: 'utf8' }).split(' ')[0], m[2]);
+  const owner = fs.mkdtempSync(path.join(f.t, 'owner-')); git(owner, 'init', '-q'); git(owner, 'fetch', f.origin, 'main'); git(owner, 'fetch', m[1], 'local/T1:local/T1');
+  assert.equal(git(owner, 'rev-parse', 'local/T1'), m[3]);
+  assert.match(r.stdout, /git -C C:\\HASM\\Repository push origin local\/T1/);
+});
+
+for (const [name, mutate, re] of [
+  ['protected path', (d) => commit(d, 'CLAUDE.md', 'changed\n'), /protected path|outside the allowed/],
+  ['.github path', (d) => commit(d, '.github/w.yml', 'a: 2\n'), /protected path|outside the allowed/],
+  ['path outside the allow-list', (d) => commit(d, 'README.md', 'y\n'), /outside the allowed/],
+  ['deletion', (d) => { git(d, 'rm', '-q', 'README.md'); git(d, 'commit', '-q', '-m', 'rm'); }, /only added or modified/],
+  ['binary file', (d) => { fs.mkdirSync(path.join(d, 'tests/ops'), { recursive: true }); fs.writeFileSync(path.join(d, 'tests/ops/b.test.js'), Buffer.from([0, 1, 2, 0, 255, 0])); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'bin'); }, /binary/],
+  ['foreign author', (d) => { fs.mkdirSync(path.join(d, 'tests/ops'), { recursive: true }); fs.writeFileSync(path.join(d, 'tests/ops/a.test.js'), 'x\n'); git(d, 'add', '.'); execFileSync('git', ['-c', 'user.name=Mallory', '-c', 'user.email=m@example.invalid', 'commit', '-q', '-m', 'x'], { cwd: d }); }, /not the fixed identity/],
+  ['dirty tree', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); fs.writeFileSync(path.join(d, 'tests/ops/u.test.js'), 'untracked\n'); }, /not clean/],
+  ['no commits', () => {}, /no commits/],
+  ['merge commit', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); git(d, 'checkout', '-q', '-b', 'side', 'HEAD~1'); commit(d, 'docs/evidence/t1/n.md', 'n\n'); git(d, 'checkout', '-q', 'local/T1'); git(d, 'merge', '-q', '--no-ff', '-m', 'm', 'side'); }, /merge commits/],
+]) {
+  test(`finish refuses: ${name}`, () => {
+    const f = fixture(); assert.equal(setup(f).status, 0); const d = path.join(f.root, 'T1');
+    mutate(d); const r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]);
+    assert.equal(r.status, 1, r.stdout + r.stderr); assert.match(r.stderr, re); assert.ok(!fs.existsSync(f.transfer) || fs.readdirSync(f.transfer).length === 0, 'nothing exported');
+  });
+}
+
+test('finish refuses an already exported bundle (never overwrites) and a non-worker directory', () => {
+  const f = fixture(); assert.equal(setup(f).status, 0); const d = path.join(f.root, 'T1'); commit(d, 'tests/ops/a.test.js', 'x\n');
+  assert.equal(sh('finish.sh', ['--dir', d, '--transfer', f.transfer]).status, 0);
+  assert.equal(sh('finish.sh', ['--dir', d, '--transfer', f.transfer]).status, 1);
+  assert.equal(sh('finish.sh', ['--dir', f.origin, '--transfer', f.transfer]).status, 1);
+});
