@@ -44,6 +44,7 @@ printf '%s\n' "${ALLOWED[@]}" > .local-worker/allowed-paths.txt
 install -m 0444 .local-worker/BASE_SHA "${ROOT}/kit/tasks/${TASK}.base"
 install -m 0444 .local-worker/allowed-paths.txt "${ROOT}/kit/tasks/${TASK}.allowed"
 printf '%s\n' "${EXECS[@]}" | grep -v '^$' > "${ROOT}/kit/tasks/${TASK}.executable" || true
+chmod 0444 "${ROOT}/kit/tasks/${TASK}.executable"
 if [ -n "$BRIEF" ]; then cp -- "$BRIEF" .local-worker/TASK.md; else printf '# %s\n(no brief given)\n' "$TASK" > .local-worker/TASK.md; fi
 printf '%s\n' "${ROOT}/kit/finish.sh" > .local-worker/FINISH
 date -u +%Y-%m-%dT%H:%M:%SZ > .local-worker/STARTED_AT
