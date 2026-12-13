@@ -19,6 +19,8 @@ import { WarehousesPage } from "./pages/Warehouses";
 import { CashAccountsPage } from "./pages/CashAccounts";
 import { CashTransfersPage } from "./pages/CashTransfers";
 import { CashVouchersPage } from "./pages/CashVouchers";
+import { ChequesPage } from "./pages/chequesReceivables/Cheques";
+import { ReceivablesPage } from "./pages/chequesReceivables/Receivables";
 import { CashMovementPage } from "./pages/CashMovementReport";
 import { ImportsPage } from "./pages/Imports";
 import { FinancialStatementsPage } from "./pages/FinancialStatements";
@@ -128,6 +130,8 @@ export const ROUTES: RouteDef[] = [
   { path: "/accounting/journal", anyScope: "company.journal.view", width: "operational", element: <JournalPage /> },
   { path: "/accounting/reports", anyScope: "company.ledgerreports.view", width: "operational", element: <LedgerReportsPage /> },
   { path: "/accounting/cash-vouchers", anyScope: "company.cashvouchers.view", width: "operational", element: <CashVouchersPage /> },
+  { path: "/accounting/cheques", anyScope: "company.cheques.view", width: "operational", element: <ChequesPage /> },
+  { path: "/accounting/receivables", anyScope: "company.receivables.view", width: "operational", element: <ReceivablesPage /> },
   // Phase 3.14 S5 (RR-4): the page also needs the ledger-report permission (it says so itself); the server authorizes both on every call.
   { path: "/accounting/cash-movement", anyScope: "company.cashaccounts.view", width: "operational", element: <CashMovementPage /> },
   { path: "/accounting/cash-transfers", anyScope: "company.cashtransfers.view", width: "operational", element: <CashTransfersPage /> },
@@ -220,6 +224,8 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       { id: "/accounting/cash-vouchers", label: t("nav.cash_vouchers"), permission: "company.cashvouchers.view" },
       { id: "/accounting/cash-movement", label: t("nav.cash_movement"), permission: "company.cashaccounts.view" },
       { id: "/accounting/cash-transfers", label: t("nav.cash_transfers"), permission: "company.cashtransfers.view" },
+      { id: "/accounting/cheques", label: t("nav.cheques"), permission: "company.cheques.view" },
+      { id: "/accounting/receivables", label: t("nav.receivables"), permission: "company.receivables.view" },
       { id: "/accounting/report-center", label: t("nav.report_center"), permission: "company.ledgerreports.view", anyScope: true },
       { id: "/accounting/statements", label: t("nav.statements"), permission: "company.financialstatements.view", anyScope: true },
       { id: "/accounting/statement-mapping", label: t("nav.statement_mapping"), permission: "company.statementmapping.view" },

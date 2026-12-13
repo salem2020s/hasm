@@ -1,3 +1,4 @@
+import type { AgeingQuery, AgeingReport, ChequeDetail, ChequeQuery, ChequeRecord, CompanyReadPage, DueChequePage, DueChequeQuery, OpenItemsPage, OpenItemsQuery } from "./chequesReceivables";
 import type { ActivitySource, ApprovalItem, DocumentActivity, InboxAlert, InboxCompany, InboxPage, InboxQuery, InboxSummary, InboxSummaryResponse, NotificationPreferences } from "./notifications";
 export type * from "./notifications";
 
@@ -1493,6 +1494,11 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     approveStocktake: (id: string, revision: number) => request<Stocktake>("POST", `/api/v1/company/stocktakes/${enc(id)}/approve`, { ifMatch: revision }),
     rejectStocktake: (id: string, note: string, revision: number) => request<Stocktake>("POST", `/api/v1/company/stocktakes/${enc(id)}/reject`, { body: { note }, ifMatch: revision }),
     cancelStocktake: (id: string, reason: string, revision: number) => request<Stocktake>("POST", `/api/v1/company/stocktakes/${enc(id)}/cancel`, { body: { reason }, ifMatch: revision }),
+    listCheques: (q: ChequeQuery = {}) => get<CompanyReadPage<ChequeRecord>>("/api/v1/company/cheques" + cashDocQuery(q)),
+    listDueCheques: (q: DueChequeQuery = {}) => get<DueChequePage>("/api/v1/company/cheques/due-soon" + cashDocQuery(q)),
+    getCheque: (id: string) => get<ChequeDetail>(`/api/v1/company/cheques/${enc(id)}`),
+    listOpenItems: (q: OpenItemsQuery) => get<OpenItemsPage>("/api/v1/company/receivables/open-items" + cashDocQuery(q)),
+    getReceivablesAgeing: (q: AgeingQuery) => get<AgeingReport>("/api/v1/company/receivables/ageing" + cashDocQuery(q)),
     // Party registry (Phase 3.9A). Changes carry the local party (or proposal) revision as If-Match; the company comes only from the session; the central queue is for identity administrators.
     getPartyCapabilities: () => get<PartyCapabilities>("/api/v1/company/parties/capabilities"),
     /** `active` keeps only active (true) or inactive (false) parties; `withoutRole` keeps only parties that hold NO role of that kind yet. Both are applied by the server before paging, so `total` and the page are exact. */
@@ -1820,3 +1826,5 @@ export function gateClient(client: ApiClient, gate: SessionGate): ApiClient {
     },
   });
 }
+
+export type * from "./chequesReceivables";

@@ -1,0 +1,200 @@
+[
+  {
+    "lang": "en",
+    "w": 1920,
+    "h": 1080,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "en",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-reason-note-width",
+    "reason": 268.53125,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "en",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-panel-box",
+    "x": 256,
+    "width": 1648
+  },
+  {
+    "lang": "en",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-reason-note-width",
+    "reason": 304.375,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "en",
+    "w": 1366,
+    "h": 768,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "en",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-reason-note-width",
+    "reason": 194.25,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "en",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-panel-box",
+    "x": 256,
+    "width": 1094
+  },
+  {
+    "lang": "en",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-reason-note-width",
+    "reason": 197.609375,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "en",
+    "w": 960,
+    "h": 600,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "en",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-reason-note-width",
+    "reason": 192,
+    "note": 688,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "en",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-panel-box",
+    "x": 256,
+    "width": 688
+  },
+  {
+    "lang": "en",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-reason-note-width",
+    "reason": 192,
+    "note": 688,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 1920,
+    "h": 1080,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "ar",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-reason-note-width",
+    "reason": 292.3125,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-panel-box",
+    "x": 16,
+    "width": 1648
+  },
+  {
+    "lang": "ar",
+    "w": 1920,
+    "h": 1080,
+    "name": "stocktake-reason-note-width",
+    "reason": 329.71875,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 1366,
+    "h": 768,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "ar",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-reason-note-width",
+    "reason": 206.484375,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-panel-box",
+    "x": 16,
+    "width": 1094
+  },
+  {
+    "lang": "ar",
+    "w": 1366,
+    "h": 768,
+    "name": "stocktake-reason-note-width",
+    "reason": 216.734375,
+    "note": 1024,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 960,
+    "h": 600,
+    "name": "unbroken-phone-code",
+    "lines": 1
+  },
+  {
+    "lang": "ar",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-reason-note-width",
+    "reason": 192,
+    "note": 688,
+    "noteKeyboardReach": true
+  },
+  {
+    "lang": "ar",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-panel-box",
+    "x": 16,
+    "width": 688
+  },
+  {
+    "lang": "ar",
+    "w": 960,
+    "h": 600,
+    "name": "stocktake-reason-note-width",
+    "reason": 192,
+    "note": 688,
+    "noteKeyboardReach": true
+  }
+]

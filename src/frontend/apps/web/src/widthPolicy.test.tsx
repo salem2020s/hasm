@@ -20,7 +20,7 @@ const OPERATIONAL = [
   "/", "/company/branches", "/company/warehouses", "/company/cash-accounts", "/company/accounts", "/company/imports", "/company/exchange-rates", "/company/cost-centers",
   "/company/taxes", "/company/pricing", "/company/history", "/company/parties", "/admin/party-proposals",
   "/accounting/journal", "/accounting/reports", "/accounting/cash-vouchers", "/accounting/cash-movement", "/accounting/cash-transfers", "/accounting/report-center",
-  "/accounting/statements", "/accounting/statement-mapping",
+  "/accounting/statements", "/accounting/statement-mapping", "/accounting/cheques", "/accounting/receivables",
   "/inventory/accounting", "/inventory/stock-balances", "/inventory/stock-documents", "/inventory/stocktakes", "/inventory/negative-stock", "/inventory/items", "/inventory/groups", "/inventory/units",
   "/commercial/documents",
 ].sort();
