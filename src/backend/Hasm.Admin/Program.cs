@@ -44,6 +44,11 @@ using Npgsql;
 //   Hasm.Admin audit-keygen <key-id>          (creates a new random audit key file with owner-only permissions; never overwrites)
 //   Hasm.Admin encryption-keygen <key-id>     (creates a new random master key file for the import/attachment file encryption with owner-only permissions; never overwrites; back it up SEPARATELY from the data)
 //   Hasm.Admin audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>]   (READ-ONLY integrity verification; exit 0 verified, 6 failed, 7 incomplete)
+//   Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M]  (Phase 4.6 S3b: READ-ONLY snapshot of ONE stream into a NEW owner-only export file; never overwrites; exit 0 written, 1 refused, 6 stored chain inconsistent)
+//   Hasm.Admin audit-export-verify <export file> [--checkpoint-dir <dir>]  (Phase 4.6 S3b: OFFLINE verification of an export with the key ring and the checkpoint copy when available; exit 0 verified, 6 failed, 7 incomplete)
+//   Hasm.Admin audit-copy <export file> --dest <absolute dir> [--allow-incomplete]  (Phase 4.6 S4: verifies the export, then copies it atomically, never overwriting, with a .sha256 sidecar and a read-back check; never deletes the source; exit 0 copied, 6 failed, 7 incomplete, 1 refused)
+//   Hasm.Admin audit-retention-report <system|company-id|business:company-id>  (Phase 4.6 S4: READ-ONLY age, size and per-year counts of a stream; policy is indefinite retention, deletion disabled)
+//   Hasm.Admin audit-retention-preview <system|company-id|business:company-id> --keep-days N  (Phase 4.6 S4: READ-ONLY, what a policy WOULD remove; NOTHING is deleted and audit deletion is not implemented, owner question 4.6-Q1)
 //   Hasm.Admin key-rotation-check [--max-age-days N]  (Phase 4.6 S7: READ-ONLY dry run; lists audit and encryption key ids, ages and status codes, never key material; exit 0 nothing due, 8 advisories, 3 configuration, 1 failure)
 //   Hasm.Admin audit-readiness  (QA-01 setup-readiness gate: key + checkpoint directory usable and not writable by others, then verifies the system stream and every Ready company's access and business streams; exit 0 only when every stream is VERIFIED, 6 failed, 7 incomplete; creates NO checkpoint and NO baseline)
 //   Hasm.Admin audit-anchor <system|company-id> [--establish-baseline]  (records the head of a sound stream in the checkpoint store; never changes the database)
@@ -111,6 +116,7 @@ string? layoutRoot = null, layoutProgramRoot = null, layoutServiceAccount = null
 var layoutServiceName = "HASM";
 var updateEnv = new UpdateEnvironment();
 int? keepDays = null;
+AuditStream? auditStreamOrNull = null; AuditExportArgs? auditExportArgs = null; AuditVerifyArgs? auditVerifyArgs = null; AuditCopyArgs? auditCopyArgs = null; AuditPreviewArgs? auditPreviewArgs = null;
 // Owner decision 2026-11-22 (Q3): the migrating commands refuse a PostgreSQL superuser account. The override exists for development and tests only, is accepted by these three commands
 // only (any other command that receives it fails the usage check) and is logged on every use. It is never read from configuration.
 var allowSuperuserForDevelopment = false;
@@ -153,6 +159,11 @@ var validUsage = command switch
     "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
+    "audit-export" => (auditExportArgs = AuditCliArgs.ParseExport(args)) is not null,
+    "audit-export-verify" => (auditVerifyArgs = AuditCliArgs.ParseVerify(args)) is not null,
+    "audit-copy" => (auditCopyArgs = AuditCliArgs.ParseCopy(args)) is not null,
+    "audit-retention-report" => (auditStreamOrNull = AuditCliArgs.ParseRetentionReport(args)) is not null,
+    "audit-retention-preview" => (auditPreviewArgs = AuditCliArgs.ParsePreview(args)) is not null,
     "update-verify" => ParseUpdateVerifyArgs(allowSpaceOptions: false),
     "update-preflight" => ParseUpdatePreflightArgs(),
     "layout-check" => ParseLayoutCheckArgs(),
@@ -185,7 +196,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade> <company-id> --executor <login> [kind options] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -210,6 +221,19 @@ if (command == "audit-keygen")
     }
     catch (AuditConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The key could not be created (it may already exist; existing keys are never overwritten)."); return Failed; }
+}
+
+if (command is "audit-export-verify" or "audit-copy")
+{
+    // Phase 4.6 S3b/S4: OFFLINE, no database. The key ring is used when available and the checkpoint copy when given or configured; otherwise the best verdict is Incomplete. Nothing is printed but codes and counts.
+    try
+    {
+        var (evidenceKeys, evidenceStore) = AuditExportCommands.LoadEvidence(auditOptions, command == "audit-copy" ? null : auditVerifyArgs!.CheckpointDir);
+        return command == "audit-copy"
+            ? await AuditExportCommands.RunCopyAsync(auditCopyArgs!, evidenceKeys, evidenceStore, Console.Out, Console.Error)
+            : await AuditExportCommands.RunVerifyAsync(auditVerifyArgs!, evidenceKeys, evidenceStore, Console.Out, Console.Error);
+    }
+    catch (Exception) { Console.Error.WriteLine($"{command} failed unexpectedly; nothing was changed."); return Failed; }   // fail closed, no stack trace
 }
 
 if (command == "update-verify")
@@ -453,7 +477,7 @@ try
     options = HasmDatabaseOptions.FromConfiguration(configuration);
     if (allowSuperuserForDevelopment) options.AllowSuperuserMigrationAccountForDevelopment();
     // Verification and anchoring are read-only with respect to the database and use the least-privilege runtime account.
-    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "audit-readiness"));
+    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "audit-readiness" or "audit-export" or "audit-retention-report" or "audit-retention-preview"));
 }
 catch (DatabaseConfigurationException ex)
 {
@@ -787,6 +811,20 @@ try
         }
         case "audit-readiness":
             return await AuditReadinessAsync(options, auditOptions);
+        case "audit-export":
+        case "audit-retention-report":
+        case "audit-retention-preview":
+        {
+            // Phase 4.6 S3b/S4: READ ONLY snapshot of ONE stream (least-privilege runtime account, like audit-verify); no write statement exists in this path, and audit deletion is not implemented.
+            var readStream = command == "audit-export" ? auditExportArgs!.Stream : command == "audit-retention-report" ? auditStreamOrNull!.Value : auditPreviewArgs!.Stream;
+            var recordSource = new PostgresAuditRecordSource(await VerifierConnectionAsync(options, readStream));
+            return command switch
+            {
+                "audit-export" => await AuditExportCommands.RunExportAsync(auditExportArgs!, recordSource, TimeProvider.System, Console.Out, Console.Error),
+                "audit-retention-report" => await AuditExportCommands.RunRetentionReportAsync(readStream, recordSource, TimeProvider.System, Console.Out, Console.Error),
+                _ => await AuditExportCommands.RunRetentionPreviewAsync(auditPreviewArgs!, recordSource, TimeProvider.System, Console.Out, Console.Error),
+            };
+        }
         case "identity-audit-report":
         {
             // READ-ONLY (identity integrity S-2c, owner decision OD-3): the user rows reconciled against the net state of the verified system audit stream. Prints codes, counts and ids and the report hash; writes only the optional --out file.
