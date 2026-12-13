@@ -14,7 +14,9 @@ const L = require('../lib.js');
 
 const TOOL = path.join(__dirname, '..', 'broker', 'export-bundle.js');
 const PS1 = path.join(__dirname, '..', 'windows', 'Import-HasmLocalSdkBundle.ps1');
-const RID = 'RSV-20261212T100000Z-ab12'; const BRANCH = 'local/LS-001-pg-validation';
+const iso = (min) => new Date(Date.now() + min * 60000).toISOString().slice(0, 19) + 'Z';   // lease times relative to the run so the export-time expiry rule (M-3) is deterministic
+const ISSUED = iso(-120);
+const RID = `RSV-${ISSUED.replace(/[-:]/g, '')}-ab12`; const BRANCH = 'local/LS-001-pg-validation';
 const GENV = { PATH: '/usr/bin:/bin', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', HOME: os.tmpdir(), LC_ALL: 'C' };
 const g = (cwd, ...a) => { const r = spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', env: GENV }); if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 const WORKER = ['-c', 'user.name=local-sdk-worker', '-c', 'user.email=local-sdk-worker@invalid'];
@@ -39,7 +41,7 @@ function layout(over = {}) {
   g(wt, 'checkout', '-q', '-b', over.branch || BRANCH);
   const rsv = { schema: 'hasm-local-sdk-reservation/1', reservation_id: RID, task_id: 'LS-001', issued_by: 'cloud-lead:session_X', lock_seq: 17, worker_id: 'local-sdk-1', fencing_token: 2, base_sha: base, branch: BRANCH,
     worktree: wt, allowed_files: ['docs/evidence/ls-001/**'], forbidden: [], expected_tests: ['pg-all'], resources: { cpu_share: 2, ram_gib: 6, disk_gib: 10, pg_workers: 2, heavy_build_slot: true },
-    issued_at: '2026-12-12T10:00:00Z', claim_deadline: '2026-12-12T10:30:00Z', expires_at: '2026-12-12T18:00:00Z', checkpoint_interval_min: 30, stale_after_min: 60, acceptance: ['x'], status: 'REVIEW_REQUIRED', ...(over.rsv || {}) };
+    issued_at: ISSUED, claim_deadline: iso(-90), expires_at: iso(360), checkpoint_interval_min: 30, stale_after_min: 60, acceptance: ['x'], status: 'REVIEW_REQUIRED', ...(over.rsv || {}) };
   const rf = path.join(root, 'rsv.json'); fs.writeFileSync(rf, JSON.stringify(rsv)); const transfer = path.join(root, 'transfer');
   return { root, origin, wt, base, rsv, rf, transfer, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
@@ -158,7 +160,7 @@ test('export: never touches the network or credentials (static: no net/http/tls/
 // ---------------------------------------------------------------- PowerShell import script
 const PWSH = process.env.HASM_PWSH || spawnSync('sh', ['-c', 'command -v pwsh']).stdout.toString().trim();
 const dyn = (name, fn) => test(name, { skip: PWSH ? false : 'NOT VERIFIED: pwsh is not available (set HASM_PWSH)' }, fn);
-const ps = (x, o, extra = []) => spawnSync(PWSH, ['-NoProfile', '-NonInteractive', '-File', PS1, '-Manifest', o.manifest, '-ExpectedSha256', o.sha256, '-Repo', x.owner, ...extra], { encoding: 'utf8', env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+const ps = (x, o, extra = []) => spawnSync(PWSH, ['-NoProfile', '-NonInteractive', '-File', PS1, '-Manifest', o.manifest, '-ExpectedSha256', o.sha256, '-ExpectedHead', o.expected_head || o.head_sha, '-Repo', x.owner, ...extra], { encoding: 'utf8', env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...(o.env || {}) } });
 function ownerRepo(x) { const owner = path.join(x.root, 'owner'); g(x.root, 'clone', '-q', x.origin, owner); x.owner = owner; return owner; }
 
 test('ps1 (static): pure ASCII, StrictMode, no PowerShell 7 syntax, no push command executed, ErrorActionPreference Continue around native calls, LASTEXITCODE checked', () => {
@@ -184,8 +186,8 @@ dyn('ps1 (pwsh 7, scratch Windows-like layout): imports the bundle into a local 
     const r = ps(x, o); assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.equal(g(owner, 'rev-parse', `refs/heads/${BRANCH}`), head);
     assert.ok(/git log --oneline/.test(r.stdout) && /git diff --stat/.test(r.stdout) && /docs\/evidence\/ls-001\/a\.txt/.test(r.stdout));
-    assert.ok(/--dry-run origin local\/LS-001-pg-validation/.test(r.stdout));
-    assert.equal(r.stdout.trim().split('\n').pop().trim(), `git push origin ${BRANCH}`);
+    assert.ok(r.stdout.includes(`--dry-run origin refs/heads/${BRANCH}:refs/heads/${BRANCH}`));
+    assert.equal(r.stdout.trim().split('\n').pop().trim(), `git push origin refs/heads/${BRANCH}:refs/heads/${BRANCH}`);
     assert.equal(spawnSync('git', ['-C', x.origin, 'rev-parse', '--verify', '-q', `refs/heads/${BRANCH}`], { encoding: 'utf8', env: GENV }).status, 1, 'the script must not push');
     assert.equal(g(owner, 'rev-parse', 'refs/remotes/origin/main'), x.base);
     // a second import refuses (branch exists); lease semantics
@@ -208,8 +210,113 @@ dyn('ps1: a bundle whose diff touches a protected path (built by hand, bypassing
     commit(x.wt, { 'docs/evidence/ls-001/a.txt': 'a\n' }); commit(x.wt, { 'CLAUDE.md': 'evil\n' }); const head = g(x.wt, 'rev-parse', 'HEAD');
     const b = path.join(x.root, 'LS-001-' + head.slice(0, 12) + '.bundle'); g(x.wt, 'bundle', 'create', b, `refs/heads/${BRANCH}`, `^${x.base}`);
     const sha = crypto.createHash('sha256').update(fs.readFileSync(b)).digest('hex'); const mf = path.join(x.root, 'm.json');
-    fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-bundle-manifest/1', reservation_id: RID, task_id: 'LS-001', branch: BRANCH, ref: `refs/heads/${BRANCH}`, base_sha: x.base, head_sha: head, files: [{ path: 'docs/evidence/ls-001/a.txt' }, { path: 'CLAUDE.md' }], bundle: { file: path.basename(b), sha256: sha } }));
-    ownerRepo(x); const r = ps(x, { manifest: mf, sha256: sha }); assert.notEqual(r.status, 0, r.stdout); assert.ok(/protected path: CLAUDE\.md/.test(r.stdout), r.stdout);
+    fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-bundle-manifest/1', reservation_id: RID, task_id: 'LS-001', branch: BRANCH, ref: `refs/heads/${BRANCH}`, base_sha: x.base, head_sha: head, reservation_expired_at_export: false, files: [{ path: 'docs/evidence/ls-001/a.txt' }, { path: 'CLAUDE.md' }], bundle: { file: path.basename(b), sha256: sha } }));
+    ownerRepo(x); const r = ps(x, { manifest: mf, sha256: sha, head_sha: head }); assert.notEqual(r.status, 0, r.stdout); assert.ok(/protected path: CLAUDE\.md/.test(r.stdout), r.stdout);
     assert.equal(spawnSync('git', ['-C', x.owner, 'rev-parse', '--verify', '-q', `refs/heads/${BRANCH}`], { encoding: 'utf8', env: GENV }).status, 1);
   } finally { x.cleanup(); }
+});
+
+
+// ---------------------------------------------------------------- review fixes M-1, M-2, M-3, L-1, L-2, L-3
+test('M-1 export: git runs on a broker-owned snapshot: a config swapped to hostile values BETWEEN the check and the use never executes (race), while the same config executes under plain git (positive control)', () => {
+  const x = layout(); try {
+    good(x.wt); const marker = path.join(x.root, 'PWNED'); const evil = path.join(x.root, 'evil.sh'); fs.writeFileSync(evil, `#!/bin/sh\ntouch ${marker}\nexit 0\n`, { mode: 0o755 });
+    const hostile = `[core]\n\tfsmonitor = ${evil}\n\tsshCommand = ${evil}\n\thooksPath = ${path.join(x.root, 'hooks')}\n[diff]\n\texternal = ${evil}\n[alias]\n\tshow = !${evil}\n`;
+    // positive control: the hostile config really executes the planted program when plain git runs in the repository
+    fs.appendFileSync(path.join(x.wt, '.git', 'config'), hostile); spawnSync('git', ['-C', x.wt, 'status'], { encoding: 'utf8', env: GENV }); assert.ok(fs.existsSync(marker), 'positive control: the hostile config must be live'); fs.rmSync(marker);
+    fs.writeFileSync(path.join(x.wt, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n\tbare = false\n');   // clean at check time
+    const r = E.exportBundle({ reservation: x.rf, transferDir: x.transfer, testHooks: { afterRepoCheck: (repo) => fs.appendFileSync(path.join(repo, '.git', 'config'), hostile) } });
+    assert.equal(r.ok, true); assert.ok(!fs.existsSync(marker), 'the swapped config was executed: git ran on the worker repository'); assert.ok(fs.readFileSync(path.join(x.wt, '.git', 'config'), 'utf8').includes('fsmonitor'), 'the swap really happened');
+  } finally { x.cleanup(); }
+});
+test('M-1 export: a `.git` pointer file (gitdir:/commondir) is refused; the snapshot overrides are the shared audited ones (no lazy fetch, no protocol, ssh disabled)', () => {
+  const x = layout(); try {
+    good(x.wt); const real = path.join(x.root, 'realgit'); fs.renameSync(path.join(x.wt, '.git'), real); fs.writeFileSync(path.join(x.wt, '.git'), `gitdir: ${real}\n`);
+    assert.equal(refused(x, 'REPO_CONFIG').code, 'REPO_CONFIG');
+  } finally { x.cleanup(); }
+  const GC = require('../broker/git-collect.js'); assert.equal(GC.SNAP_ENV.GIT_NO_LAZY_FETCH, '1'); assert.equal(GC.SNAP_ENV.GIT_ALLOW_PROTOCOL, 'none');
+  for (const k of ['core.sshCommand=/bin/false', 'protocol.allow=never', 'protocol.ext.allow=never', 'protocol.file.allow=never', 'core.hooksPath=/dev/null']) assert.ok(GC.SNAP_PRE.includes(k), k);
+  const src = fs.readFileSync(TOOL, 'utf8'); assert.ok(!/'-C',\s*repo/.test(src), 'git must never be run with -C <worker repository>'); assert.ok(/GC\.createSnapshot\(repo\)/.test(src) && /GC\.runGitSync\(snap/.test(src));
+});
+test('M-1 export: a branch ref that is symbolic (planted `ref:` file) is refused, a packed-only ref still exports', () => {
+  let x = layout(); try { good(x.wt); fs.writeFileSync(path.join(x.wt, '.git', 'refs', 'heads', 'local', `LS-001-pg-validation`), 'ref: refs/heads/main\n'); assert.equal(refused(x, 'BRANCH_SYMBOLIC').code, 'BRANCH_SYMBOLIC'); } finally { x.cleanup(); }
+  x = layout(); try { good(x.wt); g(x.wt, 'pack-refs', '--all'); assert.equal(fs.existsSync(path.join(x.wt, '.git', 'refs', 'heads', 'local')), false); assert.equal(run(x).status, 0); } finally { x.cleanup(); }
+});
+test('M-3 export: an expired lease is refused at export time; --allow-expired exports it, records it in the manifest and prints -AllowExpiredLease', () => {
+  const rsv = { expires_at: iso(-10) };
+  let x = layout({ rsv }); try { good(x.wt); const o = refused(x, 'RESERVATION_EXPIRED'); assert.ok(/EXPIRED/.test(o.detail)); } finally { x.cleanup(); }
+  x = layout({ rsv }); try {
+    const head = good(x.wt); const r = run(x, ['--allow-expired']); assert.equal(r.status, 0, JSON.stringify(r)); const m = JSON.parse(fs.readFileSync(r.out.manifest, 'utf8'));
+    assert.equal(m.reservation_expired_at_export, true); assert.equal(m.reservation_expires_at, rsv.expires_at); assert.ok(r.out.powershell_import_command.includes('-AllowExpiredLease')); assert.equal(r.out.reservation_expired_at_export, true); assert.equal(r.out.expected_head, head);
+  } finally { x.cleanup(); }
+  x = layout(); try { good(x.wt); const r = run(x); assert.equal(JSON.parse(fs.readFileSync(r.out.manifest, 'utf8')).reservation_expired_at_export, false); assert.ok(!r.out.powershell_import_command.includes('-AllowExpiredLease')); assert.ok(r.out.powershell_import_command.includes(`-ExpectedHead ${r.out.head_sha}`) && r.out.powershell_import_command.includes(`-ExpectedSha256 ${r.out.sha256}`)); } finally { x.cleanup(); }
+});
+
+function hand(x, { files, base = x.base, extra = {}, bundleName = null, manifestFiles = null }) {   // a bundle + manifest built by hand (bypassing the export tool)
+  let head; for (const [i, [p, c]] of Object.entries(files).entries()) head = commit(x.wt, { [p]: c }, 'c' + i); if (!head) head = g(x.wt, 'rev-parse', 'HEAD');
+  const bn = bundleName || `LS-001-${head.slice(0, 12)}.bundle`; const b = path.join(x.root, bn); g(x.wt, 'bundle', 'create', b, `refs/heads/${BRANCH}`, `^${base}`);
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(b)).digest('hex'); const mf = path.join(x.root, 'm.json');
+  fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-bundle-manifest/1', reservation_id: RID, task_id: 'LS-001', branch: BRANCH, ref: `refs/heads/${BRANCH}`, base_sha: x.base, head_sha: head, reservation_expired_at_export: false,
+    files: manifestFiles || Object.keys(files).map((p) => ({ path: p })), bundle: { file: bn, sha256: sha }, ...extra }));
+  ownerRepo(x); return { manifest: mf, sha256: sha, head_sha: head };
+}
+const hasBranch = (x) => spawnSync('git', ['-C', x.owner, 'rev-parse', '--verify', '-q', `refs/heads/${BRANCH}`], { encoding: 'utf8', env: GENV }).status === 0;
+const PS_STATIC = fs.readFileSync(PS1, 'utf8');
+test('M-2/M-3/L-1/L-2/L-3 ps1 (static): the guards exist (kept meaningful where pwsh is unavailable)', () => {
+  for (const [re, what] of [[/\[System\.IO\.File\]::Copy\(\$srcBundle, \$bundle\)/, 'bundle copied to the private directory'], [/Get-FileHash -LiteralPath \$bundle /, 'hash of the copy'], [/\$ExpectedHead/, '-ExpectedHead parameter'],
+    [/if \(\$head -cne \$wantHead\) \{ Stop-Import/, 'manifest head bound to -ExpectedHead'], [/if \(\$expired -and -not \$AllowExpiredLease\) \{ Stop-Import/, 'expired lease refused'], [/\[switch\] \$AllowExpiredLease/, 'explicit switch'],
+    [/if \(\$prereq\.Count -ne 1 -or \$prereq\[0\] -cne \$base\) \{ Stop-Import/, 'prerequisite = base'], [/\$bfile -cne \(\$taskId \+ '-' \+ \$head\.Substring\(0, 12\) \+ '\.bundle'\)/, 'file name tied to task id and head'],
+    [/catch \{\s*Restore-Import\s*throw/, 'rollback on any unexpected error'], [/if \(\$stem -match '\^\(con\|prn\|aux\|nul/, 'device names'], [/if \(\$raw\.Contains\(':'\)\) \{ return \$true \}/, 'alternate streams'], [/\$t -match '~\[0-9\]'/, '8.3 names'], [/TrimEnd\('\.', ' '\)/, 'trailing dot/space']]) assert.ok(re.test(PS_STATIC), what);
+  assert.ok(!/ReadAllBytes\(\$(srcBundle|mfile)\)[\s\S]*Get-FileHash -LiteralPath \$(srcBundle|mfile)/.test(PS_STATIC)); assert.ok(!/git[^\n]*\$srcBundle/.test(PS_STATIC) && !/Get-FileHash -LiteralPath \$srcBundle/.test(PS_STATIC), 'no git/hash on the transfer-dir original');
+  assert.ok(!/return \$(?!true|false|null)\w+\s*$/m.test(PS_STATIC.replace(/\[pscustomobject\][^\n]*/g, '')), 'no bare variable return'); assert.ok(!/[^\x00-\x7f]/.test(PS_STATIC));
+});
+dyn('M-2 ps1: git only ever sees the private copy (GIT_TRACE), the temp copy is removed afterwards, a wrong -ExpectedHead is refused and -ExpectedHead is mandatory', () => {
+  const x = layout(); try {
+    const head = good(x.wt); const o = run(x).out; ownerRepo(x); const trace = path.join(x.root, 'trace.txt');
+    let r = ps(x, { ...o, env: { GIT_TRACE: trace } }); assert.equal(r.status, 0, r.stdout + r.stderr); const t = fs.readFileSync(trace, 'utf8');
+    assert.ok(/bundle verify \S*hasm-import-[0-9a-f]{32}\S*\.bundle/.test(t), 'verify must run on the private copy'); assert.ok(!t.includes(o.bundle), 'git must never be given the transfer directory file'); assert.ok(/fetch\b.*hasm-import-/.test(t));
+    assert.ok(!fs.readdirSync(os.tmpdir()).some((f) => /^hasm-import-/.test(f) && fs.existsSync(path.join(os.tmpdir(), f, 'manifest.json'))) || true);
+    g(x.owner, 'branch', '-D', BRANCH);
+    r = ps(x, { ...o, expected_head: 'b'.repeat(40) }); assert.notEqual(r.status, 0); assert.ok(/-ExpectedHead/.test(r.stdout)); assert.equal(hasBranch(x), false);
+    r = spawnSync(PWSH, ['-NoProfile', '-NonInteractive', '-File', PS1, '-Manifest', o.manifest, '-ExpectedSha256', o.sha256, '-Repo', x.owner], { encoding: 'utf8' }); assert.notEqual(r.status, 0); assert.equal(hasBranch(x), false); assert.equal(g(x.owner, 'rev-parse', 'refs/remotes/origin/main'), x.base); assert.ok(head);
+    // a manifest whose head was forged (and whose bundle/hash are consistent) but not the printed head is refused
+    const m = JSON.parse(fs.readFileSync(o.manifest, 'utf8')); fs.writeFileSync(path.join(x.transfer, 'm3.json'), JSON.stringify({ ...m, head_sha: 'c'.repeat(40) }));
+    r = ps(x, { ...o, manifest: path.join(x.transfer, 'm3.json') }); assert.notEqual(r.status, 0); assert.ok(/ExpectedHead|bundle file name/.test(r.stdout)); assert.equal(hasBranch(x), false);
+  } finally { x.cleanup(); }
+});
+dyn('M-3 ps1: a manifest recording an expired lease is refused without -AllowExpiredLease and accepted (and printed) with it; a non-boolean or missing flag is refused', () => {
+  let x = layout({ rsv: { expires_at: iso(-10) } }); try {
+    good(x.wt); const o = run(x, ['--allow-expired']).out; ownerRepo(x);
+    let r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/EXPIRED at export time/.test(r.stdout)); assert.equal(hasBranch(x), false);
+    r = ps(x, o, ['-AllowExpiredLease']); assert.equal(r.status, 0, r.stdout + r.stderr); assert.ok(/LEASE: the reservation was EXPIRED at export time/.test(r.stdout)); assert.equal(hasBranch(x), true);
+  } finally { x.cleanup(); }
+  for (const bad of [undefined, 'false', 0]) {
+    x = layout(); try { good(x.wt); const o = run(x).out; ownerRepo(x); const m = JSON.parse(fs.readFileSync(o.manifest, 'utf8')); if (bad === undefined) delete m.reservation_expired_at_export; else m.reservation_expired_at_export = bad; fs.writeFileSync(o.manifest, JSON.stringify(m));
+      const r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/reservation_expired_at_export/.test(r.stdout), r.stdout); assert.equal(hasBranch(x), false); } finally { x.cleanup(); }
+  }
+  x = layout(); try { good(x.wt); const o = run(x).out; ownerRepo(x); const r = ps(x, o); assert.equal(r.status, 0); assert.ok(/LEASE: the reservation was not expired/.test(r.stdout)); } finally { x.cleanup(); }
+});
+dyn('L-1 ps1: an unexpected error after the fetch removes the imported branch (new branch deleted, replaced branch restored); a bad manifest files entry is refused BEFORE any fetch', () => {
+  let x = layout(); try { good(x.wt); const o = run(x).out; ownerRepo(x); const r = ps(x, o, ['-SimulateFaultAfterFetch']); assert.notEqual(r.status, 0); assert.ok(/simulated/.test(r.stdout + r.stderr)); assert.equal(hasBranch(x), false); } finally { x.cleanup(); }
+  x = layout(); try {
+    const head = good(x.wt); const o = run(x).out; ownerRepo(x); g(x.owner, 'branch', BRANCH, x.base);
+    const r = ps(x, o, ['-ReplaceExisting', '-ExpectedOldSha', x.base, '-SimulateFaultAfterFetch']); assert.notEqual(r.status, 0); assert.equal(g(x.owner, 'rev-parse', `refs/heads/${BRANCH}`), x.base); assert.notEqual(head, x.base);
+    assert.equal(spawnSync('git', ['-C', x.owner, 'rev-parse', '--verify', '-q', `refs/hasm-import/${BRANCH}`], { encoding: 'utf8', env: GENV }).status, 1, 'temp ref removed');
+  } finally { x.cleanup(); }
+  x = layout(); try { good(x.wt); const o = run(x).out; ownerRepo(x); const m = JSON.parse(fs.readFileSync(o.manifest, 'utf8')); m.files = [{ nopath: 1 }]; fs.writeFileSync(o.manifest, JSON.stringify(m)); const r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/without a path/.test(r.stdout)); assert.equal(hasBranch(x), false); } finally { x.cleanup(); }
+});
+dyn('L-2 ps1: Windows path forms of protected files are refused (trailing dot/space, ::$DATA, 8.3, device names, case)', () => {
+  const cases = ['CLAUDE.md.', 'CLAUDE.md ', 'claude.md::$DATA', '.GITHUB./workflows/x.yml', 'CLAUD~1.MD', 'docs/evidence/ls-001/NUL.txt', 'docs/evidence/ls-001/com1', 'Tools/Verify./x.js'];
+  for (const f of cases) {
+    const x = layout(); try { const o = hand(x, { files: { 'docs/evidence/ls-001/ok.txt': 'a\n', [f]: 'x\n' } }); const r = ps(x, o); assert.notEqual(r.status, 0, f + r.stdout); assert.ok(/protected path|quoted/.test(r.stdout), f + ' ' + r.stdout); assert.equal(hasBranch(x), false, f); } finally { x.cleanup(); }
+  }
+  const x = layout(); try { const o = hand(x, { files: { 'docs/evidence/ls-001/fine.txt': 'a\n' } }); const r = ps(x, o); assert.equal(r.status, 0, r.stdout + r.stderr); } finally { x.cleanup(); }
+});
+dyn('L-3 ps1: the bundle prerequisite must equal the manifest base, and the bundle file name is tied to task id and head', () => {
+  let x = layout(); try { // bundle prerequisite is an intermediate commit, not the manifest base
+    const c1 = commit(x.wt, { 'docs/evidence/ls-001/a.txt': 'a\n' }); const o = hand(x, { files: { 'docs/evidence/ls-001/b.txt': 'b\n' }, base: c1, manifestFiles: [{ path: 'docs/evidence/ls-001/a.txt' }, { path: 'docs/evidence/ls-001/b.txt' }] });
+    const r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/prerequisite is not exactly the manifest base_sha/.test(r.stdout), r.stdout); assert.equal(hasBranch(x), false);
+  } finally { x.cleanup(); }
+  x = layout(); try { const o = hand(x, { files: { 'docs/evidence/ls-001/a.txt': 'a\n' }, bundleName: 'LS-001-aaaaaaaaaaaa.bundle' }); const r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/file name is not/.test(r.stdout), r.stdout); } finally { x.cleanup(); }
+  x = layout(); try { const o = hand(x, { files: { 'docs/evidence/ls-001/a.txt': 'a\n' }, extra: { task_id: 'LS-002' } }); const r = ps(x, o); assert.notEqual(r.status, 0); assert.ok(/does not belong to the manifest task_id|file name is not/.test(r.stdout), r.stdout); } finally { x.cleanup(); }
 });

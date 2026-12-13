@@ -109,12 +109,21 @@ function gitDirsOf(wt) {
   throw new L.InputError('the reservation worktree must be a plain clone (.git is a directory)');
 }
 const REF_OK = (r) => /^refs\/[A-Za-z0-9._\/-]{1,200}$/.test(r) && !r.includes('..') && !r.includes('//') && !r.endsWith('/') && !r.endsWith('.lock') && !/\/\./.test(r);
+function resolveRefSha(dirs, ref) {
+  // `ref` is a full ref name; a loose ref that is not 40 hex (for example a symbolic `ref: ...`) is NOT followed
+  if (!REF_OK(ref)) throw new L.InputError('not a plain reference name');
+  for (const d of [dirs.commonDir, dirs.gitDir]) {
+    let v = null; try { v = readRegular(path.join(d, ref), 256).trim(); } catch (e) { /* not a loose ref here */ }
+    if (v !== null) { if (HEX40.test(v)) return v; throw new L.InputError('the reference is not a plain commit id (symbolic or malformed)'); }
+  }
+  try { for (const l of readRegular(path.join(dirs.commonDir, 'packed-refs'), 8 << 20).split('\n')) { const x = /^([0-9a-f]{40}) (\S+)$/.exec(l); if (x && x[2] === ref) return x[1]; } } catch (e) { /* none */ }
+  return null;
+}
 function resolveHeadSha(dirs) {
   const head = readRegular(path.join(dirs.gitDir, 'HEAD'), 4096).trim();
   if (HEX40.test(head)) return head;
   const m = /^ref: (\S+)$/.exec(head); if (!m || !REF_OK(m[1])) throw new L.InputError('HEAD is not a plain branch reference');
-  for (const d of [dirs.commonDir, dirs.gitDir]) { try { const v = readRegular(path.join(d, m[1]), 256).trim(); if (HEX40.test(v)) return v; } catch (e) { /* not a loose ref here */ } }
-  try { for (const l of readRegular(path.join(dirs.commonDir, 'packed-refs'), 8 << 20).split('\n')) { const x = /^([0-9a-f]{40}) (\S+)$/.exec(l); if (x && x[2] === m[1]) return x[1]; } } catch (e) { /* none */ }
+  const v = resolveRefSha(dirs, m[1]); if (v) return v;
   throw new L.InputError('HEAD does not resolve to a commit');
 }
 function runGit(snap, args, { timeoutMs = 60000, maxBytes = 16 * 1024 * 1024 } = {}) {
@@ -128,18 +137,32 @@ function runGit(snap, args, { timeoutMs = 60000, maxBytes = 16 * 1024 * 1024 } =
     c.on('close', (code) => { if (done) return; done = true; clearTimeout(t); resolve({ code, out: Buffer.concat(chunks).toString('utf8') }); });
   });
 }
-async function collectSnapshot(wt, base) {
-  if (!HEX40.test(base)) throw new L.InputError('base must be 40 hex');
-  const dirs = gitDirsOf(wt); const head = resolveHeadSha(dirs);
+// Shared by collectSnapshot (async) and the owner-side export-bundle tool (sync): ONE audited snapshot implementation. Returns { snap, dirs, objs, cleanup }.
+function createSnapshot(wt) {
+  const dirs = gitDirsOf(wt);
   const objs = path.join(dirs.commonDir, 'objects'); const ost = fs.lstatSync(objs);
   if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw new L.InputError('the worktree object directory has alternates: refused');   // review N2: no chained object stores
   if (!ost.isDirectory() || objs.includes('\n')) throw new L.InputError('the object directory is not a plain directory');
   const snap = fs.mkdtempSync(path.join(os.tmpdir(), 'lssnap-'));
+  const cleanup = () => fs.rmSync(snap, { recursive: true, force: true });
   try {
     fs.chmodSync(snap, 0o700); fs.mkdirSync(path.join(snap, 'objects', 'info'), { recursive: true }); fs.mkdirSync(path.join(snap, 'refs'));
     fs.writeFileSync(path.join(snap, 'HEAD'), 'ref: refs/heads/snapshot\n');
     fs.writeFileSync(path.join(snap, 'config'), SNAP_CONFIG);
     fs.writeFileSync(path.join(snap, 'objects', 'info', 'alternates'), `${objs}\n`);
+  } catch (e) { cleanup(); throw e; }
+  return { snap, dirs, objs, cleanup };
+}
+// synchronous git on the snapshot with the same scrubbed environment and overrides as the async runner
+function runGitSync(snap, args, { timeoutMs = 120000, maxBytes = 64 * 1024 * 1024 } = {}) {
+  const { spawnSync } = require('child_process');
+  return spawnSync('git', [...SNAP_PRE, '--git-dir', snap, ...args], { env: { ...SNAP_ENV, GIT_DIR: snap }, cwd: snap, encoding: 'utf8', timeout: timeoutMs, maxBuffer: maxBytes });
+}
+async function collectSnapshot(wt, base) {
+  if (!HEX40.test(base)) throw new L.InputError('base must be 40 hex');
+  const { snap, dirs, cleanup } = createSnapshot(wt);
+  try {
+    const head = resolveHeadSha(dirs);
     let anc = true; const m = await runGit(snap, ['merge-base', '--is-ancestor', base, head]);
     if (m.code === 1) anc = false; else if (m.code !== 0) throw new L.InputError('the base or head commit cannot be read from the worktree objects');
     const dt = await runGit(snap, ['diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', '--no-relative', '--ignore-submodules=none', '--no-ext-diff', '--no-textconv', base, head]);
@@ -149,6 +172,6 @@ async function collectSnapshot(wt, base) {
     const commits = lg.out.split('\x01').map((x) => x.replace(/^\n/, '')).filter((x) => x.trim()).map((x) => { const i = x.indexOf('\0'); return { sha: x.slice(0, i), message: x.slice(i + 1) }; });
     if (commits.length > MAX_COMMITS) throw new L.InputError(`more than ${MAX_COMMITS} commits since base: refused`);
     return { git: { base_sha: base, head_sha: head, base_is_ancestor: anc, entries: L.parseRawDiffZ(dt.out) }, commits };
-  } finally { fs.rmSync(snap, { recursive: true, force: true }); }
+  } finally { cleanup(); }
 }
-module.exports = { collectGit, checkConfigText, checkRepoConfig, collectSnapshot, SNAP_ENV, SNAP_PRE, SNAP_CONFIG };
+module.exports = { collectGit, checkConfigText, checkRepoConfig, collectSnapshot, createSnapshot, runGitSync, resolveRefSha, resolveHeadSha, SNAP_ENV, SNAP_PRE, SNAP_CONFIG };

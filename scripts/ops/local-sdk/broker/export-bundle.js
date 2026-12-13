@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const L = require('../lib.js');
+const GC = require('./git-collect.js');   // the ONE audited broker snapshot implementation (PR 770): git never runs against the worker-owned repository
 
 const TOOL_VERSION = 'hasm-local-sdk-export-bundle/1';
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/bin/git'].find((x) => fs.existsSync(x)) || 'git';
@@ -38,12 +39,9 @@ function checkConfigText(text, label) {
   }
 }
 function gitDirs(wt) {
-  const dot = path.join(wt, '.git'); let st; try { st = fs.lstatSync(dot); } catch (e) { return [wt]; }   // bare repository: its own git dir
-  if (st.isDirectory()) return [dot];
-  const m = /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, 'utf8')); if (!m) throw new Refused('REPO_CONFIG', '.git file unreadable');
-  const g = path.resolve(wt, m[1].trim()); const dirs = [g];
-  try { dirs.push(path.resolve(g, fs.readFileSync(path.join(g, 'commondir'), 'utf8').trim())); } catch (e) { /* no commondir */ }
-  return dirs;
+  const dot = path.join(wt, '.git'); let st; try { st = fs.lstatSync(dot); } catch (e) { throw new Refused('REPO_CONFIG', 'no .git directory: the reservation worktree must be a plain clone'); }
+  if (!st.isDirectory()) throw new Refused('REPO_CONFIG', '.git is not a directory (gitdir/commondir pointer files are refused)');   // review M-1: a pointer file may name any readable path
+  return [dot];
 }
 function checkRepo(wt) {
   for (const g of gitDirs(wt)) {
@@ -56,13 +54,11 @@ function checkRepo(wt) {
     for (const f of ['objects/info/alternates', 'info/grafts', 'shallow']) if (fs.existsSync(path.join(g, f))) throw new Refused('REPO_CONFIG', `${f} exists: refused`);
   }
 }
-const GENV = (home) => ({ PATH: '/usr/bin:/bin:/usr/local/bin', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_PAGER: 'cat', GIT_OPTIONAL_LOCKS: '0', GIT_ALLOW_PROTOCOL: 'none', HOME: home, LANG: 'C', LC_ALL: 'C' });
-const PRE = (repo) => ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.pager=cat', '-c', 'diff.external=',
-  '-c', 'log.showSignature=false', '-c', 'commit.gpgsign=false', '-c', 'core.commitGraph=false', '-c', 'protocol.allow=never', '-c', 'gc.auto=0', '-c', `safe.directory=${repo}`];
-function mkGit(repo, home) {
-  checkRepo(repo);
+// review M-1: git runs ONLY on a broker-owned private snapshot (empty bare repo, minimal config written here, alternates to the worker object store); the worker's config, hooks, refs, grafts, shallow
+// and replace refs are never consulted. checkRepo above stays as an early, defence-in-depth refusal (it is NOT what makes the git calls safe: a swap after the check changes nothing).
+function mkGit(snap) {
   return (...a) => {
-    const r = spawnSync(GIT, [...PRE(repo), '-C', repo, ...a], { encoding: 'utf8', env: GENV(home), maxBuffer: LIMITS.maxOut });
+    const r = GC.runGitSync(snap, a, { maxBytes: LIMITS.maxOut });
     if (r.error) throw new Error(`git failed to run: ${r.error.code || r.error.message}`);
     return r;
   };
@@ -97,11 +93,9 @@ function numstat(git, a, b) {
   for (const rec of r.split('\0').filter(Boolean)) { const x = /^(\S+)\t(\S+)\t([\s\S]+)$/.exec(rec); if (!x) throw new Refused('DIFF_UNPARSABLE', 'numstat record'); m.set(x[3], x[1] === '-' && x[2] === '-'); }
   return m;                                      // path -> isBinary
 }
-function inspect(git, rsv, opts) {
+function inspect(git, rsv, opts, head) {
   const branch = rsv.branch; const ref = `refs/heads/${branch}`;
-  if (git('symbolic-ref', '-q', ref).status === 0) throw new Refused('BRANCH_SYMBOLIC', `${ref} is a symbolic ref`);
-  const hr = git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); if (hr.status !== 0) throw new Refused('BRANCH_MISSING', `${ref} does not exist`);
-  const head = hr.stdout.trim(); if (!/^[0-9a-f]{40}$/.test(head)) throw new Refused('BRANCH_MISSING', 'head is not 40 hex');
+  const hr = git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); if (hr.status !== 0 || hr.stdout.trim() !== head) throw new Refused('BRANCH_MISSING', `${ref} does not resolve to a commit in the object store`);
   if (git('cat-file', '-e', `${rsv.base_sha}^{commit}`).status !== 0) throw new Refused('BASE_MISSING', 'base_sha is not a commit of this repository');
   const anc = git('merge-base', '--is-ancestor', rsv.base_sha, head).status === 0;
   if (head === rsv.base_sha) throw new Refused('NO_COMMITS', 'the branch has no commit beyond the base');
@@ -168,20 +162,31 @@ function windowsPath(p) { const m = /^\/mnt\/([a-z])(\/.*)?$/.exec(p); return m 
 const psq = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 function exportBundle(o) {
-  const env = o.env || process.env; const now = o.now || Date.now();
+  const env = o.env || process.env; const now = o.now || Date.now(); const allowExpired = o.allowExpired === true;
   const stat = fs.lstatSync(o.reservation);
   if (!stat.isFile() || stat.size > L.MAX_JSON_BYTES) throw new Refused('RESERVATION', 'not a regular file or too large');
   if (env.HASM_SDK_ENV !== 'test' && (stat.mode & 0o022)) throw new Refused('RESERVATION', 'the reservation file is group/world-writable: use the root-held broker copy');
   const rsv = L.parseJsonText(fs.readFileSync(o.reservation, 'utf8'), 'reservation');
-  const bad = L.validateReservation(rsv, now, { allowExpired: true });   // export happens at or after completion: expiry is reported, not refused
-  if (bad.length) throw new Refused('RESERVATION', bad.slice(0, 5).map((x) => `${x.code} ${x.detail || ''}`).join('; '));
+  // review M-3: time basis = EXPORT time. An expired lease is refused unless the operator passes --allow-expired (documented: finished-but-expired work); the manifest then carries
+  // reservation_expired_at_export=true and the owner-side import refuses it again unless the owner types -AllowExpiredLease.
+  const bad = L.validateReservation(rsv, now, { allowExpired });
+  if (bad.length) throw new Refused(bad.some((x) => x.code === 'EXPIRED') ? 'RESERVATION_EXPIRED' : 'RESERVATION', bad.slice(0, 5).map((x) => `${x.code} ${x.detail || ''}`).join('; '));
   if (['BLOCKED', 'STALE', 'AVAILABLE'].includes(rsv.status)) throw new Refused('RESERVATION', `status ${rsv.status} is not exportable`);
   checkBranchName(rsv.branch); if (o.branch !== undefined && o.branch !== rsv.branch) throw new Refused('BRANCH_NAME', `--branch ${JSON.stringify(o.branch)} differs from the reservation branch ${rsv.branch}`);
   const repo = path.resolve(o.repo || rsv.worktree); if (!fs.existsSync(repo)) throw new Refused('REPO', 'repository path does not exist');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lsbundle-')); fs.chmodSync(work, 0o700);       // private scratch: the bundle is verified HERE before it reaches the transfer dir
+  let snapshot = null;
   try {
-    const git = mkGit(repo, work);
-    const ins = inspect(git, rsv, o);
+    checkRepo(repo);
+    if (o.testHooks && env.HASM_SDK_ENV === 'test' && o.testHooks.afterRepoCheck) o.testHooks.afterRepoCheck(repo);   // test seam: swap the repository between the check and the use
+    try { snapshot = GC.createSnapshot(repo); } catch (e) { if (e instanceof L.InputError) throw new Refused('REPO_CONFIG', e.message); throw e; }
+    const ref = `refs/heads/${rsv.branch}`; let head;
+    try { head = GC.resolveRefSha(snapshot.dirs, ref); } catch (e) { if (e instanceof L.InputError) throw new Refused('BRANCH_SYMBOLIC', `${ref}: ${e.message}`); throw e; }
+    if (!head) throw new Refused('BRANCH_MISSING', `${ref} does not exist`);
+    // the branch ref exists ONLY in the snapshot (written here from the plain file value); nothing of the worker's refs is trusted beyond that one 40-hex value, which is re-checked against the bundle header
+    fs.mkdirSync(path.dirname(path.join(snapshot.snap, ref)), { recursive: true }); fs.writeFileSync(path.join(snapshot.snap, ref), head + '\n');
+    const git = mkGit(snapshot.snap);
+    const ins = inspect(git, rsv, o, head);
     const transfer = path.resolve(o.transferDir || DEFAULT_TRANSFER); const td = prepareTransferDir(transfer, o.strictDir);
     const stem = `${rsv.task_id}-${ins.head.slice(0, 12)}`; const bname = `${stem}.bundle`; const mname = `${stem}.manifest.json`;
     for (const n of [bname, mname]) if (fs.existsSync(path.join(transfer, n))) throw new Refused('EXISTS', `${n} already exists in the transfer directory (never overwritten)`);
@@ -198,18 +203,18 @@ function exportBundle(o) {
     if (sha256File(path.join(transfer, bname)) !== sha) { fs.rmSync(path.join(transfer, bname), { force: true }); throw new Error('the copy in the transfer directory differs from the verified bundle'); }
     const manifest = { schema: 'hasm-local-sdk-bundle-manifest/1', advisory: 'the owner reviews the diff; this manifest is not authorization', tool: TOOL_VERSION, created_at: new Date(now).toISOString().slice(0, 19) + 'Z',
       reservation_id: rsv.reservation_id, task_id: rsv.task_id, branch: rsv.branch, ref: `refs/heads/${rsv.branch}`, base_sha: rsv.base_sha, head_sha: ins.head, fencing_token: rsv.fencing_token,
-      reservation_expired_at_export: now > L.ts(rsv.expires_at), commits: ins.commits.map((c) => ({ sha: c.sha, subject: c.subject })), files: ins.files,
+      reservation_expires_at: rsv.expires_at, reservation_expired_at_export: now > L.ts(rsv.expires_at), commits: ins.commits.map((c) => ({ sha: c.sha, subject: c.subject })), files: ins.files,
       bundle: { file: bname, sha256: sha, bytes: bst.size } };
     fs.writeFileSync(path.join(transfer, mname), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o644 });
     const wdir = windowsPath(transfer); const wm = wdir ? `${wdir}\\${mname}` : `<Windows path of ${transfer}>\\${mname}`;
-    const command = `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${psq('C:\\HASM\\Repository\\scripts\\ops\\local-sdk\\windows\\Import-HasmLocalSdkBundle.ps1')} -Manifest ${psq(wm)} -ExpectedSha256 ${sha}`;
+    const command = `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${psq('C:\\HASM\\Repository\\scripts\\ops\\local-sdk\\windows\\Import-HasmLocalSdkBundle.ps1')} -Manifest ${psq(wm)} -ExpectedSha256 ${sha} -ExpectedHead ${ins.head}${now > L.ts(rsv.expires_at) ? ' -AllowExpiredLease' : ''}`;
     return { ok: true, tool: TOOL_VERSION, reservation_id: rsv.reservation_id, branch: rsv.branch, base_sha: rsv.base_sha, head_sha: ins.head, commits: ins.commits.length, files: ins.files.length,
-      bundle: path.join(transfer, bname), manifest: path.join(transfer, mname), sha256: sha, powershell_import_command: command, warnings: td.warnings };
-  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+      bundle: path.join(transfer, bname), manifest: path.join(transfer, mname), sha256: sha, expected_head: ins.head, reservation_expired_at_export: now > L.ts(rsv.expires_at), powershell_import_command: command, warnings: td.warnings };
+  } finally { if (snapshot) snapshot.cleanup(); fs.rmSync(work, { recursive: true, force: true }); }
 }
 
 function parseArgs(argv) {
-  const a = {}; const VAL = ['reservation', 'repo', 'transfer-dir', 'branch', 'max-binary-bytes', 'max-file-bytes']; const BOOL = ['strict-dir'];
+  const a = {}; const VAL = ['reservation', 'repo', 'transfer-dir', 'branch', 'max-binary-bytes', 'max-file-bytes']; const BOOL = ['strict-dir', 'allow-expired'];
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i]; if (!t.startsWith('--')) throw Object.assign(new Error(`unexpected argument ${t}`), { usage: true });
     const k = t.slice(2); if (BOOL.includes(k)) a[k] = true;
@@ -221,9 +226,9 @@ function parseArgs(argv) {
   return a;
 }
 function main(argv) {
-  let a; try { a = parseArgs(argv); } catch (e) { process.stderr.write(`usage: export-bundle.js --reservation <file> [--repo <dir>] [--transfer-dir <dir>] [--strict-dir] [--max-binary-bytes n] [--max-file-bytes n]\n${e.message}\n`); return 2; }
+  let a; try { a = parseArgs(argv); } catch (e) { process.stderr.write(`usage: export-bundle.js --reservation <file> [--repo <dir>] [--transfer-dir <dir>] [--strict-dir] [--allow-expired] [--max-binary-bytes n] [--max-file-bytes n]\n${e.message}\n`); return 2; }
   try {
-    const r = exportBundle({ reservation: a.reservation, repo: a.repo, transferDir: a['transfer-dir'], branch: a.branch, strictDir: !!a['strict-dir'],
+    const r = exportBundle({ reservation: a.reservation, repo: a.repo, transferDir: a['transfer-dir'], branch: a.branch, strictDir: !!a['strict-dir'], allowExpired: !!a['allow-expired'],
       maxBinaryBytes: a['max-binary-bytes'] ? Number(a['max-binary-bytes']) : undefined, maxFileBytes: a['max-file-bytes'] ? Number(a['max-file-bytes']) : undefined });
     process.stdout.write(JSON.stringify(r) + '\n'); return 0;
   } catch (e) {
