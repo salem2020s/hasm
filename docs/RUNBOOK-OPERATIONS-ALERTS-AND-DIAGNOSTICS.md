@@ -82,14 +82,14 @@ Related runbook / دليل ذو صلة: `docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-B
 
 ### 4.1 English
 **Status: components delivered and tested with fakes, NOT wired.** The alert channel and the SMTP sender exist as code, but no service, scheduler or setting uses them yet. Nothing sends mail today and no alert is raised by the running service. Wiring is planned with phase 4.5 (installer and service). The real SMTP transport was never run against a server (NOT VERIFIED).
-**Local alert channel (delivered, in memory only).** An alert has a severity (Info, Warning, Critical), a code, a redacted message, a UTC time and a source. Messages are redacted, control characters are neutralised, and length is limited (512 characters by default). Identical messages of the same code are suppressed inside a 60-second window, and at most 3 different messages per code are delivered per window (defaults chosen under D-048). Nothing is stored on disk: the durable record is the log and the audit chain.
+**Local alert channel (delivered, in memory only).** An alert has a severity (Info, Warning, Critical), a code, a redacted message, a UTC time and a source. Messages are redacted, control characters are neutralised, and length is limited (512 characters by default). A message identical to any message already delivered for the same code inside a 60-second window is suppressed, and at most 3 different messages per code are delivered per window (defaults chosen under D-048). Nothing is stored on disk: the durable record is the log and the audit chain.
 **SMTP settings (delivered as options; configuration key names are planned with the 4.5 wiring).**
 | Setting | Default | Notes |
 |---|---|---|
 | Enabled | false | Disabled by default. When disabled nothing is sent and the other settings are not checked. |
 | Host / Port | none / 587 | Host name only: no user name or password inside it. |
-| UseTls | true | TLS (STARTTLS) is REQUIRED. Implicit TLS on port 465 is not supported by the current transport (planned if needed). |
-| AllowPlaintext | false | Plaintext needs UseTls=false AND AllowPlaintext=true; a Warning alert `smtp_plaintext_in_use` is then raised. Not recommended: mail and credentials can be read on the network. |
+| UseTls | true | TLS (STARTTLS) is REQUIRED. Implicit TLS on port 465 is not supported by the current transport: TLS with port 465 is refused at start with the code `smtp_implicit_tls_unsupported` (use 587 with STARTTLS). |
+| AllowPlaintext | false | Plaintext needs UseTls=false AND AllowPlaintext=true AND an alert channel; a Warning alert `smtp_plaintext_in_use` is then always raised (without a channel the sender is refused at start with `smtp_plaintext_requires_alert_channel`). Not recommended: mail and credentials can be read on the network. |
 | From / To | none | Plain addresses only (no display names), at most 10 recipients, no duplicates. Anything else is refused at start. |
 | SubjectPrefix | `[HASM]` | Printable ASCII only. The subject is the prefix, the severity and the alert code; message text is never in the subject. |
 | Timeout | 15 s | Allowed 1 to 120 s. |
@@ -103,14 +103,14 @@ Related runbook / دليل ذو صلة: `docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-B
 
 ### 4.2 العربية
 **الحالة: المكوّنات منفَّذة ومُختبرة بنماذج محاكاة، وغير موصولة.** توجد قناة التنبيهات ومُرسِل البريد كشيفرة، لكن لا خدمة ولا جدولة ولا إعداد يستخدمها بعد. لا يُرسَل أي بريد حاليًا، ولا تُصدر الخدمة العاملة أي تنبيه. الربط مخطط مع المرحلة 4.5 (المثبّت والخدمة). ولم يُجرَّب ناقل SMTP الفعلي مع خادم حقيقي (NOT VERIFIED).
-**قناة التنبيهات المحلية (منفَّذة، في الذاكرة فقط).** للتنبيه درجة خطورة (Info أو Warning أو Critical) ورمز ورسالة محجوبة القيم الحساسة ووقت UTC ومصدر. تُحجب الرسائل وتُحيَّد المحارف الخاصة ويُحدَّد الطول (512 محرفًا افتراضيًا). تُمنع الرسائل المتطابقة لنفس الرمز خلال نافذة 60 ثانية، ويُسلَّم 3 رسائل مختلفة كحد أقصى لكل رمز في النافذة (قيم افتراضية بحسب D-048). لا يُخزَّن شيء على القرص: السجل المعتمد هو سجل التشغيل وسلسلة التدقيق.
+**قناة التنبيهات المحلية (منفَّذة، في الذاكرة فقط).** للتنبيه درجة خطورة (Info أو Warning أو Critical) ورمز ورسالة محجوبة القيم الحساسة ووقت UTC ومصدر. تُحجب الرسائل وتُحيَّد المحارف الخاصة ويُحدَّد الطول (512 محرفًا افتراضيًا). تُمنع الرسالة المطابقة لأي رسالة سبق تسليمها لنفس الرمز خلال نافذة 60 ثانية، ويُسلَّم 3 رسائل مختلفة كحد أقصى لكل رمز في النافذة (قيم افتراضية بحسب D-048). لا يُخزَّن شيء على القرص: السجل المعتمد هو سجل التشغيل وسلسلة التدقيق.
 **إعدادات SMTP (منفَّذة كخيارات؛ أسماء مفاتيح الإعداد مخططة مع ربط 4.5).**
 | الإعداد | الافتراضي | ملاحظات |
 |---|---|---|
 | Enabled | false | معطَّل افتراضيًا. عند التعطيل لا يُرسَل شيء ولا تُفحص بقية الإعدادات. |
 | Host / Port | لا شيء / 587 | اسم المضيف فقط، دون اسم مستخدم أو كلمة مرور داخله. |
-| UseTls | true | التشفير TLS (STARTTLS) **مطلوب**. التشفير الضمني على المنفذ 465 غير مدعوم في الناقل الحالي (مخطط عند الحاجة). |
-| AllowPlaintext | false | الإرسال بلا تشفير يتطلب UseTls=false مع AllowPlaintext=true، ويُصدر عندها تنبيه Warning بالرمز `smtp_plaintext_in_use`. لا يُنصح به: يمكن قراءة البريد وبيانات الدخول على الشبكة. |
+| UseTls | true | التشفير TLS (STARTTLS) **مطلوب**. التشفير الضمني على المنفذ 465 غير مدعوم في الناقل الحالي: يُرفض الجمع بين TLS والمنفذ 465 عند البدء بالرمز `smtp_implicit_tls_unsupported` (استخدم المنفذ 587 مع STARTTLS). |
+| AllowPlaintext | false | الإرسال بلا تشفير يتطلب UseTls=false مع AllowPlaintext=true مع قناة تنبيهات، ويُصدر عندها دائمًا تنبيه Warning بالرمز `smtp_plaintext_in_use` (وبدون قناة يُرفض المُرسِل عند البدء بالرمز `smtp_plaintext_requires_alert_channel`). لا يُنصح به: يمكن قراءة البريد وبيانات الدخول على الشبكة. |
 | From / To | لا شيء | عناوين بسيطة فقط (دون أسماء عرض)، حتى 10 مستلمين، دون تكرار. أي شيء آخر يُرفض عند البدء. |
 | SubjectPrefix | `[HASM]` | محارف ASCII القابلة للطباعة فقط. الموضوع هو البادئة ثم درجة الخطورة ثم رمز التنبيه، ولا يرد نص الرسالة في الموضوع أبدًا. |
 | Timeout | 15 ثانية | المسموح من 1 إلى 120 ثانية. |
