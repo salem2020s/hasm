@@ -137,7 +137,7 @@ const evidence = {};
   else { const r = spawnSync(py, ['-I', pf], { cwd: os.tmpdir(), encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH } }); evidence.kit_hasm_local_validate = { status: 'EVIDENCE_ONLY', exit: r.status, stdout_tail: String(r.stdout || '').slice(-400), note: 'recorded, never a gate: it cannot make anything pass' }; }
 }
 
-// Activation gates: never true here. They are recorded by the owner (docs/LOCAL-SDK-QUEUE.md section 12), not derived from this run.
+// Activation gates: never true here. They are recorded by the owner (section 12 of the Local SDK queue document, docs/LOCAL-SDK-QUEUE.md), not derived from this run.
 const nv = (what) => ({ verified: false, status: 'NOT_VERIFIED', needs: what });
 const activation_gates = {
   windows_mutex_provider: nv('owner machine: conformance of the real Windows helper plus the owner record'),
