@@ -17,6 +17,9 @@
 # proxy variables only for restore; tests: HOME=/root, no tokens).
 # What is NOT guaranteed: run-isolated.sh and the test code necessarily come from the tested worktree and produce the TRX and the namespace evidence, so for a commit that is not on origin/main
 # the evidence is produced by the tested commit itself; such runs carry the label "LOCAL EVIDENCE" and hosted CI stays authoritative.
+# RUN THE WRAPPER FROM MAIN'S COPY: the guarantees above hold only when this script itself is origin/main's code. The current directory decides which repository is used, so run
+# `git show origin/main:scripts/test-pg/cloud-validate.sh` (scripts/ops/local-ci.sh does this on the Cloud VM) from the checkout to validate; a branch that changes this file must never
+# be graded by its own copy.
 # Heavy-resource policy: ONE serial heavy-build lock, atomic admission (one flock-protected check-and-reserve in a root-owned 0700 directory), the shared run-isolated capacity tokens, zero idle
 # clusters. Running tests are never killed because of pressure; only this run's own processes are ever signalled, by PID and process group.
 set -euo pipefail
@@ -25,7 +28,6 @@ set -euo pipefail
 MAX_WORKERS=2                      # approved for the measured 4-vCPU/16 GB Cloud VM; changing it needs the owner-approved reassessment of docs/CLOUD-PG-VALIDATION.md
 DEFAULT_WORKERS="${MAX_WORKERS}"
 CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20 PSI_MAX=10
-GATE_CPU_PSI_MAX=50                # dispatch-time tolerance for the run's own load (measured CPU PSI avg10 peak 29.75 with two workers); admission itself uses PSI_MAX
 CPU_SAMPLES=3 CPU_INTERVAL=2       # at least 3 intervals of 2 s = 6 s of sustained observation, all below the threshold
 
 for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_ALLOW_ANY_ORIGIN; do
@@ -67,21 +69,24 @@ admission_decide() {
   (( free >= 1 )) || { echo "WAIT worker capacity reserved by other runs (${resv}/${MAX_WORKERS})"; return 0; }
   (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
   awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<m && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 >= ${PSI_MAX})"; return 0; }
+  (( cpu < CPU_ADMIT_PCT || resv == 0 )) || { echo "WAIT cpu ${cpu}% is at or above ${CPU_ADMIT_PCT}% and other runs already hold workers: no scale-out"; return 0; }
   (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
   (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
   local w="${req}"; (( w <= free )) || w="${free}"
-  (( cpu <= CPU_ADMIT_PCT )) || w=1                         # between the two thresholds: no scale-out
+  (( cpu < CPU_ADMIT_PCT )) || w=1                          # 65 to 85 percent: ONE worker, and only when no other run holds workers (checked above)
   echo "ADMIT ${w}"
 }
-# Dispatch-time gate for one more shard of a run that already holds its reservation: the same observation as admission, but the run's own load is tolerated (CPU PSI up to GATE_CPU_PSI_MAX,
-# no 65 percent scale-out rule because the worker count is already fixed); other agents' reservations, CPU above the stop threshold, memory/io pressure, memory and disk still refuse.
+# Dispatch-time gate for the next shard of a run that ALREADY holds its reservation. The number of workers was decided once at admission; the gate never admits an extra worker and never
+# kills anything. It re-checks the hard stops only: CPU above the stop threshold, significant PSI pressure (cpu, memory, io avg10 >= PSI_MAX), low memory or disk. In addition, while
+# another shard of THIS run is still running, a CPU utilisation at or above the admission threshold also waits (the run degrades to one worker instead of scaling out under load).
+# Arguments: cpu_pct mem_mb disk_gb psi_cpu psi_mem psi_io reserved_by_others own_running_shards
 gate_decide() {
-  local cpu="$1" mem="$2" disk="$3" pc="$4" pm="$5" pi="$6" resv="$7" x
-  for x in "${cpu}" "${mem}" "${disk}" "${resv}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo "WAIT resource data unavailable or unparsable (fail closed)"; return 0; }; done
+  local cpu="$1" mem="$2" disk="$3" pc="$4" pm="$5" pi="$6" resv="$7" own="$8" x
+  for x in "${cpu}" "${mem}" "${disk}" "${resv}" "${own}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo "WAIT resource data unavailable or unparsable (fail closed)"; return 0; }; done
   for x in "${pc}" "${pm}" "${pi}"; do is_num "${x}" || { echo "WAIT pressure data unavailable or unparsable (fail closed)"; return 0; }; done
-  (( MAX_WORKERS - resv >= 1 )) || { echo "WAIT worker capacity reserved by other runs (${resv}/${MAX_WORKERS})"; return 0; }
   (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
-  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v g="${GATE_CPU_PSI_MAX}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<g && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10)"; return 0; }
+  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<m && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 >= ${PSI_MAX})"; return 0; }
+  (( own == 0 || cpu < CPU_ADMIT_PCT )) || { echo "WAIT cpu ${cpu}% at or above ${CPU_ADMIT_PCT}% while another shard of this run is running (degrading to one worker)"; return 0; }
   (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
   (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
   echo "ADMIT 1"
@@ -128,7 +133,7 @@ check_overlap_isolation() {
 # A run of a commit that is not on origin/main (--trusted-ref) produced its harness and TRX evidence itself: it carries the LOCAL EVIDENCE qualifier.
 verdict() {
   local total="$1" run="$2" ok="$3" ver="$4" loc="${5:-no}" n q=""
-  [[ "${loc}" != yes ]] || q="LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative"
+  [[ "${loc}" != yes ]] || q="LOCAL EVIDENCE: harness, TRX and registry produced by the tested commit; hosted CI is authoritative"
   [[ "${ok}" == yes ]] || { echo "FAIL: at least one shard failed (see results)"; return 1; }
   n="$(tr ',' '\n' <<<"${run}" | sort -un | grep -c .)"
   if [[ "${n}" == "${total}" && "${ver}" == yes ]]; then
@@ -212,11 +217,11 @@ admit_try() {
 }
 # Dispatch-time gate for ONE more shard of a run that already holds its reservation: everything is observed again (cpu sustained, PSI, memory, disk); the run's own reservation is not counted.
 admit_peek() {
-  local out
+  local out own="${1:-0}"
   state_dir_init || return 1
   exec 7>>"${ADMIT_LOCK}"; flock -x 7
   touch "${ADMIT_STATE}"; read_reservations
-  out="$(gate_decide "$(cpu_max_pct)" "$(mem_mb)" "$(disk_gb /tmp)" "$(psi10 cpu)" "$(psi10 memory)" "$(psi10 io)" "${RESV_OTHERS}")"
+  out="$(gate_decide "$(cpu_max_pct)" "$(mem_mb)" "$(disk_gb /tmp)" "$(psi10 cpu)" "$(psi10 memory)" "$(psi10 io)" "${RESV_OTHERS}" "${own}")"
   flock -u 7; exec 7>&-
   [[ "${out}" == ADMIT* ]] || { log "dispatch gate: ${out}"; return 1; }
 }
@@ -253,7 +258,11 @@ await_hpids() {
     sleep 1; waited=$((waited + 1))
   done
 }
-dispatch_gate() { wait_for "${ADMIT_WAIT:-900}" admit_peek >/dev/null; }
+own_running_count() { local n=0 f hp hs; for f in "${RUN_DIR}"/status/*.hpid; do [[ -e "${f}" ]] || continue; read -r hp hs < "${f}" || true; [[ -n "${hs:-}" && "$(pid_start "${hp}")" == "${hs}" ]] && n=$((n + 1)); done; echo "${n}"; }
+gate_try() { admit_peek "$(own_running_count)"; }
+dispatch_gate() { wait_for "${ADMIT_WAIT:-900}" gate_try >/dev/null; }
+# every dispatched shard must have produced verified evidence (one isolation.tsv line each)
+evidence_complete() { [[ "$(wc -l < "$1")" == "$2" ]]; }
 
 [[ "${CLOUD_PG_SOURCE_ONLY:-}" == 1 ]] && return 0 2>/dev/null || true
 
@@ -269,7 +278,7 @@ while (( $# )); do
   esac
 done
 [[ "$(id -u)" == 0 ]] || die "needs root (run-isolated.sh uses network namespaces)" 2
-REPO="$(gitq -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+REPO="$(gitq rev-parse --show-toplevel)" || die "run this from a checkout of the HASM repository (the current directory decides the repository, so main's copy of this script can be run against any worktree)" 2
 BASE="${CLOUD_PG_BASE:-/root/hasm-cloud-validate}"; install -d -m 700 "${BASE}"
 
 # --cleanup-run: recovery after SIGKILL/crash for the wrapper's OWN run directory only (PID + start time ownership); a live runner or harness is never touched
@@ -323,6 +332,7 @@ harness_alive() { local hp hs f; for f in "${RUN_DIR}"/status/*.hpid; do [[ -e "
 on_exit() {
   local rc=$? f hp hs p waited=0 live=()
   trap '' INT TERM HUP
+  : > "${RUN_DIR}/stop"                                     # no shard may start its harness after this point
   await_hpids "${RUN_DIR}/status" 5
   [[ -z "${BUILD_PID}" ]] || { kill -TERM -- "-${BUILD_PID}" 2>/dev/null || true; wait "${BUILD_PID}" 2>/dev/null || true; }
   for f in "${RUN_DIR}"/status/*.hpid; do
@@ -379,10 +389,11 @@ shard_tool() { ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js "$@" 
 
 shard_job() {   # background subshell; writes status/shard-N.rc; the harness runs in its OWN session so a terminal signal reaches only the wrapper, which forwards it deliberately
   trap ':' INT HUP TERM
-  local n="$1" wt="$2" f cl start end trx ns hp rc rcf="${RUN_DIR}/status/shard-${n}.rc"
-  f="$(shard_tool filter --shard "${n}" --of "${SHARDS}")" && cl="$(shard_tool classes --shard "${n}" --of "${SHARDS}")" || { echo 1 > "${rcf}"; echo "shard ${n}: filter/classes step failed" >&2; return 1; }
-  validate_filter "${f}" "${n}" "${cl}" || { echo 1 > "${rcf}"; echo "shard ${n}: refusing an empty, compound or foreign filter" >&2; return 1; }
-  : > "${RUN_DIR}/status/shard-${n}.starting"
+  local n="$1" wt="$2" f cl start end trx ns hp rc rcf="${RUN_DIR}/status/shard-${n}.rc" stf="${RUN_DIR}/status/shard-${n}.starting"
+  : > "${stf}"                                              # before the filter step: a TERM from now on waits for this job's harness pid (or for the stop flag below)
+  f="$(shard_tool filter --shard "${n}" --of "${SHARDS}")" && cl="$(shard_tool classes --shard "${n}" --of "${SHARDS}")" || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: filter/classes step failed" >&2; return 1; }
+  validate_filter "${f}" "${n}" "${cl}" || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: refusing an empty, compound or foreign filter" >&2; return 1; }
+  [[ ! -e "${RUN_DIR}/stop" ]] || { rm -f "${stf}"; echo 1 > "${rcf}"; echo "shard ${n}: not started, the run is being stopped" >&2; return 1; }
   start=$(date +%s)
   setsid env -i HOME=/root USER=root LOGNAME=root PATH="${SAFE_PATH}" HASM_PG_BIN=/usr/lib/postgresql/16/bin HASM_ISO_WORKERS="${WORKERS}" HASM_REQUIRE_PG_TESTS=1 HASM_REQUIRE_PG_ROLE_TESTS=1 \
     HASM_ISO_RESULTS="${RUN_DIR}/raw/shard-${n}" "${wt}/scripts/test-pg/run-isolated.sh" "${wt}" --filter "${f}" > "${RUN_DIR}/shard-${n}.out" 2>&1 &
@@ -420,7 +431,7 @@ while (( ${#PIDSLOT[@]} )); do reap_one; done
 # 4. verdict ---------------------------------------------------------------------------------------------------------------------------------
 RUN_CSV="$(IFS=,; echo "${LIST[*]}")"; VER=na
 if [[ "${ALL_OK}" == yes ]]; then check_overlap_isolation "${RUN_DIR}/isolation.tsv" || ALL_OK=no; fi
-[[ "$(wc -l < "${RUN_DIR}/isolation.tsv")" == "${#LIST[@]}" ]] || ALL_OK=no                       # every dispatched shard must have produced verified evidence
+evidence_complete "${RUN_DIR}/isolation.tsv" "${#LIST[@]}" || ALL_OK=no
 if [[ "${ALL_OK}" == yes && "${FULL_CANDIDATE}" == yes ]]; then
   if ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js verify --dir "${RES}" --of "${SHARDS}" --run-id "${RUN_ID}" --attempt "${ATTEMPT}" --sha "${SHA}" --registry "${REGISTRY}" ) > "${RUN_DIR}/verify.out" 2>&1; then VER=yes; else VER=no; fi
 fi

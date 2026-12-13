@@ -31,6 +31,14 @@ expect "refuses on memory pressure"             "WAIT pressure" "$(admission_dec
 expect "refuses below the memory minimum"       "WAIT MemAvailable" "$(admission_decide 1 20 3000 30 0 0 0 0)"
 expect "refuses below 20 GiB disk"              "WAIT free disk" "$(admission_decide 1 20 12000 19 0 0 0 0)"
 expect "capacity reserved by others limits"     "ADMIT 1" "$(admission_decide 2 20 12000 30 0 0 0 1)"
+expect "owner probe: CPU 84 with PSI 49.9 is never 2 workers" "WAIT" "$(admission_decide 2 84 12000 30 49.9 0 0 0)"
+expect "owner probe: CPU 70 admits 1 worker"    "ADMIT 1" "$(admission_decide 2 70 12000 30 0 0 0 0)"
+expect "owner probe: CPU 40 admits 2 workers"   "ADMIT 2" "$(admission_decide 2 40 12000 30 0 0 0 0)"
+expect "owner probe: CPU 90 is refused"         "WAIT cpu" "$(admission_decide 2 90 12000 30 0 0 0 0)"
+expect "CPU 64 admits 2, CPU 65 only 1 (below 65 percent means strictly below)" "ADMIT 2ADMIT 1" "$(admission_decide 2 64 12000 30 0 0 0 0)$(admission_decide 2 65 12000 30 0 0 0 0)"
+expect "a second run at 65-85 percent is NOT admitted (no scale-out)" "WAIT cpu 70% is at or above 65% and other runs already hold workers" "$(admission_decide 1 70 12000 30 0 0 0 1)"
+sc_noscale() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 70 12000 30 0 0 0 1)" == WAIT* && "$(admission_decide 2 70 12000 30 0 0 0 0)" == "ADMIT 1" ]] ); }
+check "no scale-out rule holds" sc_noscale "${SCRIPT}"
 expect "full capacity reserved waits"           "WAIT worker capacity" "$(admission_decide 1 20 12000 30 0 0 0 2)"
 expect "missing PSI data refuses (fail closed)" "WAIT pressure data unavailable" "$(admission_decide 1 20 12000 30 NA 0 0 0)"
 expect "unparsable PSI data refuses"            "WAIT pressure data unavailable" "$(admission_decide 1 20 12000 30 0 abc 0 0)"
@@ -76,21 +84,28 @@ sc_race "${SCRIPT}" && ok "8 concurrent requests: exactly 2 grants ($(cat "${T}/
 # memory rule, gate, commit-graph, TERM window
 expect "memory: +1 GiB per reserved worker is required (refused)" "WAIT MemAvailable" "$(admission_decide 1 20 4500 30 0 0 0 1)"
 expect "memory: +1 GiB per reserved worker is satisfied (admitted)" "ADMIT 1" "$(admission_decide 1 20 5200 30 0 0 0 1)"
-sc_mem() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 20 4500 30 0 0 0 1)" == WAIT* && "$(gate_decide 20 4500 30 0 0 0 1)" == WAIT* ]] ); }
+sc_mem() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 20 4500 30 0 0 0 1)" == WAIT* && "$(gate_decide 20 4500 30 0 0 0 1 0)" == WAIT* ]] ); }
 check "memory rule holds in admission and gate" sc_mem "${SCRIPT}"
-expect "gate tolerates the run's own CPU PSI (30)" "ADMIT 1" "$(gate_decide 70 12000 30 30 0 0 0)"
-expect "gate refuses a high CPU PSI (60)" "WAIT pressure" "$(gate_decide 70 12000 30 60 0 0 0)"
-expect "gate refuses io pressure" "WAIT pressure" "$(gate_decide 20 12000 30 0 0 12 0)"
-expect "gate refuses CPU above the stop threshold" "WAIT cpu" "$(gate_decide 90 12000 30 0 0 0 0)"
-expect "gate refuses missing PSI data" "WAIT pressure data unavailable" "$(gate_decide 20 12000 30 NA 0 0 0)"
-expect "gate refuses when other runs hold all capacity" "WAIT worker capacity" "$(gate_decide 20 12000 30 0 0 0 2)"
+expect "gate: quiet machine, nothing of this run running -> admit" "ADMIT 1" "$(gate_decide 20 12000 30 0 0 0 0 0)"
+expect "gate: PSI is a hard stop (owner probe CPU 84, PSI 49.9) while a shard runs" "WAIT pressure" "$(gate_decide 84 12000 30 49.9 0 0 0 1)"
+expect "gate: PSI is a hard stop with no shard of this run running" "WAIT pressure" "$(gate_decide 84 12000 30 49.9 0 0 0 0)"
+expect "gate: no tolerance for CPU PSI 30 (owner policy)" "WAIT pressure" "$(gate_decide 30 12000 30 30 0 0 0 1)"
+expect "gate: io pressure refuses" "WAIT pressure" "$(gate_decide 20 12000 30 0 0 12 0 0)"
+expect "gate: CPU above the stop threshold refuses" "WAIT cpu" "$(gate_decide 90 12000 30 0 0 0 0 0)"
+expect "gate: missing PSI data refuses" "WAIT pressure data unavailable" "$(gate_decide 20 12000 30 NA 0 0 0 0)"
+expect "gate: CPU 70 with another shard of this run running degrades to one worker" "WAIT cpu 70% at or above 65% while another shard" "$(gate_decide 70 12000 30 0 0 0 0 1)"
+expect "gate: CPU 70 with nothing of this run running admits one shard" "ADMIT 1" "$(gate_decide 70 12000 30 0 0 0 0 0)"
+sc_degrade() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gate_decide 70 12000 30 0 0 0 0 1)" == WAIT* && "$(gate_decide 70 12000 30 0 0 0 0 0)" == ADMIT* ]] ); }
+check "the degrade-to-one-worker rule holds" sc_degrade "${SCRIPT}"
 sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --type=bool core.commitGraph)" == false ]] ); }
 check "git runs with the commit-graph disabled" sc_cg "${SCRIPT}"
 mkdir -p "${T}/st"; : > "${T}/st/shard-1.starting"; ( sleep 1; : > "${T}/st/shard-1.hpid" ) & t0=$(date +%s); await_hpids "${T}/st" 5; t1=$(date +%s)
 (( t1 - t0 >= 1 && t1 - t0 < 5 )) && ok "a TERM waits for a harness that is just starting (pid file appears)" || bad "await_hpids ($((t1 - t0)) s)"
 rm -f "${T}/st/shard-1.hpid"; t0=$(date +%s); await_hpids "${T}/st" 2; t1=$(date +%s); (( t1 - t0 >= 2 && t1 - t0 <= 4 )) && ok "the wait for a starting harness is bounded" || bad "await_hpids bound ($((t1 - t0)) s)"
-expect "label: LOCAL EVIDENCE qualifier on FULL" "FULL SUITE PASS (LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative)" "$(verdict 4 1,2,3,4 yes yes yes)"
+expect "label: LOCAL EVIDENCE qualifier on FULL" "FULL SUITE PASS (LOCAL EVIDENCE: harness, TRX and registry produced by the tested commit; hosted CI is authoritative)" "$(verdict 4 1,2,3,4 yes yes yes)"
 expect "label: LOCAL EVIDENCE qualifier on SUBSET" "SUBSET PASS (LOCAL EVIDENCE:" "$(verdict 4 1,2 yes na yes)"
+
+printf '1 1 2 a\n' > "${T}/tsv1"; refuse "evidence line count must equal the dispatched shards" evidence_complete "${T}/tsv1" 2; check "evidence line count equal accepted" evidence_complete "${T}/tsv1" 1
 
 # filters
 refuse "empty filter refused" validate_filter ""
@@ -156,6 +171,7 @@ const [, , cmd, ...a] = process.argv; const o = {}; for (let i = 0; i < a.length
 const fs = require("fs"); const F = "@FAKE@"; fs.writeFileSync(F + "/node.env", Object.keys(process.env).map(k => k + "=" + process.env[k]).join("\n"));
 const cls = o.shard === "1" ? [`Cls${o.shard}`, "SafetyGateTests"] : [`Cls${o.shard}`];
 if (cmd === "filter") {
+  if (fs.existsSync(F + "/slowfilter")) { fs.writeFileSync(F + "/filter-started", "1"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000); }
   if (fs.existsSync(F + "/empty") && fs.readFileSync(F + "/empty", "utf8").trim() === o.shard) { console.log(""); process.exit(0); }
   let f = cls.map(c => `FullyQualifiedName~Hasm.Database.IntegrationTests.${c}.`).join("|");
   if (fs.existsSync(F + "/compound")) f += "|FullyQualifiedName~Other.Foreign.";
@@ -169,7 +185,7 @@ else process.exit(1);
 JS
   cat > "${r}/scripts/test-pg/run-isolated.sh" <<'SH'
 #!/usr/bin/env bash
-wt="$1"; f="$3"; R=@FAKE@; env > "${R}/harness.env"; d="${HASM_ISO_RESULTS}/hasm-pgw-$$"; mkdir -p "${d}"
+wt="$1"; f="$3"; R=@FAKE@; env > "${R}/harness.env"; [[ -f "${R}/droptsv" ]] && rm -f "$(dirname "$(dirname "${HASM_ISO_RESULTS}")")/isolation.tsv"; d="${HASM_ISO_RESULTS}/hasm-pgw-$$"; mkdir -p "${d}"
 echo "$$ $(date +%s.%N) $f" >> "${R}/log"
 [[ -f "${wt}/EVIL" ]] && touch "${R}/evil-ran"
 cleanup() { echo "cleanup-start wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; sleep 1; echo "cleanup-end wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; exit 143; }
@@ -187,8 +203,9 @@ SH
   git clone -q --bare "${r}" "${r}.git"; git -C "${r}" remote add origin "${r}.git"; git -C "${r}" fetch -q origin
 }
 E2E="${T}/e2e"
-reset_fake() { rm -f "${T}"/fake/{empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
-runw() { local id="$1"; shift; "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
+reset_fake() { rm -f "${T}"/fake/{droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
+cw() { ( cd "${E2E}" && "${E2E}/scripts/test-pg/cloud-validate.sh" "$@" ); }
+runw() { local id="$1"; shift; cw --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
 verdict_of() { grep -E '^(FULL|SUBSET|FAIL)' | tail -1; }
 if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/dev/null; then
   mkdir -p "${T}/bin"; printf '#!/bin/sh\nenv > %s/fake/dotnet.env\nexit 0\n' "${T}" > "${T}/bin/dotnet"; chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
@@ -207,7 +224,7 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   reset_fake; touch "${T}/fake/compound"; out="$(runw 907 --shards 2 --workers 1)"; expect "e2e: compound filter is refused" "FAIL" "$(verdict_of <<<"${out}")"
   [[ ! -s "${T}/fake/log" ]] && ok "e2e: the harness never ran with a compound filter" || bad "e2e: harness ran with a bad filter"
   reset_fake; runw 901 --shards 2 >/dev/null; [[ $? != 0 ]] && ok "e2e: a result directory is never reused" || bad "e2e: reuse allowed"
-  out="$("${E2E}/scripts/test-pg/cloud-validate.sh" --sha 1234 --run-id 908 2>&1)"; expect "e2e: short sha refused" "FAIL: --sha must be the full 40-hex commit" "${out}"
+  out="$(cw --sha 1234 --run-id 908 2>&1)"; expect "e2e: short sha refused" "FAIL: --sha must be the full 40-hex commit" "${out}"
   out="$(runw 909 --shards 2 --workers 3)"; expect "e2e: more than the approved maximum is refused" "FAIL: --workers 3 exceeds the approved maximum of 2" "$(verdict_of <<<"${out}")"
   out="$(CLOUD_PG_ALLOW_ANY_ORIGIN= runw 910 --shards 2)"; expect "e2e: a foreign origin is refused" "FAIL: origin is not the HASM repository" "$(verdict_of <<<"${out}")"
 
@@ -226,10 +243,24 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
     reset_fake; git -C "${E2E}" push -q origin "${EVIL}:refs/heads/pr-head"; local o1 o2
     o1="$(SHA="${EVIL}" runw 914 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o1}")" == FAIL* ]] || return 1
     o2="$(SHA="${EVIL}" runw 915 --shards 2 --workers 1 --trusted-ref pr-head)"
-    [[ "$(verdict_of <<<"${o2}")" == "FULL SUITE PASS (LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative)" ]] && grep -q "NOTICE: --trusted-ref is lead-only by instruction" <<<"${o2}"; }
+    [[ "$(verdict_of <<<"${o2}")" == "FULL SUITE PASS (LOCAL EVIDENCE: harness, TRX and registry produced by the tested commit; hosted CI is authoritative)" ]] && grep -q "NOTICE: --trusted-ref is lead-only by instruction" <<<"${o2}"; }
   check "e2e: a PR head runs only with the lead's --trusted-ref" trusted_ref_flow
   stale_main() { reset_fake; git -C "${E2E}" update-ref refs/remotes/origin/main "${EVIL}"; local o; o="$(SHA="${EVIL}" runw 916 --shards 2 --workers 1)"; git -C "${E2E}" update-ref -d refs/remotes/origin/main; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
   check "e2e: a locally forged origin/main is ignored (fresh fetch)" stale_main
+
+  # --- L11: a shard whose evidence line is missing can never yield a pass
+  sc_evidence() { reset_fake; touch "${T}/fake/droptsv"; local o; o="$(runw 935 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
+  check "e2e: missing isolation evidence of a shard fails the run" sc_evidence
+  # --- L10: a TERM that arrives while a shard job is still preparing (before its harness) never lets the harness start
+  sc_termrace() {
+    reset_fake; touch "${T}/fake/slowfilter"; local pid i
+    ( cd "${E2E}"; exec "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 936 --shards 2 --workers 1 > "${T}/race.out" 2>&1 ) & pid=$!
+    for i in $(seq 1 100); do [[ -e "${T}/fake/filter-started" ]] && break; sleep 0.1; done
+    [[ -e "${T}/fake/filter-started" ]] || return 1
+    kill -TERM "${pid}"; wait "${pid}"; rm -f "${T}/fake/slowfilter" "${T}/fake/filter-started"
+    [[ ! -s "${T}/fake/log" ]] && [[ ! -d "${T}/base/936/worker1" ]]
+  }
+  check "e2e: TERM during shard preparation: the harness never starts, nothing is left" sc_termrace
 
   # --- M-A: the grading tools always come from origin/main, also for --trusted-ref runs; the PR's own pg-shard.js must never run
   git -C "${E2E}" checkout -q -b prtools main; sed -i '/reject/d' "${E2E}/tools/verify/pg-shard.js"; sed -i "1i require('fs').writeFileSync('${T}/fake/pr-tools-ran', '1');" "${E2E}/tools/verify/pg-shard.js"
@@ -263,7 +294,7 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   # --- M3: SIGTERM is forwarded, the wrapper waits for the harness cleanup, then releases and removes
   sc_sigterm() {
     reset_fake; echo 30 > "${T}/fake/slow"; local pid i
-    "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 920 --shards 2 --workers 1 > "${T}/sig.out" 2>&1 & pid=$!
+    ( cd "${E2E}"; exec "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 920 --shards 2 --workers 1 > "${T}/sig.out" 2>&1 ) & pid=$!
     for i in $(seq 1 100); do [[ -s "${T}/fake/log" ]] && break; sleep 0.2; done
     [[ -s "${T}/fake/log" ]] || return 1
     kill -TERM "${pid}"; wait "${pid}"
@@ -276,18 +307,18 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   # --- L5: recovery after SIGKILL of the wrapper
   sc_recover() {
     reset_fake; echo 30 > "${T}/fake/slow"; local pid hp i
-    "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 921 --shards 2 --workers 1 > "${T}/rec.out" 2>&1 & pid=$!
+    ( cd "${E2E}"; exec "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 921 --shards 2 --workers 1 > "${T}/rec.out" 2>&1 ) & pid=$!
     for i in $(seq 1 100); do [[ -s "${T}/fake/log" ]] && break; sleep 0.2; done
     kill -9 "${pid}"; wait "${pid}" 2>/dev/null; sleep 0.5
-    "${E2E}/scripts/test-pg/cloud-validate.sh" --cleanup-run 921 > "${T}/rec1.out" 2>&1; grep -q "harness of this run is still alive" "${T}/rec1.out" || { cat "${T}/rec1.out" >&2; return 1; }; [[ -d "${T}/base/921/worker1" ]] || return 1   # never touches a live harness
+    cw --cleanup-run 921 > "${T}/rec1.out" 2>&1; grep -q "harness of this run is still alive" "${T}/rec1.out" || { cat "${T}/rec1.out" >&2; return 1; }; [[ -d "${T}/base/921/worker1" ]] || return 1   # never touches a live harness
     read -r hp _ < "${T}/base/921/status/shard-1.hpid"; kill -TERM "${hp}"; for i in $(seq 1 50); do kill -0 "${hp}" 2>/dev/null || break; sleep 0.2; done
-    "${E2E}/scripts/test-pg/cloud-validate.sh" --cleanup-run 921 > "${T}/rec2.out" 2>&1; grep -q "own worktrees removed" "${T}/rec2.out" || { cat "${T}/rec2.out" >&2; return 1; }; [[ ! -d "${T}/base/921/worker1" ]]
+    cw --cleanup-run 921 > "${T}/rec2.out" 2>&1; grep -q "own worktrees removed" "${T}/rec2.out" || { cat "${T}/rec2.out" >&2; return 1; }; [[ ! -d "${T}/base/921/worker1" ]]
   }
   check "e2e: --cleanup-run refuses while a harness is alive and cleans only the run's own worktrees afterwards" sc_recover
 
   sc_buildpid() {
     mkdir -p "${T}/base/940/status"; sleep 30 & local bp=$!; echo "999999 1" > "${T}/base/940/runner"; echo "${bp} $(pid_start "${bp}")" > "${T}/base/940/build.pid"; : > "${T}/base/940/owned-worktrees.txt"
-    local o; o="$("${E2E}/scripts/test-pg/cloud-validate.sh" --cleanup-run 940 2>&1)"; kill "${bp}" 2>/dev/null; wait "${bp}" 2>/dev/null
+    local o; o="$(cw --cleanup-run 940 2>&1)"; kill "${bp}" 2>/dev/null; wait "${bp}" 2>/dev/null
     grep -q "a build of this run is still alive" <<<"${o}"
   }
   check "e2e: --cleanup-run refuses while a build of that run is alive" sc_buildpid
@@ -319,6 +350,10 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   caught "tools taken from the trusted ref's tip" "s|'refs/hasm-cloud/trusted/main^{commit}'|'refs/hasm-cloud/trusted/ref^{commit}'|" sc_tools
   caught "memory +1 GiB per reserved worker removed" 's/MEM_MIN_MB + 1024 \* resv/MEM_MIN_MB/' sc_mem
   caught "commit-graph left enabled" 's/ -c core.commitGraph=false//' sc_cg
+  caught "isolation evidence count check removed" 's/evidence_complete "${RUN_DIR}\/isolation.tsv" "${#LIST\[@\]}" || ALL_OK=no/true/' sc_evidence
+  caught "stop flag before the harness start removed" 's/\[\[ ! -e "${RUN_DIR}\/stop" \]\] ||/true ||/' sc_termrace
+  caught "no-scale-out rule removed" 's/(( cpu < CPU_ADMIT_PCT || resv == 0 )) ||/true ||/' sc_noscale
+  caught "degrade-to-one-worker rule removed" 's/(( own == 0 || cpu < CPU_ADMIT_PCT )) ||/true ||/' sc_degrade
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 
