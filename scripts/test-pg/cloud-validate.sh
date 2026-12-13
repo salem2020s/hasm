@@ -48,6 +48,7 @@ gitq() { git -c core.useReplaceRefs=false -c core.commitGraph=false -c core.hook
 
 log() { echo "cloud-validate: $*" >&2; }
 die() { echo "FAIL: $1" >&2; exit "${2:-1}"; }
+die_nv() { echo "NOT VERIFIED: $1" >&2; exit "${2:-1}"; }   # L28: exit 3 means NOT VERIFIED, so the prefix says so
 
 usage() {
   cat <<E
@@ -266,7 +267,14 @@ await_hpids() {
 # Shards of this run that are dispatched, still ALIVE and without a result (.rc). Aliveness is read from /proc (a finished but not yet reaped job is a zombie and does not count), so a job
 # that died without writing its .rc can never hold the gate. The in-memory table PIDSLOT ("slot:shard" by job pid) is filled by the parent right after the fork, so a just-dispatched
 # shard is always counted.
-job_alive() { local st; st="$(sed -n 's/.*) \(.\).*/\1/p' "/proc/$1/stat" 2>/dev/null)"; [[ -n "${st}" && "${st}" != Z && "${st}" != X ]]; }
+# L26b: a PID is also compared with its recorded start time (PIDSTART, /proc stat field 22), so a reused PID of an unrelated process never counts as the job.
+declare -A PIDSTART=()
+proc_start() { sed -n 's/^.*) //p' "/proc/$1/stat" 2>/dev/null | awk '{print $20}'; }
+job_alive() {
+  local st; st="$(sed -n 's/.*) \(.\).*/\1/p' "/proc/$1/stat" 2>/dev/null)"
+  [[ -n "${st}" && "${st}" != Z && "${st}" != X ]] || return 1
+  [[ -z "${PIDSTART[$1]:-}" || "$(proc_start "$1")" == "${PIDSTART[$1]}" ]]
+}
 own_running_count() {
   local m=0 p e
   for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || { job_alive "${p}" && m=$((m + 1)); }; done
@@ -276,7 +284,7 @@ own_running_count() {
 reap_dead_jobs() {
   local p e n
   for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; n="${e##*:}"
-    if [[ ! -e "${RUN_DIR}/status/shard-${n}.rc" ]] && ! job_alive "${p}"; then echo 1 > "${RUN_DIR}/status/shard-${n}.rc"; ALL_OK=no; log "shard ${n}: its job (pid ${p}) died without a result; recorded as FAILED"; fi
+    if [[ ! -e "${RUN_DIR}/status/shard-${n}.rc" ]] && ! job_alive "${p}" && [[ ! -e "${RUN_DIR}/status/shard-${n}.rc" ]]; then echo 1 > "${RUN_DIR}/status/shard-${n}.rc"; ALL_OK=no; log "shard ${n}: its job (pid ${p}) died without a result; recorded as FAILED"; fi
   done
   return 0
 }
@@ -284,7 +292,7 @@ dispatch_shard() {   # dispatch_shard <shard> <slot>
   local n="$1" slot="$2"
   : > "${RUN_DIR}/status/shard-${n}.starting"               # parent-side marker, before the fork
   FREE[$slot]=0
-  shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"
+  shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"; PIDSTART[$!]="$(proc_start "$!")"
 }
 gate_try() { admit_peek "$(own_running_count)"; }
 # While shards of THIS run are running, waiting is free (the run finishes them and goes on); the wait limit applies only when nothing of this run is running. Returns 1 on timeout, 2 when a job died without a result.
@@ -390,7 +398,7 @@ on_exit() {
 trap on_exit EXIT; trap 'exit 130' INT TERM HUP
 
 # 1. admission (atomic reservation) ---------------------------------------------------------------------------------------------------------
-WORKERS="$(wait_for "${ADMIT_WAIT}" admit_try "${WORKERS_REQ}")" || die "not quiet: admission refused for ${ADMIT_WAIT}s (sustained CPU < ${CPU_ADMIT_PCT}%, MemAvailable >= ${MEM_MIN_MB} MiB, >= ${DISK_MIN_GB} GiB disk, no PSI pressure, PSI data present)" 3
+WORKERS="$(wait_for "${ADMIT_WAIT}" admit_try "${WORKERS_REQ}")" || die_nv "not quiet: admission refused for ${ADMIT_WAIT}s (sustained CPU < ${CPU_ADMIT_PCT}%, MemAvailable >= ${MEM_MIN_MB} MiB, >= ${DISK_MIN_GB} GiB disk, no PSI pressure, PSI data present)" 3
 log "admitted with ${WORKERS} worker(s)"
 
 # 2. TRUSTED tools checkout, worktrees of the EXACT commit (one per worker), serial locked builds ------------------------------------------------
@@ -459,7 +467,7 @@ finish_entry() {   # a job is over: free its slot; no .rc or a non-zero .rc mean
   FREE[${e%%:*}]=1
   [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || echo 1 > "${RUN_DIR}/status/shard-${e##*:}.rc"
   [[ "$(cat "${RUN_DIR}/status/shard-${e##*:}.rc" 2>/dev/null)" == 0 ]] || ALL_OK=no
-  unset "PIDSLOT[$k]"
+  unset "PIDSLOT[$k]" "PIDSTART[$k]"
 }
 reap_one() {
   local p="" k
