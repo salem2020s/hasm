@@ -1,5 +1,12 @@
 # LW-M3 DONE (honest status)
 
+## 3.20 bank reconciliation service layer: DONE (code + unit tests), NOT activated
+New files: `BankReconciliation/ReconciliationSessionRules.cs`, `BankReconciliation/ReconciliationSessionManager.cs`, `tests/unit/.../ReconciliationSessionManagerTests.cs` (56 tests). No existing file changed (so no minimal-diff list).
+Conditions: C1 principal+permission seam, C2 hash+retain original bytes, C3 statement number only from the source (evidenced in every raw record), C4 explicit state machine with no forced closure, C5 scan at review and close plus open-flag gate. Existing PostgreSQL enforcement of C4/C5 is untouched.
+Verified (seen): build ok; `ReconciliationSessionManagerTests` 56/56; whole `Hasm.Infrastructure.Tests` 4912/4912.
+Mutation check (seen): disabling the permission check and removing the close-time scan made 2 tests fail (`C1_EachOperationNeedsItsOwnPermission`, `C5_ScanRunsBeforeTheCloseAndAFailedScanRefusesIt`); restored, green. Other rules NOT mutation-checked.
+NOT VERIFIED: any PostgreSQL behaviour; the adapter `BankReconciliationServicePort`; MT940/CAMT paths (refused, see NEEDS N-320-2).
+
 ## 3.21 recurring run engine: DONE (code + unit tests)
 New files: `Recurring/RecurringRunEngine.cs`, `Recurring/RecurringRunLedgerStore.cs`, `tests/unit/.../RecurringRunEngineTests.cs` (35 tests). No existing file changed.
 Verified (seen): build 0 errors; `RecurringRunEngineTests` 35/35; whole `Hasm.Infrastructure.Tests` 4856/4856 passed.
