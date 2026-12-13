@@ -53,7 +53,7 @@ Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus 
 
 - **Navigation.** The R5 lab used a 154 px expanded navigation and a 128 px reduced navigation. The previous production shell used 240 px expanded. F-1 selects the R3 182 px expanded navigation and 56 px icon rail. At 960×600 with tools docked the workspace uses the rail. The mobile drawer cutoff remains 768 px.
 - **Tools.** The R5 lab used a 205 px tool column and 170 px in its reduced layout. F-1 selects the R3 320 px default and retains the adjustable 240–640 px production slider. Dock and drawer decisions still preserve the 560 px minimum editor width.
-- **Operational content.** The 1920 px no-tools DF-03 reference retains a 1680 px content frame inside a 1738 px editor (96.7%). The content frame grows past the reference as the window widens. The protected reference and tolerance remain the gate.
+- **Operational content.** At 1920 px without tools, the 182 px navigation yields a 1738 px operational editor and the content fills 100% of it. DF-03 still pins both 1680 px from the previous 240 px navigation and 100% coverage. An owner-authorized width-pin decision is required to reconcile the gate.
 - **Information height.** F-3 supersedes R3 RG-4's fixed 28% height budget. The panel uses spare visible height after reserving the tool bay, with a keyboard-scrollable viewport when its content exceeds the budget. At 1366×768 and 960×600, the docked calculator still causes partial rows at rest. The follow-up is tracked in the evidence record.
 
 [Owner decisions D-610 and D-612](OWNER-DIRECTIVE-RECORD-2026-12-13.md#conflicts-and-escalations) · [AR/EN measurements and comparisons](QA/design-fidelity-audit/evidence/ui-f1-f6/README.md)

@@ -500,7 +500,13 @@ describe("journal screen", () => {
   });
 
   it("walks a draft through submit, and an approved entry through post, reporting the server's rule errors translated", async () => {
-    const client = render(entry("draft"), jcan(), { submitJournalEntry: vi.fn().mockResolvedValue(entry("approved", { revision: 2 })), postJournalEntry: vi.fn().mockRejectedValue(apiError(409, "fiscal_period_final_closed")) });
+    const draft = entry("draft");
+    const approved = entry("approved", { revision: 2 });
+    const client = render(draft, jcan(), {
+      getJournalEntry: vi.fn().mockResolvedValueOnce(draft).mockResolvedValue(approved),
+      submitJournalEntry: vi.fn().mockResolvedValue(approved),
+      postJournalEntry: vi.fn().mockRejectedValue(apiError(409, "fiscal_period_final_closed")),
+    });
     await open();
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.submit") }));
     await waitFor(() => expect(client.submitJournalEntry).toHaveBeenCalledWith("j1", 1));

@@ -35,7 +35,7 @@ The owner resolved the R3/R5 width conflict in favor of a 182 px expanded naviga
 | 1366×768 | 182 / 320 / 858 | [R3 and production](navigation-ar-1366x768.jpg) | [R3 and production](navigation-en-1366x768.jpg) |
 | 960×600 | 56 / 320 / 578 | [R3 and production](navigation-ar-960x600.jpg) | [R3 and production](navigation-en-960x600.jpg) |
 
-The 1920×1080 no-tools case holds the protected DF-03 content width of 1680 px inside the 1738 px editor, using 96.7% of the editor width. The content grows with the editor above the reference and fills it at wider windows. Focus Mode can use the full width.
+At 1920×1080 without tools, content fills the 1738 px operational editor. The protected DF-03 assertions still require both 1680 px and 100% editor coverage. A 1680 px content cap reduced coverage to 96.7% and failed the coverage gate. The approved shell uses the available width while the exact pin decision remains with the owner.
 
 The local geometry expectations reflect the approved shell widths. Docked editor width changes from 1354 to 1412 px at 1920 and from 800 to 858 px at 1366 in `toolColumn.spec.ts` and `calculator.spec.ts`. No-tools editor width in `toolColumn.spec.ts` moves from 1680 to 1738, 1126 to 1184 and 720 to 778 px. At 1366 the Journal description grows from 612 to 670 px in `fieldSizing.spec.ts` and `journalEditor.spec.ts`. The adaptation tests use a 182 px expanded navigation and exercise compact mode at 741 px. `e2e-geometry/known-gaps.json` retains its existing values.
 
@@ -72,7 +72,7 @@ Text size, density and the last tab for the cheque and receivables read screens 
 | M-1 | Own revision is acknowledged on the authorized mutation response. Inbox links focus History without loading Activity until the disclosure opens. First-open historical activity is reached through the deep link. A normal list visit has no server unread state for document history. |
 | M-2 | Partial at short heights. Start/End measurements confirm access to the full final Information row. Short-height compaction is tracked as RM-5-F3. |
 | M-3 | Revised bilingual cash voucher draft and six comparisons above. Design acceptance is pending. |
-| M-4 and M-5 | R3/R5 conflicts and the F-5 exception are in the design specifications. The updated local expectations and retained DF-03 pin are listed above. |
+| M-4 and M-5 | R3/R5 conflicts and the F-5 exception are in the design specifications. The updated local expectations and the unresolved DF-03 pin decision are listed above. |
 | M-6 and L-1 | Device-local profile settings remain available. The read views own the report-tab registry. Cross-device support is blocked at RM-8f-F6. |
 | L-2 and L-3 | Quantity sizing uses named limits. The Journal and Cash Transfer Editor tabs indicate unsaved edits. The transfer fields stay mounted on first save. |
 | L-4 | R3 and production are paired at each size and in each language. Reduced-height vertical scrolling and sticky action access are covered by journal QA. |

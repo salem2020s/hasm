@@ -246,6 +246,9 @@ describe("cash transfers screen: edit, submit, cancel", () => {
     expect(form().getByLabelText(A("cashx.reference"))).toHaveValue("MINE");
     await userEvent.click(within(screen.getByTestId("form-conflict")).getByRole("button", { name: A("form.reload_latest") }));
     await waitFor(() => expect(form().getByLabelText(A("cashx.reference"))).toHaveValue("SERVER"));
+    const history = form().getByRole("tab", { name: new RegExp(A("nc.new_activity")) });
+    await userEvent.click(history);
+    expect(history).toHaveAccessibleName(A("cashd.history"));
   });
 
   it.each([
