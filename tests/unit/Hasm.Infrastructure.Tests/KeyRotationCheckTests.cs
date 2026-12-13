@@ -12,6 +12,7 @@ public sealed class KeyRotationCheckTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "hasm-krc-" + Guid.NewGuid().ToString("N"));
     private static readonly DateTimeOffset Now = new(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
     private readonly List<string> canaries = [];
+    private readonly List<string> keyTexts = [];
 
     public KeyRotationCheckTests() { Directory.CreateDirectory(root); }
     public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
@@ -27,7 +28,9 @@ public sealed class KeyRotationCheckTests : IDisposable
     {
         var raw = RandomNumberGenerator.GetBytes(bytes);
         var b64 = Convert.ToBase64String(raw);
-        canaries.Add(b64); canaries.Add(Convert.ToHexString(raw)); canaries.Add(Convert.ToHexString(raw).ToLowerInvariant());
+        var hex = Convert.ToHexString(raw);
+        foreach (var t in new[] { b64, hex, hex.ToLowerInvariant() }) { canaries.Add(t); canaries.Add(t[..16]); canaries.Add(t[^16..]); }
+        keyTexts.Add(b64);
         var path = Path.Combine(dir, id + ext);
         AuditFilePermissions.CreateOwnerOnlyFile(path, System.Text.Encoding.ASCII.GetBytes(b64 + "\n"));
         File.SetLastWriteTimeUtc(path, Now.UtcDateTime.AddDays(-ageDays));
@@ -44,6 +47,53 @@ public sealed class KeyRotationCheckTests : IDisposable
     private void AssertNoMaterial(params string[] texts)
     {
         foreach (var t in texts) foreach (var c in canaries) Assert.DoesNotContain(c, t, StringComparison.OrdinalIgnoreCase);
+        foreach (var t in texts) foreach (var k in keyTexts) for (var i = 0; i + 20 <= k.Length; i++) Assert.DoesNotContain(k.Substring(i, 20), t, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Canary_detector_catches_a_20_char_key_fragment_and_a_directory_path()
+    {
+        var d = Dir("m"); Key(d, "k1", ".hkey", 1);
+        var leak1 = "x " + keyTexts[0][3..23] + " y";
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertNoMaterial(leak1));
+        var (_, o, e) = Run(d, "k1");
+        Assert.DoesNotContain(d, o + e);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Assert.DoesNotContain(d, o + e + "dir " + d));
+    }
+
+    [Fact]
+    public void Active_key_with_open_permissions_is_exit_3_but_a_retained_one_is_exit_8()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var open = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead;
+        var d = Dir("n"); Key(d, "k1", ".hkey", 1, mode: open); Key(d, "k2", ".hkey", 1);
+        var (code, o, _) = Run(d, "k1");
+        Assert.Equal(KeyRotationCheck.BadConfig, code); Assert.Contains("active_key_unusable", o);
+        var (code2, o2, _) = Run(d, "k2");
+        Assert.Equal(KeyRotationCheck.Advisories, code2); Assert.Contains("Key k1:", o2); Assert.Contains("permissions_open", o2);
+    }
+
+    [Fact]
+    public void Insecure_permissions_switch_is_an_advisory_not_ok()
+    {
+        var d = Dir("o"); Key(d, "k1", ".hkey", 1);
+        var (code, o, _) = Run(d, "k1", skipPerm: true);
+        Assert.Equal(KeyRotationCheck.Advisories, code); Assert.Contains("insecure_permissions_switch_set", o);
+    }
+
+    [Fact]
+    public void Control_character_names_and_fifos_are_never_listed_or_opened()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = Dir("p"); Key(d, "k1", ".hkey", 1);
+        File.WriteAllText(Path.Combine(d, "k2\n.hkey"), "x");
+        var psi = new System.Diagnostics.ProcessStartInfo("mkfifo", Path.Combine(d, "k3.hkey")) { RedirectStandardError = true };
+        var made = false;
+        try { using var pr = System.Diagnostics.Process.Start(psi)!; pr.WaitForExit(); made = pr.ExitCode == 0; } catch (Exception) { }
+        var (code, o, _) = Run(d, "k1");
+        Assert.DoesNotContain("k2", o);
+        if (made) { Assert.Contains("Key k3:", o); Assert.Contains("unreadable_or_invalid", o); }
+        Assert.Equal(KeyRotationCheck.Advisories, made ? code : KeyRotationCheck.Ok);
     }
 
     [Fact]
@@ -97,15 +147,15 @@ public sealed class KeyRotationCheckTests : IDisposable
     }
 
     [Fact]
-    public void Open_permissions_are_an_advisory()
+    public void Open_permissions_on_the_active_key_fail_closed()
     {
         if (OperatingSystem.IsWindows()) return;
         var d = Dir("e"); Key(d, "k1", ".hkey", 1, mode: UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
         var (code, o, _) = Run(d, "k1");
-        Assert.Equal(KeyRotationCheck.Advisories, code);
+        Assert.Equal(KeyRotationCheck.BadConfig, code);
         Assert.Contains("status=permissions_open", o);
         var (code2, o2, _) = Run(d, "k1", skipPerm: true);
-        Assert.Equal(KeyRotationCheck.Ok, code2);
+        Assert.Equal(KeyRotationCheck.Advisories, code2);
         Assert.Contains("ok_permissions_not_checked", o2);
         AssertNoMaterial(o, o2);
     }

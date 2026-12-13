@@ -55,7 +55,7 @@ public static class KeyRotationCheck
         foreach (var f in files.OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             var id = Path.GetFileNameWithoutExtension(f.Name);
-            if (!c.IsValidKeyId(id)) continue;   // a file whose name is not a valid id is never listed (its name could be anything)
+            if (!c.IsValidKeyId(id) || !StrictId(id)) continue;   // a file whose name is not a valid id is never listed (its name could be anything)
             var age = (int)Math.Max(0, (now - new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)).TotalDays);
             rows.Add((id, age, string.Equals(id, c.ActiveKeyId, StringComparison.Ordinal), Status(c, f)));
         }
@@ -68,7 +68,8 @@ public static class KeyRotationCheck
         }
         var active = rows.FirstOrDefault(r => r.Active);
         if (active.Id is null) { output.WriteLine("  Problem: active_key_file_missing"); return BadConfig; }
-        if (active.Status is "unreadable_or_invalid" or "link_refused") { output.WriteLine("  Problem: active_key_unusable"); return BadConfig; }
+        if (active.Status is "unreadable_or_invalid" or "link_refused" or "permissions_open") { output.WriteLine("  Problem: active_key_unusable (the service refuses this key: audit/encryption would stop)"); return BadConfig; }
+        if (c.SkipPermissionCheck) { output.WriteLine("  Finding: insecure_permissions_switch_set (AllowInsecureFilePermissions is true: key file permissions are not checked)"); result = Advisories; }
         foreach (var prev in c.PreviousKeyIds.Distinct(StringComparer.Ordinal))
             if (!rows.Any(r => r.Id == prev)) { output.WriteLine($"  Finding: previous_key_file_missing id={prev}"); result = Advisories; }
         if (active.AgeDays >= maxAge) { output.WriteLine($"  Finding: rotation_due (active key age {active.AgeDays} days, advisory threshold {maxAge})"); result = Advisories; }
@@ -76,21 +77,41 @@ public static class KeyRotationCheck
         return result;
     }
 
+    /// <summary>Only lowercase letters, digits and hyphen: the shared id rule uses <c>$</c>, which also matches before a trailing newline (backlog V-25), so the command itself refuses any control character.</summary>
+    private static bool StrictId(string id) => id.Length is >= 1 and <= 32 && id.All(ch => ch is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
+
     private static string Status(KeyRotationClass c, FileInfo f)
     {
         if (f.LinkTarget is not null) return "link_refused";
-        byte[]? bytes = null;
+        byte[]? buffer = null;
         try
         {
-            if (f.Length is < 40 or > 4096) return "unreadable_or_invalid";
-            bytes = Convert.FromBase64String(File.ReadAllText(f.FullName).Trim());
-            if (bytes.Length < AuditKeyHandle.MinimumKeyBytes) return "unreadable_or_invalid";
+            if (f.Length is < 40 or > 4096) return "unreadable_or_invalid";   // a FIFO or device reports length 0 and is refused here, before any open
+            // ONE open; size and content come from the handle; at most 4097 bytes are read
+            using var handle = File.OpenHandle(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.None);
+            f.Refresh();
+            if (f.LinkTarget is not null) return "link_refused";
+            var length = RandomAccess.GetLength(handle);
+            if (length is < 40 or > 4096) return "unreadable_or_invalid";
+            buffer = new byte[(int)length + 1];
+            var read = RandomAccess.Read(handle, buffer, 0);
+            if (read != length) return "unreadable_or_invalid";
+            Span<char> text = stackalloc char[(int)length];
+            for (var k = 0; k < read; k++) { if (buffer[k] > 127) return "unreadable_or_invalid"; text[k] = (char)buffer[k]; }
+            var decoded = new byte[Base64Length((int)length)];
+            try
+            {
+                if (!Convert.TryFromBase64Chars(System.MemoryExtensions.Trim((ReadOnlySpan<char>)text), decoded, out var n) || n < AuditKeyHandle.MinimumKeyBytes) return "unreadable_or_invalid";
+            }
+            finally { CryptographicOperations.ZeroMemory(decoded); text.Clear(); }
         }
         catch (Exception) { return "unreadable_or_invalid"; }
-        finally { if (bytes is not null) CryptographicOperations.ZeroMemory(bytes); }
+        finally { if (buffer is not null) CryptographicOperations.ZeroMemory(buffer); }
         if (c.SkipPermissionCheck) return "ok_permissions_not_checked";
         try { AuditFilePermissions.EnsureOwnerOnly(f.DirectoryName!, f.FullName); }
         catch (Exception) { return "permissions_open"; }
         return "ok";
     }
+
+    private static int Base64Length(int chars) => chars / 4 * 3 + 3;
 }
