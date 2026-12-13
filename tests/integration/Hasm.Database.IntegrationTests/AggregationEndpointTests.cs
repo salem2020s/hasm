@@ -5,6 +5,10 @@ using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Mp = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy;
 using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
 using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 
@@ -30,7 +34,7 @@ public class AggregationEndpointTests : JournalTestBase
         return new ApiResponse(response.StatusCode, response.Headers, await response.Content.ReadAsStringAsync());
     }
 
-    /// <summary>Company A (the fixture company, JOD, one posted 100.125 entry) and company B (JOD, one posted 40.0005... no: 40.250 entry) with their administrators.</summary>
+    /// <summary>Company A (the fixture company, JOD, one posted 100.125 entry) and company B (JOD, one posted 40.25 entry) with their administrators.</summary>
     private async Task<(CompanyRecord B, UserRecord AdminB)> Prepare()
     {
         await StartApi();
@@ -185,5 +189,61 @@ public class AggregationEndpointTests : JournalTestBase
         Assert.DoesNotContain(usd.Id.ToString(), m.Body);
         Assert.DoesNotContain("100.1250", m.Body);
         Assert.Contains("no-store", m.Headers.CacheControl!.ToString());
+    }
+
+    private Task RequireMfaForAll(Guid company, UserRecord by) =>
+        Exec($"INSERT INTO {Mp.Table} ({Mp.CompanyId}, {Mp.Policy}, {Mp.Revision}, {Mp.UpdatedAtUtc}, {Mp.UpdatedBy}) VALUES (@c, 2, 1, now(), @u)", ("c", company), ("u", by.Id));
+
+    [PostgresFact]
+    public async Task A_non_selected_company_whose_MFA_policy_the_session_does_not_satisfy_is_absent_and_the_answer_equals_that_for_an_A_only_caller()
+    {
+        var (b, adminB) = await Prepare();
+        var both = await UserIn((Company, Admin, true), (b, adminB, true));
+        var onlyA = await UserIn((Company, Admin, true));
+        var before = await Get(Path + Range, await SignIn(both, selectCompany: false));
+        Assert.Equal(2, before.Json.GetProperty("companies").GetArrayLength());                 // the probe is meaningful: B is served while its policy is off
+        await RequireMfaForAll(b.Id, adminB);                                                    // B now requires MFA of everyone; these sessions carry no second factor
+        var expected = await Get(Path + Range, await SignIn(onlyA, selectCompany: false));
+        foreach (var selectA in new[] { false, true })                                           // nothing selected, and company A (policy-free) selected
+        {
+            var cookie = await SignIn(both, selectCompany: selectA);
+            var r = await Get(Path + Range, cookie);
+            Assert.Equal(HttpStatusCode.OK, r.Status);
+            Assert.Equal(expected.Body, r.Body);                                                 // byte-identical: B (members' numbers) never leaves a trace
+            Assert.DoesNotContain(b.Id.ToString(), r.Body);
+            Assert.Equal("100.1250", r.Json.GetProperty("totals").GetProperty("debit").GetString());
+        }
+    }
+
+    [PostgresFact]
+    public async Task With_the_MFA_protected_company_selected_the_pipeline_refuses_the_whole_request_before_any_number_is_produced()
+    {
+        var (b, adminB) = await Prepare();
+        var both = await UserIn((Company, Admin, true), (b, adminB, true));
+        var cookie = await SignIn(both, selectCompany: false);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/v1/session/company", new { companyId = b.Id }, cookie)).Status);   // selected while B's policy was still off
+        await RequireMfaForAll(b.Id, adminB);
+        var r = await Get(Path + Range, cookie);
+        Assert.Equal(HttpStatusCode.Forbidden, r.Status);                                         // the user has no authenticator: they must enrol (a user WITH one would get 401 mfa_step_up_required)
+        Assert.Equal("mfa_enrolment_required", r.Error);
+        Assert.DoesNotContain("100.1250", r.Body);
+        Assert.DoesNotContain(Company.Id.ToString(), r.Body);
+    }
+
+    [PostgresFact]
+    public async Task Revoking_the_role_assignment_removes_the_company_on_the_next_call_and_the_route_is_authorized_in_the_route_table()
+    {
+        var (b, adminB) = await Prepare();
+        // L6: the route is in the route table (it lives outside /api/v1/company/, so the company read matrix does not discover it) and carries authorization
+        var route = factory!.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Single(e => e.RoutePattern.RawText!.TrimStart('/') == "api/v1/aggregation/trial-balance");
+        Assert.NotEmpty(route.Metadata.GetOrderedMetadata<IAuthorizeData>());
+        var both = await UserIn((Company, Admin, true), (b, adminB, true));
+        var cookie = await SignIn(both, selectCompany: false);
+        Assert.Equal(2, (await Get(Path + Range, cookie)).Json.GetProperty("companies").GetArrayLength());
+        foreach (var a in (await Access.ListAssignmentsAsync(adminB.Id, b.Id, both.Id)).Value!)
+            Assert.True((await Access.RevokeAssignmentAsync(adminB.Id, b.Id, a.Id)).IsOk);
+        var after = await Get(Path + Range, cookie);                                              // still a member of B, no longer allowed to report
+        Assert.Equal(Company.Id.ToString(), CompanyIds(after));
+        Assert.DoesNotContain(b.Id.ToString(), after.Body);
     }
 }

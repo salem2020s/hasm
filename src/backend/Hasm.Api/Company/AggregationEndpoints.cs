@@ -31,9 +31,16 @@ public static class AggregationEndpoints
         if (http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession session) return AccessEndpoints.Error(401, "unauthenticated");
         if (http.Request.Query.Keys.Any(k => !string.Equals(k, "from", StringComparison.OrdinalIgnoreCase) && !string.Equals(k, "to", StringComparison.OrdinalIgnoreCase))) return AccessEndpoints.Error(400, "invalid_request");
         if (from is null || to is null) return AccessEndpoints.Error(400, "invalid_range");
-        // the caller's own active memberships, read now; companies whose MFA policy the session does not satisfy are omitted like any company the caller may not see
-        var hidden = await MfaEnforcement.HiddenCompaniesAsync(http);
-        var ids = (await access.ListAccessibleCompaniesAsync(session.UserId, http.RequestAborted)).Where(c => hidden is null || !hidden.Contains(c)).Distinct().Order().ToList();
+        // the caller's own active memberships, read ONCE; the MFA policy is then judged on exactly that final list (never on a second membership read), and a company whose policy the session does not satisfy
+        // is omitted like any company the caller may not see. A session that carries the second-factor proof satisfies every company's policy.
+        var ids = (await access.ListAccessibleCompaniesAsync(session.UserId, http.RequestAborted)).Distinct().Order().ToList();
+        if (!(session.MfaState != MfaState.None && session.MfaVerifiedAtUtc is not null))
+        {
+            var policies = http.RequestServices.GetRequiredService<ICompanyMfaPolicyEvaluator>();
+            var allowed = new List<Guid>();
+            foreach (var c in ids) if (!await policies.RequiresMfaAsync(session.UserId, c, http.RequestAborted)) allowed.Add(c);
+            ids = allowed;
+        }
         if (ids.Count == 0) return AccessEndpoints.Error(403, "forbidden");
         if (ids.Count > AggregationReportService.MaxCompanies) return AccessEndpoints.Error(400, "invalid_selection");
         var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
