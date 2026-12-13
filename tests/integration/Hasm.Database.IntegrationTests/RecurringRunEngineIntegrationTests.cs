@@ -106,11 +106,13 @@ public class RecurringRunEngineIntegrationTests : B6TestBase
         // a worker claims through the ledger and then "crashes" (never completes)
         Ok(await new RecurringRunLedgerService(Resolver, Atx, Clock).ClaimAsync(Guid.NewGuid(), Company.Id, t, rule, 0, new DateOnly(2026, 3, 10)));
         var f = new CountingFactory();
+        var cycle0Calls = 0;
+        f.Behaviour = req => { if (req.CycleIndex == 0) Interlocked.Increment(ref cycle0Calls); return RecurringDocumentOutcome.Success("test_doc", Guid.NewGuid()); };
         // the ledger stamped the claim with the test clock; a pass far in the future finds it stale
         var engine = new RecurringRunEngine(Store, f, new PinnedClock(DateTimeOffset.UtcNow.AddDays(400)), new RecurringRunPolicy(CatchUpWindowDays: 3660));
         var r = await engine.RunDueAsync(Actor, Company.Id, new RecurringTemplateState(t, rule, "UTC"), TimeZoneInfo.Utc);
         Assert.Contains(r.Cycles, c => c.CycleIndex == 0 && c.Result == RecurringCycleResult.Produced);
-        Assert.Equal(1, f.Calls);
+        Assert.Equal(1, cycle0Calls);                                                           // the crashed cycle is produced exactly once (the window also back-fills later cycles, which this test does not count)
         Assert.Equal(2, await Sql<int>($"SELECT {Rr.Attempt} FROM {Rr.Table} WHERE {Rr.CycleIndex} = 0"));
     }
 
