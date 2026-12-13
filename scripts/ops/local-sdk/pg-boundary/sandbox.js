@@ -15,6 +15,11 @@ const fs = require('fs');
 const path = require('path');
 
 const SECCOMP_PY = fs.readFileSync(path.join(__dirname, 'seccomp-exec.py'), 'utf8');
+const PROBE_PY = fs.readFileSync(path.join(__dirname, 'probe.py'), 'utf8');
+// Closes every inherited descriptor above 2 (review R3-L1) and then execs the rest of argv: the launcher of the sandbox and of the root drain start through it, so a directory
+// descriptor a caller leaves open can never be used to walk out of the minimal root.
+const CLOSE_FDS_PY = 'import os,sys\nos.closerange(3,1<<20)\nos.execv(sys.argv[1],sys.argv[1:])';
+const closeFdsArgv = (argv) => ['/usr/bin/python3', '-I', '-c', CLOSE_FDS_PY, ...argv];
 
 const ISOLATION_CHECK = `fail() { echo "isolation check failed: $1" >&2; exit 1; }
 # 1. mounts: ONLY the generated expectation list ("/" itself must be tmpfs), none of the host file system types
@@ -25,12 +30,15 @@ awk -v expf="/.expect" 'BEGIN { while ((getline l < expf) > 0) ok[l] = 1 }
     if (ft ~ /^(9p|drvfs|virtiofs|fuse.*|overlay|binfmt_misc|securityfs|debugfs|tracefs|cgroup2?|sysfs|devpts|mqueue|nfs.*|cifs|smb.*|autofs)$/) { print "forbidden fstype " ft " at " mp; bad = 1 } }
   END { exit bad }' /proc/self/mountinfo >&2 || fail "mount allow-list violated"
 # 2. paths of the host that must not exist in this root
-for p in /init /run /mnt /sys /media /boot /usr/lib/wsl /mnt/c /run/WSL; do if [ -e "$p" ]; then fail "$p exists"; fi; done
+for p in /init /run /mnt /sys /media /boot /mnt/c /run/WSL; do if [ -e "$p" ]; then fail "$p exists"; fi; done
+# /usr/lib/wsl exists as an (empty) directory on every WSL2 distribution and is NOT refused (review R3-M2): /usr is bound NON-recursively, so a DrvFs or GPU mount beneath it is invisible here
+# and any mount that did appear is refused by the mountinfo allow-list above. Only CONTENT is refused: files in the two WSL mountpoint directories mean a host mount leaked in.
+for p in /usr/lib/wsl/lib /usr/lib/wsl/drivers; do if [ -d "$p" ] && [ -n "$(ls -A "$p" 2>/dev/null)" ]; then fail "$p is not empty"; fi; done
 # the root contains NOTHING but the expected mounts, their parent directories and the generated files (no relocated automount, no stray directory)
 find / -xdev -mindepth 1 | awk -v expf="/.expect" 'BEGIN { while ((getline l < expf) > 0) { ok[l] = 1; n = split(l, a, "/"); p = ""; for (i = 2; i <= n; i++) { p = p "/" a[i]; anc[p] = 1 } } }
   { if (($0 in ok) || ($0 in anc)) next
     if ($0 ~ "^/etc(/(passwd|group|nsswitch[.]conf|hosts|ld[.]so[.]cache|os-release|lsb-release))?$") next
-    if ($0 ~ "^/([.]expect|[.]seccomp[.]py|bin|sbin|lib|lib64)$") next
+    if ($0 ~ "^/([.]expect|[.]seccomp[.]py|[.]probe[.]py|bin|sbin|lib|lib64)$") next
     print "unexpected path " $0; bad = 1 }
   END { exit bad }' >&2 || fail "the root holds an unexpected path"
 # 3. /dev: only the allow-list
@@ -39,16 +47,13 @@ for f in /dev/* /dev/.[!.]*; do b="\${f#/dev/}"; case "$b" in null|zero|full|ran
 for c in cmd.exe powershell.exe wsl.exe pwsh.exe explorer.exe; do if command -v "$c" >/dev/null 2>&1; then fail "$c resolves"; fi; done
 case ":$PATH:" in *:/mnt/*) fail "PATH contains /mnt";; esac
 if env | grep -Eq '^(WSL[A-Z_]*|WSLENV)='; then fail "a WSL environment variable is set"; fi
-# 5. AF_VSOCK must be refused by the seccomp filter (EPERM; any other outcome, including success, fails)
-python3 -I -c 'import socket, errno, sys
-try:
-    socket.socket(40, 1, 0); sys.exit(3)
-except OSError as e:
-    sys.exit(0 if e.errno == errno.EPERM else 4)' || fail "socket(AF_VSOCK) is not denied with EPERM"
+# 5. the seccomp filter and the descriptors, probed AS the unprivileged uid (probe.py): AF_VSOCK, io_uring, clone(CLONE_NEW*), clone3, x32, setns/unshare/mount/ptrace... must all be refused
+# (EPERM, clone3 ENOSYS) and no descriptor above 2 may be open; any other outcome, including success, fails
+python3 -I /.probe.py >/dev/null || fail "the seccomp probe failed (a denied system call works or a descriptor above 2 is open)"
 exit 0`;
 
 const ISOLATE_SH = `set -eu
-NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; tsec="$9"; RW="\${10}"; RO="\${11}"; CHECK="\${12}"; SECCOMP="\${13}"; shift 13
+NR="$1"; uid="$2"; gid="$3"; nproc="$4"; nofile="$5"; fsize="$6"; cpu="$7"; tmpmb="$8"; tsec="$9"; RW="\${10}"; RO="\${11}"; CHECK="\${12}"; SECCOMP="\${13}"; PROBE="\${14}"; shift 14
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mkdir -p "$NR"
@@ -79,6 +84,7 @@ for p in $RO; do [ -n "$p" ] && bind_ro "$p"; done
 for p in $RW; do [ -n "$p" ] && bind_rw "$p"; done
 IFS="$OLDIFS"
 printf '%s' "$SECCOMP" > "$NR/.seccomp.py"; chmod 0644 "$NR/.seccomp.py"
+printf '%s' "$PROBE" > "$NR/.probe.py"; chmod 0644 "$NR/.probe.py"
 cd "$NR"
 mount -o remount,ro "$NR"
 pivot_root . .old
@@ -93,7 +99,7 @@ exec timeout -s KILL "$tsec" prlimit --nproc="$nproc" --nofile="$nofile" --fsize
 function sandboxArgv(cfg, argv, { net, rw = [], ro = [], limits, timeoutS = 7200 } = {}) {
   const u = cfg.unpriv; const l = limits;
   for (const p of [...rw, ...ro]) if (typeof p !== 'string' || !path.isAbsolute(p) || /[\n\0]/.test(p)) throw new Error(`bind path invalid: ${p}`);
-  return ['/usr/bin/unshare', '--mount', '--pid', '--fork', '--kill-child', ...(net === 'private' ? ['--net'] : []), '--', '/bin/sh', '-c', ISOLATE_SH, 'sh',
-    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), String(timeoutS), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, ...argv];
+  return ['/usr/bin/unshare', '--mount', '--pid', '--fork', '--kill-child', ...(net === 'private' ? ['--net'] : []), '--', ...closeFdsArgv(['/bin/sh', '-c', ISOLATE_SH, 'sh',
+    path.join(cfg.work_root, '.newroot'), String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), String(timeoutS), rw.join('\n'), ro.join('\n'), ISOLATION_CHECK, SECCOMP_PY, PROBE_PY, ...argv])];
 }
-module.exports = { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, sandboxArgv };
+module.exports = { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, PROBE_PY, CLOSE_FDS_PY, closeFdsArgv, sandboxArgv };

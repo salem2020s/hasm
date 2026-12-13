@@ -36,7 +36,8 @@ function verdict(c, exitOk) {
 function nodeTests(name, files) {
   const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
   if (missing.length) return set(name, 'FAIL', { detail: `missing: ${missing.join(',')}` });
-  const r = spawnSync(process.execPath, ['--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 900000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  // `timeout` puts itself in its own process group and signals the WHOLE group on expiry: node --test alone would die and leave its test subprocess (and the unprivileged processes) running (review R3-L4)
+  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 960000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
   const c = parseTap(r.stdout || '');
   set(name, verdict(c, r.status === 0), { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) SKIPPED (NOT VERIFIED: usually need root, pwsh or a tool that is absent)` : undefined });
 }
@@ -69,7 +70,7 @@ if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g
 if (skipSuites) set('mutation_spot_checks', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only)' });
 else if (skipMutation) set('mutation_spot_checks', 'SKIPPED', { detail: '--skip-mutation' });
 else {
-  const r = spawnSync(process.execPath, [path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 1800000 });
+  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '6000', process.execPath, path.join(T, 'mutation-check.js')], { encoding: 'utf8', timeout: 6100000 });
   let j; try { j = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { j = null; }
   set('mutation_spot_checks', j ? j.status : 'FAIL', j ? { killed: j.results.map((x) => `${x.id}:${x.status}`) } : { detail: 'no summary' });
 }
@@ -145,6 +146,10 @@ const activation_gates = {
   real_postgresql_through_wrapper: nv('owner machine: a filtered PostgreSQL run through the wrapper (not run here)'),
   owner_activation: nv('the owner records activation; local_workers_enabled stays false until then'),
 };
+// review R3-L4: no process of the reserved test uids (59900-59999) may remain after the suites (a leftover is killed by pid + start time, and the gate FAILS)
+if (skipSuites) { if (!('test_process_residue' in testFacts)) set('test_process_residue', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only): no suites ran' }); }
+else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;
+  set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of uids 59900-59999, no test account and no test directory under /var/lib remains' }); }
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
 const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed'];
 const REQUIRED = KIT ? Object.keys(gates).filter((n) => !['console_v06_parity_on_windows', 'wsl_conf_hardening'].includes(n)) : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');

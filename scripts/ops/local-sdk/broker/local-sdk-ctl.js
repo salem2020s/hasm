@@ -124,7 +124,7 @@ function serve(p, env) {
   const cfg = readCfg(p.config, env); const owner = fs.statSync(cfg.state_dir);
   const front = spawn('/usr/bin/setpriv', [`--reuid=${owner.uid}`, `--regid=${owner.gid}`, `--groups=${owner.gid}`, '--', '/usr/bin/env', `HASM_SDK_ENV=${env.HASM_SDK_ENV || 'production'}`, `HASM_NODE=${process.execPath}`, 'python3', path.join(__dirname, 'admission-front.py'), '--config', p.config], { stdio: 'inherit' });
   const bcfg = `${p.root}/etc/hasm-sdk/pg-boundary.json`; let stopping = false;
-  const drain = () => { if (stopping || !fs.existsSync(bcfg)) return; const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'pg-boundary', 'drain.js')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HASM_SDK_ENV: env.HASM_SDK_ENV || 'production' } }); if (r.status !== 0 && r.stderr) process.stderr.write(`drain: ${r.stderr.slice(0, 300)}\n`); };
+  const drain = () => { if (stopping || !fs.existsSync(bcfg)) return; const dargv = require('../pg-boundary/sandbox').closeFdsArgv([process.execPath, path.join(__dirname, '..', 'pg-boundary', 'drain.js')]); const r = require('child_process').spawnSync(dargv[0], dargv.slice(1), { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HASM_SDK_ENV: env.HASM_SDK_ENV || 'production' } }); if (r.status !== 0 && r.stderr) process.stderr.write(`drain: ${r.stderr.slice(0, 300)}\n`); };
   const t = setInterval(drain, 3000);
   const stop = () => { if (stopping) return; stopping = true; clearInterval(t); front.kill('SIGTERM'); };   // running jobs/tests are never touched: only the listener stops
   process.on('SIGTERM', stop); process.on('SIGINT', stop); front.on('exit', () => { clearInterval(t); process.exit(0); });

@@ -26,7 +26,7 @@ test.after(() => { if (IS_ROOT && !FOREIGN) cleanup(); });
 require('./cleanup').onExit(() => { if (IS_ROOT && !FOREIGN) cleanup(); });
 const OWNER = { wsl_distribution: 'Ubuntu-24.04', sample_interval_seconds: 5, low_cpu_window_seconds: 30, high_cpu_window_seconds: 15, scale_out_cpu_below_percent: 65, pause_cpu_above_percent: 85, minimum_wsl_available_gib: 4,
   minimum_windows_available_gib: 4, minimum_windows_disk_free_gib: 20, windows_workspace: 'C:\\HASM\\Repository', default_pg_capacity: 2, maximum_pg_capacity: 3, idle_pg_workers: 0, maximum_heavy_builds: 1, maximum_local_agents: 2 };
-const FACTS = Object.fromEntries(['verifier_tests', 'broker_tests', 'kit_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'kit_lock_conformance', 'kit_sampler_conformance'].map((g) => [g, 'PASS']));
+const FACTS = Object.fromEntries(['verifier_tests', 'broker_tests', 'kit_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'console_tests', 'e2e_dry_run', 'mutation_spot_checks', 'test_process_residue', 'kit_lock_conformance', 'kit_sampler_conformance'].map((g) => [g, 'PASS']));
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 rt('INSTALLED layout: install -> validate (real kit gates + installed selfcheck, Windows gates as test facts) -> activate succeeds; any NOT_VERIFIED gate or a test-facts summary in production refuses', () => {
   pfx = fs.mkdtempSync('/var/lib/hasm-lsin-'); fs.chmodSync(pfx, 0o755); const kit = path.join(pfx, 'kit'); fs.mkdirSync(kit); fs.writeFileSync(path.join(kit, 'hasm_resource_policy.json'), JSON.stringify(OWNER));

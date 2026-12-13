@@ -182,6 +182,11 @@ class Hook(Base):
         for bad in (dict(pattern="{..,x}/{..,x}/etc/*"), dict(pattern="[.][.]/*"), dict(pattern="@(..)/x"), dict(pattern="docs/evidence/ls-001/a.md::$DATA"), dict(pattern="/etc/**"), dict(pattern="/etc/*"), dict(pattern='../*'), dict(pattern='src/../../x/*'), dict(path='/etc'), dict(path='~/x'), dict(pattern='C:/Windows/*'), dict(pattern=cwd + '/../x/*')): self.assertFalse(d('Glob', **bad), bad)
         for bad in (dict(pattern='x', path='/etc'), dict(pattern='x', glob='/etc/**'), dict(pattern='x', path=cwd + '/.git')): self.assertFalse(d('Grep', **bad), bad)
         self.assertTrue(d('Grep', pattern='/etc/passwd regex is not a path'))
+    def test_patterns_that_can_match_the_protected_git_name_are_denied(self):      # review R3-L5
+        w = self.w(); d = lambda tool, **inp: self.m.worker_decision(w, {'tool_name': tool, 'tool_input': inp})[0]
+        for bad in ('.gi*/config', '.g?t/config', '.git*/HEAD', '.*/config', '.g*/objects/*', '[.]git/config', '**/*', '**/.g?t', '**/.*', 'src/**/?git/x'):
+            self.assertFalse(d('Glob', pattern=bad), bad); self.assertFalse(d('Grep', pattern='x', glob=bad), bad)
+        for ok in ('*', '**', '**/*.cs', 'src/*.cs', 'docs/**/*.md', '*.md'): self.assertTrue(d('Glob', pattern=ok), ok)
 
 class Session(Base):
     def test_full_worker_session(self):

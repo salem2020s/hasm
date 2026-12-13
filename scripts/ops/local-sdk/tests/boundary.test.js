@@ -509,6 +509,103 @@ rt('NEW2-M2 negative controls: the allow-list self-check REFUSES (exit 97) a fak
     for (const [name, fn] of Object.entries(cases)) { const r = variantRun(cfg, fn); assert.equal(r.status, 97, `${name}: expected the self-check to refuse (exit 97), got ${r.status}: ${r.stderr.slice(-200)}`); }
   });
 });
+// ------------------------------------------------------------- round 3 review: R3-M1 (io_uring, clone(CLONE_NEW*), clone3, x32), R3-M2 (/usr/lib/wsl), R3-L1 (inherited fds), R3-L2, R3-L5
+// run a VARIANT in which one ARGUMENT (e.g. the seccomp helper text) is replaced
+const argvVariant = (cfg, replacerFor, o = {}, spawnOpts = {}) => { const st = B.unprivArgv(cfg, ['/bin/true'], o); fs.mkdirSync(st.newroot, { recursive: true }); const argv = st.argv.map((x) => replacerFor(x)); return spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: st.env, ...spawnOpts }); };
+rt('R3-M1: as the unprivileged uid inside the real sandbox io_uring, clone(CLONE_NEWUSER), clone3, x32 numbers, AF_VSOCK, setns/unshare/pidfd/kcmp/bpf/... are all refused (probe.py); the same probe WITHOUT the filter finds them open', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  const r = stepRun(cfg, 'python3 -I /.probe.py'); assert.equal(r.status, 0, r.stderr + r.stdout);
+  const j = JSON.parse(r.stdout.trim()); for (const k of ['socket_af_vsock', 'io_uring_setup', 'io_uring_enter', 'io_uring_register', 'clone_newuser', 'setns', 'unshare', 'pidfd_open', 'kcmp', 'bpf', 'process_vm_readv']) assert.equal(j[k], 'EPERM', k);
+  assert.equal(j.clone3, 'ENOSYS'); assert.deepEqual(j.inherited_fds_above_2, []); if (process.arch === 'x64') assert.equal(j.x32_socket, 'EPERM');
+  const nof = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--no-new-privs', '--', 'python3', '-I', '-c', SB.PROBE_PY], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } });
+  assert.notEqual(nof.status, 0, 'negative control: without the filter the probe FAILS'); const bad = JSON.parse(nof.stdout.trim()); assert.notEqual(bad.io_uring_setup, 'EPERM'); assert.notEqual(bad.clone3, 'ENOSYS'); assert.equal(bad.clone_newuser === 'EPERM' || bad.pidfd_open === 'EPERM', bad.clone_newuser === 'EPERM' && bad.pidfd_open === 'EPERM', 'unfiltered pidfd_open is not refused');
+});
+rt('R3-M1 negative controls: a filter LACKING one rule (io_uring, clone(CLONE_NEW*), clone3 ENOSYS, x32 guard, AF_VSOCK, arch check) makes the allow-list self-check refuse the step (exit 97)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  assert.equal(variantRun(cfg, (x) => x).status, 0);
+  const cut = (from, to = '') => { assert.ok(SB.SECCOMP_PY.includes(from), `anchor ${from}`); return (x) => (x === SB.SECCOMP_PY ? x.replace(from, to) : x); };
+  const cases = {
+    'io_uring allowed': cut('io_uring_setup=425, io_uring_enter=426, io_uring_register=427, '),
+    'clone(CLONE_NEW*) allowed': cut('prog += [ins(0x15, 0, len(clone_blk), NR_CLONE)] + clone_blk'),
+    'clone3 allowed': cut('prog += [ins(0x15, 0, 1, NR_CLONE3), ins(0x06, 0, 0, RET_ENOSYS)]'),
+    'x32 guard missing': cut('prog += [ins(0x35, 0, 1, 0x40000000), ins(0x06, 0, 0, RET_ERRNO)]'),
+    'AF_VSOCK allowed (socket rule missing)': cut('prog += [ins(0x15, 0, len(fam_block), NR_SOCKET)] + fam_block'),
+    'setns/pidfd allowed': cut('setns=308,', 'setns=9999,'),
+  };
+  for (const [name, fn] of Object.entries(cases)) { if (name.startsWith('x32') && process.arch !== 'x64') continue; const r = argvVariant(cfg, fn); assert.equal(r.status, 97, `${name}: expected exit 97, got ${r.status}: ${r.stderr.slice(-200)}`); }
+});
+rt('R3-M2: a plain /usr/lib/wsl directory (as on every WSL2 distribution) does NOT refuse the steps; a host mount beneath it is invisible (non-recursive /usr bind); a recursive bind that exposes a mount => exit 97', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  if (fs.existsSync('/usr/lib/wsl')) return;      // never touch a real WSL layout
+  const mounted = []; let ok = false;
+  try {
+    fs.mkdirSync('/usr/lib/wsl/lib', { recursive: true }); fs.mkdirSync('/usr/lib/wsl/drivers', { recursive: true });
+    const plain = stepRun(cfg, 'ls -A /usr/lib/wsl/drivers | wc -l; [ -d /usr/lib/wsl/lib ] && echo DIR'); assert.equal(plain.status, 0, plain.stderr); assert.match(plain.stdout, /^0\nDIR/);
+    assert.equal(sh('/usr/bin/mount', '-t', 'tmpfs', 'tmpfs', '/usr/lib/wsl/drivers').status, 0); mounted.push('/usr/lib/wsl/drivers'); fs.writeFileSync('/usr/lib/wsl/drivers/gpu.sys', 'host');
+    const hidden = stepRun(cfg, 'ls -A /usr/lib/wsl/drivers | wc -l'); assert.equal(hidden.status, 0, hidden.stderr); assert.equal(hidden.stdout.trim(), '0', 'the host mount beneath /usr is not visible');
+    const rec = variantRun(cfg, (x) => x.replace('mount --bind "$1" "$NR$1"; mount -o remount,bind,ro', 'mount --rbind "$1" "$NR$1"; mount -o remount,bind,ro')); assert.equal(rec.status, 97, `a visible mount below /usr must be refused: ${rec.stderr.slice(-200)}`);
+    ok = true;
+  } finally { for (const m of mounted.reverse()) sh('/usr/bin/umount', '-l', m); fs.rmSync('/usr/lib/wsl', { recursive: true, force: true }); }
+  assert.ok(ok);
+});
+rt('R3-M2: the check refuses non-empty WSL mountpoint directories (content) but not their existence', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  assert.ok(SB.ISOLATION_CHECK.includes('/usr/lib/wsl/lib /usr/lib/wsl/drivers') && !/for p in [^;]*\/usr\/lib\/wsl[^;]*; do if \[ -e/.test(SB.ISOLATION_CHECK), 'existence of /usr/lib/wsl is not a refusal');
+  const r = argvVariant(cfg, (x) => (x === SB.ISOLATION_CHECK ? `mkdir -p /tmp/w; ${x.replace(/\/usr\/lib\/wsl\/lib \/usr\/lib\/wsl\/drivers/, '/tmp/w')}` : x));   // the same rule on a directory the test controls, filled
+  assert.equal(r.status, 0, 'empty directory is fine');
+  const r2 = argvVariant(cfg, (x) => (x === SB.ISOLATION_CHECK ? `mkdir -p /tmp/w; : > /tmp/w/f; ${x.replace(/\/usr\/lib\/wsl\/lib \/usr\/lib\/wsl\/drivers/, '/tmp/w')}` : x)); assert.equal(r2.status, 97, 'a non-empty WSL mountpoint directory is refused');
+});
+rt('R3-L1: a directory descriptor inherited from the caller is CLOSED before the sandbox starts (the PoC read the host / through /proc/self/fd/N); without the closer the self-check refuses (exit 97)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  const dirFd = fs.openSync('/', fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+  try {
+    const st = B.unprivArgv(cfg, ['/bin/sh', '-c', 'ls /proc/self/fd/ | tr "\\n" " "; ls /proc/self/fd/3/ 2>&1 | head -1; cat /proc/self/fd/3/etc/hostname 2>&1 | head -1'], {}); fs.mkdirSync(st.newroot, { recursive: true });
+    const r = spawnSync(st.argv[0], st.argv.slice(1), { encoding: 'utf8', env: st.env, stdio: ['ignore', 'pipe', 'pipe', dirFd] });
+    assert.equal(r.status, 0, r.stderr); assert.ok(!/\b3\b.*->/.test(r.stdout) && /No such file|cannot access/.test(r.stdout), r.stdout); assert.ok(!/\bbin\b|\bboot\b|\bvar\b/.test(r.stdout.split('\n').slice(1).join(' ')), 'the host root is not listable');
+    const ctl = spawnSync('/bin/sh', ['-c', 'ls /proc/self/fd/3/ | head -3'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', dirFd] }); assert.match(ctl.stdout, /bin|boot|etc/, 'control: without the closer the descriptor lists the host root');
+    const noClose = B.unprivArgv(cfg, ['/bin/true'], {}).argv; const i = noClose.indexOf('-c'); const stripped = [...noClose.slice(0, noClose.indexOf('--') + 1), ...noClose.slice(noClose.indexOf('--') + 1 + 4)];
+    assert.equal(stripped[stripped.indexOf('--') + 1], '/bin/sh'); assert.ok(i > 0);
+    const v = spawnSync(stripped[0], stripped.slice(1), { encoding: 'utf8', env: st.env, stdio: ['ignore', 'pipe', 'pipe', dirFd] }); assert.equal(v.status, 97, `the self-check must notice an inherited descriptor: ${v.stderr.slice(-200)}`);
+  } finally { fs.closeSync(dirFd); }
+});
+rt('R3-L2: the sandbox root is READ-ONLY (EROFS) and a stray path outside every fixed list (e.g. /srv/x) is refused by the allow-list walk', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  const r = stepRun(cfg, 'touch /x 2>&1; echo rc=$?; touch /etc/x 2>&1; touch /usr/x 2>&1'); assert.match(r.stdout, /'\/x': Read-only file system/, `the root itself is read-only: ${r.stdout}`); assert.match(r.stdout, /'\/etc\/x': Read-only file system/, r.stdout);
+  assert.equal(variantRun(cfg, (x) => x.replace('printf \'%s\' "$SECCOMP"', 'mkdir -p "$NR/srv/x"\nprintf \'%s\' "$SECCOMP"')).status, 97, 'a stray path that is NOT in the fixed path list');
+  assert.equal(variantRun(cfg, (x) => x.replace('umount -l /.old\nmount -o remount,rw /; rmdir /.old; mount -o remount,ro /', 'umount -l /.old\nmount -o remount,rw /; rmdir /.old')).status, 0, 'control: the variant itself runs');
+});
+rt('R3-L5: exit 137 is a TIMEOUT only when the wall clock fired; a step that kills itself with SIGKILL is reported as killed (137), a sleeping step as STEP_TIMEOUT (124)', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  const k = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', 'kill -9 $$'], { timeout_s: 30 }), {}); assert.equal(k.status, 137); assert.match(k.stderr, /STEP_KILLED/); assert.ok(!/STEP_TIMEOUT/.test(k.stderr));
+  const t = B.runStep(B.unprivArgv(cfg, ['/bin/sh', '-c', 'sleep 60'], { timeout_s: 2 }), {}); assert.equal(t.status, 124); assert.match(t.stderr, /STEP_TIMEOUT/);
+});
+rt('R3-L5: the drain has an overall time limit per pass (requests beyond it stay queued, never dropped)', () => {
+  const D = require(path.join(BOUNDARY_DIR, 'drain.js')); const dir = fs.mkdtempSync(path.join(ROOT_AREA, 'dr-')); fs.chmodSync(dir, 0o755); const q = path.join(dir, 'pg-queue'); fs.mkdirSync(q, { mode: 0o755 }); fs.mkdirSync(path.join(dir, 'st'), { mode: 0o755 });
+  const cfgFile = writeCfg({ test_mode: true, ...mkCfg({ broker_state_dir: dir, status_root: path.join(dir, 'st'), limits: { ...B.DEFAULT_LIMITS, drain_timeout_s: 10 } }) });
+  for (const n of ['RSV-20260101T000000Z-aaaa__a', 'RSV-20260101T000000Z-bbbb__b']) fs.writeFileSync(path.join(q, `${n}.req`), '');
+  let t = 0; const calls = [];
+  const out = D.drainOnce(cfgFile, { HASM_SDK_ENV: 'test' }, () => { calls.push(1); t += 11000; return { exit: 0, summary: {} }; }, () => t);
+  assert.equal(calls.length, 1, 'only the first request was started'); assert.ok(out.some((x) => x.deferred), JSON.stringify(out)); assert.equal(fs.readdirSync(q).length, 1, 'the deferred request stays queued');
+});
+rt('R3-L4: the teardown kills leftover processes of the reserved test uids by pid + start time (also those in their own session/namespace) and the residue scan sees none afterwards', () => {
+  const { spawn } = require('child_process'); const C = require('./cleanup');
+  const p = spawn('/usr/bin/setpriv', ['--reuid=59998', '--regid=59998', '--clear-groups', '--', '/bin/sh', '-c', 'setsid sleep 300 & sleep 300'], { stdio: 'ignore', detached: true }); p.unref();
+  const until = Date.now() + 3000; while (Date.now() < until && C.testProcesses(0).length < 2) spawnSync('/bin/sleep', ['0.1']);
+  const seen = C.testProcesses(0); assert.ok(seen.length >= 2, `leftover processes visible: ${seen.length}`);
+  assert.equal(C.killTestProcesses(Number.MAX_SAFE_INTEGER).length, 0, 'processes older than `since` are never touched');
+  const since = Math.min(...seen.map((i) => i.start)); assert.ok(C.killTestProcesses(since).length >= 2); const u2 = Date.now() + 3000; while (Date.now() < u2 && C.testProcesses(since).length) spawnSync('/bin/sleep', ['0.1']);
+  assert.deepEqual(C.testProcesses(since).map((i) => i.pid), [], 'nothing of uids 59900-59999 remains');
+});
+rt('R3-L4: fixtures left by a SIGKILLed run (test-named account in the reserved range, hasm-ls*-* directory) are detected and scrubbed; names outside the fixture patterns are never touched', () => {
+  const C = require('./cleanup'); if (getent('passwd', '59990').status === 0 || getent('passwd', 'lsdkscrub').status === 0) return;
+  const keep = fs.mkdtempSync('/var/lib/hasm-keepme-'); const fx = fs.mkdtempSync('/var/lib/hasm-lsdr-');
+  try {
+    assert.equal(sh('/usr/sbin/useradd', '-M', '-N', '-u', '59990', '-s', '/usr/sbin/nologin', 'lsdkscrub').status, 0);
+    const before = C.fixtureResidue(); assert.ok(before.accounts.includes('lsdkscrub') && before.dirs.includes(fx) && !before.dirs.includes(keep));
+    C.scrubFixtures({ accounts: ['lsdkscrub'], dirs: [fx] }); const after = C.fixtureResidue(); assert.ok(!after.accounts.includes('lsdkscrub') && !after.dirs.includes(fx)); assert.ok(fs.existsSync(keep), 'a non-fixture name is never removed');
+    assert.notEqual(getent('passwd', 'lsdkscrub').status, 0);
+  } finally { fs.rmSync(keep, { recursive: true, force: true }); fs.rmSync(fx, { recursive: true, force: true }); sh('/usr/sbin/userdel', 'lsdkscrub'); sh('/usr/sbin/groupdel', 'lsdkscrub'); }
+});
 rt('NEW2-M2: /tmp is a private size-limited tmpfs, /proc is the namespace proc, restore has an EMPTY network namespace (host loopback unreachable) and the control reaches it', async () => {
   const cfg = mkCfg({ limits: { ...B.DEFAULT_LIMITS, tmp_mb: 8 } }); B.ensureUnprivUser(cfg);
   const marker = path.join('/tmp', `lsprivate-${process.pid}`); const r0 = stepRun(cfg, `echo x > ${marker}; df -k /tmp | tail -1`); assert.equal(r0.status, 0, r0.stderr); assert.ok(!fs.existsSync(marker), 'the write went to the private /tmp'); assert.match(r0.stdout, /\b[0-9]{4}\b/);

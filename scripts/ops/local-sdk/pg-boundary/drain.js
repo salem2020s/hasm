@@ -10,6 +10,7 @@ const path = require('path');
 const B = require('./boundary');
 const { effectiveEnv } = require('../broker/util');
 
+const DRAIN_TIMEOUT_S = 8 * 3600;      // no new request is started once a pass ran this long (one request is bounded by the run limit)
 const NAME_RE = /^(RSV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})__([A-Za-z0-9._-]{1,64})\.req$/;
 function writeStatus(statusRoot, rid, shard, obj) {
   const root = B.assertRootOwnedPath(statusRoot);
@@ -22,15 +23,16 @@ function writeStatus(statusRoot, rid, shard, obj) {
   fs.renameSync(tmp, fin);          // rename replaces a directory entry, never follows it
   return fin;
 }
-function drainOnce(cfgFile, env = process.env, exec = B.execute) {
+function drainOnce(cfgFile, env = process.env, exec = B.execute, now = Date.now) {
   const cfg = B.loadBoundaryConfig(cfgFile, env);
   if (!cfg.status_root) throw new Error('status_root is not configured');
   const dir = path.join(cfg.broker_state_dir, 'pg-queue');
-  const out = [];
+  const out = []; const t0 = now(); const limitMs = ((cfg.limits && cfg.limits.drain_timeout_s) || DRAIN_TIMEOUT_S) * 1000;   // review R3-L5: overall limit of one drain pass
   if (!fs.existsSync(dir)) return out;
   B.assertRootOwnedPath(dir, cfg.broker_uid !== undefined ? { allowUid: cfg.broker_uid, allowFrom: cfg.broker_state_dir } : {});
   for (const n of fs.readdirSync(dir).sort()) {
     const m = NAME_RE.exec(n); if (!m) continue;
+    if (now() - t0 >= limitMs) { out.push({ name: n, deferred: 'the drain time limit of this pass was reached; the request stays queued for the next pass' }); continue; }
     const f = path.join(dir, n); const st = fs.lstatSync(f);     // lstat: a symlink, FIFO or device is never opened
     if (!st.isFile() || st.nlink !== 1 || st.size > 4096 || (cfg.broker_uid !== undefined && st.uid !== cfg.broker_uid && st.uid !== 0)) { out.push({ name: n, refused: 'not a plain request file of the broker' }); try { fs.unlinkSync(f); } catch (e) { /* ignore */ } continue; }
     const r = exec(cfgFile, ['--reservation-id', m[1], '--shard', m[2]], env);

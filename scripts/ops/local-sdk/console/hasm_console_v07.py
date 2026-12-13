@@ -11,6 +11,7 @@ import importlib.metadata
 import json
 import math
 import os
+import fnmatch
 import re
 import shutil
 import subprocess
@@ -195,7 +196,15 @@ def _worker_decision(w, data):
         v = str(v)
         if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
         comps = v.split('/')
-        return not any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps)
+        if any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps): return False
+        # a wildcard component that can MATCH the protected name '.git' (".gi*", ".g?t", ".*") would enumerate it: refused, except a bare '*' / '**' (which only lists its name);
+        # '**' followed by any component that can match '.git' ("**/*") would walk into it: refused. Equivalent to path-checking every possible result of the expansion.
+        recursive = False
+        for c in comps:
+            if c == '**': recursive = True; continue
+            if re.search(r'[*?]', c) and fnmatch.fnmatchcase('.git', c.lower()):
+                if c != '*' or recursive: return False
+        return True
     if tool in READ_TOOLS:
         for key in ('file_path', 'path'):
             v = inp.get(key)

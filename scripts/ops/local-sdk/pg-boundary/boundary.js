@@ -201,7 +201,7 @@ const ISOLATE_SCRIPT = ISOLATE_SH;
 function unprivArgv(cfg, argv, { cwd, env, net, rw, ro, timeout_s } = {}) {
   const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
   return {
-    who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_ms: ((timeout_s || l.step_timeout_s) + 30) * 1000,   // host-side backstop only; the in-namespace `timeout` is the real limit
+    who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_s: timeout_s || l.step_timeout_s, timeout_ms: ((timeout_s || l.step_timeout_s) + 30) * 1000,   // host-side backstop only; the in-namespace `timeout` is the real limit
    
     env: { PATH: '/usr/bin:/bin', ...(env || {}) },
     // the step's working directory is entered inside the new root by a tiny wrapper (cd then exec): the sandbox script itself only knows absolute binds
@@ -389,8 +389,13 @@ function runStep(step, io = {}) {
   }
   if (step.newroot) fs.mkdirSync(step.newroot, { recursive: true, mode: 0o755 });      // the (host side) mount point of the minimal root; each step mounts its own private tmpfs on it
   // wall-clock limit (review NEW2-L1): spawnSync kills the unshare process; --kill-child then kills the whole PID namespace, so a sleeping test cannot hold the drain or the cluster
+  const t0 = Date.now();
   const r = spawnSync(step.argv[0], step.argv.slice(1), { cwd: step.cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: step.timeout_ms || undefined, killSignal: 'SIGKILL' });
-  if ((r.error && r.error.code === 'ETIMEDOUT') || (step.newroot && r.status === 137)) return { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT: the wall-clock limit of the step expired (or it was killed); the whole PID namespace was removed` };
+  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT: the host-side wall-clock backstop expired; the whole PID namespace was removed` };
+  if (step.newroot && r.status === 137) {      // review R3-L5: 137 is a timeout ONLY when the in-namespace wall clock really expired; otherwise the step was killed (SIGKILL, OOM killer)
+    const fired = step.timeout_s && (Date.now() - t0) >= step.timeout_s * 1000 - 250;
+    return fired ? { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT: the wall-clock limit of the step expired; the whole PID namespace was removed` } : { status: 137, stdout: r.stdout, stderr: `STEP_KILLED: the step was killed by SIGKILL (not a timeout)${r.stderr ? '\n' + r.stderr : ''}` };
+  }
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
