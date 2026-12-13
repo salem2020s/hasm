@@ -51,6 +51,14 @@ public static class LogRedactor
     /// <summary>Scrubs one free text value. Never throws; never returns the input unchanged when it matches a deny pattern; never returns text containing CR, LF or other control characters.</summary>
     public static string RedactText(string? text) => RedactText(text, TimeProvider.System);
 
+    /// <summary>PR 783 review Low (1): one redacted line for a startup failure (exception type plus the redacted message, never the stack trace or inner exceptions), for a top-level catch that must not let the runtime print the raw exception.</summary>
+    public static string DescribeFailure(Exception ex)
+    {
+        string message;
+        try { message = RedactText(ex.Message); } catch (Exception) { message = Unsafe; }
+        return "Startup failed: " + ex.GetType().Name + ": " + message;
+    }
+
     /// <summary>As <see cref="RedactText(string?)"/> with an injectable clock for the total budget (tests).</summary>
     public static string RedactText(string? text, TimeProvider clock)
     {
@@ -207,7 +215,10 @@ public static class LogRedactor
                 if (char.IsAsciiDigit(c)) digit = true; else letter = true;
                 if (char.IsAsciiLetterUpper(c)) upper = true; else if (char.IsAsciiLetterLower(c)) lower = true;
             }
-            if (hex || (digit && letter) || (r.Length >= 24 && upper && lower)) start = m.Index + m.Length;
+            if (!(hex || (digit && letter) || (r.Length >= 24 && upper && lower))) continue;
+            // LW-47 Q-1: a run that itself spells a sensitive word is a real name fragment ("oauth2clientpass", "PrimaryDatabase1Pass"), not a token: keep it so its split is found (hex runs cannot spell one).
+            if (SensitiveName.IsMatch(r)) continue;
+            start = m.Index + m.Length;
         }
         return start;
     }
