@@ -47,8 +47,8 @@ public class AttachmentTests : InventoryTestBase
 
     private Task<ConfigResult<AttachmentView>> Up(byte[]? bytes = null, string type = "application/pdf", bool sensitive = false, string name = "contract.pdf") =>
         Svc.UploadAsync(Admin.Id, Company.Id, "local_party", party, name, type, bytes ?? Pdf, sensitive);
-    /// <summary>Owner decision A-1 Q3=B: a file without scan evidence is never served, so the files these tests read are given clean evidence first (scanning is off in this class).</summary>
-    private async Task<ConfigResult<AttachmentContent>> Open(Guid id, bool allowSensitive) { await Sql(ScanEvidenceSql.MarkClean(id)); return await Svc.OpenAsync(Admin.Id, Company.Id, id, allowSensitive); }
+    /// <summary>Scanning is off in this class: files uploaded here are served WITHOUT scan evidence (owner decision option A, 2026-12-13); a successful read is asserted to be marked as not scanned, never as clean.</summary>
+    private async Task<ConfigResult<AttachmentContent>> Open(Guid id, bool allowSensitive) { var r = await Svc.OpenAsync(Admin.Id, Company.Id, id, allowSensitive); if (r.IsOk) Assert.True(r.Value!.Unscanned); return r; }
     private string StoredPath(Guid id) => Directory.GetFiles(Path.Combine(dir, Company.Id.ToString("N")), "*.att").Select(p => (p, n: Path.GetFileName(p))).Single(x => x.n == Sql<string>($"SELECT {AT.StorageName} FROM {AT.Table} WHERE {AT.Id} = '{id}'").GetAwaiter().GetResult()).p;
     private Task<long> Events(short type) => Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {type}");
 

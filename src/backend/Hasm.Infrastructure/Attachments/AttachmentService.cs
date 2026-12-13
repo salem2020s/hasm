@@ -207,7 +207,8 @@ public static class AttachmentSubjects
 }
 
 public sealed record AttachmentView(Guid Id, string SubjectKind, Guid SubjectId, string FileName, string ContentType, long SizeBytes, string Sha256, bool IsSensitive, bool IsRemoved, string? RemovalReason, long Revision, DateTimeOffset CreatedAtUtc);
-public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes);
+/// <summary><see cref="Unscanned"/>: the bytes were served WITHOUT any malware scan (scanning switched off, owner decision option A); never presented as clean. False means positive scan evidence (clean or released).</summary>
+public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes, bool Unscanned = false);
 public sealed record AttachmentCapabilities(bool View, bool Upload, bool Delete, bool SensitiveView, bool SensitiveUpload);
 /// <summary><see cref="RetainedUnderOtherKeys"/>: sensitive attachments that were REMOVED (their bytes are retained, and a removed row never changes again) whose envelope is still under a master key other than the active one. Such a key must NOT be retired: the retained files could never be decrypted again.</summary>
 public sealed record RewrapOutcome(int Rewrapped, int Skipped, int Failed, int RetainedUnderOtherKeys = 0)
@@ -383,7 +384,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                     await ins.ExecuteNonQueryAsync(ct);
                 }
                 // the plaintext digest of a SENSITIVE file is not copied into the audit trail (for a low-entropy document it would be a confirmation oracle)
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: $"attachment uploaded kind={subjectKind} record={subjectId:N} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} sensitive={sensitive} scan={scanTag.Tag}"), ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: UploadAuditDetail(subjectKind!, subjectId!.Value, content.Length, sensitive ? "withheld" : hash[..16], sensitive, scanTag.Tag)), ct);
                 await AppendQuotaLevelAsync(work, companyId, content.LongLength, ct);
                 return true;
             }, ct);
@@ -450,7 +451,8 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             row = (await Load(conn, null, $"{AT.Id} = @id", c => c.Parameters.AddWithValue("id", id), false, ct)).SingleOrDefault();
         if (row.View is null || row.View.IsRemoved) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.NotFound, "attachment_not_found");
         if (row.View.IsSensitive && !allowSensitive) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Forbidden, "forbidden");
-        // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served; no scan evidence (legacy) = refused until a scan succeeded, scanner on or off (owner decision A-1 Q3=B)
+        // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served, scanner on or off; a row without scan evidence is
+        // decided after the read (owner decision Q3=B for legacy files, owner decision option A for files stored under the scan policy while scanning is switched off, see DownloadGateAsync)
         // a PENDING row (never scanned, for example re-enrolled after a restore) is scanned below when scanning is enabled; every other blocked state is final here
         if (await IsBlockedAsync(companyId, id, ct) && !(options.Scanner.Enabled && await ScanStateAsync(companyId, id, ct) == 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         byte[] plain;
@@ -467,15 +469,19 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         }
         catch (EncryptionUnavailableException ex) { return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, ex.Code); }
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(plain)), row.View.Sha256, StringComparison.Ordinal)) return await Failure(actor, companyId, row.View, "hash_mismatch", ct);
-        // owner decision Q3: a row WITHOUT scan evidence (legacy, or re-enrolled after a restore) is scanned now when scanning is enabled and is served only after a successful result
-        if (await EnsureScannedAsync(actor, companyId, id, plain, ct) is { } notScanned) return notScanned;
+        // owner decision Q3: a row WITHOUT scan evidence (legacy, or re-enrolled after a restore) is scanned now when scanning is enabled and is served only after a successful result; with scanning switched OFF only a file
+        // stored under the scan policy (owner decision option A, 2026-12-13) is served, explicitly as NOT scanned
+        var gate = await DownloadGateAsync(actor, companyId, row.View, plain, ct);
+        if (gate.Refusal is { } notScanned) return notScanned;
         // second check AFTER the read (review L-3): a later scan can move a clean or released file to infected (2 -> 3, 6 -> 3), so the state is read again just before the bytes are handed out. A check-then-serve window of
         // milliseconds remains by nature (a result committed after this read); it cannot be closed without holding a row lock across the response, and the file is refused from the next request on
-        // Q3=B: the decision to serve needs POSITIVE evidence (clean or released) at this instant, not merely "not blocked" (no row, pending, infected, unavailable or release-requested are all refused)
-        if (await ScanStateAsync(companyId, id, ct) is not (2 or 6)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        // Q3=B: the decision to serve needs POSITIVE evidence (clean or released) at this instant, not merely "not blocked" (pending, infected, unavailable or release-requested are all refused). The only exception is option A:
+        // an unscanned file admitted by the gate is served only while it STILL has no scan row (any row that appeared meanwhile, pending or infected, refuses it)
+        var stateNow = await ScanStateAsync(companyId, id, ct);
+        if (!(stateNow is 2 or 6 || (gate.Unscanned && stateNow is null))) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         if (row.View.IsSensitive)
             await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.SensitiveDownloaded, ActorUserId: actor, SubjectId: id, Detail: $"sensitive attachment downloaded kind={row.View.SubjectKind} record={row.View.SubjectId:N}"), ct); return true; }, ct);
-        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain));
+        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: gate.Unscanned && stateNow is null));
     }
 
     private async Task<bool> IsBlockedAsync(Guid companyId, Guid id, CancellationToken ct)

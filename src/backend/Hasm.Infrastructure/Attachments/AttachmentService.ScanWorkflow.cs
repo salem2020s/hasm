@@ -66,20 +66,36 @@ public sealed partial class AttachmentService
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    /// <summary>
-    /// Download gate for rows WITHOUT scan evidence (owner decision Q3): when scanning is enabled, an attachment that has no scan row, or a pending one, is scanned NOW and is served only after a successful (clean) result, which is recorded.
-    /// An infected result is recorded (final) and the file is refused; an unavailable scanner refuses the download (<c>scan_unavailable</c>) and changes nothing. With scanning switched off nothing is claimed or changed
-    /// (owner decision A-1 Q3=B: a row without evidence, or a pending one, is refused: <c>attachment_quarantined</c>). Returns null when the file may be served.
-    /// </summary>
-    private async Task<ConfigResult<AttachmentContent>?> EnsureScannedAsync(Guid actor, Guid companyId, Guid id, byte[] plain, CancellationToken ct)
+    /// <summary>The decision of the download gate: a refusal, or permission to serve; <see cref="Unscanned"/> marks a file served WITHOUT a scan (option A), which must still have no scan row at the hand-out.</summary>
+    private sealed record DownloadGate(ConfigResult<AttachmentContent>? Refusal, bool Unscanned)
     {
+        public static readonly DownloadGate Scanned = new(null, false);
+        public static DownloadGate Refuse(string code) => new(ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, code), false);
+    }
+
+    /// <summary>
+    /// Download gate for rows WITHOUT positive scan evidence.
+    /// <para>Scanning ENABLED (owner decision Q3): an attachment that has no scan row, or a pending one, is scanned NOW and is served only after a successful (clean) result, which is recorded. An infected result is recorded (final)
+    /// and the file is refused; an unavailable scanner refuses the download (<c>scan_unavailable</c>) and changes nothing.</para>
+    /// <para>Scanning switched OFF (owner decision option A of 2026-12-13, customer-managed protection model, <c>docs/ATTACHMENT-SCANNING-CUSTOMER-MODEL.md</c>): an attachment WITHOUT any scan row is served, explicitly as NOT
+    /// scanned (nothing is written, nothing is labelled clean), only when it was stored under the scan policy (its upload audit event records <c>scan=off</c> or <c>scan=clean</c>) and its content digest is not confirmed infected.
+    /// A LEGACY attachment (stored before the scan policy existed: its upload audit event has no <c>scan=</c> field, or there is none) stays refused (owner decision A-1 Q3=B), and every scan row that is not clean or released
+    /// (pending, infected, unavailable, release requested) stays refused (<c>attachment_quarantined</c>) whatever the mode.</para>
+    /// </summary>
+    private async Task<DownloadGate> DownloadGateAsync(Guid actor, Guid companyId, AttachmentView view, byte[] plain, CancellationToken ct)
+    {
+        var id = view.Id;
         var state = await ScanStateAsync(companyId, id, ct);
-        if (state is 2 or 6) return null;
-        // owner decision A-1 Q3=B (2026-12-13): a legacy attachment (no scan evidence) is NEVER served until a scan succeeded, scanning on or off; with scanning off nothing can scan it, so it stays unavailable (fail-closed)
-        if (!options.Scanner.Enabled) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
-        if (state is not (null or 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        if (state is 2 or 6) return DownloadGate.Scanned;
+        if (!options.Scanner.Enabled)
+        {
+            // option A: never a scan row (a pending, infected, unavailable or release-requested row is final here), stored under the scan policy, and not a digest already confirmed infected in this company
+            if (state is null && await StoredUnderScanPolicyAsync(companyId, id, ct) && !await IsKnownInfectedAsync(companyId, view.Sha256, ct)) return new DownloadGate(null, true);
+            return DownloadGate.Refuse("attachment_quarantined");
+        }
+        if (state is not (null or 1)) return DownloadGate.Refuse("attachment_quarantined");
         var result = await RunScannerAsync(plain, ct);
-        if (result.Verdict == ScanVerdict.Unavailable) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "scan_unavailable");
+        if (result.Verdict == ScanVerdict.Unavailable) return DownloadGate.Refuse("scan_unavailable");
         var now = Now;
         await transactions.ExecuteAsync(companyId, async work =>
         {
@@ -100,7 +116,49 @@ public sealed partial class AttachmentService
             await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.ScanRecorded, ActorUserId: actor, SubjectId: id, Detail: $"attachment scanned before download result={(result.Verdict == ScanVerdict.Clean ? "clean" : "infected")} scanner={ScannerLabel}"), ct);
             return true;
         }, ct);
-        return result.Verdict == ScanVerdict.Clean ? null : ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        return result.Verdict == ScanVerdict.Clean ? DownloadGate.Scanned : DownloadGate.Refuse("attachment_quarantined");
+    }
+
+    /// <summary>
+    /// The detail of the upload audit event (1600). It ENDS with <c>scan=&lt;tag&gt;</c>: <c>off</c> (scanning switched off) or <c>clean</c> (scanned clean at upload); a refused upload never creates a row. The download gate of
+    /// option A depends on this suffix (<see cref="ScanPolicyDetailSuffixes"/>); an upload event of the code before the scan policy (legacy) has no <c>scan=</c> field. Persisted text: never reorder or rename.
+    /// </summary>
+    internal static string UploadAuditDetail(string kind, Guid record, int size, string digest, bool sensitive, string scanTag) =>
+        $"attachment uploaded kind={kind} record={record:N} size={size} sha256={digest} sensitive={sensitive} scan={scanTag}";
+
+    /// <summary>The upload audit suffixes that mark an attachment stored under the scan policy (matched by <see cref="IsStoredUnderScanPolicy"/>).</summary>
+    internal static readonly string[] ScanPolicyDetailSuffixes = [" scan=off", " scan=clean"];
+
+    /// <summary>The matching rule of the download gate: true when an upload audit detail records the scan policy (<c>off</c> or <c>clean</c>); false for a legacy detail or any other text.</summary>
+    internal static bool IsStoredUnderScanPolicy(string? uploadDetail) =>
+        uploadDetail is not null && uploadDetail.StartsWith("attachment uploaded ", StringComparison.Ordinal) && ScanPolicyDetailSuffixes.Any(x => uploadDetail.EndsWith(x, StringComparison.Ordinal));
+
+    private const int StoredUnderPolicyCacheLimit = 50_000;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Company, Guid Attachment), bool> storedUnderPolicy = new();
+
+    /// <summary>
+    /// True when the attachment was stored under the scan policy: its upload audit event (1600, written in the SAME transaction as the attachment row; the business audit is an append-only, hash-chained and keyed stream)
+    /// ends with <c>scan=off</c> or <c>scan=clean</c>. The upload event never changes, so a positive answer is remembered (bounded, per company and attachment id) and the audit is searched at most once per file and process;
+    /// a negative answer (legacy) is not remembered. No schema change: the evidence is the existing audit record (the audit table has no index on the subject, so the first lookup reads the company's audit stream).
+    /// </summary>
+    private async Task<bool> StoredUnderScanPolicyAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        if (storedUnderPolicy.ContainsKey((companyId, id))) return true;
+        var au = CompanySchema.BusinessAudit.Table;
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        // the details are read and matched in C# (the same rule the unit tests check); an attachment has exactly ONE upload event, anything else (none, several) is not evidence
+        await using var q = new NpgsqlCommand($"SELECT {CompanySchema.BusinessAudit.Detail} FROM {au} WHERE {CompanySchema.BusinessAudit.EventType} = {AttachmentAuditEvents.Uploaded} AND {CompanySchema.BusinessAudit.SubjectId} = @id LIMIT 2", conn);
+        q.Parameters.AddWithValue("id", id);
+        var details = new List<string?>();
+        await using (var r = await q.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) details.Add(r.IsDBNull(0) ? null : r.GetString(0));
+        var found = details.Count == 1 && IsStoredUnderScanPolicy(details[0]);
+        if (found)
+        {
+            if (storedUnderPolicy.Count >= StoredUnderPolicyCacheLimit) storedUnderPolicy.Clear();
+            storedUnderPolicy[(companyId, id)] = true;
+        }
+        return found;
     }
 
     private string InfectedUpdateSql =>

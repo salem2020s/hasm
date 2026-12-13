@@ -192,6 +192,8 @@ public static class AttachmentEndpoints
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
         http.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         http.Response.Headers.CacheControl = "no-store";
+        // owner decision option A: a file served with scanning switched off is marked as NOT scanned (never as clean); otherwise it carries positive scan evidence (clean or released)
+        http.Response.Headers["X-Hasm-Malware-Scan"] = r.Value.Unscanned ? "not-scanned" : "scanned";
         return Results.File(r.Value.Bytes, a.ContentType, a.FileName, enableRangeProcessing: false);      // Content-Disposition: attachment, never inline
     }
 

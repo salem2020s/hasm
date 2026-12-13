@@ -379,11 +379,13 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
     // ---------------------------------------------------------------------------------------------------------------- download gate of the service
 
     [PostgresFact]
-    public async Task A_quarantined_attachment_is_never_served_and_an_unenrolled_one_is_refused_too_until_scanned_clean()
+    public async Task A_quarantined_attachment_is_never_served_and_an_unenrolled_one_uploaded_with_scanning_off_is_served_only_as_not_scanned()
     {
         await Prepare();
-        var plain = await Upload();                                                      // never enrolled, scanning off (owner decision A-1 Q3=B): no evidence, refused
-        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);
+        var plain = await Upload();                                                      // never enrolled, uploaded with scanning off (owner decision option A): served, explicitly NOT scanned, nothing written
+        var served = Ok(await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false));
+        Assert.True(served.Unscanned);
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {SC.Table} WHERE {SC.AttachmentId} = '{plain}'"));   // no scan row: never labelled clean
 
         foreach (var (state, name) in new (short, string)[] { (1, "pending"), (3, "infected"), (4, "unavailable") })
         {
@@ -418,6 +420,8 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         var before = await Sql<long>($"SELECT count(*) FROM {AT.Table}");
         Fails(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "third.pdf", "application/pdf", bytes, false), ConfigStatus.Conflict, "malware_detected");
         Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {AT.Table}"));
+        var again = await Sql<Guid>($"SELECT {AT.Id} FROM {AT.Table} WHERE {AT.FileName} = 'again.pdf'");
+        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, again, false)).Code);   // the identical, unscanned copy is not served with scanning off either
         Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "other.pdf", "application/pdf", [.. Pdf, .. Encoding.ASCII.GetBytes("different")], false));   // other content is unaffected
     }
 
@@ -427,7 +431,7 @@ public class AttachmentScanQuotaSchemaTests : InventoryTestBase
         await Prepare();
         var plain = await Upload(); var clean = await Upload(); var infected = await Upload();
         await Enrol(clean, 2); await Enrol(infected, 3);
-        Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);   // before: unenrolled is refused too (Q3=B)
+        Assert.True(Ok(await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Unscanned);                      // before: uploaded with scanning off and unenrolled, served as NOT scanned (option A)
         Assert.Equal(1, await Attachments.ReenrolAfterRestoreAsync(Admin.Id, Company.Id, CancellationToken.None));
         Assert.Equal("attachment_quarantined", (await Attachments.OpenAsync(Admin.Id, Company.Id, plain, false)).Code);   // pending until re-scanned
         Assert.True((await Attachments.OpenAsync(Admin.Id, Company.Id, clean, false)).IsOk);                            // existing states are kept

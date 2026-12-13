@@ -3,8 +3,8 @@ using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Owner decision A-1 Q3=B (2026-12-13): an attachment without scan evidence is never served, scanner on or off. Tests of OTHER features that download a stored file with scanning off give it genuine clean evidence first: a real
-/// pending row moved to clean through the real transition (the database trigger validates it), only when the attachment has no scan row yet.
+/// Genuine clean scan evidence for a test attachment: a real pending row moved to clean through the real transition (the database trigger validates it), only when the attachment has no scan row yet. Used by the scan-state
+/// tests to build state 2; files uploaded with scanning off need no evidence to be served (owner decision option A, 2026-12-13), legacy files do (Q3=B).
 /// </summary>
 internal static class ScanEvidenceSql
 {
