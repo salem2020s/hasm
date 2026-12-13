@@ -76,6 +76,13 @@ const MUTANTS = [
   { id: 'utf16le-bom-not-decoded', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return", to: "if (false) return" },
   { id: 'reservation-json-bom-not-stripped', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: "  text = stripBom(text);\n", to: "" },
   { id: 'console-reservation-bom-not-handled', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "'utf-16' if raw[:2] in (b'\\xff\\xfe', b'\\xfe\\xff') else 'utf-8-sig'", to: "'utf-8'" },
+  // F-05: DNS (host resolver copy) must be given ONLY to the networked prefetch step, never to a worker step
+  { id: 'dns-for-every-step', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'preflight.test.js', from: 'dns: dns === true,', to: 'dns: true,' },
+  { id: 'dns-default-in-script', file: 'scripts/ops/local-sdk/pg-boundary/sandbox.js', test: 'preflight.test.js', from: 'if [ "$DNS" = yes ]; then', to: 'if true; then' },
+  // F-14: --prefix with the production account names must be refused
+  { id: 'prefix-creates-real-accounts', file: 'scripts/ops/local-sdk/install/install-wsl.sh', test: 'preflight.test.js', from: 'if [[ -n "${PREFIX}" && "${PREFIX_REAL}" != yes ]]; then', to: 'if false; then' },
+  // preflight: an old dotnet (9) is accepted as the .NET 10 SDK
+  { id: 'preflight-dotnet-version-ignored', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'preflight.test.js', from: 'major.includes(MIN.dotnet)', to: 'major.length > 0' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
