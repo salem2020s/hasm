@@ -111,7 +111,7 @@ const MUTANTS = [
   { id: 'supervised-test-argv-extra-args', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "len(argv) == 3 and argv[:2] == ['node', '--test']", to: "argv[:2] == ['node', '--test']" },
   { id: 'supervised-run-approved-args-accepted', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: 'if entry is None or args: raise', to: 'if entry is None: raise' },
   { id: 'supervised-workdir-mnt-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: " or linux == '/mnt' or linux.startswith('/mnt/'):", to: ':' },
-  { id: 'supervised-api-key-passed-to-tests', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if k not in ('ANTHROPIC_API_KEY', 'WSLENV')}", to: "if k not in ('WSLENV',)}" },
+  { id: 'supervised-api-key-passed-to-tests', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    env = {k: v for k, v in os.environ.items() if k not in secret_env_names()}", to: "    env = dict(os.environ)" },
   { id: "supervised-bash-hard-deny-skipped", file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    if hard_denied(cmd): return False, 'HARD-DENIED", to: "    if False: return False, 'HARD-DENIED" },
   { id: "supervised-bash-metachars-allowed", file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if c in ';&()`$\\\\{}!#\\n\\r' or ord(c) < 32", to: "if c in '\\n\\r' or ord(c) < 32" },
   { id: "supervised-bash-unlisted-command-allowed", file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    return None if False else f'{c} is not on the auto-allow list'", to: "    return None" },
@@ -123,7 +123,7 @@ const MUTANTS = [
   { id: "supervised-bash-hidden-glob-allowed", file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    if glob and any(c.startswith('.') or c.startswith('[') for c in comps)", to: "    if False" },
 ];
 function copyTree(dst) {
-  for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
+  for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk', 'scripts/ops/local-worker']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
   for (const f of ['scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk-validate.sh']) fs.cpSync(path.join(SRC, f), path.join(dst, f));   // the verifier CLI (F-03) and the validate entry point (F-08) are exercised by kit.test.js
 }
 function run(root, test) {
