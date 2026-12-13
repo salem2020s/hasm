@@ -24,13 +24,18 @@ const REFUSAL_STATUSES = new Set([401, 403, 429]);   // refused by the server's 
 function fail(code, msg) { const e = new Error(msg); e.code = code; return e; }
 
 /** Validates and normalises soak options (no I/O). Durations are given in seconds on the command line, milliseconds inside. */
+// Smallest accepted mean think time (ms). With think 0 the intended schedule never advances, so the corrected latency becomes "time since the virtual
+// user started" (review M-3). Any mean think time below the service time still lets the schedule run ahead without bound: the report then carries a
+// warning (soakreport.thinkTimeWarnings), it does not refuse the run.
+const MIN_THINK_MS = 1;
+
 function parseSoakArgs(a, scenarioIds) {
   const int = (name, v, d, lo, hi) => { if (v === undefined) return d; const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw fail("bad_argument", `--${name} must be an integer from ${lo} to ${hi}`); return n; };
   const durationSeconds = int("duration-seconds", a["duration-seconds"], DEFAULT_DURATION_MS / 1000, 1, HARD_MAX_DURATION_MS / 1000);
   const vus = int("vus", a.vus, 4, 1, MAX_VUS);
   const rampUpSeconds = int("ramp-up-seconds", a["ramp-up-seconds"], Math.min(30, Math.floor(durationSeconds / 10)), 0, durationSeconds);
   const warmupSeconds = int("warmup-seconds", a["warmup-seconds"], Math.min(60, Math.floor(durationSeconds / 10)), 0, durationSeconds);
-  const thinkMs = int("think-ms", a["think-ms"], 500, 0, 600000);
+  const thinkMs = int("think-ms", a["think-ms"], 500, MIN_THINK_MS, 600000);   // review M-3: 0 would make the corrected figure meaningless
   const progressSeconds = int("progress-seconds", a["progress-seconds"], 60, 1, 3600);
   const thinkDistribution = a["think-dist"] === undefined ? "exponential" : a["think-dist"];
   if (!THINK_DISTRIBUTIONS.includes(thinkDistribution)) throw fail("bad_argument", `--think-dist must be one of ${THINK_DISTRIBUTIONS.join(", ")}`);
@@ -129,4 +134,4 @@ function installStopSignals(controller, proc = process) {
   return () => { proc.removeListener("SIGINT", h); proc.removeListener("SIGTERM", h); };
 }
 
-module.exports = { HARD_MAX_DURATION_MS, DEFAULT_DURATION_MS, MAX_VUS, THINK_DISTRIBUTIONS, REFUSAL_STATUSES, parseSoakArgs, thinkTime, scenarioAt, buildSoakPlan, runSoak, installStopSignals, defaultClock };
+module.exports = { MIN_THINK_MS, HARD_MAX_DURATION_MS, DEFAULT_DURATION_MS, MAX_VUS, THINK_DISTRIBUTIONS, REFUSAL_STATUSES, parseSoakArgs, thinkTime, scenarioAt, buildSoakPlan, runSoak, installStopSignals, defaultClock };

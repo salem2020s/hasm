@@ -20,6 +20,17 @@ function notVerified({ plannedDurationMs, elapsedMs, stopReason, skipped = [], e
 }
 
 /**
+ * Review M-3: the plan is an open-loop schedule of 1 / think-time per virtual user. When the mean think time is below the median service time the
+ * schedule runs ahead of what the server completes, so corrected latency grows with run time (coordinated-omission correction unbounded) and its
+ * percentiles describe the backlog, not the server. Returned as explicit warning lines; no verdict.
+ */
+function thinkTimeWarnings(thinkMs, overall) {
+  const p50 = overall && overall.service ? overall.service.p50 : null;
+  if (p50 === null || p50 === undefined || !(thinkMs < p50)) return [];
+  return [`WARNING: the mean think time (${thinkMs} ms) is below the median service time (${p50} ms): the planned schedule runs ahead of the server, the coordinated-omission correction is unbounded and the corrected percentiles are not meaningful; use a mean think time above the service time`];
+}
+
+/**
  * buildReport({ tool, commit, seed, run, aggregate, environment, dataProfile, startedAtUtc, finishedAtUtc, skipped, extraNotVerified })
  *  run: result of runSoak ({ plan, stopReason, elapsedMs, scenarios }); aggregate: result of soakstats.aggregate.
  */
@@ -38,6 +49,7 @@ function buildReport({ commit, seed, run, aggregate, environment, dataProfile = 
     startedAtUtc, finishedAtUtc,
     configuration: { vus: o.vus, plannedDurationSeconds: o.durationMs / 1000, rampUpSeconds: o.rampUpMs / 1000, warmupSeconds: warmupMs / 1000, thinkMs: o.thinkMs, thinkDistribution: o.thinkDistribution, bucketSeconds: bucketMs / 1000, scenarios: o.scenarioIds },
     run: { stopReason: run.stopReason, elapsedSeconds: Math.round(run.elapsedMs) / 1000 },
+    warnings: thinkTimeWarnings(o.thinkMs, aggregate.overall),
     timing: { method: "coordinated-omission-safe: corrected = completion minus the INTENDED start from the plan; service = send to last byte; percentiles are nearest-rank over successful (2xx) requests after warm-up; see docs/PERF-LOAD-STAGE2.md for the limits" },
     warmupExcludedRequests: aggregate.warmupExcluded,
     overall: aggregate.overall,
@@ -58,6 +70,7 @@ function toMarkdown(r) {
   L.push(`- Started: ${r.startedAtUtc}; finished: ${r.finishedAtUtc}`, "");
   const c = r.configuration;
   L.push("## Configuration", "", `- Virtual users: ${c.vus}; planned duration: ${c.plannedDurationSeconds} s; ramp-up: ${c.rampUpSeconds} s; warm-up excluded: ${c.warmupSeconds} s`, `- Think time: ${c.thinkDistribution}, mean ${c.thinkMs} ms`, `- Stop reason: ${r.run.stopReason}; elapsed ${r.run.elapsedSeconds} s`, `- Requests excluded as warm-up: ${r.warmupExcludedRequests}`, "");
+  if (r.warnings && r.warnings.length) L.push("## Warnings", "", ...r.warnings.map((x) => `- ${x}`), "");
   L.push("## Overall", "", tableHead(), ...[row("all", r.overall)], "");
   L.push("## Per scenario (milliseconds; percentiles over 2xx responses)", "", tableHead(), ...r.scenarios.map((s) => row(s.id, s)), "");
   L.push("## Status codes", "", ...r.scenarios.map((s) => `- ${s.id}: ${Object.entries(s.byStatus).sort(([a], [b]) => Number(a) - Number(b)).map(([k, v]) => `${k === "0" ? "network/timeout" : k}=${v}`).join(", ") || "none"}`), "");
@@ -69,4 +82,4 @@ function toMarkdown(r) {
 function tableHead() { return "| scenario | requests | ok | refused | errors | service p50 | p90 | p95 | p99 | max | corrected p50 | p90 | p95 | p99 | max |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"; }
 function row(id, s) { const a = s.service, b = s.corrected; return `| ${id} | ${s.requests} | ${s.ok} | ${s.refused} | ${s.errors} | ${f(a.p50)} | ${f(a.p90)} | ${f(a.p95)} | ${f(a.p99)} | ${f(a.max)} | ${f(b.p50)} | ${f(b.p90)} | ${f(b.p95)} | ${f(b.p99)} | ${f(b.max)} |`; }
 
-module.exports = { buildReport, toMarkdown, hostFacts, notVerified, NO_THRESHOLD };
+module.exports = { buildReport, toMarkdown, hostFacts, notVerified, thinkTimeWarnings, NO_THRESHOLD };
