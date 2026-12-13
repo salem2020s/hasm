@@ -16,6 +16,17 @@ namespace Hasm.Infrastructure.Access;
 /// </summary>
 internal static class PrivilegedGrantScan
 {
+    /// <summary>The companies where the user has an unrevoked membership, sorted (the lock order of <see cref="AdministratorContinuity.LockCompanyAsync"/> callers that take several).</summary>
+    public static async Task<IReadOnlyList<Guid>> MemberCompaniesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
+    {
+        var list = new List<Guid>();
+        await using var cmd = new NpgsqlCommand($"SELECT {M.CompanyId} FROM {M.Table} WHERE {M.UserId} = @u AND {M.RevokedAtUtc} IS NULL ORDER BY {M.CompanyId}", conn, tx);
+        cmd.Parameters.AddWithValue("u", userId);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(r.GetGuid(0));
+        return list;
+    }
+
     public static async Task<IReadOnlyList<Guid>> CompaniesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
     {
         var privileged = new HashSet<Guid>();

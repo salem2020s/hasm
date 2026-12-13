@@ -235,7 +235,8 @@ public static class AuthEndpoints
             AuthService.SetStateStatus.ActorNotActive => Error(403, "forbidden"),
             // H2 (Phase 4.1 S4): re-activating an identity administrator is a sensitive grant. Until slice S4b adds the approval endpoints and the request id on this route, it is refused here (fail closed); see docs/PHASE-4.1-S4-PLAN.md section 7.
             AuthService.SetStateStatus.ApprovalRequired or AuthService.SetStateStatus.ApprovalRefused => Error(409, "admin_approval_required"),
-            AuthService.SetStateStatus.ReactivationApprovalRequired => Error(403, "reactivation_approval_required"),
+            // review F-4: name the companies so the request can be filed (`Hasm.Admin approval-request-access user-reactivation <login> --executor <login> --companies <ids> --operator <login>`); the caller is an identity administrator
+            AuthService.SetStateStatus.ReactivationApprovalRequired => Results.Json(new { error = "reactivation_approval_required", companies = await auth.PrivilegedReactivationCompaniesAsync(id, http.RequestAborted) }, statusCode: 403),
             AuthService.SetStateStatus.ReactivationApprovalRefused => Error(403, claim?.RefusalCode is { } refusal && RefusalCodes.Contains(refusal) ? refusal : "approval_refused"),
             _ => Error(404, "not_found"),
         };

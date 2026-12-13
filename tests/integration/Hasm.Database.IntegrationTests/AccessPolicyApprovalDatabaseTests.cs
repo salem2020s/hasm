@@ -127,7 +127,7 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
         Ok(await Gated.AssignRoleAsync(admin.Id, company, latecomer.Id, role, ScopeKind.Company, null));
         Fails(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, stale), AccessStatus.Conflict, "role_holders_changed_since_request");
 
-        Clock.Advance(TimeSpan.FromMinutes(1));
+        Clock.Advance(TimeSpan.FromMinutes(5));                                                                              // beyond the clock-skew allowance
         var fresh = await Approved(AccessChangeApprovals.RolePermissions(company, admin.Id, role, [Ordinary, Privileged]));   // the approver now sees the current holder
         Ok(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, fresh));
         Assert.Equal(1L, await RoleHas(role, Privileged));
@@ -145,8 +145,8 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
 
         var held = Ok(await Gated.CreateRoleAsync(admin.Id, company, "Held", [Ordinary])).Id;
         var early = await NewMember(company, admin);
-        Ok(await Gated.AssignRoleAsync(admin.Id, company, early.Id, held, ScopeKind.Company, null));                    // BEFORE the filing
-        Clock.Advance(TimeSpan.FromMinutes(1));
+        Ok(await Gated.AssignRoleAsync(admin.Id, company, early.Id, held, ScopeKind.Company, null));                    // BEFORE the filing (and beyond the clock-skew allowance)
+        Clock.Advance(TimeSpan.FromMinutes(5));
         var request = await Approved(AccessChangeApprovals.RolePermissions(company, admin.Id, held, [Ordinary, Privileged]));
         Clock.Advance(TimeSpan.FromMinutes(1));
         var passing = await NewMember(company, admin);
@@ -480,7 +480,7 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
     }
 
     [PostgresFact]
-    public async Task M3_revoking_the_only_covered_assignment_without_a_substitute_is_still_a_downgrade_and_deactivation_or_membership_revocation_do_not_change_coverage()
+    public async Task M3_revoking_the_only_covered_assignment_without_a_substitute_is_still_a_downgrade_and_deactivation_does_not_change_coverage()
     {
         await Setup();
         var c = await Covered();
@@ -490,9 +490,42 @@ public class AccessPolicyApprovalDatabaseTests : AccessTestBase
         // deactivating the covered role keeps the assignment, so coverage (role ids, not their activity) is unchanged and no approval is involved
         Ok(await Gated.DeactivateRoleAsync(c.Admin.Id, c.Company, c.Covered));
         Assert.True(await Policies.RequiresMfaAsync(c.User.Id, c.Company));
-        // revoking the whole membership removes the user from the company: not a coverage downgrade
-        Ok(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id));
+    }
+
+    [PostgresFact]
+    public async Task M3_revoking_the_membership_of_a_covered_user_needs_an_approval_so_revoke_regrant_and_an_uncovered_role_is_not_a_bypass()
+    {
+        await Setup();
+        var c = await Covered();
+        // step 1 of the substitution: revoke the membership (which revokes every assignment and so the coverage) with no approval
+        Refused(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id), "approval_required");
+        Assert.True(await Policies.RequiresMfaAsync(c.User.Id, c.Company));                                                // rolled back: still covered
+        Assert.Equal(1L, await RoleAssignments(c.Company, c.Covered));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {M.Table} WHERE {M.UserId} = @u AND {M.CompanyId} = @c AND {M.RevokedAtUtc} IS NULL", ("u", c.User.Id), ("c", c.Company)));
+
+        var stranger = (await Eligible("stranger")).User;
+        var wrongUser = await Approved(AccessChangeApprovals.MfaCoverageMembershipRemoval(c.Company, c.Admin.Id, stranger.Id));
+        Refused(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id, default, wrongUser), "payload_mismatch");
+        var wrongExecutor = await Approved(AccessChangeApprovals.MfaCoverageMembershipRemoval(c.Company, stranger.Id, c.User.Id));
+        Refused(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id, default, wrongExecutor), "payload_mismatch");
+        var assignmentKind = await Approved(AccessChangeApprovals.MfaCoverageRemoval(c.Company, c.Admin.Id, c.CoveredAssignment, c.User.Id, c.Covered));
+        Refused(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id, default, assignmentKind), "payload_mismatch");   // another kind
+
+        var good = await Approved(AccessChangeApprovals.MfaCoverageMembershipRemoval(c.Company, c.Admin.Id, c.User.Id));
+        Ok(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, c.User.Id, default, good));
         Assert.False(await Policies.RequiresMfaAsync(c.User.Id, c.Company));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOf(good));
+        Assert.Equal(1L, await CompanyEventsNaming(c.Company, AccessEvent.MembershipRevoked, good));
+    }
+
+    [PostgresFact]
+    public async Task M3_revoking_the_membership_of_an_uncovered_user_stays_direct()
+    {
+        await Setup();
+        var c = await Covered();
+        var other = await NewMember(c.Company, c.Admin);
+        Ok(await Gated.AssignRoleAsync(c.Admin.Id, c.Company, other.Id, c.Uncovered, ScopeKind.Company, null));
+        Ok(await Gated.RevokeMembershipAsync(c.Admin.Id, c.Company, other.Id));
     }
 
     [PostgresFact]

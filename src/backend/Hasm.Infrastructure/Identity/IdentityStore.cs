@@ -210,6 +210,14 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     }
 
 
+    /// <summary>The companies where re-activating the user would revive a privileged grant (D-596 M-2): shown to the identity administrator whose reactivation was refused, so the exact set to name in the approval request is known. Read-only.</summary>
+    public async Task<IReadOnlyList<Guid>> PrivilegedReactivationCompaniesAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        return await PrivilegedGrantScan.CompaniesAsync(conn, tx, userId, ct);
+    }
+
     /// <summary>TEST SUPPORT ONLY (internal; never configuration; the pattern of <c>AccessService.UnapprovedPrivilegedChangesForTests</c>): lets the pre-existing identity and access tests re-activate users without the D-596 M-2 approval so they keep testing what they test. Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>).</summary>
     internal bool UnapprovedReactivationsForTests { get; set; }
 
@@ -221,7 +229,7 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     /// advisory lock as the access service plus an identity-administrator lock, so concurrent disables, locks and
     /// revocations serialize and the later one sees the earlier one's effect. When <paramref name="actorUserId"/> is given, the
     /// actor must still be Active inside the lock (mutual disabling by two administrators cannot both succeed).
-    /// Re-activating a user is never blocked. A company that already has no administrator does not block anything.
+    /// Re-activating an identity administrator needs an Approved request, and so does re-activating any other user who would regain a privileged grant (D-596 M-2); otherwise re-activation is not blocked. A company that already has no administrator does not block anything.
     /// </summary>
     public async Task<SetStateOutcome> SetStateAsync(Guid? actorUserId, Guid userId, UserState state, CancellationToken ct = default, Hasm.Infrastructure.Approvals.ApprovalClaim? approval = null)
     {
@@ -282,6 +290,10 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
                 // D-596 M-2 (option A): re-activating any OTHER user revives their unrevoked assignments, so when that would hand them a privileged effective grant in any company it needs an Approved request bound to the executor, the user
                 // and the exact company set, consumed in THIS transaction before any audit event of it. A disabled user cannot receive new grants (assignment and membership grants require an Active user), so the set cannot grow between the
                 // read and the commit; if it shrinks the payload no longer matches and the claim refuses (fail closed).
+                // review F-3: the company administration locks of every company the user is a member of are taken first (sorted: the same order any multi-company holder uses, and they are taken after, never before, the identity-administrator
+                // lock), so a role widening or another access change of those companies is serialized with this decision instead of racing it.
+                if (!UnapprovedReactivationsForTests)
+                    foreach (var memberCompany in await PrivilegedGrantScan.MemberCompaniesAsync(conn, tx, userId, ct)) await AdministratorContinuity.LockCompanyAsync(conn, tx, memberCompany, ct);
                 var companies = UnapprovedReactivationsForTests ? Array.Empty<Guid>() : await PrivilegedGrantScan.CompaniesAsync(conn, tx, userId, ct);
                 if (companies.Count > 0)
                 {

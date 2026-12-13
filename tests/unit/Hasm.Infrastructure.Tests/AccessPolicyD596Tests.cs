@@ -105,4 +105,25 @@ public class AccessPolicyD596Tests
     {
         Assert.Null(Parse("approval-request-access", "user-reactivation", "alice", "--executor", Exec, "--executor", "other", "--operator", Op, "--companies", Company.ToString("D")));
     }
+
+    [Fact]
+    public void A_membership_removal_payload_binds_company_executor_and_user_and_differs_from_the_assignment_kind()
+    {
+        var a = AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Executor, User);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageMembershipRemoval(Company2, Executor, User).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Guid.NewGuid(), User).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Executor, Guid.NewGuid()).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.Membership(Company, Executor, User).Hash);
+        Assert.NotEqual(a.Hash, AccessChangeApprovals.MfaCoverageRemoval(Company, Executor, Guid.Empty, User, Guid.Empty).Hash);
+        Assert.Equal(User.ToString("D"), a.TargetRef);
+    }
+
+    [Fact]
+    public void A_membership_removal_request_needs_the_user_and_builds_the_same_payload_as_the_service()
+    {
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-membership-removal", Company.ToString("D"), "--executor", Exec, "--operator", Op));
+        Assert.Null(Parse("approval-request-access", "mfa-coverage-membership-removal", Company.ToString("D"), "--executor", Exec, "--operator", Op, "--user", "bob", "--role", Role.ToString("D")));
+        var spec = Parse("approval-request-access", "mfa-coverage-membership-removal", Company.ToString("D"), "--executor", Exec, "--operator", Op, "--user", "bob");
+        Assert.Equal(AccessChangeApprovals.MfaCoverageMembershipRemoval(Company, Executor, User).Json, spec!.Payload(Executor, User).Json);
+    }
 }

@@ -8,6 +8,7 @@ using C = Hasm.Infrastructure.SystemDatabase.SystemSchema.Company;
 using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy;
 using MR = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole;
 using R = Hasm.Infrastructure.SystemDatabase.SystemSchema.Role;
+using RA = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
 using RP = Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 
@@ -90,6 +91,7 @@ public static class ApprovalDescriber
             lines.Add($"Role:              {name ?? "(role not found)"} [{roleId}]{(roleId == PresetRoles.CompanyAdministratorId ? " (Company Administrator preset: PRIVILEGED)" : "")}");
             if (kind == AccessChangeApprovals.KindRolePermissions && current is not null)
             {
+                await foreach (var holderLine in HolderLinesAsync(conn, roleId, roleCompany, ct)) lines.Add(holderLine);   // review F-3: the CURRENT holders, disabled ones included, are what the widening reaches
                 var currentPrivileged = AccessChangeApprovals.PrivilegedOf(current);
                 lines.Add($"Role today holds {current.Count} permission(s), {currentPrivileged.Count} privileged.");
                 if (root.TryGetProperty("privileged", out var proposed) && proposed.ValueKind == JsonValueKind.Array)
@@ -152,6 +154,20 @@ public static class ApprovalDescriber
         await using var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND ({R.CompanyId} IS NULL OR {R.CompanyId} = @c)", conn);
         cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
         return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
+    private static async IAsyncEnumerable<string> HolderLinesAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var holders = new List<string>();
+        await using (var cmd = new NpgsqlCommand(
+            $"SELECT u.{U.Login}, u.{U.State} FROM {RA.Table} a JOIN {U.Table} u ON u.{U.Id} = a.{RA.UserId} WHERE a.{RA.CompanyId} = @c AND a.{RA.RoleId} = @r AND a.{RA.RevokedAtUtc} IS NULL ORDER BY u.{U.Login}", conn))
+        {
+            cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) holders.Add($"  holder: {r.GetString(0)} ({(r.GetInt16(1) == 0 ? "active" : "NOT ACTIVE: would be widened when re-activated")})");
+        }
+        yield return $"Current holders of the role ({holders.Count}; cost-center assignments are not listed):";
+        foreach (var h in holders) yield return h;
     }
 
     private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)

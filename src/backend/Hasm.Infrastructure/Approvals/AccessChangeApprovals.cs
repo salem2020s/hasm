@@ -21,7 +21,7 @@ namespace Hasm.Infrastructure.Approvals;
 public static class AccessChangeApprovals
 {
     public const string KindRoleCreate = "role-create", KindRolePermissions = "role-permissions", KindMembership = "membership", KindRoleAssignment = "role-assignment", KindMfaPolicyDowngrade = "mfa-policy-downgrade",
-        KindUserReactivation = "user-reactivation", KindMfaCoverageRemoval = "mfa-coverage-removal";
+        KindUserReactivation = "user-reactivation", KindMfaCoverageRemoval = "mfa-coverage-removal", KindMfaCoverageMembershipRemoval = "mfa-coverage-membership-removal";
 
     // ------------------------------------------------------------------ the classification (reviewed; fail closed through PrivilegedAccess)
 
@@ -100,6 +100,10 @@ public static class AccessChangeApprovals
     public static ApprovalPayload MfaCoverageRemoval(Guid companyId, Guid executorId, Guid assignmentId, Guid userId, Guid roleId) =>
         Build(userId.ToString("D"),
             ("assignment", Id(assignmentId)), ("company", Id(companyId)), ("executor", Id(executorId)), ("kind", Str(KindMfaCoverageRemoval)), ("role", Id(roleId)), ("user", Id(userId)));
+
+    /// <summary>D-596 M-3 (review F-1): revoking the MEMBERSHIP of a user the company MFA policy covers revokes every assignment at once, so it removes the coverage like a role substitution would (revoke, re-grant, assign an equivalent uncovered role). Bound to company, executor and user.</summary>
+    public static ApprovalPayload MfaCoverageMembershipRemoval(Guid companyId, Guid executorId, Guid userId) =>
+        Build(userId.ToString("D"), ("company", Id(companyId)), ("executor", Id(executorId)), ("kind", Str(KindMfaCoverageMembershipRemoval)), ("user", Id(userId)));
 
     // ------------------------------------------------------------------ canonical JSON (members in ordinal key order, no whitespace, System.Text.Json string escaping)
 

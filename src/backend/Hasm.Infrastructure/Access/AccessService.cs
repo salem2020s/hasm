@@ -515,13 +515,18 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         return AccessResult<RoleView>.Ok(ToView(role with { Permissions = perms }));
     }
 
+    /// <summary>The tolerated difference between the clock that stamped the approval request and the clock that stamps assignments (review F-2 of the D-596 branch review).</summary>
+    public static readonly TimeSpan FilingClockSkewAllowance = TimeSpan.FromMinutes(2);
+
     /// <summary>True when an unrevoked assignment of the role (company table or cost-center table) was granted AFTER the approval request was filed, or when the filing time cannot be read (fail closed).</summary>
     private static async Task<bool> HolderAppearedAfterFilingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid companyId, Guid roleId, Guid requestId, CancellationToken ct)
     {
-        const string filed = "(SELECT {0} FROM {1} WHERE {2} = @i)";
-        var filedAt = string.Format(filed, Ap.RequestedAtUtc, Ap.Table, Ap.Id);
+        // review F-2: the filing time comes from the filing tool's clock and the assignment time from the API's (or offline tool's) clock, two process clocks. An assignment counts as "after filing" from
+        // FilingClockSkewAllowance BEFORE the recorded filing time on (fail closed: a holder granted inside the allowance before filing needs a re-filing too). Hosts must keep their clocks synchronized within it.
+        var filedAt = $"((SELECT {Ap.RequestedAtUtc} FROM {Ap.Table} WHERE {Ap.Id} = @i) - interval '{(int)FilingClockSkewAllowance.TotalSeconds} seconds')";
+        var filedExists = $"(SELECT {Ap.RequestedAtUtc} FROM {Ap.Table} WHERE {Ap.Id} = @i)";
         await using var cmd = new NpgsqlCommand(
-            $"SELECT {filedAt} IS NULL " +
+            $"SELECT {filedExists} IS NULL " +
             $"OR EXISTS (SELECT 1 FROM {A.Table} WHERE {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL AND {A.GrantedAtUtc} > {filedAt}) " +
             $"OR EXISTS (SELECT 1 FROM {CCA.Table} WHERE {CCA.CompanyId} = @c AND {CCA.RoleId} = @r AND {CCA.RevokedAtUtc} IS NULL AND {CCA.GrantedAtUtc} > {filedAt})", conn, tx);
         cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId); cmd.Parameters.AddWithValue("i", requestId);
@@ -637,7 +642,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// Revokes the membership and, in the same transaction, every active role assignment of the user in this company and the
     /// company selection of the user's sessions. The actor must hold every permission the target holds (cannot remove someone more powerful).
     /// </summary>
-    public async Task<AccessResult<bool>> RevokeMembershipAsync(Guid actorUserId, Guid companyId, Guid targetUserId, CancellationToken ct = default)
+    public async Task<AccessResult<bool>> RevokeMembershipAsync(Guid actorUserId, Guid companyId, Guid targetUserId, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -653,6 +658,11 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         var target = await LoadEffectiveAsync(conn, tx, targetUserId, companyId, requireActiveUser: false, ct);
         if (target.Grants.Any(g => !actor.CanGrant(g.Permissions, new ScopeTarget(g.Scope, g.ScopeId)))) return Denied<bool>("target_has_higher_privileges");
         if (await AdministratorContinuity.WouldRemoveLastAsync(conn, tx, companyId, targetUserId, null, ct)) return AccessResult<bool>.Fail(AccessStatus.Conflict, "last_administrator");
+
+        // D-596 M-3 (review F-1): the membership revocation revokes EVERY assignment, so a user the company MFA policy covers is uncovered afterwards; with a re-grant of the membership and an equivalent uncovered role that is the
+        // role substitution M-3 = B decided needs an independent approval. Coverage is read under the shared company policy lock (lock order: administration, then policy); the claim comes before the first audit event.
+        await MfaPolicyService.LockCompanyPolicyAsync(conn, tx, companyId, exclusive: false, ct);
+        var coveredBefore = await MfaPolicyService.RequiresAsync(conn, tx, targetUserId, companyId, ct);
 
         var now = clock.GetUtcNow();
         int revoked;
@@ -683,6 +693,9 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             await mem.ExecuteNonQueryAsync(ct);
         }
         await SessionRow.ClearCompanyAsync(conn, tx, keys, targetUserId, companyId, now, ct);
+        if (coveredBefore && !await MfaPolicyService.RequiresAsync(conn, tx, targetUserId, companyId, ct)
+            && await ConsumeApprovalAsync<bool>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.MfaCoverageMembershipRemoval(companyId, actorUserId, targetUserId), null, ct) is { } refusedMembership)
+            return refusedMembership;   // before the first audit event; the revocation rolls back
         await WriteAuditAsync(conn, tx, actorUserId, companyId, targetUserId, null, AccessEvent.MembershipRevoked, $"assignments revoked: {revoked}", ct);
         await CommitAuditedAsync(tx, ct);
         return AccessResult<bool>.Ok(true);

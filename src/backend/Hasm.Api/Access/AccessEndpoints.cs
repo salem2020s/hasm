@@ -277,11 +277,12 @@ public static class AccessEndpoints
             m => Results.Json(new { userId = m.UserId, login = m.Login, displayName = m.DisplayName }, statusCode: 201));
     }
 
-    private static async Task<IResult> RevokeMembership(Guid userId, HttpContext http, AccessService access)
+    // approvalRequestId (query, D-596 M-3): consumed when the revocation removes the user's MFA-policy coverage; ignored otherwise.
+    private static async Task<IResult> RevokeMembership(Guid userId, Guid? approvalRequestId, HttpContext http, AccessService access)
     {
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
-        return Map(await access.RevokeMembershipAsync(actor!.UserId, actor.CompanyId, userId, http.RequestAborted), _ => Results.NoContent());
+        return Map(await access.RevokeMembershipAsync(actor!.UserId, actor.CompanyId, userId, http.RequestAborted, approvalRequestId), _ => Results.NoContent());
     }
 
     // ---- assignments

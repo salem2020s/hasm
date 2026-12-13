@@ -13,6 +13,7 @@ namespace Hasm.Infrastructure.Approvals;
 /// approval-request-access role-assignment      &lt;company-id&gt; --executor &lt;login&gt; --user &lt;login&gt; --role &lt;role-id&gt; --scope company|branch|warehouse|costcenter [--scope-id &lt;id&gt;] --operator &lt;administrator-login&gt;
 /// approval-request-access mfa-policy-downgrade &lt;company-id&gt; --executor &lt;login&gt; --policy off|roles|all --from-revision &lt;n&gt; [--roles &lt;id,id,...&gt;] --operator &lt;administrator-login&gt;
 /// approval-request-access mfa-coverage-removal &lt;company-id&gt; --executor &lt;login&gt; --assignment &lt;assignment-id&gt; --user &lt;login&gt; --role &lt;role-id&gt; --operator &lt;administrator-login&gt;      (D-596 M-3)
+/// approval-request-access mfa-coverage-membership-removal &lt;company-id&gt; --executor &lt;login&gt; --user &lt;login&gt; --operator &lt;administrator-login&gt;      (D-596 M-3: revoking the membership of a covered user)
 /// approval-request-access user-reactivation    &lt;user-login&gt; --executor &lt;login&gt; --companies &lt;id,id,...&gt; --operator &lt;administrator-login&gt;      (D-596 M-2: the companies where the user holds a privileged grant; the third argument is the user, not a company)
 /// </code>
 /// </summary>
@@ -30,6 +31,7 @@ public sealed record AccessApprovalRequestSpec(
         [AccessChangeApprovals.KindRoleAssignment] = ["--executor", "--operator", "--user", "--role", "--scope", "--scope-id"],
         [AccessChangeApprovals.KindMfaPolicyDowngrade] = ["--executor", "--operator", "--policy", "--from-revision", "--roles"],
         [AccessChangeApprovals.KindMfaCoverageRemoval] = ["--executor", "--operator", "--assignment", "--user", "--role"],
+        [AccessChangeApprovals.KindMfaCoverageMembershipRemoval] = ["--executor", "--operator", "--user"],
         [AccessChangeApprovals.KindUserReactivation] = ["--executor", "--operator", "--companies"],
     };
 
@@ -73,6 +75,8 @@ public sealed record AccessApprovalRequestSpec(
                 if (companies is null || companies.Count is 0 or > 50 || companies.Any(c => c is null) || companies.Select(c => c!.Value).Distinct().Count() != companies.Count) return null;
                 return new(args[1], Guid.Empty, executor, op, null, null, null, args[2], null, null, null, null, null, null, [.. companies.Select(c => c!.Value)]);
             }
+            case AccessChangeApprovals.KindMfaCoverageMembershipRemoval:
+                return Opt("--user") is { } removedUser ? new(args[1], company, executor, op, null, null, null, removedUser, null, null, null, null, null) : null;
             case AccessChangeApprovals.KindMfaCoverageRemoval:
             {
                 if (Id(Opt("--assignment")) is not { } assignment || Id(Opt("--role")) is not { } coveredRole || Opt("--user") is not { } coveredUser) return null;
@@ -107,6 +111,7 @@ public sealed record AccessApprovalRequestSpec(
         AccessChangeApprovals.KindMembership => AccessChangeApprovals.Membership(CompanyId, executorId, targetUserId!.Value),
         AccessChangeApprovals.KindRoleAssignment => AccessChangeApprovals.RoleAssignment(CompanyId, executorId, RoleId!.Value, targetUserId!.Value, Scope!.Value, ScopeId),
         AccessChangeApprovals.KindMfaCoverageRemoval => AccessChangeApprovals.MfaCoverageRemoval(CompanyId, executorId, AssignmentId!.Value, targetUserId!.Value, RoleId!.Value),
+        AccessChangeApprovals.KindMfaCoverageMembershipRemoval => AccessChangeApprovals.MfaCoverageMembershipRemoval(CompanyId, executorId, targetUserId!.Value),
         AccessChangeApprovals.KindUserReactivation => AccessChangeApprovals.UserReactivation(executorId, targetUserId!.Value, Companies!),
         _ => AccessChangeApprovals.MfaPolicyDowngrade(CompanyId, executorId, FromRevision!.Value, Policy!.Value, Roles!),
     };
