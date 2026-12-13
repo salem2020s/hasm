@@ -36,7 +36,7 @@ async function main() {
   const worker = F.spawnSleeper();
   const wbase = area ? path.join(area, 'workers') : work; fs.mkdirSync(wbase, { recursive: true, mode: 0o755 });
   const wt = path.join(wbase, 'wt'); git(work, 'clone', '-q', repo, wt);
-  const mkRsv = (n, over) => { const r = F.rsvAt(clk.t + n * 1000, { base_sha: BASE, worktree: wt, expected_tests: ['pg-all'], ...over }); return { r, text: JSON.stringify(r) }; };
+  const mkRsv = (n, over) => { const r = F.rsvAt(clk.t + n * 1000, { base_sha: BASE, worktree: wt, expected_tests: ['class-SmokeTests'], ...over }); return { r, text: JSON.stringify(r) }; };
   const LOCK = { state: 'ACTIVE', owner: 'session_X', lock_seq: 17 };
   try {
     // 1 reserve
@@ -55,9 +55,9 @@ async function main() {
       fs.mkdirSync(path.join(area, 'results'), { mode: 0o755 }); fs.writeFileSync(path.join(area, 'broker.json'), JSON.stringify({ policy: { local_workers_enabled: true } })); CREATED_USER = spawnSync('/usr/bin/getent', ['passwd', 'lsdktest']).status !== 0; B.ensureUnprivUser({ unpriv: cfgU });
       const cfg = { schema: 'hasm-local-sdk-pg-boundary-config/1', unpriv: cfgU, pin_root: pins, work_root: path.join(area, 'work'), worker_root: wbase, results_root: path.join(area, 'results'), broker_state_dir: path.join(bdir, 'state'), broker_config: path.join(area, 'broker.json'), test_mode: true, dry_run: true, self_dir_check: false };
       const cf = path.join(area, 'b.json'); fs.writeFileSync(cf, JSON.stringify(cfg));
-      const r = B.execute(cf, ['--reservation-id', rid, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
+      const r = B.execute(cf, ['--reservation-id', rid, '--shard', 'class-SmokeTests'], { HASM_SDK_ENV: 'test' });
       rec('pg boundary dry run (pins verified, plan built, nothing executed)', r.exit === 0 && r.summary.dry_run === true, JSON.stringify(r.summary).slice(0, 200));
-      const bad = B.execute(cf, ['--reservation-id', rid, '--shard', 'pg-all', '--extra'], { HASM_SDK_ENV: 'test' }); rec('pg boundary refuses an extra argument (exit 17)', bad.exit === 17);
+      const bad = B.execute(cf, ['--reservation-id', rid, '--shard', 'class-SmokeTests', '--extra'], { HASM_SDK_ENV: 'test' }); rec('pg boundary refuses an extra argument (exit 17)', bad.exit === 17);
     } else { rec('pg boundary dry run', false, 'NOT VERIFIED: needs root', 'SKIPPED'); }
     git(wt, 'checkout', '-q', '-b', R1.r.branch);   // the worktree is on the reservation branch, as the owner prepares it
     // 4 worker commit and scope check with the verifier library

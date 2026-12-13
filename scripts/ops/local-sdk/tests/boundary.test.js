@@ -60,11 +60,11 @@ const refused = (fn, re) => assert.throws(fn, (e) => { assert.equal(e.code, 17, 
 
 // ------------------------------------------------------------- arguments
 test('args: only "--reservation-id <id> --shard <name>" is accepted', () => {
-  assert.deepEqual(B.validateArgs(['--reservation-id', F.RID, '--shard', 'pg-all']), { reservation_id: F.RID, shard: 'pg-all' });
+  assert.deepEqual(B.validateArgs(['--reservation-id', F.RID, '--shard', 'class-SmokeTests']), { reservation_id: F.RID, shard: 'class-SmokeTests' });
 });
 test('args: every other form is refused', () => {
-  const ok = ['--reservation-id', F.RID, '--shard', 'pg-all'];
-  for (const bad of [[], ok.slice(0, 2), [...ok, '--build'], [...ok, 'extra'], ['--shard', 'pg-all', '--reservation-id', F.RID], ['--reservation-id', 'RSV-bad', '--shard', 'pg-all'], ['--reservation-id', F.RID, '--shard', '../x'],
+  const ok = ['--reservation-id', F.RID, '--shard', 'class-SmokeTests'];
+  for (const bad of [[], ok.slice(0, 2), [...ok, '--build'], [...ok, 'extra'], ['--shard', 'class-SmokeTests', '--reservation-id', F.RID], ['--reservation-id', 'RSV-bad', '--shard', 'class-SmokeTests'], ['--reservation-id', F.RID, '--shard', '../x'],
     ['--reservation-id', F.RID, '--shard', 'a;rm -rf /'], ['--reservation-id', F.RID, '--shard', ''], ['--reservation-id', F.RID, '--shard', 'x'.repeat(65)], ['--reservation-id', F.RID, '--shard', '$(id)'], ['--worktree', '/tmp/x', '--shard', 'a'], 'str', null]) refused(() => B.validateArgs(bad));
 });
 
@@ -202,7 +202,7 @@ async function setupBroker(rsvOver = {}, { admit = true, status = 'IN_PROGRESS' 
   fs.rmSync(path.join(ROOT_AREA, 'broker'), { recursive: true, force: true }); fs.mkdirSync(path.join(ROOT_AREA, 'broker'), { mode: 0o755 });
   const clk = { t: Date.now(), now: () => clk.t };
   const ctx = F.mkBroker({ dir: path.join(ROOT_AREA, 'broker'), clk });
-  const wt = plantWorktree('wt-' + Math.random().toString(16).slice(2, 8)); const rsv = F.rsvAt(clk.t, { base_sha: BASE_SHA, worktree: wt, expected_tests: ['pg-all'], ...rsvOver });
+  const wt = plantWorktree('wt-' + Math.random().toString(16).slice(2, 8)); const rsv = F.rsvAt(clk.t, { base_sha: BASE_SHA, worktree: wt, expected_tests: ['class-SmokeTests'], ...rsvOver });
   const text = JSON.stringify(rsv); const s = F.spawnSleeper(); sleepers.push(s);
   const r = await ctx.b.reserve({ text, facts: F.attFacts(text) }); assert.equal(r.exit, 0, JSON.stringify(r.verdict.reasons));
   await ctx.b.register('local-sdk-1', s.pid, s.start);
@@ -213,24 +213,24 @@ async function setupBroker(rsvOver = {}, { admit = true, status = 'IN_PROGRESS' 
   return { ctx, rsv, wt };
 }
 rt('authorize: valid admitted reservation is accepted', async () => {
-  freshPins(); const { rsv } = await setupBroker(); const a = B.authorize(mkCfg(), { reservation_id: rsv.reservation_id, shard: 'pg-all' }); assert.equal(a.workers, 2);
+  freshPins(); const { rsv } = await setupBroker(); const a = B.authorize(mkCfg(), { reservation_id: rsv.reservation_id, shard: 'class-SmokeTests' }); assert.equal(a.workers, 2);
 });
 rt('authorize: not admitted, wrong shard, paused, unknown reservation, expired are refused (17)', async () => {
   freshPins();
-  let x = await setupBroker({}, { admit: false }); refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /NOT_ADMITTED/);
+  let x = await setupBroker({}, { admit: false }); refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }), /NOT_ADMITTED/);
   x = await setupBroker(); refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'other' }), /SHARD_NOT_IN_RESERVATION/);
-  refused(() => B.authorize(mkCfg(), { reservation_id: F.RID, shard: 'pg-all' }), /UNKNOWN/);
-  refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, Date.now() + 7 * 3600e3), /verifier/);
-  x = await setupBroker({}, { status: 'PAUSED' }); refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /verifier/);
+  refused(() => B.authorize(mkCfg(), { reservation_id: F.RID, shard: 'class-SmokeTests' }), /UNKNOWN/);
+  refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }, Date.now() + 7 * 3600e3), /verifier/);
+  x = await setupBroker({}, { status: 'PAUSED' }); refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }), /verifier/);
 });
 rt('authorize: a reservation without pg workers is refused', async () => {
   freshPins(); const x = await setupBroker({ resources: { cpu_share: 2, ram_gib: 6, disk_gib: 10, pg_workers: 0, heavy_build_slot: false } }, { admit: false });
-  refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /no pg workers|NOT_ADMITTED/);
+  refused(() => B.authorize(mkCfg(), { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }), /no pg workers|NOT_ADMITTED/);
 });
 rt('authorize: the broker state file must itself be root-owned with safe parents', async () => {
   freshPins(); const x = await setupBroker(); const cfg = mkCfg({ broker_state_dir: path.join(WRITABLE, 'state') }); fs.mkdirSync(cfg.broker_state_dir, { recursive: true });
   fs.copyFileSync(path.join(ROOT_AREA, 'broker', 'state', 'state.json'), path.join(cfg.broker_state_dir, 'state.json'));
-  refused(() => B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }), /writable|not root-owned/);
+  refused(() => B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }), /writable|not root-owned/);
 });
 rt('worktree: must resolve under worker_root; symlink escape and sibling-prefix tricks are refused', () => {
   const cfg = mkCfg(); const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lsout-')); const link = path.join(WORKER_ROOT, 'escape'); fs.symlinkSync(outside, link);
@@ -241,7 +241,7 @@ rt('worktree: must resolve under worker_root; symlink escape and sibling-prefix 
 });
 rt('plan: root steps are only allow-listed binaries or pinned scripts; test and build run unprivileged; run-isolated.sh and run-pg-tests.sh are never executed', async () => {
   freshPins(); const x = await setupBroker(); const cfg = mkCfg(); const pins = B.verifyPins(cfg.pin_root, BASE_SHA);
-  const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }); const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, auth, pins, path.join(ROOT_AREA, 'work', 'run-x'));
+  const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }); const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }, auth, pins, path.join(ROOT_AREA, 'work', 'run-x'));
   const steps = [...plan.outer, ...plan.inner];
   const root = steps.filter((s) => s.who === 'root' && s.argv); assert.ok(root.length >= 3);
   for (const s of root) assert.ok(B.ROOT_BINARIES.has(s.argv[0]) || s.argv[0].startsWith(pins.base + '/'), s.id);
@@ -258,23 +258,23 @@ rt('plan: root steps are only allow-listed binaries or pinned scripts; test and 
 });
 rt('dry run (end to end through the wrapper): validated, planned, nothing executed, results dir untouched', async () => {
   freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg());
-  const cf = writeCfg(mkCfg()); const r = B.execute(cf, ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
+  const cf = writeCfg(mkCfg()); const r = B.execute(cf, ['--reservation-id', x.rsv.reservation_id, '--shard', 'class-SmokeTests'], { HASM_SDK_ENV: 'test' });
   assert.equal(r.exit, 0, JSON.stringify(r.summary)); assert.equal(r.summary.dry_run, true); assert.ok(r.summary.steps.length >= 8);
   assert.ok(!fs.existsSync(path.join(x.wt, 'marker-run-isolated.sh.uid')), 'no planted script executed');
   assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'results')), []); assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')).filter((n) => n !== '.newroot'), [], 'the run directory is removed');
 });
 rt('dry run: every refusal maps to exit 17 and nothing runs (extra argument, tampered pin, unadmitted job)', async () => {
-  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
+  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'class-SmokeTests'];
   assert.equal(B.execute(cf, [...a, '--build'], { HASM_SDK_ENV: 'test' }).exit, 17);
   fs.appendFileSync(path.join(ROOT_AREA, 'pins', BASE_SHA, 'scripts/test-pg/common.sh'), 'x'); const r = B.execute(cf, a, { HASM_SDK_ENV: 'test' }); assert.equal(r.exit, 17); assert.match(r.summary.refused, /PIN_MISMATCH/);
-  freshPins(); const y = await setupBroker({}, { admit: false }); assert.equal(B.execute(cf, ['--reservation-id', y.rsv.reservation_id, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' }).exit, 17);
+  freshPins(); const y = await setupBroker({}, { admit: false }); assert.equal(B.execute(cf, ['--reservation-id', y.rsv.reservation_id, '--shard', 'class-SmokeTests'], { HASM_SDK_ENV: 'test' }).exit, 17);
   assert.equal(B.execute('/nonexistent.json', a, { HASM_SDK_ENV: 'test' }).exit, 17);
 });
 rt('real unprivileged steps: the tree is copied AS the unprivileged user, symlinks stay links, planted scripts run as uid != 0', async () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); freshPins(); const x = await setupBroker();
-  const pins = B.verifyPins(cfg.pin_root, BASE_SHA); const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' });
+  const pins = B.verifyPins(cfg.pin_root, BASE_SHA); const auth = B.authorize(cfg, { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' });
   const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-')); fs.chmodSync(run, 0o711);
-  const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, auth, pins, run);
+  const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'class-SmokeTests' }, auth, pins, run);
   for (const id of ['mkdirs', 'copy-tree-as-unpriv']) { const r = B.runStep(plan.outer.find((s) => s.id === id), {}); assert.equal(r.status, 0, id + (r.stderr || '')); }
   const copy = path.join(run, 'src'); assert.equal(fs.readFileSync(path.join(copy, 'data.txt'), 'utf8'), 'hello'); assert.equal(fs.statSync(path.join(copy, 'data.txt')).uid, UID);
   const sl = fs.lstatSync(path.join(copy, 'shadow-link')); assert.ok(sl.isSymbolicLink() || (sl.isFile() && fs.readFileSync(path.join(copy, 'shadow-link'), 'utf8') === '/etc/shadow'), 'an absolute link out of the tree is a link or (hardened tar) a plain file holding its target text, never a followed copy of the target'); assert.equal(fs.statSync(copy).uid, UID);
@@ -289,32 +289,32 @@ let ridN = 0; const nextRid = () => `RSV-20261212T1000${String(ridN++ % 100).pad
 const resRoot = () => { const d = fs.mkdtempSync(path.join(ROOT_AREA, 'res-')); fs.chmodSync(d, 0o755); return d; };
 rt('results: regular allow-listed files are copied by descriptor with hashes into an exclusively created directory', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const R = resRoot(); const rid = nextRid(); fs.writeFileSync(path.join(s, 'a.trx'), 'trx'); fs.mkdirSync(path.join(s, 'trx')); fs.writeFileSync(path.join(s, 'trx', 'b.log'), 'log');
-  const r = B.copyOutResults(s, R, rid, 'pg-all', lim); assert.deepEqual(r.copied.map((c) => c.name).sort(), ['a.trx', 'trx/b.log']); assert.equal(r.copied[0].sha256.length, 64); assert.ok(fs.existsSync(path.join(R, rid, 'pg-all', 'trx__b.log')));
-  assert.equal(fs.statSync(path.join(R, rid, 'pg-all')).mode & 0o777, 0o700);
+  const r = B.copyOutResults(s, R, rid, 'class-SmokeTests', lim); assert.deepEqual(r.copied.map((c) => c.name).sort(), ['a.trx', 'trx/b.log']); assert.equal(r.copied[0].sha256.length, 64); assert.ok(fs.existsSync(path.join(R, rid, 'class-SmokeTests', 'trx__b.log')));
+  assert.equal(fs.statSync(path.join(R, rid, 'class-SmokeTests')).mode & 0o777, 0o700);
 });
 rt('results: symlinks, FIFOs, oversize files, disallowed extensions and odd names are refused', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const R = resRoot(); const rid = nextRid();
   fs.symlinkSync('/etc/passwd', path.join(s, 'link.log')); spawnSync('/usr/bin/mkfifo', [path.join(s, 'pipe.log')]); fs.writeFileSync(path.join(s, 'big.log'), 'x'.repeat(2000)); fs.writeFileSync(path.join(s, 'run.sh'), '#!/bin/sh'); fs.writeFileSync(path.join(s, 'we ird.log'), 'x'); fs.writeFileSync(path.join(s, 'ok.log'), 'fine');
-  const r = B.copyOutResults(s, R, rid, 'pg-all', lim); assert.deepEqual(r.copied.map((c) => c.name), ['ok.log']);
+  const r = B.copyOutResults(s, R, rid, 'class-SmokeTests', lim); assert.deepEqual(r.copied.map((c) => c.name), ['ok.log']);
   const why = Object.fromEntries(r.refused.map((x) => [x.name, x.why])); assert.match(why['link.log'], /not a regular/); assert.match(why['pipe.log'], /not a regular/); assert.match(why['big.log'], /too large/); assert.match(why['run.sh'], /extension/); assert.match(why['we ird.log'], /name/);
   assert.ok(Object.keys(why).some((k) => /d\n/.test(k) || /\n/.test(k)) === false);
-  assert.ok(!fs.existsSync(path.join(R, rid, 'pg-all', 'link.log')));
+  assert.ok(!fs.existsSync(path.join(R, rid, 'class-SmokeTests', 'link.log')));
 });
 rt('results: file count limit, depth limit; an existing destination (also a planted symlink) is refused, never followed (M1/P2)', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(s, `f${i}.log`), 'x');
-  const R = resRoot(); const r = B.copyOutResults(s, R, nextRid(), 'pg-all', { ...lim, max_result_files: 3 }); assert.equal(r.copied.length, 3); assert.equal(r.refused.length, 2);
+  const R = resRoot(); const r = B.copyOutResults(s, R, nextRid(), 'class-SmokeTests', { ...lim, max_result_files: 3 }); assert.equal(r.copied.length, 3); assert.equal(r.refused.length, 2);
   let deep = s; for (let i = 0; i < 5; i++) { deep = path.join(deep, `d${i}`); fs.mkdirSync(deep); } fs.writeFileSync(path.join(deep, 'deep.log'), 'x');
-  const rid = nextRid(); const r2 = B.copyOutResults(s, R, rid, 'pg-all', lim); assert.ok(r2.refused.some((x) => /too deep/.test(x.why)));
-  refused(() => B.copyOutResults(s, R, rid, 'pg-all', lim), /already exists/); assert.ok(B.copyOutResults(s, R, rid, 'pg-shard-2', lim).copied.length >= 0, 'a second shard of the same reservation gets its own directory');
+  const rid = nextRid(); const r2 = B.copyOutResults(s, R, rid, 'class-SmokeTests', lim); assert.ok(r2.refused.some((x) => /too deep/.test(x.why)));
+  refused(() => B.copyOutResults(s, R, rid, 'class-SmokeTests', lim), /already exists/); assert.ok(B.copyOutResults(s, R, rid, 'pg-shard-2', lim).copied.length >= 0, 'a second shard of the same reservation gets its own directory');
   const planted = nextRid(); const target = fs.mkdtempSync(path.join(WORKER_ROOT, 'victim-')); fs.symlinkSync(target, path.join(R, planted));
-  refused(() => B.copyOutResults(s, R, planted, 'pg-all', lim), /not a plain directory/); assert.deepEqual(fs.readdirSync(target), [], 'nothing written through the planted symlink');
+  refused(() => B.copyOutResults(s, R, planted, 'class-SmokeTests', lim), /not a plain directory/); assert.deepEqual(fs.readdirSync(target), [], 'nothing written through the planted symlink');
 });
 rt('results: a symlinked subdirectory is not followed', () => {
   const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); const out = fs.mkdtempSync(path.join(WORKER_ROOT, 'o-')); fs.writeFileSync(path.join(out, 'secret.log'), 'secret'); fs.symlinkSync(out, path.join(s, 'sub'));
-  const r = B.copyOutResults(s, resRoot(), nextRid(), 'pg-all', lim); assert.equal(r.copied.length, 0);
+  const r = B.copyOutResults(s, resRoot(), nextRid(), 'class-SmokeTests', lim); assert.equal(r.copied.length, 0);
 });
 rt('results: results_root must be root-owned and not group/other writable (M1)', () => {
-  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); fs.writeFileSync(path.join(s, 'a.log'), 'x'); const R = resRoot(); fs.chmodSync(R, 0o777); refused(() => B.copyOutResults(s, R, nextRid(), 'pg-all', lim), /root-owned/);
+  const s = fs.mkdtempSync(path.join(WORKER_ROOT, 'r-')); fs.writeFileSync(path.join(s, 'a.log'), 'x'); const R = resRoot(); fs.chmodSync(R, 0o777); refused(() => B.copyOutResults(s, R, nextRid(), 'class-SmokeTests', lim), /root-owned/);
 });
 
 // ------------------------------------------------------------- review H1: ONE namespace for cluster and test step (real unshare, fake pinned scripts, real build plan)
@@ -355,7 +355,7 @@ rt('H1: cluster creation, build/test step and destroy share ONE private namespac
   const hostSrv = net.createServer((c) => c.end()); await new Promise((r) => hostSrv.listen(0, '127.0.0.1', r)); const hostPort = hostSrv.address().port;
   process.env.ROOTSECRET = 'root-env-secret';
   // the REAL plan builder supplies the create/destroy steps; only the dotnet steps are replaced by a probe
-  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
+  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'class-SmokeTests' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
   const probe = { id: 'test-as-unpriv', secrets: true, ...B.unprivArgv(cfg, [PYB, probeScript, path.join(res, 'probe.json'), String(hostPort)], { env: {}, ro: [probeDir], rw: [res] }) };
   const steps = [plan.inner.find((s) => s.id === 'create-cluster'), probe, plan.inner.find((s) => s.id === 'destroy-cluster')];
   let out; try { out = runNamespaced({ runDir: run, steps }); } finally { hostSrv.close(); delete process.env.ROOTSECRET; }
@@ -371,7 +371,7 @@ rt('H1: cluster creation, build/test step and destroy share ONE private namespac
 });
 rt('H1: a failing step skips the rest but the destroy step still runs; a supervisor outside a private namespace refuses', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const base = fakeBase(); fs.mkdirSync(path.join(WORKER_ROOT, 'wt-h1'), { recursive: true }); const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-f-')); fs.chmodSync(run, 0o711);
-  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
+  const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'class-SmokeTests' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
   const bad = { id: 'build-as-unpriv', ...B.unprivArgv(cfg, ['/bin/false'], {}) };
   const out = runNamespaced({ runDir: run, steps: [plan.inner[0], bad, { id: 'never', who: 'root', argv: ['/usr/bin/install', '-d', path.join(run, 'x')] }, plan.inner[3]] });
   assert.equal(out.ok, false); assert.equal(out.failed, 'build-as-unpriv'); assert.ok(!out.steps.some((s) => s.id === 'never')); assert.ok(out.steps.some((s) => s.id === 'destroy-cluster' && s.status === 0)); assert.ok(fs.existsSync(path.join(run, 'cluster', 'destroyed.flag')));
@@ -411,11 +411,11 @@ test('H2: the installed config path is derived from the installed release locati
 });
 rt('H2: in production no caller-selected config is accepted (execute and CLI); a config that is not root-owned is refused (P3)', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const cf = writeCfg(cfg);
-  const r = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'pg-all'], { HASM_SDK_ENV: 'production' }); assert.equal(r.exit, 17); assert.match(r.summary.refused, /CONFIG_REFUSED/);
-  const r2 = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'pg-all'], {}); assert.equal(r2.exit, 17); assert.match(r2.summary.refused, /CONFIG_REFUSED/);
-  const cli = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--config', cf, '--reservation-id', F.RID, '--shard', 'pg-all'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
+  const r = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'class-SmokeTests'], { HASM_SDK_ENV: 'production' }); assert.equal(r.exit, 17); assert.match(r.summary.refused, /CONFIG_REFUSED/);
+  const r2 = B.execute(cf, ['--reservation-id', F.RID, '--shard', 'class-SmokeTests'], {}); assert.equal(r2.exit, 17); assert.match(r2.summary.refused, /CONFIG_REFUSED/);
+  const cli = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--config', cf, '--reservation-id', F.RID, '--shard', 'class-SmokeTests'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
   assert.equal(cli.status, 17); assert.match(cli.stdout, /CONFIG_REFUSED/);
-  const cli2 = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--reservation-id', F.RID, '--shard', 'pg-all'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
+  const cli2 = spawnSync(process.execPath, [path.join(BOUNDARY_DIR, 'local-sdk-pg-boundary.js'), '--reservation-id', F.RID, '--shard', 'class-SmokeTests'], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } });
   assert.equal(cli2.status, 17); assert.match(cli2.stdout, /not an installed release/);
   const owned = writeCfg(cfg); fs.chownSync(owned, UID, GID); refused(() => B.loadBoundaryConfig(owned, { HASM_SDK_ENV: 'test' }), /not root-owned/);
   const gw = writeCfg(cfg); fs.chmodSync(gw, 0o666); refused(() => B.loadBoundaryConfig(gw, { HASM_SDK_ENV: 'test' }), /writable/);
@@ -441,7 +441,7 @@ rt('H2: worker_root and results_root must sit under root-owned parents', () => {
   refused(() => B.assertConfigPaths(mkCfg({ work_root: WRITABLE })), /writable/);
 });
 rt('M4: the root wrapper reads local_workers_enabled from the root-owned broker config on every invocation (exit 19 when false)', async () => {
-  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
+  freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'class-SmokeTests'];
   setWorkers(true); assert.equal(B.execute(cf, a, { HASM_SDK_ENV: 'test' }).exit, 0);
   setWorkers(false);
   try {
@@ -620,7 +620,7 @@ rt('NEW2-M2: /tmp is a private size-limited tmpfs, /proc is the namespace proc, 
 });
 test('NEW2-M2/M2: plan facts (restore: private netns + cache source + no proxy; copy in ONE step; every unprivileged step is sandboxed with explicit binds and a timeout); the scripts are constants', () => {
   const cfg = mkCfg(); const auth = { rsv: { worktree: path.join(WORKER_ROOT, 'wt'), base_sha: 'a'.repeat(40) }, workers: 1 };
-  fs.mkdirSync(path.join(WORKER_ROOT, 'wt'), { recursive: true }); const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, auth, { base: '/var/lib/x/base' }, '/var/lib/x/run');
+  fs.mkdirSync(path.join(WORKER_ROOT, 'wt'), { recursive: true }); const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'class-SmokeTests' }, auth, { base: '/var/lib/x/base' }, '/var/lib/x/run');
   const rs = plan.outer.find((x) => x.id === 'restore-as-unpriv'); assert.ok(rs.argv.includes('--net')); assert.ok(rs.argv.includes('--source') && rs.argv.includes(path.join(cfg.pin_root, `${'a'.repeat(40)}.nuget`)));
   assert.ok(!JSON.stringify(rs.env).match(/PROXY|TOKEN|KEY|SECRET/i)); assert.ok(!plan.outer.some((x) => x.pipe_to)); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('/bin/bash')); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('--net'), 'R4-L3: the copy-tree step runs in its own empty network namespace');
   for (const st of [...plan.outer, ...plan.inner].filter((x) => x.who === 'unpriv')) { assert.ok(st.argv.includes('--mount') && st.argv.includes('--pid') && st.argv.includes(SB.ISOLATE_SH) && st.argv.includes(SB.SECCOMP_PY), st.id); assert.ok(st.timeout_ms >= 1000, 'wall-clock timeout'); assert.ok(!st.argv.some((x) => /^--net$/.test(x)) || st.id === 'restore-as-unpriv' || st.id === 'copy-tree-as-unpriv'); }

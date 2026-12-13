@@ -11,7 +11,7 @@
   "worktree": "/var/lib/hasm-sdk/workers/ls-001",
   "allowed_files": ["docs/evidence/ls-001/**"],
   "forbidden": [],
-  "expected_tests": ["pg-shard-1", "pg-shard-2"],
+  "expected_tests": ["class-AccessMigrationTests", "pg-shard-8-of-8"],
   "resources": { "cpu_share": 2, "ram_gib": 6, "disk_gib": 10, "pg_workers": 2, "heavy_build_slot": true },
   "issued_at": "2026-12-12T10:00:00Z",
   "claim_deadline": "2026-12-12T10:30:00Z",

@@ -1,0 +1,27 @@
+{
+  "schema": "hasm-local-sdk-reservation/1",
+  "reservation_id": "RSV-@ISSUED_AT_COMPACT@-@4HEX@",
+  "task_id": "LS-001",
+  "issued_by": "cloud-lead:@CLOUD_SESSION@",
+  "lock_seq": "@LOCK_SEQ@",
+  "worker_id": "local-sdk-1",
+  "fencing_token": 1,
+  "base_sha": "d17bdfe152122c66a39f2d803422e21fdc181151",
+  "branch": "local/LS-001-pg-validation",
+  "worktree": "/var/lib/hasm-sdk/workers/ls-001",
+  "allowed_files": ["docs/evidence/ls-001/**"],
+  "forbidden": [],
+  "expected_tests": ["class-AccessMigrationTests", "pg-shard-8-of-8"],
+  "resources": { "cpu_share": 2, "ram_gib": 6, "disk_gib": 10, "pg_workers": 2, "heavy_build_slot": true },
+  "issued_at": "@ISSUED_AT@",
+  "claim_deadline": "@CLAIM_DEADLINE@",
+  "expires_at": "@EXPIRES_AT@",
+  "checkpoint_interval_min": 30,
+  "stale_after_min": 60,
+  "acceptance": [
+    "PostgreSQL validation of base_sha ran only through the privilege boundary (console /pg, local-sdk-task pg-run): phase 1 class-AccessMigrationTests, phase 2 pg-shard-8-of-8",
+    "product code is READ-ONLY: only docs/evidence/ls-001/** is written",
+    "docs/evidence/ls-001/RESULT.md records, per shard, the exit code and the verdict line of the broker result (CLASS SMOKE PASS / SHARD PASS / FAIL) with the counters, and states base_sha; the TRX files stay in the root-owned results directory and are collected by the owner"
+  ],
+  "status": "RESERVED"
+}

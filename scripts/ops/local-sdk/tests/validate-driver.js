@@ -68,7 +68,7 @@ nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
 nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js', 'scripts/ops/local-sdk/tests/ps-native-helpers.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
-nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
+nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js', 'scripts/ops/local-sdk/tests/ls001.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');
 if (!IS_ROOT) { for (const g of ['boundary_tests', 'admission_tests']) { gates[g].root_required_tests = 'NOT VERIFIED: not running as root; the root-required tests were skipped'; if (gates[g].status === 'PASS') gates[g].status = 'NOT_VERIFIED'; } }

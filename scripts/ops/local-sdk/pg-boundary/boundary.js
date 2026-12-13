@@ -16,7 +16,12 @@ const SHARD_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const PY = ['/usr/bin/python3', '/usr/local/bin/python3'].find((x) => fs.existsSync(x)) || '/usr/bin/python3';
 const ROOT_BINARIES = new Set(['/usr/bin/unshare', '/usr/bin/setpriv', '/usr/bin/prlimit', '/usr/bin/mkdir', '/usr/bin/chown', '/usr/bin/chmod', '/usr/bin/python3', '/usr/local/bin/python3', '/usr/bin/env', '/usr/bin/git', '/usr/bin/tar', '/usr/bin/install', '/bin/mkdir', '/bin/chown', '/bin/chmod']);
 const PINNED_FILES_DIR = 'scripts/test-pg';
-const EXTRA_PINNED = ['tools/verify/pg-trx-check.js', '.github/workflows/backend.yml'];
+// The registry grading tool of the Cloud wrapper (docs/CLOUD-PG-VALIDATION.md): pinned with the base so a local shard uses EXACTLY the Cloud shard assignment and check-shard.
+const SHARD_TOOL_FILES = ['tools/verify/pg-shard.js', 'tools/verify/ci-guard.js', 'tools/verify/workflow-triggers.js', 'tools/verify/pg-shard-weights.json'];
+const REGISTRY_FILE = '.github/workflows/backend.yml';
+const EXTRA_PINNED = ['tools/verify/pg-trx-check.js', REGISTRY_FILE, ...SHARD_TOOL_FILES];
+const SUITE_PREFIX = 'Hasm.Database.IntegrationTests.';
+const TRX_RESULT_NAME = 'trx__pg-integration.trx';      // name of <res>/trx/pg-integration.trx after the descriptor copy-out (first '/' becomes '__')
 const RESULT_EXT = ['.trx', '.log', '.txt', '.json', '.xml'];
 // reserved dedicated range of the unprivileged test account (review H2); the installer default is 59871
 const UID_MIN = 59000; const UID_MAX = 59999;
@@ -117,6 +122,9 @@ function verifyPins(pinRoot, baseSha) {
   const root = assertRootOwnedPath(pinRoot);
   const pinFile = assertRootOwnedPath(path.join(root, `${baseSha}.pins.json`));
   const base = assertRootOwnedPath(path.join(root, baseSha));
+  // the pinned harness needs `git` to answer for its own directory (see prepareBase); a base without its root-owned repository would fail later inside the namespace
+  let gst = null; try { gst = fs.lstatSync(path.join(base, '.git')); } catch (e) { gst = null; }
+  if (!gst || !gst.isDirectory() || gst.uid !== 0 || (gst.mode & 0o022)) throw refuse(`PINNED_BASE_NOT_A_REPOSITORY: the pinned base has no root-owned .git directory (prepared by an older release); as root remove ${base} and ${pinFile}, then run admin.js prepare-base again and review the printed hashes`);
   let pins;
   try { pins = JSON.parse(fs.readFileSync(pinFile, 'utf8')); } catch (e) { throw refuse('pin file unreadable'); }
   if (!pins || pins.schema !== 'hasm-local-sdk-pins/1' || pins.base_sha !== baseSha || !pins.files || typeof pins.files !== 'object') throw refuse('pin file invalid or for another base_sha');
@@ -147,6 +155,13 @@ function prepareBase({ repo, baseSha, pinRoot }) {
   if (ar.status !== 0) { fs.rmSync(dest, { recursive: true, force: true }); throw refuse(`git archive failed: ${String(ar.stderr).slice(0, 200)}`); }
   const tar = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', dest], { input: ar.stdout, env });
   if (tar.status !== 0) throw refuse('tar extract failed');
+  // The pinned harness (scripts/test-pg/common.sh, assert_safe_locations -> repo_checkouts) refuses to create a cluster unless `git` answers for the directory of the
+  // script (it keeps the test root outside every checkout). A bare export is no repository, so the pinned base becomes a minimal root-owned repository of exactly the
+  // exported files (no hooks, no template, fixed identity). The pins below still hash the files themselves; the repository only lets the pinned script answer.
+  const g = (...a) => spawnSync('/usr/bin/git', ['-C', dest, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=hasm-pinned-base', '-c', 'user.email=hasm-pinned-base@localhost', ...a], { env, encoding: 'utf8' });
+  for (const a of [['init', '-q', '--template=', '-b', 'pinned'], ['add', '-A'], ['commit', '-q', '--no-verify', '-m', `pinned base ${baseSha}`]]) {
+    const r = g(...a); if (r.status !== 0) { fs.rmSync(dest, { recursive: true, force: true }); throw refuse(`git ${a[0]} of the pinned base failed: ${String(r.stderr).slice(0, 200)}`); }
+  }
   spawnSync('/usr/bin/chown', ['-R', '0:0', dest]); spawnSync('/usr/bin/chmod', ['-R', 'go-w', dest]);
   const files = {};
   for (const f of [...listFiles(path.join(dest, PINNED_FILES_DIR)).map((x) => `${PINNED_FILES_DIR}/${x}`), ...EXTRA_PINNED.filter((x) => fs.existsSync(path.join(dest, x)))]) files[f] = sha256File(path.join(dest, f));
@@ -161,6 +176,84 @@ function validateArgs(argv) {
   if (!RID_RE.test(argv[1])) throw refuse('reservation id invalid');
   if (!SHARD_RE.test(argv[3])) throw refuse('shard name invalid');
   return { reservation_id: argv[1], shard: argv[3] };
+}
+
+// ---- shard names (parity with the Cloud wrapper, docs/CLOUD-PG-VALIDATION.md) ----
+// The shard name is NOT a free test filter. Exactly two forms are accepted:
+//   pg-shard-<i>-of-<n>  (1 <= i <= n <= 32): the classes that the PINNED base's tools/verify/pg-shard.js assigns to shard i of n with the PINNED registry
+//                        (.github/workflows/backend.yml of base_sha); the result must pass that tool's check-shard (exact per-class counts, all Passed).
+//   class-<ClassName>    one class (focused smoke): FullyQualifiedName~Hasm.Database.IntegrationTests.<ClassName>. (the trailing dot ends the class name).
+// Anything else is refused: a free substring filter that matches nothing would make `dotnet test` exit 0 with zero tests.
+function shardSpec(shard) {
+  let m = /^pg-shard-([1-9][0-9]?)-of-([1-9][0-9]?)$/.exec(String(shard));
+  if (m) { const i = Number(m[1]); const n = Number(m[2]); if (n <= 32 && i <= n) return { kind: 'registry', i, n }; }
+  m = /^class-([A-Za-z_][A-Za-z0-9_]{0,57})$/.exec(String(shard));
+  if (m) return { kind: 'class', cls: m[1] };
+  throw refuse(`SHARD_NAME_REFUSED: "${String(shard).slice(0, 64)}" is neither pg-shard-<i>-of-<n> (1 <= i <= n <= 32) nor class-<ClassName>`);
+}
+// Runs the pinned, hash-verified grading tool of the base (trusted base code, like the pinned new-test-cluster.sh) with the pinned registry; scrubbed environment, no shell.
+function shardTool(base, args) {
+  for (const f of [...SHARD_TOOL_FILES, REGISTRY_FILE]) if (!fs.existsSync(path.join(base, f))) throw refuse(`SHARD_TOOL_NOT_PINNED: ${f} is not part of the pinned base (prepare the base with a release that pins it)`);
+  const r = spawnSync(process.execPath, [path.join(base, 'tools/verify/pg-shard.js'), ...args, '--registry', path.join(base, REGISTRY_FILE)], { cwd: base, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' }, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+  return { status: r.status === null ? 1 : r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
+}
+// The VSTest filter of a shard. For the registry form the filter must equal EXACTLY the class list of the same tool (plus SafetyGateTests in shard 1), like the Cloud wrapper's
+// validate_filter: an empty, compound or foreign filter is refused.
+function filterForShard(spec, base) {
+  if (spec.kind === 'class') return `FullyQualifiedName~${SUITE_PREFIX}${spec.cls}.`;
+  const a = ['--shard', String(spec.i), '--of', String(spec.n)];
+  const f = shardTool(base, ['filter', ...a]); const c = shardTool(base, ['classes', ...a]);
+  if (f.status !== 0 || c.status !== 0) throw refuse(`SHARD_TOOL_FAILED: ${(f.stderr || c.stderr).trim().slice(-200)}`);
+  const classes = c.stdout.split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!classes.length || !classes.every((x) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(x))) throw refuse('SHARD_FILTER_REFUSED: the pinned tool returned no or invalid class names');
+  const expect = classes.concat(spec.i === 1 ? ['SafetyGateTests'] : []).map((x) => `FullyQualifiedName~${SUITE_PREFIX}${x}.`).join('|');
+  if (f.stdout.trim() !== expect) throw refuse('SHARD_FILTER_REFUSED: the filter is not exactly the class list of the shard');
+  return expect;
+}
+// TRX counters (first <Counters .../> element). Worker-produced data: only digits are read.
+function trxCounters(text) {
+  const m = /<Counters\b[^>]*>/.exec(String(text)); if (!m) return null;
+  const c = {}; for (const x of m[0].matchAll(/\b([A-Za-z]+)="([0-9]{1,9})"/g)) c[x[1]] = Number(x[2]);
+  return c;
+}
+// Reads the copied TRX (root-created by the descriptor copy-out inside the root-owned results directory) without following links.
+function readResultTrx(resultDir, maxBytes) {
+  let fd; try { fd = fs.openSync(path.join(resultDir, TRX_RESULT_NAME), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK); } catch (e) { return null; }
+  try { const st = fs.fstatSync(fd); if (!st.isFile() || st.size > maxBytes) return null; return fs.readFileSync(fd, 'utf8'); } finally { fs.closeSync(fd); }
+}
+// The verdict of one shard run (Cloud parity): the test step exited 0 AND the TRX exists with total > 0, executed = passed = total and nothing failed, errored, timed out,
+// aborted or was not executed AND (registry form) the pinned check-shard passes, or (class form) every result belongs to that class. Local evidence only: hosted CI decides.
+function judgeShard({ testOk, resultDir, spec, base, baseSha, workDir, maxBytes, now = Date.now() }) {
+  const problems = [];
+  if (!testOk) problems.push('the build or test step failed');
+  const text = readResultTrx(resultDir, maxBytes || DEFAULT_LIMITS.max_result_bytes);
+  const counters = text === null ? null : trxCounters(text);
+  if (text === null) problems.push(`no TRX result (${TRX_RESULT_NAME}) was copied out`);
+  else if (!counters) problems.push('the TRX has no <Counters> element');
+  else {
+    const n = (k) => counters[k] || 0;
+    if (!(n('total') > 0)) problems.push('zero tests ran (the filter matched nothing)');
+    if (n('executed') !== n('total') || n('passed') !== n('total')) problems.push(`executed ${n('executed')} and passed ${n('passed')} must equal total ${n('total')}`);
+    for (const k of ['failed', 'error', 'timeout', 'aborted', 'notExecuted', 'notRunnable', 'inconclusive', 'disconnected']) if (n(k)) problems.push(`${k}=${n(k)}`);
+  }
+  let check = null;
+  if (text !== null && spec.kind === 'class') {
+    const names = [...text.matchAll(/<UnitTestResult\b[^>]*\btestName="([^"]*)"/g)].map((x) => x[1]);
+    const foreign = names.filter((x) => !x.startsWith(`${SUITE_PREFIX}${spec.cls}.`));
+    if (!names.length) problems.push('the TRX lists no test result');
+    if (foreign.length) problems.push(`${foreign.length} result(s) outside ${spec.cls}, e.g. ${foreign[0].slice(0, 120)}`);
+    if (counters && names.length !== (counters.total || 0)) problems.push(`the TRX lists ${names.length} results but counts ${counters.total || 0}`);
+    check = { kind: 'class', class: spec.cls, results: names.length };
+  } else if (text !== null && spec.kind === 'registry') {
+    const out = path.join(workDir, 'check-shard.json');
+    const r = shardTool(base, ['check-shard', '--shard', String(spec.i), '--of', String(spec.n), '--trx', path.join(resultDir, TRX_RESULT_NAME), '--out', out, '--run-id', String(Math.floor(now / 1000)), '--attempt', '1', '--sha', baseSha]);
+    check = { kind: 'registry', shard: spec.i, of: spec.n, exit: r.status, output: (r.status === 0 ? r.stdout : r.stderr).trim().slice(-1500) };
+    if (r.status !== 0) problems.push(`check-shard ${spec.i}/${spec.n} failed`);
+  }
+  const what = spec.kind === 'registry' ? `pg-shard ${spec.i}/${spec.n}` : `class ${spec.cls}`;
+  const verdict = problems.length ? `FAIL: ${problems.join('; ')}`
+    : `${spec.kind === 'registry' ? 'SHARD PASS' : 'CLASS SMOKE PASS'} (${what}: total=${counters.total} executed=${counters.executed} passed=${counters.passed} failed=0${spec.kind === 'registry' ? '; check-shard: registered per-class counts of the pinned registry, all Passed' : ''}; LOCAL EVIDENCE of base ${baseSha.slice(0, 12)}, hosted CI is authoritative)`;
+  return { ok: !problems.length, verdict, counters, check, problems };
 }
 
 
@@ -230,6 +323,7 @@ function buildPlan(cfg, req, auth, pins, runDir) {
   const copy = path.join(runDir, 'src'); const res = path.join(runDir, 'results'); const home = path.join(runDir, 'home');
   const base = pins.base; const cluster = path.join(runDir, 'cluster');
   const trxDir = path.join(res, 'trx');
+  const spec = shardSpec(req.shard); const filter = filterForShard(spec, base);   // Cloud parity: only pg-shard-<i>-of-<n> (pinned registry tool) or class-<Name>
   const cache = path.join(cfg.pin_root, `${auth.rsv.base_sha}.nuget`);   // root-owned package cache prepared by `local-sdk-ctl prefetch` (trusted base code, the only step with network)
   const outer = [
     { id: 'mkdirs', who: 'root', argv: ['/usr/bin/install', '-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), copy, res, home] },
@@ -243,13 +337,13 @@ function buildPlan(cfg, req, auth, pins, runDir) {
     // root creates the cluster from the PINNED script inside the namespace; the supervisor brings lo up first and keeps the namespace alive until destroy
     { id: 'create-cluster', who: 'root', argv: [`${base}/scripts/test-pg/new-test-cluster.sh`], env: { HASM_TEST_ROOT: cluster } },
     { id: 'build-as-unpriv', phase: 'build', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'build', 'src/backend/Hasm.slnx', '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), rw: [copy, home, res] }) },
-    { id: 'test-as-unpriv', phase: 'test', secrets: true, ...unprivArgv(cfg, ['/usr/bin/dotnet', 'test', 'tests/integration/Hasm.Database.IntegrationTests', '--no-build', '-c', 'Release', '--nologo', '--filter', `FullyQualifiedName~${req.shard}`, '--logger', 'trx;LogFileName=pg-integration.trx', '--results-directory', trxDir],
+    { id: 'test-as-unpriv', phase: 'test', secrets: true, ...unprivArgv(cfg, ['/usr/bin/dotnet', 'test', 'tests/integration/Hasm.Database.IntegrationTests', '--no-build', '-c', 'Release', '--nologo', '--filter', filter, '--logger', 'trx;LogFileName=pg-integration.trx', '--results-directory', trxDir],
       { cwd: copy, rw: [copy, home, res], env: { ...TOOL_ENV(home), HASM_TEST_RESULTS: trxDir, HASM_REQUIRE_PG_TESTS: '1', HASM_REQUIRE_PG_ROLE_TESTS: '1' } }) },
     { id: 'destroy-cluster', who: 'root', always: true, argv: [`${base}/scripts/test-pg/destroy-test-cluster.sh`], env: { HASM_TEST_ROOT: cluster } },
   ];
   const ctx = { pinBase: base, workerPaths: [src, cfg.worker_root], dataOnlyPaths: [copy, res, home] };
   for (const s of [...outer, ...inner]) assertRootStep(s, ctx);
-  return { outer, inner, ctx, workers: auth.workers, cache, dirs: { copy, res, home, cluster } };
+  return { outer, inner, ctx, workers: auth.workers, cache, spec, filter, dirs: { copy, res, home, cluster } };
 }
 
 // ---- descriptor-based helper (python3): every directory is opened with O_NOFOLLOW|O_DIRECTORY relative to its parent descriptor, every file with O_NOFOLLOW and fstat on
@@ -432,7 +526,9 @@ function execute(cfgFile, argv, env = process.env) {
       out.push(...ns.steps);
       const co = copyOutResults(plan.dirs.res, cfg.results_root, req.reservation_id, req.shard, cfg.limits);
       out.push({ id: 'copy-out-results', status: 0, copied: co.copied.length, refused: co.refused.length });
-      return { exit: ns.ok ? 0 : 1, summary: { steps: out, failed_step: ns.failed || undefined, NOT_VERIFIED: 'real PostgreSQL execution is verified only on the owner machine' } };
+      // the exit code alone is never the verdict (a filter that matches nothing exits 0): TRX counters and, for a registry shard, the pinned check-shard decide
+      const j = judgeShard({ testOk: ns.ok, resultDir: path.join(cfg.results_root, req.reservation_id, req.shard), spec: plan.spec, base: pins.base, baseSha: auth.rsv.base_sha, workDir: runDir, maxBytes: cfg.limits.max_result_bytes });
+      return { exit: ns.ok && j.ok ? 0 : 1, summary: { verdict: j.verdict, counters: j.counters, check: j.check, results_dir: path.join(cfg.results_root, req.reservation_id, req.shard), steps: out, failed_step: ns.failed || undefined, NOT_VERIFIED: 'real PostgreSQL execution is verified only on the owner machine' } };
     } finally { cleanup(); }
   } catch (e) {
     if (runDir) { try { removeTree(runDir); } catch (x) { /* ignore */ } }
@@ -511,4 +607,4 @@ function prefetch({ cfg, repo, baseSha, env = process.env, netPrivate = false })
     return { cache, manifest: mf, files: Object.keys(files).length, locked: plan.locked };
   } finally { try { removeTree(tmp); } catch (e) { /* ignore */ } }
 }
-module.exports = { preparePrefetchTree, verifyAccount, verifyCache, hashTree, prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };
+module.exports = { shardSpec, filterForShard, shardTool, trxCounters, judgeShard, readResultTrx, SHARD_TOOL_FILES, TRX_RESULT_NAME, preparePrefetchTree, verifyAccount, verifyCache, hashTree, prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };
