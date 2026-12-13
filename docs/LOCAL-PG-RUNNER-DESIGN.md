@@ -87,4 +87,20 @@ for k in 1 2 3; do scripts/test-pg/benchmark-run.sh --runner local-isolated --sh
 
 ## 9. Measurements
 
-RESULTS_PLACEHOLDER
+All numbers below are REAL and were measured on the Cloud VM (4 vCPU, 16 GB, shared with other agents) through `scripts/test-pg/benchmark-run.sh` -> `cloud-validate.sh` (origin/main's copy), commit `0ac1236ad09cd0ea344667505966caad0cf6cfe7` (origin/main), `--shards 32 --only-shards 2 --workers 1` (14 classes, 48 registry tests), three identical serial runs; raw JSON in `docs/evidence/local-pg-benchmark/`. Verdict of every run: `SUBSET PASS (shards 2 of 32; NOT a full-suite result)`, strict gate ok, 48 expected = 48 executed = 48 passed, 0 failed, 0 skipped. Admission admitted every run (it waited while other agents loaded the CPU: the dispatch gate printed `WAIT cpu 97% above 85%` in run 1).
+
+| Run | Wall s | CPU user+sys s | Test window s | Pre-harness s (admission+worktree+build) | Cluster start/teardown outside window s | Peak RSS (largest process) MB | Min MemAvailable MB | Peak CPU PSI avg10 / load1 (machine-wide) | Evidence dir |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 506.0 | 254.0 | 316.9 | 183.0 | 2.1 | 1302 | 10574 | 87.6 / 13.0 | 4.1 MB |
+| 2 | 993.1 | 221.8 | 340.3 | 645.8 | 2.8 | 734 | 12169 | 84.2 / 19.3 | 4.1 MB |
+| 3 | 349.9 | 288.5 | 271.7 | 73.2 | 1.3 | 1660 | 12993 | 52.4 / 6.0 | 4.1 MB |
+
+Reading (measured facts only): the most quiet run (3, peak PSI 52) took 349.9 s wall of which the build/admission part was 73.2 s and the test window 271.7 s; the other runs were slowed by other agents (PSI 84 to 88, load up to 19; run 2 waited about 10 minutes for the serial heavy-build lock and CPU). Wall time is therefore dominated by machine contention and the serial build, not by the tests; CPU time (222 to 289 s) varies less than wall time. Peak RSS of the largest process varied 734 to 1660 MB between identical runs (not explained; the build tooling is likely the largest process, NOT VERIFIED). Cluster start/teardown outside the test window is 1 to 3 s. Two- and three-worker runs were NOT measured here (the earlier measurements in `docs/CLOUD-PG-VALIDATION.md`, 1.60x to 1.83x for 2 workers, were made on another commit with the direct harness; they are not repeated or extended).
+
+| Environment | Status |
+|---|---|
+| Cloud VM (above) | MEASURED, 3 runs, one commit |
+| Owner's Local machine (WSL) | NOT VERIFIED: Cloud cannot measure it; run the commands of section 8 |
+| GitHub-hosted CI | NOT the same workload. Existing data only (`gh api repos/salem2020s/hasm/actions/runs/<id>/jobs`, workflow Backend): the whole `pg-shard` job (checkout, build, service container, one of 4 shards of the FULL suite) lasted, for `main` run 49154357536 (commit 0ac1236a, the same commit) 1217 s (shard 1), 1605 s (2), 1460 s (3), 1271 s (4); run 49149471894: 1321, 1103, 1359, 1370 s. A like-for-like hosted number for shard 2 of 32 does NOT exist and is NOT VERIFIED; the figures show only the size of the hosted jobs. |
+
+Not measured: three workers; CPU/RAM formula validation (the 1536 MiB allowance is a proposal); the SDK boundary path; Windows. Open limitation: `benchmark-run.sh` peak RSS is a single-process maximum, not the tree sum.
