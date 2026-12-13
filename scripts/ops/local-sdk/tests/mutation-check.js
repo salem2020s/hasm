@@ -94,6 +94,9 @@ const MUTANTS = [
   { id: 'snapshot-lazy-fetch-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_NO_LAZY_FETCH: '1'", to: "GIT_NO_LAZY_FETCH: '0'" },
   { id: 'snapshot-protocols-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_ALLOW_PROTOCOL: 'none'", to: "GIT_ALLOW_PROTOCOL: 'ext:file:ssh'" },
   { id: 'process-ledger-ignored', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '|| hasRunId(pid) || ledgerHas(pid); }', to: '|| hasRunId(pid); }' },
+  // F-08: the residue cleanup of uids 59900-59999 kills processes of other runs; unknown flags start a full validation
+  { id: 'cleanup-kills-foreign-processes', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '&& isOurs(i.pid) === wantOurs) out.push(i);', to: ') out.push(i);' },
+  // (no mutant for the driver's usage check: with it removed the mutated driver would start a real validation from inside its own test, recursively; the usage test in kit.test.js covers it directly)
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
