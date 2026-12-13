@@ -201,6 +201,10 @@ class Hook(Base):
         for bad in ('src/a,.git/config', 'src/** *', 'src/**,*', 'src/x,**/config', 'src/x,*/config', 'src/a\t.git/config', 'src/a\n*/config', 'src/a\r**', 'src/a\x0b*/x', 'src/a\x00',
                     'config', 'HEAD', '*.sample', '*.md', '*.cs', 'conf*', 'hooks', 'src', '.'):
             self.assertFalse(d('Glob', pattern=bad), repr(bad)); self.assertFalse(d('Grep', pattern='x', path=cwd + '/src', glob=bad), repr(bad))
+        # L-4: every C0/C1 control, format, line/paragraph/space separator character is refused in globs and paths
+        for ch in ('\x01', '\x1f', '\x7f', '\x85', '\x9f', '\xa0', '\u00ad', '\u200b', '\u200e', '\u2028', '\u2029', '\u2003', '\u3000', '\ufeff', '\ue000', '\ud800'):
+            self.assertFalse(d('Glob', pattern='src/a' + ch + 'b/**'), repr(ch)); self.assertFalse(d('Grep', pattern='x', path=cwd + '/src', glob='src/a' + ch), repr(ch))
+            self.assertFalse(d('Grep', pattern='x', path=cwd + '/src' + ch), repr(ch)); self.assertFalse(d('Read', file_path=cwd + '/src/a' + ch + '.cs'), repr(ch))
         for bad in ('src a', 'src,.git', 'src\t', 'src\n.git'):
             self.assertFalse(d('Grep', pattern='x', path=cwd + '/' + bad), repr(bad)); self.assertFalse(d('Read', file_path=cwd + '/' + bad), repr(bad))
 

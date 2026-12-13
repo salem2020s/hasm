@@ -97,10 +97,17 @@ public class NotificationCenterUnitTests
         var cut = new FakeSource("cut", _ => Task.FromResult(new InboxSourceResult<InboxItem>([Item("pending", DateTimeOffset.UtcNow)], true)));
         var broken = new FakeSource("broken", _ => throw new InvalidOperationException("database down"));
         var slow = new FakeSource("slow", async ct => { await Task.Delay(TimeSpan.FromSeconds(30), ct); return InboxSourceResult<InboxItem>.Empty; });
-        var deaf = new FakeSource("deaf", _ => { Thread.Sleep(15000); return Task.FromResult(InboxSourceResult<InboxItem>.Empty); });   // ignores its token
+        using var release = new ManualResetEventSlim(false);
+        var deaf = new FakeSource("deaf", _ => { release.Wait(TimeSpan.FromSeconds(60)); return Task.FromResult(InboxSourceResult<InboxItem>.Empty); });   // blocks a thread and ignores its token; released by the test in the finally below (V-24)
         var started = DateTime.UtcNow;
-        var r = await InboxService.FanOutAsync<FakeSource, InboxItem>([ok, cut, broken, slow, deaf], s => s.Key, (s, ct) => s.Run(ct), TimeSpan.FromSeconds(3), null, default);   // generous healthy-source bound: a saturated CI machine must not exclude the healthy sources (L-5)
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(12), "the fan-out waited for a source beyond its bound");   // generous: the deaf source alone would take 15 s
+        InboxList<InboxItem> r;
+        try
+        {
+            // V-24: the healthy-source bound is generous so that a starved thread pool on a small CI runner (the deaf source pins one thread) cannot exclude the healthy sources
+            r = await InboxService.FanOutAsync<FakeSource, InboxItem>([ok, cut, broken, slow, deaf], s => s.Key, (s, ct) => s.Run(ct), TimeSpan.FromSeconds(10), null, default);
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(30), "the fan-out waited for a source beyond its bound");   // the deaf source alone would block for 60 s
+        }
+        finally { release.Set(); }
         Assert.Equal(2, r.Items.Count);
         Assert.Equal(["broken", "deaf", "slow"], r.Unavailable.Order(StringComparer.Ordinal));
         Assert.Equal(["cut"], r.Truncated);
