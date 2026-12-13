@@ -139,12 +139,18 @@ public static class AuditFileSafety
 
     /// <summary>
     /// Opens read-only with O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, so that a FIFO (or a link) swapped in after the type check can never block the tool in open(2). Returns null if the open fails (the caller reports file_unreadable).
-    /// O_NONBLOCK and O_CLOEXEC are the same on every Linux architecture; O_NOFOLLOW is 0x8000 on arm/arm64 and 0x20000 elsewhere.
+    /// O_NONBLOCK and O_CLOEXEC are the same on every Linux architecture; O_NOFOLLOW is 0x20000 on x86/x64 and 0x8000 on the architectures using the generic or powerpc values (arm, arm64, ppc64le, s390x, riscv64, loongarch64). Any other architecture fails closed (the file is refused).
     /// </summary>
     [SupportedOSPlatform("linux")]
     private static FileStream? OpenNonBlocking(string full)
     {
-        var noFollow = RuntimeInformation.ProcessArchitecture is Architecture.Arm or Architecture.Arm64 ? 0x8000 : 0x20000;
+        int noFollow;
+        switch (RuntimeInformation.ProcessArchitecture)
+        {
+            case Architecture.X64: case Architecture.X86: noFollow = 0x20000; break;
+            case Architecture.Arm: case Architecture.Armv6: case Architecture.Arm64: case Architecture.Ppc64le: case Architecture.S390x: case Architecture.RiscV64: case Architecture.LoongArch64: noFollow = 0x8000; break;
+            default: return null;   // unknown flag value: refuse rather than open without O_NOFOLLOW
+        }
         int fd;
         try { fd = OpenFd(full, 0 /* O_RDONLY */ | 0x800 /* O_NONBLOCK */ | noFollow | 0x80000 /* O_CLOEXEC */); }
         catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return null; }

@@ -215,6 +215,24 @@ public class AuditExportCheckpointEvidenceTests
     }
 
     [Fact]
+    public void A_symlink_swapped_in_after_the_type_check_is_refused_LW46_L2()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var t = new AuditTempDir();
+        var path = t.File("swap.hae");
+        File.WriteAllBytes(t.File("target.hae"), [9, 9, 9]);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        AuditFileSafety.AfterTypeCheckHook = p => { File.Delete(p); File.CreateSymbolicLink(p, t.File("target.hae")); };
+        try
+        {
+            var r = AuditFileSafety.ReadRegularFile(path, 1024);
+            Assert.Null(r.Bytes);
+            Assert.Equal("not_a_regular_file", r.Code);
+        }
+        finally { AuditFileSafety.AfterTypeCheckHook = null; }
+    }
+
+    [Fact]
     public async Task Reading_still_works_and_refuses_special_files_when_statx_is_unavailable_LW46_D2()
     {
         if (!OperatingSystem.IsLinux()) return;
