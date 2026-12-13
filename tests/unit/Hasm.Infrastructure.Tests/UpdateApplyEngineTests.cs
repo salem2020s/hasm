@@ -372,6 +372,35 @@ public sealed class UpdateApplyEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_crash_inside_the_point_of_no_return_step_after_its_effect_is_not_rolled_back()
+    {
+        var s = NewSite(); var pkg = Package(); var effect = false;
+        var plan = Plan(onApplied: (_, _) => { effect = true; return Task.CompletedTask; });
+        var first = await Engine(s, plan, (rec, before) => { if (rec == 15 && before) throw new PowerLoss(); }).RunAsync(Ctx(s, pkg));
+        Assert.Equal(UpdateRunResult.Stopped, first);
+        Assert.True(effect);                                                                              // the UpdateApplied-like effect ran before the stop
+        Assert.Equal("point_of_no_return_ambiguous", (await Assert.ThrowsAsync<UpdateApplyException>(() => Engine(s, plan).RollbackAsync(Ctx(s, pkg)))).Code);
+        Assert.Equal("1.2.0", UpdateActivePointer.Read(s.Install));                                       // the pointer was NOT switched back
+        var o = new StringWriter(); var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(["update-rollback", "--state-dir", s.State, "--install-dir", s.Install], o, e, new UpdateApplyPorts(new OkBackup(), new Health(true), [], [], [])));
+        Assert.Contains("point_of_no_return_ambiguous", e.ToString());
+    }
+
+    [Fact]
+    public void File_locking_disabled_by_the_environment_refuses_the_single_writer_lock()
+    {
+        var s = NewSite();
+        var old = Environment.GetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING");
+        try
+        {
+            Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", "1");
+            Assert.Equal("file_locking_disabled", Assert.Throws<UpdateApplyException>(() => new UpdateApplyJournal(s.State).AcquireLock()).Code);
+        }
+        finally { Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", old); }
+        new UpdateApplyJournal(s.State).AcquireLock().Dispose();
+    }
+
+    [Fact]
     public async Task Cancellation_rolls_back_and_a_second_run_on_the_same_journal_is_refused()
     {
         var s = NewSite(); var pkg = Package();
@@ -458,6 +487,16 @@ public sealed class UpdateApplyEngineTests : IDisposable
                     continue;
                 }
                 // a NEW process: fresh engine and context, no memory of the first run
+                var inPnr = (n == 14 && !beforeWrite) || (n == 15 && beforeWrite);                          // intent of the point-of-no-return step durable, its done not: AMBIGUOUS (M-A), never compensated
+                if (inPnr)
+                {
+                    var before = UpdateActivePointer.Read(s.Install);
+                    Assert.Equal("point_of_no_return_ambiguous", (await Assert.ThrowsAsync<UpdateApplyException>(() => Engine(s, Plan()).ResumeAsync(Ctx(s, pkg)))).Code);
+                    Assert.Equal("point_of_no_return_ambiguous", (await Assert.ThrowsAsync<UpdateApplyException>(() => Engine(s, Plan()).RollbackAsync(Ctx(s, pkg)))).Code);
+                    Assert.Equal(before, UpdateActivePointer.Read(s.Install));                              // nothing was undone
+                    Assert.Equal(UpdateOutcome.InProgress, journal.Observe().Outcome);
+                    continue;
+                }
                 var resumed = await Engine(s, Plan()).ResumeAsync(Ctx(s, pkg));
                 var pnrDurable = n > 15 || (n == 15 && !beforeWrite);                                       // the point-of-no-return step is done at record 15
                 if (pnrDurable)
@@ -490,6 +529,11 @@ public sealed class UpdateApplyEngineTests : IDisposable
             }).RunAsync(Ctx(s, pkg));
             Assert.Equal(UpdateRunResult.Stopped, first);
             Assert.True(new UpdateApplyJournal(s.State).Observe().TornTail);
+            if (n == 15)                                                                                    // torn done of the point-of-no-return step: ambiguous (M-A), refused and never compensated
+            {
+                Assert.Equal("point_of_no_return_ambiguous", (await Assert.ThrowsAsync<UpdateApplyException>(() => Engine(s, Plan()).ResumeAsync(Ctx(s, pkg)))).Code);
+                continue;
+            }
             var resumed = await Engine(s, Plan()).ResumeAsync(Ctx(s, pkg));
             Assert.True(resumed is UpdateRunResult.RolledBack or UpdateRunResult.Applied, $"n={n}: {resumed}");
             var st = new UpdateApplyJournal(s.State).Observe();

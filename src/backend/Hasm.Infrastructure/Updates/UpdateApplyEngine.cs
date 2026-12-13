@@ -148,6 +148,10 @@ public sealed class UpdateApplyEngine(UpdateApplyJournal journal, IReadOnlyList<
             var s = Journal.Observe();
             if (s.Outcome is UpdateOutcome.Applied or UpdateOutcome.Committed || s.PastPointOfNoReturn) throw new UpdateApplyException("rollback_not_offered");    // D-176: after UpdateApplied only the restore procedures
             if (s.Outcome == UpdateOutcome.RolledBack) return UpdateRunResult.RolledBack;
+            // M-A (D-176, fail closed): the point-of-no-return step is journaled Done only AFTER its effect (the UpdateApplied audit write). A stop inside it (intent, no done, no recorded failure, no rollback started) is AMBIGUOUS:
+            // the effect may already exist, so no automatic compensation is offered; the operator decides (restore procedures). A step that REPORTED a failure (a Failed record) is a known failure and still rolls back.
+            var pnr = steps.FirstOrDefault(x => x.IsPointOfNoReturn);
+            if (pnr is not null && s.Outcome == UpdateOutcome.InProgress && s.InFlight == pnr.Name) throw new UpdateApplyException("point_of_no_return_ambiguous");
             var todo = s.IntentSteps.Select(Find).OrderByDescending(x => steps.ToList().IndexOf(x)).Where(x => !s.RolledBackSteps.Contains(x.Name)).ToList();
             foreach (var step in todo)
             {

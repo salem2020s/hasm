@@ -12,8 +12,9 @@ public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHeal
 }
 
 /// <summary>
-/// Admin command logic for <c>update-status</c>, <c>update-apply</c> and <c>update-rollback</c> (Phase 4.4). INERT: <c>Hasm.Admin/Program.cs</c> does not reference this class yet (hook text in docs/evidence/lw-m1/NEEDS.md; the three commands must
-/// first be classified in <c>ApprovalRouting.AdminCommands</c> by the lead). With no <see cref="UpdateApplyPorts"/> the two mutating commands refuse before any change. Prints stable codes only: never a path, a secret or exception text.
+/// Admin command logic for <c>update-status</c>, <c>update-apply</c> and <c>update-rollback</c> (Phase 4.4). INERT: the three commands are classified in <c>ApprovalRouting.AdminCommands</c> and hooked in <c>Hasm.Admin/Program.cs</c> with ports <c>null</c>, so the two mutating commands refuse
+/// (<c>update_apply_not_wired</c>) before any change until the installer phase (4.5) supplies <see cref="UpdateApplyPorts"/>. The single-writer lock relies on the .NET <c>FileShare.None</c> file lock (an advisory flock on Unix, mandatory on Windows):
+/// the 4.5 wiring must refuse to run when <c>DOTNET_SYSTEM_IO_DISABLEFILELOCKING</c> is set (see <see cref="UpdateApplyJournal.AcquireLock"/>). Prints stable codes only: never a path, a secret or exception text.
 /// </summary>
 public static class UpdateApplyCommands
 {

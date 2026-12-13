@@ -61,6 +61,9 @@ public sealed class UpdateApplyJournal
     {
         if (lockDepth == 0)
         {
+            // L-C: with file locking switched off the exclusive open would silently not exclude another process: refuse (fail closed)
+            var off = Environment.GetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING");
+            if (off is "1" or "true" or "TRUE" or "True") throw new UpdateApplyException("file_locking_disabled");
             UpdateWorkspace.CreatePrivateDirectory(stateDir);
             try { lockStream = new FileStream(Path.Combine(stateDir, LockFileName), UpdateWorkspace.PrivateFile(FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)); }
             catch (IOException) { throw new UpdateApplyException("update_in_progress"); }

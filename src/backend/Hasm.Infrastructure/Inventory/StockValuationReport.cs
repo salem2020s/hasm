@@ -65,7 +65,7 @@ public static class StockValuationDocument
 /// <c>company.stockbalance.export</c> (the existing, preset-free export permission); none: forbidden. Rows are read in pages of the deterministic report order (item code, warehouse code) so none is held in memory;
 /// the count, the total value and all pages are read from ONE repeatable-read snapshot (D-339, like the movement export), so the Total row equals the sum of the detail rows whatever is posted during the export; the document owns the snapshot and releases it when disposed.
 /// </summary>
-public sealed class StockValuationReportService(AccessService access, StockDocumentService documents, StockBalanceService balances)
+public sealed class StockValuationReportService(AccessService access, StockDocumentService documents, StockBalanceService balances, int pageSize = StockValuationReportService.PageSize)
 {
     internal const int PageSize = 200;
     private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
@@ -84,9 +84,9 @@ public sealed class StockValuationReportService(AccessService access, StockDocum
             var head = await snap.PageAsync(f, ct);
             async IAsyncEnumerable<StockBalanceRow> Stream([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
             {
-                for (var offset = 0; offset < head.Total; offset += PageSize)
+                for (var offset = 0; offset < head.Total; offset += pageSize)
                 {
-                    var page = await snap.PageAsync(f with { Offset = offset, Limit = PageSize }, token);
+                    var page = await snap.PageAsync(f with { Offset = offset, Limit = pageSize }, token);
                     if (page.Items.Count == 0) yield break;
                     foreach (var r in page.Items) yield return r;
                 }

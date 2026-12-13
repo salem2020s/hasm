@@ -28,4 +28,28 @@ public class StockValuationSnapshotTests : StockExportTestBase
         Assert.Equal(100m, rows.Last().Cells[value]);
         Assert.Equal(rows.Last().Cells[value], details.Sum(r => (decimal)r.Cells[value]!));
     }
+
+    /// <summary>L-B: the multi-page OFFSET path inside the snapshot (page size 1 over 3 balance rows) neither skips nor duplicates a row although postings commit between pages.</summary>
+    [PostgresFact]
+    public async Task Paging_inside_the_snapshot_neither_skips_nor_duplicates_rows_while_postings_commit_between_pages()
+    {
+        await PrepareBalances();
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 10), L(Avg, Pcs, 4))), Amounts(100m, 40m)));
+        var full = await Holder(View, Export, ScopeKind.Company, null);
+        await using var doc = Ok(await new StockValuationReportService(Rbac, Docs, Balances, pageSize: 1).ExportAsync(full.Id, Company.Id, F()));
+        Assert.Equal(3L, doc.RowCount);                                                                    // two detail rows and the total
+        var rows = new List<ReportRow>();
+        var first = true;
+        await foreach (var r in doc.Rows(CancellationToken.None))
+        {
+            rows.Add(r);
+            if (first) { first = false; Ok(await Post(await Approved(Receipt(W2, "2026-03-11", L(Fifo, Pcs, 4))), Amounts(40m))); }   // a new balance row between pages
+        }
+        var details = rows.Where(r => r.Kind == ReportRowKind.Detail).ToList();
+        Assert.Equal(doc.RowCount, rows.Count);
+        Assert.Equal(2, details.Count);
+        Assert.Equal(details.Count, details.Select(r => string.Join('|', r.Cells.Take(3))).Distinct().Count());
+        var value = doc.Columns.ToList().FindIndex(c => c.Key == "value");
+        Assert.Equal(140m, rows.Last().Cells[value]);
+    }
 }
