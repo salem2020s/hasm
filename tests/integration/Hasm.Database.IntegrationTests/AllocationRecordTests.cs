@@ -97,6 +97,18 @@ public class AllocationRecordTests : CommercialTestBase
 
     // ================================================================================================================ the cycle, derived state, no posting, audit, open items
 
+    /// <summary>V-19: the SQL page (production AllocatedSql) must equal the in-memory TotalsAsync path exactly: same open items, same order, same exact amounts, same total.</summary>
+    private async Task AssertSqlPageEqualsList(params string[] types)
+    {
+        var reader = new OpenItemReader(Resolver, new AllocationOpenItemAllocations(Resolver));
+        var expected = (await reader.ListAsync(Company.Id, types)).Where(i => i.OpenAmount > 0m).ToList();
+        var (items, total) = await reader.PageOpenAsync(Company.Id, types, null, null, null, 0, 200);
+        Assert.Equal(expected.Count, total);
+        Assert.Equal(expected.Select(i => (i.DocumentId, i.Amount, i.Allocated, i.OpenAmount)), items.Select(i => (i.DocumentId, i.Amount, i.Allocated, i.OpenAmount)));
+        var (past, totalPast) = await reader.PageOpenAsync(Company.Id, types, null, null, null, 150, 10);
+        Assert.Empty(past); Assert.Equal(expected.Count, totalPast);
+    }
+
     [PostgresFact]
     public async Task Request_approval_and_unallocation_record_without_any_posting_with_derived_state_audit_and_idempotent_retries()
     {
@@ -157,6 +169,7 @@ public class AllocationRecordTests : CommercialTestBase
         Assert.Equal(45m, await ActiveSumForVoucher(voucher)); Assert.Equal(45m, await ActiveSumForTarget(inv1.Id));                        // the AR-26 shape: 60 allocated, 15 taken back, 45 active, original row kept
         Assert.Equal(45m, (await Alloc.GetAsync(Company.Id, app.Id))!.Remaining); Assert.Equal(60m, (await Alloc.GetAsync(Company.Id, app.Id))!.Amount);
         Assert.Equal(45m, (await reader.ListAsync(Company.Id, [CommercialTestType.Name])).Single(i => i.DocumentId == inv1.Id).Allocated);
+        await AssertSqlPageEqualsList(CommercialTestType.Name);                                                       // approved allocation (kind 2) plus approved un-allocation (kind 4): SQL equals TotalsAsync
         Assert.Equal("allocation_unallocation_exceeds_remaining", Code(await Alloc.RequestUnallocationAsync(Admin.Id, Company.Id, app.Id, 46m, "more than is left", "alloc-unreq-0004")));
         var rest = Ok(await Alloc.RequestUnallocationAsync(Admin.Id, Company.Id, app.Id, null, "the rest, customer disputed the invoice", "alloc-unreq-0005"));   // null = the whole remainder
         Assert.Equal(45m, rest.Amount);
@@ -466,6 +479,7 @@ public class AllocationRecordTests : CommercialTestBase
         Assert.Equal(2, a1.Kind); Assert.Null(a1.VoucherId); Assert.Equal(cr.Id, a1.SourceDocumentId);
         var items = await new OpenItemReader(Resolver, new AllocationOpenItemAllocations(Resolver)).ListAsync(Company.Id, [CommercialTestType.Name, CommercialTestType.Other]);
         Assert.Equal(20m, items.Single(i => i.DocumentId == cr.Id).Allocated); Assert.Equal(20m, items.Single(i => i.DocumentId == inv.Id).Allocated);
+        await AssertSqlPageEqualsList(CommercialTestType.Name, CommercialTestType.Other);                              // the SOURCE-side document (cr) is netted by the SQL exactly like TotalsAsync
         // PostgreSQL: the source-document limit, the role conflict (a document with a net allocation is never also a source/target) and the source state
         var admin = Admin.Id.ToString();
         Assert.Equal("P0001|allocation_exceeds_open_amount", await Err(Raw($"{Guid.NewGuid()}", 1, 1, Guid.Empty, inv2.Id, party, "JOD", (crGross - 19m).ToString(System.Globalization.CultureInfo.InvariantCulture), admin, sourceKind: 2, sourceDoc: cr.Id)));
