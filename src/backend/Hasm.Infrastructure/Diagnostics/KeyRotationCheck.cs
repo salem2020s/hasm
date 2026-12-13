@@ -18,6 +18,10 @@ public static class KeyRotationCheck
     /// <summary>Advisory threshold only (a configurable default without accounting effect): an active key older than this is reported as rotation_due.</summary>
     public const int DefaultMaxActiveAgeDays = 365;
     private const int MaxFilesPerClass = 256;
+    /// <summary>Bound for opening and reading one key file (L-8).</summary>
+    /// <summary>Test seams (keyed by full path): run immediately before and after the single open, to reproduce swap races deterministically. Empty in production.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action> BeforeOpen = new(), AfterOpen = new();
+    internal static TimeSpan OpenTimeout { get; set; } = TimeSpan.FromSeconds(2);
 
     public static int Run(IReadOnlyList<KeyRotationClass> classes, DateTimeOffset now, int maxActiveAgeDays, TextWriter output, TextWriter error)
     {
@@ -68,7 +72,7 @@ public static class KeyRotationCheck
         }
         var active = rows.FirstOrDefault(r => r.Active);
         if (active.Id is null) { output.WriteLine("  Problem: active_key_file_missing"); return BadConfig; }
-        if (active.Status is "unreadable_or_invalid" or "link_refused" or "permissions_open") { output.WriteLine("  Problem: active_key_unusable (the service refuses this key: audit/encryption would stop)"); return BadConfig; }
+        if (active.Status is "unreadable_or_invalid" or "link_refused" or "permissions_open" or "open_timeout") { output.WriteLine("  Problem: active_key_unusable (the service refuses this key: audit/encryption would stop)"); return BadConfig; }
         if (c.SkipPermissionCheck) { output.WriteLine("  Finding: insecure_permissions_switch_set (AllowInsecureFilePermissions is true: key file permissions are not checked)"); result = Advisories; }
         foreach (var prev in c.PreviousKeyIds.Distinct(StringComparer.Ordinal))
             if (!rows.Any(r => r.Id == prev)) { output.WriteLine($"  Finding: previous_key_file_missing id={prev}"); result = Advisories; }
@@ -83,12 +87,31 @@ public static class KeyRotationCheck
     private static string Status(KeyRotationClass c, FileInfo f)
     {
         if (f.LinkTarget is not null) return "link_refused";
+        try { if (f.Length is < 40 or > 4096) return "unreadable_or_invalid"; }   // a FIFO or device reports length 0 and is refused here, before any open
+        catch (Exception) { return "unreadable_or_invalid"; }
+        // L-8: a FIFO renamed over the file after the length check would block File.OpenHandle forever. The open and read run on a background worker with a bounded wait;
+        // on timeout the worker is abandoned (background thread: it never keeps the process alive) and a fixed status is reported.
+        string? failure = null;
+        var worker = new Thread(() => failure = ReadAndValidate(f)) { IsBackground = true };
+        worker.Start();
+        if (!worker.Join(OpenTimeout)) return "open_timeout";
+        if (failure is not null) return failure;
+        if (c.SkipPermissionCheck) return "ok_permissions_not_checked";
+        try { AuditFilePermissions.EnsureOwnerOnly(f.DirectoryName!, f.FullName); }
+        catch (Exception) { return "permissions_open"; }
+        return "ok";
+    }
+
+    /// <summary>Returns null when the file content is a usable key, otherwise the fixed status code.</summary>
+    private static string? ReadAndValidate(FileInfo f)
+    {
         byte[]? buffer = null;
         try
         {
-            if (f.Length is < 40 or > 4096) return "unreadable_or_invalid";   // a FIFO or device reports length 0 and is refused here, before any open
             // ONE open; size and content come from the handle; at most 4097 bytes are read
+            if (BeforeOpen.TryGetValue(f.FullName, out var before)) before();
             using var handle = File.OpenHandle(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.None);
+            if (AfterOpen.TryGetValue(f.FullName, out var after)) after();
             f.Refresh();
             if (f.LinkTarget is not null) return "link_refused";
             var length = RandomAccess.GetLength(handle);
@@ -96,21 +119,20 @@ public static class KeyRotationCheck
             buffer = new byte[(int)length + 1];
             var read = RandomAccess.Read(handle, buffer, 0);
             if (read != length) return "unreadable_or_invalid";
-            Span<char> text = stackalloc char[(int)length];
-            for (var k = 0; k < read; k++) { if (buffer[k] > 127) return "unreadable_or_invalid"; text[k] = (char)buffer[k]; }
-            var decoded = new byte[Base64Length((int)length)];
+            // L-9: a leading UTF-8 BOM is accepted by the services, so it is skipped here
+            var start = read >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF ? 3 : 0;
+            Span<char> text = stackalloc char[read - start];
+            for (var k = start; k < read; k++) { if (buffer[k] > 127) { text.Clear(); return "unreadable_or_invalid"; } text[k - start] = (char)buffer[k]; }
+            var decoded = new byte[Base64Length(text.Length)];
             try
             {
                 if (!Convert.TryFromBase64Chars(System.MemoryExtensions.Trim((ReadOnlySpan<char>)text), decoded, out var n) || n < AuditKeyHandle.MinimumKeyBytes) return "unreadable_or_invalid";
             }
             finally { CryptographicOperations.ZeroMemory(decoded); text.Clear(); }
+            return null;
         }
         catch (Exception) { return "unreadable_or_invalid"; }
         finally { if (buffer is not null) CryptographicOperations.ZeroMemory(buffer); }
-        if (c.SkipPermissionCheck) return "ok_permissions_not_checked";
-        try { AuditFilePermissions.EnsureOwnerOnly(f.DirectoryName!, f.FullName); }
-        catch (Exception) { return "permissions_open"; }
-        return "ok";
     }
 
     private static int Base64Length(int chars) => chars / 4 * 3 + 3;
