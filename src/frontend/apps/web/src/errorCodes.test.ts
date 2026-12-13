@@ -173,6 +173,9 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries([
+    "open_item_inconsistent",
+  ].map((c) => [c, "INTERNAL code of the SQL open-item reader (Receivables/OpenItemReader.PageOpenAsync, V-19): carried only by OpenItemException, which the receivables read endpoints map to the translated 409 invariant_violation; it is never serialised to a client"])),
+  ...Object.fromEntries([
     "activation_response_mismatch",
   ].map((c) => [c, "REFUSAL code of the inert activation response acceptance (Licensing/State/LicenceStateService.AcceptActivationResponse, Phase 4.2 L6 client part): returned as a result value (new(false, code)), not thrown by a service, so the thrown-code list does not hold it; no Hasm.Api endpoint exists yet and the activation client slice must translate it before exposing it (status_token_* and license_* refusals sit in INTERNAL_SERVICE_CODES)"])),
   ...Object.fromEntries([
