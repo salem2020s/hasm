@@ -35,9 +35,9 @@ class ClaudeSDKClient:
             SCRIPT['results'] += 1
             yield ResultMessage('error_during_execution', True, 's1', 0.1); return
         t = SCRIPT['turns'].pop(0)
-        yield AssistantMessage([TextBlock('answer')])
+        yield AssistantMessage([TextBlock(t.get('text', 'answer'))] + ([ToolUseBlock('Bash')] if t.get('tool') else []))
         SCRIPT['results'] += 1
-        yield ResultMessage('success', False, 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
+        yield ResultMessage(t.get('subtype', 'success'), t.get('err', False), 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
     async def interrupt(self): SCRIPT['interrupted'] = True
 TOOLBARS = []
 class PromptSession:
@@ -272,6 +272,177 @@ class Encodings(Base):
         t = V07.read_text()
         self.assertEqual(t.count("encoding='utf-8', errors='replace'"), 2)
 
+# ---------------------------------------------------------------- supervised mode (owner directive 2026-12-13)
+def _git(cwd, *a): return subprocess.run(['git', *a], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+class SupBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.outside = Path(self.tmp) / 'outside'; self.outside.mkdir(); (self.outside / 'secret.txt').write_text('s')
+        self.wd = str(Path(self.tmp) / 'clone' / 'T1'); w = Path(self.wd); w.mkdir(parents=True)
+        _git(w, 'init', '-q', '-b', 'local/T1'); _git(w, 'config', 'user.email', 'o@example.invalid'); _git(w, 'config', 'user.name', 'o')
+        _git(w, 'remote', 'add', 'origin', 'https://example.invalid/r.git'); _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker')
+        (w / 'README.md').write_text('x\n'); (w / 'CLAUDE.md').write_text('rules\n'); (w / 'tests/ops').mkdir(parents=True); (w / 'tests/ops/old.test.js').write_text('1\n')
+        _git(w, 'add', '.'); _git(w, 'commit', '-q', '-m', 'init'); self.base = _git(w, 'rev-parse', 'HEAD')
+        (w / '.local-worker').mkdir(); (w / '.git/info/exclude').write_text('.local-worker/\n')
+        (w / '.local-worker/BASE_SHA').write_text(self.base + '\n'); (w / '.local-worker/TASK.md').write_text('# brief T1\n')
+        (w / '.local-worker/allowed-paths.txt').write_text('tests/ops/*.test.js\ndocs/evidence/t1/*\n')
+        (w / '.local-worker/commands.json').write_text(json.dumps({'schema': 'hasm-local-worker-commands/1', 'commands': [{'id': 'test-1', 'kind': 'node-test', 'argv': ['node', '--test', 'tests/ops/a.test.js'], 'timeout_s': 120, 'network': False}]}))
+    def sargs(self, wd=None): return self.m.parse_args(['--supervised', '--workdir', wd or self.wd])
+    def s(self): return self.m.supervised_setup(self.sargs(), here=Path(self.tmp) / 'repo')
+    def d(self, tool, **inp): return self.m.worker_decision(self.s(), {'tool_name': tool, 'tool_input': inp})[0]
+
+class SupervisedSetup(SupBase):
+    def test_args_mutually_exclusive_and_workdir_required(self):
+        for argv in (['--supervised'], ['--pilot', '--workdir', '/x'], ['--worker', '--slot', '1', '--reservation', 'r', '--workdir', '/x'], ['--supervised', '--check', '--workdir', '/x'], ['--supervised', '--workdir', '/x', '--slot', '1']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(argv)
+        self.assertTrue(self.sargs().supervised)
+    def test_valid_clone_is_accepted_without_any_broker_call(self):
+        s = self.s(); self.assertEqual((s['task'], s['base'], s['allowed']), ('T1', self.base, ['tests/ops/*.test.js', 'docs/evidence/t1/*'])); self.assertEqual(self.verbs(), [])
+    def test_refusals_fail_closed(self):
+        w = Path(self.wd)
+        for bad in ('/mnt/c/HASM/x', 'C:\\HASM\\Repository', 'relative/dir', '/home/a b', self.wd + '/../T1'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.supervised_setup(self.sargs(bad), here=Path(self.tmp) / 'repo')
+        with self.assertRaisesRegex(RuntimeError, 'native WSL'): self.m.supervised_setup(self.sargs('/mnt/c/HASM/x'), here=Path(self.tmp) / 'repo')
+        with self.assertRaisesRegex(RuntimeError, 'repository checkout'): self.m.supervised_setup(self.sargs(), here=w)
+        link = Path(self.tmp) / 'link'; link.symlink_to(w)
+        with self.assertRaisesRegex(RuntimeError, 'symlink'): self.m.supervised_setup(self.sargs(str(link)), here=Path(self.tmp) / 'repo')
+        for n in ('allowed-paths.txt', 'BASE_SHA', 'TASK.md', 'commands.json'):
+            f = w / '.local-worker' / n; keep = f.read_bytes(); f.unlink()
+            with self.assertRaisesRegex(RuntimeError, n): self.s()
+            f.write_bytes(keep)
+        _git(w, 'checkout', '-q', '-b', 'main')
+        with self.assertRaisesRegex(RuntimeError, 'local/<task>'): self.s()
+        _git(w, 'checkout', '-q', 'local/T1'); _git(w, 'remote', 'set-url', '--push', 'origin', 'https://example.invalid/r.git')
+        with self.assertRaisesRegex(RuntimeError, 'push path'): self.s()
+        _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker'); shutil.rmtree(w / '.git')
+        with self.assertRaisesRegex(RuntimeError, 'git clone'): self.s()
+    def test_main_refuses_and_never_creates_a_client(self):
+        with contextlib.redirect_stderr(io.StringIO()): self.assertEqual(self.m.main(['--supervised', '--workdir', '/mnt/c/x']), 1)
+        self.assertIsNone(SCRIPT['options'])
+
+class SupervisedGuard(SupBase):
+    def test_reads_stay_inside_including_symlinks_and_traversal(self):
+        w = Path(self.wd); (w / 'tests/ops/lnk').symlink_to(self.outside); (w / 'tests/ops/lf.txt').symlink_to(self.outside / 'secret.txt')
+        self.assertTrue(self.d('Read', file_path='README.md')); self.assertTrue(self.d('Read', file_path=self.wd + '/tests/ops/old.test.js')); self.assertTrue(self.d('Read', file_path='.local-worker/TASK.md'))
+        for bad in ('/etc/passwd', '../outside/secret.txt', str(self.outside / 'secret.txt'), 'tests/ops/lnk/secret.txt', 'tests/ops/lf.txt', '.git/config', '.GIT/config', '~/.ssh/id_rsa',
+                    '\\\\wsl.localhost\\Ubuntu-24.04\\etc\\passwd', 'C:\\Users\\x', '/mnt/c/Users', os.path.expanduser('~')):
+            self.assertFalse(self.d('Read', file_path=bad), bad)
+        self.assertFalse(self.d('Grep', pattern='x', path='tests/ops/lnk')); self.assertFalse(self.d('Grep', pattern='x')); self.assertFalse(self.d('Glob', pattern='**/*'))
+        self.assertTrue(self.d('Glob', pattern='tests/**/*.js')); self.assertFalse(self.d('Glob', pattern='tests/../../*')); self.assertTrue(self.d('Grep', pattern='x', path='tests'))
+    def test_writes_only_allowed_never_protected_git_or_local_worker(self):
+        w = Path(self.wd); (w / 'tests/ops/lnk').symlink_to(self.outside)
+        for ok in ('tests/ops/a.test.js', self.wd + '/tests/ops/b.test.js', 'docs/evidence/t1/RESULT.md', 'docs/evidence/t1/sub/x.md'):
+            self.assertTrue(self.d('Write', file_path=ok, content='x'), ok); self.assertTrue(self.d('Edit', file_path=ok, old_string='a', new_string='b'), ok)
+        for bad in ('README.md', 'CLAUDE.md', 'tests/ops/a.js', 'tests/ops/lnk/a.test.js', '../T1/tests/ops/a.test.js', '/tmp/a.test.js', '.git/hooks/pre-commit', '.local-worker/allowed-paths.txt',
+                    '.local-worker/commands.json', 'tests/ops/ a.test.js', '\\\\wsl.localhost\\U\\home\\x.test.js', 'C:\\x\\tests\\ops\\a.test.js', None, ''):
+            self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
+        (w / '.local-worker/allowed-paths.txt').write_text('*\n[a-z]*\n')   # '*' crosses '/' like the finish.sh case glob, but the protected set always wins
+        for bad in ('CLAUDE.md', 'claude.md', '.github/workflows/x.yml', 'tools/verify/x.js', '.claude/settings.json', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md',
+                    '.gitattributes', 'tools/schema/x', 'src/backend/Hasm.Infrastructure/Migrations/x.sql', 'src/x/migrations/1.sql', '.git/config', 'a/.git/x', '.local-worker/TASK.md', 'a/.git./x'):
+            self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
+        self.assertTrue(self.d('Write', file_path='deep/a/b.txt', content='x'))
+        s = self.s(); s['allowed'] = ['[a-z]*']; self.assertFalse(self.m.worker_decision(s, {'tool_name': 'Write', 'tool_input': {'file_path': 'abc'}})[0], 'class globs never match')
+    def test_tool_allow_list_and_fail_closed(self):
+        for t in ('WebFetch', 'WebSearch', 'Task', 'NotebookEdit', 'mcp__github__x', None, 'KillShell'): self.assertFalse(self.d(t, command='git push'), t)
+        s = self.s()
+        for data in (None, 5, {'tool_name': 'Read', 'tool_input': 'x'}, {'tool_name': 'Write', 'tool_input': {'file_path': 5}}):
+            ok, why = self.m.worker_decision(s, data); self.assertFalse(ok, data)
+        s2 = dict(s); s2['allowed'] = None; self.assertEqual(self.m.worker_decision(s2, {'tool_name': 'Write', 'tool_input': {'file_path': 'tests/ops/a.test.js'}})[0], False)
+        self.assertEqual(self.m.worker_guard(s, {'tool_name': 'Bash', 'tool_input': {}})['hookSpecificOutput']['permissionDecision'], 'deny')
+
+class SupervisedCommands(SupBase):
+    def e(self, cmd, kind='node-test'): return {'id': 'x', 'kind': kind, 'argv': cmd.split(' ') if isinstance(cmd, str) else cmd}
+    def test_approved_argv_matcher(self):
+        s = self.s(); self.assertEqual(self.m.approved_argv(s, self.e('node --test tests/ops/x.test.js')), ['node', '--test', 'tests/ops/x.test.js'])
+        for bad in ('node --test tests/ops/x.test.js; rm -rf /', 'node --test tests/ops/x.test.js && id', 'node --test tests/ops/$(id).test.js', 'node --test tests/ops/`id`.test.js',
+                    'node --test tests/ops/x.test.js;id', 'node --eval tests/ops/x.test.js', 'node --test --eval x', 'node --test scripts/x.test.js', 'node --test ../x.test.js',
+                    'node --test /tmp/x.test.js', 'bash -c node --test tests/ops/x.test.js', 'node --test', 'node --test tests/ops/x.test.js --eval=1', 'node --test CLAUDE.md', 'node --test .local-worker/x.test.js'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.approved_argv(s, self.e(bad))
+        with self.assertRaises(RuntimeError): self.m.approved_argv(s, self.e(['node', '--test', 'tests/ops/x.test.js|id']))
+        with self.assertRaisesRegex(RuntimeError, 'not implemented in phase 1'): self.m.approved_argv(s, self.e('dotnet build', 'dotnet-build'))
+        with self.assertRaisesRegex(RuntimeError, 'unknown command kind'): self.m.approved_argv(s, self.e('sh x', 'shell'))
+    def test_run_approved_runs_only_registered_entries(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => {});\n")
+        rc, out = self.m.run_approved(self.s(), 'test-1'); self.assertEqual(rc, 0, out); self.assertIn('pass 1', out); self.assertIn('$ node --test tests/ops/a.test.js', out)
+        with self.assertRaises(RuntimeError): self.m.run_approved(self.s(), 'nope')
+        with self.assertRaises(RuntimeError): self.m.run_approved(self.s(), 'test-1', ['--eval', 'x'])
+        rc, out = self.m.run_approved(self.s(), 'test-1', out_limit=10); self.assertIn('truncated', out)
+        (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => { console.log('KEY=' + process.env.ANTHROPIC_API_KEY); });\n")
+        rc, out = self.m.run_approved(self.s(), 'test-1'); self.assertIn('KEY=undefined', out); self.assertNotIn(SECRET, out)
+    def test_session_slash_test_feeds_the_model_and_commit_works(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => {});\n")
+        SCRIPT['turns'] = [{'cost': 0.2, 'in': 1, 'out': 1}]
+        PromptSession.lines = ['/test', lambda: SCRIPT['results'] >= 1, '/commit add test', '/exit']; buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = asyncio.run(self.m.pilot(self.sargs()))
+        out = buf.getvalue(); self.assertEqual(rc, 0, out)
+        self.assertIn('Output of the owner-run approved command test-1', SCRIPT['prompts'][0]); self.assertIn('exit=0', SCRIPT['prompts'][0])
+        o = SCRIPT['options'].kw; self.assertEqual(o['tools'], ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash']); self.assertEqual(o['cwd'], self.wd); self.assertNotIn('max_budget_usd', o)
+        self.assertIn('# brief T1', o['system_prompt']); self.assertIn('tests/ops/*.test.js', o['system_prompt']); self.assertIn('[COMMIT done]', out); self.assertEqual(self.verbs(), [])
+        self.assertEqual(_git(w, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%s'), 'Claude Local <claude-local@hasm.invalid>|Claude Local <claude-local@hasm.invalid>|local(T1): add test')
+        self.assertNotIn(SECRET, out)
+
+class SupervisedCommit(SupBase):
+    def test_commits_only_allowed_files(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text('a\n'); (w / 'docs/evidence/t1').mkdir(parents=True); (w / 'docs/evidence/t1/R.md').write_text('r\n'); (w / 'tests/ops/old.test.js').write_text('2\n')
+        ok, text = self.m.supervised_commit(self.s(), ''); self.assertTrue(ok, text)
+        self.assertEqual(sorted(_git(w, 'show', '--name-only', '--format=', 'HEAD').split()), ['docs/evidence/t1/R.md', 'tests/ops/a.test.js', 'tests/ops/old.test.js'])
+        self.assertEqual(_git(w, 'log', '-1', '--format=%s'), 'local(T1): checkpoint'); self.assertIn('finish.sh --dir ' + self.wd, text); self.assertEqual(_git(w, 'status', '--porcelain'), '')
+        ok, text = self.m.supervised_commit(self.s(), ''); self.assertFalse(ok); self.assertIn('nothing to commit', text)
+    def test_any_forbidden_change_refuses_the_whole_commit(self):
+        w = Path(self.wd)
+        for mutate in (lambda: (w / 'CLAUDE.md').write_text('changed\n'), lambda: (w / 'README.md').write_text('y\n'), lambda: (w / 'README.md').unlink(),
+                       lambda: (w / 'x.txt').write_text('n\n'), lambda: _git(w, 'mv', 'tests/ops/old.test.js', 'tests/ops/new.test.js')):
+            _git(w, 'reset', '-q', '--hard'); _git(w, 'clean', '-qfd', '-e', '.local-worker'); head = _git(w, 'rev-parse', 'HEAD')
+            (w / 'tests/ops/a.test.js').write_text('a\n'); mutate()
+            ok, text = self.m.supervised_commit(self.s(), 'x'); self.assertFalse(ok, text); self.assertIn('REFUSED', text)
+            self.assertEqual(_git(w, 'rev-parse', 'HEAD'), head); self.assertNotIn('A  tests/ops/a.test.js', _git(w, 'status', '--porcelain'))
+
+class SupervisedBash(SupBase):
+    def b(self, cmd): return self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': cmd}})
+    def test_auto_allowed_simple_commands(self):
+        for ok in ('node --test tests/ops/a.test.js', 'node tests/ops/a.js', 'npm test', 'npm run build', 'npm ci --offline', 'npm install --offline', 'npx --no-install vitest run',
+                   'dotnet build --no-restore', 'dotnet test --no-restore src/X.sln', 'dotnet format --no-restore', 'dotnet --info', 'python3 -m pytest tests', 'python3 tests/x.py', 'pytest -q',
+                   'git status', 'git diff --stat', 'git log --oneline -5', 'git log HEAD~1', 'git show HEAD:README.md', 'git add tests/ops/a.test.js docs/evidence/t1/R.md',
+                   'git commit -q -m "local(T1): add test"', "git commit -m 'a b'", 'git restore --staged -- README.md', 'git checkout -- README.md', 'git branch --show-current',
+                   'ls -la', 'ls tests/*.js', 'cat README.md', 'head -n 5 README.md', 'tail README.md', 'wc -l README.md', 'grep -rn "foo.*bar" src', "grep -n '^x$' README.md", 'rg -n foo src',
+                   'find . -name "*.js"', 'sed -n 1,20p README.md', "sed 's/a/b/g' README.md", 'diff README.md CLAUDE.md', 'sort README.md', 'mkdir -p docs/evidence/t1', 'pwd',
+                   'cp README.md tests/ops/c.test.js', 'mv tests/ops/a.test.js tests/ops/b.test.js', 'rm tests/ops/a.test.js', 'rm -rf src/X/bin src/X/obj node_modules',
+                   'node --test tests/ops/a.test.js 2>&1 | tail -20', 'dotnet test --no-restore > docs/evidence/t1/out.txt 2>&1', 'cat README.md | grep x | wc -l', 'ls > /dev/null', 'cat vite.config.ts'):
+            r = self.b(ok); self.assertTrue(r[0], (ok, r[1]))
+    def test_hard_denied_and_injection_forms(self):
+        for bad in ('curl https://x', 'wget x', 'ssh h', 'scp a h:b', 'sudo ls', 'su -', 'gh pr list', 'nc -l 1', 'ls; curl x', 'python3 -c "import socket"', 'python3 -m http.server',
+                    'git push origin x', 'git remote -v', 'git config user.name x', 'git fetch', 'git pull', 'git clone x', 'git credential fill', 'git submodule update', 'git -c core.x=1 status',
+                    'git reset --hard', 'git rebase -i HEAD~2', 'git filter-branch', 'git commit -a -m x', 'git commit --amend -m x', 'git add -A', 'git add .', 'git add README.md', 'git checkout main',
+                    'git diff --output=x', 'git log --ext-diff', 'ls ~', 'cat ~/.ssh/id_rsa', 'cat $HOME/.netrc', 'echo ${HOME}', 'cat /etc/passwd', 'ls /mnt/c', 'cat ../outside/secret.txt',
+                    'cat .git/config', 'ls .git/hooks', 'cat .local-worker/TASK.md', 'cat .gi*/config', 'cat .[g]it/config', 'ls .*', 'cat ~root/x', 'cat "$(id)"', 'cat `id`', 'eval ls', 'bash -c ls',
+                    'sh -c ls', 'ls && id', 'ls || id', 'ls & id', 'ls\nid', 'ls\rid', 'cat <<EOF\nx\nEOF', 'cat <(ls)', 'diff <(ls) x', 'ls > /tmp/x', 'ls > README.md', 'ls >> CLAUDE.md',
+                    'ls | sh', 'ls | xargs rm', 'find . -exec rm {} ;', 'find . -delete', 'find . -fprint x', 'sed -i s/a/b/ README.md', "sed 's/a/b/e' README.md", "sed '1w x' README.md",
+                    'rm -rf .', 'rm -rf /', 'rm -rf src', 'rm README.md', 'rm -rf .git', 'chmod +x a', 'chown u a', 'cp README.md /tmp/x', 'cp README.md CLAUDE.md', 'mv README.md tests/ops/x.test.js',
+                    'node -e "1"', 'node --eval=1', 'node -p 1', 'npm publish', 'npm login', 'npm token list', 'npm config get', 'npm install', 'npx vitest', 'dotnet restore', 'dotnet build',
+                    'dotnet nuget push x', '/usr/bin/curl x', './node_modules/.bin/x', 'FOO=1 ls', 'env ls', 'cd /', 'ls "a\\b"', "ls 'a", 'cat a\\ b', 'rg --pre sh x', 'sort -o /tmp/x a',
+                    'ls {a,b}', 'ls !1', 'ls # x', 'python3 -m pip install x', 'cat /proc/1/environ', 'ls -d/etc', 'grep -f/etc/x a', 'cat a​b', '', '   ', 'dd if=/dev/zero', 'git log --grep config'):
+            self.assertFalse(self.b(bad)[0], bad)
+        for bad in (None, 5, ['ls']): self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': bad}})[0], bad)
+        self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'run_in_background': True}})[0])
+        self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'dangerouslyDisableSandbox': True}})[0])
+        self.assertIn('/run', self.b('make')[1]); self.assertIn('HARD-DENIED', self.b('curl x')[1])
+    def test_hook_rewrites_allowed_bash_with_secret_scrub_and_workdir(self):
+        os.environ.update({'GH_TOKEN': 'gh-x', 'MY_SECRET': 'y', 'NUGET_API_KEY': 'z'}); self.addCleanup(lambda: [os.environ.pop(k, None) for k in ('GH_TOKEN', 'MY_SECRET', 'NUGET_API_KEY')])
+        s = self.s(); out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'], 'allow'); cmd = out['updatedInput']['command']; self.assertEqual(out['updatedInput']['timeout'], 600000)
+        for n in ('ANTHROPIC_API_KEY', 'GH_TOKEN', 'MY_SECRET', 'NUGET_API_KEY', 'GITHUB_TOKEN', 'WSLENV'): self.assertIn(n, cmd.split(';')[0])
+        self.assertTrue(cmd.endswith(f"cd -- '{self.wd}' || exit 1; git status")); self.assertNotIn(SECRET, cmd)
+        r = subprocess.run(['bash', '-c', cmd.replace('git status', 'env')], capture_output=True, text=True, env={**os.environ}); self.assertNotIn(SECRET, r.stdout); self.assertNotIn('gh-x', r.stdout)
+        self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'curl x'}}))['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Read', 'tool_input': {'file_path': 'README.md'}})), {})
+    def test_run_owner_and_finish(self):
+        s = self.s(); rc, out = self.m.run_owner(s, 'echo hi; env'); self.assertEqual(rc, 0); self.assertIn('hi', out); self.assertNotIn(SECRET, out)
+        for bad in ('curl x', 'cat ~/.ssh/id_rsa', 'git push', 'sudo ls', 'cat .git/config'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.run_owner(s, bad)
+        w = Path(self.wd); kit = Path(__file__).resolve().parents[2].parent / 'local-worker' / 'finish.sh'; s['finish'] = str(kit)
+        ok, out = self.m.supervised_finish(s); self.assertFalse(ok); self.assertIn('no commits', out)
+
 class Static(unittest.TestCase):
     def test_no_lock_state_access_in_v07(self):
         t = V07.read_text()
@@ -280,14 +451,94 @@ class Static(unittest.TestCase):
         self.assertFalse([l for l in code if 'lock' in l.lower()])
     def test_diff_against_v06_is_limited_to_documented_hunks(self):
         import difflib
-        a, b = V06.read_text().splitlines(), V07.read_text().splitlines()
+        t = V07.read_text(); i, j = t.index('# ---- supervised mode'), t.index('# ---- end supervised mode')
+        a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 260)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 314)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines (describe_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
             self.assertIn(must.strip(), [l.strip() for l in b], must)
     def test_v06_baseline_is_a_fixture_only_and_never_imported(self):
         t = V07.read_text(); self.assertNotIn('hasm_console_v06', t.replace('streaming-pilot-v06', ''))
+class ToolDisplay(unittest.TestCase):
+    class B:   # minimal stand-ins for SDK blocks
+        def __init__(self, **kw): self.__dict__.update(kw)
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self._tmp, True)
+        global V; V = load(self._tmp)
+    def test_pilot_keeps_unexpected_tool_request_wording(self):
+        self.assertEqual(V.describe_tool_use(self.B(name='Bash', input={'command': 'ls'}), tools_allowed=False), '[Unexpected tool request denied: Bash]')
+    def test_worker_and_supervised_show_a_request_not_a_denial(self):
+        for name, inp, want in (('Bash', {'command': 'dotnet build  --no-restore'}, '[tool request: Bash dotnet build --no-restore]'),
+                                ('Read', {'file_path': 'src/a.cs'}, '[tool request: Read src/a.cs]'), ('Grep', {'pattern': 'x', 'path': 'src'}, '[tool request: Grep x]')):
+            line = V.describe_tool_use(self.B(name=name, input=inp), tools_allowed=True)
+            self.assertEqual(line, want); self.assertNotIn('denied', line)
+    def test_long_and_multiline_input_is_one_short_line(self):
+        line = V.describe_tool_use(self.B(name='Bash', input={'command': 'echo ' + 'a' * 500 + '\nrm x'}), tools_allowed=True)
+        self.assertNotIn('\n', line); self.assertLessEqual(len(line), 175)
+    def test_tool_result_only_errors_are_shown(self):
+        self.assertEqual(V.describe_tool_result(self.B(is_error=False, content='ok')), '')
+        self.assertEqual(V.describe_tool_result(self.B(is_error=None, content='ok')), '')
+        e = V.describe_tool_result(self.B(is_error=True, content=[{'type': 'text', 'text': 'verifier path check refused x'}]))
+        self.assertEqual(e, '[tool refused or failed: verifier path check refused x]')
+
+
+class AutoContinue(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self._tmp, True); self.V = load(self._tmp)
+    def test_continues_while_working_and_stops_on_marker(self):
+        d = self.V.autocontinue_decision
+        self.assertEqual(d(5, 'did things', 3, 0), (True, 'continue', 0))
+        self.assertEqual(d(5, 'done\nALL_TASKS_COMPLETE', 3, 0), (False, 'ALL_TASKS_COMPLETE', 0))
+    def test_two_idle_turns_stop(self):
+        d = self.V.autocontinue_decision
+        c, _, idle = d(5, 'thinking', 0, 0); self.assertTrue(c) and self.assertEqual(idle, 1)
+        c, why, idle = d(5, 'thinking', 0, idle); self.assertFalse(c); self.assertEqual(why, 'two idle turns in a row')
+        self.assertEqual(d(5, 'x', 2, 1)[2], 0)   # activity resets the idle counter
+    def test_allowance_used_up_stops(self):
+        self.assertEqual(self.V.autocontinue_decision(0, 'x', 1, 0)[:2], (False, 'autocontinue allowance used up'))
+    def test_argument_rules(self):
+        for argv in (['--pilot', '--autocontinue', '3'], ['--check', '--autocontinue', '3']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(argv)
+        for n in ('0x', '61', '-1'):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', n])
+        a = self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', '12', '--budget', '30']); self.assertEqual((a.autocontinue, a.budget), (12, 30.0))
+    def test_prompt_never_asks_to_widen_scope(self):
+        p = self.V.AUTOCONTINUE_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('blocked', p); self.assertNotIn('push', p.lower())
+
+
+class TurnLimitRecovery(SupBase):
+    def until(self, cond, seconds=5):   # bounded wait: a regression must FAIL the test, never hang it
+        import time as _t; end = _t.monotonic() + seconds
+        return lambda: cond() or _t.monotonic() > end
+    def run_auto(self, turns, n='5', lines=None):
+        SCRIPT['turns'] = list(turns); PromptSession.lines = list(lines or ['go', self.until(lambda: SCRIPT['results'] >= len(turns)), '/exit']); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = asyncio.run(self.m.pilot(self.m.parse_args(['--supervised', '--workdir', self.wd, '--autocontinue', n])))
+        return rc, buf.getvalue()
+    def test_error_max_turns_is_recovered_and_the_session_goes_on(self):
+        T = lambda **k: dict({'cost': 0.1, 'in': 1, 'out': 1, 'tool': True}, **k)
+        rc, out = self.run_auto([T(subtype='error_max_turns', err=True), T(subtype='error_max_turns', err=True), T(text='all done\nALL_TASKS_COMPLETE')])
+        self.assertEqual(rc, 0, out); self.assertEqual(out.count('Turn limit reached, recovering automatically'), 2); self.assertNotIn('ERROR / STOPPED', ' '.join(TOOLBARS)); self.assertNotIn('Worker error', out)
+        self.assertEqual(len(SCRIPT['prompts']), 3); self.assertEqual(SCRIPT['prompts'][1], self.m.RECOVER_PROMPT); self.assertEqual(SCRIPT['prompts'][2], self.m.RECOVER_PROMPT)
+        self.assertIn('Auto-continue stopped: ALL_TASKS_COMPLETE', out)
+    def test_other_errors_stay_fatal(self):
+        T = lambda **k: dict({'cost': 0.1, 'in': 1, 'out': 1, 'tool': True}, **k)
+        for sub in ('error_during_execution', 'error_max_budget_usd'):
+            SCRIPT.update({'prompts': [], 'results': 0}); TOOLBARS.clear()
+            rc, out = self.run_auto([T(subtype=sub, err=True), T()], lines=['go', self.until(lambda: SCRIPT['results'] >= 1), '/exit'])
+            self.assertEqual(len(SCRIPT['prompts']), 1, sub); self.assertNotIn('recovering automatically', out)
+    def test_recovery_uses_the_autocontinue_allowance_and_needs_supervised(self):
+        r = self.m.recoverable_result
+        self.assertTrue(r('error_max_turns', True, 1)); self.assertFalse(r('error_max_turns', True, 0)); self.assertFalse(r('error_max_turns', False, 5))
+        for sub in ('error_during_execution', 'error_max_budget_usd', 'success', None): self.assertFalse(r(sub, True, 5))
+    def test_prompt_keeps_the_rules_and_the_stop_marker(self):
+        p = self.m.RECOVER_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('git status', p); self.assertNotIn('push', p.lower()); self.assertNotIn('--dangerously', p)
+    def test_supervised_turn_allowance_is_larger_than_the_worker_default(self):
+        SCRIPT['turns'] = [{'cost': 0.1, 'in': 1, 'out': 1}]; PromptSession.lines = ['x', lambda: SCRIPT['results'] >= 1, '/exit']
+        with contextlib.redirect_stdout(io.StringIO()): asyncio.run(self.m.pilot(self.sargs()))
+        self.assertEqual(SCRIPT['options'].kw['max_turns'], 150)
+
+
 if __name__ == '__main__': unittest.main()
