@@ -8,7 +8,7 @@
 # TRUST MODEL (read this, it is deliberately modest): every agent on this VM already runs as root and can read /root (SSH keys, proxy and cloud credentials). The legacy harness executes the
 # tested worktree's scripts and test code as root. The Cloud VM is therefore ONE trust domain and nothing here is a security boundary against a malicious agent or malicious test code.
 # `env -i` and the commit rules reduce ACCIDENTS (externally supplied paths, unreviewed accidental branches, stale or locally forged refs, replace/graft/commit-graph tricks); they do not
-# sandbox code. Untrusted code needs the privilege-separated boundary of the Local SDK (docs/LOCAL-SDK-QUEUE.md, added by PR #754), not this script.
+# sandbox code. Untrusted code needs the privilege-separated boundary of the Local SDK (docs/LOCAL-SDK-QUEUE.md), not this script.
 # What IS enforced: (1) the commit must be an ancestor-or-equal of a FRESHLY fetched origin/main (explicit refspec into the private namespace refs/hasm-cloud/; local remote-tracking refs are
 # ignored); alternatively of the branch named by --trusted-ref, which is lead-only BY INSTRUCTION (the tool cannot know its caller): a PR head with an independent review record bound to that
 # exact SHA, or the lead's own integration commit; a notice is printed when it is used; (2) replace objects, grafts, alternates, refs/replace/* and the commit-graph are refused or
