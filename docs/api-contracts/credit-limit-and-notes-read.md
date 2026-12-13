@@ -1,0 +1,15 @@
+# Contract: credit-limit evaluation and credit/debit notes (Phase 3.17 R4, R5), READ ONLY, PROPOSED
+
+Status: **no endpoint exists for these two slices.** The R4 seam and the R5 rules are backend services (inert, unwired); this document fixes the shapes Codex may rely on when the read routes are added by the lead. Everything below is fail-closed: no permission code named here is in any preset, the administrator is not widened, and a caller without the code gets 403 before any data is read. Existing receivable read routes: `docs/api-contracts/cheques-receivables-read.md`.
+
+## 1. Credit-limit warning record (read)
+`GET /api/v1/company/receivables/credit-limit-warnings?customerId=&from=&to=&limit=&offset=` (route name PROPOSED; needs the persistent warning table, `docs/evidence/lw-m2/phase-3.17/MIGRATION-REQUEST-1.md`; until then the sink is the null sink and the route does not exist).
+Permission: a NEW view code of the receivables family (name allocated by the lead; none in any preset). Branch-scoped like `company.receivables.view`.
+Item: `{ documentId, customerId, status: "Exceeded"|"Indeterminate", reason: null|"credit_limit_currency_mixed"|"credit_limit_currency_invalid"|"credit_limit_rate_invalid"|"credit_limit_amount_invalid"|"credit_limit_invalid", limit, exposureBefore, documentAmountBase, exposureAfter, excess, policy: "WarnOnly", recordedAtUtc }`. All amounts are decimal strings in the company BASE currency (exact, no rounding); `limit` is the role credit limit.
+Semantics: a warning never blocks the document (policy WarnOnly, Q-R6 default). The policy value `Refuse` exists in the service only and is never selectable by the API, a setting or a preset. Exposure counts approved receivable open items plus the document; credit notes are NOT netted (sign unresolved, Q-PT-4); uninvoiced orders and post-dated cheques are NOT counted (Q-R6 open).
+Errors: 401, 403 `forbidden`, 400 `invalid_query`. Empty list when nothing was recorded. UI: show Indeterminate as "could not be evaluated (mixed currency)", never as "within limit".
+
+## 2. Credit and debit notes (read)
+Notes are ordinary commercial documents of the types `credit_note` and `debit_note` read through the commercial read routes once a slice registers them; production registers none (R5 is TEST composition only), so no note exists in production.
+Rules the UI may show (codes are stable): `note_original_missing`, `note_original_not_approved`, `note_original_type_not_allowed` (only a sales invoice is an original), `note_type_not_supported`, `note_party_mismatch`, `note_currency_mismatch` (no conversion is ever applied), `note_amount_invalid` (zero or negative), `note_original_invalid`, `note_exceeds_remaining` (credit note above the remaining amount; a debit note is not capped).
+Remaining amount of the original for a credit note = R1 open amount minus the other notes issued and not yet allocated, never below zero. A partial note is allowed. A note has NO journal, cash or stock effect; allocation of a note against its invoice is R3/B4 and is not part of this contract.

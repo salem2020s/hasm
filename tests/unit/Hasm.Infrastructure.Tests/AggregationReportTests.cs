@@ -10,7 +10,8 @@ public class AggregationReportTests
     private static TrialBalanceView Tb(string cur, decimal d) => new(F, T, cur, [], 0m, d, d, 0m, true);
 
     private static AggregationReportService Svc(Dictionary<Guid, ConfigResult<TrialBalanceView>> map, params Guid[] partial) =>
-        new((u, c, f, t, ct) => Task.FromResult(map.TryGetValue(c, out var r) ? r : ConfigResult<TrialBalanceView>.Fail(ConfigStatus.Forbidden, "forbidden")), (u, c, ct) => Task.FromResult(partial.Contains(c)));
+        new((u, c, f, t, ct) => Task.FromResult(!map.TryGetValue(c, out var r) ? ConfigResult<ScopedTrialBalance>.Fail(ConfigStatus.Forbidden, "forbidden")
+            : r.IsOk ? ConfigResult<ScopedTrialBalance>.Ok(new(r.Value!, partial.Contains(c))) : new ConfigResult<ScopedTrialBalance>(r.Status, r.Code, default, r.Fields)));
 
     [Fact]
     public async Task Sums_authorized_companies_and_hides_unauthorized_ones()
@@ -45,5 +46,29 @@ public class AggregationReportTests
         var part = await Svc(map, b).TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
         Assert.True(part.Value!.HasPartialScope);
         Assert.Equal([false, true], part.Value.Companies.Select(c => c.IsPartialScope));
+    }
+
+    [Fact]
+    public async Task More_than_the_maximum_number_of_companies_is_refused_and_a_reversed_range_is_judged_only_after_the_permission_check()
+    {
+        var many = Enumerable.Range(0, AggregationReportService.MaxCompanies + 1).Select(_ => Guid.NewGuid()).ToList();
+        Assert.Equal(ConfigStatus.Invalid, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), many, F, T)).Status);
+        Assert.True((await Svc(many.Take(AggregationReportService.MaxCompanies).ToDictionary(x => x, _ => ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 1m)))).TrialBalanceAsync(Guid.NewGuid(), many.Take(AggregationReportService.MaxCompanies).ToList(), F, T)).IsOk);
+        // nothing authorized: 403 whatever the range (no 400 before the permission decision)
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), [Guid.NewGuid()], T, F)).Status);
+        // an authorized company judges the range itself (here: refuses it)
+        Guid a = Guid.NewGuid();
+        var bad = Svc(new() { [a] = ConfigResult<TrialBalanceView>.Invalid([new("to", "invalid_range")]) });
+        Assert.Equal(ConfigStatus.Invalid, (await bad.TrialBalanceAsync(Guid.NewGuid(), [a], T, F)).Status);
+    }
+
+    [Fact]
+    public async Task A_company_without_a_base_currency_is_never_summed()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        var s = Svc(new() { [a] = ConfigResult<TrialBalanceView>.Ok(Tb("", 10m)), [b] = ConfigResult<TrialBalanceView>.Ok(Tb("", 5m)) });
+        var r = await s.TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
+        Assert.Equal((ConfigStatus.Conflict, "base_currency_not_set"), (r.Status, r.Code));
+        Assert.Null(r.Value);
     }
 }
