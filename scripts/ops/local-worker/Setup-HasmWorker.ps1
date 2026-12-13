@@ -1,0 +1,251 @@
+<#
+.SYNOPSIS
+  One-time, resumable setup of the dedicated HASM-Worker WSL distro and launcher for package LW-M1.
+.DESCRIPTION
+  Windows PowerShell 5.1. Never modifies, unregisters or deletes the source distro or any existing workspace;
+  only the new distro "HASM-Worker" is configured. Completed steps are recorded in C:\HASM\wsl\setup-state.txt
+  and skipped on a re-run. Stops at the first genuine error.
+  Setup : powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Setup-HasmWorker.ps1
+  Launch: powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Setup-HasmWorker.ps1 -Launch
+  Nothing here has been run on Windows by the author: see docs/LOCAL-WORKER-SUPERVISED.md (NOT VERIFIED on Windows).
+#>
+param(
+  [switch]$Launch,
+  [switch]$Interactive,
+  [string]$SourceDistro = 'Ubuntu-24.04',
+  [string]$LinuxUser = '',
+  [string]$Root = 'C:\HASM\wsl'
+)
+$ErrorActionPreference = 'Stop'
+$Worker = 'HASM-Worker'
+$Tar = Join-Path $Root 'hasm-worker.tar'
+$TarPartial = $Tar + '.partial'
+$State = Join-Path $Root 'setup-state.txt'
+$FirstMessage = 'Start package LW-M1: read .local-worker/TASK.md and the allocation policy appended below it; work phase by phase (3.8E, then 3.23, then 4.4) writing PLAN.md for each, keep docs/evidence/lw-m1/STATE.md current, record blockers in NEEDS.md and continue, finish with the metrics and ALL_TASKS_COMPLETE.'
+
+function Fail([string]$m) { Write-Host ('SETUP STOPPED: ' + $m) -ForegroundColor Red; exit 1 }
+function Info([string]$m) { Write-Host ('[hasm-worker] ' + $m) }
+
+# wsl.exe wrappers. The source distro is only ever read (whoami, list); every write goes to $Worker.
+function Wsl-Out([string[]]$a) {
+  $o = & wsl.exe @a
+  if ($LASTEXITCODE -ne 0) { Fail ('wsl.exe ' + ($a -join ' ') + ' failed (exit ' + $LASTEXITCODE + ')') }
+  return ($o -join "`n")
+}
+function Wsl-List {
+  $o = & wsl.exe -l -q
+  return @(($o | ForEach-Object { ($_ -replace "`0", '').Trim() }) | Where-Object { $_ })
+}
+# Run a bash script (LF, passed base64-encoded: no quoting problems) inside the worker distro.
+function Wsl-Script([string]$script, [string]$user, [bool]$passKey = $false) {
+  $s = ($script -replace "`r", '')
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s))
+  $old = $env:WSLENV
+  if ($passKey) { $env:WSLENV = 'ANTHROPIC_API_KEY/u' } else { $env:WSLENV = '' }
+  try {
+    $o = & wsl.exe -d $Worker -u $user -- sh -c ('echo ' + $b64 + ' | base64 -d | bash -l')
+    $code = $LASTEXITCODE
+  } finally { $env:WSLENV = $old }
+  $txt = ($o -join "`n")
+  if ($code -ne 0) { Write-Host $txt; Fail ('script in ' + $Worker + ' failed (exit ' + $code + ')') }
+  return $txt
+}
+function Done([string]$n) { if (Test-Path $State) { return (@(Get-Content $State) -contains $n) } else { return $false } }
+function Mark([string]$n) { Add-Content -Path $State -Value $n; Info ('step done: ' + $n) }
+
+# ---------- user name, preflight ----------
+if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { Fail 'wsl.exe not found' }
+$distros = Wsl-List
+if ($distros -notcontains $SourceDistro -and -not (Done 'imported')) { Fail ('source distro ' + $SourceDistro + ' not found; installed: ' + ($distros -join ', ')) }
+if (-not $LinuxUser) {
+  if (Test-Path (Join-Path $Root 'linux-user.txt')) { $LinuxUser = (Get-Content (Join-Path $Root 'linux-user.txt') -TotalCount 1).Trim() }
+  else { $LinuxUser = (Wsl-Out @('-d', $SourceDistro, '--', 'whoami')).Trim() }
+}
+if ($LinuxUser -notmatch '^[a-z_][a-z0-9_-]{0,31}$' -or $LinuxUser -eq 'root') { Fail ('unexpected Linux user name: ' + $LinuxUser) }
+$U = $LinuxUser
+Info ('Linux user: ' + $U)
+
+$ws = '/home/' + $U + '/hasm-local/LW-M1'
+$py = '/home/' + $U + '/hasm-local/.venv/bin/python'
+$console = '/home/' + $U + '/hasm-local/kit/hasm_console_v07.py'
+
+function Verify-Isolation {
+  Info 'verifying isolation of the worker distro'
+  & wsl.exe --terminate $Worker | Out-Null
+  $chk = @'
+set -u
+fail=0
+bad() { echo "ISOLATION_FAIL: $1"; fail=1; }
+[ -z "$(ls -A /mnt 2>/dev/null)" ] || bad "/mnt is not empty: $(ls /mnt | tr '\n' ' ')"
+[ "$(id -un)" = "__U__" ] || bad "default user is $(id -un)"
+[ ! -e /proc/sys/fs/binfmt_misc/WSLInterop ] && [ ! -e /proc/sys/fs/binfmt_misc/WSLInterop-late ] || bad "WSL interop is enabled"
+command -v cmd.exe >/dev/null 2>&1 && bad "cmd.exe is on PATH"
+command -v powershell.exe >/dev/null 2>&1 && bad "powershell.exe is on PATH"
+for p in .ssh .config/gh .git-credentials .netrc .claude .npmrc .nuget/NuGet .docker .aws .azure .kube .gnupg .config/gcloud .vscode-server; do
+  [ ! -e "$HOME/$p" ] || bad "credential location still present: ~/$p"
+done
+[ -z "$(git config --global --get-regexp '^credential' 2>/dev/null)" ] || bad "global git credential configuration present"
+[ -z "$(env | grep -c '^ANTHROPIC' | grep -v '^0$')" ] || bad "an ANTHROPIC variable is set without forwarding"
+hits=$( { find "$HOME" -maxdepth 1 -type f -name '.*' ; find "$HOME" -maxdepth 5 -path '*/.git/config' -type f ; } 2>/dev/null | xargs -r grep -lE 'ghp_[A-Za-z0-9]{20}|github_pat_|sk-ant-|://[^/@ ]+:[^/@ ]+@' 2>/dev/null | head -5)
+[ -z "$hits" ] || bad "possible embedded credentials in: $hits"
+[ "$fail" = 0 ] && echo ISOLATION_OK
+'@
+  $chk = $chk.Replace('__U__', $U)
+  $r = Wsl-Script $chk $U
+  Write-Host $r
+  if ($r -notmatch 'ISOLATION_OK') { Fail 'isolation verification failed (see ISOLATION_FAIL lines above); nothing was launched' }
+  # the key must reach the distro through WSLENV only, with interop disabled
+  if (-not $env:ANTHROPIC_API_KEY) {
+    $sec = Read-Host -AsSecureString 'Dedicated, spend-limited ANTHROPIC_API_KEY (held in this process only, never written to disk)'
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    try { $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+  }
+  if (-not $env:ANTHROPIC_API_KEY) { Fail 'no ANTHROPIC_API_KEY provided' }
+  $k = Wsl-Script 'if [ -n "${ANTHROPIC_API_KEY:-}" ]; then echo KEY_FORWARDED; else echo KEY_MISSING; fi' $U $true
+  if ($k -notmatch 'KEY_FORWARDED') { Fail 'the API key was not forwarded into the distro (WSLENV)' }
+  Info 'isolation OK, key forwarded (not printed)'
+}
+
+# ---------- launch mode ----------
+if ($Launch) {
+  foreach ($s in 'imported', 'configured', 'scrubbed', 'kit', 'workspace', 'restored') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
+  Verify-Isolation
+  $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
+  Info 'starting Claude Local on LW-M1 (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.'
+  $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
+  try {
+    if ($Interactive) {
+      & wsl.exe -d $Worker --cd $ws --exec $py $console --supervised --workdir $ws --autocontinue unlimited
+    } else {
+      $fm = $FirstMessage.Replace("'", '')
+      $cmd = "(printf '%s\n' '" + $fm + "'; cat) | " + $run
+      $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
+      & wsl.exe -d $Worker --cd $ws --exec bash -c ('echo ' + $b64 + ' | base64 -d | bash')
+    }
+  } finally { $env:WSLENV = $old }
+  exit $LASTEXITCODE
+}
+
+# ---------- setup mode ----------
+if (-not (Test-Path $Root)) { New-Item -ItemType Directory -Force $Root | Out-Null }
+# the directory (and so the temporary archive, which may contain credentials) is owner-only
+& icacls.exe $Root /inheritance:r /grant:r ($env:USERDOMAIN + '\' + $env:USERNAME + ':(OI)(CI)F') | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail 'could not restrict access to the setup directory' }
+Set-Content -Path (Join-Path $Root 'linux-user.txt') -Value $U
+
+# 1. disk space (before exporting)
+if (-not (Done 'exported') -and -not (Done 'imported')) {
+  $vhd = $null
+  foreach ($k in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue) {
+    $p = Get-ItemProperty $k.PSPath
+    if ($p.DistributionName -eq $SourceDistro) { $f = (($p.BasePath -replace '^\\\\\?\\', '') + '\ext4.vhdx'); if (Test-Path $f) { $vhd = (Get-Item $f).Length } }
+  }
+  $need = if ($vhd) { 2 * $vhd + 2GB } else { 60GB }
+  $drive = (Get-Item $Root).PSDrive
+  $free = $drive.Free
+  Info ('free space on ' + $drive.Name + ': ' + [math]::Round($free / 1GB, 1) + ' GB; needed: ' + [math]::Round($need / 1GB, 1) + ' GB' + $(if ($vhd) { '' } else { ' (source size unknown, conservative)' }))
+  if ($free -lt $need) { Fail ('not enough free disk space on ' + $drive.Name + ': ' + 'free up space and run the same command again') }
+}
+
+# 2. export (protected directory, partial file renamed only on success)
+if (-not (Done 'exported') -and -not (Done 'imported')) {
+  if ($Worker -in (Wsl-List)) { Fail ($Worker + ' already exists but this setup did not import it; remove it yourself (wsl.exe --unregister ' + $Worker + ') only if it is not needed, then re-run') }
+  if (Test-Path $TarPartial) { Remove-Item $TarPartial -Force }
+  Info 'exporting the source distro (a few minutes; the distro pauses meanwhile; the original is not changed)'
+  & wsl.exe --export $SourceDistro $TarPartial
+  if ($LASTEXITCODE -ne 0) { if (Test-Path $TarPartial) { Remove-Item $TarPartial -Force }; Fail 'export failed' }
+  Move-Item $TarPartial $Tar -Force
+  Mark 'exported'
+}
+
+# 3. import, then remove the archive
+if (-not (Done 'imported')) {
+  if (-not (Test-Path $Tar)) { Fail 'archive missing and the distro was not imported: delete C:\HASM\wsl\setup-state.txt and run again' }
+  if ($Worker -in (Wsl-List)) { Fail ($Worker + ' already exists but this setup did not import it; inspect it before re-running') }
+  Info 'importing HASM-Worker'
+  & wsl.exe --import $Worker (Join-Path $Root $Worker) $Tar
+  if ($LASTEXITCODE -ne 0) { Fail 'import failed' }
+  Mark 'imported'
+}
+if (Test-Path $Tar) { Remove-Item $Tar -Force; Info 'temporary archive deleted' }
+
+# 4. wsl.conf in the copy only (other sections kept)
+if (-not (Done 'configured')) {
+  $conf = @'
+set -e
+f=/etc/wsl.conf
+touch "$f"
+awk 'BEGIN{skip=0} /^\[/{skip=($0=="[interop]"||$0=="[automount]"||$0=="[user]")} !skip{print}' "$f" > /tmp/wsl.conf.new
+printf '[interop]\nenabled=false\nappendWindowsPath=false\n[automount]\nenabled=false\n[user]\ndefault=__U__\n' >> /tmp/wsl.conf.new
+cp /tmp/wsl.conf.new "$f"
+echo CONFIG_WRITTEN
+cat "$f"
+'@
+  Write-Host (Wsl-Script $conf.Replace('__U__', $U) 'root')
+  Mark 'configured'
+}
+
+# 5. credential locations removed in the copy
+if (-not (Done 'scrubbed')) {
+  $scrub = @'
+set -e
+for h in /home/__U__ /root; do
+  for p in .ssh .config/gh .git-credentials .netrc .claude .npmrc .nuget/NuGet .docker .aws .azure .kube .gnupg .config/gcloud .config/claude .vscode-server .bash_history .python_history; do rm -rf "$h/$p"; done
+  for r in .bashrc .profile .bash_profile .zshrc .zprofile; do [ -f "$h/$r" ] && sed -i -E '/^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_]*(API_KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*=/d' "$h/$r" || true; done
+  [ -f "$h/.gitconfig" ] && git config --file "$h/.gitconfig" --remove-section credential 2>/dev/null || true
+done
+chown -R __U__: /home/__U__ 2>/dev/null || true
+echo SCRUBBED
+'@
+  Write-Host (Wsl-Script $scrub.Replace('__U__', $U) 'root')
+  Mark 'scrubbed'
+}
+
+# 6. isolation check before anything else runs in the copy
+Verify-Isolation
+
+# 7. kit at origin/main, brief from main
+if (-not (Done 'kit')) {
+  $kit = @'
+set -e
+[ -d ~/hasm-kit/.git ] || { echo "KIT_MISSING: ~/hasm-kit is not a git clone in this distro"; exit 3; }
+[ -x ~/hasm-local/.venv/bin/python ] || { echo "VENV_MISSING: ~/hasm-local/.venv"; exit 3; }
+git -C ~/hasm-kit remote set-url origin https://github.com/salem2020s/hasm.git
+git -C ~/hasm-kit fetch -q origin main
+git -C ~/hasm-kit checkout -q --detach origin/main
+git -C ~/hasm-kit show origin/main:docs/local-worker/ASSIGNMENT-LW-M1.md > ~/lwm1-brief.md
+git -C ~/hasm-kit show origin/main:docs/LOCAL-WORKER-ALLOCATION.md >> ~/lwm1-brief.md
+echo "BRIEF_READY at $(git -C ~/hasm-kit rev-parse --short HEAD)"
+'@
+  Write-Host (Wsl-Script $kit $U)
+  Mark 'kit'
+}
+
+# 8. LW-M1 workspace (an existing one is kept)
+if (-not (Done 'workspace')) {
+  $allowed = @('src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.Infrastructure/Inventory/*Report*', 'src/backend/Hasm.Infrastructure/Costing/*Report*', 'src/backend/Hasm.Infrastructure/Updates/*', 'src/backend/Hasm.Api/Company/*Report*', 'src/backend/Hasm.Admin/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Report*', 'tests/integration/Hasm.Database.IntegrationTests/*Update*', 'docs/api-contracts/*', 'docs/PHASE-3.8E*.md', 'docs/PHASE-3.23.md', 'docs/PHASE-4.4.md', 'docs/evidence/lw-m1/*')
+  $args2 = ($allowed | ForEach-Object { "--allowed '" + $_ + "'" }) -join ' '
+  $wsx = @'
+set -e
+if [ -f ~/hasm-local/LW-M1/.local-worker/TASK.md ]; then echo "WORKSPACE_EXISTS (kept)"; else
+  bash ~/hasm-kit/scripts/ops/local-worker/setup.sh --task LW-M1 --no-venv --brief ~/lwm1-brief.md __ALLOWED__
+fi
+test -f ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_MISSING"; exit 3; }
+grep -q -- '--autocontinue' ~/hasm-local/kit/hasm_console_v07.py || { echo "CONSOLE_TOO_OLD (no --autocontinue)"; exit 3; }
+echo WORKSPACE_READY
+'@
+  Write-Host (Wsl-Script $wsx.Replace('__ALLOWED__', $args2) $U)
+  Mark 'workspace'
+}
+
+# 9. dependencies restored once
+if (-not (Done 'restored')) {
+  Info 'restoring dependencies (dotnet restore)'
+  Write-Host (Wsl-Script 'set -e; cd ~/hasm-local/LW-M1 && dotnet restore Hasm.slnx && echo RESTORED' $U)
+  Mark 'restored'
+}
+
+Write-Host ''
+Write-Host 'SETUP COMPLETE. Isolation verified. Launch with this single line:' -ForegroundColor Green
+Write-Host '  powershell -NoProfile -ExecutionPolicy Bypass -File C:\HASM\Setup-HasmWorker.ps1 -Launch'
+Write-Host 'Use a dedicated, spend-limited API key. The model-run code in this distro can still read that key and use the network.'
