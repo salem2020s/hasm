@@ -1,0 +1,62 @@
+diff --git a/.github/workflows/merge-gate.yml b/.github/workflows/merge-gate.yml
+index 4374885e..9936f074 100644
+--- a/.github/workflows/merge-gate.yml
++++ b/.github/workflows/merge-gate.yml
+@@ -6,7 +6,8 @@ name: Merge gate
+ # WHAT THIS DOES NOT PROTECT: with the pull_request event the job DEFINITIONS (this file, verification.yml, ...) come from the pull request itself, so a deliberate edit of those workflow files in a PR by someone with write
+ # access can still produce green checks. The gate stops accidental or premature merges and ordinary feature-PR weakening; it is not a defence against a deliberate circumvention (docs/CI-GATE-HARDENING.md section 2, owner question Q5).
+ # Read-only token, no secrets, no PR code executed; PR head SHA and number reach the job only as environment values. It never waits on itself (the manifest does not list it and verify-head ignores a check of this name), it has
+-# no self-hosted twin (a single Windows runner waiting for its own queue would deadlock), and it has no path filter and no draft condition (a skipped required job would count as passing for GitHub). `edited` re-runs it when the base
++# no self-hosted twin (a single Windows runner waiting for its own queue would deadlock), and it has no path filter and no draft condition (a skipped required job would count as passing for GitHub). The ONLY condition is the job-level
++# state == 'open' (a late labeled/unlabeled/edited event on a closed or merged pull request is skipped instead of failing; closed pull requests cannot be merged, reopened re-runs the gate; c7 analysis in docs/protected-diffs). `edited` re-runs it when the base
+ # branch of a pull request is changed. After a manual re-run of a failed required job, re-run this job as well (or push); it is not triggered by check completion, so a required workflow re-run AFTER it went green is not seen (M-1).
+ 
+ on:
+@@ -26,6 +27,7 @@ concurrency:
+ 
+ jobs:
+   merge-gate:
++    if: github.event.pull_request.state == 'open'
+     timeout-minutes: 55
+     runs-on: ubuntu-latest
+     steps:
+diff --git a/tools/verify/ci-guard.js b/tools/verify/ci-guard.js
+index c76ad080..9719c009 100644
+--- a/tools/verify/ci-guard.js
++++ b/tools/verify/ci-guard.js
+@@ -396,7 +396,10 @@ function mergeGateFindings(root) {
+   const ids = jobNames(text); if (ids.length !== 1 || ids[0] !== "merge-gate") F(`the workflow must define exactly one job, merge-gate (found: ${ids.join(", ") || "none"})`);
+   if (/pull_request_target|workflow_run|workflow_dispatch|\bschedule\s*:|\bpush\s*:/.test(text)) F("the only trigger is pull_request (no pull_request_target, workflow_run, push, schedule or dispatch)");
+   if (!/^on:\s*\n  pull_request:\s*\n    branches: \[main\]\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with branches [main] and types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]");
+-  if (/^\s*(?:-\s+)?if\s*:/m.test(text) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches-ignore\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
++  // the single allowed condition: the job-level open-state check, directly under the job id (a late event on a closed or merged pull request is skipped; c7)
++  const OPEN_IF = "  merge-gate:\n    if: github.event.pull_request.state == 'open'\n";
++  const noOpenIf = text.includes(OPEN_IF) ? text.replace(OPEN_IF, "  merge-gate:\n") : text;
++  if (/^\s*(?:-\s+)?if\s*:/m.test(noOpenIf) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches-ignore\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
+   if (/\bcontainer\s*:|\bservices\s*:|\bdefaults\s*:|\bshell\s*:|\bGITHUB_(?:ENV|PATH|OUTPUT)\b/.test(text)) F("no container, services, defaults, shell or GITHUB_ENV/PATH/OUTPUT write is allowed");
+   const perm = /^permissions:\s*\n((?:  \S.*\n?)+)/m.exec(text);
+   const permLines = perm ? perm[1].split("\n").filter(Boolean).map(x => x.trim()).sort().join("|") : "";
+diff --git a/tools/verify/tests/merge-gate-guard.test.js b/tools/verify/tests/merge-gate-guard.test.js
+index 875b8e17..f1982e7b 100644
+--- a/tools/verify/tests/merge-gate-guard.test.js
++++ b/tools/verify/tests/merge-gate-guard.test.js
+@@ -23,7 +23,7 @@ test("workflow design: base checkout only, read-only token, no secrets, no PR co
+   assert.match(GATE, /ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
+   assert.strictEqual((GATE.match(/actions\/checkout@/g) || []).length, 1);
+   assert.ok(!/pull_request_target|secrets\.|head\.ref|head\.repo|refs\/pull|merge_commit_sha/.test(GATE.replace(/^#.*$/gm, "")));
+-  assert.ok(!/^\s*(-\s+)?if\s*:/m.test(GATE) && !/paths/.test(GATE.replace(/^#.*$/gm, "")) && (GATE.match(/branches/g) || []).length === 1, "no skip path: a skipped required job counts as passing");
++  assert.ok((GATE.match(/^\s*(-\s+)?if\s*:/gm) || []).length === 1 && /^  merge-gate:\n    if: github\.event\.pull_request\.state == 'open'\n/m.test(GATE) && !/paths/.test(GATE.replace(/^#.*$/gm, "")) && (GATE.match(/branches/g) || []).length === 1, "no skip path: a skipped required job counts as passing");
+   assert.match(GATE, /--require-trusted-checkout/);
+   const wait = Number(/--wait (\d+)/.exec(GATE)[1]), timeout = Number(/timeout-minutes: (\d+)/.exec(GATE)[1]);
+   assert.ok(wait > 0 && wait <= 7200 && timeout * 60 >= wait + 300 && timeout <= 60, "the step deadline is shorter than the job backstop");
+@@ -42,6 +42,10 @@ test("every deviation of the gate workflow is a finding", () => {
+     "pull_request_target": mut("  pull_request:\n", "  pull_request_target:\n"),
+     "extra trigger": mut("on:\n", "on:\n  push:\n    branches: [main]\n"),
+     "job condition": mut("  merge-gate:\n", "  merge-gate:\n    if: ${{ github.event.pull_request.draft == false }}\n"),
++    "open-state condition on a step": mut("  merge-gate:\n    if: github.event.pull_request.state == 'open'\n", "  merge-gate:\n").replace("      - uses: actions/setup-node@v4", "      - if: github.event.pull_request.state == 'open'\n        uses: actions/setup-node@v4"),
++    "weakened open-state condition": mut("pull_request.state == 'open'\n", "pull_request.state != 'closed'\n"),
++    "open-state condition or-ed": mut("pull_request.state == 'open'\n", "pull_request.state == 'open' || true\n"),
++    "duplicate open-state condition": mut("    timeout-minutes: 55\n", "    if: github.event.pull_request.state == 'open'\n    timeout-minutes: 55\n"),
+     "step condition": mut("      - uses: actions/setup-node@v4", "      - if: always()\n        uses: actions/setup-node@v4"),
+     "continue-on-error": mut("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    continue-on-error: true\n"),
+     "path filter": mut("    types: [", "    paths: [\"src/**\"]\n    types: ["),
