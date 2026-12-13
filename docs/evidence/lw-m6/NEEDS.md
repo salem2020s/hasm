@@ -1,0 +1,16 @@
+# LW-M6 NEEDS (what Cloud / the owner must decide or do)
+
+## N-0 (setup) rules file missing
+`docs/local-worker/ASSIGNMENT-LW-M2.md` (referenced by TASK.md for "How to work" 1, 2, 4, 5) is not in this checkout. Worked from TASK.md + ASSIGNMENT-LW-M1.md. Cloud: confirm nothing in the M2 rules (evidence file names, never-lists, the final `ALL_TASKS_COMPLETE` line format) is missed.
+
+## N-1 (P1) `ReportDefinitions.All` NOT extended
+TASK.md asks for the three definitions in `ReportModel.cs` `ReportDefinitions.All`. Not done: merged tests assert `All` exactly (`ReportingFoundationTests` lines 122-130 list the Administrator's definitions: adding `branch-summary` with `company.ledgerreports.view` changes that list; `FinancialStatementTests` 409 likewise) and "existing tests unchanged" is binding. Instead the definitions are in the NEW `Reporting/OperationalReportDefinitions.cs` (`All`, and `Combined` = fixed + operational for the Report Designer). `ReportModel.cs` is untouched. Cloud: decide whether to append to `All` and update those two tests (one-line list change each) so `/reports/definitions` discovery also lists them; until then discovery of the three operational reports is by the contract only.
+
+## N-2 (P1) tax export has no separate export permission
+The tax engine (`TaxReportManagementService`) has only `company.tax.view` + document view codes; no `company.tax.export` exists. The export of the tax report is therefore authorized by the engine's own checks plus the shared export gate (rate limit, concurrency, row limits, audit), as the contract says "as the engine". Cloud / owner: decide whether a dedicated export code is wanted (a new permission code is Cloud-owned).
+
+## N-3 (P1) Program.cs lines
+One service line (`AddHasmReportEndpoints`) and one map line (`MapHasmReportEndpoints`) for the WHOLE package (all later groups register inside `Lw6ReportSetup`), instead of one line per group: smaller merge surface with PR #793.
+
+## N-4 (P1) tax JSON lists excluded document ids
+The JSON screen lists `excludedDocumentIds` (an authorized viewer of the documents already sees those ids; needed so an operator can find a tampered snapshot). Exports carry the COUNT only (contract). The contract file states this.

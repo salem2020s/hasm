@@ -90,6 +90,7 @@ builder.Services.AddHasmParties(builder.Configuration);
 builder.Services.AddHasmPreferences(builder.Configuration);
 builder.Services.AddHasmPersonalNotes(builder.Configuration);
 builder.Services.AddHasmInbox();
+builder.Services.AddHasmReportEndpoints();
 // Decimal amounts and rates may be sent as exact JSON strings ("100.1250"): the shared frontend never routes money through floating point.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString);
 
@@ -171,6 +172,7 @@ app.MapPartyEndpoints();
 app.MapPreferenceEndpoints();
 app.MapPersonalNoteEndpoints();
 app.MapInboxEndpoints();
+app.MapHasmReportEndpoints();
 
 app.Run();
 
