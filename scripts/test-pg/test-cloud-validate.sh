@@ -5,7 +5,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="${HERE}/cloud-validate.sh"
-T="$(mktemp -d)"; trap 'rm -rf "${T}"' EXIT
+T="$(mktemp -d)"
 fails=0; n=0
 ok() { n=$((n + 1)); echo "ok   - $1"; }
 bad() { n=$((n + 1)); fails=$((fails + 1)); echo "FAIL - $1"; }
@@ -15,15 +15,19 @@ refuse() { local name="$1"; shift; if "$@"; then bad "${name}"; else ok "${name}
 
 export CLOUD_PG_TEST_MODE=1 CLOUD_PG_STATE_DIR="${T}/state" CLOUD_PG_PROC="${T}/proc" CLOUD_PG_INTERVAL=0.05 CLOUD_PG_POLL=1 CLOUD_PG_TERM_WAIT=20 CLOUD_PG_ALLOW_ANY_ORIGIN=1 CLOUD_PG_BASE="${T}/base"
 mkdir -p "${CLOUD_PG_STATE_DIR}" "${CLOUD_PG_PROC}/pressure"; chmod 700 "${CLOUD_PG_STATE_DIR}"
-set_proc() { printf 'cpu 100 0 100 800 0 0 0 0 0 0\n' > "${CLOUD_PG_PROC}/stat"; printf 'MemAvailable: 12000000 kB\n' > "${CLOUD_PG_PROC}/meminfo"
+set_proc() { echo 5 > "${T}/cpubusy"; printf 'MemAvailable: 12000000 kB\n' > "${CLOUD_PG_PROC}/meminfo"
   for k in cpu memory io; do printf 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n' > "${CLOUD_PG_PROC}/pressure/${k}"; done; }
 set_proc
+# /proc/stat of the fake machine ADVANCES (frozen counters are refused on purpose): ${T}/cpubusy percent of every 20 ms tick is busy
+( u=0; i=0; while :; do b="$(cat "${T}/cpubusy" 2>/dev/null || echo 5)"; u=$((u + b)); i=$((i + 100 - b)); echo "cpu ${u} 0 0 ${i} 0 0 0 0" > "${CLOUD_PG_PROC}/stat.tmp"; mv "${CLOUD_PG_PROC}/stat.tmp" "${CLOUD_PG_PROC}/stat"; sleep 0.02; done ) & GEN=$!
+trap 'kill "${GEN}" 2>/dev/null; rm -rf "${T}"' EXIT
+sleep 0.1
 CLOUD_PG_SOURCE_ONLY=1 source "${SCRIPT}"
 set +e +u
 
 # =============================================================== part 1: units
 expect "admits 2 on a quiet machine"            "ADMIT 2" "$(admission_decide 2 20 12000 30 0.1 0 0 0)"
-expect "no scale-out between 65 and 85 percent" "ADMIT 1" "$(admission_decide 2 70 12000 30 0.1 0 0 0)"
+expect "no new run from 65 percent on (sustained CPU must be below 65)" "WAIT cpu 70% at or above 65%" "$(admission_decide 2 70 12000 30 0.1 0 0 0)"
 expect "refuses above 85 percent"               "WAIT cpu" "$(admission_decide 2 90 12000 30 0.1 0 0 0)"
 expect "refuses on CPU pressure (PSI 65 >= 60)" "WAIT pressure" "$(admission_decide 2 20 12000 30 65 0 0 0)"
 expect "CPU PSI 59 is not significant"        "ADMIT 2" "$(admission_decide 2 20 12000 30 59 0 0 0)"
@@ -34,15 +38,16 @@ expect "memory PSI 19 is not significant"     "ADMIT 1" "$(admission_decide 1 20
 expect "refuses below the memory minimum"       "WAIT MemAvailable" "$(admission_decide 1 20 3000 30 0 0 0 0)"
 expect "refuses below 20 GiB disk"              "WAIT free disk" "$(admission_decide 1 20 12000 19 0 0 0 0)"
 expect "capacity reserved by others limits"     "ADMIT 1" "$(admission_decide 2 20 12000 30 0 0 0 1)"
-expect "owner probe: CPU 84 with PSI 49.9 is never 2 workers" "ADMIT 1" "$(admission_decide 2 84 12000 30 49.9 0 0 0)"
+expect "owner probe: CPU 84 with PSI 49.9 is refused" "WAIT cpu 84% at or above" "$(admission_decide 2 84 12000 30 49.9 0 0 0)"
 expect "CPU 40 with the run's own CPU PSI 30 still gets 2 workers" "ADMIT 2" "$(admission_decide 2 40 12000 30 30 0 0 0)"
 expect "CPU 40 with CPU PSI 65 is refused"     "WAIT pressure" "$(admission_decide 2 40 12000 30 65 0 0 0)"
-expect "owner probe: CPU 70 admits 1 worker"    "ADMIT 1" "$(admission_decide 2 70 12000 30 0 0 0 0)"
+expect "owner probe: CPU 70 is refused (strict reading)" "WAIT cpu 70%" "$(admission_decide 2 70 12000 30 0 0 0 0)"
+expect "owner probe: CPU 65 is refused"        "WAIT cpu 65%" "$(admission_decide 2 65 12000 30 0 0 0 0)"
 expect "owner probe: CPU 40 admits 2 workers"   "ADMIT 2" "$(admission_decide 2 40 12000 30 0 0 0 0)"
 expect "owner probe: CPU 90 is refused"         "WAIT cpu" "$(admission_decide 2 90 12000 30 0 0 0 0)"
-expect "CPU 64 admits 2, CPU 65 only 1 (below 65 percent means strictly below)" "ADMIT 2ADMIT 1" "$(admission_decide 2 64 12000 30 0 0 0 0)$(admission_decide 2 65 12000 30 0 0 0 0)"
-expect "a second run at 65-85 percent is NOT admitted (no scale-out)" "WAIT cpu 70% is at or above 65% and other runs already hold workers" "$(admission_decide 1 70 12000 30 0 0 0 1)"
-sc_noscale() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 70 12000 30 0 0 0 1)" == WAIT* && "$(admission_decide 2 70 12000 30 0 0 0 0)" == "ADMIT 1" ]] ); }
+expect "CPU 64 admits 2 workers (strictly below 65)" "ADMIT 2" "$(admission_decide 2 64 12000 30 0 0 0 0)"
+expect "a second run at 70 percent is not admitted" "WAIT cpu 70% at or above 65%" "$(admission_decide 1 70 12000 30 0 0 0 1)"
+sc_noscale() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 70 12000 30 0 0 0 1)" == WAIT* && "$(admission_decide 2 70 12000 30 0 0 0 0)" == WAIT* && "$(admission_decide 2 64 12000 30 0 0 0 0)" == "ADMIT 2" ]] ); }
 check "no scale-out rule holds" sc_noscale "${SCRIPT}"
 expect "full capacity reserved waits"           "WAIT worker capacity" "$(admission_decide 1 20 12000 30 0 0 0 2)"
 expect "missing PSI data refuses (fail closed)" "WAIT pressure data unavailable" "$(admission_decide 1 20 12000 30 NA 0 0 0)"
@@ -70,7 +75,7 @@ PPID_SELF=${P1}; admit_release; PPID_SELF=${P2}; g3="$(admit_try 2)"; expect "ca
 PPID_SELF=${P2}; admit_release
 echo "999999 12345 2" > "${ADMIT_STATE}"; PPID_SELF=$$; g4="$(admit_try 2)"; expect "reservation of a dead PID is dropped" "2" "${g4}"; admit_release
 echo "${P1} 1 2" > "${ADMIT_STATE}"; g5="$(admit_try 2)"; expect "a live PID with a different start time (PID reuse) holds no slot" "2" "${g5}"; admit_release
-kill "${P1}" "${P2}" 2>/dev/null; wait 2>/dev/null
+kill "${P1}" "${P2}" 2>/dev/null; wait "${P1}" "${P2}" 2>/dev/null
 ln -s "${T}" "${T}/statelink"; ( STATE_DIR="${T}/statelink"; state_dir_init 2>/dev/null ) && bad "symlinked state directory accepted" || ok "symlinked state directory refused"
 mkdir -m 755 "${T}/openstate"; ( STATE_DIR="${T}/openstate"; state_dir_init 2>/dev/null ) && bad "mode-755 state directory accepted" || ok "state directory with the wrong mode refused"
 ( STATE_DIR="${T}/newstate"; state_dir_init && [[ "$(stat -c %a "${T}/newstate")" == 700 ]] ) && ok "state directory is created with mode 700" || bad "state directory creation"
@@ -79,12 +84,18 @@ mkdir -m 755 "${T}/openstate"; ( STATE_DIR="${T}/openstate"; state_dir_init 2>/d
 sc_race() {   # $1 = script path; succeeds when exactly 2 of 8 concurrent single-worker requests were granted
   local s="$1" i d="${T}/race.${RANDOM}" granted=0
   mkdir -p "${d}"; rm -f "${CLOUD_PG_STATE_DIR}/admission.state"
-  for i in 1 2 3 4 5 6 7 8; do ( CLOUD_PG_SOURCE_ONLY=1 source "${s}"; set +e +u; PPID_SELF=${BASHPID}; admit_try 1 > "${d}/${i}" 2>/dev/null && sleep 6 ) & done
-  sleep 4; granted="$(grep -l '^1$' "${d}"/* 2>/dev/null | wc -l)"; wait 2>/dev/null
+  local rp=()
+  for i in 1 2 3 4 5 6 7 8; do ( CLOUD_PG_SOURCE_ONLY=1 source "${s}"; set +e +u; PPID_SELF=${BASHPID}; admit_try 1 > "${d}/${i}" 2>/dev/null && sleep 6 ) & rp+=($!); done
+  sleep 4; granted="$(grep -l '^1$' "${d}"/* 2>/dev/null | wc -l)"; wait "${rp[@]}" 2>/dev/null
   rm -f "${CLOUD_PG_STATE_DIR}/admission.state"; echo "granted=${granted}" > "${T}/race.result"
   [[ "${granted}" == 2 ]]
 }
 sc_race "${SCRIPT}" && ok "8 concurrent requests: exactly 2 grants ($(cat "${T}/race.result"))" || bad "8-way race ($(cat "${T}/race.result"))"
+
+# frozen or backwards CPU counters fail closed
+expect "frozen /proc/stat counters refuse (999)" "999" "$(cpu_pair_pct "cpu 5 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")"
+expect "backwards /proc/stat counters refuse (999)" "999" "$(cpu_pair_pct "cpu 50 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")"
+sc_frozen() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 5 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")" == 999 ]] ); }
 
 # memory rule, gate, commit-graph, TERM window
 expect "memory: +1 GiB per reserved worker is required (refused)" "WAIT MemAvailable" "$(admission_decide 1 20 4500 30 0 0 0 1)"
@@ -103,8 +114,9 @@ expect "gate: CPU 70 with another shard of this run running degrades to one work
 expect "gate: CPU 70 with nothing of this run running admits one shard" "ADMIT 1" "$(gate_decide 70 12000 30 0 0 0 0 0)"
 sc_degrade() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gate_decide 70 12000 30 0 0 0 0 1)" == WAIT* && "$(gate_decide 70 12000 30 0 0 0 0 0)" == ADMIT* ]] ); }
 check "the degrade-to-one-worker rule holds" sc_degrade "${SCRIPT}"
-sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --type=bool core.commitGraph)" == false ]] ); }
-check "git runs with the commit-graph disabled" sc_cg "${SCRIPT}"
+sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --type=bool core.commitGraph)" == false && "$(gitq config core.hooksPath)" == /dev/null && "$(gitq config --type=bool core.fsmonitor)" == false ]] ); }
+check "git runs with commit-graph, hooks and fsmonitor disabled" sc_cg "${SCRIPT}"
+check "frozen CPU counters fail closed" sc_frozen "${SCRIPT}"
 mkdir -p "${T}/st"; : > "${T}/st/shard-1.starting"; ( sleep 1; : > "${T}/st/shard-1.hpid" ) & t0=$(date +%s); await_hpids "${T}/st" 5; t1=$(date +%s)
 (( t1 - t0 >= 1 && t1 - t0 < 5 )) && ok "a TERM waits for a harness that is just starting (pid file appears)" || bad "await_hpids ($((t1 - t0)) s)"
 rm -f "${T}/st/shard-1.hpid"; t0=$(date +%s); await_hpids "${T}/st" 2; t1=$(date +%s); (( t1 - t0 >= 2 && t1 - t0 <= 4 )) && ok "the wait for a starting harness is bounded" || bad "await_hpids bound ($((t1 - t0)) s)"
@@ -210,12 +222,20 @@ SH
   git clone -q --bare "${r}" "${r}.git"; git -C "${r}" remote add origin "${r}.git"; git -C "${r}" fetch -q origin
 }
 E2E="${T}/e2e"
-reset_fake() { rm -f "${T}"/fake/{ownpsi,droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
+reset_fake() { rm -f "${T}"/fake/{dotnetcount,cpu70,ownpsi,droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
 cw() { ( cd "${E2E}" && "${E2E}/scripts/test-pg/cloud-validate.sh" "$@" ); }
 runw() { local id="$1"; shift; cw --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
 verdict_of() { grep -E '^(FULL|SUBSET|FAIL)' | tail -1; }
 if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/dev/null; then
-  mkdir -p "${T}/bin"; printf '#!/bin/sh\nenv > %s/fake/dotnet.env\nexit 0\n' "${T}" > "${T}/bin/dotnet"; chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
+  mkdir -p "${T}/bin"; cat > "${T}/bin/dotnet" <<DN
+#!/bin/sh
+env > ${T}/fake/dotnet.env
+n=\$(cat ${T}/fake/dotnetcount 2>/dev/null || echo 0); n=\$((n + 1)); echo \$n > ${T}/fake/dotnetcount
+# last build of a run with the cpu70 flag: from now on the fake /proc/stat shows 70 percent utilisation (until the test resets it)
+if [ -f ${T}/fake/cpu70 ] && [ "\$n" = "\$(cat ${T}/fake/cpu70)" ]; then echo 70 > ${T}/cpubusy; fi
+exit 0
+DN
+chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   mk_fake "${E2E}"; SHA="$(git -C "${E2E}" rev-parse HEAD)"
 
   reset_fake; out="$(runw 901 --shards 4 --workers 2)"; expect "e2e: all shards -> FULL SUITE PASS" "FULL SUITE PASS" "$(verdict_of <<<"${out}")"
@@ -263,6 +283,25 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
     [[ -n "${t2}" ]] && awk -v a="${t1}" -v b="${t2}" 'BEGIN{exit !(b - a < 2.0)}'
   }
   check "e2e: the run's own CPU PSI (30) does not delay the second shard on two workers" sc_ownload
+  # --- M-G: at 70 percent CPU the second slot must not start while the first shard is still running (also while it is only preparing)
+  sc_degrade_e2e() {
+    reset_fake; echo 2 > "${T}/fake/cpu70"; touch "${T}/fake/slowfilter"; local o t1 t2
+    o="$(runw 938 --shards 2 --workers 2 --admission-wait 90)"; rm -f "${T}/fake/cpu70" "${T}/fake/slowfilter"; echo 5 > "${T}/cpubusy"
+    [[ "$(verdict_of <<<"${o}")" == "FULL SUITE PASS"* ]] || return 1
+    t1="$(sed -n 1p "${T}/fake/log" | awk '{print $2}')"; t2="$(sed -n 2p "${T}/fake/log" | awk '{print $2}')"
+    [[ -n "${t2}" ]] && awk -v a="${t1}" -v b="${t2}" 'BEGIN{exit !(b - a >= 1.0)}'     # the second harness starts only after the first one finished (>= its 1 s run)
+  }
+  check "e2e: at 70 percent CPU the second shard waits for the first, also while the first is still preparing" sc_degrade_e2e
+  # --- L14: a TERM in the window between the harness start and its pid record still reaches the harness
+  sc_hpidwindow() {
+    reset_fake; echo 8 > "${T}/fake/slow"; local pid i
+    ( cd "${E2E}"; CLOUD_PG_HPID_DELAY=2 exec "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id 939 --shards 2 --workers 1 > "${T}/win.out" 2>&1 ) & pid=$!
+    for i in $(seq 1 100); do [[ -s "${T}/fake/log" ]] && break; sleep 0.1; done
+    [[ -s "${T}/fake/log" ]] || return 1
+    kill -TERM "${pid}"; wait "${pid}"
+    grep -q 'cleanup-start' "${T}/fake/order" 2>/dev/null      # the harness received the forwarded TERM although its pid record did not exist yet
+  }
+  check "e2e: TERM before the harness pid record exists still reaches the harness" sc_hpidwindow
   # --- L11: a shard whose evidence line is missing can never yield a pass
   sc_evidence() { reset_fake; touch "${T}/fake/droptsv"; local o; o="$(runw 935 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
   check "e2e: missing isolation evidence of a shard fails the run" sc_evidence
@@ -367,9 +406,13 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   caught "commit-graph left enabled" 's/ -c core.commitGraph=false//' sc_cg
   caught "isolation evidence count check removed" 's/evidence_complete "${RUN_DIR}\/isolation.tsv" "${#LIST\[@\]}" || ALL_OK=no/true/' sc_evidence
   caught "stop flag before the harness start removed" 's/\[\[ ! -e "${RUN_DIR}\/stop" \]\] ||/true ||/' sc_termrace
-  caught "no-scale-out rule removed" 's/(( cpu < CPU_ADMIT_PCT || resv == 0 )) ||/true ||/' sc_noscale
+  caught "65 percent admission rule removed" 's/(( cpu < CPU_ADMIT_PCT )) || {/true || {/' sc_noscale
   caught "degrade-to-one-worker rule removed" 's/(( own == 0 || cpu < CPU_ADMIT_PCT )) ||/true ||/' sc_degrade
   caught "strict CPU PSI threshold of 10 (own load blocks the second shard)" 's/PSI_CPU_MAX=60/PSI_CPU_MAX=10/' sc_ownload
+  caught "own-running count wired to 0 at the gate" 's/gate_try() { admit_peek "$(own_running_count)"; }/gate_try() { admit_peek 0; }/' sc_degrade_e2e
+  caught "await of the harness pid records removed" 's/^  await_hpids "${RUN_DIR}\/status" 5$/  true/' sc_hpidwindow
+  caught "frozen CPU counters admit" 's/echo 999; return; }                    # counters frozen/echo 0; return; }                    # counters frozen/' sc_frozen
+  caught "git hooks left enabled" 's/ -c core.hooksPath=\/dev\/null//' sc_cg
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 

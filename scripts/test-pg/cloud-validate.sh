@@ -31,7 +31,7 @@ CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20
 PSI_CPU_MAX=60 PSI_MEM_MAX=20 PSI_IO_MAX=40   # "significant pressure" (some avg10), lead-chosen defaults, not measured limits: two real workers measured ~30 CPU PSI, other agents saturating the VM ~90
 CPU_SAMPLES=3 CPU_INTERVAL=2       # at least 3 intervals of 2 s = 6 s of sustained observation, all below the threshold
 
-for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_ALLOW_ANY_ORIGIN; do
+for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_HPID_DELAY CLOUD_PG_ALLOW_ANY_ORIGIN; do
   [[ -z "${!v:-}" || "${CLOUD_PG_TEST_MODE:-}" == 1 ]] || { echo "FAIL: ${v} is a test-only override (needs CLOUD_PG_TEST_MODE=1); refusing" >&2; exit 2; }
 done
 STATE_DIR="${CLOUD_PG_STATE_DIR:-/run/hasm-cloud-pg}"
@@ -44,7 +44,7 @@ ADMIT_LOCK="${STATE_DIR}/admission.lock"; ADMIT_STATE="${STATE_DIR}/admission.st
 # git must see the real objects and refs of this repository, nothing else
 for v in $(compgen -e | grep '^GIT_' || true); do unset "${v}"; done
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1
-gitq() { git -c core.useReplaceRefs=false -c core.commitGraph=false -c gc.auto=0 -c advice.graftFileDeprecated=false "$@"; }
+gitq() { git -c core.useReplaceRefs=false -c core.commitGraph=false -c core.hooksPath=/dev/null -c core.fsmonitor=false -c gc.auto=0 -c advice.graftFileDeprecated=false "$@"; }
 
 log() { echo "cloud-validate: $*" >&2; }
 die() { echo "FAIL: $1" >&2; exit "${2:-1}"; }
@@ -55,7 +55,7 @@ Usage: cloud-validate.sh --sha <40-hex> [--shards N=8] [--workers 1..${MAX_WORKE
                          [--run-id POSITIVE-INTEGER] [--attempt N=1] [--admission-wait SECONDS=900] [--keep-worktrees]
                          [--trusted-ref <remote-branch>   LEAD ONLY (by instruction; the tool cannot know its caller): PR head with an independent review record bound to that exact SHA, or the lead's own integration commit]
        cloud-validate.sh --cleanup-run <run-id>          after a SIGKILL or crash: remove ONLY that run's own worktrees and reservation (never touches a live harness)
-Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; one worker at ${CPU_ADMIT_PCT}-${CPU_STOP_PCT}% CPU; none above ${CPU_STOP_PCT}%, under PSI (cpu/memory/io avg10) >= ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
+Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; new runs only below ${CPU_ADMIT_PCT}% sustained CPU (none from ${CPU_ADMIT_PCT}% on, none above ${CPU_STOP_PCT}%), none under PSI (cpu/memory/io avg10) >= ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
 E
 }
 
@@ -70,16 +70,15 @@ admission_decide() {
   (( free >= 1 )) || { echo "WAIT worker capacity reserved by other runs (${resv}/${MAX_WORKERS})"; return 0; }
   (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
   awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v mc="${PSI_CPU_MAX}" -v mm="${PSI_MEM_MAX}" -v mi="${PSI_IO_MAX}" 'BEGIN{exit !(a<mc && b<mm && c<mi)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 at or above ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX})"; return 0; }
-  (( cpu < CPU_ADMIT_PCT || resv == 0 )) || { echo "WAIT cpu ${cpu}% is at or above ${CPU_ADMIT_PCT}% and other runs already hold workers: no scale-out"; return 0; }
+  (( cpu < CPU_ADMIT_PCT )) || { echo "WAIT cpu ${cpu}% at or above ${CPU_ADMIT_PCT}%: no new heavy job (a new run needs sustained CPU below ${CPU_ADMIT_PCT}%)"; return 0; }
   (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
   (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
   local w="${req}"; (( w <= free )) || w="${free}"
-  (( cpu < CPU_ADMIT_PCT )) || w=1                          # 65 to 85 percent: ONE worker, and only when no other run holds workers (checked above)
   echo "ADMIT ${w}"
 }
 # Dispatch-time gate for the next shard of a run that ALREADY holds its reservation. The number of workers was decided once at admission; the gate never admits an extra worker and never
 # kills anything. It re-checks the hard stops only: CPU above the stop threshold, significant PSI pressure (cpu/memory/io avg10 >= PSI_CPU_MAX/PSI_MEM_MAX/PSI_IO_MAX), low memory or disk. In addition, while
-# another shard of THIS run is still running, a CPU utilisation at or above the admission threshold also waits (the run degrades to one worker instead of scaling out under load).
+# ANY shard of THIS run is still running (dispatched and not finished, including one still preparing), a CPU utilisation at or above the admission threshold also waits (the run degrades toward one worker instead of scaling out under load).
 # Arguments: cpu_pct mem_mb disk_gb psi_cpu psi_mem psi_io reserved_by_others own_running_shards
 gate_decide() {
   local cpu="$1" mem="$2" disk="$3" pc="$4" pm="$5" pi="$6" resv="$7" own="$8" x
@@ -174,7 +173,7 @@ cpu_pair_pct() {   # two /proc/stat lines -> utilisation percent; non-numeric ->
   for x in "${a[@]:1:8}" "${b[@]:1:8}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo 999; return; }; done
   (( ${#a[@]} >= 9 && ${#b[@]} >= 9 )) || { echo 999; return; }
   for i in 1 2 3 4 5 6 7 8; do t1=$((t1 + a[i])); t2=$((t2 + b[i])); done
-  (( t2 > t1 )) || { echo 0; return; }
+  (( t2 > t1 )) || { echo 999; return; }                    # counters frozen or going backwards: fail closed
   echo $(( 100 * ( (t2 - t1) - ( (b[4] + b[5]) - (a[4] + a[5]) ) ) / (t2 - t1) ))
 }
 cpu_max_pct() {   # highest utilisation over CPU_SAMPLES consecutive intervals (sustained, not a single sample)
@@ -259,7 +258,8 @@ await_hpids() {
     sleep 1; waited=$((waited + 1))
   done
 }
-own_running_count() { local n=0 f hp hs; for f in "${RUN_DIR}"/status/*.hpid; do [[ -e "${f}" ]] || continue; read -r hp hs < "${f}" || true; [[ -n "${hs:-}" && "$(pid_start "${hp}")" == "${hs}" ]] && n=$((n + 1)); done; echo "${n}"; }
+# dispatched-but-not-finished shards of this run: a job writes status/shard-N.starting when it is dispatched (before its filter step) and status/shard-N.rc when it is done
+own_running_count() { local n=0 f b; for f in "${RUN_DIR}"/status/shard-*.starting; do [[ -e "${f}" ]] || continue; b="${f%.starting}"; [[ -e "${b}.rc" ]] || n=$((n + 1)); done; echo "${n}"; }
 gate_try() { admit_peek "$(own_running_count)"; }
 dispatch_gate() { wait_for "${ADMIT_WAIT:-900}" gate_try >/dev/null; }
 # every dispatched shard must have produced verified evidence (one isolation.tsv line each)
@@ -398,7 +398,8 @@ shard_job() {   # background subshell; writes status/shard-N.rc; the harness run
   start=$(date +%s)
   setsid env -i HOME=/root USER=root LOGNAME=root PATH="${SAFE_PATH}" HASM_PG_BIN=/usr/lib/postgresql/16/bin HASM_ISO_WORKERS="${WORKERS}" HASM_REQUIRE_PG_TESTS=1 HASM_REQUIRE_PG_ROLE_TESTS=1 \
     HASM_ISO_RESULTS="${RUN_DIR}/raw/shard-${n}" "${wt}/scripts/test-pg/run-isolated.sh" "${wt}" --filter "${f}" > "${RUN_DIR}/shard-${n}.out" 2>&1 &
-  hp=$!; echo "${hp} $(pid_start "${hp}")" > "${RUN_DIR}/status/shard-${n}.hpid"
+  hp=$!; [[ -z "${CLOUD_PG_HPID_DELAY:-}" ]] || sleep "${CLOUD_PG_HPID_DELAY}"   # test-only: widens the window between the harness start and its pid record
+  echo "${hp} $(pid_start "${hp}")" > "${RUN_DIR}/status/shard-${n}.hpid"
   while :; do wait "${hp}" && rc=0 || rc=$?; kill -0 "${hp}" 2>/dev/null || break; done
   (( rc == 0 )) || { echo 1 > "${rcf}"; echo "shard ${n}: run-isolated.sh failed (see ${RUN_DIR}/shard-${n}.out)" >&2; return 1; }
   end=$(date +%s)
