@@ -659,5 +659,38 @@ test('R4-L7: obfuscated LOCAL-SYNC forms are ambiguity-rejected (14), strict lin
   assert.equal(go('hello world').exit, 0);
 });
 test('R4-L8: git collector stderr is silenced (cosmetic hints)', () => {
-  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'local-sdk-verify.js'), 'utf8').includes("stdio: ['ignore', 'pipe', 'ignore']"));
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'local-sdk', 'broker', 'git-collect.js'), 'utf8').includes("stdio: ['ignore', 'pipe', 'ignore']"));
+});
+
+// ------------------------------------------------------------------ F-03: live status is a broker fact; attested bytes untouched
+const ISSUED = () => mk({ status: 'RESERVED' });   // the attested, committed file: always RESERVED
+const LIVE = (r, live, extra = {}) => V('verify-push', { rsv: r, facts: baseFacts(r, { live_status: live, ...extra }) });
+test('F-03: attested RESERVED file + live status IN_PROGRESS (fact) passes; the attestation covers the ORIGINAL bytes', () => {
+  const r = ISSUED(); const x = LIVE(r, 'IN_PROGRESS'); assert.equal(x.exit, 0, JSON.stringify(x.v.reasons)); assert.equal(x.v.facts.attested, true);
+});
+test('F-03: --live-status flag works like the fact', () => {
+  const r = ISSUED(); const x = V('verify-push', { rsv: r, facts: baseFacts(r), args: ['--live-status', 'IN_PROGRESS'] }); assert.equal(x.exit, 0, JSON.stringify(x.v.reasons));
+  const y = V('verify-push', { rsv: r, facts: baseFacts(r), args: ['--live-status', 'PAUSED'] }); assert.equal(y.exit, 12); assert.ok(y.codes.includes('STATUS_NOT_ACTIVE'));
+});
+test('F-03: live status mismatch (RESERVED, PAUSED, STALE, absent value types) is refused with STATUS_NOT_ACTIVE', () => {
+  for (const live of ['RESERVED', 'PAUSED', 'STALE', 'REVIEW_REQUIRED', 'in_progress', '', 1, null, ['IN_PROGRESS']]) { const x = LIVE(ISSUED(), live); assert.equal(x.exit, 12, String(live)); assert.ok(x.codes.includes('STATUS_NOT_ACTIVE'), String(live)); }
+});
+test('F-03: hash mismatch is still refused when the live status is supplied (edited bytes never pass)', () => {
+  const r = ISSUED(); const f = baseFacts(r, { live_status: 'IN_PROGRESS' }); f.issuer_attestation.file_sha256 = 'f'.repeat(64);
+  const x = V('verify-push', { rsv: r, facts: f }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('ATTESTATION_HASH_MISMATCH'));
+  // editing the status in the file to IN_PROGRESS (the old workaround) breaks the hash of the original bytes AND is refused as a non-issued status
+  const orig = JSON.stringify(ISSUED()); const fo = baseFacts(ISSUED(), { live_status: 'IN_PROGRESS' }); const edited = ISSUED(); edited.status = 'IN_PROGRESS';
+  const y = V('verify-push', { rsv: edited, raw: JSON.stringify(edited), facts: { ...fo, issuer_attestation: { ...fo.issuer_attestation, file_sha256: require('crypto').createHash('sha256').update(orig).digest('hex') } } });
+  assert.equal(y.exit, 12); assert.ok(y.codes.includes('ATTESTATION_HASH_MISMATCH')); assert.ok(y.codes.includes('STATUS_NOT_ACTIVE'));
+});
+test('F-03: with a live status the attested file must still say RESERVED (an attested IN_PROGRESS copy is refused)', () => {
+  const r = mk({ status: 'IN_PROGRESS' }); const x = LIVE(r, 'IN_PROGRESS'); assert.equal(x.exit, 12); assert.ok(x.codes.includes('STATUS_NOT_ACTIVE'));
+});
+test('F-03: without the live-status fact verify-push stays fail-closed on a RESERVED file (legacy rule unchanged)', () => {
+  const r = ISSUED(); const x = V('verify-push', { rsv: r, facts: baseFacts(r) }); assert.equal(x.exit, 12); assert.ok(x.codes.includes('STATUS_NOT_ACTIVE'));
+});
+test('F-03: the verifier never writes or rewrites the reservation file (bytes unchanged after verify-push)', () => {
+  const r = ISSUED(); const text = JSON.stringify(r); const f = wf(text); const before = require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  const res = run(['verify-push', '--reservation', f, '--now', NOW, '--live-status', 'IN_PROGRESS', '--current-token', String(r.fencing_token), '--facts', wf(baseFacts(r))]);
+  assert.equal(res.exit, 0, JSON.stringify(res.verdict.reasons)); assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex'), before);
 });

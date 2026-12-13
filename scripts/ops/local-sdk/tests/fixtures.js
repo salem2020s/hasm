@@ -43,11 +43,12 @@ const cfgOf = (dir, policy = {}, extra = {}) => normalizeConfig({
   sampler: { provider: 'static', samples: 2, interval_s: 30, max_age_s: 120 },
   policy: { local_workers_enabled: true, ...policy }, ...extra,
 });
-function mkBroker({ dir = tmp(), policy = {}, clk = clock(), samples, killer, lockOverride } = {}) {
+// deriveFacts: unit tests of the lifecycle supply the facts through the request (pass-through); `realDerive: true` uses the broker's real worktree derivation.
+function mkBroker({ dir = tmp(), policy = {}, clk = clock(), samples, killer, lockOverride, deriveFacts, realDerive = false } = {}) {
   const cfg = cfgOf(dir, policy);
   const sampler = new StaticSampler([samples || (() => mkSample({ ts: iso(clk.t) }))]);
   const kills = [];
-  const b = new Broker(cfg, { lock: lockOverride || new TestFlockProvider({ path: cfg.lock.flock_path }), sampler, now: clk.now, sleep: async () => {}, killer: killer || ((pid, start) => { kills.push([pid, start]); return { killed: true }; }) });
+  const b = new Broker(cfg, { lock: lockOverride || new TestFlockProvider({ path: cfg.lock.flock_path }), sampler, now: clk.now, sleep: async () => {}, ...(realDerive ? {} : { deriveFacts: deriveFacts || ((d, hint) => hint) }), killer: killer || ((pid, start) => { kills.push([pid, start]); return { killed: true }; }) });
   return { b, cfg, dir, clk, kills, sampler };
 }
 // Reserve + claim one reservation for local-sdk-1 and register the agent; returns the pieces.

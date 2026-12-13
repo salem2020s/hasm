@@ -4,6 +4,7 @@
 // are refused with a clear message. Other keys of the owner's file are ignored (reported in `ignored_keys`), never interpreted. The file is only READ.
 const fs = require('fs');
 const { BrokerError } = require('./util');
+const L = require('../lib.js');
 
 const SPEC = {
   wsl_distribution: 'string', sample_interval_seconds: 'int', low_cpu_window_seconds: 'int', high_cpu_window_seconds: 'int',
@@ -18,7 +19,7 @@ const NORM_REQ = new Map(REQUIRED.map((k) => [norm(k), k]));
 
 function parseKitPolicy(text) {
   let raw;
-  try { raw = JSON.parse(text); } catch (e) { throw new BrokerError(3, `hasm_resource_policy.json is not valid JSON: ${e.message}`); }
+  try { raw = JSON.parse(L.stripBom(text)); } catch (e) { throw new BrokerError(3, `hasm_resource_policy.json is not valid JSON: ${e.message}`); }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new BrokerError(3, 'hasm_resource_policy.json must be a JSON object');
   const errs = []; const ignored = [];
   for (const k of Object.keys(raw)) {
@@ -49,7 +50,7 @@ function parseKitPolicy(text) {
 function readKitPolicy(file) {
   let st; try { st = fs.lstatSync(file); } catch (e) { throw new BrokerError(3, `cannot read ${file}: ${e.code}`); }
   if (!st.isFile() || st.size > 64 * 1024) throw new BrokerError(3, `${file} is not a regular file of at most 64 KiB`);
-  return parseKitPolicy(fs.readFileSync(file, 'utf8'));
+  return parseKitPolicy(L.readTextFileTolerant(file));
 }
 // Mapping to the broker configuration (workers stay DISABLED; the agent cap stays at the kit value, at most 2).
 function mapToBroker(k) {
