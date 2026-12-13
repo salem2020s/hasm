@@ -330,7 +330,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3316 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3320 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -500,7 +500,7 @@ jobs:
                 # Constraint-violation matrix, part 2: the mutating company routes part 1 (#155) left pending; parallel duplicates, transitions and stale revisions end in the expected 4xx (no migration).
                 "EndpointConstraintMatrixPart2Tests": 6,
                 # Constraint-violation matrix, part 2, batch 3: stock documents (posting, reversal, negative-stock exception), stocktakes and stock adjustments on the stock fixture (no migration).
-                "EndpointConstraintMatrixPart2StockTests": 2,
+                "EndpointConstraintMatrixPart2StockTests": 3,
                 # Constraint-violation matrix, part 2, batch 4: commercial documents and imports on their own fixtures (no migration).
                 "EndpointConstraintMatrixPart2CommercialTests": 1, "EndpointConstraintMatrixPart2ImportTests": 1,
                 # Phase 3.14 slice S1 cash and bank account master (company migration 0033, provisional number): binding, base currency, branch scope, sensitive bank number, runtime guards, HTTP API; constraint matrix batch 5 (cash accounts).
@@ -625,7 +625,7 @@ jobs:
                 # Phase 3.8C S2c (D-478; no migration): receipts of tracked items behind the per-company gate: gate off/on, lot and serial registers, entries and balances, twin item (T5), refusals of the tracking details, 16-way parallel serial and lot receipts, idempotent retries, legacy stock, no reserved quantity (CT24)
                 "TrackedReceiptTests": 20,
                 # Phase 3.8C S2d (D-479; no migration): issues and transfers of tracked items behind the gate: named lots and serials, examples 7.1 to 7.3, twin item (T5), refusals, parallel issues of the last unit (CT6).
-                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 6, "AggregationEndpointTests": 8, "EndpointCashBranchReadTests": 2,
+                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "ExpiryCorrectionApiTests": 3, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 6, "AggregationEndpointTests": 8, "EndpointCashBranchReadTests": 2,
                 # Phase 3.15 S4a (company migration 0066, D-540): the purchase accounting mapping, INERT: lifecycle, account rules, independence, the guards of PostgreSQL (incl. H-1), the real runtime role.
                 "PurchaseAccountingServiceTests": 10, "PurchaseAccountingSchemaTests": 8, "PurchaseAccountingRuntimeRoleTests": 1, "PurchaseJournalBuilderTests": 10,
                 # Batch 1 (no migration; counts verified against discovery and execution on the isolated 5433 cluster): 3.23 dimension summary and tax report, 4.4 live-facts reader, 3.13 S4d-8 R2 recovery recheck and sealed quote reader (D-555).
