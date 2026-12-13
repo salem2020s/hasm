@@ -32,6 +32,8 @@ public interface IUpdateDatabaseOps
     Task ApplyDatabasePropertiesAsync(string live, string copy, CancellationToken ct);
     /// <summary>The grant facts (M4): database ACL, owner, connection limit and settings, and every schema, table, sequence, function and default-privilege ACL with the owner of every object, as sorted text lines.</summary>
     Task<IReadOnlyList<string>> ReadGrantFactsAsync(string database, CancellationToken ct);
+    /// <summary>The ALLOW_CONNECTIONS setting of a database (false when it does not exist).</summary>
+    Task<bool> IsConnectionAllowedAsync(string database, CancellationToken ct);
     Task SetAllowConnectionsAsync(string database, bool allow, CancellationToken ct);
     Task TerminateDatabaseSessionsAsync(string database, CancellationToken ct);
     Task RenameDatabaseAsync(string from, string to, CancellationToken ct);

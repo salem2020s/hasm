@@ -65,6 +65,9 @@ public static class UpdateApplyCommands
     }
 
     /// <summary>The absolute backup root of the pre-update backup run (D-174) named on an <c>update-apply</c> command line; null when absent.</summary>
+    /// <summary>The state directory named on any of the three command lines; null when the arguments are not valid.</summary>
+    public static string? StateDirOf(string[] args) => args.Length > 0 && Commands.Contains(args[0]) ? Parse(args)?.StateDir : null;
+
     public static string? BackupRootOf(string[] args) => args.Length > 0 && args[0] == "update-apply" ? Parse(args)?.BackupRoot : null;
 
     public static bool IsValid(string[] args) => args.Length > 0 && Commands.Contains(args[0]) && Parse(args) is not null;
@@ -123,32 +126,55 @@ public static class UpdateApplyCommands
 
     private static int Apply(Parsed p, UpdateApplyPorts ports, TextWriter o, TextWriter e)
     {
+        // L-2: database steps without an approval gate are never run (a composition that bypasses UpdateDatabasePorts.CreateAsync would otherwise skip D-232)
+        if (ports.Approval is null && ports.Quiesce.Count > 0) return Refuse(e, "approval_required");
         var trust = UpdateTrust.Parse(File.ReadAllBytes(p.Trust!));
         var id = Guid.NewGuid().ToString("N");
         var state = Path.GetFullPath(p.StateDir!); var install = Path.GetFullPath(p.InstallDir!);
         UpdateWorkspace.RequireAbsolute(state); UpdateWorkspace.RequireAbsolute(install);
         var previous = UpdateActivePointer.Read(install) ?? p.InstalledVersion;
         var env = new UpdateEnvironment(InstalledVersion: previous, Platform: p.Platform);
-        var ctx = new UpdateRunContext(id, state, install, p.Package!, trust, env, p.Platform!, previous);
         var journal = new UpdateApplyJournal(state);
         using var held = journal.AcquireLock();       // held for the whole command
-        if (journal.Observe().Records == 0) RequireNoForeignMarker(state, null);   // PHASE-4.4: every mutating command checks the update.open marker (an existing journal is refused by the engine as update_journal_exists)
-        if (ports.Approval is not null)
+        if (journal.Observe().Records == 0) RequireNoForeignMarker(state, null);   // PHASE-4.4: update-apply and update-rollback check the update.open marker (an existing journal is refused by the engine as update_journal_exists); the OTHER mutating commands do NOT check it yet (docs/PHASE-4.4.md, not built)
+        string package = p.Package!;
+        string? privateCopy = null;
+        try
         {
-            // D-232: the cheap refusals come first (a finished or interrupted journal, a package that does not verify), so an approval is never burned by them; then the single-use claim, BEFORE any change
-            if (journal.Observe().Records != 0) throw new UpdateApplyException("update_journal_exists");
-            using (var fs = new FileStream(p.Package!, FileMode.Open, FileAccess.Read, FileShare.Read)) UpdatePackageVerifier.Verify(fs, trust, env);
-            var sha = UpdateApprovalPayload.PackageSha256(p.Package!);
-            var refused = ports.Approval.ClaimAsync(new UpdateApprovalContext(id, sha, p.Platform!, previous), CancellationToken.None).GetAwaiter().GetResult();
-            if (refused is not null)
+            if (ports.Approval is not null)
             {
-                TryAudit(ports, UpdateAuditEvents.UpdateRefused, $"id={id};code={refused}", e);
-                return Refuse(e, refused);
+                // D-232: the cheap refusals come first (a finished or interrupted journal, a package that does not verify), so an approval is never burned by them; then the single-use claim, BEFORE any change
+                if (journal.Observe().Records != 0) throw new UpdateApplyException("update_journal_exists");
+                // M-2: the package is copied ONCE into the private state directory while its digest is computed over the copied bytes; verification, the approval digest and the staging all use that copy (a swap of the original after the claim cannot change what is applied)
+                privateCopy = Path.Combine(state, $"update-package-{id}.hup");
+                var sha = CopyAndHash(p.Package!, privateCopy);
+                package = privateCopy;
+                using (var fs = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read)) UpdatePackageVerifier.Verify(fs, trust, env);
+                var refused = ports.Approval.ClaimAsync(new UpdateApprovalContext(id, sha, p.Platform!, previous), CancellationToken.None).GetAwaiter().GetResult();
+                if (refused is not null)
+                {
+                    TryAudit(ports, UpdateAuditEvents.UpdateRefused, $"id={id};code={refused}", e);
+                    return Refuse(e, refused);
+                }
             }
+            var ctx = new UpdateRunContext(id, state, install, package, trust, env, p.Platform!, previous);
+            var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
+            if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
+            return Report(result, o, e);
         }
-        var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
-        if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
-        return Report(result, o, e);
+        finally { if (privateCopy is not null) { try { File.Delete(privateCopy); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* private directory; removed with the state */ } } }
+    }
+
+    /// <summary>Copies <paramref name="from"/> to the NEW private file <paramref name="to"/> (never overwritten) and returns the SHA-256 of the copied bytes.</summary>
+    internal static string CopyAndHash(string from, string to)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using var src = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var dst = new FileStream(to, UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None));
+        var buffer = new byte[81920]; int n;
+        while ((n = src.Read(buffer, 0, buffer.Length)) > 0) { hash.AppendData(buffer, 0, n); dst.Write(buffer, 0, n); }
+        dst.Flush(true);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     private static int Rollback(Parsed p, UpdateApplyPorts ports, TextWriter o, TextWriter e)

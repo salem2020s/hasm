@@ -253,6 +253,14 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
         }
     }
 
+    public async Task<bool> IsConnectionAllowedAsync(string database, CancellationToken ct)
+    {
+        await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
+        await using var cmd = new NpgsqlCommand("SELECT datallowconn FROM pg_database WHERE datname = @n", conn);
+        cmd.Parameters.AddWithValue("n", database);
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
     public async Task SetAllowConnectionsAsync(string database, bool allow, CancellationToken ct)
     {
         try

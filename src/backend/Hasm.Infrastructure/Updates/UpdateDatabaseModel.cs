@@ -77,6 +77,46 @@ public static class UpdateRoleSnapshotFile
     }
 }
 
+/// <summary>
+/// The target list (system database and every company: tag, kind, live name, company id, runtime role) recorded at quiesce, in an owner-only fsync'd file named and hashed by the quiesce intent, like the role snapshot (review H-2 of CT-1).
+/// Rollback and resume build their steps from THIS record and never from the live registry: during a rename switch the system database can be missing under its own name, and then the registry cannot be read.
+/// </summary>
+public static class UpdateTargetsFile
+{
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    public static string NameFor(string updateId) => $"update-targets-{updateId}.json";
+
+    public static string Write(string stateDirectory, string updateId, IReadOnlyList<UpdateDbTarget> targets)
+    {
+        if (!UpdateWorkspace.IsSafeId(updateId)) throw new UpdateApplyException("update_id_invalid");
+        var dir = Path.GetFullPath(stateDirectory);
+        UpdateWorkspace.CreatePrivateDirectory(dir);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(targets, Json);
+        using (var fs = new FileStream(Path.Combine(dir, NameFor(updateId)), UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None)))
+        {
+            fs.Write(bytes);
+            fs.Flush(true);
+        }
+        UpdateRoleSnapshotFile.FlushDirectory(dir);
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
+    public static IReadOnlyList<UpdateDbTarget> Read(string stateDirectory, string updateId, string expectedSha256)
+    {
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(Path.Combine(Path.GetFullPath(stateDirectory), NameFor(updateId))); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable); }
+        if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedSha256, StringComparison.Ordinal)) throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable);
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<UpdateDbTarget>>(bytes, Json) ?? throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable);
+            if (list.Any(t => string.IsNullOrWhiteSpace(t.Tag) || string.IsNullOrWhiteSpace(t.LiveName))) throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable);
+            return list;
+        }
+        catch (JsonException) { throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable); }
+    }
+}
+
 /// <summary>Stable error codes of the database steps (printed by the administrative tool; never a client code).</summary>
 public static class UpdateDbCodes
 {

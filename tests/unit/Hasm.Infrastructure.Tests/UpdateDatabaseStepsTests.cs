@@ -62,7 +62,13 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
             if (FailOp == op && counts[op] == FailNth) throw new UpdateApplyException("injected_" + op);
         }
 
-        public Task<IReadOnlyList<UpdateDbTarget>> ListTargetsAsync(CancellationToken ct) { Hit("targets"); return Task.FromResult<IReadOnlyList<UpdateDbTarget>>(All); }
+        /// <summary>A REAL read, like the registry of the live system database: it fails when the system database does not exist under its name (between the two renames of a rollback), and lists only companies whose database exists.</summary>
+        public Task<IReadOnlyList<UpdateDbTarget>> ListTargetsAsync(CancellationToken ct)
+        {
+            Hit("targets");
+            if (!Dbs.ContainsKey("sysdb")) throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable);
+            return Task.FromResult<IReadOnlyList<UpdateDbTarget>>(All.Where(t => Dbs.ContainsKey(t.LiveName)).ToList());
+        }
         public Task<IReadOnlyList<RoleFacts>> ReadRolesAsync(IReadOnlyList<UpdateDbTarget> targets, CancellationToken ct)
         {
             Hit("read-roles");
@@ -71,14 +77,16 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         public Task SetRoleLoginAsync(string role, bool canLogin, int connectionLimit, CancellationToken ct) { Hit("set-role"); Roles[role].Login = canLogin; Roles[role].Limit = connectionLimit; return Task.CompletedTask; }
         public Task TerminateRoleSessionsAsync(IReadOnlyList<string> roles, CancellationToken ct) { Hit("terminate-roles"); return Task.CompletedTask; }
         public Task<int> CountRoleSessionsAsync(IReadOnlyList<string> roles, CancellationToken ct) { Hit("count-sessions"); return Task.FromResult(Sessions); }
-        public Task AcquireExclusiveLockAsync(CancellationToken ct) { Hit("lock"); if (Locked) throw new UpdateApplyException(UpdateDbCodes.UpdateLockBusy); Locked = true; return Task.CompletedTask; }
+        public Task AcquireExclusiveLockAsync(CancellationToken ct) { Hit("lock"); Locked = true; return Task.CompletedTask; }
         public Task ReleaseExclusiveLockAsync(CancellationToken ct) { Hit("unlock"); Locked = false; return Task.CompletedTask; }
         public Task<bool> DatabaseExistsAsync(string database, CancellationToken ct) { Hit("exists"); return Task.FromResult(Dbs.ContainsKey(database)); }
         public Task CreateCopyAsync(UpdateDbTarget live, string copy, CancellationToken ct)
         {
             Hit("create-copy");
             if (Dbs.ContainsKey(copy)) throw new UpdateApplyException(UpdateDbCodes.CopyExists);
+            if (live.Kind == UpdateTargetKind.Company) { Dbs[live.LiveName].Allow = false; Hit("copy-window"); }       // the TEMPLATE copy switches connections off; a power loss here must not leave the company unreachable
             Dbs[copy] = new(Dbs[live.LiveName].Data, [.. Dbs[live.LiveName].Facts]);
+            if (live.Kind == UpdateTargetKind.Company) Dbs[live.LiveName].Allow = true;
             if (CorruptCopyFacts) Dbs[copy].Facts.Add("class.public.stray|acl=PUBLIC:r");
             return Task.CompletedTask;
         }
@@ -93,6 +101,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
             facts.Sort(StringComparer.Ordinal);
             return Task.FromResult<IReadOnlyList<string>>(facts);
         }
+        public Task<bool> IsConnectionAllowedAsync(string database, CancellationToken ct) { Hit("is-allowed"); return Task.FromResult(Dbs.TryGetValue(database, out var d) && d.Allow); }
         public Task SetAllowConnectionsAsync(string database, bool allow, CancellationToken ct) { Hit("allow"); Dbs[database].Allow = allow; return Task.CompletedTask; }
         public Task TerminateDatabaseSessionsAsync(string database, CancellationToken ct) { Hit("terminate-db"); if (database == "sysdb") Locked = false; return Task.CompletedTask; }
         public Task RenameDatabaseAsync(string from, string to, CancellationToken ct)
@@ -114,11 +123,11 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
 
     private sealed class FakeMigrator(FakeOps ops) : IUpdateMigrator
     {
-        public string? FailTag; public string? FlipLoginForTag;
+        public string? FailTag; public string? FlipLoginForTag; public Action? OnMigrate;
         public readonly List<string> Order = [];
         public Task MigrateAsync(UpdateRunContext context, UpdateDbTarget target, CancellationToken ct)
         {
-            Order.Add(target.Tag);
+            Order.Add(target.Tag); OnMigrate?.Invoke();
             ops.Dbs[target.LiveName].Data = "migrated";
             ops.Dbs[target.LiveName].Facts.Add("class.public.new_table|acl=" + target.RuntimeRole + ":r");
             if (FlipLoginForTag == target.Tag) ops.Roles[target.RuntimeRole!].Login = true;
@@ -424,6 +433,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
 
     private async Task ResumeUntilSettled(Rig r)
     {
+        r.Ops.Locked = false;                  // the process died: its database session, and with it the advisory lock, is gone
         for (var i = 0; i < 4; i++)
         {
             UpdateRunResult result;
@@ -657,13 +667,34 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     }
 
     [Fact]
-    public void The_administrative_tool_stays_inert_unless_the_installer_switch_is_set()
+    public void The_wired_update_is_inert_by_default_and_the_switch_is_refused_while_prerequisites_are_unbuilt()
     {
-        var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs"));
-        Assert.Contains("string.Equals(configuration[\"Hasm:Update:ApplyEnabled\"], \"true\", StringComparison.Ordinal)", source);
-        Assert.Contains("!updateWired)\n    return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);", source.Replace("\r\n", "\n"));
+        Assert.Equal((false, (string?)null), UpdateApplyReadiness.Decide(null));
+        Assert.Equal((false, (string?)null), UpdateApplyReadiness.Decide(""));
+        Assert.Equal((false, (string?)null), UpdateApplyReadiness.Decide("false"));
+        Assert.Equal((false, (string?)null), UpdateApplyReadiness.Decide("TRUE"));            // only the exact text asks for it
+        var asked = UpdateApplyReadiness.Decide("true");
+        Assert.False(asked.Wire);
+        Assert.Equal("update_apply_prerequisites_unbuilt", asked.RefusalCode);               // M-4: refused with the list while anything is unbuilt
+        // the list is pinned: an item leaves it only in the change that builds it (and updates this test and docs/PHASE-4.4.md)
+        Assert.Equal(["trial_migration_on_copies", "preflight_rerun_at_apply", "run_retention_restore_provisioning_locks", "update_open_marker_in_other_commands", "full_health_check", "forward_resume_command",
+            "rollback_failure_audit", "runtime_grants_after_migration", "update_commit_and_release"], UpdateApplyReadiness.UnbuiltPrerequisites);
+        // and the tool calls it before wiring anything: the default path passes null ports
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "backend", "Hasm.Admin", "Program.cs")).Replace("\r\n", "\n");
+        Assert.Contains("UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName])", source);
+        Assert.Contains("!updateWired)\n    return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);", source);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(source, @"UpdateDatabasePorts\.CreateAsync\("));
-        Assert.DoesNotContain("ports: UpdateDatabasePorts", source);
+    }
+
+    [Fact]
+    public async Task Database_steps_without_an_approval_gate_are_refused_L2()
+    {
+        var r = NewRig(); r.Gate = null;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        Assert.Equal(UpdateApplyCommands.Failed, UpdateApplyCommands.Run(ApplyArgs(r), o, e, r.Ports()));
+        Assert.Contains("approval_required", e.ToString());
+        Assert.Empty(r.Ops.Log);
+        await Task.CompletedTask;
     }
 
     private static string RepositoryRoot()
@@ -697,6 +728,85 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.Throws<ArgumentException>(() => UpdateApprovalPayload.For("ABC", "win-x64"));
         Assert.Throws<ArgumentException>(() => UpdateApprovalPayload.For(sha, "../x"));
         Assert.True(ApprovalOperationPolicy.For(ApprovalOperation.UpdateApply).Wired);
+    }
+
+    // ---------------------------------------------------------------- review H-2, M-1, M-2
+
+    [Fact]
+    public async Task H2_after_a_power_loss_between_the_two_renames_of_the_system_database_the_rollback_still_reaches_the_engine_from_the_journaled_targets()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system";
+        var renames = 0;
+        r.Ops.OnCall = op => { if (op == "rename" && ++renames == 2) throw new PowerLoss(); };
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        r.Ops.OnCall = null;
+        Assert.False(r.Ops.Dbs.ContainsKey("sysdb"));                                         // no database under the system name
+        await Assert.ThrowsAsync<UpdateApplyException>(() => r.Ops.ListTargetsAsync(default));  // the live read really fails now (the registry is unreadable)
+        // the real composition path: targets come from the journal, not from the live registry
+        var ports = await UpdateDatabasePorts.CreateAsync(r.Ops, r.Migrator, r.Backup, r.Audit, new FakeGate(), default, r.State);
+        using var o = new StringWriter(); using var e = new StringWriter();
+        UpdateApplyCommands.Run(["update-rollback", "--state-dir", r.State, "--install-dir", r.Install], o, e, ports);
+        Assert.Contains("rolled back", e.ToString());
+        AssertRestored(r);
+        // without the journaled list the factory could not even have been built from the live read
+        var r2 = NewRig();
+        r2.Ops.Dbs.Remove("sysdb");
+        await Assert.ThrowsAsync<UpdateApplyException>(() => UpdateDatabasePorts.CreateAsync(r2.Ops, r2.Migrator, r2.Backup, r2.Audit, new FakeGate()));
+        Assert.Empty(UpdateDatabasePorts.JournaledTargets(r2.State));                         // an update that never reached quiesce has no targets and no database intents
+    }
+
+    [Fact]
+    public async Task H2_a_tampered_or_missing_target_file_is_refused()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system"; r.Ops.CrashAtCall = 60;
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        File.WriteAllText(Path.Combine(r.State, UpdateTargetsFile.NameFor(r.Id)), "[]");
+        var ex = Assert.Throws<UpdateApplyException>(() => UpdateDatabasePorts.JournaledTargets(r.State));
+        Assert.Equal(UpdateDbCodes.TargetsUnreadable, ex.Code);
+    }
+
+    [Fact]
+    public async Task M1_a_crash_inside_the_company_copy_never_leaves_the_company_unreachable_after_the_rollback()
+    {
+        var r = NewRig();
+        r.Ops.OnCall = op => { if (op == "copy-window") throw new PowerLoss(); };            // live comp1 has ALLOW_CONNECTIONS false here
+        Assert.Equal(UpdateRunResult.Stopped, await Engine(r).RunAsync(Ctx(r)));
+        Assert.False(r.Ops.Dbs["comp1"].Allow);
+        r.Ops.OnCall = null;
+        await ResumeUntilSettled(r);
+        Assert.True(r.Ops.Dbs["comp1"].Allow);
+        AssertRestored(r);
+    }
+
+    [Fact]
+    public void M2_the_approved_bytes_are_the_applied_bytes_even_when_the_original_package_is_swapped_after_the_claim()
+    {
+        var r = NewRig();
+        var original = File.ReadAllBytes(r.Package);
+        var gate = new SwapGate(r.Package);
+        r.Gate = gate;
+        using var o = new StringWriter(); using var e = new StringWriter();
+        var code = UpdateApplyCommands.Run(ApplyArgs(r), o, e, r.Ports());
+        Assert.True(code == UpdateApplyCommands.Ok, e.ToString());                           // the private copy was applied, not the swapped file
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(original)), gate.Claimed!.PackageSha256);    // the approval digest is the digest of the copied bytes
+        Assert.NotEqual(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(r.Package))), gate.Claimed.PackageSha256);
+        Assert.Empty(Directory.GetFiles(r.State, "update-package-*"));                       // the private copy is removed afterwards
+    }
+
+    private sealed class SwapGate(string path) : IUpdateApprovalGate
+    {
+        public UpdateApprovalContext? Claimed;
+        public Task<string?> ClaimAsync(UpdateApprovalContext context, CancellationToken ct) { Claimed = context; File.WriteAllBytes(path, [9, 9, 9]); return Task.FromResult<string?>(null); }
+    }
+
+    [Fact]
+    public async Task L1_with_no_copy_left_the_live_database_must_be_the_one_this_update_restored()
+    {
+        var r = NewRig(); r.Migrator.FailTag = "system";
+        // the copy vanishes by an outside action while the migrated database is live: the rollback must not report success over it
+        r.Migrator.OnMigrate = () => r.Ops.Dbs.Remove(UpdateDbNaming.CopyName(r.Id, "sysdb"));
+        Assert.Equal(UpdateRunResult.RollbackFailed, await Engine(r).RunAsync(Ctx(r)));
+        Assert.Equal("migrated", r.Ops.Dbs["sysdb"].Data);
     }
 
     // ---------------------------------------------------------------- command line and review follow-ups

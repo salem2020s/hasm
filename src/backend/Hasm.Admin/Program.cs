@@ -216,7 +216,14 @@ var auditOptions = AuditOptions.FromConfiguration(configuration);
 // Phase 4.4 (LW-M1 engine; CT-1 database steps): update-status is read-only. update-apply and update-rollback are INERT by default: without the explicit activation switch Hasm__Update__ApplyEnabled=true (set by the installer phase 4.5, never by default)
 // the ports stay null and both refuse (update_apply_not_wired) before any change. With it, the real ports are built after the database configuration is loaded (UpdateCommandAsync below); the D-232 named MFA-verified administrator and
 // the independent approval are consumed BEFORE any change.
-var updateWired = command is "update-apply" or "update-rollback" && string.Equals(configuration["Hasm:Update:ApplyEnabled"], "true", StringComparison.Ordinal);
+var updateGate = UpdateApplyReadiness.Decide(configuration[UpdateApplyReadiness.SwitchName]);
+var updateWired = command is "update-apply" or "update-rollback" && updateGate.Wire;
+if (command is "update-apply" or "update-rollback" && updateGate.RefusalCode is { } notReady)
+{
+    // fail closed (review M-4 of CT-1): the switch is refused, with the list, while a prerequisite of the apply is unbuilt; nothing is read or changed
+    Console.Error.WriteLine($"Refused: {notReady}. Hasm__Update__ApplyEnabled cannot be used until these are built: {string.Join(", ", UpdateApplyReadiness.UnbuiltPrerequisites)}. Nothing was changed.");
+    return 1;
+}
 if (Hasm.Infrastructure.Updates.UpdateApplyCommands.Commands.Contains(command) && !updateWired)
     return Hasm.Infrastructure.Updates.UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports: null);
 
@@ -1238,7 +1245,7 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
                 return report.Verdict == "ok" ? report.RunId : null;     // only a complete success is a recovery point (D-174)
             });
         }
-        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate);
+        var ports = await UpdateDatabasePorts.CreateAsync(ops, new UpdateToolMigrator(), backup, new SystemStreamUpdateAuditWriter(systemConnection, trail), gate, default, args[0] == "update-rollback" ? UpdateApplyCommands.StateDirOf(args) : null);
         return UpdateApplyCommands.Run(args, Console.Out, Console.Error, ports);
     }
     catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }

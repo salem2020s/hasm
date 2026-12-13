@@ -16,13 +16,14 @@ public static class UpdateDatabaseSteps
     public const string QuiesceName = "quiesce", StartedName = "audit-started", ReopenName = "reopen", CopyPrefix = "copy-", MigratePrefix = "migrate-";
 
     private static T Sync<T>(Task<T> task) => task.GetAwaiter().GetResult();
+    private static void Sync(Task task) => task.GetAwaiter().GetResult();
 
     private static UpdateApplyJournal JournalOf(UpdateRunContext c) => c.Journal ?? throw new UpdateApplyException("journal_unavailable");
     private static string IntentOf(UpdateRunContext c, string step) =>
         JournalOf(c).Observe().IntentDetails.TryGetValue(step, out var d) ? d : throw new UpdateApplyException(UpdateDbCodes.IntentInvalid);
 
-    private static readonly Regex RolesIntent = new(@"^roles=([0-9a-f]{64});n=\d{1,9}$", RegexOptions.CultureInvariant);
-    private static readonly Regex GrantsIntent = new(@"^grants=([0-9a-f]{64});n=\d{1,9}$", RegexOptions.CultureInvariant);
+    private static readonly Regex RolesIntent = new(@"^roles=([0-9a-f]{64});n=\d{1,9};targets=([0-9a-f]{64})$", RegexOptions.CultureInvariant);
+    private static readonly Regex GrantsIntent = new(@"^grants=([0-9a-f]{64});n=\d{1,9}(?:;allow=([01]))?$", RegexOptions.CultureInvariant);
 
     public static string Digest(IReadOnlyList<string> lines) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
 
@@ -32,11 +33,18 @@ public static class UpdateDatabaseSteps
     public static IUpdateStep QuiesceStep(IUpdateDatabaseOps ops) => new UpdateDelegateStep(QuiesceName,
         c =>
         {
-            // the snapshot is written and fsync'd to its own file BEFORE the intent is journaled and BEFORE the first ALTER ROLE; the intent carries its hash
-            var targets = Sync(ops.ListTargetsAsync(CancellationToken.None));
-            var roles = Sync(ops.ReadRolesAsync(targets, CancellationToken.None));
-            var hash = UpdateRoleSnapshotFile.Write(c.StateDirectory, c.UpdateId, roles);
-            return $"roles={hash};n={roles.Count.ToString(CultureInfo.InvariantCulture)}";
+            // the update lock is taken BEFORE the snapshot (L-4), so no role change by an administrator can slip in between; the snapshot and the target list are written and fsync'd to their own files BEFORE the intent is
+            // journaled and BEFORE the first ALTER ROLE; the intent carries their hashes (H-2: rollback never reads the registry of a possibly renamed system database)
+            Sync(ops.AcquireExclusiveLockAsync(CancellationToken.None));
+            try
+            {
+                var targets = Sync(ops.ListTargetsAsync(CancellationToken.None));
+                var roles = Sync(ops.ReadRolesAsync(targets, CancellationToken.None));
+                var hash = UpdateRoleSnapshotFile.Write(c.StateDirectory, c.UpdateId, roles);
+                var targetsHash = UpdateTargetsFile.Write(c.StateDirectory, c.UpdateId, targets);
+                return $"roles={hash};n={roles.Count.ToString(CultureInfo.InvariantCulture)};targets={targetsHash}";
+            }
+            catch { Sync(ops.ReleaseExclusiveLockAsync(CancellationToken.None)); throw; }
         },
         async (c, ct) =>
         {
@@ -76,8 +84,10 @@ public static class UpdateDatabaseSteps
     public static IUpdateStep CopyStep(IUpdateDatabaseOps ops, UpdateDbTarget target) => new UpdateDelegateStep(CopyPrefix + target.Tag,
         c =>
         {
+            // M-1: the ORIGINAL ALLOW_CONNECTIONS setting of live is journaled first: the company TEMPLATE copy switches it off, and a crash inside it must not leave the company unreachable
             var facts = Sync(ops.ReadGrantFactsAsync(target.LiveName, CancellationToken.None));
-            return $"grants={Digest(facts)};n={facts.Count.ToString(CultureInfo.InvariantCulture)}";
+            var allow = Sync(ops.IsConnectionAllowedAsync(target.LiveName, CancellationToken.None));
+            return $"grants={Digest(facts)};n={facts.Count.ToString(CultureInfo.InvariantCulture)};allow={(allow ? 1 : 0)}";
         },
         async (c, ct) =>
         {
@@ -91,12 +101,14 @@ public static class UpdateDatabaseSteps
             if (!live.SequenceEqual(copied, StringComparer.Ordinal) || Digest(live) != GrantsDigest(IntentOf(c, CopyPrefix + target.Tag))) throw new UpdateApplyException(UpdateDbCodes.CopyGrantsDiffer);
             await ops.SetAllowConnectionsAsync(copy, false, ct);           // unreachable meanwhile (the runtime roles are NOLOGIN as well)
         },
-        async (c, _, ct) =>
+        async (c, intent, ct) =>
         {
             // drop the copy only when it still carries the COPY name AND is marked as created by THIS update: after a rename-back the copy name no longer exists, live is never touched here, and a database that
             // merely has the copy name (copy_exists refused it) is not ours and stays
             var copy = UpdateDbNaming.CopyName(c.UpdateId, target.LiveName);
             if (await ops.DatabaseExistsAsync(copy, ct) && await ops.IsOwnedByUpdateAsync(copy, c.UpdateId, ct)) await ops.DropDatabaseAsync(copy, ct);
+            // M-1: live gets back the ALLOW_CONNECTIONS setting it had before the copy touched it (a crash inside the TEMPLATE copy leaves it off); a rollback never reports success over an unreachable company
+            if (!(GrantsIntent.Match(intent) is { Success: true } m && m.Groups[2].Value == "0") && await ops.DatabaseExistsAsync(target.LiveName, ct)) await ops.SetAllowConnectionsAsync(target.LiveName, true, ct);
         });
 
     private static string GrantsDigest(string intent) => GrantsIntent.Match(intent) is { Success: true } m ? m.Groups[1].Value : throw new UpdateApplyException(UpdateDbCodes.IntentInvalid);
@@ -139,6 +151,8 @@ public static class UpdateDatabaseSteps
         var live = target.LiveName;
         var liveExists = await ops.DatabaseExistsAsync(live, ct);
         var copyExists = await ops.DatabaseExistsAsync(copy, ct);
+        // L-1: with no copy left, live must be the database THIS update restored (its marker travels with the rename), never a migrated one that merely lost its copy
+        if (liveExists && !copyExists && !await ops.IsOwnedByUpdateAsync(live, c.UpdateId, ct)) throw new UpdateApplyException(UpdateDbCodes.RenameFailed);
         if (!liveExists && !copyExists) throw new UpdateApplyException(UpdateDbCodes.RenameFailed);     // nothing to restore from: the operator decides
         if (copyExists)
         {
