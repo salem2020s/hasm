@@ -35,9 +35,9 @@ class ClaudeSDKClient:
             SCRIPT['results'] += 1
             yield ResultMessage('error_during_execution', True, 's1', 0.1); return
         t = SCRIPT['turns'].pop(0)
-        yield AssistantMessage([TextBlock('answer')])
+        yield AssistantMessage([TextBlock(t.get('text', 'answer'))] + ([ToolUseBlock('Bash')] if t.get('tool') else []))
         SCRIPT['results'] += 1
-        yield ResultMessage('success', False, 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
+        yield ResultMessage(t.get('subtype', 'success'), t.get('err', False), 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
     async def interrupt(self): SCRIPT['interrupted'] = True
 TOOLBARS = []
 class PromptSession:
@@ -455,7 +455,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 306)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines (describe_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 314)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines (describe_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
@@ -507,6 +507,38 @@ class AutoContinue(unittest.TestCase):
         a = self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', '12', '--budget', '30']); self.assertEqual((a.autocontinue, a.budget), (12, 30.0))
     def test_prompt_never_asks_to_widen_scope(self):
         p = self.V.AUTOCONTINUE_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('blocked', p); self.assertNotIn('push', p.lower())
+
+
+class TurnLimitRecovery(SupBase):
+    def until(self, cond, seconds=5):   # bounded wait: a regression must FAIL the test, never hang it
+        import time as _t; end = _t.monotonic() + seconds
+        return lambda: cond() or _t.monotonic() > end
+    def run_auto(self, turns, n='5', lines=None):
+        SCRIPT['turns'] = list(turns); PromptSession.lines = list(lines or ['go', self.until(lambda: SCRIPT['results'] >= len(turns)), '/exit']); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = asyncio.run(self.m.pilot(self.m.parse_args(['--supervised', '--workdir', self.wd, '--autocontinue', n])))
+        return rc, buf.getvalue()
+    def test_error_max_turns_is_recovered_and_the_session_goes_on(self):
+        T = lambda **k: dict({'cost': 0.1, 'in': 1, 'out': 1, 'tool': True}, **k)
+        rc, out = self.run_auto([T(subtype='error_max_turns', err=True), T(subtype='error_max_turns', err=True), T(text='all done\nALL_TASKS_COMPLETE')])
+        self.assertEqual(rc, 0, out); self.assertEqual(out.count('Turn limit reached, recovering automatically'), 2); self.assertNotIn('ERROR / STOPPED', ' '.join(TOOLBARS)); self.assertNotIn('Worker error', out)
+        self.assertEqual(len(SCRIPT['prompts']), 3); self.assertEqual(SCRIPT['prompts'][1], self.m.RECOVER_PROMPT); self.assertEqual(SCRIPT['prompts'][2], self.m.RECOVER_PROMPT)
+        self.assertIn('Auto-continue stopped: ALL_TASKS_COMPLETE', out)
+    def test_other_errors_stay_fatal(self):
+        T = lambda **k: dict({'cost': 0.1, 'in': 1, 'out': 1, 'tool': True}, **k)
+        for sub in ('error_during_execution', 'error_max_budget_usd'):
+            SCRIPT.update({'prompts': [], 'results': 0}); TOOLBARS.clear()
+            rc, out = self.run_auto([T(subtype=sub, err=True), T()], lines=['go', self.until(lambda: SCRIPT['results'] >= 1), '/exit'])
+            self.assertEqual(len(SCRIPT['prompts']), 1, sub); self.assertNotIn('recovering automatically', out)
+    def test_recovery_uses_the_autocontinue_allowance_and_needs_supervised(self):
+        r = self.m.recoverable_result
+        self.assertTrue(r('error_max_turns', True, 1)); self.assertFalse(r('error_max_turns', True, 0)); self.assertFalse(r('error_max_turns', False, 5))
+        for sub in ('error_during_execution', 'error_max_budget_usd', 'success', None): self.assertFalse(r(sub, True, 5))
+    def test_prompt_keeps_the_rules_and_the_stop_marker(self):
+        p = self.m.RECOVER_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('git status', p); self.assertNotIn('push', p.lower()); self.assertNotIn('--dangerously', p)
+    def test_supervised_turn_allowance_is_larger_than_the_worker_default(self):
+        SCRIPT['turns'] = [{'cost': 0.1, 'in': 1, 'out': 1}]; PromptSession.lines = ['x', lambda: SCRIPT['results'] >= 1, '/exit']
+        with contextlib.redirect_stdout(io.StringIO()): asyncio.run(self.m.pilot(self.sargs()))
+        self.assertEqual(SCRIPT['options'].kw['max_turns'], 150)
 
 
 if __name__ == '__main__': unittest.main()

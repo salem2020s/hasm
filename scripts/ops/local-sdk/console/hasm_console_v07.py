@@ -574,6 +574,15 @@ AUTOCONTINUE_PROMPT = ('Continue with the next eligible task in .local-worker/TA
                        'record it in the evidence NEEDS file and continue with the next task. When every task is complete or blocked, finish the metrics file and end your final message with the single line ALL_TASKS_COMPLETE.')
 
 
+def recoverable_result(subtype, supervised, auto_left):
+    """The SDK ended the turn only because it used its turn allowance (error_max_turns): the workspace and the conversation are intact, so an unattended supervised session continues (each recovery uses one auto-continue). Every other error stays fatal."""
+    return bool(supervised) and auto_left > 0 and subtype == 'error_max_turns'
+
+
+RECOVER_PROMPT = ('The previous turn ended because the SDK turn allowance for one turn was used up, not because of an error. Your workspace and commits are intact. Check `git status` and `git log --oneline -5`, then continue exactly where you stopped '
+                  'with the current task of .local-worker/TASK.md (commit finished work first). Same rules; end your final message with the single line ALL_TASKS_COMPLETE when everything is complete or blocked.')
+
+
 def autocontinue_decision(left, text, tools_used, idle):
     """(continue, reason, new_idle): unattended continuation policy. Stops on the completion marker, after two consecutive turns without any tool use, or when the allowance is used up."""
     if 'ALL_TASKS_COMPLETE' in str(text): return False, 'ALL_TASKS_COMPLETE', 0
@@ -666,7 +675,7 @@ async def pilot(args):
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
     options = ClaudeAgentOptions(
         model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
-        permission_mode='default', max_turns=60 if tools else 4,
+        permission_mode='default', max_turns=(150 if sctx is not None else 60) if tools else 4,
         hooks={'PreToolUse': [HookMatcher(hooks=[guard], timeout=10)]},
         system_prompt=supervised_system_prompt(sctx) if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
         **budget_kwargs(args.budget))
@@ -729,7 +738,10 @@ async def pilot(args):
                                 tokens += usage_tokens(msg)
                                 results += 1; got_result = True; last = msg.subtype
                                 print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')
-                                if msg.is_error:
+                                if recoverable_result(msg.subtype, sctx is not None, auto_left):
+                                    auto_left -= 1; idle_turns = 0; last = 'TURN LIMIT (recovering)'
+                                    pending.append(RECOVER_PROMPT); print(f'[Turn limit reached, recovering automatically: {auto_left} auto-continues left]')
+                                elif msg.is_error:
                                     if interrupting and msg.subtype == 'error_during_execution':
                                         last = 'INTERRUPTED (owner request)'
                                         print('[Requested interruption ended; session available for recovery test]')
