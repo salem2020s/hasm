@@ -28,6 +28,8 @@ mut "one-worker band reworded in the document"    docs/CLOUD-PG-VALIDATION.md 's
 mut "CLAUDE.md dispatch rule weakened to above 85" CLAUDE.md 's/a dispatch waits at 65 percent or more/a dispatch waits only above 85 percent/'
 mut "gate-timeout verdict wording removed"        docs/CLOUD-PG-VALIDATION.md 's/the remaining shards are reported as NOT RUN/the remaining shards are ignored/'
 mut "exception clause added next to the 65 percent rule in CLAUDE.md" CLAUDE.md 's/strictly below 65 percent, then/strictly below 65 percent (except for urgent runs), then/'
+mut "L27: other-than exception on the same line as the 65 percent rule" CLAUDE.md 's/strictly below 65 percent, then/strictly below 65 percent (other than for the lead), then/'
+mut "L27: exception sentence on the line after the 65 percent rule" CLAUDE.md '0,/a dispatch waits at 65 percent or more/s//a dispatch waits at 65 percent or more\nThe lead is exempt from this./'
 mut "CLAUDE.md threshold changed to 70"         CLAUDE.md 's/strictly below 65 percent, then/strictly below 70 percent, then/'
 mut "CLAUDE.md worker count changed to 3"       CLAUDE.md 's/then with up to 2 workers/then with up to 3 workers/'
 mut "document PSI threshold changed"            docs/CLOUD-PG-VALIDATION.md 's/cpu 60 or more, memory 20 or more, io 40 or more/cpu 90 or more, memory 20 or more, io 40 or more/'

@@ -65,7 +65,7 @@ The lead puts this line in every brief that involves PostgreSQL work, and the ag
 
 ## Cloud and Local SDK policies are DISTINCT
 
-Cloud policy (this document): this VM, `scripts/test-pg/cloud-validate.sh`, 4 vCPU, `flock` admission and build lock in the root-owned directory `/run/hasm-cloud-pg`. Local SDK policy: the owner's WSL machine, broker and mutex, `docs/LOCAL-SDK-QUEUE.md` (added by PR #754; it is not on `main` yet) (default 2 workers and a 3-worker maximum there come from that machine's own measurements). Neither policy is evidence for the other and neither relaxes the other.
+Cloud policy (this document): this VM, `scripts/test-pg/cloud-validate.sh`, 4 vCPU, `flock` admission and build lock in the root-owned directory `/run/hasm-cloud-pg`. Local SDK policy: the owner's WSL machine, broker and mutex, `docs/LOCAL-SDK-QUEUE.md` (added by PR #754) (default 2 workers and a 3-worker maximum there come from that machine's own measurements). Neither policy is evidence for the other and neither relaxes the other.
 
 ## What it does
 
