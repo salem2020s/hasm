@@ -101,3 +101,5 @@ Constraint first: every option below keeps V-10 and V-11 as commercial-release b
 5. Account plan tier (`plan` unreadable with the session token): owner reads GitHub Settings > Billing; conclusions above assume Free and hold for Pro.
 6. Whether the dev App can omit Actions write without breaking agent CI operations (re-runs): throwaway test.
 7. That the Cloud proxy holds no other GitHub credential (stated limitation of 2026-12-04, unchanged).
+
+Follow-up (2026-12-13): documented-source investigation of Claude Cloud and Codex as App installation identities, proof plan and credential matrix: `docs/D5-WEBSETUP-INVESTIGATION.md`.
