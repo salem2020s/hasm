@@ -46,4 +46,18 @@ public class AggregationReportTests
         Assert.True(part.Value!.HasPartialScope);
         Assert.Equal([false, true], part.Value.Companies.Select(c => c.IsPartialScope));
     }
+
+    [Fact]
+    public async Task More_than_the_maximum_number_of_companies_is_refused_and_a_reversed_range_is_judged_only_after_the_permission_check()
+    {
+        var many = Enumerable.Range(0, AggregationReportService.MaxCompanies + 1).Select(_ => Guid.NewGuid()).ToList();
+        Assert.Equal(ConfigStatus.Invalid, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), many, F, T)).Status);
+        Assert.True((await Svc(many.Take(AggregationReportService.MaxCompanies).ToDictionary(x => x, _ => ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 1m)))).TrialBalanceAsync(Guid.NewGuid(), many.Take(AggregationReportService.MaxCompanies).ToList(), F, T)).IsOk);
+        // nothing authorized: 403 whatever the range (no 400 before the permission decision)
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), [Guid.NewGuid()], T, F)).Status);
+        // an authorized company judges the range itself (here: refuses it)
+        Guid a = Guid.NewGuid();
+        var bad = Svc(new() { [a] = ConfigResult<TrialBalanceView>.Invalid([new("to", "invalid_range")]) });
+        Assert.Equal(ConfigStatus.Invalid, (await bad.TrialBalanceAsync(Guid.NewGuid(), [a], T, F)).Status);
+    }
 }

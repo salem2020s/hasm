@@ -21,7 +21,8 @@ public sealed class AggregationReportService(Func<Guid, Guid, DateOnly, DateOnly
     public async Task<ConfigResult<AggregationView>> TrialBalanceAsync(Guid userId, IReadOnlyList<Guid> companyIds, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         var ids = companyIds?.Distinct().ToList() ?? [];
-        if (ids.Count == 0 || ids.Count > MaxCompanies || to < from) return ConfigResult<AggregationView>.Invalid([new("companyIds", "invalid_selection")]);
+        // a reversed range is NOT refused here: each company judges it AFTER its own permission check, so a caller who may see nothing gets 403 before any 400 (no oracle)
+        if (ids.Count == 0 || ids.Count > MaxCompanies) return ConfigResult<AggregationView>.Invalid([new("companyIds", "invalid_selection")]);
         var rows = new List<AggregationCompanyRow>();
         foreach (var id in ids)
         {
