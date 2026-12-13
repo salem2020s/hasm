@@ -195,6 +195,62 @@ public class AuditExportCheckpointEvidenceTests
         Assert.Contains("not_a_regular_file", verify.ToString());
     }
 
+    [Fact]
+    public async Task A_fifo_planted_between_the_type_check_and_the_open_does_not_block_LW46_D1()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var t = new AuditTempDir();
+        var path = t.File("race.hae");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        var read = Task.Run(() =>
+        {
+            AuditFileSafety.AfterTypeCheckHook = p => { File.Delete(p); Assert.Equal(0, mkfifo(p, Convert.ToUInt32("600", 8))); };
+            try { return AuditFileSafety.ReadRegularFile(path, 1024); } finally { AuditFileSafety.AfterTypeCheckHook = null; }
+        });
+        var finished = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(10))) == read;
+        if (!finished) { using (var w = new FileStream(path, FileMode.Open, FileAccess.ReadWrite)) { } await read; }
+        Assert.True(finished, "open(2) of a FIFO planted after the check blocked");
+        Assert.Null(read.Result.Bytes);
+        Assert.Equal("not_a_regular_file", read.Result.Code);
+    }
+
+    [Fact]
+    public void A_symlink_swapped_in_after_the_type_check_is_refused_LW46_L2()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var t = new AuditTempDir();
+        var path = t.File("swap.hae");
+        File.WriteAllBytes(t.File("target.hae"), [9, 9, 9]);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        AuditFileSafety.AfterTypeCheckHook = p => { File.Delete(p); File.CreateSymbolicLink(p, t.File("target.hae")); };
+        try
+        {
+            var r = AuditFileSafety.ReadRegularFile(path, 1024);
+            Assert.Null(r.Bytes);
+            Assert.Equal("not_a_regular_file", r.Code);
+        }
+        finally { AuditFileSafety.AfterTypeCheckHook = null; }
+    }
+
+    [Fact]
+    public async Task Reading_still_works_and_refuses_special_files_when_statx_is_unavailable_LW46_D2()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var t = new AuditTempDir();
+        File.WriteAllBytes(t.File("ok.hae"), [1, 2, 3]);
+        var fifo = t.File("pipe.hae");
+        Assert.Equal(0, mkfifo(fifo, Convert.ToUInt32("600", 8)));
+        var r = await Task.Run(() =>
+        {
+            AuditFileSafety.ForceStatxUnavailable = true;
+            try { return (AuditFileSafety.ReadRegularFile(t.File("ok.hae"), 1024), AuditFileSafety.ReadRegularFile(fifo, 1024), AuditFileSafety.ReadRegularFile("/dev/zero", 1024)); }
+            finally { AuditFileSafety.ForceStatxUnavailable = false; }
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal<byte>([1, 2, 3], r.Item1.Bytes!);
+        Assert.Equal("not_a_regular_file", r.Item2.Code);
+        Assert.Equal("not_a_regular_file", r.Item3.Code);
+    }
+
     // ---- L5: owner-only from creation ----
 
     [Fact]
