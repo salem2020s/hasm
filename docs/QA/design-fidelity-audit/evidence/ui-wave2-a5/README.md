@@ -10,8 +10,8 @@ Base: origin/main `5e416322`. Branch `claude/ui-wave2-a5`. Browser (mock API, Ch
 | Group | Before | After | Disposition |
 |---|---|---|---|
 | `<Field>` without `size` | 13 | 13 | all 13 recorded exceptions (below) |
-| raw `div.field` without role | 20 | 15 | 5 fixed (pickers), 15 recorded exceptions |
-| Total unroled | 33 | 28 | 5 given a role, 28 in the register (0 unregistered) |
+| raw `div.field` without role | 20 | 14 | 5 fixed (pickers) + 1 stage row (review L-4), 14 recorded exceptions |
+| Total unroled | 33 | 27 | 6 given a role, 27 in the register (0 unregistered) |
 
 Fixed (role from the existing set, no new role, no new CSS):
 | File:line (main) | Screen | Control | Role |
@@ -21,9 +21,9 @@ Fixed (role from the existing set, no new role, no new CSS):
 | `PartyRoles.tsx:89` | Party roles | party picker | L |
 | `Pricing.tsx:220` | Pricing (entries, discounts, quote) | item picker `ItemPicker` | L |
 | `CommercialDocuments.tsx:789` | Commercial documents, links | source document picker | M |
-Role choice: pickers show `code - name` (L, like the retention record picker's inner SearchPicker which already had `size="L"`); the document-number picker is M. Geometry change is the role only: the wrapper was a full grid track, now the role width (Pricing quote item picker 1366: full width about 1020 px before, 23 rem after; screenshots below).
+Role choice: pickers show `code - name` (L, like the retention record picker's inner SearchPicker which already had `size="L"`); the document-number picker is M. Geometry change is the role only: the wrapper was a full grid track, now the role width (Pricing quote item picker 1366: full width about 1020 px before, 30 rem (480 px, the L maximum) after; screenshots below).
 
-Recorded exceptions (register `EXCEPTIONS` in `apps/web/src/fieldRoleEligibility.test.ts`, exact counts per file, can only shrink): centred sign-in/MFA/step-up/security/profile cards (10 Fields, RM-7 exclusions of REMEDIATION-ROADMAP), 2 checkbox Fields (NegativeStock), 10 checkbox rows, 1 stage row with a button, 1 plain wrapper around an already sized Field, 2 read-only text blocks, 1 Field nested in the L-sized party wrapper, 1 shared list-search box (`ListToolbar`, sized by `.lt-search`).
+The approval policy stage row (numeric input plus Remove) now carries the S role (review L-4) and left the register. Recorded exceptions (register `EXCEPTIONS` in `apps/web/src/fieldRoleEligibility.test.ts`, exact counts per file, can only shrink): centred sign-in/MFA/step-up/security/profile cards (10 Fields, RM-7 exclusions of REMEDIATION-ROADMAP), 2 checkbox Fields (NegativeStock), 10 checkbox rows, 1 plain wrapper around an already sized Field, 2 read-only text blocks, 1 Field nested in the L-sized party wrapper, 1 shared list-search box (`ListToolbar`, sized by `.lt-search`).
 
 ## Tests
 - vitest `apps/web/src/fieldRoleEligibility.test.ts` (3 tests): scan positive controls, package-level exception, exact register match. Verified red on main's pages (stash), green now.

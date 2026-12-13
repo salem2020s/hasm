@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
-import { expectFirstLineAboveBar } from "./workbookHeader";
+import { expectFirstLineAboveBar, expectLineRowFits } from "./workbookHeader";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
 
 /**
@@ -83,6 +83,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       // A4 (RM-7c-7): at first paint (scroll 0) a COMPLETE first line row sits above the action bar at every size incl. 960x600, with the sealed summary still shown in full.
       expect(await page.evaluate(() => window.scrollY), "scroll 0").toBe(0);
       await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `sealed ${locale} ${vp.name}`);
+      // M-1: and horizontally complete (Remove and quantity inside the wrapper, no inner scroll); the wide layouts stay table rows, only 960x600 without tools uses the card row
+      expect(await expectLineRowFits(page, "line-0", `sealed ${locale} ${vp.name}`, vp.height === 600 ? 192 : 60), "layout by size").toBe(vp.height === 600 ? "grid" : "table-row");
       await settle(page, api);
       mkdirSync(OUT_DIR, { recursive: true });
       await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}.png`), animations: "disabled", caret: "hide" });

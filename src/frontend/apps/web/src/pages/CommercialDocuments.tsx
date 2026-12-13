@@ -360,7 +360,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <DataTable label={t("commdoc.tab.lines")} className="commercial-lines" density="compact" responsiveRows columns={[
+          <DataTable label={t("commdoc.tab.lines")} className={`commercial-lines${sealed ? " commercial-lines-sealed" : ""}`} wrapClassName="commercial-lines-wrap" density="compact" responsiveRows columns={[
             { key: "line", header: "#" }, { key: "item", header: t("commdoc.item") }, { key: "unit", header: t("commdoc.unit") }, { key: "quantity", header: t("commdoc.quantity") },
             ...(sealed ? [{ key: "net", header: t("commdoc.line_net"), numeric: true }] : []), { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
           ]}>

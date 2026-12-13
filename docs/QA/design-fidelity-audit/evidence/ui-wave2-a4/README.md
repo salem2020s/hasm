@@ -1,29 +1,36 @@
 # UI Wave 2 slice 1 (A4 / RM-7c-7 / RM-8a-3): sealed existing commercial document, first line row at 960x600
 
-Result: the requirement already holds on main 5e416322 in the default (first-paint) state; NO production source change was needed or made. The "first line row needs page scroll" row in docs/UI-UX-MODERNIZATION-BATCH.md (A4) is stale for the default state. Only the assertions were tightened.
+Result: the VERTICAL requirement (complete first line row above the action bar at scroll 0) already held on main 5e416322. The HORIZONTAL fit did NOT hold at 960x600 with no tool open (independent review M-1): lines table 766 px (EN) / 707 px (AR) inside a 688 px wrapper, Remove cut off, AR quantity input 31 px wide. This is fixed here (source change, below). Browser (mock API) evidence only; no native Tauri evidence.
 
-## Measured on main 5e416322 (960x600, scroll 0, mock API, source/browser evidence only; not native Tauri)
-Values: first line row bottom vs action bar top (`commercial-actions`, bar top 545, bar bottom 600). All "above bar".
-| State | EN row bottom | AR row bottom |
-|---|---|---|
-| none (S0, header collapsed on open) | 470 | 463 |
-| calculator docked (S1) | 534 | 525 |
-| calculator + learning + info (S2) | 534 | 525 |
-| sealed summary height (none) | 53 px | 58 px |
-1366x768: EN 567 / AR 584 (bar top 683 / 703). 1920x1080: EN 567 / AR 584 (bar 683 / 703). Unchanged (no source change).
-The only state where the row ends below the bar (EN 634 / AR 636) is after the user has manually expanded the collapsed record header (192 px of identity fields); that is the existing RecordHead disclosure (D-400), the body stays mounted, and collapsing it again restores the row above the bar. Making it fit expanded would need hiding information or a new interaction, so it is not done.
+## Root cause
+The card row layout of the lines table was keyed to `@container work (max-width: 45rem)`. While no tool is docked `.workspace-main` (the `work` container) is `display: contents`, so a size query against it never matches: the card layout only ever applied with a tool docked, and with no tool the 5-column table overflowed its wrapper.
 
-## Requirement-to-implementation checklist
-- Complete first line row above the bar at scroll 0, 960x600, tool states none / calc / calc+learning+info, AR and EN: met by the existing RecordHead collapsed-at-open behaviour (compactInitialHeader, max-height 42rem); now asserted (S0/S1/S2 specs pre-existed; first-paint assertion added to sealedSummary).
-- 1366x768 and 1920x1080 unchanged: no source change; assertions still green.
-- Summary values, totals, draft, focus preserved across tab switches: sealedSummary and workbookCommercial specs green (zero writes on tab switches).
-- Zero page-level h-scroll: `noOverflow` green.
-- No hidden information, no new interaction: none added.
+## Fix (CommercialDocuments.tsx, app.css; shared DataTable `wrapClassName`, existing S-role Field, no new colours or sizes)
+- The lines wrapper is its own container (`.commercial-lines-wrap`, `container: commercial-lines / inline-size`), so the query always has a real box.
+- Card layout (existing rows, same shared tokens): below 47.85rem of wrapper for a sealed document (the extra Line net column needs 766 px at its natural minimum); below 42.9rem for the editable table (which already fits at 688 px, so the new-document geometry is unchanged).
+- Nothing is hidden: item, unit, quantity, line net and Remove all show; Remove becomes the existing icon button (aria-label and title keep the name) exactly as in the already approved docked state. Quantity keeps the S role width (208 px).
 
-## Tests changed
-- e2e-qa/workbookCommercial.spec.ts: `vp.height >= 768` guard on the first-line assertion removed; at 960x600 the test re-collapses the header the loop had expanded, scrolls to 0, then asserts.
-- e2e-qa/sealedSummary.spec.ts: asserts scrollY 0 and a complete first line row above the bar at 1366x768 and 960x600 AR/EN.
-Run: `playwright test -c playwright.qa.config.ts workbookCommercial sealedSummary --workers 1`: 32 passed.
+## Measured after the fix (960x600, scroll 0; wrapper 688 / 546 / 546; scrollWidth = clientWidth; Remove and quantity inside the wrapper)
+| State | Layout | EN quantity | AR quantity | Row bottom (before fix, vs bar top 545) |
+|---|---|---|---|---|
+| none (S0) | card | 208 px | 208 px | EN 470, AR 463 (unchanged vertical result; re-asserted) |
+| calculator docked (S1) | card | 208 | 208 | 534 / 525 |
+| calculator + learning + info (S2) | card | 208 | 208 | 534 / 525 |
+1366x768 and 1920x1080: table rows, geometry identical to before (EN 1366 S0 wrapper 1094, quantity 208; S1/S2 wrapper 768, quantity 68 EN / 74 AR, as before; 1920 wrapper 1648 / 1322). Asserted as table rows by the specs.
+Known, unchanged: at 1366x768 with a tool docked the quantity is 68/74 px (squeezed table column, pre-existing, outside the 960x600 requirement); and after the user manually expands the collapsed record header at 960x600 the row ends below the bar (existing RecordHead disclosure, D-400).
 
-## Screenshots (opened and inspected): shots/
-`{ar,en}-960x600.png` (sealed, none), `{ar,en}-960x600-rm8a-S0|S1|S2.png`, `{ar,en}-1366x768.png`. BEFORE equals AFTER because production source is unchanged.
+## Requirement checklist
+- Complete first line row above the bar, 960x600, three tool states, AR+EN: met (specs).
+- Remove button visible, no horizontal clipping, quantity wide enough for its role at 960x600 in the three tool states, AR+EN: met (new `expectLineRowFits`).
+- 1366x768 / 1920x1080 unchanged: asserted (table row layout) and shown by the screenshots.
+- No page-level horizontal scroll: asserted.
+- Information hidden: none (Remove is shown as an icon in the card layout, as in the docked state).
+
+## Tests
+- e2e-qa/workbookHeader.ts: new `expectLineRowFits` (bounding boxes inside the wrapper, wrapper scrollWidth <= clientWidth, page no h-scroll, quantity minimum width).
+- e2e-qa/sealedSummary.spec.ts: horizontal fit at 1366x768 (table) and 960x600 (card), AR+EN.
+- e2e-qa/workbookCommercial.spec.ts: horizontal fit in S0/S1/S2 at 960x600; table layout asserted for 1366x768 and 1920x1080 in the three states.
+Run (one worker): `playwright test -c playwright.qa.config.ts sealedSummary workbookCommercial toolColumn pricingFieldSizing`: 81 passed; geometry config `-g commercial`: 6 passed.
+
+## Screenshots (opened and inspected)
+`before/` = main-state build (960x600 all states and 1366x768; the defect shows in `*-960x600.png` and `*-rm8a-S0.png`). `after/` = this branch: `{ar,en}-960x600-rm8a-S0|S1|S2.png`, `{ar,en}-960x600.png`, `{ar,en}-1366x768(-rm8a-S0|S1|S2).png`, `{ar,en}-1920x1080-rm8a-S0|S1|S2.png`. No BEFORE capture of 1920x1080 was taken (unchanged by construction: the CSS applies only below 47.85rem of wrapper, and the geometry is asserted).

@@ -18,7 +18,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { file: "stepUp.tsx", kind: "Field", count: 1, reason: "step-up confirmation dialog" },
   // A checkbox has no value width to size: the label text is its extent.
   { file: "pages/NegativeStock.tsx", kind: "Field", count: 2, reason: "two checkbox fields (no value width)" },
-  { file: "pages/ApprovalPolicies.tsx", kind: "div.field", count: 2, reason: "one checkbox row and one stage row (numeric input plus a Remove button in one wrapper)" },
+  { file: "pages/ApprovalPolicies.tsx", kind: "div.field", count: 1, reason: "one checkbox row (no value width); the stage row now carries the S role" },
   { file: "pages/AttachmentsPanel.tsx", kind: "div.field", count: 1, reason: "checkbox row" },
   { file: "pages/CashMovementReport.tsx", kind: "div.field", count: 1, reason: "checkbox row" },
   { file: "pages/CostCenterPolicies.tsx", kind: "div.field", count: 3, reason: "two checkbox rows and a plain wrapper of an already sized Field (size L)" },
@@ -38,7 +38,7 @@ const UI = join(__dirname, "../../../packages/ui/src");
 const files = (dir: string, base = ""): string[] => readdirSync(join(dir, base), { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? (e.name === "node_modules" ? [] : files(dir, join(base, e.name))) : /\.tsx$/.test(e.name) && !/\.test\./.test(e.name) ? [join(base, e.name)] : []);
 
-const ROLED = /\bsize=|\{\.\.\.|fieldSizeAttrs|data-field-size/;
+const ROLED = /\bsize=["{]|\{\.\.\.fieldSizeAttrs\(|data-field-size=/;   // only an actual role counts: a size prop, the shared fieldSizeAttrs spread or a literal data-field-size; a spread of an unknown object does not
 function unroled(src: string): { Field: number; "div.field": number } {
   let field = 0, div = 0, m: RegExpExecArray | null;
   const f = /<Field\b/g;
@@ -58,6 +58,8 @@ describe("G6: every Field has a semantic size role or a recorded exception", () 
     expect(unroled('<Field id="a" size="M" label="x">{(p) => <input {...p} />}</Field>').Field).toBe(0);
     expect(unroled('<div className="field"><label>x</label></div>')["div.field"]).toBe(1);
     expect(unroled('<div className="field" {...fieldSizeAttrs("L")}>')["div.field"]).toBe(0);
+    expect(unroled('<div className="field" {...rest}>')["div.field"], "a spread of an unknown object is not a role").toBe(1);
+    expect(unroled('<Field id="a" label="x" {...props}>{(p) => <input {...p} />}</Field>').Field, "a spread of an unknown object is not a role").toBe(1);
     expect(files(SRC).filter((f) => f.startsWith("pages")).length).toBeGreaterThan(40);
   });
 
