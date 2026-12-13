@@ -27,7 +27,8 @@ set -euo pipefail
 # ----------------------------------------------------------------------------------------------- policy constants: the ONLY place capacity is defined
 MAX_WORKERS=2                      # approved for the measured 4-vCPU/16 GB Cloud VM; changing it needs the owner-approved reassessment of docs/CLOUD-PG-VALIDATION.md
 DEFAULT_WORKERS="${MAX_WORKERS}"
-CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20 PSI_MAX=10
+CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20
+PSI_CPU_MAX=60 PSI_MEM_MAX=20 PSI_IO_MAX=40   # "significant pressure" (some avg10), lead-chosen defaults, not measured limits: two real workers measured ~30 CPU PSI, other agents saturating the VM ~90
 CPU_SAMPLES=3 CPU_INTERVAL=2       # at least 3 intervals of 2 s = 6 s of sustained observation, all below the threshold
 
 for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_ALLOW_ANY_ORIGIN; do
@@ -54,7 +55,7 @@ Usage: cloud-validate.sh --sha <40-hex> [--shards N=8] [--workers 1..${MAX_WORKE
                          [--run-id POSITIVE-INTEGER] [--attempt N=1] [--admission-wait SECONDS=900] [--keep-worktrees]
                          [--trusted-ref <remote-branch>   LEAD ONLY (by instruction; the tool cannot know its caller): PR head with an independent review record bound to that exact SHA, or the lead's own integration commit]
        cloud-validate.sh --cleanup-run <run-id>          after a SIGKILL or crash: remove ONLY that run's own worktrees and reservation (never touches a live harness)
-Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; one worker at ${CPU_ADMIT_PCT}-${CPU_STOP_PCT}% CPU; none above ${CPU_STOP_PCT}%, under PSI >= ${PSI_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
+Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; one worker at ${CPU_ADMIT_PCT}-${CPU_STOP_PCT}% CPU; none above ${CPU_STOP_PCT}%, under PSI (cpu/memory/io avg10) >= ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
 E
 }
 
@@ -68,7 +69,7 @@ admission_decide() {
   local free=$(( MAX_WORKERS - resv ))
   (( free >= 1 )) || { echo "WAIT worker capacity reserved by other runs (${resv}/${MAX_WORKERS})"; return 0; }
   (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
-  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<m && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 >= ${PSI_MAX})"; return 0; }
+  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v mc="${PSI_CPU_MAX}" -v mm="${PSI_MEM_MAX}" -v mi="${PSI_IO_MAX}" 'BEGIN{exit !(a<mc && b<mm && c<mi)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 at or above ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX})"; return 0; }
   (( cpu < CPU_ADMIT_PCT || resv == 0 )) || { echo "WAIT cpu ${cpu}% is at or above ${CPU_ADMIT_PCT}% and other runs already hold workers: no scale-out"; return 0; }
   (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
   (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
@@ -77,7 +78,7 @@ admission_decide() {
   echo "ADMIT ${w}"
 }
 # Dispatch-time gate for the next shard of a run that ALREADY holds its reservation. The number of workers was decided once at admission; the gate never admits an extra worker and never
-# kills anything. It re-checks the hard stops only: CPU above the stop threshold, significant PSI pressure (cpu, memory, io avg10 >= PSI_MAX), low memory or disk. In addition, while
+# kills anything. It re-checks the hard stops only: CPU above the stop threshold, significant PSI pressure (cpu/memory/io avg10 >= PSI_CPU_MAX/PSI_MEM_MAX/PSI_IO_MAX), low memory or disk. In addition, while
 # another shard of THIS run is still running, a CPU utilisation at or above the admission threshold also waits (the run degrades to one worker instead of scaling out under load).
 # Arguments: cpu_pct mem_mb disk_gb psi_cpu psi_mem psi_io reserved_by_others own_running_shards
 gate_decide() {
@@ -85,7 +86,7 @@ gate_decide() {
   for x in "${cpu}" "${mem}" "${disk}" "${resv}" "${own}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo "WAIT resource data unavailable or unparsable (fail closed)"; return 0; }; done
   for x in "${pc}" "${pm}" "${pi}"; do is_num "${x}" || { echo "WAIT pressure data unavailable or unparsable (fail closed)"; return 0; }; done
   (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
-  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<m && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 >= ${PSI_MAX})"; return 0; }
+  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v mc="${PSI_CPU_MAX}" -v mm="${PSI_MEM_MAX}" -v mi="${PSI_IO_MAX}" 'BEGIN{exit !(a<mc && b<mm && c<mi)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10 at or above ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX})"; return 0; }
   (( own == 0 || cpu < CPU_ADMIT_PCT )) || { echo "WAIT cpu ${cpu}% at or above ${CPU_ADMIT_PCT}% while another shard of this run is running (degrading to one worker)"; return 0; }
   (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
   (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
