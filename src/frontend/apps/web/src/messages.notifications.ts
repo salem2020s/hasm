@@ -34,6 +34,8 @@ const rows = [
   ["companyCounts", "عرض أعداد الإشعارات", "Show notification counts"],
   ["companyMfa", "يتطلب عامل تحقق ثانٍ", "Second factor required"],
   ["activity", "النشاط", "Activity"],
+  ["new_activity", "نشاط جديد", "New activity"],
+  ["editor", "المحرر", "Editor"],
   ["plan", "خطة الاعتماد", "Approval plan"],
   ["progress", "{approved} من {required} اعتمادات", "{approved} of {required} approvals"],
   ["decisions", "القرارات", "Decisions"],

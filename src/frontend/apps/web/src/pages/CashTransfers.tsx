@@ -1,9 +1,9 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
+import { Tabs, TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -230,7 +230,11 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     }
   }
 
+  const [tab, setTab] = useState("editor");
+  const historyActivity = useHistoryActivity(current, tab === "history");
+
   async function save(e: FormEvent) {
+    setTab("editor");
     e.preventDefault();
     if (!canEdit) return;
     const v = validate();
@@ -272,9 +276,31 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     </Field>
   );
 
+  const editorFields = <>
+    <div className="field-row">
+      {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
+      {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
+    </div>
+    {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
+    {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+    <div className="field-row">
+      <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
+        {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
+      </Field>
+      <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
+        {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}
+      </Field>
+      <Field id="cx-reference" size="M" label={t("cashx.reference")} error={errors.reference}>
+        {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => set("reference", e.target.value)} />}
+      </Field>
+      <Field id="cx-note" size="Fluid" label={t("cashx.note")} error={errors.note}>
+        {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}
+      </Field>
+    </div>
+  </>;
+
   return (
     <Card title={isNew ? t("cashx.form_new") : t("cashx.form_edit")}>
-      {current && <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} />}
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
@@ -285,27 +311,13 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashx.form_section")}>
-        <div className="field-row">
-          {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
-          {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
-        </div>
-        {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
-        {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
-        <div className="field-row">
-          <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
-            {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
-          </Field>
-          <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
-            {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}
-          </Field>
-          <Field id="cx-reference" size="M" label={t("cashx.reference")} error={errors.reference}>
-            {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => set("reference", e.target.value)} />}
-          </Field>
-          <Field id="cx-note" size="Fluid" label={t("cashx.note")} error={errors.note}>
-            {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}
-          </Field>
-        </div>
-        {current && <Card title={t("cashd.history")}><EventsTable events={current.events} format={format} /></Card>}
+        {current ? <Tabs label={t("cashx.form_section")} value={tab} onChange={setTab} testId="cx-tabs" tabs={[
+          { id: "editor", label: t("nc.editor"), content: editorFields },
+          { id: "history", label: t("cashd.history"), activityLabel: historyActivity, content: <>
+            <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} active={tab === "history"} />
+            <Card title={t("cashd.history")}><EventsTable events={current.events} format={format} /></Card>
+          </> },
+        ]} /> : editorFields}
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions">
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>

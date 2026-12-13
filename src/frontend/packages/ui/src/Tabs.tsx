@@ -19,6 +19,8 @@ export interface TabItem {
   invalid?: boolean;
   /** The tab contains unsaved edits: shows a marker. */
   dirty?: boolean;
+  /** Localized indicator for new activity in the panel. */
+  activityLabel?: string;
 }
 
 export interface TabsProps {
@@ -79,7 +81,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
     if (r.left < l.left + pad) list.scrollLeft -= l.left + pad - r.left;
     else if (r.right > l.right - pad) list.scrollLeft += r.right - (l.right - pad);
   }, []);
-  const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}`).join("\u0000");
+  const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}:${x.activityLabel ?? ""}`).join("\u0000");
   useEffect(() => { reveal(); }, [active, direction, geometryKey, reveal]);
   useEffect(() => {
     const el = listRef.current;
@@ -123,6 +125,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
             {x.label}
             {x.invalid && <><span className="tab-error" aria-hidden="true">!</span><span className="visually-hidden"> ({t("tabs.has_errors")})</span></>}
             {x.dirty && <><span className="tab-dot" aria-hidden="true" /><span className="visually-hidden"> ({t("tabs.unsaved")})</span></>}
+            {x.activityLabel && <span className="chip chip-warn"> {x.activityLabel}</span>}
           </button>
         ))}
       </div>

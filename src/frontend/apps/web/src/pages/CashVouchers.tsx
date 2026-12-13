@@ -1,6 +1,6 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
@@ -237,6 +237,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const [tab, setTab] = useState("lines");
+  const historyActivity = useHistoryActivity(current, tab === "history");
   const [noteOpen, setNoteOpen] = useState(() => toForm(initial).note !== "");   // the Note is a disclosure: closed until it holds text or an error
   const formRef = useRef<HTMLFormElement>(null);
   const [summaryFocus, setSummaryFocus] = useState(0);
@@ -403,8 +404,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const { barRef, keepFocusAboveBar } = useStickyActionBar(true);   // Save/Cancel stay reachable on every tab (shared with the commercial, stock and stocktake editors)
   const tabs: TabItem[] = [
     { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: linesDirty },
-    ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <>
-      <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} />
+    ...(current ? [{ id: "history", activityLabel: historyActivity, label: t("cashd.tab.history"), content: <>
+      <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} active={tab === "history"} />
       <EventsTable events={current.events} format={format} />
     </> } as TabItem] : []),
   ];

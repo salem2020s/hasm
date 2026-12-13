@@ -191,6 +191,12 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await list.getByRole("button", { name: t("nc.open") }).click();
     await expect(page).toHaveURL(new RegExp(`/accounting/journal/${docId}$`));
     const history = page.getByTestId("nc-activity");
+    await expect(history).toBeHidden();
+    const editor = page.getByTestId("jrn-tabs").getByRole("tab", { name: t("nc.editor") });
+    const historyTab = page.getByTestId("jrn-tabs").getByRole("tab", { name: t("jrn.history") });
+    await expect(editor).toHaveAttribute("aria-selected", "true");
+    await editor.press("End");
+    await expect(historyTab).toBeFocused();
     await expect(history).toBeVisible();
     expect(fixtures.activityReads()).toBe(0);
     await history.locator("summary").press("Enter");

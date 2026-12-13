@@ -16,7 +16,24 @@ export function LinkedDocumentUnavailable({ base }: { base: string }) {
     <button type="button" onClick={() => navigate(base)}>{t("nc.back")}</button></section>;
 }
 
-export function DocumentActivity({ source, id, revision }: { source: ActivitySource; id: string; revision: number }) {
+/** Flag a newer revision of the document already loaded by this editor. No extra reads. */
+export function useHistoryActivity(document: { id: string; revision: number } | null, selected: boolean) {
+  const { t } = useI18n();
+  const id = document?.id;
+  const revision = document?.revision;
+  const [seen, setSeen] = useState<{ id: string; revision: number }>();
+  useEffect(() => {
+    if (id === undefined || revision === undefined) {
+      setSeen(undefined);
+    } else {
+      setSeen((previous) => selected || previous?.id !== id ? { id, revision } : previous);
+    }
+  }, [id, revision, selected]);
+  return !selected && seen?.id === id && revision !== undefined && seen && revision > seen.revision
+    ? t("nc.new_activity") : undefined;
+}
+
+export function DocumentActivity({ source, id, revision, active }: { source: ActivitySource; id: string; revision: number; active: boolean }) {
   const { t } = useI18n();
   const { api, handleError, locked } = useAuth();
   const [open, setOpen] = useState(false);
@@ -24,7 +41,7 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
   const [result, setResult] = useState<{ key: string; activity?: Activity }>();
   const key = `${source}|${id}|${revision}|${attempt}`;
   useEffect(() => {
-    if (!open || locked) return;
+    if (!active || !open || locked) return;
     const controller = new AbortController();
     void api.documentActivity(source, id, controller.signal).then((activity) => {
       if (!controller.signal.aborted) setResult({ key, activity });
@@ -32,10 +49,10 @@ export function DocumentActivity({ source, id, revision }: { source: ActivitySou
       if (!controller.signal.aborted && !handleError(error)) setResult({ key });
     });
     return () => controller.abort();
-  }, [api, handleError, id, key, locked, open, source]);
+  }, [active, api, handleError, id, key, locked, open, source]);
   const current = result?.key === key ? result : undefined;
   const activity = current?.activity;
-  const names = useInboxNames(!!activity && (activity.decisions.length > 0 || activity.events.some((event) => !!event.actor)));
+  const names = useInboxNames(active && !!activity && (activity.decisions.length > 0 || activity.events.some((event) => !!event.actor)));
   const eventLabel = (kind: string) => {
     const key = `nc.event.${kind}`;
     return t(key) === key ? t("nc.event.other") : t(key);

@@ -1,6 +1,6 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
@@ -238,6 +238,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>("lines");
+  const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Note is a disclosure: closed until it holds text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel">(null);
   const [reason, setReason] = useState("");
@@ -399,18 +400,21 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: <LinksPanel doc={doc} canLink={can("company.commercialdocs.update")} canClose={can("company.commercialdocs.close")} />,
     } as TabItem] : []),
     ...(doc ? [{
-      id: "history", label: t("commdoc.tab.history"),
+      id: "history", activityLabel: historyActivity, label: t("commdoc.tab.history"),
       content: (
-        <div>
-        {doc.status === 2 && approvals && <ApprovalPanel approvals={approvals} myId={auth.user?.id} />}
-        <TableViewport label={t("commdoc.tab.history")}>
-          <table className="data-table" data-testid="history">
-            <caption className="visually-hidden">{t("commdoc.tab.history")}</caption>
-            <thead><tr><th scope="col">{t("commdoc.event")}</th><th scope="col">{t("commdoc.event_status")}</th><th scope="col">{t("commdoc.event_at")}</th><th scope="col">{t("commdoc.event_actor")}</th><th scope="col">{t("commdoc.event_reason")}</th></tr></thead>
-            <tbody>{doc.events.map((e, i) => <tr key={`${e.revision}-${e.kind}-${i}`}><td>{t(`commdoc.event.${e.kind}`)}</td><td>{t(`commdoc.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi dir="ltr">{shortId(e.actorUserId)}</bdi></td><td><bdi>{e.reason ?? ""}</bdi></td></tr>)}</tbody>
-          </table>
-        </TableViewport>
-        </div>
+        <>
+          <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} active={tab === "history"} />
+          <div>
+          {doc.status === 2 && approvals && <ApprovalPanel approvals={approvals} myId={auth.user?.id} />}
+          <TableViewport label={t("commdoc.tab.history")}>
+            <table className="data-table" data-testid="history">
+              <caption className="visually-hidden">{t("commdoc.tab.history")}</caption>
+              <thead><tr><th scope="col">{t("commdoc.event")}</th><th scope="col">{t("commdoc.event_status")}</th><th scope="col">{t("commdoc.event_at")}</th><th scope="col">{t("commdoc.event_actor")}</th><th scope="col">{t("commdoc.event_reason")}</th></tr></thead>
+              <tbody>{doc.events.map((e, i) => <tr key={`${e.revision}-${e.kind}-${i}`}><td>{t(`commdoc.event.${e.kind}`)}</td><td>{t(`commdoc.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi dir="ltr">{shortId(e.actorUserId)}</bdi></td><td><bdi>{e.reason ?? ""}</bdi></td></tr>)}</tbody>
+            </table>
+          </TableViewport>
+          </div>
+        </>
       ),
     } as TabItem] : []),
   ];
@@ -495,7 +499,6 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         {doc && status === 2 && mine && canDecide && <p className="hint" data-testid="self-approval-note">{t("commdoc.self_approval")}</p>}
         {doc && status === 2 && !mine && canDecide && notEligible && <p className="hint" data-testid="approve-not-eligible">{t(`commdoc.approval.not_eligible.${notEligible}`)}</p>}
       </form>
-      {doc && <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("commdoc.submit")} message={t("commdoc.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitCommercialDocument(doc.id, rev), t("commdoc.submitted"))} />}
       {dialog && doc && (
         <ConfirmDialog title={dialog === "reject" ? t("commdoc.reject") : t("commdoc.cancel_document")} message={dialog === "reject" ? t("commdoc.reject_message") : t("commdoc.cancel_message")} confirmLabel={t("form.confirm")}

@@ -1,6 +1,6 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
@@ -208,6 +208,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("lines");
+  const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
   const [reason, setReason] = useState("");
@@ -365,15 +366,18 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         </div>
       ),
     } as TabItem, {
-      id: "history", label: t("stk.tab.history"),
+      id: "history", activityLabel: historyActivity, label: t("stk.tab.history"),
       content: (
-        <TableViewport label={t("stk.tab.history")}>
-          <table className="data-table" data-testid="stk-history">
-            <caption className="visually-hidden">{t("stk.tab.history")}</caption>
-            <thead><tr><th scope="col">{t("stk.event")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("stk.event_at")}</th><th scope="col">{t("stk.event_note")}</th></tr></thead>
-            <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stk.event.${e.kind}`)}</td><td>{t(`stk.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
-          </table>
-        </TableViewport>
+        <>
+          <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} active={tab === "history"} />
+          <TableViewport label={t("stk.tab.history")}>
+            <table className="data-table" data-testid="stk-history">
+              <caption className="visually-hidden">{t("stk.tab.history")}</caption>
+              <thead><tr><th scope="col">{t("stk.event")}</th><th scope="col">{t("stk.status")}</th><th scope="col">{t("stk.event_at")}</th><th scope="col">{t("stk.event_note")}</th></tr></thead>
+              <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stk.event.${e.kind}`)}</td><td>{t(`stk.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
+            </table>
+          </TableViewport>
+        </>
       ),
     } as TabItem] : []),
     // Phase 3.8B-2: the one adjustment of the approved stocktake (generated with the action outside the tabs; posted and reversed here)
@@ -431,7 +435,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         {doc && status === 2 && mine && on(caps.approve) && <p className="hint" data-testid="stk-self-approval">{t("stk.self_approval")}</p>}
         {doc?.adjustmentId && on(caps.cancel) && <p className="hint" data-testid="stk-cancel-blocked">{t("stk.adj.cancel_blocked")}</p>}
       </form>
-      {doc && <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} />}
       {dialog === "adjust" && doc && <ConfirmDialog title={t("stk.adjust")} message={t("stk.adjust_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.generateStockAdjustment(doc.id, rev), t("stk.adjusted")).then(() => setTab("adjustment"))} />}
       {dialog === "submit" && doc && <ConfirmDialog title={t("stk.submit")} message={t("stk.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.submitStocktake(doc.id, rev), t("stk.submitted"))} />}
       {(dialog === "reject" || dialog === "cancel") && doc && (

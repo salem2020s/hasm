@@ -1,6 +1,6 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
@@ -203,6 +203,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("lines");
+  const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "post" | "reverse">(null);
   const [posting, setPosting] = useState<StockPosting | null>(null);
@@ -459,15 +460,18 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       ),
     } as TabItem] : []),
     ...(doc ? [{
-      id: "history", label: t("stock.tab.history"),
+      id: "history", activityLabel: historyActivity, label: t("stock.tab.history"),
       content: (
-        <TableViewport label={t("stock.tab.history")}>
-          <table className="data-table" data-testid="history">
-            <caption className="visually-hidden">{t("stock.tab.history")}</caption>
-            <thead><tr><th scope="col">{t("stock.event")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("stock.event_note")}</th></tr></thead>
-            <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stock.event.${e.kind}`)}</td><td>{t(`stock.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
-          </table>
-        </TableViewport>
+        <>
+          <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} active={tab === "history"} />
+          <TableViewport label={t("stock.tab.history")}>
+            <table className="data-table" data-testid="history">
+              <caption className="visually-hidden">{t("stock.tab.history")}</caption>
+              <thead><tr><th scope="col">{t("stock.event")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("stock.event_note")}</th></tr></thead>
+              <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stock.event.${e.kind}`)}</td><td>{t(`stock.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
+            </table>
+          </TableViewport>
+        </>
       ),
     } as TabItem] : []),
   ];
@@ -526,7 +530,6 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
         </div>
         {doc && status === 2 && mine && allDoc(caps.approve) && <p className="hint" data-testid="self-approval-note">{t("stock.self_approval")}</p>}
       </form>
-      {doc && <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("stock.submit")} message={t("stock.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitStockDocument(doc.id, rev), t("stock.submitted"))} />}
       {dialog === "post" && doc && <ConfirmDialog title={t("stock.post")} message={t("stock.post_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.postStockDocument(doc.id, rev, postLines()), t("stock.posted"), true)} />}
       {dialog === "reverse" && doc && (
