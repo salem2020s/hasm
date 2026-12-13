@@ -1058,7 +1058,7 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .workspace-tabsection {
   flex: 0 0 auto;
   box-sizing: border-box;
-  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 24rem)), min(24rem, var(--workspace-column-room)));
+  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 24rem)), var(--workspace-column-room));
   overflow: auto;
   padding: var(--space-3);
 }

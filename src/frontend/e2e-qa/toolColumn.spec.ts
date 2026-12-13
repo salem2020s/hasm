@@ -203,7 +203,7 @@ const tabState = (page: Page) => page.evaluate(() => {
     - (parseFloat(rootStyle.getPropertyValue("--workspace-footer-height")) || 0);
   const room = column.classList.contains("is-drawer") ? window.innerHeight : dockedRoom;
   const rem = parseFloat(rootStyle.fontSize);
-  const budget = Math.min(24 * rem, Math.max(Math.min(8 * rem, room), room - reserved));
+  const budget = Math.min(room, Math.max(Math.min(8 * rem, room), room - reserved));
   const leaves = Array.from(t.querySelectorAll<HTMLElement>(".info-row, .info-panel p, .info-panel li, .info-panel dd")).filter((e) => e.getBoundingClientRect().height > 0);
   const last = leaves[leaves.length - 1]?.getBoundingClientRect();
   return { budget, room, reserved, sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
@@ -242,6 +242,7 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
       expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid=workspace-tabsection]")!).backgroundImage.split("linear-gradient").length - 1), "scroll-edge cue (4 gradient layers) marks the cut edge").toBe(4);
     }
     expect(r.ch, "the inspector preserves the measured tool reserve").toBeLessThanOrEqual(r.budget + 1);
+    if (r.sh <= r.budget) expect(r.ch, "the complete panel fits whenever there is room").toBeGreaterThanOrEqual(r.sh - 1);
     if (r.sh > r.ch) expect(r.ch, "overflow uses the available inspector budget").toBeGreaterThanOrEqual(r.budget - 1);
     if (OUT) {
       const tag = `f3-${screen}-${locale}-${vp.name}`;

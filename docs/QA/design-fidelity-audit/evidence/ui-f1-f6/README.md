@@ -15,9 +15,9 @@ The tab flags a newer authorized revision observed while the editor is open. Vis
 
 ## F-3 · Responsive Information Panel height
 
-The proposed replacement for R3 RG-4 uses the visible workspace height below the top bar and above the footer. The shared frame observes the column header and intrinsic tool-bay heights. The Information Panel takes the remaining height up to 24 rem. A compact 8 rem scroll area remains where space allows. If the panel and Calculator cannot fit together, the containing column scrolls instead of obscuring controls. The desktop editor keeps its own width, action bar and scroll ownership. The keyboard can reach the Information Panel and use Home and End to reveal the full last row.
+The proposed replacement for R3 RG-4 uses the visible workspace height below the top bar and above the footer. The shared frame observes the column header and intrinsic tool-bay heights. The Information Panel uses its full content height whenever it fits in the remaining space. A compact 8 rem scroll area remains where space allows. If the panel and Calculator cannot fit together, the containing column scrolls instead of obscuring controls. The desktop editor keeps its own width, action bar and scroll ownership. The keyboard can reach the Information Panel and use Home and End to reveal the full last row.
 
-The previous visual reference kept a fixed 28% height budget. The proposed panel can use more room at 1920×1080 and adjusts to the actual tool content at 1366×768 and 960×600. No protected geometry pins were edited. [R3 reference and prior production comparisons](../ui-mod-wave3/README.md#t2--workspace-tool-column) · [Before and after measurements](information-panel-geometry.json)
+The previous visual reference kept a fixed 28% height budget. The full Journal and Accounts panels fit at 1920×1080 beside the Calculator in both locales. At 1366×768 and 960×600 the panel adjusts to the available space and scrolls when the content is taller. No protected geometry pins were edited. [R3 reference and prior production comparisons](../ui-mod-wave3/README.md#t2--workspace-tool-column) · [Before and after measurements](information-panel-geometry.json)
 
 | Window | Arabic RTL and English LTR with Calculator and Information Panel |
 |---|---|
@@ -60,3 +60,18 @@ At 1366×768 with the Calculator docked, the short fixture `2.125` needed about 
 The RM-8f audit found that density selection and compact defaults were already implemented in Display Preferences under W1-S5/D-309. D-365 page sizes and their existing per-user server preference were also already implemented. The remaining work was preserving a person's display choice across sessions and remembering an appropriate report tab.
 
 Text size, density and the last tab for the cheque and receivables read screens now persist per signed-in user on the current device. Reset removes the person's display choice, and sign-out exposes the default rather than the previous account's choice. Only validated report/tab identifiers are saved. An explicit cheque detail link opens in the Register context without overwriting the remembered tab. Document editors keep their explicit editor or History intent. The current backend provides no registry keys for display settings or last-tab memory, so cross-device synchronization depends on a separate backend contract.
+
+## Wave 3 review follow-ups
+
+| Review item | Continuation |
+|---|---|
+| M1 · Information Panel cut with Calculator docked | Included in F-3. The full panel fits at 1920×1080, and reduced windows retain bounded keyboard scrolling. |
+| M2 · Cheque History columns extend past the detail pane at 1366 | Open. Compare fitting or reflow against the current keyboard-accessible rail. |
+| M3 · Arabic notification preferences disclosure partly out of view at 960×600 | Open. Verify that focus and internal scrolling expose the whole disclosure. |
+| Low · Party filter appearance | Open for design confirmation. The live filter is the shared SearchPicker. |
+| Low · Ageing Total initially outside the scrollport with 18-digit amounts | Open. Compare full-amount visibility at first paint with the current rail. |
+| Low · Raw transition actor identifiers | Open. Verify authorized display-name availability before changing the fallback. |
+| Low · Latin party-name capitalization in Arabic ageing | Open. Verify the source name and display treatment. |
+| DF-04 · Combined workspace tools at 960×600 | Continues as R4-1. |
+
+[Claude’s Wave 3 review and follow-up assignment](https://github.com/salem2020s/hasm/issues/741#issuecomment-7671802577)

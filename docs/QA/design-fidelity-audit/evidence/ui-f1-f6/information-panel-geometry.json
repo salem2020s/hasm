@@ -138,7 +138,7 @@
       "locale": "ar",
       "viewport": "1920x1080",
       "start": {
-        "budget": 384,
+        "budget": 504,
         "room": 1011,
         "reserved": 507,
         "sh": 154,
@@ -155,7 +155,7 @@
         "vh": 1080
       },
       "end": {
-        "budget": 384,
+        "budget": 504,
         "room": 1011,
         "reserved": 507,
         "sh": 154,
@@ -196,15 +196,15 @@
       "locale": "ar",
       "viewport": "1920x1080",
       "start": {
-        "budget": 384,
+        "budget": 504,
         "room": 1011,
         "reserved": 507,
         "sh": 394,
-        "ch": 384,
+        "ch": 394,
         "top": 136,
-        "bottom": 520,
+        "bottom": 529,
         "hdrBottom": 136,
-        "bayTop": 520,
+        "bayTop": 529,
         "lastBottom": 444,
         "lastTop": 401,
         "tabIndex": 0,
@@ -213,17 +213,17 @@
         "vh": 1080
       },
       "end": {
-        "budget": 384,
+        "budget": 504,
         "room": 1011,
         "reserved": 507,
         "sh": 394,
-        "ch": 384,
+        "ch": 394,
         "top": 136,
-        "bottom": 520,
+        "bottom": 529,
         "hdrBottom": 136,
-        "bayTop": 520,
-        "lastBottom": 434,
-        "lastTop": 391,
+        "bayTop": 529,
+        "lastBottom": 444,
+        "lastTop": 401,
         "tabIndex": 0,
         "label": "أدوات مساحة العمل",
         "role": "region",
@@ -280,8 +280,8 @@
         "bottom": 264,
         "hdrBottom": 136,
         "bayTop": 264,
-        "lastBottom": 246,
-        "lastTop": 221,
+        "lastBottom": 245,
+        "lastTop": 220,
         "tabIndex": 0,
         "label": "أدوات مساحة العمل",
         "role": "region",
@@ -486,7 +486,7 @@
       "locale": "en",
       "viewport": "1920x1080",
       "start": {
-        "budget": 384,
+        "budget": 508,
         "room": 1011,
         "reserved": 503,
         "sh": 172,
@@ -503,7 +503,7 @@
         "vh": 1080
       },
       "end": {
-        "budget": 384,
+        "budget": 508,
         "room": 1011,
         "reserved": 503,
         "sh": 172,
@@ -544,7 +544,7 @@
       "locale": "en",
       "viewport": "1920x1080",
       "start": {
-        "budget": 384,
+        "budget": 508,
         "room": 1011,
         "reserved": 503,
         "sh": 374,
@@ -561,7 +561,7 @@
         "vh": 1080
       },
       "end": {
-        "budget": 384,
+        "budget": 508,
         "room": 1011,
         "reserved": 503,
         "sh": 374,
