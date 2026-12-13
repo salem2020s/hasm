@@ -112,6 +112,9 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     const detail = page.getByRole(viewport.width === 960 ? "dialog" : "complementary", { name: t("cr.detail") });
     await expect(detail.getByRole("button", { name: t("cr.close") })).toBeFocused();
     await expect(detail.getByText("First transition")).toBeVisible();
+    const [first, second] = await detail.locator("dl > div").evaluateAll((facts) =>
+      facts.slice(0, 2).map((fact) => fact.getBoundingClientRect().top));
+    expect(first).toBe(second);
     await expect(detail.locator("tbody tr").first()).toContainText("First transition");
     await capture("detail");
     await page.keyboard.press("Escape");
