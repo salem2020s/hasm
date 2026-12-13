@@ -286,3 +286,54 @@ test("the stage 2 sources contain no write verbs, no TLS-verification bypass and
   const lib = fs.readFileSync(path.join(__dirname, "..", "lib", "soak.js"), "utf8");
   assert.ok(/client\.request\("GET"/.test(lib) && !/client\.request\("(?!GET)/.test(lib));
 });
+
+test("statistics over more samples than the engine's argument limit (review M-2): no spread, same nearest-rank figures", () => {
+  const n = 300000;
+  const samples = Array.from({ length: n }, (_, i) => ({ s: "a", v: 0, at: i, svc: (i * 7919) % n + 1, cor: (i * 7919) % n + 2, st: 200 }));
+  const r = aggregate(samples, { warmupMs: 0, bucketMs: 60000, durationMs: n + 10 });
+  assert.deepStrictEqual(r.overall.service, { p50: 150000, p90: 270000, p95: 285000, p99: 297000, max: n });
+  assert.strictEqual(r.overall.corrected.max, n + 1);
+  const { percentile, summarize } = require("../lib/stats");
+  const values = samples.map((x) => x.svc);
+  assert.strictEqual(r.overall.service.p95, percentile(values, 95));
+  const s = summarize(values);
+  assert.deepStrictEqual([s.samples, s.min, s.max], [n, 1, n]);
+});
+
+test("think time below the documented minimum is refused, and a think time below the service time is reported as a warning (review M-3)", () => {
+  assert.strictEqual(soak.MIN_THINK_MS, 1);
+  assert.throws(() => soak.parseSoakArgs({ "think-ms": "0" }, ids), /--think-ms must be an integer from 1 to/);
+  assert.strictEqual(soak.parseSoakArgs({ "think-ms": "1" }, ids).thinkMs, 1);
+  const { thinkTimeWarnings } = require("../lib/soakreport");
+  const overall = (p50) => ({ service: { p50 } });
+  assert.deepStrictEqual(thinkTimeWarnings(20, overall(5)), []);
+  assert.deepStrictEqual(thinkTimeWarnings(5, overall(5)), []);
+  assert.deepStrictEqual(thinkTimeWarnings(20, overall(null)), []);
+  const w = thinkTimeWarnings(2, overall(5.4));
+  assert.strictEqual(w.length, 1); assert.match(w[0], /^WARNING: the mean think time \(2 ms\) is below the median service time \(5\.4 ms\)/);
+  assert.ok(!/\b(PASS|FAIL|PASSED|FAILED)\b/.test(w[0]), "no verdict wording");
+});
+
+test("the report carries the think-time warning in JSON and markdown when the server is slower than the think time", async () => {
+  const stub = await startStub({ latencyMs: 30 });
+  try {
+    const run = await soak.runSoak({ clientFactory: factory(stub.base), ctx: ctxFor(), scenarios: perf.SCENARIOS, route, opts: baseOpts({ vus: 1, rampUpMs: 0, thinkMs: 1, thinkDistribution: "fixed", durationMs: 500 }), seed: "w", only: null });
+    const agg = aggregate(run.samples, { warmupMs: 0, bucketMs: 1000, durationMs: 500 });
+    const rep = buildReport({ commit: "c", seed: "w", run, aggregate: agg, environment: { cpus: 1 }, startedAtUtc: "a", finishedAtUtc: "b", bucketMs: 1000, warmupMs: 0 });
+    assert.strictEqual(rep.warnings.length, 1);
+    assert.ok(toMarkdown(rep).includes("## Warnings\n\n- WARNING: the mean think time (1 ms)"));
+    const fast = buildReport({ commit: "c", seed: "w", run: { ...run, plan: { ...run.plan, options: { ...run.plan.options, thinkMs: 1000 } } }, aggregate: agg, environment: { cpus: 1 }, startedAtUtc: "a", finishedAtUtc: "b", bucketMs: 1000, warmupMs: 0 });
+    assert.deepStrictEqual(fast.warnings, []); assert.ok(!toMarkdown(fast).includes("## Warnings"));
+  } finally { await stub.close(); }
+});
+
+test("stage 2 scenarios are opt-in for the stage 1 perf command (review L-7): default set unchanged, --only includes them", async () => {
+  const stage2 = ["cheque_register_paged", "cheque_due_soon", "receivables_open_items", "receivables_ageing", "stock_movement_report"];
+  assert.deepStrictEqual(perf.SCENARIOS.filter((s) => s.stage2).map((s) => s.id), stage2);
+  assert.deepStrictEqual(perf.STAGE1_SCENARIO_IDS, perf.SCENARIO_IDS.filter((id) => !stage2.includes(id)));
+  const client = { request: async () => ({ status: 200, ms: 1, json: {} }) };
+  const def = await perf.runPerf({ client, ctx: ctxFor(), warmup: 0, iterations: 1 });
+  assert.deepStrictEqual(def.map((r) => r.id), perf.STAGE1_SCENARIO_IDS);
+  const opted = await perf.runPerf({ client, ctx: ctxFor(), warmup: 0, iterations: 1, only: ["cheque_due_soon", "list_items_paged"] });
+  assert.deepStrictEqual(opted.map((r) => r.id).sort(), ["cheque_due_soon", "list_items_paged"]);
+});
