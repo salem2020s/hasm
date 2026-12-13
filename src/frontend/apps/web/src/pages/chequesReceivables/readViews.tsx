@@ -35,7 +35,7 @@ export function useReadView<T>(request: () => Promise<T>, enabled: boolean) {
   }, [request, enabled, attempt]);
 
   const current = delivery?.request === request ? delivery : undefined;
-  return { data: current?.result, previous: current ? current.result : delivery?.result, error: current?.error, loading: !current, retry };
+  return { data: current?.result, previous: current ? current.result : delivery?.result, error: current?.error, loading: enabled && !current, retry };
 }
 
 export function ReadError({ error, retry }: { error: unknown; retry: () => void }) {
