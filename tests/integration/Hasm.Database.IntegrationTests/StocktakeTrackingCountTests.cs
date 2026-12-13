@@ -418,7 +418,7 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
         await create.ExecuteNonQueryAsync();
         foreach (var table in new[] { CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table, CompanySchema.CashTransferApproval.Table, CompanySchema.CashTransferVoid.Table, CompanySchema.PurchaseAccountingDraft.Table, CompanySchema.PurchaseAccountingDraftTax.Table, CompanySchema.PurchaseAccountingVersion.Table, CompanySchema.PurchaseAccountingVersionTax.Table, CompanySchema.ReceiptValuation.Table, CompanySchema.SalesDocumentHeader.Table, CompanySchema.AllocationRecord.Table, CompanySchema.Cheque.Table, CompanySchema.ChequeTransition.Table, CompanySchema.ChequePolicyVersion.Table }.Concat(CommercialAccountingTestTables.Since0072))   // Phase 3.14 S2b (migration 0064): the tables of a LATER migration stay empty placeholders in this drill
         {
-            await using var cash = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await using var cash = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await cash.ExecuteNonQueryAsync();
         }
     }
