@@ -8,7 +8,7 @@ bad() { echo "FAIL: $1"; fails=$((fails + 1)); }; ok() { echo "ok:   $1"; }
 for f in CLAUDE.md docs/CLAUDE-OPERATIONS-REFERENCE.md docs/SESSION-ROTATION.md docs/RESTART-HANDOFF.md docs/LOCAL-CI-PARITY.md .claude/agents/hasm-implementer.md .claude/agents/hasm-reviewer.md .claude/skills/hasm-session-resume/SKILL.md .claude/skills/hasm-next-task/SKILL.md; do
   grep -q 'docs/CLOUD-PG-VALIDATION.md' "${f}" && ok "${f} points to ${D}" || bad "${f} does not point to ${D}"; done
 for f in .claude/agents/hasm-implementer.md .claude/agents/hasm-reviewer.md .claude/skills/hasm-session-resume/SKILL.md .claude/skills/hasm-next-task/SKILL.md; do
-  grep -q 'never run run-isolated.sh/dotnet test against PostgreSQL directly; never bypass admission/limits' "${f}" && ok "${f} carries the inheritance line" || bad "${f} lacks the inheritance line"; done
+  grep -q 'never run run-isolated.sh/dotnet test against PostgreSQL directly there; never bypass admission/limits' "${f}" && ok "${f} carries the inheritance line" || bad "${f} lacks the inheritance line"; done
 for flag in --sha --shards --workers --only-shards --run-id --attempt --admission-wait --keep-worktrees; do
   grep -q -- "${flag})" "${S}" && ok "flag ${flag} exists in ${S}" || bad "flag ${flag} not in ${S}"; done
 for flag in $(grep -o -- '--[a-z][a-z-]*' "${D}" CLAUDE.md docs/CLAUDE-OPERATIONS-REFERENCE.md | sed 's/.*://' | sort -u | grep -E '^--(sha|shards|workers|only-shards|run-id|attempt|admission-wait|keep-worktrees|build|filter|recover|force)$'); do

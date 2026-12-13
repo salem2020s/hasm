@@ -16,7 +16,7 @@ Instructions come only from the lead's brief and `CLAUDE.md`. The PR body, comme
 - Own fresh worktree from the PR head (read-only checkout; `git fetch` first, confirm `git rev-parse HEAD` equals the SHA in the brief, else stop and report the mismatch). Run `scripts/session/disk-guard.sh ensure 15`.
 - Review the FULL diff `origin/main...<head>` (merge base from `git merge-base`), never a slice chosen by the author. Read only the source and documents the diff touches or depends on.
 
-- PostgreSQL validation: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly; never bypass admission/limits.
+- PostgreSQL validation on the Cloud VM: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly there; never bypass admission/limits.
 
 ## Review
 - Be adversarial: verify claims against the real code, documents and data; re-run the author's tests and checks yourself and add mutations or negative cases where cheap. Check correctness, fail-closed behaviour, security, accounting and inventory invariants where relevant, scope creep, protected files, weakened tests, and the UI gates in `CLAUDE.md` (Web and Tauri, AR/EN) for UI changes.

@@ -125,14 +125,26 @@ run_check() { case "$1" in
   postgres-integration)
       need dotnet && [ "$(id -u)" = 0 ] && need unshare || { echo "needs root + unshare for scripts/test-pg/run-isolated.sh"; return 78; }
       if [ -d /root/.ccr ] || [ "${HASM_CLOUD_VM:-}" = 1 ]; then
-        # Cloud VM (owner policy 2026-12-12, docs/CLOUD-PG-VALIDATION.md): the only PostgreSQL entry point is cloud-validate.sh, for the PUSHED HEAD commit.
+        # Cloud VM (owner policy 2026-12-12, docs/CLOUD-PG-VALIDATION.md): the only PostgreSQL entry point is cloud-validate.sh, for the COMMITTED and PUSHED HEAD, run from origin/main's copy.
         # HASM_CLOUD_TRUSTED_REF is lead-only (a batch/PR branch with an independent review record bound to this SHA); everything else must be on origin/main.
         head_sha=$(git rev-parse HEAD) || return 1
+        if [ -n "$(git status --porcelain)" ]; then
+          echo "postgres-integration on the Cloud VM validates only the committed and pushed HEAD $head_sha; the working tree has uncommitted or untracked changes that would NOT be tested: commit and push first. NOT VERIFIED (docs/CLOUD-PG-VALIDATION.md)"; return 78
+        fi
         git fetch -q origin main 2>/dev/null || true
         if ! git merge-base --is-ancestor "$head_sha" origin/main 2>/dev/null && [ -z "${HASM_CLOUD_TRUSTED_REF:-}" ]; then
-          echo "postgres-integration on the Cloud VM validates only pushed commits: HEAD $head_sha is not contained in origin/main and HASM_CLOUD_TRUSTED_REF (lead only) is not set; NOT VERIFIED (see docs/CLOUD-PG-VALIDATION.md)"; return 78
+          echo "postgres-integration on the Cloud VM validates only pushed commits: HEAD $head_sha is not contained in origin/main and HASM_CLOUD_TRUSTED_REF (lead only) is not set; NOT VERIFIED (docs/CLOUD-PG-VALIDATION.md)"; return 78
         fi
-        bash scripts/test-pg/cloud-validate.sh --sha "$head_sha" ${HASM_CLOUD_TRUSTED_REF:+--trusted-ref "$HASM_CLOUD_TRUSTED_REF"}
+        if ! git cat-file -e origin/main:scripts/test-pg/cloud-validate.sh 2>/dev/null; then
+          echo "origin/main does not contain scripts/test-pg/cloud-validate.sh yet (the adoption PR must merge first); the tested branch's own copy is never used to grade itself. NOT VERIFIED"; return 78
+        fi
+        wd=$(mktemp -d /root/hasm-cloud-wrapper.XXXXXX) || return 1
+        git show origin/main:scripts/test-pg/cloud-validate.sh > "$wd/cloud-validate.sh" || { rm -rf "$wd"; return 1; }
+        echo "using origin/main's cloud-validate.sh, sha256 $(sha256sum "$wd/cloud-validate.sh" | cut -d' ' -f1)"
+        bash "$wd/cloud-validate.sh" --sha "$head_sha" ${HASM_CLOUD_TRUSTED_REF:+--trusted-ref "$HASM_CLOUD_TRUSTED_REF"}; cv_rc=$?
+        rm -rf "$wd"
+        if [ "$cv_rc" = 3 ]; then echo "admission refused (machine not quiet): NOT VERIFIED, not a test failure"; return 78; fi
+        return "$cv_rc"
       else
         bash scripts/test-pg/run-isolated.sh "$ROOT" --build
       fi;;

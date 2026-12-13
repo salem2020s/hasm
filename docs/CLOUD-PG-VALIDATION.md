@@ -61,7 +61,7 @@ When admission refuses for the whole wait, parallel is measured slower, pressure
 
 ## Receiving the policy as a subagent
 
-The lead puts this line in every brief that involves PostgreSQL work, and the agent definitions (`.claude/agents/hasm-implementer.md`, `hasm-reviewer.md`) and the skills `hasm-session-resume` and `hasm-next-task` carry it: "PostgreSQL validation: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly; never bypass admission/limits." Every session reads this document before any PostgreSQL work, and the handover records any PostgreSQL job still running.
+The lead puts this line in every brief that involves PostgreSQL work, and the agent definitions (`.claude/agents/hasm-implementer.md`, `hasm-reviewer.md`) and the skills `hasm-session-resume` and `hasm-next-task` carry it: "PostgreSQL validation on the Cloud VM: only via scripts/test-pg/cloud-validate.sh per docs/CLOUD-PG-VALIDATION.md; never run run-isolated.sh/dotnet test against PostgreSQL directly there; never bypass admission/limits." Every session reads this document before any PostgreSQL work, and the handover records any PostgreSQL job still running.
 
 ## Cloud and Local SDK policies are DISTINCT
 
