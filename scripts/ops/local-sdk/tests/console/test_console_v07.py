@@ -455,7 +455,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 296)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines (describe_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 306)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines (describe_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
@@ -483,6 +483,30 @@ class ToolDisplay(unittest.TestCase):
         self.assertEqual(V.describe_tool_result(self.B(is_error=None, content='ok')), '')
         e = V.describe_tool_result(self.B(is_error=True, content=[{'type': 'text', 'text': 'verifier path check refused x'}]))
         self.assertEqual(e, '[tool refused or failed: verifier path check refused x]')
+
+
+class AutoContinue(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self._tmp, True); self.V = load(self._tmp)
+    def test_continues_while_working_and_stops_on_marker(self):
+        d = self.V.autocontinue_decision
+        self.assertEqual(d(5, 'did things', 3, 0), (True, 'continue', 0))
+        self.assertEqual(d(5, 'done\nALL_TASKS_COMPLETE', 3, 0), (False, 'ALL_TASKS_COMPLETE', 0))
+    def test_two_idle_turns_stop(self):
+        d = self.V.autocontinue_decision
+        c, _, idle = d(5, 'thinking', 0, 0); self.assertTrue(c) and self.assertEqual(idle, 1)
+        c, why, idle = d(5, 'thinking', 0, idle); self.assertFalse(c); self.assertEqual(why, 'two idle turns in a row')
+        self.assertEqual(d(5, 'x', 2, 1)[2], 0)   # activity resets the idle counter
+    def test_allowance_used_up_stops(self):
+        self.assertEqual(self.V.autocontinue_decision(0, 'x', 1, 0)[:2], (False, 'autocontinue allowance used up'))
+    def test_argument_rules(self):
+        for argv in (['--pilot', '--autocontinue', '3'], ['--check', '--autocontinue', '3']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(argv)
+        for n in ('0x', '61', '-1'):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', n])
+        a = self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', '12', '--budget', '30']); self.assertEqual((a.autocontinue, a.budget), (12, 30.0))
+    def test_prompt_never_asks_to_widen_scope(self):
+        p = self.V.AUTOCONTINUE_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('blocked', p); self.assertNotIn('push', p.lower())
 
 
 if __name__ == '__main__': unittest.main()

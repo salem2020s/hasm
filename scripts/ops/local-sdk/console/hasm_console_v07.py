@@ -37,6 +37,7 @@ def parse_args(argv=None):
     modes.add_argument('--supervised', action='store_true', help='Owner-supervised worker in a clone prepared by scripts/ops/local-worker/setup.sh (needs --workdir)')
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
+    p.add_argument('--autocontinue', type=int, default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
     p.add_argument('--reservation', default=None, help='Worker mode: reservation JSON file staged by local-sdk-task fetch')
     a = p.parse_args(argv)
@@ -45,6 +46,7 @@ def parse_args(argv=None):
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
     if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
+    if a.autocontinue and (not a.supervised or not 0 < a.autocontinue <= 60): p.error('--autocontinue applies only to --supervised and must be 1..60')
     if a.budget is not None and (not math.isfinite(a.budget) or a.budget <= 0):
         p.error('--budget must be finite and positive')
     if a.budget is not None and not (a.pilot or a.worker or a.supervised):
@@ -568,6 +570,19 @@ def supervised_system_prompt(s):
             'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
             'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
+AUTOCONTINUE_PROMPT = ('Continue with the next eligible task in .local-worker/TASK.md (build, test, fix defects, update documentation, commit each deliverable). If a task is blocked on an owner decision or a missing dependency, '
+                       'record it in the evidence NEEDS file and continue with the next task. When every task is complete or blocked, finish the metrics file and end your final message with the single line ALL_TASKS_COMPLETE.')
+
+
+def autocontinue_decision(left, text, tools_used, idle):
+    """(continue, reason, new_idle): unattended continuation policy. Stops on the completion marker, after two consecutive turns without any tool use, or when the allowance is used up."""
+    if 'ALL_TASKS_COMPLETE' in str(text): return False, 'ALL_TASKS_COMPLETE', 0
+    idle = 0 if tools_used else idle + 1
+    if idle >= 2: return False, 'two idle turns in a row', idle
+    if left <= 0: return False, 'autocontinue allowance used up', idle
+    return True, 'continue', idle
+
+
 def _one_line(v, n=140):
     t = ' '.join(str(v).split())
     return t if len(t) <= n else t[:n - 3] + '...'
@@ -662,6 +677,7 @@ async def pilot(args):
     sent = results = 0
     session = cost = started = None
     paused = False; tokens = 0; last_ckpt = None
+    auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0
     last = 'READY'
     budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
 
@@ -685,7 +701,7 @@ async def pilot(args):
 
     async with ClaudeSDKClient(options=options) as client:
         async def worker():
-            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens
+            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools
             while not closing.is_set() and not fault.is_set():
                 await wake.wait(); wake.clear()
                 while pending and not closing.is_set() and not fault.is_set() and not paused:
@@ -694,14 +710,15 @@ async def pilot(args):
                     prompt = pending.popleft()
                     busy = True; started = time.monotonic(); got_result = False
                     try:
+                        turn_text = []; turn_tools = 0
                         await client.query(prompt)
                         sent += 1
                         print(f'[Message {sent} submitted]')
                         async for msg in client.receive_response():
                             if isinstance(msg, AssistantMessage):
                                 for b in msg.content:
-                                    if isinstance(b, TextBlock): print(b.text)
-                                    elif isinstance(b, ToolUseBlock): print(describe_tool_use(b, tools_allowed=(wctx is not None or sctx is not None)))
+                                    if isinstance(b, TextBlock): print(b.text); turn_text.append(b.text)
+                                    elif isinstance(b, ToolUseBlock): turn_tools += 1; print(describe_tool_use(b, tools_allowed=(wctx is not None or sctx is not None)))
                             elif UserMessage is not None and isinstance(msg, UserMessage) and isinstance(msg.content, list):
                                 for b in msg.content:
                                     if isinstance(b, ToolResultBlock) and (line := describe_tool_result(b)): print(line)
@@ -720,6 +737,10 @@ async def pilot(args):
                                         fault.set(); pending.clear()
                                 if args.budget is not None and cost is not None and cost >= args.budget:
                                     fault.set(); pending.clear(); print('[Requested cap reached; no further prompts]')
+                                if auto_left and not msg.is_error and not fault.is_set() and not pending and not paused:
+                                    go, why, idle_turns = autocontinue_decision(auto_left, ' '.join(turn_text), turn_tools, idle_turns)
+                                    if go: auto_left -= 1; pending.append(AUTOCONTINUE_PROMPT); print(f'[Auto-continue: {auto_left} left]')
+                                    else: auto_left = 0; print(f'[Auto-continue stopped: {why}]')
                         if not got_result:
                             raise RuntimeError('Response ended without result; stop and inspect session')
                     except Exception as exc:
