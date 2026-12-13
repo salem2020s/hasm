@@ -50,18 +50,16 @@ public sealed class ChequeReadService(AccessService access, CompanyDatabaseResol
         return null;
     }
 
-    /// <summary>The branches the caller may see: null = every branch (a company-wide grant), otherwise the branches that hold at least one cheque and are granted. Empty = none (a holder of the code on no branch with cheques).</summary>
+    /// <summary>The branches the caller may see: null = every branch (a company-wide grant), otherwise the branches the caller is granted. Empty = none (a holder of the code on no branch with cheques).</summary>
     private async Task<(bool Denied, Guid[]? Branches)> VisibleAsync(Guid userId, Guid companyId, CancellationToken ct)
     {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.ChequesView)) return (true, null);
         if (eff.HasCompanyWide(PermissionCatalog.Codes.ChequesView)) return (false, null);
-        var ids = new List<Guid>();
-        await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var q = new NpgsqlCommand($"SELECT DISTINCT {C.BranchId} FROM {C.Table}", conn);
-        await using var rd = await q.ExecuteReaderAsync(ct);
-        while (await rd.ReadAsync(ct)) { var b = rd.GetGuid(0); if (eff.Has(PermissionCatalog.Codes.ChequesView, ScopeTarget.Branch(b))) ids.Add(b); }
-        return (false, [.. ids]);
+        // V-21: the granted branches come from the caller's own grants (bounded by the number of assignments), never from a scan of the register; the query filters by them and the branch index of the register serves it.
+        var ids = eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.ChequesView)).Select(g => g.ScopeId!.Value)
+            .Distinct().Where(b => eff.Has(PermissionCatalog.Codes.ChequesView, ScopeTarget.Branch(b))).ToArray();
+        return (false, ids);
     }
 
     /// <summary>True when the caller holds the cheque view code at all (any scope). Endpoints call it BEFORE parsing query parameters so 403 precedes 400.</summary>

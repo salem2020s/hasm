@@ -381,6 +381,10 @@ public sealed partial class AllocationService(CompanyDatabaseResolver resolver, 
 /// <summary>The allocated total per document that the open-item reader (R1) subtracts: the NET of the approved allocations of the document as target or as source (approvals minus approved un-allocations; a document is only one of the two while its net is above zero). No lock, no write.</summary>
 public sealed class AllocationOpenItemAllocations(CompanyDatabaseResolver resolver) : IOpenItemAllocations
 {
+    /// <summary>The same net as <see cref="TotalsAsync"/>, as a correlated scalar subquery (V-19).</summary>
+    public string? AllocatedSql(string documentIdSql) =>
+        $"(SELECT coalesce(sum(CASE al.{AR.Kind} WHEN 2 THEN al.{AR.Amount} ELSE -al.{AR.Amount} END), 0) FROM {AR.Table} al WHERE (al.{AR.TargetDocumentId} = {documentIdSql} OR al.{AR.SourceDocumentId} = {documentIdSql}) AND al.{AR.Kind} IN (2, 4))";
+
     public async Task<IReadOnlyDictionary<Guid, decimal>> TotalsAsync(Guid companyId, IReadOnlyCollection<Guid> documentIds, CancellationToken ct = default)
     {
         var totals = new Dictionary<Guid, decimal>();
