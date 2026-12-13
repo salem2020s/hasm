@@ -176,6 +176,18 @@ walk() {
   rm -f "$list"
 }
 if [ -L "$H/.nuget" ]; then fail=1; echo "NORMALIZE_ERROR: ~/.nuget is a symbolic link"; fi
+# an agent is active when its package lock is held (read from /proc/locks, which never acquires) OR any process carries HASM_AGENT_PACKAGE=<pkg> in its environment (an orphaned child of a crashed supervisor)
+agent_active() {
+  pk="$1"; lf="$2"
+  if [ -f "$lf" ] && [ ! -L "$lf" ]; then
+    ino=$(stat -c %i -- "$lf" 2>/dev/null)
+    if [ -n "$ino" ] && grep -E "FLOCK +[A-Z]+ +WRITE [0-9]+ [0-9a-f]+:[0-9a-f]+:$ino " /proc/locks >/dev/null 2>&1; then return 0; fi
+  fi
+  for e in /proc/[0-9]*/environ; do
+    if tr '\0' '\n' < "$e" 2>/dev/null | grep -qx "HASM_AGENT_PACKAGE=$pk"; then return 0; fi
+  done
+  return 1
+}
 # trees: ~/.claude and ~/.claude.json (shared: report-only while a live agent exists), ~/.nuget/NuGet, and every agent's own claude-home (report-only while that agent is active)
 specs=".claude:0:S .claude.json:0:S .nuget/NuGet:1:N"
 for ch in "$H"/hasm-local/agents/*/claude-home; do
@@ -188,7 +200,7 @@ for mode in delete check; do
     case "$kind" in
       S) [ "$live" = 1 ] && m=report;;
       A) pkg="$(basename -- "$(dirname -- "$sp")")"; lf="$H/hasm-local/locks/pkg-$pkg.lock"
-         if [ -f "$lf" ] && [ ! -L "$lf" ] && ! flock -n "$lf" true 2>/dev/null; then m=report; fi;;
+         if agent_active "$pkg" "$lf"; then m=report; fi;;
     esac
     [ "$m" = report ] && [ "$mode" = check ] && continue
     walk "$H/$sp" "$nug" "$m"
@@ -212,21 +224,27 @@ function Wsl-List-Running {
 # Process probe (bash, no node needed): CLEAR only when /proc is readable and no console of any launcher and no process working inside an agent workspace exists.
 $AgentProbeScript = @'
 set -u
-H="${HOME:?}"; R="$H/hasm-local"; me=$$; busy=0; listed=0
+H="${HOME:?}"; R="$H/hasm-local"; me=$$; busy=0; listed=0; unreadable=0
 [ -r /proc/self/stat ] && [ -d /proc ] || { echo "AGENT_PROBE: UNKNOWN (cannot read /proc)"; exit 0; }
+# parent chain of this probe (the shell that runs it) is not an agent
+skip=" $me "; q=$me; i=0
+while [ "$i" -lt 32 ]; do pp=$(awk '{print $4}' "/proc/$q/stat" 2>/dev/null) || break; [ -n "$pp" ] && [ "$pp" != 0 ] || break; skip="$skip$pp "; q=$pp; i=$((i+1)); done
 for d in /proc/[0-9]*; do
-  pid="${d#/proc/}"; listed=$((listed+1)); [ "$pid" = "$me" ] && continue
-  cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null) || continue
+  pid="${d#/proc/}"; listed=$((listed+1))
+  case "$skip" in *" $pid "*) continue;; esac
+  [ -d "$d" ] || continue
+  cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null) || { [ -d "$d" ] && unreadable=$((unreadable+1)); continue; }
   case "$cmd" in
-    *hasm_console_v07.py*"$R"/*|*multi-agent.js*"$R"*) busy=$((busy+1)); continue;;
+    *hasm_console_v[0-9]*.py*|*multi-agent.js*) busy=$((busy+1)); continue;;   # any console of any launcher, anywhere, in any argument form; any core process
   esac
   cwd=$(readlink "$d/cwd" 2>/dev/null) || continue
   case "$cwd" in
     "$R"/kit|"$R"/kit/*|"$R"/locks|"$R"/locks/*|"$R"/.venv|"$R"/.venv/*|"$R"/core*) ;;
-    "$R"/?*) busy=$((busy+1));;
+    "$R"|"$R"/?*|"$H"/hasm-kit|"$H"/hasm-kit/*) busy=$((busy+1));;   # a build or tool working in a workspace, the kit clone or the local root
   esac
 done
 [ "$listed" -gt 0 ] || { echo "AGENT_PROBE: UNKNOWN (empty /proc)"; exit 0; }
+[ "$unreadable" -eq 0 ] || { echo "AGENT_PROBE: UNKNOWN ($unreadable processes not fully readable)"; exit 0; }
 if [ "$busy" -eq 0 ]; then echo "AGENT_PROBE: CLEAR"; else echo "AGENT_PROBE: BUSY $busy"; fi
 '@
 function Probe-Agents {
@@ -309,9 +327,10 @@ $AllowedM1 = @('src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.
 $AllowedM2 = @('src/backend/Hasm.Infrastructure/Receivables/*', 'src/backend/Hasm.Infrastructure/Sales/CreditLimitSeam.cs', 'src/backend/Hasm.Infrastructure/Licensing/*', 'src/backend/Hasm.Infrastructure/Inventory/*Tracking*', 'src/backend/Hasm.Infrastructure/Costing/*Tracking*', 'src/backend/Hasm.Api/Company/*Receivable*', 'src/backend/Hasm.Api/Company/*OpenItem*', 'src/backend/Hasm.Api/Company/*Credit*', 'src/backend/Hasm.Api/Licensing/*', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Receivable*', 'tests/integration/Hasm.Api.Tests/*Credit*', 'tests/integration/Hasm.Database.IntegrationTests/*Receivable*', 'tests/integration/Hasm.Database.IntegrationTests/*Credit*', 'tests/integration/Hasm.Database.IntegrationTests/*Tracking*', 'tests/integration/Hasm.Database.IntegrationTests/*Licence*', 'docs/api-contracts/*', 'docs/PHASE-3.17.md', 'docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md', 'docs/PHASE-4.2-L4B*.md', 'docs/evidence/lw-m2/*')
 $AllowedM3 = @('src/backend/Hasm.Infrastructure/Recurring/*', 'src/backend/Hasm.Infrastructure/BankReconciliation/*', 'src/backend/Hasm.Infrastructure/PrintTemplates/*', 'src/backend/Hasm.Api/Company/*Recurring*', 'src/backend/Hasm.Api/Company/*Reconciliation*', 'src/backend/Hasm.Api/Company/*PrintTemplate*', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Recurring*', 'tests/integration/Hasm.Api.Tests/*Reconciliation*', 'tests/integration/Hasm.Api.Tests/*PrintTemplate*', 'tests/integration/Hasm.Database.IntegrationTests/*Recurring*', 'tests/integration/Hasm.Database.IntegrationTests/*Reconciliation*', 'tests/integration/Hasm.Database.IntegrationTests/*PrintTemplate*', 'docs/api-contracts/*', 'docs/PHASE-3.20*.md', 'docs/PHASE-3.21*.md', 'docs/PHASE-3.26*.md', 'docs/evidence/lw-m3/*')
 $AllowedM4 = @('src/backend/Hasm.Infrastructure/Purchasing/*', 'src/backend/Hasm.Infrastructure/Sales/SalesDocumentService.cs', 'src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs', 'src/backend/Hasm.Infrastructure/Sales/SalesModel.cs', 'src/backend/Hasm.Infrastructure/Sales/Sales*Skeleton*', 'src/backend/Hasm.Infrastructure/Commercial/*', 'src/backend/Hasm.Api/Company/*Purchase*', 'src/backend/Hasm.Api/Company/*Sales*', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Api.Tests/*Purchase*', 'tests/integration/Hasm.Api.Tests/*Sales*', 'tests/integration/Hasm.Database.IntegrationTests/*Purchase*', 'tests/integration/Hasm.Database.IntegrationTests/*Sales*', 'docs/api-contracts/*', 'docs/PHASE-3.15.md', 'docs/PHASE-3.16.md', 'docs/evidence/lw-m4/*')
-# LW-M6 (report endpoints and exports 3.23/3.8E/3.17/3.19, report designer backend 3.25, e2e scenarios): the allowed-paths section of origin/docs/lw-next-packages:docs/local-worker/ASSIGNMENT-LW-M6.md (head 92f5973c).
+# LW-M6 (report endpoints and exports 3.23/3.8E/3.17/3.19, report designer backend 3.25, e2e scenarios): the allowed-paths section of origin/docs/lw-next-packages:docs/local-worker/ASSIGNMENT-LW-M6.md (head f32361de).
 # Its prose abbreviates file names, so the list is spelled out here (not parsed); the assignment file stays the authority and a change there needs a matching edit here.
 $AllowedM6 = @('src/backend/Hasm.Api/Company/OperationalReport*', 'src/backend/Hasm.Api/Company/StockValuation*', 'src/backend/Hasm.Api/Company/ReceivablesStatement*', 'src/backend/Hasm.Api/Company/ChequeReport*', 'src/backend/Hasm.Api/Company/ReportDesigner*', 'src/backend/Hasm.Api/Program.cs', 'src/backend/Hasm.Infrastructure/Reporting/*', 'src/backend/Hasm.Infrastructure/Inventory/*Valuation*', 'tests/unit/Hasm.Infrastructure.Tests/*', 'tests/integration/Hasm.Database.IntegrationTests/*', 'tests/integration/Hasm.Api.Tests/*', 'src/frontend/e2e-fullstack/specs/*', 'docs/api-contracts/report-designer.md', 'docs/api-contracts/operational-reports.md', 'docs/api-contracts/stock-valuation-export.md', 'docs/api-contracts/receivables-statement.md', 'docs/api-contracts/cheque-report.md', 'docs/E2E-FULLSTACK.md', 'docs/evidence/lw-m6/*')
+# Editable = existing files inside a new-files-only area that the package may update (exact paths); AddOnly = files that may only receive added Map.../Add... registration lines (finish.sh checks the diff).
 # Cloud-owned integration points (PermissionCatalog.cs, the backend.yml registry, errorCodes.test.ts) are in NO package: Local writes requests/notes, Cloud edits them at integration.
 # These areas (all tests, API contracts, e2e specs) receive NEW files only (finish.sh --newonly refuses a modified existing file there); the core never treats them as an overlap between packages.
 $NewOnly = @('tests/*', 'docs/api-contracts/*', 'src/frontend/e2e-fullstack/specs/*')
@@ -320,7 +339,7 @@ $Pkgs = @{
   'LW-M2' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M2.md'; Allowed = $AllowedM2; Phases = '(P1 3.17 R4/R5, then P2 3.8C S2.0, then P3 4.2 L4b/L4c)'; Dir = 'lw-m2' }
   'LW-M3' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M3.md'; Allowed = $AllowedM3; Phases = '(P1 3.21, then P2 3.20, then P3 3.26, then P4 5.1 plan)'; Dir = 'lw-m3' }
   'LW-M4' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M4.md'; Allowed = $AllowedM4; Phases = '(P1 3.15 S3, then P2 3.16 S3, then P3 contracts and PG tests)'; Dir = 'lw-m4' }
-  'LW-M6' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M6.md'; Allowed = $AllowedM6; Phases = '(P1-P4 report endpoints/exports 3.23 3.8E 3.17 3.19, P5 3.25 report designer backend, P6 e2e scenarios)'; Dir = 'lw-m6' }
+  'LW-M6' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M6.md'; Allowed = $AllowedM6; Editable = @('docs/api-contracts/operational-reports.md', 'docs/api-contracts/stock-valuation-export.md'); AddOnly = @('src/backend/Hasm.Api/Program.cs'); Phases = '(P1-P4 report endpoints/exports 3.23 3.8E 3.17 3.19, P5 3.25 report designer backend, P6 e2e scenarios)'; Dir = 'lw-m6' }
   # gated placeholders: no allow-list yet; a launch is refused until PR #794 is on main and the real list is added here
   'LW-M8' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M8.md'; Allowed = @(); Phases = '(gated)'; Dir = 'lw-m8'; Gated = $true }
   'LW-M9' = @{ Brief = 'docs/local-worker/ASSIGNMENT-LW-M9.md'; Allowed = @(); Phases = '(gated)'; Dir = 'lw-m9'; Gated = $true }
@@ -330,6 +349,8 @@ $Pk = $Pkgs[$Package]
 if ($Pk.Gated) { Fail ($Package + ' is gated: it cannot be launched until PR #794 is on main and its allow-list is added to the package table') }
 $ws = '/home/' + $U + '/hasm-local/' + $Package
 $FirstMessage = 'Start package ' + $Package + ': read .local-worker/TASK.md and the allocation policy appended below it; work phase by phase ' + $Pk.Phases + ' writing PLAN.md for each, keep docs/evidence/' + $Pk.Dir + '/STATE.md current, record blockers in NEEDS.md and continue, finish with the metrics and ALL_TASKS_COMPLETE.'
+# the scope arguments, identical for setup.sh, the core's rescope and the core's start (the core refuses a workspace whose recorded scope differs)
+$ScopeArgs = (($Pk.Allowed | ForEach-Object { "--allowed '" + $_ + "'" }) + ($NewOnly | ForEach-Object { "--newonly '" + $_ + "'" }) + (@($Pk.Editable) | Where-Object { $_ } | ForEach-Object { "--editable '" + $_ + "'" }) + (@($Pk.AddOnly) | Where-Object { $_ } | ForEach-Object { "--addonly '" + $_ + "'" })) -join ' '
 $sfx = if ($Package -eq 'LW-M1') { '' } else { ':' + $Package }
 
 function Prepare-Package {
@@ -342,7 +363,15 @@ exec 7>>"$f"; flock -w 300 7   # the shared kit clone is updated by one launch a
 [ -x ~/hasm-local/.venv/bin/python ] || { echo "VENV_MISSING: ~/hasm-local/.venv"; exit 3; }
 git -C ~/hasm-kit remote set-url origin https://github.com/salem2020s/hasm.git
 git -C ~/hasm-kit fetch -q origin main
-for r in "__REF__" "__COREREF__"; do case "$r" in origin/main) ;; *) git -C ~/hasm-kit fetch -q origin "${r#origin/}" 2>/dev/null || git -C ~/hasm-kit fetch -q origin '+refs/heads/*:refs/remotes/origin/*';; esac; done
+# fetch exactly the named ref (a full sha, or a branch into its remote-tracking name); a failure stops the launch (fail closed), a stale ref is never used silently
+for r in "__REF__" "__COREREF__"; do
+  case "$r" in
+    origin/main) ;;
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) git -C ~/hasm-kit fetch -q origin "$r" || { echo "REF_FETCH_FAILED: $r"; exit 3; };;
+    origin/*) git -C ~/hasm-kit fetch -q origin "+refs/heads/${r#origin/}:refs/remotes/origin/${r#origin/}" || { echo "REF_FETCH_FAILED: $r"; exit 3; };;
+    *) echo "REF_UNSUPPORTED: $r (use origin/<branch> or a sha)"; exit 3;;
+  esac
+done
 git -C ~/hasm-kit checkout -q --detach origin/main
 t=$(mktemp ~/__PKG__-brief.XXXXXX)
 { git -C ~/hasm-kit show "__REF__:__BRIEF__"; git -C ~/hasm-kit show origin/main:docs/LOCAL-WORKER-ALLOCATION.md; } > "$t" && mv -f "$t" ~/__PKG__-brief.md
@@ -351,6 +380,7 @@ d=~/hasm-local/core-${sha:0:12}
 if [ ! -d "$d" ]; then
   n=$(mktemp -d ~/hasm-local/.core-new.XXXXXX)
   git -C ~/hasm-kit archive "$sha" scripts/ops/local-worker scripts/ops/local-sdk/console | tar -x -C "$n" || { rm -rf "$n"; echo "CORE_FILES_MISSING in __COREREF__"; exit 3; }
+  chmod -R a-w "$n"   # the pinned copy is read-only (the same uid can still change modes; nothing runs it as another user)
   mv -T "$n" "$d"
 fi
 ln -sfn "core-${sha:0:12}" ~/hasm-local/.core.lnk.$$ && mv -T ~/hasm-local/.core.lnk.$$ ~/hasm-local/core
@@ -358,7 +388,8 @@ test -f ~/hasm-local/core/scripts/ops/local-worker/multi-agent.js || { echo "COR
 # shared kit files (finish.sh, console) are replaced atomically under setup.lock; a running agent never reads a half-written file
 sl=~/hasm-local/locks/setup.lock; [ ! -L "$sl" ] || exit 3; exec 9>>"$sl"; flock -w 300 9
 mkdir -p ~/hasm-local/kit/tasks
-for pair in "scripts/ops/local-worker/finish.sh:finish.sh" "scripts/ops/local-sdk/console/hasm_console_v07.py:hasm_console_v07.py"; do
+# finish.sh (the earlier name) is NEVER overwritten: a workspace of the earlier launcher (a live agent) keeps the script it started with; new workspaces use finish-v2.sh
+for pair in "scripts/ops/local-worker/finish.sh:finish-v2.sh" "scripts/ops/local-sdk/console/hasm_console_v07.py:hasm_console_v07.py"; do
   install -m 0644 ~/hasm-local/core/"${pair%%:*}" ~/hasm-local/kit/."${pair##*:}".new.$$ && mv -f ~/hasm-local/kit/."${pair##*:}".new.$$ ~/hasm-local/kit/"${pair##*:}"
 done
 echo "KIT_READY brief from __REF__ ($(wc -l < ~/__PKG__-brief.md) lines), core __COREREF__ pinned at ${sha:0:12}, kit at $(git -C ~/hasm-kit rev-parse --short HEAD)"
@@ -375,7 +406,7 @@ exec 5>>"$kl"; flock -n 5 || { echo "PACKAGE_ACTIVE: __PKG__ is running; nothing
 exec 5>&-
 '@.Replace('__PKG__', $Package)
   if (-not (Done ('workspace' + $sfx))) {
-    $args2 = (($Pk.Allowed | ForEach-Object { "--allowed '" + $_ + "'" }) + ($NewOnly | ForEach-Object { "--newonly '" + $_ + "'" })) -join ' '
+    $args2 = $ScopeArgs
     $wsx = @'
 set -e
 if [ -f ~/hasm-local/__PKG__/.local-worker/TASK.md ]; then echo "WORKSPACE_EXISTS (kept)"; else
@@ -406,10 +437,11 @@ if ($Status) {
 if ($Launch) {
   foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
   # The agent runs under the multi-agent core: per-package/slot lock, overlap refusal against active packages and COORDINATION.md (l), per-agent state/log/outbox/claude-home dirs.
-  $allowedArgs = ($Pk.Allowed | ForEach-Object { "--allowed '" + $_ + "'" }) -join ' '
-  $coreCmd = 'node ' + $Core + ' start --root ' + $LocalRoot + ' --package ' + $Package + ' --slot ' + $AgentSlot + ' --coordination /home/' + $U + '/hasm-kit/docs/COORDINATION.md --repo /home/' + $U + '/hasm-kit --ref origin/main ' + $allowedArgs + ' -- '
+  $coreCmd = 'node ' + $Core + ' start --root ' + $LocalRoot + ' --package ' + $Package + ' --slot ' + $AgentSlot + ' --require-scope --coordination /home/' + $U + '/hasm-kit/docs/COORDINATION.md ' + $ScopeArgs + ' -- '
   Verify-Isolation
   Prepare-Package
+  # a workspace prepared by an earlier launcher: narrow its recorded scope (never widens; refuses a running package; the workspace is never deleted). A refusal (exit 9) stops the launch.
+  Write-Host (Wsl-Script ('if [ -f ~/hasm-local/kit/tasks/' + $Package + '.allowed ] && [ ! -f ~/hasm-local/kit/tasks/' + $Package + '.deny ]; then node ' + $Core + ' rescope --root ' + $LocalRoot + ' --package ' + $Package + ' ' + $ScopeArgs + ' || exit 9; fi; echo SCOPE_CHECKED') $U)
   Normalize-Runtime
   $run = $coreCmd + $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
   $Host.UI.RawUI.WindowTitle = 'HASM Claude Local ' + $Package + ' (slot ' + $AgentSlot + ')'

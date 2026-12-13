@@ -34,11 +34,11 @@ test('setup: isolated clone, no push path, no credential helper, no hooks, fixed
   assert.deepEqual(fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8').trim().split('\n'), ['tests/ops/*.test.js', 'docs/evidence/t1/*']);
   assert.ok(!fs.existsSync(path.join(d, '.claude')), 'no Claude Code CLI settings: the SDK console guard replaces them');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.local-worker/commands.json'), 'utf8')).commands, [{ id: 'test-1', kind: 'node-test', argv: ['node', '--test', 'tests/ops/a.test.js'], timeout_s: 600, network: false }]);
-  assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish.sh'));
+  assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish-v2.sh'));
   assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.allowed'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8'), 'review M2: kit copy outside the clone');
   assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.base'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/BASE_SHA'), 'utf8'));
   assert.match(fs.readFileSync(path.join(KIT, 'setup.sh'), 'utf8'), /'claude-agent-sdk==\d+\.\d+\.\d+' 'prompt_toolkit==\d+\.\d+\.\d+'/, 'review L3: pinned versions');
-  for (const k of ['finish.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
+  for (const k of ['finish-v2.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
   assert.ok(fs.existsSync(path.join(d, '.local-worker/TASK.md')));
   assert.match(fs.readFileSync(path.join(d, '.local-worker/STARTED_AT'), 'utf8'), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
   assert.match(r.stdout, /\$env:WSLENV='ANTHROPIC_API_KEY\/u'; wsl\.exe -d \S+ --cd \S+ --exec \S+\/\.venv\/bin\/python \S+\/kit\/hasm_console_v07\.py --supervised --workdir \S+T1/);

@@ -4,12 +4,14 @@ const test = require('node:test'); const assert = require('node:assert/strict');
 const cp = require('node:child_process'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const crypto = require('node:crypto');
 const CORE = path.resolve(__dirname, '..', 'local-worker', 'multi-agent.js');
 const PS1 = fs.readFileSync(path.resolve(__dirname, '..', 'local-worker', 'Setup-HasmWorker.ps1'), 'utf8');
-const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hasm-multi-'));
+const ROOTS = []; const ALLP = [];
+const mk = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hasm-multi-')); ROOTS.push(d); return d; };
+test.after(() => { for (const p of ALLP) { try { p.kill('SIGKILL'); } catch { /* gone */ } } for (const r of ROOTS) { let n = []; try { n = fs.readdirSync(path.join(r, 'agents')); } catch { /* none */ } for (const a of n) { try { const i = JSON.parse(fs.readFileSync(path.join(r, 'agents', a, 'agent.json'), 'utf8')); if (i.child) process.kill(i.child.pid, 'SIGKILL'); } catch { /* gone */ } } } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOLD = ['node', '-e', 'setInterval(()=>{},1000)'];
 function startAgent(root, pkg, allowed, extra = [], cmd = HOLD) {
   const p = cp.spawn('node', [CORE, 'start', '--root', root, '--package', pkg, ...extra, ...allowed.flatMap((a) => ['--allowed', a]), '--', ...cmd], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const r = { p, err: '', done: new Promise((res) => p.on('close', (c) => res(c))) }; p.stderr.on('data', (d) => { r.err += d; }); return r;
+  ALLP.push(p); const r = { p, err: '', done: new Promise((res) => p.on('close', (c) => res(c))) }; p.stderr.on('data', (d) => { r.err += d; }); return r;
 }
 const core = (root, ...a) => cp.spawnSync('node', [CORE, ...a, '--root', root], { encoding: 'utf8' });
 const status = (root) => JSON.parse(core(root, 'status', '--json').stdout);
@@ -31,17 +33,17 @@ test('glob overlap rules (conservative fallback without a file list)', () => {
   assert.ok(globsOverlap('x/y*', 'x/*'));
 });
 
-test('H2: file granularity with a file list; shared new-file directories never conflict; Cloud-owned files cannot be allowed', () => {
-  const { globsOverlap, cloudOwnedHit, NEWFILE_PREFIXES } = require(CORE);
-  const files = ['src/Company/PurchaseOrderEndpoints.cs', 'src/Company/ReportEndpoints.cs'];
-  assert.ok(!globsOverlap('src/Company/*Purchase*', 'src/Company/*Report*', files), 'no file matches both: no overlap');
-  assert.ok(globsOverlap('src/Company/*Purchase*', 'src/Company/*Report*'), 'without a list the conservative test says overlap');
-  assert.ok(globsOverlap('src/Company/*Order*', 'src/Company/*Purchase*', files), 'an existing file matches both');
-  assert.ok(globsOverlap('src/Company/ReportEndpoints.cs', 'src/Company/*Report*', files), 'a literal path matched by a glob');
-  for (const g of ['tests/unit/X/*', 'docs/api-contracts/*']) assert.ok(!globsOverlap(g, g, files) && !globsOverlap(g, g.replace('*', 'Foo*')) && !globsOverlap('tests/a/*Credit*', 'tests/a/*Sales*', ['tests/a/CreditSales.cs']));
-  assert.ok(cloudOwnedHit(['src/backend/Hasm.Infrastructure/Access/*']));
-  assert.ok(cloudOwnedHit(['.github/workflows/*']));
-  assert.ok(cloudOwnedHit(['src/frontend/apps/web/src/errorCodes.test.ts']));
+test('H2/N-M1: glob relations: covered refuses, intersecting (also for NEW names) is carved out by deny, provably disjoint never interacts; Cloud-owned files cannot be allowed', () => {
+  const { globRelation, globsOverlap, cloudOwnedHit } = require(CORE);
+  assert.equal(globRelation('src/Company/*Purchase*', 'src/Company/*Report*'), 'carve', 'a NEW name PurchaseReport.cs could match both');
+  assert.equal(globRelation('src/Company/*Credit*', 'src/Company/*Sales*'), 'carve');
+  assert.equal(globRelation('src/a/Recurring/*', 'src/a/Updates/*'), 'disjoint');
+  assert.equal(globRelation('src/Sales/Doc*.cs', 'src/Sales/*'), 'covered'); assert.equal(globRelation('src/x/*', 'src/x/*'), 'covered'); assert.equal(globRelation('src/x/F.cs', 'src/x/*'), 'covered');
+  assert.equal(globRelation('src/Sales/CreditLimitSeam.cs', 'src/Sales/SalesDocumentService.cs'), 'disjoint');
+  for (const g of ['tests/unit/X/*', 'docs/api-contracts/*']) assert.equal(globRelation(g, g), 'disjoint', 'new-files-only areas never conflict');
+  assert.equal(globRelation('docs/api-contracts/a.md', 'docs/api-contracts/a.md'), 'covered', 'the same literal file is a conflict');
+  assert.ok(globsOverlap('x/y*', 'x/*'));
+  assert.ok(cloudOwnedHit(['src/backend/Hasm.Infrastructure/Access/*'])); assert.ok(cloudOwnedHit(['.github/workflows/*'])); assert.ok(cloudOwnedHit(['src/frontend/apps/web/src/errorCodes.test.ts']));
   assert.equal(cloudOwnedHit(['tests/unit/Hasm.Infrastructure.Tests/*', 'docs/api-contracts/*']), null);
   const root = mk(); const r = core(root, 'overlap', '--allowed', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs'); assert.equal(r.status, 5); assert.match(r.stderr, /Cloud-owned/);
 });
@@ -251,7 +253,7 @@ test('launcher: no unconditional terminate; M3 refresh on every launch; L4 prep 
   assert.doesNotMatch(PS1.replace(/#.*$/gm, ''), /--terminate \$Worker \| Out-Null\s*\n\s*Normalize-Runtime/);
   assert.doesNotMatch(PS1, /if \(-not \(Done \('kit' \+ \$sfx\)\)\)/, 'the kit/core refresh is not skipped once recorded');
   assert.match(PS1, /KIT_READY/); assert.match(PS1, /ln -sfn "core-/); assert.match(PS1, /prep-__PKG__\.lock/); assert.match(PS1, /flock -n 5 \|\| \{ echo "PACKAGE_ACTIVE/);
-  assert.match(PS1, /'LW-M6' = @\{ Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M6\.md'; Allowed = \$AllowedM6; Phases = '\(P1-P4 report endpoints\/exports 3\.23 3\.8E 3\.17 3\.19, P5 3\.25 report designer backend, P6 e2e scenarios\)'; Dir = 'lw-m6' \}/);
+  assert.match(PS1, /'LW-M6' = @\{ Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M6\.md'; Allowed = \$AllowedM6; Editable = @\('docs\/api-contracts\/operational-reports\.md', 'docs\/api-contracts\/stock-valuation-export\.md'\); AddOnly = @\('src\/backend\/Hasm\.Api\/Program\.cs'\); Phases = '\(P1-P4 report endpoints\/exports 3\.23 3\.8E 3\.17 3\.19, P5 3\.25 report designer backend, P6 e2e scenarios\)'; Dir = 'lw-m6' \}/);
   assert.match(PS1, /'LW-M8'[^\n]*Gated = \$true/); assert.match(PS1, /'LW-M9'[^\n]*Gated = \$true/); assert.match(PS1, /if \(\$Pk\.Gated\) \{ Fail/);
   assert.ok(!/PermissionCatalog|errorCodes|backend\.yml/.test(PS1.replace(/#.*$/gm, '')), 'no Cloud-owned file in the launcher tables');
   assert.match(PS1, /hasm-iso-test-' \+ \[guid\]/); assert.ok(!/exec [789]>"/.test(PS1), 'no truncating lock open');
@@ -261,4 +263,112 @@ test('finish.sh and setup.sh: syntax, --newonly support (L1 non-truncating lock)
   const dir = path.resolve(__dirname, '..', 'local-worker'); for (const f of ['setup.sh', 'finish.sh']) assert.equal(cp.spawnSync('bash', ['-n', path.join(dir, f)]).status, 0, f);
   assert.match(fs.readFileSync(path.join(dir, 'setup.sh'), 'utf8'), /--newonly\) NEWONLY/); assert.match(fs.readFileSync(path.join(dir, 'finish.sh'), 'utf8'), /new-files-only area/);
   assert.ok(!/exec 9>"/.test(fs.readFileSync(path.join(dir, 'setup.sh'), 'utf8')));
+});
+
+// ---------- review 2 ----------
+const kt = (root, pkg, ext, text) => { const d = path.join(root, 'kit', 'tasks'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, pkg + '.' + ext), text); };
+test('N-H1: a workspace prepared by an older revision is refused (not deleted); rescope only narrows and never touches a running package', async () => {
+  const root = mk(); const ws = path.join(root, 'LW-OLD'); fs.mkdirSync(path.join(ws, '.local-worker'), { recursive: true }); fs.writeFileSync(path.join(ws, 'work.txt'), 'precious');
+  const oldList = ['src/a/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs']; kt(root, 'LW-OLD', 'allowed', oldList.join('\n') + '\n'); fs.writeFileSync(path.join(ws, '.local-worker', 'allowed-paths.txt'), oldList.join('\n') + '\n');
+  const before = hashTree(ws);
+  const r = startAgent(root, 'LW-OLD', ['src/a/*'], ['--require-scope']); assert.equal(await r.done, 9); assert.match(r.err, /must be re-prepared \(it is NOT deleted\).*newonly is missing/); assert.deepEqual(hashTree(ws), before, 'workspace untouched');
+  const wide = core(root, 'rescope', '--package', 'LW-OLD', '--allowed', 'src/a/*', '--allowed', 'src/b/*'); assert.equal(wide.status, 9); assert.match(wide.stderr, /re-prepare/);
+  const nar = cp.spawnSync('node', [CORE, 'rescope', '--root', root, '--package', 'LW-OLD', '--allowed', 'src/a/*', '--newonly', 'tests/*', '--addonly', 'src/Program.cs'], { encoding: 'utf8' }); assert.equal(nar.status, 0, nar.stderr);
+  assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-OLD.allowed'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(ws, '.local-worker/allowed-paths.txt'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(ws, 'work.txt'), 'utf8'), 'precious');
+  const ok = startAgent(root, 'LW-OLD', ['src/a/*'], ['--require-scope', '--newonly', 'tests/*', '--addonly', 'src/Program.cs']); await until(() => status(root).active === 1);
+  assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-OLD.deny'), 'utf8'), '', 'the deny list is recorded at launch');
+  const run = cp.spawnSync('node', [CORE, 'rescope', '--root', root, '--package', 'LW-OLD', '--allowed', 'src/a/*'], { encoding: 'utf8' }); assert.equal(run.status, 4, 'a running package is never rescoped');
+  const d2 = startAgent(root, 'LW-OLD2', ['src/a/x*.cs'], ['--require-scope']); assert.equal(await d2.done, 5);
+  core(root, 'stop', '--package', 'LW-OLD'); await ok.done;
+});
+test('N-M1: carved globs: the later package gets the earlier package\'s overlapping globs in its deny list (enforced by finish.sh); covered globs are refused', async () => {
+  const root = mk(); const a = startAgent(root, 'LW-A1', ['src/Company/*Purchase*', 'src/x/*']); await until(() => status(root).active === 1);
+  const dry = core(root, 'overlap', '--allowed', 'src/Company/*Report*'); assert.equal(dry.status, 0, dry.stderr); assert.match(dry.stdout, /NO_OVERLAP \(deny: src\/Company\/\*Purchase\*\)/);
+  for (const k of ['kit']) fs.mkdirSync(path.join(root, k, 'tasks'), { recursive: true });
+  kt(root, 'LW-B1', 'allowed', 'src/Company/*Report*\n'); kt(root, 'LW-B1', 'newonly', ''); kt(root, 'LW-B1', 'addonly', ''); kt(root, 'LW-B1', 'editable', '');
+  const b = startAgent(root, 'LW-B1', ['src/Company/*Report*'], ['--require-scope']); await until(() => status(root).active === 2);
+  assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-B1.deny'), 'utf8'), 'src/Company/*Purchase*\n');
+  const c = startAgent(root, 'LW-C1', ['src/x/Foo*.cs']); assert.equal(await c.done, 5);
+  core(root, 'stop', '--package', 'LW-A1'); core(root, 'stop', '--package', 'LW-B1'); await Promise.all([a.done, b.done]);
+});
+test('N-M1: the real launcher tables: every pair is carved or disjoint, only truly covered globs refuse; the deny sets make M1/M2, M3/M4 and M2/M4 disjoint for new names', () => {
+  const { globRelation } = require(CORE); const tbl = psTable(); const pairs = [['LW-M1', 'LW-M2'], ['LW-M3', 'LW-M4'], ['LW-M2', 'LW-M4'], ['LW-M1', 'LW-M4'], ['LW-M2', 'LW-M3']];
+  for (const [x, y] of pairs) {
+    const rels = []; for (const a of tbl[x]) for (const b of tbl[y]) rels.push(globRelation(a, b));
+    assert.ok(!rels.includes('covered'), x + '/' + y + ' no covered pair');
+    assert.ok(rels.includes('carve'), x + '/' + y + ' share intersecting globs for new names (e.g. *Report* vs *Purchase* in one directory) that the deny list carves');
+  }
+  assert.ok(Object.values(tbl).every((l) => l.length > 5));
+});
+test('N-M2: legacy console detection: --workdir=<p>, argparse abbreviations, relative workdir, cwd-only, any python path; consoles outside the root block termination', async () => {
+  const root = mk(); const procs = [];
+  const mkc = (name, args, cwd) => { const ws = path.join(root, name); fs.mkdirSync(ws, { recursive: true }); kt(root, name, 'allowed', 'src/' + name + '/*\n'); const p = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', ...args(ws)], { cwd: cwd(ws), stdio: 'ignore' }); procs.push(p); return p; };
+  try {
+    mkc('LW-E1', (ws) => ['/home/u/hasm-local/.venv/bin/python3', '-u', '/x/kit/hasm_console_v07.py', '--supervised', '--workdir=' + ws], () => '/');
+    mkc('LW-E2', () => ['python', 'hasm_console_v08.py', '--wo', 'LW-E2'], () => root);
+    mkc('LW-E3', () => ['python', 'kit/hasm_console_v07.py', '--supervised'], (ws) => ws);
+    await sleep(600); const s = status(root);
+    assert.deepEqual(s.legacy.map((l) => l.package).sort(), ['LW-E1', 'LW-E2', 'LW-E3']); assert.equal(s.active, 3);
+    const out = mkc('outside', () => ['python', 'hasm_console_v07.py', '--workdir', '/tmp'], () => '/'); await sleep(400);
+    assert.equal(status(root).legacy.length, 3, 'a console outside the root is not counted against the slots'); const ts = core(root, 'status', '--terminate-safe'); assert.equal(ts.status, 4);
+    assert.ok(status(root).otherProcesses.some((x) => x.console), 'but it is reported and blocks termination'); out.kill('SIGKILL');
+    const clash = startAgent(root, 'LW-N', ['src/LW-E2/Foo*.cs']); assert.equal(await clash.done, 5);
+  } finally { for (const p of procs) p.kill('SIGKILL'); }
+});
+test('N-M2: the setup probe is BUSY for any console form and for a process in the local root or the kit clone, UNKNOWN when a command line is unreadable', async () => {
+  const m = /\$AgentProbeScript = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS1); const probe = (home, extra = {}) => cp.spawnSync('bash', [], { input: m[1], encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, ...extra } }).stdout;
+  const home = mk(); const root = path.join(home, 'hasm-local'); fs.mkdirSync(path.join(root, 'kit'), { recursive: true }); fs.mkdirSync(path.join(home, 'hasm-kit'));
+  assert.match(probe(home), /CLEAR/);
+  const forms = [{ args: ['python', 'hasm_console_v07.py', '--workdir=/elsewhere'], cwd: '/' }, { args: ['python3', '/x/hasm_console_v09.py'], cwd: '/' }, { args: ['sleep'], cwd: root }, { args: ['sleep'], cwd: path.join(home, 'hasm-kit') }];
+  for (const f of forms) { const p = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', ...f.args], { cwd: f.cwd, stdio: 'ignore' }); await sleep(400); try { assert.match(probe(home), /BUSY/, JSON.stringify(f)); } finally { p.kill('SIGKILL'); } await sleep(400); }
+  assert.match(probe(home), /CLEAR/); assert.match(PS1, /\$unreadable/); assert.match(PS1, /AGENT_PROBE: UNKNOWN \(\$unreadable/);
+});
+test('N-M3: the protected patch and the section 6 text describe the real PostgreSQL serialization (run-oneshot lock and port refusal), not a wrapper that does not exist', () => {
+  const patch = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'docs/owner-requests/LOCAL-MULTI-AGENT-PROTECTED-CHANGES.patch'), 'utf8');
+  assert.doesNotMatch(patch, /wrapped in the PostgreSQL mutex/); assert.match(patch, /run-oneshot\.sh/); assert.match(patch, /refus/);
+  const doc = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'docs/LOCAL-MULTI-AGENT.md'), 'utf8'); assert.doesNotMatch(doc, /every run is wrapped in `with-lock --kind pg`/);
+});
+test('N-L2: the dotnet shim names the pinned file (realpath), not the moving core symlink; the pinned directory is made read-only', async () => {
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-')); const dir = path.join(real, 'core-abc'); fs.mkdirSync(dir); fs.copyFileSync(CORE, path.join(dir, 'multi-agent.js')); fs.symlinkSync('core-abc', path.join(real, 'core'));
+  const root = mk(); const fakebin = path.join(root, 'fb'); fs.mkdirSync(fakebin); fs.writeFileSync(path.join(fakebin, 'dotnet'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const p = cp.spawn('node', [path.join(real, 'core', 'multi-agent.js'), 'start', '--root', root, '--package', 'LW-P', '--allowed', 'p/*', '--', 'true'], { stdio: 'ignore', env: { ...process.env, PATH: fakebin + path.delimiter + process.env.PATH } }); await new Promise((r) => p.on('close', r));
+  const shim = fs.readFileSync(path.join(root, 'agents', 'LW-P', 'bin', 'dotnet'), 'utf8'); assert.ok(shim.includes(path.join(dir, 'multi-agent.js')), shim); assert.ok(!shim.includes(path.join(real, 'core', 'multi-agent.js')));
+  assert.match(PS1, /chmod -R a-w "\$n"/);
+});
+test('N-L3: lock status probes never acquire: a held lock reads as held from /proc/locks, and zero-wait starts survive a storm of status probes', async () => {
+  const root = mk(); const { isHeld } = require(CORE); const locks = path.join(root, 'locks'); fs.mkdirSync(locks, { recursive: true }); const f = path.join(locks, 'heavy.lock');
+  assert.equal(isHeld(f), false); const h = cp.spawn('node', [CORE, 'with-lock', '--kind', 'heavy', '--root', root, '--', 'node', '-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+  try { await until(() => isHeld(f)); }
+  finally { h.kill('SIGTERM'); await new Promise((r) => h.on('close', r)); }
+  const stopAt = Date.now() + 4000; const storm = (async () => { while (Date.now() < stopAt) { cp.spawnSync('node', [CORE, 'status', '--count-active', '--root', root]); } })();
+  const a = []; for (let i = 0; i < 6; i++) a.push(startAgent(root, 'LW-S' + i, ['s/' + i + '/*'])); const rs = await Promise.all([storm, sleep(2500)]); void rs;
+  const codes = a.map((x) => x.p.exitCode); assert.deepEqual(codes.filter((c) => c === 4), [], 'no spurious package-active refusal: ' + codes);
+  for (const x of a) { try { x.p.kill('SIGKILL'); } catch { /* gone */ } }
+});
+test('N-L4: a dead lock helper is detected: the guarded command is stopped and the run fails loudly (exit 10)', async () => {
+  const root = mk(); const h = cp.spawn('node', [CORE, 'with-lock', '--kind', 'heavy', '--root', root, '--', 'node', '-e', 'setInterval(()=>{},1000)'], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; h.stderr.on('data', (d) => { err += d; });
+  const lockFile = path.join(root, 'locks', 'heavy.lock'); await until(() => /mutex acquired/.test(err));
+  const helper = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).find((n) => { try { return fs.readFileSync('/proc/' + n + '/cmdline', 'utf8').split('\0').includes(lockFile); } catch { return false; } });
+  assert.ok(helper, 'helper found'); process.kill(Number(helper), 'SIGKILL'); const code = await new Promise((r) => h.on('close', r)); assert.equal(code, 10); assert.match(err, /LOCK LOST/);
+});
+test('N-L1: an orphaned agent (supervisor dead, child alive) keeps its claude-home: the normaliser only reports it', async () => {
+  const m = /\$NormalizeRuntimeState = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS1); assert.ok(m); const home = mk(); const cred = path.join(home, 'hasm-local/agents/LW-O/claude-home/.credentials.json'); fs.mkdirSync(path.dirname(cred), { recursive: true }); fs.writeFileSync(cred, '{}');
+  const child = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', env: { ...process.env, HASM_AGENT_PACKAGE: 'LW-O' } }); await sleep(400);
+  try { const r = cp.spawnSync('bash', [], { input: m[1], encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } }); assert.match(r.stdout, /NORMALIZED_OK/); assert.ok(fs.existsSync(cred), 'orphan claude-home untouched'); assert.match(r.stdout, /QUARANTINE_REPORT: hasm-local\/agents\/LW-O\/claude-home\/\.credentials\.json/); }
+  finally { child.kill('SIGKILL'); }
+});
+test('N-M4/N-L6/N-L7/N-L8: LW-M6 editable contracts and add-only Program.cs are in the launcher; core pin fetches the exact ref; comment cites f32361de; docs name Program.cs ownership', () => {
+  assert.match(PS1, /f32361de/); assert.doesNotMatch(PS1, /92f5973c/); assert.match(PS1, /REF_FETCH_FAILED/); assert.match(PS1, /--require-scope/); assert.match(PS1, /rescope/);
+  assert.match(PS1, /finish-v2\.sh/); assert.doesNotMatch(PS1, /install -m 0644 [^\n]*finish\.sh:finish\.sh/);
+  const doc = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'docs/LOCAL-MULTI-AGENT.md'), 'utf8'); assert.match(doc, /Program\.cs/); assert.match(doc, /N-L5/);
+});
+test('LW-M6 started by the standalone launcher variant (claude/lw-m6-launch, no core) is a LEGACY agent: counted, protected, never signalled', async () => {
+  const root = mk(); const variant = ['src/backend/Hasm.Api/Company/OperationalReportEndpoints*.cs', 'src/backend/Hasm.Api/Program.cs', 'src/backend/Hasm.Infrastructure/Reporting/*', 'docs/api-contracts/operational-reports.md'];
+  const legacy = legacyConsole(root, 'LW-M6', false); kt(root, 'LW-M6', 'allowed', variant.join('\n') + '\n'); await sleep(300);
+  try {
+    const s = status(root); assert.equal(s.legacy.length, 1); assert.equal(s.legacy[0].package, 'LW-M6'); assert.equal(s.legacy[0].allowListKnown, true);
+    const again = startAgent(root, 'LW-M6', psTable()['LW-M6'], ['--require-scope']); assert.equal(await again.done, 7);
+    const other = startAgent(root, 'LW-X6', ['src/backend/Hasm.Infrastructure/Reporting/Foo*.cs']); assert.equal(await other.done, 5); assert.match(other.err, /running legacy agent LW-M6/);
+    assert.ok(alive(legacy.pid), 'never signalled');
+  } finally { legacy.kill('SIGKILL'); }
 });
