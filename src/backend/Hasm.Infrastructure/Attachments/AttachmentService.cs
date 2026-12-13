@@ -12,7 +12,7 @@ using AT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Attachment;
 
 namespace Hasm.Infrastructure.Attachments;
 
-/// <summary>Business audit events of attachments (company stream, 1600-1609). Persisted codes: never renumber.</summary>
+/// <summary>Business audit events of attachments (company stream, 1600-1611). Persisted codes: never renumber.</summary>
 public static class AttachmentAuditEvents
 {
     public const short Uploaded = 1600;
@@ -27,6 +27,10 @@ public static class AttachmentAuditEvents
     public const short QuotaLevel = 1608;
     /// <summary>A file refused by the malware policy and held in quarantine (infected, or unscanned under the Quarantine policy).</summary>
     public const short Quarantined = 1609;
+    /// <summary>A scan result was recorded for an attachment (enrolment, re-scan, release request, release, rejection, infection); the PostgreSQL scan-event table is the complete, append-only history, this event is the business audit pointer.</summary>
+    public const short ScanRecorded = 1610;
+    /// <summary>A stored quota limit was requested, approved, rejected, lowered, or a request was refused (permission, validation, same person).</summary>
+    public const short QuotaLimitChanged = 1611;
 }
 
 /// <summary>Where attachments live on the server and how large they may be (section <c>Hasm:Attachments</c>).</summary>
@@ -50,6 +54,8 @@ public sealed class AttachmentOptions
     public int QuotaWarnPercent { get; init; } = 80;
     public int QuotaCriticalPercent { get; init; } = 95;
     public AttachmentScannerOptions Scanner { get; init; } = new();
+    /// <summary>Retention of quarantined content (owner decision Q4): null (the default) = retain until an explicit, authorized disposal; a configured number of days only marks files as ELIGIBLE for disposal in the usage view. Nothing is ever purged automatically and no legal period is assumed.</summary>
+    public int? QuarantineRetentionDays { get; init; }
     public long QuotaFor(Guid companyId) => QuotaCompanies.TryGetValue(companyId, out var q) ? q : QuotaDefaultBytes;
 
     public static AttachmentOptions FromConfiguration(IConfiguration configuration)
@@ -80,6 +86,7 @@ public sealed class AttachmentOptions
         var warn = (int)Long("Quota:WarnPercent", defaults.QuotaWarnPercent, 1, 99);
         var critical = (int)Long("Quota:CriticalPercent", Math.Max(defaults.QuotaCriticalPercent, warn + 1), 2, 100);
         if (critical <= warn) throw new InvalidOperationException($"{SectionName}:Quota:CriticalPercent must be above Quota:WarnPercent.");
+        int? retention = Raw("Quarantine:RetentionDays") is null ? null : (int)Long("Quarantine:RetentionDays", 0, 1, 36500);
         var mode = Named("Scanner:Mode", ScannerMode.Off);
         var policy = Named("Scanner:OnUnavailable", ScannerUnavailablePolicy.Reject);
         var allowRemote = Raw("Scanner:AllowRemoteHost") is { } ar ? (bool.TryParse(ar.Trim(), out var arb) ? arb : throw new InvalidOperationException(Bad("Scanner:AllowRemoteHost"))) : false;
@@ -93,7 +100,7 @@ public sealed class AttachmentOptions
             TimeoutSeconds = (int)Long("Scanner:TimeoutSeconds", 30, 5, 300),
         };
         return new AttachmentOptions { StorageDirectory = Get("StorageDirectory"), MaxFileBytes = max, MaxConcurrentUploads = concurrent, MaxConcurrentUploadsPerUser = perUser, UploadTimeoutSeconds = timeout,
-            QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner };
+            QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner, QuarantineRetentionDays = retention };
     }
 }
 
@@ -200,7 +207,15 @@ public static class AttachmentSubjects
 }
 
 public sealed record AttachmentView(Guid Id, string SubjectKind, Guid SubjectId, string FileName, string ContentType, long SizeBytes, string Sha256, bool IsSensitive, bool IsRemoved, string? RemovalReason, long Revision, DateTimeOffset CreatedAtUtc);
-public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes);
+/// <summary>
+/// <see cref="Unscanned"/>: the bytes were served WITHOUT any malware scan (scanning switched off, owner decision option A); never presented as clean. <see cref="Released"/>: served under an administrator's approved
+/// release (scan state 6, after an unavailable result and a successful re-scan), not as an ordinary clean result. Neither: positive clean scan evidence (state 2).
+/// </summary>
+public sealed record AttachmentContent(AttachmentView Attachment, byte[] Bytes, bool Unscanned = false, bool Released = false)
+{
+    /// <summary>The value of the download header <c>X-Hasm-Malware-Scan</c>: <c>not-scanned</c>, <c>released</c> (review L-4: an approved release is not reported as an ordinary pass) or <c>scanned</c>.</summary>
+    public string ScanMarker => Unscanned ? "not-scanned" : Released ? "released" : "scanned";
+}
 public sealed record AttachmentCapabilities(bool View, bool Upload, bool Delete, bool SensitiveView, bool SensitiveUpload);
 /// <summary><see cref="RetainedUnderOtherKeys"/>: sensitive attachments that were REMOVED (their bytes are retained, and a removed row never changes again) whose envelope is still under a master key other than the active one. Such a key must NOT be retired: the retained files could never be decrypted again.</summary>
 public sealed record RewrapOutcome(int Rewrapped, int Skipped, int Failed, int RetainedUnderOtherKeys = 0)
@@ -348,7 +363,8 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             if (await pre.ExecuteScalarAsync(ct) is null) return ConfigResult<AttachmentView>.Invalid([new FieldError("subjectId", "subject_not_found")]);
         }
         // quota (cheap pre-check, repeated under a lock in the transaction) and malware scan, both BEFORE anything is stored
-        if (await UsageBytesAsync(companyId, ct) + content!.Length > options.QuotaFor(companyId)) return await QuotaRefusedAsync(actor, companyId, ct);
+        if (await UsageBytesAsync(companyId, ct) + content!.Length > (await EffectiveQuotaAsync(companyId, ct)).Bytes) return await QuotaRefusedAsync(actor, companyId, ct);
+        if (await IsKnownInfectedAsync(companyId, hash, ct)) return await KnownInfectedRefusedAsync(actor, companyId, id, subjectKind!, content!.Length, hash, sensitive, ct);
         var scanTag = await ScanAsync(actor, companyId, id, subjectKind!, content!, hash, sensitive, ct);
         if (scanTag.Refusal is { } refusal) return refusal;
         // the file is encrypted and written BEFORE the transaction, so no row lock is held during file I/O; a failed or ambiguous commit removes it only when no row exists (an orphan left by a crash is removed by the sweep)
@@ -375,7 +391,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                     await ins.ExecuteNonQueryAsync(ct);
                 }
                 // the plaintext digest of a SENSITIVE file is not copied into the audit trail (for a low-entropy document it would be a confirmation oracle)
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: $"attachment uploaded kind={subjectKind} record={subjectId:N} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} sensitive={sensitive} scan={scanTag.Tag}"), ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: UploadAuditDetail(subjectKind!, subjectId!.Value, content.Length, sensitive ? "withheld" : hash[..16], sensitive, scanTag.Tag)), ct);
                 await AppendQuotaLevelAsync(work, companyId, content.LongLength, ct);
                 return true;
             }, ct);
@@ -442,6 +458,10 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             row = (await Load(conn, null, $"{AT.Id} = @id", c => c.Parameters.AddWithValue("id", id), false, ct)).SingleOrDefault();
         if (row.View is null || row.View.IsRemoved) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.NotFound, "attachment_not_found");
         if (row.View.IsSensitive && !allowSensitive) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Forbidden, "forbidden");
+        // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served, scanner on or off; a row without scan evidence is
+        // decided after the read (owner decision Q3=B for legacy files, owner decision option A for files stored under the scan policy while scanning is switched off, see DownloadGateAsync)
+        // a PENDING row (never scanned, for example re-enrolled after a restore) is scanned below when scanning is enabled; every other blocked state is final here
+        if (await IsBlockedAsync(companyId, id, ct) && !(options.Scanner.Enabled && await ScanStateAsync(companyId, id, ct) == 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         byte[] plain;
         try
         {
@@ -456,9 +476,27 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         }
         catch (EncryptionUnavailableException ex) { return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, ex.Code); }
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(plain)), row.View.Sha256, StringComparison.Ordinal)) return await Failure(actor, companyId, row.View, "hash_mismatch", ct);
+        // owner decision Q3: a row WITHOUT scan evidence (legacy, or re-enrolled after a restore) is scanned now when scanning is enabled and is served only after a successful result; with scanning switched OFF only a file
+        // stored under the scan policy (owner decision option A, 2026-12-13) is served, explicitly as NOT scanned
+        var gate = await DownloadGateAsync(actor, companyId, row.View, plain, ct);
+        if (gate.Refusal is { } notScanned) return notScanned;
+        // second check AFTER the read (review L-3): a later scan can move a clean or released file to infected (2 -> 3, 6 -> 3), so the state is read again just before the bytes are handed out. A check-then-serve window of
+        // milliseconds remains by nature (a result committed after this read); it cannot be closed without holding a row lock across the response, and the file is refused from the next request on
+        // Q3=B: the decision to serve needs POSITIVE evidence (clean or released) at this instant, not merely "not blocked" (pending, infected, unavailable or release-requested are all refused). The only exception is option A:
+        // an unscanned file admitted by the gate is served only while it STILL has no scan row (any row that appeared meanwhile, pending or infected, refuses it)
+        var stateNow = await ScanStateAsync(companyId, id, ct);
+        if (!(stateNow is 2 or 6 || (gate.Unscanned && stateNow is null))) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
         if (row.View.IsSensitive)
             await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.SensitiveDownloaded, ActorUserId: actor, SubjectId: id, Detail: $"sensitive attachment downloaded kind={row.View.SubjectKind} record={row.View.SubjectId:N}"), ct); return true; }, ct);
-        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain));
+        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: gate.Unscanned && stateNow is null, Released: stateNow == 6));
+    }
+
+    private async Task<bool> IsBlockedAsync(Guid companyId, Guid id, CancellationToken ct)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        await using var q = new NpgsqlCommand($"SELECT {CompanySchema.AttachmentScan.FnIsBlocked}(@id)", conn);
+        q.Parameters.AddWithValue("id", id);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
     private async Task<ConfigResult<AttachmentContent>> Failure(Guid actor, Guid companyId, AttachmentView v, string reason, CancellationToken ct)
@@ -684,4 +722,31 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
         var r = await attachments.RemoveAsync(user, company, id, revision, reason, sensitive, ct);
         return r.Status == ConfigStatus.Forbidden ? ConfigResult<AttachmentView>.Fail(ConfigStatus.NotFound, "attachment_not_found") : r;
     }
+
+    // ---- scan workflow and stored quota (owner security direction and decisions of 2026-12-11)
+    public async Task<ConfigResult<RescanOutcome>> RescanAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.RescanAsync(user, company, id, ct);
+
+    public async Task<ConfigResult<RescanOutcome>> ApproveReleaseAsync(Guid user, Guid company, Guid id, string? reason, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.ApproveReleaseAsync(user, company, id, reason, ct);
+
+    public async Task<ConfigResult<RescanOutcome>> RejectReleaseAsync(Guid user, Guid company, Guid id, CancellationToken ct = default) =>
+        !await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct) ? Denied<RescanOutcome>() : await attachments.RejectReleaseAsync(user, company, id, ct);
+
+    private async Task<bool> CanConfigureQuota(Guid user, Guid company, string what, CancellationToken ct)
+    {
+        if (await Can(user, company, PermissionCatalog.Codes.AttachmentQuotaConfigure, ct)) return true;
+        await attachments.AuditQuotaRefusalAsync(user, company, what, "forbidden", ct);   // refusal code and audit (owner decision Q1)
+        return false;
+    }
+
+    /// <summary>Only an administrator holding the DEDICATED permission may request an increase; the requester can never approve it.</summary>
+    public async Task<ConfigResult<QuotaLimitView>> RequestQuotaAsync(Guid user, Guid company, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, "request", ct) ? Denied<QuotaLimitView>() : await attachments.RequestQuotaAsync(user, company, bytes, warnPercent, criticalPercent, reason, ct);
+
+    public async Task<ConfigResult<QuotaLimitView>> DecideQuotaAsync(Guid user, Guid company, Guid requestId, bool approve, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, approve ? "approval" : "rejection", ct) ? Denied<QuotaLimitView>() : await attachments.DecideQuotaAsync(user, company, requestId, approve, reason, ct);
+
+    public async Task<ConfigResult<QuotaLimitView>> LowerQuotaAsync(Guid user, Guid company, long bytes, int warnPercent, int criticalPercent, string? reason, CancellationToken ct = default) =>
+        !await CanConfigureQuota(user, company, "lowering", ct) ? Denied<QuotaLimitView>() : await attachments.LowerQuotaAsync(user, company, bytes, warnPercent, criticalPercent, reason, ct);
 }

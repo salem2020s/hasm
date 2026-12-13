@@ -38,6 +38,8 @@ def parse_args(argv=None):
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
     p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
+    p.add_argument('--no-progress-turns', type=int, default=None, help='Supervised --autocontinue: stop after N consecutive turns (2..200, default 8; recovery turns included) without a git-visible change in the workdir')
+    p.add_argument('--max-runtime-hours', type=float, default=None, help='Supervised --autocontinue: optional wall-clock limit; stops at the next turn boundary (default: none)')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
     p.add_argument('--reservation', default=None, help='Worker mode: reservation JSON file staged by local-sdk-task fetch')
     a = p.parse_args(argv)
@@ -47,6 +49,10 @@ def parse_args(argv=None):
         p.error('--slot and --reservation apply only to --worker')
     if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
     if a.autocontinue and (not a.supervised or not (0 < a.autocontinue <= 100000 or a.autocontinue == float('inf'))): p.error('--autocontinue applies only to --supervised and must be 1..100000 or unlimited')
+    if (a.no_progress_turns is not None or a.max_runtime_hours is not None) and not a.autocontinue: p.error('--no-progress-turns and --max-runtime-hours apply only to --supervised --autocontinue')
+    if a.no_progress_turns is not None and not 2 <= a.no_progress_turns <= 200: p.error('--no-progress-turns must be 2..200')
+    if a.max_runtime_hours is not None and (not math.isfinite(a.max_runtime_hours) or a.max_runtime_hours <= 0): p.error('--max-runtime-hours must be finite and positive')
+    if a.no_progress_turns is None: a.no_progress_turns = NO_PROGRESS_DEFAULT
     if a.budget is not None and (not math.isfinite(a.budget) or a.budget <= 0):
         p.error('--budget must be finite and positive')
     if a.budget is not None and not (a.pilot or a.worker or a.supervised):
@@ -327,11 +333,15 @@ def supervised_setup(args, here=None):
             'brief': need['TASK.md'].read_text(encoding='utf-8-sig'), 'finish': finish.read_text(encoding='utf-8').strip() if finish.is_file() else None}
 
 
-def run_argv(s, argv, timeout, clean=False):
+def _cmd_env(s, argv, clean):
     # argv array, no shell; inside WSL through `wsl.exe --exec` on Windows; env -C sets the workdir; the API key is never handed over
     pre = ['/usr/bin/env'] + (['-i'] if clean else []) + ['-C', s['linux']] + (['PATH=/usr/local/bin:/usr/bin:/bin'] if clean else [])
     cmd = (['wsl.exe', '-d', s['distro'], '--exec'] if s['distro'] else []) + pre + list(argv)
-    env = {k: v for k, v in os.environ.items() if k not in secret_env_names()}
+    return cmd, {k: v for k, v in os.environ.items() if k not in secret_env_names()}
+
+
+def run_argv(s, argv, timeout, clean=False):
+    cmd, env = _cmd_env(s, argv, clean)
     r = subprocess.run(cmd, capture_output=True, timeout=timeout, shell=False, env=env, stdin=subprocess.DEVNULL)
     return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
 
@@ -649,6 +659,86 @@ def autocontinue_decision(left, text, tools_used, idle):
     return True, 'continue', idle
 
 
+NO_PROGRESS_DEFAULT = 8   # PR-779 review L7: consecutive turns (recovery and tool-using turns included) with an unchanged progress marker before auto-continue stops
+
+
+def _sha(b): import hashlib; return hashlib.sha256(b.encode('utf-8', 'replace') if isinstance(b, str) else b).hexdigest()[:16]
+
+
+DIFF_HASH_CAP = 64 * 1024 * 1024   # bytes of `git diff` hashed per turn (streamed; never held in memory)
+
+
+def stream_hash(s, argv, timeout, cap=DIFF_HASH_CAP):
+    """(rc, short sha256) of the stdout of an argv command (env -i, scrubbed, no shell, stderr discarded), streamed in 64 KiB chunks; at most cap bytes are hashed, then the
+    process is stopped and the digest marks the cut (rc 0). A timeout kills the process (rc != 0, so no marker)."""
+    import hashlib, threading
+    cmd, env = _cmd_env(s, argv, True)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, shell=False, env=env)
+    timer = threading.Timer(timeout, p.kill); timer.start(); h, n, cut = hashlib.sha256(), 0, False
+    try:
+        while not cut:
+            b = p.stdout.read(65536)
+            if not b: break
+            take = b[:cap - n]; h.update(take); n += len(take); cut = n >= cap
+        if cut: p.kill(); h.update(b'|capped')
+        rc = p.wait()
+    finally:
+        timer.cancel(); p.stdout.close()
+    return (0 if cut else rc), h.hexdigest()[:16]
+
+
+def progress_marker(s, timeout=60, diff_cap=DIFF_HASH_CAP):
+    """Git-only progress marker of the supervised workdir, or None when git fails (None NEVER counts as progress). argv arrays through run_argv (no shell, env -i,
+    secrets scrubbed, the same git_argv options as /commit): HEAD, a hash of `status --porcelain=v1 -z`, a hash of the full diff against HEAD (an edit of an already
+    modified or staged file changes it; this is a superset of `diff --numstat`), plus the count of files under docs/evidence. Re-editing an UNTRACKED file is not
+    visible (git-only by design). Never raises."""
+    try:
+        parts = []
+        for argv in (('rev-parse', '--verify', '-q', 'HEAD'), ('status', '--porcelain=v1', '-z', '--untracked-files=all')):
+            rc, out = run_argv(s, git_argv(*argv), timeout, clean=True)
+            if rc != 0: return None
+            parts.append(out.strip() if argv[0] == 'rev-parse' else _sha(out))
+        if not re.fullmatch(r'[0-9a-f]{40,64}', parts[0]): return None
+        rc, dh = stream_hash(s, git_argv('diff', 'HEAD', '--no-ext-diff', '--no-textconv', '--no-color', '--binary'), timeout, diff_cap)
+        if rc != 0: return None
+        parts.append(dh)
+        docs = os.path.join(s['cwd'], 'docs'); ev = os.path.join(docs, 'evidence')
+        parts.append(str(sum(len(f) for _, _, f in os.walk(ev)) if os.path.isdir(ev) and not os.path.islink(docs) and not os.path.islink(ev) else 0))
+        return '|'.join(parts)
+    except Exception:
+        return None
+
+
+def progress_step(prev, marker, stalled, limit):
+    """(new_prev, new_stalled, stop). Progress only when both markers are known and differ; an unknown marker (git failure) counts as NO progress and keeps prev."""
+    progress = marker is not None and prev is not None and marker != prev
+    stalled = 0 if progress else stalled + 1
+    stop = stalled >= limit
+    return (marker if marker is not None else prev), stalled, stop
+
+
+def runtime_exceeded(t0, hours, now):
+    return hours is not None and now - t0 >= hours * 3600
+
+
+def record_stop(s, reason):
+    """Writes the stop reason to <workdir>/.local-worker/STOP_REASON (console-side, never a model tool; .local-worker is excluded from git). Refuses a symlinked directory or file."""
+    try:
+        lw = os.path.join(s['cwd'], '.local-worker')
+        if os.path.islink(lw) or os.path.realpath(lw) != os.path.join(os.path.realpath(s['cwd']), '.local-worker'): return False
+        import stat
+        fd = os.open(os.path.join(lw, 'STOP_REASON'), os.O_WRONLY | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NDELAY', 0), 0o644)   # O_NDELAY: a FIFO never waits for a reader
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return False   # no FIFO, device or hard link to another file
+            os.ftruncate(fd, 0); os.write(fd, f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n'.encode('utf-8'))
+        finally:
+            os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
 def _one_line(v, n=140):
     t = ' '.join(str(v).split())
     return t if len(t) <= n else t[:n - 3] + '...'
@@ -744,6 +834,7 @@ async def pilot(args):
     session = cost = started = None
     paused = False; tokens = 0; last_ckpt = None
     auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0
+    np_on = auto_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
     last = 'READY'
     budget_label = 'none' if args.budget is None else f'${args.budget:.2f} requested'
 
@@ -767,7 +858,7 @@ async def pilot(args):
 
     async with ClaudeSDKClient(options=options) as client:
         async def worker():
-            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools
+            nonlocal busy, interrupting, started, sent, results, session, cost, last, tokens, auto_left, idle_turns, turn_text, turn_tools, np_prev, np_stalled, auto_on
             while not closing.is_set() and not fault.is_set():
                 await wake.wait(); wake.clear()
                 while pending and not closing.is_set() and not fault.is_set() and not paused:
@@ -796,7 +887,7 @@ async def pilot(args):
                                 results += 1; got_result = True; last = msg.subtype
                                 print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')
                                 if recoverable_result(msg.subtype, sctx is not None, auto_left):
-                                    auto_left -= 1; idle_turns = 0; last = 'TURN LIMIT (recovering)'
+                                    auto_left -= 1; last = 'TURN LIMIT (recovering)'
                                     pending.append(RECOVER_PROMPT); print(f'[Turn limit reached, recovering automatically: {auto_left} auto-continues left]')
                                 elif msg.is_error:
                                     if interrupting and msg.subtype == 'error_during_execution':
@@ -806,10 +897,15 @@ async def pilot(args):
                                         fault.set(); pending.clear()
                                 if args.budget is not None and cost is not None and cost >= args.budget:
                                     fault.set(); pending.clear(); print('[Requested cap reached; no further prompts]')
-                                if auto_left and not msg.is_error and not fault.is_set() and not pending and not paused:
+                                if auto_on and not msg.is_error and not fault.is_set() and not pending and not paused:   # review: also when the allowance reached 0
                                     go, why, idle_turns = autocontinue_decision(auto_left, ' '.join(turn_text), turn_tools, idle_turns)
                                     if go: auto_left -= 1; pending.append(AUTOCONTINUE_PROMPT); print(f'[Auto-continue: {auto_left} left]')
-                                    else: auto_left = 0; print(f'[Auto-continue stopped: {why}]')
+                                    else: auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
+                                if np_on and not fault.is_set():   # after EVERY completed or recovered turn; an unknown marker (git failure) is no progress
+                                    np_prev, np_stalled, np_stop = progress_step(np_prev, await asyncio.get_running_loop().run_in_executor(None, progress_marker, sctx), np_stalled, args.no_progress_turns)
+                                    why = f'no progress in {args.no_progress_turns} turns' if np_stop else 'maximum runtime reached' if runtime_exceeded(t_run, args.max_runtime_hours, time.monotonic()) else None
+                                    if why and pending and pending[-1] in (RECOVER_PROMPT, AUTOCONTINUE_PROMPT):
+                                        pending.pop(); auto_left = 0; auto_on = False; print(f'[Auto-continue stopped: {why}]'); record_stop(sctx, why)
                         if not got_result:
                             raise RuntimeError('Response ended without result; stop and inspect session')
                     except Exception as exc:
@@ -817,6 +913,7 @@ async def pilot(args):
                     finally:
                         busy = False; interrupting = False
                         if wctx is not None and fault.is_set(): close_worker_session(wctx)
+                        if np_on and fault.is_set(): record_stop(sctx, f'stopped on an error or the budget cap (last result: {last})')
                     if fault.is_set(): return
 
         task = asyncio.create_task(worker())

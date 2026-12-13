@@ -14,7 +14,7 @@ public sealed record GuardFunctionReplacement(string Migration, string Checksum,
 /// One owner-approved removal of NOT NULL from ONE column (the statement "ALTER TABLE t ALTER COLUMN c DROP NOT NULL", nothing else of DROP exists as an allowed form). The entry is bound to the exact content of the
 /// migration (its checksum), the table and the column, so an edited migration, another column or another table can never reuse it. Owner decision D-485 (OQ-7 option (a)).
 /// </summary>
-public sealed record GuardNotNullDrop(string Migration, string Checksum, string Table, string Column, string Justification);
+public sealed record GuardNotNullDrop(MigrationSet Set, int Version, string Migration, string Checksum, string Table, string Column, string Justification);
 
 /// <summary>
 /// The migration guard (owner decision 2026-11-21, Q5 of docs/PHASE-3.8D-RESUME-REVIEW.md; design: docs/MIGRATION-GUARD.md).
@@ -151,7 +151,7 @@ public static partial class MigrationGuard
             var analysis = Analyze(script.Sql);
             if (analysis.Violation is not null) throw new MigrationException($"Migration {script.Name} {analysis.Violation}");
             EnsureTriggerSwitchesApproved(script, analysis);
-            var dropProblem = NotNullDropProblem(ApprovedNotNullDrops, script.Name, script.Checksum, analysis);
+            var dropProblem = NotNullDropProblem(ApprovedNotNullDrops, script.Name, script.Checksum, analysis, script.Set, script.Version);
             if (dropProblem is not null) throw new MigrationException(dropProblem);
             foreach (var function in analysis.ReplacedFunctions)
             {
@@ -177,11 +177,13 @@ public static partial class MigrationGuard
     }
 
     /// <summary>The refusal for a script that removes NOT NULL from a column that is not listed (for exactly this migration name, checksum, table and column) in <paramref name="approved"/>, or null. The list is a parameter so the tests can prove each condition on its own.</summary>
-    internal static string? NotNullDropProblem(IReadOnlyList<GuardNotNullDrop> approved, string migration, string checksum, Analysis analysis)
+    internal static string? NotNullDropProblem(IReadOnlyList<GuardNotNullDrop> approved, string migration, string checksum, Analysis analysis, MigrationSet? set = null, int? version = null)
     {
         foreach (var (table, column) in analysis.DroppedNotNull ?? [])
         {
-            if (approved.Any(a => a.Migration == migration && a.Checksum == checksum && Key(a.Table) == table && Key(a.Column) == column)) continue;
+            // V-14 L-2: when the set and number are known (EnsureAcceptableSet) the entry must be bound to them as well, like ApprovedTriggerSwitches; the single-script check (EnsureAcceptable, before a set is assigned) keeps name and checksum.
+            if (approved.Any(a => a.Migration == migration && a.Checksum == checksum && Key(a.Table) == table && Key(a.Column) == column
+                                  && (set is null || a.Set == set) && (version is null || a.Version == version))) continue;
             return $"Migration {migration} (checksum {checksum}) removes NOT NULL from column {Show(column)} of table {Show(table)}. Relaxing a column constraint is a safeguard change and is refused unless the exact migration, checksum, table and column " +
                    "are on the owner-approved allowlist (MigrationGuard.ApprovedNotNullDrops; procedure in docs/DEVELOPMENT.md and docs/MIGRATION-GUARD.md). This migration is refused.";
         }
@@ -283,6 +285,9 @@ public static partial class MigrationGuard
         if (TriggerSwitch().Count(lexed.Scan) != canonical)
             return Refuse("switches a trigger or rule in a form other than the whole top-level statements \"ALTER TABLE <table> DISABLE TRIGGER <name>\" / " +
                           "\"ALTER TABLE <table> ENABLE TRIGGER <name>\" (for example ALL, USER, REPLICA, ALWAYS, RULE, several actions in one ALTER TABLE, or inside a DO block, function or string); not allowed.");
+        // V-14 L-1: the raw text (line comments removed, block comments and strings NOT removed) must contain exactly as many whole "DROP NOT NULL" statements as were accepted; a statement text hidden in a block comment or string is refused fail-closed.
+        if (NotNullDropText().Count(LegacyLineComment().Replace(sql, "")) != notNullDrops.Count)
+            return Refuse("contains the text of a NOT NULL removal that is not a whole top-level statement (for example inside a block comment or a string); not allowed.");
         if (AnyNotNullDrop().Count(lexed.Scan) != notNullDrops.Count)
             return Refuse("removes NOT NULL in a form other than the whole top-level statement \"ALTER TABLE <table> ALTER COLUMN <column> DROP NOT NULL\" (for example inside a DO block, a function, a string or combined with other actions); not allowed.");
         if (AnyExecute().Count(lexed.Code) != acceptedExecutes)
