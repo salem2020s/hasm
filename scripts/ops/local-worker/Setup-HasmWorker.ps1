@@ -76,9 +76,15 @@ function Verify-Isolation {
 set -u
 fail=0
 bad() { echo "ISOLATION_FAIL: $1"; fail=1; }
-[ -z "$(ls -A /mnt 2>/dev/null)" ] || bad "/mnt is not empty: $(ls /mnt | tr '\n' ' ')"
+# actual Windows mounts (9p/drvfs with a drive-letter source), not directory presence; /mnt/wsl and /mnt/wslg are WSL system mounts
+win=$(findmnt -rn -o SOURCE,FSTYPE,TARGET 2>/dev/null | awk '$1 ~ /^[A-Za-z]:/ || $2 == "drvfs" {print $3}' | tr '\n' ' ')
+[ -z "$win" ] || bad "Windows drive mounted: $win"
+for d in /mnt/*; do [ -e "$d" ] || continue; case "$d" in /mnt/wsl|/mnt/wslg) continue;; esac; { [ -z "$(ls -A "$d" 2>/dev/null)" ] && ! mountpoint -q "$d"; } || bad "residual /mnt entry is not an empty plain directory: $d"; done
 [ "$(id -un)" = "__U__" ] || bad "default user is $(id -un)"
-[ ! -e /proc/sys/fs/binfmt_misc/WSLInterop ] && [ ! -e /proc/sys/fs/binfmt_misc/WSLInterop-late ] || bad "WSL interop is enabled"
+# the kernel registration is shared by the whole WSL VM and may still read "enabled"; the effective behaviour is tested from PowerShell below
+echo "INFO: binfmt WSLInterop: $(head -1 /proc/sys/fs/binfmt_misc/WSLInterop 2>/dev/null || echo absent)"
+case " $(id -nG) " in *" sudo "*|*" docker "*|*" lxd "*|*" admin "*|*" wheel "*|*" root "*) bad "privileged group membership: $(id -nG)";; esac
+if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then bad "passwordless sudo works"; fi
 command -v cmd.exe >/dev/null 2>&1 && bad "cmd.exe is on PATH"
 command -v powershell.exe >/dev/null 2>&1 && bad "powershell.exe is on PATH"
 for p in .ssh .config/gh .git-credentials .netrc .claude .npmrc .nuget/NuGet .docker .aws .azure .kube .gnupg .config/gcloud .vscode-server; do
@@ -94,6 +100,16 @@ hits=$( { find "$HOME" -maxdepth 1 -type f -name '.*' ; find "$HOME" -maxdepth 5
   $r = Wsl-Script $chk $U
   Write-Host $r
   if ($r -notmatch 'ISOLATION_OK') { Fail 'isolation verification failed (see ISOLATION_FAIL lines above); nothing was launched' }
+  # effective interop test: place a harmless Windows executable in the distro and try to run it; it must NOT run
+  $src = Join-Path $env:SystemRoot 'System32\whoami.exe'
+  $dest = $null
+  foreach ($unc in ('\\wsl.localhost\' + $Worker + '\tmp'), ('\\wsl$\' + $Worker + '\tmp')) { if (Test-Path $unc) { $dest = $unc; break } }
+  if (-not $dest) { Fail 'cannot reach the distro file system from Windows to run the effective interop test (fail closed)' }
+  Copy-Item $src (Join-Path $dest 'hasm-iso-test.exe') -Force
+  $t = Wsl-Script 'chmod +x /tmp/hasm-iso-test.exe; out=$(/tmp/hasm-iso-test.exe 2>&1); rc=$?; rm -f /tmp/hasm-iso-test.exe; echo "EXEC_RC=$rc"; echo "EXEC_OUT=$out"' $U
+  Write-Host $t
+  if ($t -notmatch 'EXEC_RC=(\d+)' -or [int]$Matches[1] -eq 0 -or $t -match [regex]::Escape($env:USERNAME)) { Fail 'EFFECTIVE INTEROP: a Windows executable ran inside HASM-Worker; interop is not disabled (nothing was launched)' }
+  Info 'effective interop test: a Windows executable cannot be run from the distro'
   # the key must reach the distro through WSLENV only, with interop disabled
   if (-not $env:ANTHROPIC_API_KEY) {
     $sec = Read-Host -AsSecureString 'Dedicated, spend-limited ANTHROPIC_API_KEY (held in this process only, never written to disk)'
@@ -108,7 +124,7 @@ hits=$( { find "$HOME" -maxdepth 1 -type f -name '.*' ; find "$HOME" -maxdepth 5
 
 # ---------- launch mode ----------
 if ($Launch) {
-  foreach ($s in 'imported', 'configured', 'scrubbed', 'kit', 'workspace', 'restored') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
+  foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened', 'kit', 'workspace', 'restored') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
   Verify-Isolation
   $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
   Info 'starting Claude Local on LW-M1 (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.'
@@ -199,6 +215,20 @@ echo SCRUBBED
 '@
   Write-Host (Wsl-Script $scrub.Replace('__U__', $U) 'root')
   Mark 'scrubbed'
+}
+
+# 5b. unnecessary privileges removed in the copy only (resumable; also runs on setups made by an earlier version)
+if (-not (Done 'hardened')) {
+  $hard = @'
+set -e
+for g in sudo docker lxd admin wheel; do getent group "$g" >/dev/null 2>&1 && gpasswd -d __U__ "$g" >/dev/null 2>&1 || true; done
+for f in /etc/sudoers.d/*; do [ -f "$f" ] && grep -qE '(^|[[:space:]])__U__[[:space:]]' "$f" && rm -f "$f" || true; done
+for d in /mnt/*; do case "$d" in /mnt/wsl|/mnt/wslg) continue;; esac; [ -d "$d" ] && ! mountpoint -q "$d" && rmdir "$d" 2>/dev/null || true; done
+echo "GROUPS: $(id -nG __U__)"
+echo HARDENED
+'@
+  Write-Host (Wsl-Script $hard.Replace('__U__', $U) 'root')
+  Mark 'hardened'
 }
 
 # 6. isolation check before anything else runs in the copy
