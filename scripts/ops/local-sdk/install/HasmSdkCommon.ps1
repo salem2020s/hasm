@@ -17,14 +17,15 @@ function Read-KitPolicy([string]$Target) {
 function Resolve-Distro([string]$Distro, [string]$Target) { if ($Distro) { return $Distro }; return [string](Read-KitPolicy $Target).wsl_distribution }
 
 # wsl.exe -d <distro> -u <user> --exec <argv...>   (argument ARRAY, no shell)
-function Invoke-Wsl([string]$Distro, [string]$User, [string[]]$Argv) {
+function Invoke-Wsl([string]$Distro, [string]$User, [string[]]$Argv, [switch]$Live) {
   $a = @()
   if ($Distro) { $a += @('-d', $Distro) }
   if ($User) { $a += @('-u', $User) }
   $a += '--exec'; $a += $Argv
   # Captured through Invoke-NativeCapture (no 2>&1, no NativeCommandError under 'Stop'): stdout lines are returned, stderr lines are shown, $LASTEXITCODE is set.
-  $r = Invoke-NativeCapture 'wsl.exe' $a
-  foreach ($e in $r.Err) { Write-Host $e }
+  # -Live shows stdout and stderr lines as they arrive, in order (long install/validate steps); otherwise stderr lines are shown after the call.
+  $r = Invoke-NativeCapture 'wsl.exe' $a -Live:$Live
+  if (-not $Live) { foreach ($e in $r.Err) { Write-Host $e } }
   return $r.Out
 }
 function Invoke-SdkNode([string]$Distro, [string]$User, [string]$Script, [string[]]$ScriptArgs) {

@@ -4,7 +4,7 @@
 // F-08: arguments are checked BEFORE anything else runs (before any require of the test helpers, before any process is spawned or any account/directory is touched):
 // --help or an unknown option prints the usage and exits 2 without starting any validation.
 const USAGE = 'usage: local-sdk-validate.sh [--profile linux-ci|windows-wsl-kit] [--config <file>] [--kit-dir <dir>] [--summary-out <file>] [--windows-gates <base64 json>] [--skip-mutation]\n'
-  + '  Runs the full Local SDK validation (about 5 to 17 minutes; it creates test uids in 59900-59999 and removes ONLY what this run created). Exit 0 PASS, 1 FAIL, 4 NOT_VERIFIED, 2 usage.\n'
+  + '  Runs the full Local SDK validation (about 5 to 17 minutes; it creates test uids in 59900-59999 and kills only its own processes and removes only directories it created and test accounts that did not exist at start). Exit 0 PASS, 1 FAIL, 4 NOT_VERIFIED, 2 usage.\n'
   + '  Serialise concurrent runs on one machine with: flock /tmp/hasm-local-sdk-validate.lock bash scripts/ops/local-sdk-validate.sh --profile linux-ci\n';
 {
   const VALUE_FLAGS = ['--profile', '--config', '--kit-dir', '--summary-out', '--windows-gates', '--test-facts']; const BOOL_FLAGS = ['--skip-mutation', '--skip-suites'];
@@ -67,7 +67,7 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js', 'scripts/ops/local-sdk/tests/ps-native-helpers.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');

@@ -98,13 +98,16 @@ test('F-05: the isolation script writes `hosts: files dns` and copies resolv.con
 // ------------------------------------------------------------- F-14: --prefix must not create the production accounts
 const rt = IS_ROOT ? test : (n) => test(n, { skip: 'NOT VERIFIED: needs root' });
 const has = (db, k) => spawnSync('/usr/bin/getent', [db, k], { encoding: 'utf8' }).status === 0;
-rt('F-14: install-wsl.sh --prefix with the production account names is refused before anything is created, the explicit flag is the only way', () => {
-  if (has('group', 'hasm-sdk') || has('passwd', 'hasm-broker')) return;   // the owner's real accounts exist here: nothing to prove, never touch them
+test('F-14: install-wsl.sh --prefix with the production account names is refused before anything is created, the explicit flag is the only way (fake account tools: runs everywhere, never touches a real account)', () => {
   const P = fs.mkdtempSync(path.join(os.tmpdir(), 'lspfx-')); try {
+    // stub account tools first on PATH: `getent` finds nothing, every creating tool only logs. With the guard removed the script would call groupadd/useradd (logged here, NOT executed).
+    const bin = path.join(P, 'bin'); fs.mkdirSync(bin); const log = path.join(P, 'calls.log');
+    for (const t of ['groupadd', 'useradd', 'usermod', 'groupmod', 'userdel', 'groupdel', 'chown']) fs.writeFileSync(path.join(bin, t), `#!/bin/sh\necho "${t} $*" >> ${log}\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'getent'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
     fs.mkdirSync(path.join(P, 'kit')); fs.writeFileSync(path.join(P, 'kit', 'hasm_resource_policy.json'), '{}');
-    const r = spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user'], { encoding: 'utf8' });
+    const r = spawnSync('bash', [path.join(INST, 'install-wsl.sh'), '--source', REPO, '--kit-dir', path.join(P, 'kit'), '--prefix', path.join(P, 'root'), '--skip-user', '--no-preflight'], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, HOME: P } });
     assert.notEqual(r.status, 0); assert.match(r.stderr, /--prefix does NOT relocate accounts/); assert.match(r.stderr, /allow-real-accounts-with-prefix/);
-    assert.equal(has('group', 'hasm-sdk'), false); assert.equal(has('passwd', 'hasm-broker'), false); assert.ok(!fs.existsSync(path.join(P, 'root')), 'nothing was created');
+    assert.ok(!fs.existsSync(log), `no account tool was called: ${fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''}`); assert.ok(!fs.existsSync(path.join(P, 'root')), 'nothing was created');
   } finally { fs.rmSync(P, { recursive: true, force: true }); }
 });
 test('preflight: a symlinked /usr/bin/dotnet style executable is accepted (real fs), node 24 passes (owner machine facts)', () => {

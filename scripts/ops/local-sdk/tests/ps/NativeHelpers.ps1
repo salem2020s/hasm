@@ -48,5 +48,16 @@ Check 'hint.shown' ($h -match 'wsl\.exe --terminate Ubuntu-24\.04') $h
 $env:STUB_MODE = 'id_group'; $h = Get-WslGroupHint 'Ubuntu-24.04'
 Check 'hint.silent' ($h -eq '') $h
 
+# L4: -Live shows stdout and stderr lines in arrival order WHILE the command runs (the JSON line is collected, not echoed); the returned objects are the same as in the buffered mode
+$env:STUB_MODE = 'live'
+$o = @(Invoke-WslCapture 'D' 'root' @('/bin/x') -Live 6>&1 | ForEach-Object { [string]$_ })
+$shown = @($o | Where-Object { $_ -match '^(a1|e1|a2|e2)$' }) -join '|'
+Check 'live.order' ($shown -eq 'a1|e1|a2|e2') $shown
+Check 'live.json-not-echoed' (@($o | Where-Object { $_ -eq '{"schema":"x"}' }).Count -eq 0) ($o -join '|')
+$r = Invoke-WslCapture 'D' 'root' @('/bin/x') -Live 6>$null
+Check 'live.result' (($r.ExitCode -eq 4) -and ((@($r.Out) -join '|') -eq 'a1|a2|{"schema":"x"}') -and ((@($r.Err) -join '|') -eq 'e1|e2')) ((@($r.Out) -join '|') + ' / ' + (@($r.Err) -join '|') + ' / ' + $r.ExitCode)
+$null = Invoke-Wsl 'D' 'root' @('/bin/x') -Live 6>$null
+Check 'live.invoke-wsl-exit' ($global:LASTEXITCODE -eq 4) "$($global:LASTEXITCODE)"
+
 if ($fails.Count -gt 0) { $fails | ForEach-Object { Write-Output "FAIL $_" }; exit 1 }
 Write-Output 'OK'

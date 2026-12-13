@@ -93,6 +93,7 @@ const MUTANTS = [
   { id: 'snapshot-config-copied-from-worktree', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "fs.writeFileSync(path.join(snap, 'config'), SNAP_CONFIG);", to: "fs.copyFileSync(path.join(dirs.commonDir, 'config'), path.join(snap, 'config'));" },
   { id: 'snapshot-lazy-fetch-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_NO_LAZY_FETCH: '1'", to: "GIT_NO_LAZY_FETCH: '0'" },
   { id: 'snapshot-protocols-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_ALLOW_PROTOCOL: 'none'", to: "GIT_ALLOW_PROTOCOL: 'ext:file:ssh'" },
+  { id: 'process-ledger-ignored', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'kit.test.js', from: '|| hasRunId(pid) || ledgerHas(pid); }', to: '|| hasRunId(pid); }' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

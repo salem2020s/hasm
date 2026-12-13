@@ -41,7 +41,7 @@ function ConvertTo-CleanLines([string]$Text) {
 }
 # Runs a native executable with an argument array and returns [pscustomobject]@{ ExitCode; Out; Err } (Out/Err are string arrays without NULs). Never throws for a non-zero exit code
 # or for output on stderr; $global:LASTEXITCODE is set to the exit code so existing callers keep working.
-function Invoke-NativeCapture([string]$File, [string[]]$ArgList) {
+function Invoke-NativeCapture([string]$File, [string[]]$ArgList, [switch]$Live) {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $File
   $psi.Arguments = (@($ArgList | ForEach-Object { ConvertTo-CmdArg ([string]$_) }) -join ' ')
@@ -52,20 +52,41 @@ function Invoke-NativeCapture([string]$File, [string[]]$ArgList) {
   $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
   $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
   $p = [System.Diagnostics.Process]::Start($psi)
-  $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
-  $p.WaitForExit()
-  $res = [pscustomobject]@{ ExitCode = [int]$p.ExitCode; Out = @(ConvertTo-CleanLines $so.Result); Err = @(ConvertTo-CleanLines $se.Result) }
+  if (-not $Live) {
+    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
+    $p.WaitForExit()
+    $res = [pscustomobject]@{ ExitCode = [int]$p.ExitCode; Out = @(ConvertTo-CleanLines $so.Result); Err = @(ConvertTo-CleanLines $se.Result) }
+  } else {
+    # -Live: every line is shown AS IT ARRIVES, stdout and stderr in arrival order (a long wsl.exe step no longer looks hung). Lines that start with '{' (the machine-readable JSON summary) are
+    # collected but not echoed; the caller prints them. Lines are still returned in Out/Err exactly as in the buffered mode.
+    $outL = New-Object 'System.Collections.Generic.List[string]'; $errL = New-Object 'System.Collections.Generic.List[string]'
+    $ot = $p.StandardOutput.ReadLineAsync(); $et = $p.StandardError.ReadLineAsync()
+    while (($null -ne $ot) -or ($null -ne $et)) {
+      $moved = $false
+      if (($null -ne $ot) -and $ot.IsCompleted) {
+        $l = $ot.Result; $moved = $true
+        if ($null -eq $l) { $ot = $null } else { $c = ([string]$l) -replace "`0", ''; $outL.Add($c); if (-not $c.StartsWith('{')) { Write-Host $c }; $ot = $p.StandardOutput.ReadLineAsync() }
+      }
+      if (($null -ne $et) -and $et.IsCompleted) {
+        $l = $et.Result; $moved = $true
+        if ($null -eq $l) { $et = $null } else { $c = ([string]$l) -replace "`0", ''; $errL.Add($c); Write-Host $c; $et = $p.StandardError.ReadLineAsync() }
+      }
+      if (-not $moved) { Start-Sleep -Milliseconds 40 }
+    }
+    $p.WaitForExit()
+    $res = [pscustomobject]@{ ExitCode = [int]$p.ExitCode; Out = @(ConvertTo-CleanLines (($outL.ToArray()) -join "`n")); Err = @(ConvertTo-CleanLines (($errL.ToArray()) -join "`n")) }
+  }
   $p.Dispose()
   $global:LASTEXITCODE = $res.ExitCode
   return $res
 }
 # wsl.exe -d <distro> -u <user> --exec <argv...>, captured (argument ARRAY, no shell).
-function Invoke-WslCapture([string]$Distro, [string]$User, [string[]]$Argv) {
+function Invoke-WslCapture([string]$Distro, [string]$User, [string[]]$Argv, [switch]$Live) {
   $a = @()
   if ($Distro) { $a += @('-d', $Distro) }
   if ($User) { $a += @('-u', $User) }
   $a += '--exec'; $a += $Argv
-  return (Invoke-NativeCapture 'wsl.exe' $a)
+  return (Invoke-NativeCapture 'wsl.exe' $a -Live:$Live)
 }
 # One-line hint printed when the worker's new hasm-sdk group membership is not yet effective in the running WSL session (audit F-08): logging in again is not enough.
 function Get-WslGroupHint([string]$Distro, [string]$Group = 'hasm-sdk') {

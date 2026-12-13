@@ -50,7 +50,7 @@ if ($PSCmdlet.ShouldProcess($Target, 'install console, adapters and WSL side')) 
   $srcWsl = ConvertTo-WslPath $Distro $Source; $kitWsl = ConvertTo-WslPath $Distro $Target
   $iargs = @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk/install/install-wsl.sh", '--source', $srcWsl, '--kit-dir', $kitWsl)
   if ($WorkerUser) { $iargs += @('--worker-user', $WorkerUser) }
-  Invoke-Wsl $Distro 'root' $iargs
+  $null = Invoke-Wsl $Distro 'root' $iargs -Live   # progress of the long WSL install step is shown as it happens
   if ($LASTEXITCODE -ne 0) { throw "install-wsl.sh failed with exit code $LASTEXITCODE" }
 
   # Windows copies of the adapters: only if they match the release manifest; owner-only ACL (the broker never executes these copies)

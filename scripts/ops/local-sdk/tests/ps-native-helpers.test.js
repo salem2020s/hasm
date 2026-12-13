@@ -58,6 +58,7 @@ case "$STUB_MODE" in
   manifest_bad) echo 'wsl: no distribution';;
   id_nogroup) echo 'hasm1 adm';;
   id_group) echo 'hasm1 adm hasm-sdk';;
+  live) echo a1; sleep 0.3; echo e1 >&2; sleep 0.3; echo a2; sleep 0.3; echo e2 >&2; echo '{"schema":"x"}'; exit 4;;
 esac
 exit 0
 `;

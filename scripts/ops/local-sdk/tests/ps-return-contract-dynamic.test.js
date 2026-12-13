@@ -28,6 +28,7 @@ if (process.env.HASM_SDK_PROFILE !== 'windows-wsl-kit') {
     try {
       const m = src.replace(/(function Assert-AdapterHashes[\s\S]*?)return , \(\[string\[\]\]\$bad\.ToArray\(\)\)/, '$1return $bad'); assert.notEqual(m, src);
       const f = path.join(d, 'HasmSdkCommon.ps1'); fs.writeFileSync(f, m, { mode: 0o644 });
+      for (const dep of fs.readdirSync(INST).filter((x) => /^HasmSdk(?!Common)[A-Za-z]*\.ps1$/.test(x))) fs.copyFileSync(path.join(INST, dep), path.join(d, dep));   // helpers the common file dot-sources (HasmSdkNative.ps1)
       const base = runPs(path.join(INST, 'HasmSdkCommon.ps1')); assert.equal(base.status, 0, 'the unmutated helper must pass first: ' + base.stdout + base.stderr);
       const r = runPs(f); assert.equal(r.status, 1, 'exit code 1 = a contract check failed (not a load error): ' + r.stdout + r.stderr);
       assert.ok(/^RESULT adapter_hashes_zero FAIL isArray=False/m.test(r.stdout), 'the zero-findings case must fail because the result is not a string[]: ' + r.stdout);

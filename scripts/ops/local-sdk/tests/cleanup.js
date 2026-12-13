@@ -14,10 +14,38 @@ const TEST_UID_MIN = 59900, TEST_UID_MAX = 59999;
 const crypto = require('crypto');
 const RUN_ID = process.env.HASM_LS_RUN || (process.env.HASM_LS_RUN = crypto.randomBytes(8).toString('hex'));
 function ppidOf(pid) { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch (e) { return null; } }
-function isOurs(pid) {
-  for (let p = pid, n = 0; p && p > 1 && n < 64; p = ppidOf(p), n += 1) if (p === process.pid) return true;
-  try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HASM_LS_RUN=${RUN_ID}`); } catch (e) { return false; }
+// Review M2: a sandboxed step has a SCRUBBED environment (no run id) and, when its parent died, it is reparented away from us. A small tracker process (started by the first process of the run)
+// therefore samples /proc every 250 ms and records the pid + start time of every process of the reserved uid range that descends from the run root or carries the run id; a later leaked process of
+// this run is recognised through that ledger. A process that was never one of ours (another run, another user) is never recorded and never touched.
+const TRACK_ROOT = Number(process.env.HASM_LS_TRACK_ROOT || 0);
+const procLedger = () => (process.env.LSDK_TMPGUARD ? path.join(process.env.LSDK_TMPGUARD, 'process-ledger.jsonl') : null);
+function descendsFrom(pid, root) { for (let p = pid, n = 0; p && p > 1 && n < 64; p = ppidOf(p), n += 1) if (p === root) return true; return false; }
+function hasRunId(pid) { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HASM_LS_RUN=${RUN_ID}`); } catch (e) { return false; } }
+function ledgerHas(pid) {
+  const f = procLedger(); if (!f) return false; const i = procInfo(pid); if (!i) return false;
+  try { return fs.readFileSync(f, 'utf8').split('\n').some((l) => { if (!l) return false; const x = JSON.parse(l); return x.pid === pid && x.start === i.start; }); } catch (e) { return false; }
 }
+function isOurs(pid) { return descendsFrom(pid, process.pid) || (TRACK_ROOT > 1 && descendsFrom(pid, TRACK_ROOT)) || hasRunId(pid) || ledgerHas(pid); }
+function startTracker() {
+  if (process.env.HASM_LS_TRACK_ROOT || !procLedger()) return null;
+  process.env.HASM_LS_TRACK_ROOT = String(process.pid);
+  const { spawn } = require('child_process');
+  const c = spawn(process.execPath, [__filename, '--track', String(process.pid), procLedger(), RUN_ID], { stdio: 'ignore', detached: true, env: { PATH: process.env.PATH } }); c.unref();
+  return c.pid;
+}
+function trackerMain(root, file, runId) {
+  const seen = new Set();
+  const tick = () => {
+    if (!procInfo(root)) process.exit(0);                                          // the run root is gone: nothing left to track
+    for (const n of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(n)) continue; const i = procInfo(n); if (!i || i.uid < TEST_UID_MIN || i.uid > TEST_UID_MAX) continue; const key = `${i.pid}:${i.start}`; if (seen.has(key)) continue;
+      let mine = descendsFrom(i.pid, root); if (!mine) { try { mine = fs.readFileSync(`/proc/${i.pid}/environ`, 'utf8').split('\0').includes(`HASM_LS_RUN=${runId}`); } catch (e) { /* unreadable */ } }
+      if (mine) { seen.add(key); try { fs.appendFileSync(file, JSON.stringify({ pid: i.pid, start: i.start }) + '\n'); } catch (e) { /* best effort */ } }
+    }
+  };
+  setInterval(() => { try { tick(); } catch (e) { /* keep tracking */ } }, 250); tick();
+}
+if (require.main === module && process.argv[2] === '--track') trackerMain(Number(process.argv[3]), process.argv[4], process.argv[5]);
 function procInfo(pid) {
   try {
     const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');          // rest[0] = state (field 3)
@@ -70,4 +98,4 @@ const STARTED = (procInfo(process.pid) || {}).start || 0;
 function runAll() { if (ran) return; ran = true; try { killTestProcesses(STARTED); } catch (e) { /* best effort */ } for (const f of fns.splice(0).reverse()) { try { f(); } catch (e) { /* best effort */ } } }
 process.on('exit', runAll);
 for (const sg of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sg, () => { runAll(); process.exit(143); });
-module.exports = { RUN_ID, isOurs, recordDir, foreignProcesses, onExit: (f) => { ran = false; fns.push(f); }, runAll, testProcesses, killTestProcesses, fixtureResidue, scrubFixtures, TEST_UID_MIN, TEST_UID_MAX };
+module.exports = { RUN_ID, isOurs, startTracker, recordDir, foreignProcesses, onExit: (f) => { ran = false; fns.push(f); }, runAll, testProcesses, killTestProcesses, fixtureResidue, scrubFixtures, TEST_UID_MIN, TEST_UID_MAX };

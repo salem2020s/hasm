@@ -21,9 +21,8 @@ $srcWsl = ConvertTo-WslPath $Distro $Source; $kitWsl = ConvertTo-WslPath $Distro
 $wg = @{ windows_adapter_hashes = $(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' }); windows_adapter_acl = $(if ($acl.Count -eq 0) { 'PASS' } else { 'FAIL' }) }
 $wgB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($wg | ConvertTo-Json -Compress)))
 # captured with separate stdout/stderr (no 2>&1 under 'Stop': audit F-03); the human table is on stderr, the JSON summary on stdout
-$cap = Invoke-WslCapture $Distro 'root' @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk-validate.sh", '--profile', 'windows-wsl-kit', '--kit-dir', $kitWsl, '--windows-gates', $wgB64)
+$cap = Invoke-WslCapture $Distro 'root' @('/usr/bin/env', 'bash', "$srcWsl/scripts/ops/local-sdk-validate.sh", '--profile', 'windows-wsl-kit', '--kit-dir', $kitWsl, '--windows-gates', $wgB64) -Live   # the human table is shown while the run is in progress (stderr and stdout in arrival order); the JSON line is printed below
 $json = (@($cap.Out) | Where-Object { $_ -match '^\{"schema":"hasm-local-sdk-validation/1"' } | Select-Object -Last 1)
-@($cap.Err) + @($cap.Out | Where-Object { $_ -ne $json }) | ForEach-Object { Write-Host $_ }
 if (-not $json) { Write-Host ('No validation summary was produced (wsl.exe exit code ' + $cap.ExitCode + ').'); exit 3 }
 Write-Output $json
 $s = $json | ConvertFrom-Json

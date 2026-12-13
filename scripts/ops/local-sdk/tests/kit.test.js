@@ -456,3 +456,13 @@ test('F-03: with a live status the ATTESTED FILE must still say RESERVED: a re-a
   const x = verifyPush(['--live-status', 'IN_PROGRESS'], { fileStatus: 'IN_PROGRESS' }); assert.equal(x.code, 12, JSON.stringify(x.v.reasons));
   assert.ok(x.v.reasons.some((r) => r.code === 'STATUS_NOT_ACTIVE' && /attested file status/.test(r.detail)), JSON.stringify(x.v.reasons)); assert.equal(x.v.facts.attested, true, 'the hash itself matched: only the status rule refuses');
 });
+test('F-08/M2: a leaked process of THIS run with a scrubbed environment whose parent died is recognised through the process ledger, reported as residue and killed', { skip: !ROOT && 'needs root and setpriv (NOT VERIFIED)' }, async () => {
+  const C = require('./cleanup.js'); assert.ok(process.env.HASM_LS_TRACK_ROOT, 'the tracker of the run is active');
+  const parent = spawn('/bin/sh', ['-c', `${SETPRIV} --reuid=59983 --regid=59983 --clear-groups /usr/bin/env -i /bin/sleep 314 & sleep 1.5`], { stdio: 'ignore' });   // the sandboxed step: no run id in its environment
+  await new Promise((r) => parent.on('close', r));                                  // the parent is gone: the step is now reparented
+  const find = () => C.testProcesses(0).filter((i) => i.uid === 59983 && /sleep 314/.test(i.cmd));
+  try {
+    const left = find(); assert.equal(left.length, 1, 'the leaked process is classed as OURS (residue), not foreign'); assert.ok(!C.foreignProcesses(0).some((i) => i.uid === 59983));
+    assert.ok(C.killTestProcesses(0).includes(left[0].pid)); await new Promise((r) => setTimeout(r, 300)); assert.equal(find().length, 0);
+  } finally { for (const i of C.testProcesses(0).concat(C.foreignProcesses(0)).filter((x) => x.uid === 59983)) { try { process.kill(i.pid, 'SIGKILL'); } catch (e) { /* gone */ } } }
+});

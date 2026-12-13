@@ -8,6 +8,7 @@ if (!process.env.LSDK_TMPGUARD) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'lsrun-')); fs.chmodSync(base, 0o755);
   process.env.TMPDIR = base; process.env.LSDK_TMPGUARD = base;
   require('./cleanup').onExit(() => { if (!process.env.LSDK_KEEP_TMP) fs.rmSync(base, { recursive: true, force: true }); });
+  if (process.getuid && process.getuid() === 0) { const tp = require('./cleanup').startTracker(); if (tp) require('./cleanup').onExit(() => { try { process.kill(tp, 'SIGTERM'); } catch (e) { /* gone */ } }); }   // M2: ledger of this run's processes of the reserved uid range
 }
 // F-08: every directory a test creates under /var/lib with a Local SDK test prefix is recorded in the run's ledger, so the residue scrub removes only what THIS run created.
 if (!fs.mkdtempSync.__lsdkLedger) {
