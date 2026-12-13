@@ -1,0 +1,17 @@
+# LW-M3 METRICS (consolidated)
+
+Branch local/LW-M3, base main 0ac1236a. Commits: 4 phase commits (3.21, 3.20, 3.26) plus the final 5.1 plan/metrics commit.
+
+| Phase | New production files | New test files | New tests (cases) | Unit project total after |
+|---|---|---|---|---|
+| 3.21 recurring run engine | 2 (`RecurringRunEngine.cs`, `RecurringRunLedgerStore.cs`) | 1 | 35 | 4856 |
+| 3.20 reconciliation manager | 2 (`ReconciliationSessionRules.cs`, `ReconciliationSessionManager.cs`) | 1 | 56 | 4912 |
+| 3.26 print template backend | 2 (`PrintTemplateRendering.cs`, `PrintTemplateLifecycle.cs`) | 1 | 126 | 5038 |
+| 5.1 stage 3 | 0 (docs only: `5.1-stage3-plan.md`) | 0 | 0 | 5038 |
+| Total | 6 | 3 | 217 | 5038 (start 4821), 0 failed, 0 skipped |
+
+Existing files changed: none (production, tests, migrations, protected paths). `PermissionCatalog.cs` untouched (see NEEDS N-320-1, N-326-4).
+Mutation checks (seen): 3.20 two mutations caught by 2 tests; 3.26 two mutations caught by 8 tests; 3.21 one defect found by a test (scan limit) and fixed. Other rules not mutation-checked.
+Builds: `dotnet build` of the unit test project succeeded each time (baseline warnings only, none from the new files that I saw; the warning stream is very large and was not scanned in full, so "no new warnings" is NOT VERIFIED).
+NOT RUN: PostgreSQL tests (none written: the new code is port/seam based and was tested with fakes), integration test projects (not built or run), frontend, tools tests, any load test.
+Open questions for the lead: see `NEEDS.md` (N-321-1..4, N-320-1..7, N-326-1..7, plus the 5.1 requests in section 9 of the plan).

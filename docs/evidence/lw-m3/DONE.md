@@ -1,5 +1,8 @@
 # LW-M3 DONE (honest status)
 
+## 5.1 stage 3 load validation: DONE as a written plan only
+`docs/evidence/lw-m3/5.1-stage3-plan.md`: scenario catalogue (read, write, mixed, contention, overlays, capacity, endurance), proposed thresholds (all marked as proposals pending OD-PERF), data-volume model S0 to S3, run procedure, operator checklist, requests to Cloud. No code in `tools/` (protected). NOT VERIFIED: everything in it (nothing was implemented or run).
+
 ## 3.26 print template backend: DONE (code + unit tests), no endpoints/UI/wiring
 New files: `PrintTemplates/PrintTemplateRendering.cs`, `PrintTemplates/PrintTemplateLifecycle.cs`, `tests/unit/.../PrintTemplateRenderingTests.cs` (126 test cases incl. theories). `PrintTemplateService.cs` untouched.
 Verified (seen): build ok; `PrintTemplateRenderingTests` 126/126; whole `Hasm.Infrastructure.Tests` 5038/5038.
