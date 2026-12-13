@@ -212,6 +212,59 @@ public sealed class KeyRotationCheckTests : IDisposable
     }
 
     [Fact]
+    public void Fifo_swapped_over_a_key_file_between_listing_and_open_does_not_hang()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = Dir("swap"); Key(d, "k1", ".hkey", 1); Key(d, "k2", ".hkey", 1);
+        var p2 = Path.Combine(d, "k2.hkey");
+        KeyRotationCheck.BeforeOpen[p2] = () =>
+        {
+            File.Delete(p2);
+            using var pr = System.Diagnostics.Process.Start("mkfifo", p2)!; pr.WaitForExit();
+        };
+        var old = KeyRotationCheck.OpenTimeout; KeyRotationCheck.OpenTimeout = TimeSpan.FromMilliseconds(500);
+        try
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var (code, o, e) = Run(d, "k1");
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15));
+            Assert.Equal(KeyRotationCheck.Advisories, code);
+            Assert.Contains("Key k2:", o); Assert.Contains("status=open_timeout", o);
+            AssertNoMaterial(o, e);
+            var (code2, o2, _) = Run(d, "k2");
+            Assert.Equal(KeyRotationCheck.BadConfig, code2); Assert.Contains("active_key_unusable", o2);
+        }
+        finally { KeyRotationCheck.OpenTimeout = old; KeyRotationCheck.BeforeOpen.TryRemove(p2, out _); }
+    }
+
+    [Fact]
+    public void Utf8_bom_key_file_is_accepted()
+    {
+        var d = Dir("bom");
+        var raw = RandomNumberGenerator.GetBytes(32);
+        AuditFilePermissions.CreateOwnerOnlyFile(Path.Combine(d, "k1.hkey"), [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(raw) + "\n")]);
+        var (code, o, _) = Run(d, "k1");
+        Assert.Equal(KeyRotationCheck.Ok, code);
+        Assert.Contains("status=ok", o);
+    }
+
+    [Fact]
+    public void Link_swapped_in_after_the_open_is_refused()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = Dir("relink"); var target = Dir("relink-t"); Key(target, "k9", ".hkey", 1); Key(d, "k1", ".hkey", 1); Key(d, "k2", ".hkey", 1);
+        var p2 = Path.Combine(d, "k2.hkey");
+        KeyRotationCheck.AfterOpen[p2] = () => { File.Delete(p2); File.CreateSymbolicLink(p2, Path.Combine(target, "k9.hkey")); };
+        try
+        {
+            var (code, o, _) = Run(d, "k1");
+            Assert.Equal(KeyRotationCheck.Advisories, code);
+            Assert.Contains("Key k2:", o); Assert.Contains("status=link_refused", o);
+        }
+        finally { KeyRotationCheck.AfterOpen.TryRemove(p2, out _); }
+    }
+
+    [Fact]
     public void Source_has_no_write_database_or_process_access()
     {
         var dir = AppContext.BaseDirectory; string? src = null;
