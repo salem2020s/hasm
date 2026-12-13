@@ -1140,6 +1140,32 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .workspace-panel-width { grid-area: 2 / 1 / auto / -1; display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; font-size: var(--text-xs); }
 .workspace-panel-width input { inline-size: min(45%, 8rem); min-inline-size: 0; padding: 0; margin: 0; accent-color: var(--color-primary); }
 
+/* Read-only document detail keeps its Close control above the scrollable content. */
+.read-detail-heading { margin-block-end: 0; }
+.read-detail-body { min-block-size: 0; min-inline-size: 0; overflow-y: auto; overflow-wrap: anywhere; padding-block-start: var(--space-2); }
+.read-detail-body > .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2) var(--space-4); margin-block: 0; }
+.read-detail-body > .details dt { color: var(--color-text-muted); font-size: var(--text-label); }
+.read-detail-body > .details dd { margin: 0; }
+.read-detail-total { grid-column: 1 / -1; }
+.read-detail-total dd { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.read-detail-total .amount { white-space: nowrap; }
+.read-report-detail { display: flex; flex-direction: column; min-inline-size: 0; }
+dialog.read-report-detail { inline-size: min(36rem, calc(100dvw - var(--space-6))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-6)); border: 0; }
+dialog.read-report-detail:not([open]) { display: none; }
+.read-report-detail::backdrop { background: color-mix(in srgb, var(--color-navy) 55%, transparent); }
+@media (min-width: 76rem) {
+  .read-report-with-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 34%); gap: var(--space-3); align-items: start; }
+  aside.read-report-detail { max-block-size: min(70dvh, 42rem); }
+}
+
+.read-report-table .num, .read-history-table .nowrap { white-space: nowrap; overflow-wrap: normal; }
+.read-history-table .history-note { min-inline-size: 7rem; max-inline-size: 16rem; }
+.read-report-table-scroll + .horizontal-scroll-rail {
+  scrollbar-color: var(--color-text-muted) var(--color-surface);
+  border-block-start: 1px solid var(--color-border);
+}
+.read-detail-body .workspace-table-scroll > .horizontal-scroll-rail { inset-block-end: 0; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -1174,23 +1200,4 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
   .dialog-backdrop { padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-3), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left)); box-sizing: border-box; overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
-}
-
-
-/* Read-only document detail keeps its Close control above the scrollable content. */
-.read-detail-heading { margin-block-end: 0; }
-.read-detail-body { min-block-size: 0; min-inline-size: 0; overflow-y: auto; overflow-wrap: anywhere; padding-block-start: var(--space-2); }
-.read-detail-body > .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2) var(--space-4); margin-block: 0; }
-.read-detail-body > .details dt { color: var(--color-text-muted); font-size: var(--text-label); }
-.read-detail-body > .details dd { margin: 0; }
-.read-detail-total { grid-column: 1 / -1; }
-.read-detail-total dd { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.read-detail-total .amount { white-space: nowrap; }
-.read-report-detail { display: flex; flex-direction: column; min-inline-size: 0; }
-dialog.read-report-detail { inline-size: min(36rem, calc(100dvw - var(--space-6))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-6)); border: 0; }
-dialog.read-report-detail:not([open]) { display: none; }
-.read-report-detail::backdrop { background: color-mix(in srgb, var(--color-navy) 55%, transparent); }
-@media (min-width: 76rem) {
-  .read-report-with-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 34%); gap: var(--space-3); align-items: start; }
-  aside.read-report-detail { max-block-size: min(70dvh, 42rem); }
 }

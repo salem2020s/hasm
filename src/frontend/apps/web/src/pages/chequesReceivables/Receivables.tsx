@@ -41,6 +41,7 @@ function ReceivablesFilters({ tab, draft, setDraft, apply, error, lookups }: {
   const errors = readFieldErrors(t, error);
   const ageing = tab === "ageing";
   return <ReadFilters label={`${t(`cr.${tab}`)} · ${t("cr.filters")}`} submitLabel={ageing ? t("cr.run") : undefined}
+    clearLabel={ageing ? t("cr.reset") : undefined}
     onSubmit={() => apply(draft)} onClear={() => { setDraft(emptyFilters); apply(emptyFilters); }}>
     <Field id={`${tab}-kind`} size="M" label={t("cr.kind")} error={errors.kind}>
       {(aria) => <select {...aria} value={draft.kind} onChange={(event) => {
@@ -109,7 +110,7 @@ function Ageing({ active, lookups }: { active: boolean; lookups: ReadLookups }) 
   const [applied, setApplied] = useState(emptyFilters);
   const request = useCallback(() => {
     const { branchId, partyId, kind, asOf, buckets } = applied;
-    return api.getReceivablesAgeing({ branchId, partyId, kind, asOf, buckets: toLatinDigits(buckets.replaceAll("،", ",")).trim() });
+    return api.getReceivablesAgeing({ branchId, partyId, kind, asOf, buckets: toLatinDigits(buckets.replace(/\u060c/g, ",")).trim() });
   }, [api, applied]);
   const { data, error, loading, retry } = useReadView(request, active);
   useScreenRefresh(retry, active);
@@ -140,7 +141,7 @@ function Ageing({ active, lookups }: { active: boolean; lookups: ReadLookups }) 
     <ReceivablesFilters tab="ageing" draft={draft} setDraft={setDraft} error={error} lookups={lookups} apply={(value) => setApplied({ ...value })} />
     {error ? <ReadError error={error} retry={retry} /> : <>
       {data && <p className="hint" role="status">{t("cr.as_of")} <bdi dir="ltr">{lookups.date(data.asOf)}</bdi></p>}
-      <DataTable label={label} testId="receivables-ageing" density="compact" columns={columns}
+      <DataTable label={label} testId="receivables-ageing" className="read-report-table" wrapClassName="read-report-table-scroll" density="compact" columns={columns}
         loading={loading} loadingText={t("loading")} isEmpty={data?.rows.length === 0} empty={t("cr.empty")} footer={data?.currencyTotals.map(row)}>
         {data?.rows.map(row)}
       </DataTable>

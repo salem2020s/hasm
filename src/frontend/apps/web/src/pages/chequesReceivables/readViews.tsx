@@ -51,9 +51,10 @@ export function readFieldErrors(t: (key: string) => string, error: unknown) {
   return fields;
 }
 
-export function ReadFilters({ label, submitLabel, onSubmit, onClear, children }: {
+export function ReadFilters({ label, submitLabel, clearLabel, onSubmit, onClear, children }: {
   label: string;
   submitLabel?: string;
+  clearLabel?: string;
   onSubmit: () => void;
   onClear: () => void;
   children: ReactNode;
@@ -64,7 +65,7 @@ export function ReadFilters({ label, submitLabel, onSubmit, onClear, children }:
     <div className="field-row">{children}</div>
     <div className="actions">
       <button type="submit" className="primary">{submitLabel ?? t("cr.apply")}</button>
-      <button type="button" className="ghost" onClick={onClear}>{t("cr.clear")}</button>
+      <button type="button" className="ghost" onClick={onClear}>{clearLabel ?? t("cr.clear")}</button>
     </div>
   </form>;
 }

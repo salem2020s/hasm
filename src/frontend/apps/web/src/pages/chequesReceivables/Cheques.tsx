@@ -124,7 +124,7 @@ function ChequeList({ kind, active, lookups, onOpen, onForbidden }: {
     </ReadFilters>
     {error ? <ReadError error={error} retry={retry} /> : <>
       {data?.cutoff && <p className="hint" role="status">{t("cr.horizon", { start: date(data.cutoff.start), end: date(data.cutoff.end) })}</p>}
-      <DataTable label={label} testId={`cheques-${kind}`} density="compact"
+      <DataTable label={label} testId={`cheques-${kind}`} className="read-report-table" wrapClassName="read-report-table-scroll" density="compact"
         columns={readColumns(t, due ? DUE_COLUMNS : REG_COLUMNS, ["amount"])}
         loading={loading} loadingText={t("loading")} isEmpty={data?.rows.length === 0} empty={t("cr.empty")}>
         {data?.rows.map(({ cheque, daysToDue, overdue }) => {
@@ -208,13 +208,14 @@ function ChequeDetailView({ id, lookups, onClose }: { id: string; lookups: ReadL
       {data && <>
         <ChequeIdentity cheque={data.cheque} lookups={lookups} />
         <h3>{t("cr.transitions")}</h3>
-        <DataTable label={t("cr.transitions")} stickyHeader={false} density="compact"
+        <DataTable label={t("cr.transitions")} stickyHeader={false} workspaceRail className="read-history-table"
+          wrapClassName="read-report-table-scroll" density="compact"
           columns={readColumns(t, ["when", "from_state", "to_state", "actor", "note"])}
           isEmpty={data.transitions.length === 0} empty={t("cr.no_transitions")}>
           {data.transitions.map((row) => <tr key={row.id}>
-            <td><bdi dir="ltr">{formatDateTime(row.occurredAtUtc, lookups.format)}</bdi></td>
+            <td className="nowrap"><bdi dir="ltr">{formatDateTime(row.occurredAtUtc, lookups.format)}</bdi></td>
             <td>{t(`cr.${row.fromState}`)}</td><td>{t(`cr.${row.toState}`)}</td>
-            <td><bdi dir="ltr">{row.actorId}</bdi></td><td><bdi>{row.note ?? "—"}</bdi></td>
+            <td className="nowrap"><bdi dir="ltr">{row.actorId}</bdi></td><td className="history-note"><bdi>{row.note ?? "—"}</bdi></td>
           </tr>)}
         </DataTable>
       </>}

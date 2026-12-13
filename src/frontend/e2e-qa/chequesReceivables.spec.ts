@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { COMPANY, LOCALES, WORKSPACE_VIEWPORTS, tr } from "../e2e-geometry/harness";
@@ -83,6 +83,28 @@ async function signedIn(page: Page, locale: (typeof LOCALES)[number], allowed = 
 
 const go = (page: Page, path: string) => page.evaluate((hash) => { location.hash = hash; }, path);
 const noOverflow = (page: Page) => expect(page.evaluate(() => document.documentElement.scrollWidth)).resolves.toBe(page.viewportSize()!.width);
+async function fullyInTable(cell: Locator) {
+  return cell.evaluate((element) => {
+    const cell = element.getBoundingClientRect();
+    const port = element.closest(".table-wrap")!.getBoundingClientRect();
+    return cell.left >= port.left - 1 && cell.right <= port.right + 1;
+  });
+}
+
+async function reachTableEnd(table: Locator, lastCell: Locator) {
+  const scroller = table.locator("..");
+  const rail = scroller.locator("..").locator(".horizontal-scroll-rail");
+  if (await scroller.evaluate((node) => node.scrollWidth > node.clientWidth)) {
+    await expect(rail).toBeVisible();
+    await rail.press("End");
+    await expect(rail).toBeFocused();
+    await expect.poll(() => scroller.evaluate((node) => Math.abs(node.scrollLeft))).toBeGreaterThan(0);
+    await expect.poll(() => fullyInTable(lastCell)).toBe(true);
+    return rail;
+  }
+  await expect.poll(() => fullyInTable(lastCell)).toBe(true);
+}
+
 const out = join(OUT, "cheques-receivables");
 mkdirSync(out, { recursive: true });
 
@@ -102,6 +124,12 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await expect(branch.getByRole("option")).toHaveCount(2);
     await expect(branch).not.toContainText("OTHER");
     await capture("register");
+    const registerRow = registers.locator("tbody tr").first();
+    const registerRail = await reachTableEnd(registers, registerRow.locator("td").nth(8));
+    if (registerRail) {
+      await capture("register-end");
+      await registerRail.press("Home");
+    }
     await page.getByTestId("cheques-register-pager-next").press("Enter");
     await expect(registers).toContainText("CH-PAGE-50");
     await expect(page.getByTestId("cheques-register-pager-page-2")).toBeFocused();
@@ -121,7 +149,13 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       return range.getClientRects().length;
     }), "the exact cheque amount stays on one line").toBe(1);
     await expect(detail.locator("tbody tr").first()).toContainText("First transition");
+    const history = detail.getByRole("table");
+    const time = history.locator("tbody tr").first().locator("td").first();
+    expect(await time.evaluate((cell) => getComputedStyle(cell).whiteSpace)).toBe("nowrap");
     await capture("detail");
+    const actor = history.locator("tbody tr").first().getByText("demo-actor", { exact: true });
+    const historyRail = await reachTableEnd(history, actor);
+    if (historyRail) await capture("detail-end");
     await page.keyboard.press("Escape");
     await expect(detail).toHaveCount(0);
     await expect(opener).toBeFocused();
@@ -157,7 +191,19 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await expect(ageing.locator("tfoot")).toContainText("USD");
     await expect(ageing.getByRole("columnheader", { name: t("cr.no_due_date") })).toBeVisible();
     expect(requests.filter(({ path }) => path === "/receivables/ageing").at(-1)?.query.has("offset")).toBe(false);
+    await expect(page.getByRole("button", { name: t("cr.reset"), exact: true })).toBeVisible();
+    const picker = page.getByRole("tabpanel", { name: t("cr.ageing") }).locator(".search-picker");
+    await expect(picker.locator("input")).toBeVisible();
+    await expect(picker.locator("select")).toBeVisible();
     await capture("ageing");
+    const total = ageing.getByRole("columnheader", { name: t("cr.total"), exact: true });
+    const ageingRail = await reachTableEnd(ageing, total);
+    await expect.poll(() => fullyInTable(ageing.locator("tbody tr").first().locator("td").last())).toBe(true);
+    if (ageingRail) {
+      await capture("ageing-end");
+      await ageingRail.press("Home");
+      await expect.poll(() => ageing.evaluate((table) => table.parentElement!.scrollLeft)).toBe(0);
+    }
 
     const a11y = await new AxeBuilder({ page }).include("#content").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11y.violations).toEqual([]);

@@ -50,7 +50,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | D4 | Purchase screens S11 (3.15) | BLK-B | purchasing S3-S12 not started in ROADMAP; S5 receipt valuation (company 0067) and S6 matcher only on branches/draft PR 734 (unauthorized): DEFER-MIG |
 | D5 | Report screens 3.23 operational reports; definitions/export | BLK-B | `GET /api/v1/company/reports/definitions|period|trial-balance|general-ledger|reconciliation|cash-movement` and `/statements/*` exist (ReportCenter, LedgerReports, FinancialStatements, CashMovement UIs exist); branch/cost-centre summaries, tax report, export: no endpoint |
 | D6 | Multi-company aggregation reports 3.24 (OD-1: simple aggregation only) | BLK-B | no backend; depends 3.18 and 3.23 |
-| D7 | Cheque register and open items/ageing | Wave 3 read views implemented. Writes remain DEFER-MIG. | Read APIs merged in #757. Company 0071 and cheque registration/transitions are NOT AUTHORIZED. |
+| D7 | Cheque register and open items/ageing | Wave 3 read views implemented. Writes remain DEFER-MIG. | Read APIs merged in #757. Cheque registration and transitions are outside the authorized Wave 3 scope. |
 | D8 | Bank reconciliation 3.20, recurring documents 3.21, print-template designer 3.26 | BLK-B | ROADMAP "Not started"; no endpoints |
 | D9 | Identity/security notice screens 4.1 (S4+ approval inbox, second-admin notices) | BLK-B | S4a merged on system 0045 server side; consumer rows and S5-S8 open; `api/v1/access` and `admin/users` exist; no approval-request UI contract recorded |
 | D10 | Update UI 4.4 and installer UI 4.5 | BLK-B | ROADMAP 4.4 not started; 4.5 only E-slices (internal preview); E4 owner questions pending (INTEGRATION-STATUS OWNER-2026-12-10-E4-S1-OPEN-QUESTIONS): BLK-O |
