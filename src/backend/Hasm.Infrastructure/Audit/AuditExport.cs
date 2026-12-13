@@ -96,7 +96,9 @@ public static class AuditExportVerifier
 {
     public const int MaxReportedFindings = 100;
 
-    public static AuditExportReport Verify(string? export, AuditKeyRing? keys, AuditStream? expectedStream = null, string? anchoredHeadHash = null)
+    /// <param name="checkpointHashes">Optional: record hashes of AUTHENTIC checkpoints (MAC and chain already checked by the caller) keyed by sequence number. Every exported record whose sequence has an entry must carry exactly that
+    /// hash, otherwise <c>checkpoint_mismatch</c> (Failure): a key holder who rewrites the history and re-anchors only the new head is caught by the older checkpoints, as in <see cref="AuditVerifier"/>.</param>
+    public static AuditExportReport Verify(string? export, AuditKeyRing? keys, AuditStream? expectedStream = null, string? anchoredHeadHash = null, IReadOnlyDictionary<long, byte[]>? checkpointHashes = null)
     {
         var findings = new List<AuditFinding>();
         var omitted = 0; var failed = false; var incomplete = false;
@@ -143,6 +145,8 @@ public static class AuditExportVerifier
                 }
                 else if (prev is not null && !r.PrevHash.AsSpan().SequenceEqual(prev)) Add("link_broken", FindingSeverity.Failure, r.Seq);
                 expectSeq = r.Seq + 1; prev = r.Hash; lastHash = r.Hash;
+                if (checkpointHashes is not null && checkpointHashes.TryGetValue(r.Seq, out var cpHash) && !CryptographicOperations.FixedTimeEquals(cpHash, r.Hash))
+                    Add("checkpoint_mismatch", FindingSeverity.Failure, r.Seq);
 
                 if (keys is null)
                 {

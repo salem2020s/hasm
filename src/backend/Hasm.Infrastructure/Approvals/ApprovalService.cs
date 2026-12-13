@@ -346,6 +346,9 @@ public sealed class ApprovalService(Func<string> connectionStringFactory, TimePr
             if (Guid.TryParse(row.TargetRef, out var targetUser) && targetUser == executor) return ApprovalResult<AuditReceipt>.Fail("executor_is_target");
         }
 
+        // 5.2 follow-up L-2: the REQUESTER is re-checked at claim like the approver (a requester who was disabled, lost the identity-administrator flag, lost MFA or is the emergency account since filing no longer has an executable request). Fail closed.
+        if (!await EligibleAsync(conn, tx, row.RequestedBy, ct)) return ApprovalResult<AuditReceipt>.Fail("requester_no_longer_eligible");
+
         var after = Sign(row with { Status = (short)ApprovalStatus.Executed, ExecutedAt = now, ExecutedBy = claim.ExecutedBy, Revision = row.Revision + 1 }, keys.GetActive());
         if (!await MarkExecutedAsync(conn, tx, row, after, ct)) return ApprovalResult<AuditReceipt>.Fail("conflict");
         var receipt = await AppendAsync(conn, tx, ApprovalAuditEvents.Executed, now, null, after, Detail(after, "executor: " + claim.ExecutedBy), ct);
