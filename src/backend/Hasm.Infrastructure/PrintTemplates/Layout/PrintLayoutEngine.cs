@@ -25,6 +25,8 @@ public static class PrintLayoutEngine
     private abstract record Block;
     private sealed record ParaBlock(List<Line> Lines, float Size, bool Rtl, string? Align, float Indent, float After) : Block;
     private sealed record RuleBlock : Block;
+    private sealed record BarBlock(Barcode.BarcodeSymbol Symbol, bool Rtl, string? Align) : Block;
+    private const float BarHeight = 34f, BarMinModule = 0.6f, BarMaxModule = 1.4f;
     private sealed record RowUnit(float Height, Action<List<PrintOp>, float> Emit);
     private sealed record TableBlock(List<RowUnit> Header, List<RowUnit> Body) : Block;
 
@@ -178,7 +180,22 @@ public static class PrintLayoutEngine
             {
                 switch (n.GetProperty("t").GetString())
                 {
-                    case "text": AddInline(CollapseLiteral(Expand(n.GetProperty("text").GetString()!, c)), c); break;
+                    case "text":
+                        {
+                            var raw = n.GetProperty("text").GetString()!;
+                            var kind = BarcodeKind(raw);
+                            if (kind is not null)
+                            {
+                                var value = Expand(raw.Trim(), c);
+                                var enc = kind == "ean13" ? Barcode.Ean13.Encode(value) : Barcode.Code128.Encode(value);
+                                if (!enc.IsOk) throw new LayoutStop(enc.Error!);
+                                if (cellMode > 0) AddInline(value, c);
+                                else { Flush(c.Rtl, c.Align, c.Indent); Blocks.Add(new BarBlock(enc.Symbol!, c.Rtl, c.Align)); }
+                                break;
+                            }
+                            AddInline(CollapseLiteral(Expand(raw, c)), c);
+                            break;
+                        }
                     case "each":
                         {
                             var over = n.GetProperty("over").GetString()!;
@@ -193,6 +210,15 @@ public static class PrintLayoutEngine
                     case "el": Element(n, c); break;
                 }
             }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex BarcodePlaceholder = new(@"^\s*\{\{\s*barcode_(code128|ean13)\.[a-z0-9_.]+\s*\}\}\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+        /// <summary>N-326-8: a barcode is a text node that is exactly one placeholder whose dictionary path starts with <c>barcode_code128.</c> or <c>barcode_ean13.</c>; the value is the data to encode. The node vocabulary is not extended.</summary>
+        private static string? BarcodeKind(string raw)
+        {
+            if (raw.Length > 120 || !raw.Contains("{{barcode_", StringComparison.Ordinal) && !raw.Contains("{{ barcode_", StringComparison.Ordinal)) return null;
+            try { var mt = BarcodePlaceholder.Match(raw); return mt.Success ? mt.Groups[1].Value : null; } catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return null; }
         }
 
         // template literal whitespace is collapsed to single spaces; line breaks only come from br or from a value
@@ -459,6 +485,29 @@ public static class PrintLayoutEngine
                         if (y + 8 > bottom && y > top) NewPage();
                         ops.Add(new PrintLineOp(geo.MarginX, y + 3, geo.Width - geo.MarginX, y + 3, 0.5f)); y += 8;
                         break;
+                    case BarBlock bb:
+                        {
+                            var avail = geo.Width - 2 * geo.MarginX;
+                            var mw = Math.Min(BarMaxModule, avail / bb.Symbol.TotalModules);
+                            if (mw < BarMinModule) throw new LayoutStop("barcode_too_wide");
+                            var textSize = geo.BodySize - 1f;
+                            var h = BarHeight + textSize * LineFactor + 6f;
+                            if (y + h > bottom && y > top) NewPage();
+                            var w = bb.Symbol.TotalModules * mw;
+                            var align = bb.Align ?? (bb.Rtl ? "right" : "left");
+                            var sx = align switch { "right" => geo.Width - geo.MarginX - w, "center" => geo.MarginX + (avail - w) / 2, _ => geo.MarginX };
+                            var bx = sx + bb.Symbol.QuietBefore * mw;
+                            for (var wi = 0; wi < bb.Symbol.Widths.Count; wi++)
+                            {
+                                var bw = bb.Symbol.Widths[wi] * mw;
+                                if (wi % 2 == 0) ops.Add(new PrintBarOp(bx, y, bw, BarHeight));
+                                bx += bw;
+                            }
+                            var tw = m.Measure(bb.Symbol.HumanText, false, textSize, false, true);
+                            ops.Add(new PrintTextOp(sx + (w - tw) / 2, y + BarHeight + textSize + 2f, bb.Symbol.HumanText, false, textSize, true, false));
+                            y += h;
+                            break;
+                        }
                     case ParaBlock p:
                         {
                             var lineH = p.Size * LineFactor;
