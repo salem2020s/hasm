@@ -8,7 +8,7 @@ public sealed record CsvParseResult(bool IsOk, IReadOnlyList<StatementLineInput>
 
 /// <summary>
 /// The canonical CSV statement format (source format 1, version <see cref="Version"/>): UTF-8 text, comma separated, RFC 4180 quoting, ONE header row, then one record per line. Pure, no I/O, no database.
-/// <para>Capability matrix: REQUIRED columns <c>date</c> (yyyy-MM-dd), <c>amount</c> (signed, invariant decimal point, no thousands separator, at most 4 decimals, never zero: negative = money out) and <c>currency</c> (ISO 4217 upper case);
+/// <para>Supported input matrix: REQUIRED columns <c>date</c> (yyyy-MM-dd), <c>amount</c> (signed, invariant decimal point, no thousands separator, at most 4 decimals, never zero: negative = money out) and <c>currency</c> (ISO 4217 upper case);
 /// OPTIONAL columns <c>bank_txn_id</c>, <c>reference</c>, <c>sequence</c> (positive integer) and <c>running_balance</c>, preserved ONLY when the file gives them (a missing value stays null: ids, sequences and balances are NEVER invented or computed).
 /// The original record text is kept as evidence (<see cref="StatementLineInput.RawRecord"/>). Anything unsupported or ambiguous is REFUSED as a whole (no partial import, no guessing): unknown or duplicate or missing required header, wrong field count,
 /// unparsable or ambiguous date/amount (comma decimal, thousands separator, exponent, currency symbol), unterminated quote, empty file.</para>
