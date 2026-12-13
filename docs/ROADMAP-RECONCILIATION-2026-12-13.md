@@ -1,6 +1,6 @@
 # Roadmap reconciliation 2026-12-13 (phase-by-phase, 55-phase baseline)
 
-Basis: `origin/main` = `65bcf3e6` (PR #790 merged 2026-12-13 20:46Z); `tools/roadmap/phases.js` states; `docs/ROADMAP-BASELINE-55.md`; `docs/INTEGRATION-STATUS.md`; `docs/VERIFICATION-BACKLOG.md`; `docs/local-worker/BACKLOG.md` (branch `docs/local-worker-packages` and `docs/lw-m6-package`); GitHub REST (open PRs #775, #776, #791-#794; remote branch list; Actions runs). Read-only analysis, no code changed. Anything not verifiable is written UNKNOWN or NOT VERIFIED. The phases.js state text is the tracker's own free text (last refreshed 2026-12-13 for several phases); where I could not cross-check it against code I say "per tracker".
+Basis: `origin/main` = `65bcf3e6` (PR #790 merged 2026-12-13 20:46Z); `tools/roadmap/phases.js` states; `docs/ROADMAP-BASELINE-55.md`; `docs/INTEGRATION-STATUS.md`; `docs/VERIFICATION-BACKLOG.md`; `docs/local-worker/BACKLOG.md` (branch `docs/local-worker-packages` and `docs/lw-m6-package`); GitHub REST (open PRs #775, #776, #791-#794; remote branch list; Actions runs). Section 17 (source verification of the 14 NOT VERIFIED phases, 2026-12-13) supersedes the numbers of sections 12 to 16 where they differ. Read-only analysis, no code changed. Anything not verifiable is written UNKNOWN or NOT VERIFIED. The phases.js state text is the tracker's own free text (last refreshed 2026-12-13 for several phases); where I could not cross-check it against code I say "per tracker".
 
 ## 1. Status categories (used separately; one phase can hold several)
 
@@ -142,35 +142,35 @@ Per-phase slice estimate. Dm = done and merged on main; Db = implemented in an o
 
 | Phase | Dm | Db | R | Notes (evidence) |
 |---|---|---|---|---|
-| 3.8C | 5/10 | 50% | 50% | 0% | 0% | 5 | 0 | 5 | 3.8A done; CQ-1..17 decided (D-256); S2a/S2b need owner SQL (migration requests) | Cloud (migration drafting); Local for non-DB parts | 12/23/52 |  |
-| 3.8D | 7/12 | 58% | 58% | 0% | 0% | 7 | 0 | 5 | REVALUATION-CONTRACT, 3.8D-Q1..Q5 (owner needs_review) | Cloud only (Critical, Opus) | 12/23/52 |  |
+| 3.8C | 14/17 | 82% | 82% | 29% | 0% | 14 | 0 | 3 | S1a-S5 merged incl. tracked posting behind the gate (default OFF); open S3c (OQ-1), S6 (OQ-5), reservations R (D-257); S3b, S4b have no route | Cloud (S3b/S4b routes, S3c, S6, R) | 8/14/31 | source-verified 2026-12-13, section 17 |
+| 3.8D | 10/15 | 67% | 67% | 0% | 0% | 10 | 0 | 5 | E1-E3 executor, plan storage, snapshots merged internal and UNWIRED; CI journal writer, P, E4/E5 wiring, Q3 revaluation, Q4 conversion not built | Cloud only (Critical, Opus) | 12/23/52 | source-verified 2026-12-13, section 17 |
 | 3.8E | 5/7 | 71% | 71% | 43% | 0% | 5 | 0 | 2 | valuation endpoint wiring = LW-M6 P2; cost-of-sales activation | Local (LW-M6 P2) | 5/9/21 | UNWIRED: StockValuationReport merged (#791), 0 refs in Hasm.Api, 5 test files |
-| 3.12 | 6/9 | 67% | 56% | 33% | 0% | 5 | 1 | 3 | 0072 on main; activation not authorized; Q3=B (D-586, V-35); D-223 | Cloud (security critical) | 8/14/31 | Q3=B branch claude/312-q3b-legacy-unscanned, no PR |
-| 3.13 | 45/74 | 61% | 61% | 1% | 0% | 45 | 0 | 29 | OQ-A/D-471/ODP-10 (5k); D-527 5i/5j; V-12 rounding; D-214 | Cloud; Codex for NC UI | 72/133/302 | NC S7 cheque adapter claude/nc-s7-cheques (1 slice, no PR, counted in R: NOT VERIFIED) |
-| 3.14 | 11/16 | 69% | 69% | 12% | 0% | 11 | 0 | 5 | D-214 posting closed; D-254/D-259 | Cloud | 12/23/52 |  |
+| 3.12 | 6/9 | 67% | 67% | 33% | 0% | 6 | 0 | 3 | Q3=B code is MERGED (ancestor of main), no longer a branch | Cloud (security critical) | 8/14/31 | source-verified 2026-12-13, section 17 |
+| 3.13 | 46/74 | 62% | 62% | 1% | 0% | 46 | 0 | 28 | family-level verification; S4d-6d merged (PR 471) not open; NC UI exists in shell; effects unregistered (production: purchase_order only) | Cloud; Codex for NC UI | 70/129/291 | source-verified 2026-12-13, section 17 |
+| 3.14 | 10/15 | 67% | 67% | 47% | 0% | 10 | 0 | 5 | S1-S5 wired; S2b/S3b posting registered INERT (cash_posting_not_enabled, D-214); S6 completeness pass not evidenced; PA-1/3/4/8 owner | Cloud | 12/23/52 | source-verified 2026-12-13, section 17 |
 | 3.15 | 11/15 | 73% | 73% | 0% | 0% | 11 | 0 | 4 | new S6 design revision + exact SQL hash (D-601..D-608, V-42..V-48); D-214 | Cloud (design/accounting); Local only skeleton/UI contract parts | 10/18/42 | LW-M4 S3 skeletons: delivered locally 4b1c8cde, NOT on origin; audit says they already existed on main: NOT VERIFIED, not counted |
 | 3.16 | 3/12 | 25% | 25% | 0% | 0% | 3 | 0 | 9 | D-214; Q-S11/S13/S14, P-TERMS Q-PT-1..5 | Cloud; Local skeletons only | 22/41/94 | PARTIALLY: sales_order, delivery_note, sales_invoice, sales_return registered in SalesModel (S3 skeletons verified on main), inert, 0 refs in Hasm.Api |
 | 3.17 | 6/14 | 43% | 43% | 0% | 0% | 6 | 0 | 8 | D-214 (voucher paths); Q-R3-9..13; V-12; statement endpoint = LW-M6 P3 | Local (statement, exports); Cloud (posting) | 20/37/83 | UNWIRED: CreditLimitEvaluator, CreditNoteSkeleton merged (#796), 0 refs in Hasm.Api |
-| 3.18 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | Q-FX-1..3, IAS 21 policy, R-01 (owner/professional) | Cloud after owner | 15/28/62 |  |
-| 3.19 | 2/8 | 25% | 25% | 0% | 0% | 2 | 0 | 6 | R-01/D-550 evidence, Q-CHQ-1..5; D-214; report = LW-M6 P4 | Local (report); Cloud (posting) | 15/28/62 |  |
+| 3.18 | 2/7 | 29% | 29% | 14% | 0% | 2 | 0 | 5 | arithmetic UNWIRED; validator live; c-g not built (Q-FX) | Cloud after owner | 12/23/52 | source-verified 2026-12-13, section 17 |
+| 3.19 | 4/8 | 50% | 50% | 12% | 0% | 4 | 0 | 4 | state machine, register 0071, policy UNWIRED; read endpoints live; links, entries, reports, screens not built | Cloud; Local (report) | 10/18/42 | source-verified 2026-12-13, section 17 |
 | 3.20 | 5/8 | 62% | 62% | 0% | 0% | 5 | 0 | 3 | 0074 activation not authorized; B.8 conditions V-36/V-37 (D-587) | Cloud (accounting) / Local (adapters) | 8/14/31 | PARTIALLY: parsers (CAMT053, MT940, CSV), service, session manager UNWIRED; UI/endpoints/V-36 code open |
 | 3.21 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | 0073 on main; activation not instructed | Cloud / Local (scheduler) | 8/14/31 | UNWIRED: Recurring/RecurringRunEngine merged (#796), 0 refs in Hasm.Api |
-| 3.22 | 1/5 | 20% | 20% | 0% | 0% | 1 | 0 | 4 | D-214; clearing mapping, approval rule (owner package) | Cloud | 10/18/42 |  |
+| 3.22 | 1/5 | 20% | 20% | 0% | 0% | 1 | 0 | 4 | only ClearingBalanceReport (unwired) | Cloud | 10/18/42 | source-verified 2026-12-13, section 17 |
 | 3.23 | 4/11 | 36% | 36% | 0% | 0% | 4 | 0 | 7 | HTTP surface = LW-M6 P1; (c)(e)(f)(g) blocked by D-214 / 3.16 activation | Local (LW-M6 P1); Codex UI | 18/32/73 | engine+export docs on main, unwired |
 | 3.24 | 2/5 | 40% | 40% | 20% | 0% | 2 | 0 | 3 | Q-FX (mixed currency); OD-1 decided | Cloud | 8/14/31 | COMPLETE wired same-currency: AggregationEndpoints, Program.cs:168 MapAggregationEndpoints (#796) |
 | 3.25 | 0/7 | 0% | 0% | 0% | 0% | 0 | 0 | 7 | 3.23 stable definitions exist; UI (d) is Codex | Local (LW-M6 P5 backend a,b,c,e); Codex (d) | 18/32/73 | NOT IMPLEMENTED: git grep ReportDesign in src and tests finds nothing |
 | 3.26 | 2/6 | 33% | 33% | 0% | 0% | 2 | 0 | 4 | 0075 on main; renderer/barcode; UI Codex | Local / Codex | 10/18/42 | UNWIRED: PrintTemplates/* merged (#796), 0 refs in Hasm.Api |
-| 3.27 | 1/10 | 10% | 10% | 0% | 0% | 1 | 0 | 9 | opening-balance SQL not authorized; OR-22 PENDING-EVIDENCE (D-578) | Cloud (accounting critical) | 22/41/94 |  |
-| 4.0 | 5/8 | 62% | 62% | 62% | 0% | 5 | 0 | 3 | V-7 (LW-M6 P6); V-11 workflow-file protection | Local (V-7 specs); Cloud | 8/14/31 |  |
-| 4.1 | 10/14 | 71% | 71% | 50% | 0% | 10 | 0 | 4 | CUTOVER-ACT; 4.1-1..6; V-10 approver identity; D-597 exact GRANT | Cloud (security) | 10/18/42 |  |
+| 3.27 | 4/13 | 31% | 31% | 0% | 0% | 4 | 0 | 9 | M1, M2a, M3, M4a pure and UNWIRED; M2b, M4b, M5-M11 not built (exact-SQL authorization) | Cloud (accounting critical) | 22/41/94 | source-verified 2026-12-13, section 17 |
+| 4.0 | 9/10 | 90% | 90% | 90% | 0% | 9 | 0 | 1 | e2e-fullstack E2E-001..016, ui-geometry, desktop-build are required checks; V-7 preferences/guide scenarios open | Local (V-7 specs); Cloud | 2/5/10 | source-verified 2026-12-13, section 17 |
+| 4.1 | 10/15 | 67% | 67% | 47% | 0% | 10 | 0 | 5 | S0-S4 live (S4 offline admin); S5a notices, S7a DR verifier UNWIRED; S6a flag inert; recovery workflow, emergency account, mfa-dr-reset, S8, AD not built | Cloud (security) | 12/23/52 | source-verified 2026-12-13, section 17 |
 | 4.2 | 6/12 | 50% | 50% | 0% | 0% | 6 | 0 | 6 | D-569 activation blocker; D-595 decided | Cloud (security) | 15/28/62 | UNWIRED/INACTIVE: Licensing/Gate, State merged (#796); activation blocked D-569 |
-| 4.3 | 10/11 | 91% | 91% | 0% | 0% | 10 | 0 | 1 | 4.3-ACT, CUTOVER-ACT owner items; V-4 | Cloud (critical) | 2/5/10 |  |
+| 4.3 | 10/13 | 77% | 77% | 0% | 0% | 10 | 0 | 3 | slices 1-6, 8a-8d1 merged (Hasm.Admin CLI); 7 cutover, 8d-2, 8d-3 not built; retention apply INACTIVE (D-137) | Cloud (critical) | 8/14/31 | source-verified 2026-12-13, section 17 |
 | 4.4 | 3/6 | 50% | 50% | 0% | 0% | 3 | 0 | 3 | signing/release owner-reserved | Cloud | 8/14/31 |  |
-| 4.5 | 2/11 | 18% | 18% | 0% | 0% | 2 | 0 | 9 | V-1/V-2 Windows evidence; E4-S1 questions; signing | Local (Linux-testable E-items); Cloud; owner VM | 22/41/94 |  |
-| 4.6 | 5/8 | 62% | 62% | 0% | 0% | 5 | 0 | 3 | none external | Local / Cloud | 8/14/31 | PARTIALLY: S1 LogRedactor, S3 audit export, S5 SupportBundle, S6 Alerts/SmtpAlertSender, S7 KeyRotationCheck present; S2, S4, S8 open |
+| 4.5 | 4/11 | 36% | 36% | 0% | 0% | 4 | 0 | 7 | E1, E2 (WindowsServiceHost), E3, E4 layout-check merged; E5-E11 not built | Local (Linux-testable E-items); Cloud; owner VM | 18/32/73 | source-verified 2026-12-13, section 17 |
+| 4.6 | 6/8 | 75% | 75% | 0% | 0% | 6 | 0 | 2 | S1, S3, S4, S5, S7 merged (Hasm.Admin), S6 unwired; S2, S8 open | Local / Cloud | 5/9/21 | source-verified 2026-12-13, section 17 |
 | 4.7 | 0/5 | 0% | 0% | 0% | 0% | 0 | 0 | 5 | 3.17; open question 4.7-Q1; needs a migration (not authorized) | Cloud + Codex | 12/23/52 |  |
-| 5.1 | 1/4 | 25% | 25% | 0% | 0% | 1 | 0 | 3 | needs functional completeness; reference environment unknown | Local (scripts) / Cloud | 8/14/31 |  |
-| 5.2 | 3/6 | 50% | 50% | 50% | 0% | 3 | 0 | 3 | SA-04/SA-05 protected diff (D-590); independent review | Cloud (Opus) | 8/14/31 |  |
+| 5.1 | 3/4 | 75% | 75% | 0% | 0% | 3 | 0 | 1 | seed, perf, baseline, soak harness merged (tooling); no real 60-minute run, reference environment unknown | Local (scripts) / Cloud | 2/5/10 | source-verified 2026-12-13, section 17 |
+| 5.2 | 9/12 | 75% | 75% | 50% | 0% | 9 | 0 | 3 | SA-01/02/03/06/07/12 live; SA-08 header via preview/sidecar; SA-09/10 strict-mode only; SA-04, SA-05, independent review open | Cloud (Opus) | 8/14/31 | source-verified 2026-12-13, section 17 |
 
 Phases outside the slice table: the 24 complete phases (13 earlier + 3.7A-D, 3.8A, 3.8B, 3.9A-C, 3.10, 3.11): implementation 100 %, integration 100 %, activation 100 % (nothing released), release readiness 0 % (gates G2-G7 unmet; native, installer, professional accounting validation absent); remaining agent-hours 0 coding. 4.8 localization/UX: slice counts are Codex-tracked and NOT MEASURED, so no percentages are given (tracker: partial; open: #775 Wave 3 draft, F1-F6 `codex/ui-f1-f6`, V-51); agent-hours NOT MEASURED. 5.3 acceptance: 0 % implemented; not coding; depends on everything; owner reserved.
 
@@ -256,7 +256,7 @@ Class vocabulary as in `docs/PRE-ASSIGNMENT-AUDIT.md`. "api = 0" means `git grep
 | 3.25 designer | `git grep ReportDesign` finds nothing in `src` or `tests` | NOT IMPLEMENTED | no change |
 | 4.4 apply engine | `Updates/UpdateApplyEngine`, `UpdateApplyJournal`, `UpdateStaging`; api = 0, 1 test file | UNWIRED | no change (Dm 3) |
 | 3.12 Q3=B | branch only (`claude/312-q3b-legacy-unscanned`, no PR) | IN PROGRESS (branch, not on main) | Db 1 (only remaining not-merged slice) |
-Not re-grepped (tracker/PR-title basis retained, NOT VERIFIED against source): 3.8C, 3.8D, 3.13, 3.14, 3.18, 3.19, 3.22, 3.27, 4.0, 4.1, 4.3, 4.5, 5.1, 5.2. The Cash directory shows posting services (`CashVoucherPostingService`, `CashTransferPostingService`) and `InterBranch/ClearingBalanceReport`, `DataMigration/*`, which the tracker already lists; their activation stays closed by D-214.
+Superseded by section 17: the 14 phases listed here as "not re-grepped" (3.8C, 3.8D, 3.13, 3.14, 3.18, 3.19, 3.22, 3.27, 4.0, 4.1, 4.3, 4.5, 5.1, 5.2) were source-verified on 2026-12-13 against `152851e2`; their rows in section 12.2 are rewritten. The remark about the Cash directory still holds: posting stays closed by D-214.
 
 ### 16.3 Recalculated metrics and diff versus `2455e7ba`
 Slice table (section 12.2, rows updated in place): Dm 165, Db 1, R 162, T 328 (the previous T = 325 grew by 3 because source evidence added three real slices: 3.20 adapters + service (net +1) and 4.6 S5/S6/S7 recount (net +2)).
@@ -278,3 +278,322 @@ Honesty notes: the movement is small because #796's slices were already counted 
 
 ### 16.4 Batch D delivery metrics
 PR #796 opened 21:47:14Z, merged 22:27:01Z (39.8 min); one hosted cycle on the single head `a40adf27`: Backend 27.7 min, E2E full-stack 15.8 min, Merge gate 28.5 min (details and shard times in `docs/WORKFLOW-METRICS.md`).
+
+## 17. Source verification of the 14 phases marked NOT VERIFIED (main `152851e2`, 2026-12-13); supersedes sections 12.3, 13 and 16.3 numbers where they differ
+
+### 17.1 Method, stamp and limits
+- Procedure: the permanent pre-assignment implementation audit (`docs/PRE-ASSIGNMENT-AUDIT.md` and `scripts/ops/pre-assignment-audit.js` on `origin/docs/pre-assignment-audit`): for each phase the slices come from `docs/PHASE-<id>.md` and its design/plan documents, `tools/roadmap/phases.js` and section 12.2; then for each slice `git grep` on `origin/main` for production classes, endpoints and DI registrations in `Hasm.Api` and `Hasm.Admin`, tests, migrations (`tools/schema`), error codes; classes: NOT IMPLEMENTED, PARTIALLY IMPLEMENTED (PARTIAL), IMPLEMENTED BUT UNWIRED, IMPLEMENTED BUT INACTIVE, IN PROGRESS, COMPLETE. "Live" (activated) means reachable in the production composition and enabled by default; nothing is released.
+- Unmerged work: 44 `feature/*`, `claude/*`, `codex/*` and `local/*` branches that name these phases were diffed against `origin/main` (`git diff main...ref`, scope `src tests tools/schema tools/loadtest`): every one has merge-base equal to its tip (fully contained in `main`, no unmerged work) except `claude/nc-s7-cheques` (5 files: Notification Center cheque alert source, IN PROGRESS, 3.13-NC S7 / 3.19 f) and `codex/ui-f1-f6` (60 UI files, 4.8). The only open PRs are #775 (Codex Wave 3 UI, 3.19 g / 4.8) and #776 (validation only, never merge). `feature/phase-3-13-s4d3-5h-effect` has no merge base in the shallow clone (NOT VERIFIED). No Local worker had an active reservation on these 14 phases in `docs/COORDINATION.md` at the time (not re-read; LW-M6 is the only active Local package and does not overlap).
+- Limits: the clone is shallow (history from the PR 701 graft), so "short SHA of the last change" shows the graft merge `452de585` for older files; the PR number in code comments or the tracker is the reliable pointer. Slices are equally weighted, counts are of slice rows as defined in each phase's own plan (3.13 is verified at family level, 74 slices not individually re-enumerated: NOT VERIFIED per slice). Nothing here was run against PostgreSQL, a native Windows host, or hosted CI.
+- Machine-readable evidence: `docs/roadmap-evidence.json` (phase -> slices -> class -> evidence with `path:line @sha`, plus planned names and watch prefixes). Incremental refresh: `node scripts/ops/roadmap-evidence-refresh.js --base <stamp sha> [--ref origin/main]` re-greps only slices whose evidence files, watch prefixes or (for wired slices) `Hasm.Api`/`Hasm.Admin` changed since the base, and flags drift; unit tests `scripts/ops/tests/roadmap-evidence-refresh.test.js` (`node --test`). It reports candidates; a human edits the class and the counts below.
+
+### 17.2 Revised slice counts for the 14 phases (diff versus `fdf617f6`)
+Dm = implemented and merged on `main` (all of it: there is no unmerged implemented work for these phases, so Db = 0 and implementation = integration); R = remaining; Live = activated. Of Dm, the wiring status is shown separately (17.3).
+| Phase | Old Dm/T (R) | New Dm/T (R) | Change | Old / new Live | Main correction |
+|---|---|---|---|---|---|
+| 3.8C | 5/10 (5) | 14/17 (3) | Dm +9, T +7 | 0 / 5 | S2a-S5 are merged (ledger 0056/0057, tracked receipts/issues/transfers/reversal, expiry, stocktake count 0063, reassignment 0061, trace reads and shared UI); tracked posting is behind the per-company gate (default OFF) |
+| 3.8D | 7/12 (5) | 10/15 (5) | Dm +3, T +3 | 0 / 0 | executor E1-E3, plan storage, snapshots merged but internal and unwired; CI/P/E4-E5/Q3/Q4 not built |
+| 3.13 | 45/74 (29) | 46/74 (28) | Dm +1 | 1 / 1 | S4d-6d merged (PR 471, 2026-12-04), tracker said open; family-level only |
+| 3.14 | 11/16 (5) | 10/15 (5) | Dm -1, T -1 | 2 / 7 | slices re-enumerated (S1-S6 plus PA-1..PA-8 minus deferred PA-6); S1-S5 wired and live, posting S2b/S3b INERT (D-214) |
+| 3.18 | 2/8 (6) | 2/7 (5) | T -1 | 0 / 1 | a-g per the phase plan; arithmetic unwired, validator live |
+| 3.19 | 2/8 (6) | 4/8 (4) | Dm +2 | 0 / 1 | register 0071, policy service and cheque read endpoints exist (plan doc status table is stale) |
+| 3.22 | 1/5 (4) | 1/5 (4) | none | 0 / 0 | confirmed: only the pure clearing report |
+| 3.27 | 1/10 (9) | 4/13 (9) | Dm +3, T +3 | 0 / 0 | M1, M2a, M3, M4a pure and merged, all unwired; M2/M4 split into a/b |
+| 4.0 | 5/8 (3) | 9/10 (1) | Dm +4, T +2 | 5 / 9 | e2e-fullstack (16 scenarios), ui-geometry, desktop-build are required checks; only V-7 remainder open |
+| 4.1 | 10/14 (4) | 10/15 (5) | T +1 | 7 / 7 | S5a/S7a unwired, S6a inert flag; recovery workflow, emergency account, mfa-dr-reset, S8, AD not built |
+| 4.3 | 10/11 (1) | 10/13 (3) | T +2 | 0 / 0 | slice 7, S8d-2 and S8d-3 remain: 77 %, no longer "nearly complete" |
+| 4.5 | 2/11 (9) | 4/11 (7) | Dm +2 | 0 / 0 | E2 `WindowsServiceHost` and E4 layout logic merged |
+| 5.1 | 1/4 (3) | 3/4 (1) | Dm +2 | 0 / 0 | seed, perf baseline, soak harness merged (tooling, no real run) |
+| 5.2 | 3/6 (3) | 9/12 (3) | Dm +6, T +6 | 3 / 6 | per-finding enumeration SA-01..SA-12, SA-04/05, review |
+| **Sum** | **105/197 (92)** | **136/219 (83)** | **Dm +31, T +22, R -9** | **18 / 37** | |
+
+Spill-over corrections found while checking branches and wiring (phases outside the 14, counted in the totals below): 3.12 Q3=B code is an ancestor of `main` (branch `claude/312-q3b-legacy-unscanned` fully merged; `AttachmentService.cs` returns `attachment_quarantined` for unscanned legacy files): Db 1 -> Dm (+1, Db -1). 4.6 S4 (`audit-retention-report`, `audit-retention-preview`, `audit-copy` in `Hasm.Admin`, `Audit/AuditExportCommands.cs`) is merged: Dm +1, R -1 (S2 and S8 remain). 4.4 apply/rollback is reachable through `Hasm.Admin update-apply|update-rollback|update-status` with ports null (refuses `update_apply_not_wired`): class INACTIVE, not UNWIRED; no count change.
+
+### 17.3 Class distribution of the 219 slices of the 14 phases
+Counts are slice rows (3.13 as 46 merged-family + 28 remaining). Live = activated.
+| Phase | COMPLETE | INACTIVE | UNWIRED | PARTIAL | NOT IMPLEMENTED | Live |
+|---|---|---|---|---|---|---|
+| 3.8C | 5 | 7 | 2 | 0 | 3 | 5 |
+| 3.8D | 0 | 0 | 10 | 0 | 5 | 0 |
+| 3.13 | mixed (46 merged: effects and registries exist but are unregistered; 1 live) | | | | 28 | 1 |
+| 3.14 | 7 | 3 | 0 | 1 | 4 | 7 |
+| 3.18 | 1 | 0 | 1 | 0 | 5 | 1 |
+| 3.19 | 1 | 0 | 3 | 0 | 4 | 1 |
+| 3.22 | 0 | 0 | 1 | 0 | 4 | 0 |
+| 3.27 | 0 | 0 | 4 | 0 | 9 | 0 |
+| 4.0 | 9 | 0 | 0 | 1 | 0 | 9 |
+| 4.1 | 7 | 1 | 2 | 1 | 4 | 7 |
+| 4.3 | 9 | 1 | 0 | 0 | 3 | 0 (operator CLI present; automatic operation owner-gated, 4.3-ACT) |
+| 4.5 | 4 | 0 | 0 | 0 | 7 | 0 |
+| 5.1 | 3 | 0 | 0 | 0 | 1 | 0 (tooling only) |
+| 5.2 | 6 | 3 | 0 | 0 | 3 | 6 |
+Genuinely missing functionality (NOT IMPLEMENTED plus the missing part of PARTIAL): 83 slices (3.13 28, 3.27 9, 3.8D 5, 3.14 5, 3.18 5, 4.1 5, 3.19 4, 3.22 4, 3.8C 3, 4.3 3, 5.2 3, 4.5 7, 4.0 1, 5.1 1). Code awaiting wiring, integration or activation (merged): 38 slice rows in these 14 phases (23 UNWIRED, 15 INACTIVE) plus the 3.13 merged family (46, mostly unregistered effects); the list with file, missing piece, blocker and actor is `docs/UNWIRED-INVENTORY-2026-12-13.md`.
+
+### 17.4 Executive totals (29 incomplete coding phases plus spill-over), diff versus `fdf617f6` (main `152851e2`, section 16.3)
+| Metric | At `fdf617f6` | Now | Change |
+|---|---|---|---|
+| Slice denominator T | 328 | 350 | +22 (re-enumeration of 3.8C +7, 3.8D +3, 3.27 +3, 4.3 +2, 4.0 +2, 4.1 +1, 5.2 +6; 3.14 -1, 3.18 -1) |
+| Merged slices Dm | 165 | 198 | +33 (14 phases +31, 3.12 +1, 4.6 +1) |
+| Implemented but not merged Db | 1 | 0 | -1 (3.12 Q3=B is merged) |
+| Remaining R | 162 | 152 | -10 (14 phases -9, 4.6 -1) |
+| Implementation (Dm + Db) / T | 166 / 328 = 50.6 % | 198 / 350 = 56.6 % | +6.0 points |
+| Integration (on main) | 165 / 328 = 50.3 % | 198 / 350 = 56.6 % | +6.3 points |
+| Activation (live in the production composition) | 25 / 328 = 7.6 % | 44 / 350 = 12.6 % | +19 slices, +5.0 points: about 2/3 from stricter source reading (3.14 S1-S5 and PA-2/PA-7 are live reads/drafts and rules, 3.8C S5, 5.2 hardening, 4.0 CI gates), not new releases |
+| Release readiness | 0 of 7 gates | 0 of 7 gates | none |
+| Sensitivity incl. the 24 complete phases as units (impl / integ / activation) | 54.0 / 53.7 / 13.9 % | 59.4 / 59.4 / 18.2 % | |
+| Phase classes complete / nearly (>= 80 %) / partial / unstarted | 24 / 1 / 27 / 3 | 24 / 2 / 26 / 3 | 4.3 leaves "nearly" (10/13 = 77 %); 3.8C (14/17 = 82 %) and 4.0 (9/10 = 90 %) enter it |
+| Remaining agent-hours (R x 2.5 / 4.6 / 10.4 h per slice) | 405 / 745 / 1,685 | 380 / 699 / 1,581 | -25 / -46 / -104 (-6 %) |
+| Local-eligible slices | 32 | 26 | 4.0 -2, 5.1 -2 (done by source), 4.6 -1 (S4 merged), 3.19 and others unchanged; derivation: 3.23 7, 3.25 4, 3.8E 2, 3.17 3, 3.19 3, 4.5 3, 4.6 2, 5.1 1, 4.0 1 |
+| Cloud-only slices | 130 | 126 | -4 |
+| Cloud forecast (24 / 12 / 6 slices per day; growth 1.0 / 1.15 / 1.3), from 2026-12-14 | 5.4 / 12.5 / 28.2 days: about 12-19 / 12-26 / 2027-01-11 | 5.3 / 12.1 / 27.3 days: about 2026-12-19 / 12-26 / 2027-01-10 | within rounding |
+| Local 1 vs 4 agents | 10-12 / 15-20 / 40-50 h vs about 10 / 10-12 / 16-20 h | proportionally 26 instead of 32 slices (about -19 %): about 8-10 / 12-16 / 32-40 h (1 agent) | review/CI bound, as before |
+Honesty notes: the activation gain and part of the T growth are re-enumeration, not new work (3.8C and 5.2 were coarsely counted before); the +33 Dm is mostly work that already existed on `main` but the tracker did not credit. Still equal-weighted slices, +/- 50 %, n = 3 Local packages. Owner decisions, hosted CI waits, professional accounting validation and native evidence remain calendar-bound.
+
+### 17.5 Tracker and document statements the source does not support
+Overclaims (tracker says more is done or live than the source shows):
+1. 4.3 "nearly complete" (91 %): slice 7 cutover, S8d-2 (`DestinationProtection`, destination-aware apply: absent) and S8d-3 (retirement/attestation workflows) are not built: 10/13, and retention apply is INACTIVE (D-137).
+2. 5.2 "SA-06..SA-12 hardening merged": SA-08 is an HTTP header via `vite preview` and a `dist-hosting` sidecar file only (no production Web host applies it); SA-09/SA-10 are active only in strict production mode (Windows Service or `Hasm:Hosting:StrictProduction`); SA-11 is "no change"; no independent security review is bound to the hardening head.
+3. 3.14 `docs/PHASE-3.14.md` S6 "completeness pass" is not evidenced in source; PA-5 policy engine is merged but inert behind D-214.
+4. 3.8D "replay executor E5/enabled": the executor is internal, unregistered and its journal writer refuses (`compensation_not_integrated`); nothing is reachable.
+Understatements (source shows more than the tracker): 3.8C (tracker: S1 only, plan doc first slice S2.0: actually S1a through S5 merged, tracked posting gate default OFF); 3.8D E2a-E3 merged although the tracker says "E2a-E5 open"; 3.13 S4d-6d merged (tracker "open as PR #471") and the Notification Center UI exists in the shell (`notifications/NotificationCenter.tsx`, inbox API, E2E-015) although the tracker says "no UI"; 4.0 e2e-fullstack is a required check in `.github/required-checks.json` and E2E-001..016 exist (tracker: "not a required check", `docs/VERIFICATION-BACKLOG.md` V-7: "no scenario exists", partly stale: preferences and assistance-guide scenarios are still missing); 4.5 E2 (`Hosting/WindowsServiceHost.cs`, tests `WindowsServiceHostTests`) and E4 layout-check logic are merged although the tracker says E2/E4 not started; 5.1 tracker "Not started" although harness, perf baseline and soak tooling are merged (but never run for 60 minutes); 3.19 `docs/PHASE-3.19.md` lists b/c as BLOCKED although 0071, the register and policy services are on `main`; 3.27 M1, M2a, M3, M4a merged (previous 1/10); 3.12 Q3=B merged; 4.6 S4 merged; `docs/SECURITY-5.2-FOLLOWUPS-2026-12-12.md` says SA-08 is only ROUTED (it is implemented as a header).
+Confirmed as stated: 3.22 (only the pure clearing report), 3.18 (arithmetic plus validator), 3.14 posting closed by D-214, 4.1 S5-S8 mostly open, 4.0 V-11 owner item.
+
+### 17.6 Existing UNWIRED/INACTIVE components to complete before any new work is assigned (per phase)
+Full table with file, missing piece, blocker and actor: `docs/UNWIRED-INVENTORY-2026-12-13.md`. Per phase of the 14:
+- 3.8C: wire `ExpiryCorrectionService` (route plus permission, Cloud, then Codex UI) and decide the S4b reassignment surface (route or stay offline, Cloud); activate tracked posting per company only by operator action after the CQ-15 reconciliation (no code).
+- 3.8D: nothing may be wired until CI (journal writer), P (close-probe) and E4/E5 exist; build those only under the Opus workstream and the owner's D-214 / runtime-grant decisions.
+- 3.13: unregistered effects (`CommercialDirectOutboundEffect`, `CommercialInboundEffect`, accounting effects) wait for S4d-8 activation criteria; finish `claude/nc-s7-cheques` (IN PROGRESS, 5 files) and the NC settings activation.
+- 3.14: nothing to wire (posting is intentionally INERT); S6 completeness pass is coding work that exists in no branch.
+- 3.18: no consumer exists for `FxDifferenceArithmetic`; blocked by Q-FX.
+- 3.19: wire register create/transition endpoints and the policy service (Cloud); reports/alerts via `claude/nc-s7-cheques` and LW-M6 P4; screens via Codex #775.
+- 3.22: clearing balance report endpoint (Local/Cloud).
+- 3.27: M3 download endpoint (Local, no SQL), M2b read-only analysis endpoint (Cloud); M4b and later need exact-SQL authorization.
+- 4.0: add the preferences and assistance-guide E2E scenarios (Local, LW-M6 P6); V-11 stays an owner item.
+- 4.1: register `DrTokenVerifier` (S7a) so the first-grant path can leave its permanent refusal, S5a notice endpoints (exact GRANT, D-597); both Cloud security.
+- 4.3: nothing to wire; slice 7, S8d-2/-3 are new work behind owner gates.
+- 4.5: E2/E3/E4 are present but invoked by nobody (no installer): complete only with the E6 wizard; no standalone wiring.
+- 5.1: run the soak/perf harness on a reference environment (owner provides it); no wiring.
+- 5.2: SA-04, SA-05 protected diffs (owner instruction), independent security review of the hardening (Cloud, Opus), SA-08 hosting header with 4.5.
+
+### 17.7 Incremental refresh policy (permanent)
+After each consolidated delivery the lead asks for a refresh of only the changed phases: run `node scripts/ops/roadmap-evidence-refresh.js --base <stamp.mainSha in docs/roadmap-evidence.json>`; for every DRIFT/WATCH line read the code, correct the class in `docs/roadmap-evidence.json` (and `--write-evidence` to store the new path:line @sha), update the counts in 17.2/17.4 and `docs/UNWIRED-INVENTORY-2026-12-13.md`, then move `stamp.mainSha`. A refresh that finds no drift changes only the stamp.
+
+### 17.8 Per-slice evidence (generated from `docs/roadmap-evidence.json`; `Infra/` = `src/backend/Hasm.Infrastructure/`, `IT/` and `UT/` = integration and unit test projects)
+
+**3.8C**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| S1a Shared tracking flag rule and CQ-15 pre-check | COMPLETE (live) | TrackingFlagRules Infra/Imports/InventoryImportAdapters.cs:482 @452de585; test TrackingFlagRulesTests (1) |
+| S1b Lot/serial registers and item tracking flags (company 0054) | COMPLETE (live) | tools/schema/company-0054-lot-serial-registers.cjs @452de585; test LotSerialRegistersTests (1); test StockItemTrackingFlagsTests (1) |
+| S2.0 Engine opt-in (TrackedItemsAccepted) and caller enumeration | COMPLETE (live) | TrackedItemsAccepted Infra/Costing/CostingModel.cs:32 @85187871; test TrackedEngineOptInTests (1) |
+| S2a Tracking ledger schema and gate storage (company 0056) | INACTIVE | TrackingGate Infra/CompanyDatabase/CompanyRuntimePrivileges.cs:173 @f57ea748; tools/schema/company-0056-tracking-ledger.cjs @452de585; test TrackingLedgerTests (2) |
+| S2b Tracking reconciliation triggers and OFF-rule (company 0057) | INACTIVE | tools/schema/company-0057-tracking-reconciliation.cjs @452de585; test TrackingLedgerTests (2) |
+| S2c Receipts of tracked items | INACTIVE | StockTrackingRules Infra/Inventory/StockDocumentService.cs:273 @c1e2e097; test TrackedReceiptTests (1) |
+| S2d Issues and transfers of tracked items | INACTIVE | test TrackedIssueTransferTests (2); test TrackedIssueNegativeMixTests (1) |
+| S2e Reversal of tracked postings | INACTIVE | test TrackedReversalTests (1) |
+| S3a Expiry: refusal of expired dispatch, expiry required, identificatio... | INACTIVE | TrackingExpiryStates Infra/Inventory/TrackingBalanceRead.cs:24 @452de585; test TrackedExpiryTests (1) |
+| S2f Audited activation action and CQ-15 reconciliation tooling (offline... | COMPLETE (live) | TrackingActivationService Admin/Program.cs:978 @541b45cf; tools/schema/company-0062-tracking-ack.cjs @452de585; test TrackingActivationTests (1); test TrackingAcknowledgementTests (1) ; wired: TrackingActivationService -> Admin/Program.cs |
+| S3b Privileged audited expiry correction (company 0059) | UNWIRED | ExpiryCorrectionService Infra/Inventory/ExpiryCorrection.cs:45 @452de585; ExpiryCorrectionManagementService Infra/Inventory/ExpiryCorrection.cs:147 @452de585; tools/schema/company-0059-expiry-correction.cjs @452de585; test ExpiryCorrectionTests (2) ; Api/Admin refs: none |
+| S3c Expired-stock disposal exit | NOT_IMPLEMENTED |  none found; OQ-1 (CQ-16 mapping shape, owner) |
+| S4a Stocktake and adjustment per lot and serial (company 0063) | INACTIVE | tools/schema/company-0063-stocktake-tracking-count.cjs @452de585; test StocktakeTrackingCountTests (1) |
+| S4b Tracking reassignment document (company 0061) | UNWIRED | TrackingReassignmentService Infra/Inventory/TrackingReassignment.cs:60 @452de585; tools/schema/company-0061-tracking-reassignment.cjs @452de585; test TrackingReassignmentTests (1) ; Api/Admin refs: none |
+| S5 Tracking settings, balances, trace reads (API and shared UI) | COMPLETE (live) | StockTrackingEndpoints Api/Company/StockTrackingEndpoints.cs:30 @452de585; TrackingBalanceService Api/Company/StockTrackingEndpoints.cs:16 @452de585; web/pages/StockTrackingBalances.tsx @452de585; test StockTrackingApiTests (2) ; wired: StockTrackingEndpoints -> Api/Company/StockTrackingEndpoints.cs |
+| S6 Returns of tracked goods | NOT_IMPLEMENTED |  none found; OQ-5 commercial-return dependency |
+| R Reservations (separate stock-allocation contract, D-257) | NOT_IMPLEMENTED |  none found; separate contract not started |
+
+**3.8D**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| A Classification evidence and plan guard reads | UNWIRED | ClassificationEvidence Infra/Costing/ClassificationEvidence.cs:45 @87ad417a; PlanGuardReader Infra/Costing/ClassificationEvidence.cs:227 @87ad417a; test ClassificationEvidenceTests (3) ; Api/Admin refs: none |
+| B Cost-flow snapshot, comparison and impact preview | UNWIRED | CostFlowSnapshot Infra/Costing/CompensationPlanApproval.cs:18 @452de585; CostFlowComparison Infra/Costing/CostFlowComparison.cs:18 @452de585 ; Api/Admin refs: none |
+| C Compensation calculator and date guard | UNWIRED | CompensationCalculator Infra/Costing/CompensationCalculator.cs:25 @452de585; CompensationDateGuard Infra/Costing/CompensationDateGuard.cs:11 @452de585 ; Api/Admin refs: none |
+| D Compensation plan storage and approval (company 0036) | UNWIRED | CompensationPlanService Infra/Costing/CompensationPlanStorage.cs:116 @452de585; CompensationPlanApproval Infra/CompanyDatabase/CompanyRuntimePrivileges.cs:200 @f57ea748; tools/schema/company-0036-plan-execution.cjs @452de585 ; Api/Admin refs: none |
+| E1 Replay derivation (pure) | UNWIRED | ReplaySchedule Infra/Costing/CostReplayBlocks.cs:58 @452de585; EpochSchedule Infra/Costing/CompensationPlanExecutor.cs:184 @08cafdf9 ; Api/Admin refs: none |
+| E1b Epoch content as data and T2 epoch text | UNWIRED | EpochContent Infra/Costing/CompensationPlanExecutor.cs:185 @08cafdf9; EpochText Infra/Costing/CompensationPlanExecutor.cs:186 @08cafdf9 ; Api/Admin refs: none |
+| E2a Guarded exception in the engine (epoch write scope) | UNWIRED | EpochWriteScope Infra/Costing/CompensationPlanExecutor.cs:214 @08cafdf9; tools/schema/company-0043-replay-epoch-commit.cjs @452de585 ; Api/Admin refs: none |
+| E2b Entry-level storno and rebook writers, event hook | UNWIRED | EventPostingIdReader Infra/Costing/EventPostingIdReader.cs:12 @43173d06; Infra/Costing/CostReplayBlocks.cs @452de585 ; Api/Admin refs: none |
+| E2c Service answers and reader refusals | UNWIRED | CostFlowSnapshot Infra/Costing/CompensationPlanApproval.cs:18 @452de585 ; Api/Admin refs: none |
+| E3 Executor orchestration (internal, unregistered) | UNWIRED | CompensationPlanExecutor Infra/Costing/CompensationPlanExecutor.cs:80 @08cafdf9; test PlanExecutionEpochScopeTests (2) ; Api/Admin refs: none |
+| CI Compensation journal writer (real ICompensationJournalWriter) | NOT_IMPLEMENTED |  none found; owner contract, D-214 |
+| P Close-probe extension, compensation repair, audit-verification block | NOT_IMPLEMENTED |  none found; depends on CI |
+| E4E5 Endpoint wiring, DI registration and full-matrix verification | NOT_IMPLEMENTED |  none found; depends on CI and P; runtime INSERT grant owner decision |
+| Q3 Revaluation (REVALUATION-CONTRACT) | NOT_IMPLEMENTED |  none found; 3.8D-Q1..Q5 owner needs_review |
+| Q4 Cost-method conversion (CONVERSION-CONTRACT) | NOT_IMPLEMENTED |  none found; 3.8D-Q4 owner |
+
+**3.13**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| merged-subslices (x46) Merged sub-slices S1a..S6, S3a-e, S4d-*, S5a/S5b, short close, NC S... | MIXED | CommercialDocumentService Api/Company/CommercialEndpoints.cs:27 @452de585; DocumentLinkService Api/Company/CommercialEndpoints.cs:29 @452de585; test NotificationCenterTests (2); test NotificationCenterRouteTests (1) ; wired: CommercialDocumentService -> Api/Company/CommercialEndpoints.cs |
+| remaining-subslices (x28) Remaining: S4d3-5k (OQ-A/D-471/ODP-10), 5i/5j after D-527, S4d-8 ac... | NOT_IMPLEMENTED |  none found; OQ-A, D-471, ODP-10 (D-529), V-12, D-576 |
+
+**3.14**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| S1 Cash and bank account master (API, permissions, screen) | COMPLETE (live) | CashAccountService Api/Company/CashAccountEndpoints.cs:17 @452de585; CashAccountManagementService Api/Company/CashAccountEndpoints.cs:19 @452de585; web/pages/CashAccounts.tsx @33bf9e2c ; wired: CashAccountService -> Api/Company/CashAccountEndpoints.cs |
+| S2a Cash vouchers backend without posting (company 0040) | COMPLETE (live) | CashVoucherService Api/Company/CashVoucherEndpoints.cs:14 @452de585; CashVoucherManagementService Api/Company/CashVoucherEndpoints.cs:16 @452de585; tools/schema/company-0040-cash-vouchers.cjs @4645695e ; wired: CashVoucherService -> Api/Company/CashVoucherEndpoints.cs |
+| S2b Voucher posting (D-522) | INACTIVE | CashVoucherPostingService Api/Company/CashVoucherEndpoints.cs:16 @452de585 ; wired: CashVoucherPostingService -> Api/Company/CashVoucherEndpoints.cs |
+| S3a Cash transfers without posting (company 0041) | COMPLETE (live) | CashTransferService Api/Company/CashTransferEndpoints.cs:14 @19bfa117; CashTransferManagementService Api/Company/CashTransferEndpoints.cs:15 @19bfa117; tools/schema/company-0041-cash-transfers.cjs @19bfa117 ; wired: CashTransferService -> Api/Company/CashTransferEndpoints.cs |
+| S3b Transfer posting | INACTIVE | CashTransferPostingService Api/Company/CashTransferEndpoints.cs:15 @19bfa117 ; wired: CashTransferPostingService -> Api/Company/CashTransferEndpoints.cs |
+| S4 Voucher and transfer screens | COMPLETE (live) | web/pages/CashVouchers.tsx @0d147bc9; web/pages/CashTransfers.tsx @027ba791; web/cashVouchers.test.tsx @04f68599 |
+| S5 Cash movement report (backend, export, screen) | COMPLETE (live) | CashMovementReportService Api/Company/CashAccountEndpoints.cs:21 @452de585; web/pages/CashMovementReport.tsx @6f0b358f ; wired: CashMovementReportService -> Api/Company/CashAccountEndpoints.cs |
+| S6 Close and reconciliation hardening, completeness pass | PARTIAL | VoucherOwnedEntryProtection Infra/Ledger/JournalService.cs:276 @c1e2e097 |
+| PA-1 Soft-closed approval rule confirmation | NOT_IMPLEMENTED |  none found; owner (PA-1) |
+| PA-2 Overdraw refusal for manual journals on cash-bound accounts (servic... | COMPLETE (live) | CashFundsAtPosting Infra/Cash/CashTransferPostingService.cs:186 @38263d54 |
+| PA-3 Reversal-line guard migration (draft only: docs/drafts/company-0067... | NOT_IMPLEMENTED |  none found; owner exact-SQL authorization (PA-3) |
+| PA-4 Rejection-back-to-draft guard replacement | NOT_IMPLEMENTED |  none found; owner (PA-4 Q-A) |
+| PA-5 Approval policy engine (single approval step) | INACTIVE | CashApprovalPolicy Infra/Cash/CashApprovalPolicy.cs:21 @c1e2e097; tools/schema/company-0064-cash-voucher-approval.cjs @452de585; tools/schema/company-0065-cash-transfer-approval.cjs @19bfa117 |
+| PA-7 Cash approver preset (system 0046) | COMPLETE (live) | tools/schema/system-0046-cash-approver-preset.cjs @8358db2e |
+| PA-8 Offline command recording the two reviews (Q-G) | NOT_IMPLEMENTED |  none found; owner (PA-8) |
+
+**3.18**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| a Pure FX difference arithmetic | UNWIRED | FxDifferenceArithmetic Infra/Ledger/FxDifferenceArithmetic.cs:18 @b2970cdd; test FxDifferenceArithmeticTests (1) ; Api/Admin refs: none |
+| b Central exchange-rate validator | COMPLETE (live) | ExchangeRateValidator Infra/Commercial/CommercialDocumentService.cs:547 @3b113da6 |
+| c Rate source and closing confirmation (migration, Class B) | NOT_IMPLEMENTED |  none found; Q-FX-1..3, exact-SQL authorization |
+| d Realized difference at settlement | NOT_IMPLEMENTED |  none found; Q-FX, D-214, 3.17 R3 |
+| e Period-end remeasurement | NOT_IMPLEMENTED |  none found; Q-FX, Opus Critical |
+| f Year end and carry-forward (replace foreign-balance check) | NOT_IMPLEMENTED |  none found; Q-FX-1, AUTH for guard diff |
+| g Screens | NOT_IMPLEMENTED |  none found; depends on c-f; Codex |
+
+**3.19**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| b-core Pure cheque state machine | UNWIRED | ChequeStateMachine Infra/Cheques/ChequeRegisterService.cs:20 @6a258001; test ChequeStateMachineTests (1) ; Api/Admin refs: none |
+| b Cheque register (company 0071) | UNWIRED | ChequeRegisterService Infra/Cheques/ChequeRegisterService.cs:25 @6a258001; tools/schema/company-0071-cheque-register.cjs @218b1a55 ; Api/Admin refs: none |
+| c Per-company policy settings (OD-13) | UNWIRED | ChequePolicyService Infra/Cheques/ChequePolicyService.cs:19 @218b1a55 ; Api/Admin refs: none |
+| read Cheque read surface (list/detail endpoints) | COMPLETE (live) | ChequeReadService Api/Company/ChequeReadEndpoints.cs:15 @c79dc176; ChequeReadEndpoints Api/Company/ChequeReadEndpoints.cs:25 @c79dc176 ; wired: ChequeReadService -> Api/Company/ChequeReadEndpoints.cs |
+| d Links to parties, invoices and receivables | NOT_IMPLEMENTED |  none found; 3.17 R1/R3 |
+| e Entries (posting) | NOT_IMPLEMENTED |  none found; D-214, 3.17 B |
+| f Notices and reports | NOT_IMPLEMENTED |  none found; LW-M6 P4; claude/nc-s7-cheques (unmerged alert source) |
+| g Screens | NOT_IMPLEMENTED |  none found; Codex Wave 3 PR 775 (unmerged) |
+
+**3.22**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| 1 Clearing balance report (pure) | UNWIRED | ClearingBalanceReport Infra/InterBranch/ClearingBalanceReport.cs:13 @838d3abb; test ClearingBalanceReport (1) ; Api/Admin refs: none |
+| 2 Clearing account mapping | NOT_IMPLEMENTED |  none found; owner mapping decisions |
+| 3 Settlement posting | NOT_IMPLEMENTED |  none found; D-214 |
+| 4 Approval rule | NOT_IMPLEMENTED |  none found; owner package |
+| 5 Branch reports and screens | NOT_IMPLEMENTED |  none found; depends on 2-3 |
+
+**3.27**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| M1 Canonical reader, validator, reconciliation, plan hash, evidence (p... | UNWIRED | CanonicalMigrationReader Infra/DataMigration/CanonicalMigrationReader.cs:14 @90a6b140; MigrationReconciliation Infra/DataMigration/MigrationAnalysis.cs:83 @fcee7ce4; test DataMigrationReaderTests (1); test DataMigrationReconciliationTests (1) ; Api/Admin refs: none |
+| M2a Pure analysis: reference snapshot and validator | UNWIRED | MigrationAnalyzer Infra/DataMigration/MigrationAnalysis.cs:90 @fcee7ce4; MigrationReferenceValidator Infra/DataMigration/MigrationAnalysis.cs:32 @fcee7ce4; test DataMigrationAnalysisTests (1) ; Api/Admin refs: none |
+| M2b Database reads and analysis endpoint | NOT_IMPLEMENTED |  none found; audit point pilot P1 |
+| M3 Canonical template writer (CSV/XLSX, bilingual help) | UNWIRED | MigrationTemplateWriter Infra/DataMigration/MigrationTemplateWriter.cs:20 @fcee7ce4; test DataMigrationTemplateWriterTests (1) ; Api/Admin refs: none |
+| M4a Stage state machine, duty profiles, cutover rules, trial classifier... | UNWIRED | MigrationStageState Infra/DataMigration/MigrationStage.cs:3 @96d67ae3; MigrationCutoverRules Infra/DataMigration/MigrationStage.cs:208 @96d67ae3; test DataMigrationStageTests (2); test DataMigrationStageInvariantTests (1) ; Api/Admin refs: none |
+| M4b Stage persistence, duty-profile setting, permissions seed | NOT_IMPLEMENTED |  none found; exact-SQL authorization |
+| M5 Opening AR/AP open items | NOT_IMPLEMENTED |  none found; exact-SQL authorization, accounting review |
+| M6 Migration inventory movement and clearing | NOT_IMPLEMENTED |  none found; exact-SQL authorization, costing review |
+| M7 Reference history (non-posting) | NOT_IMPLEMENTED |  none found; exact-SQL authorization |
+| M8 Encrypted originals, evidence retention, legal hold | NOT_IMPLEMENTED |  none found; exact-SQL authorization, retention review |
+| M9 Trial counter integration, anti-circumvention | NOT_IMPLEMENTED |  none found; PENDING-EVIDENCE (D-578) |
+| M10 Apply orchestration | NOT_IMPLEMENTED |  none found; depends on M4b-M9 |
+| M11 Wizard UI in the Data Import Center | NOT_IMPLEMENTED |  none found; after M2b; Codex |
+
+**4.0**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| 1 Always-on docs/traceability check (check-docs, roadmap generator) | COMPLETE (live) | tools/verify/check-docs.js @452de585 |
+| 2 Playwright browser smoke (e2e-smoke required check) | COMPLETE (live) | src/frontend/e2e/go-menu.spec.ts @452de585 |
+| 3 Dependency and secret scanning | COMPLETE (live) | tools/verify/scan-secrets.js @452de585; tools/verify/dependency-audit-policy.cjs @452de585 |
+| 4 Review-record validator | COMPLETE (live) | tools/verify/check-review-record.js @452de585 |
+| 5 CI-weakening guard | COMPLETE (live) | tools/verify/ci-guard.js @055f91b5 |
+| 6 Head-SHA verifier and merge-gate | COMPLETE (live) | tools/verify/verify-head.js @452de585; .github/workflows/merge-gate.yml @452de585 |
+| 7 Full-stack E2E harness and scenarios E2E-001..016 (required check e... | COMPLETE (live) | src/frontend/e2e-fullstack/harness/orchestrate.mjs @586727ec; .github/workflows/e2e-fullstack.yml @452de585 |
+| 8 Desktop build (required check desktop-build) | COMPLETE (live) | .github/workflows/desktop.yml @452de585 |
+| 9 UI geometry gate (required check ui-geometry) | COMPLETE (live) | .github/workflows/ui-geometry.yml @452de585 |
+| 10 V-7 remainder: preferences and assistance-guide real-backend scenarios | PARTIAL |  E2E-008..016 cover journal, pagination, attachments, stock, backup, period close, notification, MFA policy; preferences and guide scenarios absent |
+
+**4.1**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| S0 Plan and decision IDs | COMPLETE (live) | docs/PHASE-4.1.md @b896be5b |
+| S1 user_totp secret table, TotpSecretProtector, MfaVerifier | COMPLETE (live) | TotpSecretProtector Admin/Program.cs:606 @541b45cf; MfaVerifier Admin/Program.cs:607 @541b45cf ; wired: TotpSecretProtector -> Api/Auth/HasmAuthentication.cs |
+| S2 Enrolment endpoints, two-step login, throttle keys | COMPLETE (live) | MfaChallengeStore Api/Auth/HasmAuthentication.cs:115 @452de585; MfaAttemptLimiter Admin/Program.cs:607 @541b45cf ; wired: MfaChallengeStore -> Api/Auth/HasmAuthentication.cs |
+| S3a Requirement model and policies (MfaVerified/MfaFresh) | COMPLETE (live) | MfaPolicyService Api/Access/AccessEndpoints.cs:37 @55f310b7; MfaRequirement Api/Auth/AuthEndpoints.cs:173 @98900fff; Api/Auth/MfaPolicies.cs @55f310b7 ; wired: MfaPolicyService -> Api/Access/AccessEndpoints.cs |
+| S3b Step-up, endpoint-table enforcement test, shared UI | COMPLETE (live) | MfaFreshness Api/Access/AccessEndpoints.cs:86 @55f310b7 ; wired: MfaFreshness -> Api/Access/AccessEndpoints.cs |
+| S4 Independent-approval framework (offline Hasm.Admin) | COMPLETE (live) | ApprovalService Admin/Program.cs:1163 @541b45cf; ApprovalRouting Admin/Program.cs:135 @541b45cf ; wired: ApprovalService -> Admin/Program.cs |
+| S5a Security notices (system 0047), service | UNWIRED | SecurityNoticeService Infra/Security/SecurityNoticeService.cs:52 @5095fbc4; tools/schema/system-0047-security-notice.cjs @0b1f4394; test SecurityNotice (8) ; Api/Admin refs: none |
+| S5b Recovery request workflow (file, approve with evidence, cancel, exe... | NOT_IMPLEMENTED |  none found; depends on S5a; V-10 |
+| S6a Emergency flag (system 0048) | INACTIVE | EmergencyFlag Infra/Identity/UserIntegrity.cs:7 @ec12dd1f; tools/schema/system-0048-emergency-flag.cjs @0b1f4394 |
+| S6b Emergency account create/activate/deactivate/rotate, allow-list, se... | NOT_IMPLEMENTED |  none found; depends on S5b and S7b |
+| S7a DR token verifier (INERT) | UNWIRED | DrTokenVerifier Infra/Approvals/DrTokenVerifier.cs:10 @7c2f423d; test DrTokenVerifier (4) ; Api/Admin refs: none |
+| S7b mfa-dr-reset command, installation id, key registry, runbook | NOT_IMPLEMENTED |  none found; depends on S7a |
+| S8 Key-retire and restore.execute approvals wired, runbook | PARTIAL | EncryptionKeyRetirementService Admin/Program.cs:1623 @541b45cf |
+| AD Optional Active Directory/Kerberos | NOT_IMPLEMENTED |  none found; optional; no owner instruction |
+| INT Identity integrity (PRs 227-239) | COMPLETE (live) | UserIntegrity Infra/Identity/IdentityStore.cs:9 @98900fff; SessionIntegrity Infra/Identity/IdentityStore.cs:8 @98900fff |
+
+**4.3**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| 1 backup-company (database + attachments of one company) | COMPLETE | CompanyBackupService Admin/Program.cs:1183 @541b45cf ; wired: CompanyBackupService -> Admin/Program.cs |
+| 2 trial-restore-company | COMPLETE | RecoveryTest Admin/Program.cs:1248 @541b45cf ; wired: RecoveryTest -> Admin/Program.cs |
+| 3 Recovery kit and recovery test | COMPLETE | RecoveryKit Admin/Program.cs:448 @541b45cf; RecoveryKeys Admin/Program.cs:437 @541b45cf ; wired: RecoveryKit -> Admin/Program.cs |
+| 4 backup-run (system database and all companies) | COMPLETE | BackupRun Admin/Program.cs:340 @541b45cf; BackupSet Infra/Backup/BackupDestinations.cs:118 @452de585 ; wired: BackupRun -> Admin/Program.cs |
+| 5 Signing and key export | COMPLETE | BackupSigning Admin/Program.cs:1424 @541b45cf; KeyExport Admin/Program.cs:1251 @541b45cf ; wired: BackupSigning -> Admin/Program.cs |
+| 6 Retention plan and apply (INACTIVE, D-137) | INACTIVE | RetentionService Admin/Program.cs:1663 @541b45cf ; wired: RetentionService -> Admin/Program.cs |
+| 7 Live restore cutover (D-081) | NOT_IMPLEMENTED |  none found; 4.3-ACT, CUTOVER-ACT, D-080(6) |
+| 8a Backup destinations | COMPLETE | BackupDestinations Admin/Program.cs:357 @541b45cf ; wired: BackupDestinations -> Admin/Program.cs |
+| 8b Replication | COMPLETE | ReplicationService Admin/Program.cs:1309 @541b45cf ; wired: ReplicationService -> Admin/Program.cs |
+| 8c Replica verification | COMPLETE | ReplicaVerifyService Admin/Program.cs:1289 @541b45cf ; wired: ReplicaVerifyService -> Admin/Program.cs |
+| 8d1 Read-only replication_pending, tombstone classification | COMPLETE | ReplicationPending Infra/Backup/DeletionReadiness.cs:49 @452de585; DeletionReadiness Admin/Program.cs:378 @541b45cf ; wired: DeletionReadiness -> Admin/Program.cs |
+| 8d2 Closed apply path (destination protection, backup-retention-apply -... | NOT_IMPLEMENTED |  none found; gate closed (D-137); owner activation |
+| 8d3 Retirement, attestation, confirmation workflows | NOT_IMPLEMENTED |  none found; approval-gated; 4.1 S8 |
+
+**4.5**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| E1 Self-contained win-x64 publish profile (manual unsigned package wor... | COMPLETE | .github/workflows/windows-test-package.yml @452de585 |
+| E2 Backend as Windows Service (WindowsServiceHost, inert outside the S... | COMPLETE | WindowsServiceHost Api/Hosting/WindowsServiceHost.cs:20 @46998c85; test WindowsServiceHostTests (1) ; wired: WindowsServiceHost -> Api/Hosting/WindowsServiceHost.cs |
+| E3 PostgreSQL preflight (read-only) | COMPLETE | PostgresPreflight Admin/Program.cs:319 @541b45cf ; wired: PostgresPreflight -> Admin/Program.cs |
+| E4 Installer layout, ACL plan, preservation rules (layout-check) | COMPLETE | LayoutCheck Admin/Program.cs:171 @541b45cf; AclPlan Infra/Installer/AclPlan.cs:9 @d9a89005; test InstallerLayoutTests (5) ; wired: LayoutCheck -> Admin/Program.cs |
+| E5 Secure key and credential generation/storage | NOT_IMPLEMENTED |  none found; 4.1 key custody |
+| E6 Integrated install/config wizard | NOT_IMPLEMENTED |  none found; E1-E5, 4.1 |
+| E7 PostgreSQL installation by the installer | NOT_IMPLEMENTED |  none found; deferred; redistribution review |
+| E8 Licensing/Trial wizard step | NOT_IMPLEMENTED |  none found; 4.2 activation (D-569) |
+| E9 Signed packages, update, rollback, upgrade tests | NOT_IMPLEMENTED |  none found; 4.4; code-signing certificate (owner) |
+| E10 Desktop first-run backend address dialog | NOT_IMPLEMENTED |  none found; CSP design decision |
+| E11 Safe uninstall preserving data | NOT_IMPLEMENTED |  none found; E4 package |
+
+**5.1**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| 1 Reference data seeding (tools/loadtest seed) | COMPLETE | tools/loadtest/lib/seed.js @452de585; test smoke.test (4) |
+| 2 P95 measurement: plan, run, perf commands and baseline script | COMPLETE | tools/loadtest/lib/perf.js @10e9c118; scripts/perf/run-baseline.sh @2d8e0a6c |
+| 3 Soak mode (60-minute) harness, stats and report | COMPLETE | tools/loadtest/soak.js @63b625bc; tools/loadtest/lib/soak.js @73a95abd; test soak.test (1) |
+| 4 Reference-environment run and recorded results | NOT_IMPLEMENTED |  none found; reference environment unknown; depends on 4.8; owner OD-PERF |
+
+**5.2**
+
+| Slice | Class | Evidence (path:line @short-sha of the last change; wiring) |
+|---|---|---|
+| SA-01 Four privilege routes routed to approvals | COMPLETE (live) | PendingRoutes Infra/Approvals/ApprovalRouting.cs:112 @541b45cf; Infra/Approvals/ApprovalRouting.cs @541b45cf |
+| SA-02 Fresh MFA on role/permission/member routes | COMPLETE (live) | MfaFresh Api/Access/AccessEndpoints.cs:86 @55f310b7; Api/Access/AccessEndpoints.cs @55f310b7 ; wired: MfaFresh -> Api/Access/AccessEndpoints.cs |
+| SA-03 MFA-policy downgrade approval | COMPLETE (live) | MfaPolicyService Api/Access/AccessEndpoints.cs:37 @55f310b7 ; wired: MfaPolicyService -> Api/Access/AccessEndpoints.cs |
+| SA-06 Export gate (concurrency and rate) | COMPLETE (live) | ExportGate Api/Company/LedgerReportEndpoints.cs:38 @3b238dd5; test ExportGate (2) ; wired: ExportGate -> Api/Company/LedgerReportEndpoints.cs |
+| SA-07 Login abuse meter and events | COMPLETE (live) | AuthMetrics Infra/Identity/AuthMetrics.cs:10 @55f310b7 |
+| SA-08 CSP and frame-ancestors for the Web bundle (HTTP header via vite pr... | INACTIVE | src/frontend/apps/web/vite.config.ts @ffcf0722; src/frontend/e2e/web-hosting-csp.spec.ts @ffcf0722 |
+| SA-09 Strict AllowedHosts guard | INACTIVE | ProductionConfigGuard Api/Hosting/ProductionConfigGuard.cs:11 @aed5856c ; wired: ProductionConfigGuard -> Api/Hosting/ProductionConfigGuard.cs |
+| SA-10 Strict refusal of insecure config opt-outs | INACTIVE | AllowInsecureFilePermissions Admin/Program.cs:270 @541b45cf ; wired: AllowInsecureFilePermissions -> Api/Hosting/ProductionConfigGuard.cs |
+| SA-12 Symlink/junction attachment storage refused | COMPLETE (live) | attachment_storage_link_refused Infra/Attachments/AttachmentService.cs:133 @160708a3 |
+| SA-04 Pin GitHub Actions by commit SHA (protected workflow files) | NOT_IMPLEMENTED |  none found; protected diff, owner instruction (D-590 C-3) |
+| SA-05 Mandatory Rust cargo-audit job (protected) | NOT_IMPLEMENTED |  none found; protected diff, owner instruction (D-590 C-3) |
+| REV Independent security review of the hardening | NOT_IMPLEMENTED |  none found; no recorded independent review bound to the hardening head (NOT VERIFIED) |
+

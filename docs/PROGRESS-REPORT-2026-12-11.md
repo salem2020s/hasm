@@ -131,3 +131,10 @@ Full method, source-code evidence table, batch mapping and diff versus section 1
 - Phases: complete 24, nearly complete 1 (4.3), partial 27, unstarted 3 (3.25, 4.7, 5.3): unchanged.
 - Remaining coding 162 slices (was 164), 405 / 745 / 1,685 agent-hours (was 410 / 754 / 1,706); Cloud code-complete about 2026-12-19 / 12-26 / 2027-01-11 for 5.4 / 12.5 / 28.2 days; Local 1 versus 4 agents unchanged (no new Local delivery).
 - Source-code corrections: 3.20 adapters and service were uncounted, 3.16 S3 skeletons and 4.6 S5/S6/S7 exist on main; most 12-13 deliveries are UNWIRED (api = 0 references). `local/LW-M6` not on origin; LW-M4 `4b1c8cde` not on origin.
+
+## 12. Addendum 2026-12-13 source verification of the 14 NOT VERIFIED phases (main `152851e2`; supersedes section 11 numbers where they differ)
+Method, per-slice evidence (`path:line @sha`), the corrected rows and the tracker overclaims: `docs/ROADMAP-RECONCILIATION-2026-12-13.md` section 17; machine-readable evidence `docs/roadmap-evidence.json`; unwired components `docs/UNWIRED-INVENTORY-2026-12-13.md`.
+- Slice basis (T = 350, was 328): implementation 198/350 = 56.6 percent (was 50.6), integration 198/350 = 56.6 percent (was 50.3), activation 44/350 = 12.6 percent (was 7.6; about two thirds is stricter source reading, not new releases), release readiness 0 of 7 gates (unchanged).
+- Phases: complete 24, nearly complete 2 (3.8C 82 percent, 4.0 90 percent; 4.3 drops to 77 percent), partial 26, unstarted 3.
+- Remaining coding 152 slices (was 162), 380 / 699 / 1,581 agent-hours (was 405 / 745 / 1,685); Cloud code-complete about 2026-12-19 / 12-26 / 2027-01-10; Local-eligible slices 26 (was 32).
+- Source shows more done than the tracker for 3.8C (S1a-S5 merged, gate default OFF), 3.8D (E2a-E3 merged, unwired), 3.13 (S4d-6d merged, NC UI exists), 4.0 (e2e-fullstack required, 16 scenarios), 4.5 (E2, E4), 5.1 (harness, baseline, soak tooling), 3.19, 3.27, 3.12 Q3=B, 4.6 S4; less for 4.3 (10 of 13), 5.2 (SA-08/09/10 not live by default). NOT VERIFIED: 3.13 per slice, PostgreSQL and native behaviour, hosted CI.
