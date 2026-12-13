@@ -119,7 +119,7 @@ rt('user: the primitive drops to the fixed uid/gid, clears groups, no_new_privs 
 });
 rt('user: the unprivileged user cannot become root (su/sudo/setuid file creation)', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg);
-  const run = (cmd) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', cmd]); return runU(st); };
+  const run = (cmd) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', cmd], { ro: [WORKER_ROOT] }); return runU(st); };
   assert.notEqual(run('/usr/bin/sudo -n true 2>/dev/null').status, 0);
   const f = path.join(WORKER_ROOT, 'suid'); fs.copyFileSync('/usr/bin/id', f); fs.chmodSync(f, 0o4755); fs.chownSync(f, 0, 0);   // even a root-owned setuid binary gains nothing under no_new_privs
   assert.equal(run(`${f} -u`).stdout.trim(), String(UID));
@@ -135,7 +135,7 @@ function plantWorktree(name) {
 }
 rt('no-root-exec: a planted worktree script runs as the unprivileged uid when executed through the plan primitive', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const wt = plantWorktree('wt-plant'); fs.chmodSync(wt, 0o777);
-  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(wt, 'evil.sh')]); const r = runU(st); assert.equal(r.status, 0, r.stderr);
+  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(wt, 'evil.sh')], { rw: [wt] }); const r = runU(st); assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(path.join(wt, 'evil.uid'), 'utf8').trim(), String(UID)); assert.notEqual(fs.readFileSync(path.join(wt, 'evil.uid'), 'utf8').trim(), '0');
 });
 rt('no-root-exec: assertRootStep refuses a root step that executes anything from the worker tree or its copy', () => {
@@ -260,7 +260,7 @@ rt('dry run (end to end through the wrapper): validated, planned, nothing execut
   const cf = writeCfg(mkCfg()); const r = B.execute(cf, ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'], { HASM_SDK_ENV: 'test' });
   assert.equal(r.exit, 0, JSON.stringify(r.summary)); assert.equal(r.summary.dry_run, true); assert.ok(r.summary.steps.length >= 8);
   assert.ok(!fs.existsSync(path.join(x.wt, 'marker-run-isolated.sh.uid')), 'no planted script executed');
-  assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'results')), []); assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')), [], 'the run directory is removed');
+  assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'results')), []); assert.deepEqual(fs.readdirSync(path.join(ROOT_AREA, 'work')).filter((n) => n !== '.newroot'), [], 'the run directory is removed');
 });
 rt('dry run: every refusal maps to exit 17 and nothing runs (extra argument, tampered pin, unadmitted job)', async () => {
   freshPins(); const x = await setupBroker(); B.ensureUnprivUser(mkCfg()); const cf = writeCfg(mkCfg()); const a = ['--reservation-id', x.rsv.reservation_id, '--shard', 'pg-all'];
@@ -276,10 +276,10 @@ rt('real unprivileged steps: the tree is copied AS the unprivileged user, symlin
   const plan = B.buildPlan(cfg, { reservation_id: x.rsv.reservation_id, shard: 'pg-all' }, auth, pins, run);
   for (const id of ['mkdirs', 'copy-tree-as-unpriv']) { const r = B.runStep(plan.outer.find((s) => s.id === id), {}); assert.equal(r.status, 0, id + (r.stderr || '')); }
   const copy = path.join(run, 'src'); assert.equal(fs.readFileSync(path.join(copy, 'data.txt'), 'utf8'), 'hello'); assert.equal(fs.statSync(path.join(copy, 'data.txt')).uid, UID);
-  assert.ok(fs.lstatSync(path.join(copy, 'shadow-link')).isSymbolicLink()); assert.equal(fs.statSync(copy).uid, UID);
-  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(copy, 'evil.sh')], { cwd: copy }); const e = runU(st); assert.equal(e.status, 0, e.stderr);
+  const sl = fs.lstatSync(path.join(copy, 'shadow-link')); assert.ok(sl.isSymbolicLink() || (sl.isFile() && fs.readFileSync(path.join(copy, 'shadow-link'), 'utf8') === '/etc/shadow'), 'an absolute link out of the tree is a link or (hardened tar) a plain file holding its target text, never a followed copy of the target'); assert.equal(fs.statSync(copy).uid, UID);
+  const st = B.unprivArgv(cfg, ['/bin/sh', path.join(copy, 'evil.sh')], { cwd: copy, rw: [copy] }); const e = runU(st); assert.equal(e.status, 0, e.stderr);
   assert.equal(fs.readFileSync(path.join(copy, 'evil.uid'), 'utf8').trim(), String(UID));
-  const st2 = B.unprivArgv(cfg, ['/bin/cat', path.join(copy, 'shadow-link')]); assert.notEqual(runU(st2).status, 0, 'the unprivileged user cannot read /etc/shadow through the copied link');
+  const st2 = B.unprivArgv(cfg, ['/bin/cat', path.join(copy, 'shadow-link')], { ro: [copy] }); const cat = runU(st2); assert.ok(!/^[a-z_-]+:[^:\n]*:[0-9]*:/m.test(cat.stdout), 'the unprivileged user never obtains /etc/shadow content through the copied link (dangling link or plain file with the target text)');
 });
 
 // ------------------------------------------------------------- copy-out of results (descriptor walk, exclusive destination; review M1)
@@ -348,14 +348,14 @@ json.dump({"ns": os.readlink("/proc/self/ns/net"), "uid": os.getuid(), "cluster_
 rt('H1: cluster creation, build/test step and destroy share ONE private namespace; the cluster outlives its creation script; the host loopback is unreachable; secrets only reach the test step', async () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg); const base = fakeBase(); fs.mkdirSync(path.join(WORKER_ROOT, 'wt-h1'), { recursive: true });
   const run = fs.mkdtempSync(path.join(ROOT_AREA, 'work', 'run-ns-')); fs.chmodSync(run, 0o711);
-  const probeScript = path.join(ROOT_AREA, 'probe.py'); fs.writeFileSync(probeScript, PROBE_PY, { mode: 0o644 });
+  const probeDir = path.join(ROOT_AREA, 'probes'); fs.mkdirSync(probeDir, { recursive: true, mode: 0o755 }); const probeScript = path.join(probeDir, 'probe.py'); fs.writeFileSync(probeScript, PROBE_PY, { mode: 0o644 });
   const res = path.join(run, 'results'); const home = path.join(run, 'home'); const cluster = path.join(run, 'cluster');
   assert.equal(spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(UID), '-g', String(GID), res, home]).status, 0);
   const hostSrv = net.createServer((c) => c.end()); await new Promise((r) => hostSrv.listen(0, '127.0.0.1', r)); const hostPort = hostSrv.address().port;
   process.env.ROOTSECRET = 'root-env-secret';
   // the REAL plan builder supplies the create/destroy steps; only the dotnet steps are replaced by a probe
   const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, { rsv: { worktree: path.join(WORKER_ROOT, 'wt-h1') }, workers: 1 }, { base }, run);
-  const probe = { id: 'test-as-unpriv', secrets: true, ...B.unprivArgv(cfg, [PYB, probeScript, path.join(res, 'probe.json'), String(hostPort)], { env: {} }) };
+  const probe = { id: 'test-as-unpriv', secrets: true, ...B.unprivArgv(cfg, [PYB, probeScript, path.join(res, 'probe.json'), String(hostPort)], { env: {}, ro: [probeDir], rw: [res] }) };
   const steps = [plan.inner.find((s) => s.id === 'create-cluster'), probe, plan.inner.find((s) => s.id === 'destroy-cluster')];
   let out; try { out = runNamespaced({ runDir: run, steps }); } finally { hostSrv.close(); delete process.env.ROOTSECRET; }
   assert.equal(out.ok, true, JSON.stringify(out));
@@ -462,48 +462,68 @@ rt('selfcheck: dotnet --version runs as the dedicated uid inside the private nam
   const r2 = spawnSync(process.execPath, [SC], { encoding: 'utf8', env: { PATH: process.env.PATH, HASM_SDK_ENV: 'production' } }); assert.equal(r2.status, 1); assert.match(r2.stdout, /not an installed release/);
 });
 
-// ------------------------------------------------------------- review NEW-H2: the unprivileged uid gets its own mount namespace; WSL interop and Windows drives are hidden and SELF-CHECKED
-const unprivSh = (cfg, script, extra = {}) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', script], extra); return runU(st); };
-function withFakeWsl(fn) {   // fake WSL interop/drive paths on this Linux VM, created only if absent and removed afterwards
-  const made = [];
-  const mk = (d, f, body) => { const existed = fs.existsSync(d); if (!existed) { fs.mkdirSync(d, { recursive: true, mode: 0o755 }); made.push(d); } fs.writeFileSync(path.join(d, f), body); made.push(path.join(d, f)); };
-  try { mk('/run/WSL', '1_interop', 'sock'); mk('/mnt/c', 'secret.txt', 'owner file'); return fn(); } finally { for (const m of made.reverse()) fs.rmSync(m, { recursive: true, force: true }); for (const d of ['/mnt/c']) try { fs.rmdirSync(d); } catch (e) { /* not ours or not empty */ } try { fs.rmdirSync('/run/WSL'); } catch (e) { /* ignore */ } }
+// ------------------------------------------------------------- reviews NEW-H2 / NEW2-M2: MINIMAL ROOT (allow-list), seccomp, allow-list self-check with negative controls
+const SB = require(path.join(BOUNDARY_DIR, 'sandbox.js'));
+const stepRun = (cfg, script, o = {}) => { const st = B.unprivArgv(cfg, ['/bin/sh', '-c', script], o); fs.mkdirSync(st.newroot, { recursive: true }); return runU(st); };
+// run a VARIANT of the isolation script (negative controls): same argv, the script text replaced
+const variantRun = (cfg, replacer, o = {}) => { const st = B.unprivArgv(cfg, ['/bin/true'], o); fs.mkdirSync(st.newroot, { recursive: true }); const argv = st.argv.map((x) => (x === SB.ISOLATE_SH ? replacer(x) : x)); return spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: st.env }); };
+function withHostFakes(fn) {   // fake WSL layout on this VM: /run/WSL socket, /mnt/c (also a RELOCATED automount root /srv/c), created only if absent, removed afterwards
+  const made = []; const mk = (d, f, body) => { if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true, mode: 0o755 }); made.push(d); } fs.writeFileSync(path.join(d, f), body); made.push(path.join(d, f)); };
+  try { mk('/run/WSL', '1_interop', 'sock'); mk('/mnt/c', 'secret.txt', 'owner file'); mk('/srv/c', 'Users.txt', 'relocated drive'); return fn(); }
+  finally { for (const m of made.reverse()) fs.rmSync(m, { recursive: true, force: true }); for (const d of ['/mnt/c', '/srv/c']) try { fs.rmdirSync(d); } catch (e) { /* not ours */ } try { fs.rmdirSync('/run/WSL'); } catch (e) { /* ignore */ } }
 }
-rt('NEW-H2: with fake /run/WSL and /mnt/c the unprivileged step sees NOTHING of them (private mount namespace), a plain step does', () => {
+rt('NEW2-M2: inside the minimal root NOTHING of the host exists: no /mnt /run /init /sys /home /var, no relocated drive, only the allow-listed mounts and /dev nodes', () => {
   const cfg = mkCfg(); B.ensureUnprivUser(cfg);
-  withFakeWsl(() => {
-    const plain = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', 'ls /run/WSL /mnt/c'], { encoding: 'utf8' }); assert.match(plain.stdout, /1_interop/); assert.match(plain.stdout, /secret\.txt/, 'negative control: without the isolation the paths ARE visible');
-    const r = unprivSh(cfg, 'ls -A /run/WSL /mnt/c /mnt 2>&1; echo rc=$?; cat /mnt/c/secret.txt 2>&1; ls /run/WSL/1_interop 2>&1; true'); assert.equal(r.status, 0, r.stderr);
-    assert.ok(!/^1_interop$/m.test(r.stdout) && !/^secret\.txt$/m.test(r.stdout) && !/owner file/.test(r.stdout), `hidden: ${r.stdout}`);
-    assert.ok(fs.existsSync('/mnt/c/secret.txt') && fs.existsSync('/run/WSL/1_interop'), 'the host view is untouched by the private mount namespace');
+  withHostFakes(() => {
+    const r = stepRun(cfg, 'echo MOUNTS; awk \'{print $5}\' /proc/self/mountinfo | sort | tr "\\n" " "; echo; echo TOP; ls -A /; echo DEV; ls -A /dev; echo PROBES; for p in /mnt /mnt/c /srv /srv/c /run /run/WSL /init /sys /home /root /var /boot /opt /usr/lib/wsl; do [ -e $p ] && echo "EXISTS $p"; done; echo END');
+    assert.equal(r.status, 0, r.stderr + r.stdout); const out = r.stdout;
+    assert.ok(!/EXISTS/.test(out), out); assert.ok(!/secret\.txt|Users\.txt|1_interop/.test(out));
+    const dev = out.split('DEV\n')[1].split('PROBES')[0].trim().split('\n').sort(); assert.deepEqual(dev, ['fd', 'full', 'null', 'random', 'stderr', 'stdin', 'stdout', 'tty', 'urandom', 'zero'].sort());
+    const mounts = out.split('MOUNTS\n')[1].split('\n')[0].trim().split(/\s+/).sort(); for (const m of mounts) assert.ok(['/', '/usr', '/etc/ssl/certs', '/etc/alternatives', '/dev', '/dev/null', '/dev/zero', '/dev/full', '/dev/random', '/dev/urandom', '/dev/tty', '/proc', '/tmp'].includes(m), `unexpected mount ${m}`);
+    assert.ok(fs.existsSync('/mnt/c/secret.txt') && fs.existsSync('/srv/c/Users.txt'), 'the host view is untouched');
   });
 });
-rt('NEW-H2: the in-namespace self-check REFUSES (exit 97) when the hiding is removed, a Windows executable resolves or PATH contains /mnt (negative control)', () => {
-  const cfg = mkCfg(); B.ensureUnprivUser(cfg); const noHide = B.ISOLATE_SCRIPT.replace('for d in /run/WSL /var/run/WSL /mnt /run/user /media; do', 'for d in /nonexistent-hide; do');
-  assert.notEqual(noHide, B.ISOLATE_SCRIPT);
-  const run = (script, env) => { const st = B.unprivArgv(cfg, ['/bin/true']); const argv = st.argv.map((x) => (x === B.ISOLATE_SCRIPT ? script : x)); return spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', env: { ...st.env, ...(env || {}) } }); };
-  withFakeWsl(() => { assert.equal(run(B.ISOLATE_SCRIPT).status, 0, 'hidden: the check passes'); const bad = run(noHide); assert.equal(bad.status, 97, 'without the hiding the step is refused before any worker code runs'); assert.match(bad.stderr, /ISOLATION_SELFCHECK_FAILED|isolation check failed/); });
-  const bin = fs.mkdtempSync(path.join(ROOT_AREA, 'fakebin-')); fs.writeFileSync(path.join(bin, 'cmd.exe'), '#!/bin/sh\n', { mode: 0o755 }); fs.chmodSync(bin, 0o755);
-  assert.equal(run(B.ISOLATE_SCRIPT, { PATH: `${bin}:/usr/bin:/bin` }).status, 0, 'the step PATH is fixed by the script check, a fake in an arbitrary dir is not on the check PATH');
-  const chk = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', B.ISOLATION_CHECK], { encoding: 'utf8', env: { PATH: `${bin}:/usr/bin:/bin` } }); assert.equal(chk.status, 1); assert.match(chk.stderr, /cmd\.exe resolves/);
-  const chk2 = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', B.ISOLATION_CHECK], { encoding: 'utf8', env: { PATH: '/usr/bin:/mnt/c/Windows:/bin' } }); assert.equal(chk2.status, 1); assert.match(chk2.stderr, /PATH contains \/mnt/);
+rt('NEW2-M2: seccomp as the unprivileged uid: socket(AF_VSOCK) = EPERM (control without the filter succeeds), unusual families, ptrace, mount, unshare refused, normal sockets work', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  const probe = `python3 -I -c 'import socket,errno,ctypes\nl=ctypes.CDLL(None,use_errno=True)\ndef t(f):\n try: f(); return "ok"\n except OSError as e: return errno.errorcode[e.errno]\nprint(t(lambda: socket.socket(40,1,0)), t(lambda: socket.socket(17,3,0)), t(lambda: socket.socket(1,1,0)), t(lambda: socket.socket(2,1,0)), l.ptrace(0,0,0,0), l.unshare(0x20000), l.mount(b"x",b"/tmp",b"tmpfs",0,None))'`;
+  const r = stepRun(cfg, probe); assert.equal(r.status, 0, r.stderr); const [vs, pk, un, inet, pt, us, mo] = r.stdout.trim().split(/\s+/); assert.equal(vs, 'EPERM'); assert.equal(pk, 'EPERM'); assert.equal(un, 'ok'); assert.equal(inet, 'ok'); assert.equal(pt, '-1'); assert.equal(us, '-1'); assert.equal(mo, '-1');
+  const noFilter = spawnSync('/usr/bin/setpriv', [`--reuid=${UID}`, `--regid=${GID}`, '--clear-groups', '--', '/bin/sh', '-c', probe], { encoding: 'utf8', env: { PATH: '/usr/local/bin:/usr/bin:/bin' } }); assert.notEqual(noFilter.stdout.trim().split(/\s+/)[0], 'EPERM', 'negative control: without the filter AF_VSOCK is not refused with EPERM');
 });
-rt('NEW-H2: /tmp and /dev/shm are private size-limited tmpfs, /proc is the namespace proc, restore has an EMPTY network namespace (loopback services unreachable) while the control can reach them', async () => {
+rt('NEW2-M2 negative controls: the allow-list self-check REFUSES (exit 97) a fake extra mount, a relocated drive mount, a binfmt_misc mount, a /dev node, a stray path, a WSL variable, a Windows executable or a working AF_VSOCK', () => {
+  const cfg = mkCfg(); B.ensureUnprivUser(cfg);
+  assert.equal(variantRun(cfg, (x) => x).status, 0, 'the unmodified script passes');
+  const ins = (extra) => (x) => x.replace('printf \'%s\' "$SECCOMP"', `${extra}\nprintf '%s' "$SECCOMP"`);
+  withHostFakes(() => {
+    const cases = {
+      'extra mount at /mnt/c': ins('mkdir -p "$NR/mnt/c"; mount -t tmpfs tmpfs "$NR/mnt/c"'),
+      'relocated drive (bind of /srv/c) at a new path': ins('mkdir -p "$NR/srv/c"; mount --bind /srv/c "$NR/srv/c"'),
+      'binfmt_misc mount': ins('mkdir -p "$NR/proc/sys/fs/binfmt_misc" 2>/dev/null; mkdir -p "$NR/bm"; mount -t binfmt_misc binfmt_misc "$NR/bm"'),
+      'a /dev node beyond the allow-list': ins(': > "$NR/dev/dxg"; mount --bind /dev/null "$NR/dev/dxg"'),
+      'a stray directory': ins('mkdir -p "$NR/mnt/wsl"'),
+      'a WSL environment variable': (x) => x.replace('export PATH=/usr/local/bin:/usr/bin:/bin', 'export PATH=/usr/local/bin:/usr/bin:/bin; export WSL_INTEROP=/run/WSL/1_interop'),
+      'a Windows executable on PATH': (x) => x.replace('export PATH=/usr/local/bin:/usr/bin:/bin', 'mkdir -p "/tmp/winbin"; : > /tmp/winbin/cmd.exe; chmod 755 /tmp/winbin/cmd.exe; export PATH=/tmp/winbin:/usr/local/bin:/usr/bin:/bin'),
+      'AF_VSOCK not filtered (seccomp helper replaced by a plain exec)': (x) => x.split('python3 -I /.seccomp.py -- ').join(''),
+    };
+    for (const [name, fn] of Object.entries(cases)) { const r = variantRun(cfg, fn); assert.equal(r.status, 97, `${name}: expected the self-check to refuse (exit 97), got ${r.status}: ${r.stderr.slice(-200)}`); }
+  });
+});
+rt('NEW2-M2: /tmp is a private size-limited tmpfs, /proc is the namespace proc, restore has an EMPTY network namespace (host loopback unreachable) and the control reaches it', async () => {
   const cfg = mkCfg({ limits: { ...B.DEFAULT_LIMITS, tmp_mb: 8 } }); B.ensureUnprivUser(cfg);
-  const marker = path.join('/tmp', `lsprivate-${process.pid}`); const r0 = unprivSh(cfg, `echo x > ${marker}; df -k /tmp | tail -1; mount | grep -c ' on /tmp '`); assert.equal(r0.status, 0, r0.stderr); assert.ok(!fs.existsSync(marker), 'the write went to the private /tmp');
-  assert.match(r0.stdout, /\b[0-9]{4}\b/); const big = unprivSh(cfg, 'dd if=/dev/zero of=/tmp/big bs=1M count=64 2>&1 | tail -1; ls -l /tmp/big | head -1'); assert.ok(/No space|No such|cannot|error/i.test(big.stdout + big.stderr) || /\s[0-9]{1,7}\s/.test(big.stdout), 'the private /tmp is size limited');
+  const marker = path.join('/tmp', `lsprivate-${process.pid}`); const r0 = stepRun(cfg, `echo x > ${marker}; df -k /tmp | tail -1`); assert.equal(r0.status, 0, r0.stderr); assert.ok(!fs.existsSync(marker), 'the write went to the private /tmp'); assert.match(r0.stdout, /\b[0-9]{4}\b/);
+  const big = stepRun(cfg, 'dd if=/dev/zero of=/tmp/big bs=1M count=64 2>&1 | grep -c "No space"'); assert.ok(Number(big.stdout.trim()) >= 1, 'the private /tmp is size limited');
   const srv = net.createServer((c) => c.end()); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
-  const probe = `import socket,sys\ns=socket.socket();s.settimeout(2)\ntry:\n s.connect(("127.0.0.1",${port}));print("REACHED")\nexcept OSError as e:\n print("UNREACHABLE")`;
-  const run = (net2) => { const st = B.unprivArgv(cfg, [PYB, '-c', probe], { net: net2 }); return spawnSync(st.argv[0], st.argv.slice(1), { encoding: 'utf8', env: st.env, cwd: '/' }); };
+  const probe = `import socket\ns=socket.socket();s.settimeout(2)\ntry:\n s.connect(("127.0.0.1",${port}));print("REACHED")\nexcept OSError as e:\n print("UNREACHABLE")`;
+  const run = (net2) => { const st = B.unprivArgv(cfg, ['python3', '-c', probe], { net: net2 }); fs.mkdirSync(st.newroot, { recursive: true }); return spawnSync(st.argv[0], st.argv.slice(1), { encoding: 'utf8', env: st.env, cwd: '/' }); };
   const ctl = run(undefined); const restore = run('private'); srv.close();
-  assert.match(ctl.stdout, /REACHED/, 'control: without the private network namespace the host loopback IS reachable'); assert.match(restore.stdout, /UNREACHABLE/, 'the restore phase cannot reach 127.0.0.1 (the protected cluster port is just another loopback service)');
+  assert.match(ctl.stdout, /REACHED/, 'control: without the private network namespace the host loopback IS reachable'); assert.match(restore.stdout, /UNREACHABLE/, 'the restore phase cannot reach 127.0.0.1');
 });
-test('NEW-H2/M2: plan facts: restore = private netns + root-owned cache source + no proxy and no credentials; the worker tree is copied in ONE unprivileged step; isolation script is a constant', () => {
+test('NEW2-M2/M2: plan facts (restore: private netns + cache source + no proxy; copy in ONE step; every unprivileged step is sandboxed with explicit binds and a timeout); the scripts are constants', () => {
   const cfg = mkCfg(); const auth = { rsv: { worktree: path.join(WORKER_ROOT, 'wt'), base_sha: 'a'.repeat(40) }, workers: 1 };
   fs.mkdirSync(path.join(WORKER_ROOT, 'wt'), { recursive: true }); const plan = B.buildPlan(cfg, { reservation_id: F.RID, shard: 'pg-all' }, auth, { base: '/var/lib/x/base' }, '/var/lib/x/run');
   const rs = plan.outer.find((x) => x.id === 'restore-as-unpriv'); assert.ok(rs.argv.includes('--net')); assert.ok(rs.argv.includes('--source') && rs.argv.includes(path.join(cfg.pin_root, `${'a'.repeat(40)}.nuget`)));
-  assert.ok(!JSON.stringify(rs.env).match(/PROXY|TOKEN|KEY|SECRET/i)); assert.ok(!plan.outer.some((x) => x.pipe_to), 'no root-side pipe or buffering'); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('/bin/bash'));
-  for (const st of [...plan.outer, ...plan.inner].filter((x) => x.who === 'unpriv')) { assert.ok(st.argv.includes('--mount') && st.argv.includes('--pid') && st.argv.includes(B.ISOLATE_SCRIPT), st.id); assert.ok(!st.argv.some((x) => /^--net$/.test(x)) || st.id === 'restore-as-unpriv'); }
-  for (const must of ['mount --make-rprivate /', '/run/WSL', '/mnt', '/run/user', 'binfmt_misc', 'size=${tmpmb}m', '/dev/shm', 'ISOLATION_SELFCHECK_FAILED', '--no-new-privs', 'prlimit']) assert.ok(B.ISOLATE_SCRIPT.includes(must), must);
-  const pf = B.prefetchPlan(cfg, 'a'.repeat(40), '/var/lib/x/pf', '/c'); assert.ok(!pf.steps[0].argv.includes('--net'), 'prefetch is the ONLY step with network: trusted base code'); assert.ok(pf.steps[0].env.NUGET_PACKAGES);
+  assert.ok(!JSON.stringify(rs.env).match(/PROXY|TOKEN|KEY|SECRET/i)); assert.ok(!plan.outer.some((x) => x.pipe_to)); assert.ok(plan.outer.find((x) => x.id === 'copy-tree-as-unpriv').argv.includes('/bin/bash'));
+  for (const st of [...plan.outer, ...plan.inner].filter((x) => x.who === 'unpriv')) { assert.ok(st.argv.includes('--mount') && st.argv.includes('--pid') && st.argv.includes(SB.ISOLATE_SH) && st.argv.includes(SB.SECCOMP_PY), st.id); assert.ok(st.timeout_ms >= 1000, 'wall-clock timeout'); assert.ok(!st.argv.some((x) => /^--net$/.test(x)) || st.id === 'restore-as-unpriv'); }
+  for (const must of ['pivot_root', 'umount -l /.old', 'mount --make-rprivate /', 'mount -t tmpfs', 'ISOLATION_SELFCHECK_FAILED', '--no-new-privs', 'prlimit', 'seccomp.py', 'bind_ro "$d"']) assert.ok(SB.ISOLATE_SH.includes(must), must);
+  for (const must of ['/proc/self/mountinfo', '9p', 'drvfs', 'virtiofs', 'binfmt_misc', 'AF_VSOCK', 'WSL', 'cmd.exe', '/dev/']) assert.ok(SB.ISOLATION_CHECK.includes(must), must);
+  const pcfg = { ...cfg, prefetch_unpriv: { user: 'lsdkpf', uid: 59904, gid: 59904 } }; const pf = B.prefetchPlan(pcfg, 'a'.repeat(40), '/var/lib/x/pf', '/c'); assert.ok(!pf.steps[0].argv.includes('--net'), 'prefetch is the ONLY step with network'); assert.ok(pf.steps[0].argv.includes('59904'), 'a DISTINCT uid'); assert.ok(!pf.steps[0].argv.includes(String(UID)));
 });

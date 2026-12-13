@@ -6,6 +6,7 @@
 // test steps, then destroy the cluster. Connection secrets reach ONLY the test step: parsed from the cluster's secrets/test-env.sh into the spawn environment of that one
 // process (never argv, never a file readable by anyone else). When the supervisor exits the kernel kills every process of the namespace.
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { BrokerError, assertRootOwnedPath } = require('../broker/util');
@@ -60,11 +61,11 @@ function runInner(planFile, outerNs, runStep) {
   return { ok: !failed, failed, steps, ns };
 }
 // Host side: write the plan (root-owned, 0600, inside the root-created run directory) and run the supervisor in the namespace.
-function runNamespaced({ runDir, steps, extraEnv }) {
-  const planFile = path.join(runDir, 'plan.json');
+function runNamespaced({ runDir, steps, extraEnv, runTimeoutS }) {
+  const planFile = path.join(runDir, `plan-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`);
   fs.writeFileSync(planFile, JSON.stringify({ steps }), { mode: 0o600, flag: 'wx' });
   const r = spawnSync('/usr/bin/unshare', ['--net', '--pid', '--fork', '--kill-child', '--mount-proc', '--', process.execPath, WRAPPER, '--_inner', planFile, own()],
-    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...(extraEnv || {}) }, maxBuffer: 256 * 1024 * 1024 });
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...(extraEnv || {}) }, maxBuffer: 256 * 1024 * 1024, timeout: ((runTimeoutS || 14400) * 1000), killSignal: 'SIGKILL' });   // wall-clock limit of the whole namespace (review NEW2-L1)
   let o = null; try { o = JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { o = null; }
   if (!o) return { ok: false, failed: 'supervisor', steps: [{ id: 'supervisor', status: r.status === null ? 1 : r.status, stderr_tail: String(r.stderr || '').slice(-300) }] };
   return o;

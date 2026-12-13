@@ -22,7 +22,7 @@ const RESULT_EXT = ['.trx', '.log', '.txt', '.json', '.xml'];
 const UID_MIN = 59000; const UID_MAX = 59999;
 const CONFIG_REL = 'etc/hasm-sdk/pg-boundary.json';
 
-const DEFAULT_LIMITS = { max_files: 200000, max_bytes: 4 * 1024 ** 3, max_result_bytes: 64 * 1024 ** 2, max_result_files: 50, max_result_total_bytes: 256 * 1024 ** 2, nproc: 4096, nofile: 8192, fsize_bytes: 4 * 1024 ** 3, cpu_s: 14400 };
+const DEFAULT_LIMITS = { max_files: 200000, max_bytes: 4 * 1024 ** 3, max_result_bytes: 64 * 1024 ** 2, max_result_files: 50, max_result_total_bytes: 256 * 1024 ** 2, nproc: 4096, nofile: 8192, fsize_bytes: 4 * 1024 ** 3, cpu_s: 14400, step_timeout_s: 7200, run_timeout_s: 14400, tmp_mb: 1024 };
 const refuse = (msg) => new BrokerError(17, msg);
 
 // The installed wrapper lives in <prefix>/opt/hasm-sdk/releases/<hash>/scripts/ops/local-sdk/pg-boundary; its config is ALWAYS <prefix>/etc/hasm-sdk/pg-boundary.json.
@@ -38,7 +38,7 @@ function loadBoundaryConfig(file, env = process.env) {
   // the config itself must be root-owned with root-owned parents and no group/other write (outside the unit tests of the pure parser, which run as non-root)
   if (typeof process.getuid === 'function' && process.getuid() === 0 || !test) assertRootOwnedPath(file);
   try { c = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new BrokerError(3, `boundary config unreadable: ${e.message}`); }
-  const known = ['schema', 'unpriv', 'pin_root', 'work_root', 'worker_root', 'results_root', 'broker_state_dir', 'broker_config', 'broker_uid', 'status_root', 'limits', 'test_mode', 'dry_run', 'self_dir_check'];
+  const known = ['schema', 'unpriv', 'pin_root', 'work_root', 'worker_root', 'results_root', 'broker_state_dir', 'broker_config', 'broker_uid', 'status_root', 'prefetch_unpriv', 'limits', 'test_mode', 'dry_run', 'self_dir_check'];
   for (const k of Object.keys(c)) if (!known.includes(k)) throw new BrokerError(3, `unknown boundary config key ${k}`);
   if (c.schema !== 'hasm-local-sdk-pg-boundary-config/1') throw new BrokerError(3, 'boundary config schema invalid');
   const u = c.unpriv || {};
@@ -47,6 +47,7 @@ function loadBoundaryConfig(file, env = process.env) {
   for (const k of ['pin_root', 'work_root', 'worker_root', 'results_root', 'broker_state_dir', 'broker_config']) if (typeof c[k] !== 'string' || !path.isAbsolute(c[k])) throw new BrokerError(3, `${k} must be an absolute path`);
   if (c.broker_uid !== undefined && !(Number.isInteger(c.broker_uid) && c.broker_uid >= 1000)) throw new BrokerError(3, 'broker_uid must be an integer >= 1000');
   if (c.status_root !== undefined && !(typeof c.status_root === 'string' && path.isAbsolute(c.status_root))) throw new BrokerError(3, 'status_root must be an absolute path');
+  if (c.prefetch_unpriv !== undefined) { const q = c.prefetch_unpriv; if (!q || !Number.isInteger(q.uid) || !Number.isInteger(q.gid) || q.uid < UID_MIN || q.uid > UID_MAX || q.gid < UID_MIN || q.gid > UID_MAX || !/^[a-z_][a-z0-9_-]{0,31}$/.test(String(q.user)) || q.uid === u.uid || q.gid === u.gid) throw new BrokerError(3, 'prefetch_unpriv needs user, uid and gid in the reserved range and DISTINCT from the worker account'); }
   const lim = { ...DEFAULT_LIMITS, ...(c.limits || {}) };
   for (const [k, v] of Object.entries(lim)) if (!Number.isInteger(v) || v < 1) throw new BrokerError(3, `limits.${k} must be a positive integer`);
   // test switches need the root-owned flag AND the test environment; the environment alone never enables anything (review H2)
@@ -61,10 +62,10 @@ function assertRoot() { if (typeof process.getuid !== 'function' || process.getu
 
 // root-side checks of the configured account and directories (review H2)
 function sh(a) { return spawnSync(a[0], a.slice(1), { encoding: 'utf8' }); }
-function verifyUnprivAccount(cfg) {
-  const u = cfg.unpriv;
+function verifyUnprivAccount(cfg) { return verifyAccount(cfg.unpriv, 'unprivileged'); }
+function verifyAccount(u, what) {
   const pw = sh(['/usr/bin/getent', 'passwd', String(u.uid)]);
-  if (pw.status !== 0) throw refuse('unprivileged account does not exist');
+  if (pw.status !== 0) throw refuse(`${what} account does not exist`);
   const f = pw.stdout.trim().split('\n');
   if (f.length !== 1) throw refuse('uid is not unique');
   const [name, , uid, gid, , home, shell] = f[0].split(':');
@@ -192,40 +193,18 @@ function resolveWorktree(cfg, rsv) {
 // --------------------------------------------------------------- unprivileged execution primitive
 // Every unprivileged step: own PID namespace (everything dies with the step, so no build server survives), rlimits, setpriv to the fixed uid/gid. The environment is the
 // spawn environment of the step (never argv, never inherited from root).
-// Review NEW-H2 (WSL2): every unprivileged step gets its OWN mount namespace in which, before any worker code runs, the WSL interop and Windows-drive paths are hidden
-// (tmpfs over /run/WSL, /var/run/WSL, /mnt, /run/user, /media; an empty tmpfs over binfmt_misc so Windows executables cannot be started; private size-limited /tmp and
-// /dev/shm; a fresh /proc for the PID namespace) and then a SELF-CHECK runs as the unprivileged uid: the step is refused (exit 97) if any interop path, Windows drive,
-// interop socket, Windows executable (cmd.exe, powershell.exe, wsl.exe...) or a /mnt entry in PATH is still reachable. This script is a CONSTANT of the root-owned
-// release; nothing in it is worker-controlled (the worker command only arrives as positional arguments after the limits).
-const ISOLATE_SH = `set -eu
-uid="$1"; gid="$2"; nproc="$3"; nofile="$4"; fsize="$5"; cpu="$6"; tmpmb="$7"; shift 7
-mount --make-rprivate /
-mount -t proc -o nosuid,nodev,noexec proc /proc
-for d in /run/WSL /var/run/WSL /mnt /run/user /media; do
-  if [ -d "$d" ] && [ ! -L "$d" ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec tmpfs "$d"; fi
-done
-if [ -d /proc/sys/fs/binfmt_misc ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec tmpfs /proc/sys/fs/binfmt_misc; fi
-mount -t tmpfs -o "size=\${tmpmb}m,mode=1777,nosuid,nodev" tmpfs /tmp
-if [ -d /dev/shm ]; then mount -t tmpfs -o "size=256m,mode=1777,nosuid,nodev" tmpfs /dev/shm; fi
-PATH=/usr/bin:/bin:/usr/local/bin setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- /bin/sh -c '@@CHECK@@' sh || { echo "ISOLATION_SELFCHECK_FAILED" >&2; exit 97; }
-exec prlimit --nproc="$nproc" --nofile="$nofile" --fsize="$fsize" --cpu="$cpu" --core=0 -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- "$@"`;
-const ISOLATION_CHECK = `fail() { echo "isolation check failed: $1" >&2; exit 1; }
-for d in /run/WSL /var/run/WSL /mnt/c /mnt/d /mnt/wsl /mnt/wslg /run/user /media; do
-  if [ -e "$d" ]; then n=$(ls -A "$d" 2>/dev/null | wc -l); [ "$n" = 0 ] || fail "$d is visible"; fi
-done
-for s in /run/WSL/* /var/run/WSL/* /run/*_interop /tmp/*_interop; do [ -e "$s" ] && fail "interop socket $s reachable"; done
-for c in cmd.exe powershell.exe wsl.exe pwsh.exe explorer.exe; do if command -v "$c" >/dev/null 2>&1; then fail "$c resolves"; fi; done
-case ":$PATH:" in *:/mnt/*) fail "PATH contains /mnt";; esac
-for b in WSLInterop WSLInterop-late; do [ ! -e "/proc/sys/fs/binfmt_misc/$b" ] || fail "binfmt $b visible"; done
-exit 0`;
-const ISOLATE_SCRIPT = ISOLATE_SH.split('@@CHECK@@').join(ISOLATION_CHECK.replace(/'/g, "'\\''"));
-// The same self-check WITHOUT the hiding (negative control used by the owner self-check: on a WSL machine it must FAIL, proving the check can detect interop).
-function unprivArgv(cfg, argv, { cwd, env, net } = {}) {
-  const u = cfg.unpriv; const l = cfg.limits || DEFAULT_LIMITS;
+// Every unprivileged step runs in the MINIMAL ROOT sandbox of sandbox.js (reviews NEW-H2, NEW2-M2): own mount + PID (+ optional empty net) namespace, an allow-list root filesystem, a
+// seccomp filter, a self-check as the unprivileged uid (exit 97), then prlimit + setpriv. Worker input only arrives as positional arguments of a constant script. `rw`/`ro` list
+// the ONLY host paths visible inside the step.
+const { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, sandboxArgv } = require('./sandbox');
+const ISOLATE_SCRIPT = ISOLATE_SH;
+function unprivArgv(cfg, argv, { cwd, env, net, rw, ro, timeout_s } = {}) {
+  const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
   return {
-    who: 'unpriv', cwd: cwd || '/', env: { PATH: '/usr/bin:/bin:/usr/local/bin', ...(env || {}) },
-    argv: ['/usr/bin/unshare', '--mount', '--pid', '--fork', '--kill-child', ...(net === 'private' ? ['--net'] : []), '--', '/bin/sh', '-c', ISOLATE_SCRIPT, 'sh',
-      String(u.uid), String(u.gid), String(l.nproc), String(l.nofile), String(l.fsize_bytes), String(l.cpu_s), String(l.tmp_mb || 1024), ...argv],
+    who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_ms: (timeout_s || l.step_timeout_s) * 1000,
+    env: { PATH: '/usr/bin:/bin', ...(env || {}) },
+    // the step's working directory is entered inside the new root by a tiny wrapper (cd then exec): the sandbox script itself only knows absolute binds
+    argv: sandboxArgv(cfg, cwd ? ['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', cwd, ...argv] : argv, { net, rw: [...(rw || [])], ro: [...(ro || [])], limits: l }),
   };
 }
 // Static policy: a root step may only execute an allow-listed system binary, or a file inside the pinned base; no argument of a root step may name a path under the
@@ -254,17 +233,17 @@ function buildPlan(cfg, req, auth, pins, runDir) {
   const outer = [
     { id: 'mkdirs', who: 'root', argv: ['/usr/bin/install', '-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), copy, res, home] },
     // the worker tree is copied by the unprivileged uid in ONE step (bash pipefail); root never buffers or reads it
-    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' } }) },
+    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' }, ro: [src], rw: [copy] }) },
     { id: 'limits-check', who: 'root', internal: 'treeStats', dir: copy },
     // NO NETWORK (review NEW-M2): the restore evaluates worker MSBuild code in its own EMPTY network namespace (nothing reachable, not even the host loopback) and takes its packages from the root-owned cache only
-    { id: 'restore-as-unpriv', phase: 'restore', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'restore', 'src/backend/Hasm.slnx', '--source', cache, '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), net: 'private' }) },
+    { id: 'restore-as-unpriv', phase: 'restore', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'restore', 'src/backend/Hasm.slnx', '--source', cache, '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), net: 'private', rw: [copy, home], ro: [cache] }) },
   ];
   const inner = [
     // root creates the cluster from the PINNED script inside the namespace; the supervisor brings lo up first and keeps the namespace alive until destroy
     { id: 'create-cluster', who: 'root', argv: [`${base}/scripts/test-pg/new-test-cluster.sh`], env: { HASM_TEST_ROOT: cluster } },
-    { id: 'build-as-unpriv', phase: 'build', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'build', 'src/backend/Hasm.slnx', '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home) }) },
+    { id: 'build-as-unpriv', phase: 'build', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'build', 'src/backend/Hasm.slnx', '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), rw: [copy, home, res] }) },
     { id: 'test-as-unpriv', phase: 'test', secrets: true, ...unprivArgv(cfg, ['/usr/bin/dotnet', 'test', 'tests/integration/Hasm.Database.IntegrationTests', '--no-build', '-c', 'Release', '--nologo', '--filter', `FullyQualifiedName~${req.shard}`, '--logger', 'trx;LogFileName=pg-integration.trx', '--results-directory', trxDir],
-      { cwd: copy, env: { ...TOOL_ENV(home), HASM_TEST_RESULTS: trxDir, HASM_REQUIRE_PG_TESTS: '1', HASM_REQUIRE_PG_ROLE_TESTS: '1' } }) },
+      { cwd: copy, rw: [copy, home, res], env: { ...TOOL_ENV(home), HASM_TEST_RESULTS: trxDir, HASM_REQUIRE_PG_TESTS: '1', HASM_REQUIRE_PG_ROLE_TESTS: '1' } }) },
     { id: 'destroy-cluster', who: 'root', always: true, argv: [`${base}/scripts/test-pg/destroy-test-cluster.sh`], env: { HASM_TEST_ROOT: cluster } },
   ];
   const ctx = { pinBase: base, workerPaths: [src, cfg.worker_root], dataOnlyPaths: [copy, res, home] };
@@ -303,6 +282,32 @@ if mode == 'stats':
     try: walk(r, 0)
     finally: os.close(r)
     print(json.dumps(st)); sys.exit(0)
+if mode == 'hashtree':
+    out = {}
+    def walk(fd, rel, depth):
+        if depth > 32: raise RuntimeError('too deep')
+        for n in sorted(os.listdir(fd)):
+            r = rel + '/' + n if rel else n
+            s = os.stat(n, dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISDIR(s.st_mode):
+                c = odir(n, fd)
+                try: walk(c, r, depth + 1)
+                finally: os.close(c)
+            elif stat.S_ISREG(s.st_mode) and s.st_nlink == 1:
+                f = os.open(n, os.O_RDONLY | NF, dir_fd=fd)
+                try:
+                    h = hashlib.sha256()
+                    while True:
+                        ch = os.read(f, 1 << 20)
+                        if not ch: break
+                        h.update(ch)
+                    out[r] = h.hexdigest()
+                finally: os.close(f)
+            else: raise RuntimeError('refused entry (symlink, device, hard link): ' + r)
+    r0 = odir(sys.argv[2])
+    try: walk(r0, '', 0)
+    finally: os.close(r0)
+    print(json.dumps(out)); sys.exit(0)
 if mode == 'copyout':
     src, root, rid, shard, lim, ext = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], json.loads(sys.argv[6]), set(json.loads(sys.argv[7]))
     NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}'); RID = re.compile(r'RSV-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}')
@@ -380,7 +385,10 @@ function runStep(step, io = {}) {
     const b = spawnSync(step.pipe_to.argv[0], step.pipe_to.argv.slice(1), { input: a.stdout, env: step.pipe_to.env });
     return { status: b.status };
   }
-  const r = spawnSync(step.argv[0], step.argv.slice(1), { cwd: step.cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (step.newroot) fs.mkdirSync(step.newroot, { recursive: true, mode: 0o755 });      // the (host side) mount point of the minimal root; each step mounts its own private tmpfs on it
+  // wall-clock limit (review NEW2-L1): spawnSync kills the unshare process; --kill-child then kills the whole PID namespace, so a sleeping test cannot hold the drain or the cluster
+  const r = spawnSync(step.argv[0], step.argv.slice(1), { cwd: step.cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: step.timeout_ms || undefined, killSignal: 'SIGKILL' });
+  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 124, stdout: r.stdout, stderr: `STEP_TIMEOUT after ${step.timeout_ms} ms` };
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -404,7 +412,7 @@ function execute(cfgFile, argv, env = process.env) {
     const plan = buildPlan(cfg, req, auth, pins, runDir);
     const cleanup = () => { try { removeTree(runDir); } catch (e) { /* reported by the caller's next run */ } };
     if (cfg.dry_run) { const sum = { dry_run: true, run_dir: runDir, steps: [...plan.outer, ...plan.inner].map((s) => ({ id: s.id, who: s.who, argv: s.argv })) }; cleanup(); return { exit: 0, summary: sum }; }
-    assertRootOwnedPath(plan.cache);   // NEW-M2: the root-owned package cache must exist (prepared by `local-sdk-ctl prefetch`); the restore has no network
+    verifyCache(cfg, auth.rsv.base_sha);   // NEW-M2/NEW2-M1: the root-owned package cache must exist and match its root-owned manifest (unknown/changed package = refuse); the restore has no network
     const { runNamespaced } = require('./supervisor');
     const out = [];
     try {
@@ -413,7 +421,7 @@ function execute(cfgFile, argv, env = process.env) {
         out.push({ id: s.id, status: r.status });
         if (r.status !== 0) return { exit: 1, summary: { failed_step: s.id, steps: out } };
       }
-      const ns = runNamespaced({ runDir, steps: plan.inner, cfg });
+      const ns = runNamespaced({ runDir, steps: plan.inner, runTimeoutS: cfg.limits.run_timeout_s });
       out.push(...ns.steps);
       const co = copyOutResults(plan.dirs.res, cfg.results_root, req.reservation_id, req.shard, cfg.limits);
       out.push({ id: 'copy-out-results', status: 0, copied: co.copied.length, refused: co.refused.length });
@@ -439,30 +447,56 @@ function ensureUnprivUser(cfg) {
   return { user: u.user, uid: u.uid, gid: u.gid };
 }
 
-// ADMIN step (review NEW-M2): prepares the root-owned NuGet package cache of a pinned base. This is the ONLY step that has network access, and it runs TRUSTED code only: the
-// base commit exported from a root-owned clone (never a worker tree), restored by the unprivileged uid in its isolated mount/PID namespace; afterwards the cache is made root-owned.
-// Run by a human with `local-sdk-ctl prefetch --base-sha <sha> --repo <root-owned clone>`; hosts needed: api.nuget.org (+ its CDN) only. NOT VERIFIED against the real hosts.
-function prefetchPlan(cfg, baseSha, tmp, cache) {
-  const home = path.join(tmp, 'home'); const src = path.join(tmp, 'src'); const pk = path.join(tmp, 'packages');
-  return { src, home, packages: pk, cache, steps: [
-    { id: 'restore-trusted-base', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'restore', 'src/backend/Hasm.slnx', '--nologo', '-v', 'q'], { cwd: src, env: { ...TOOL_ENV(home), NUGET_PACKAGES: pk } }) },   // network allowed: trusted code
+// ---- package cache of a pinned base (reviews NEW-M2, NEW2-M1) ----
+// hashTree: sha256 of every file by descriptor walk (symlinks, devices and hard links refused). The cache `<pin_root>/<sha>.nuget` is root-owned (nobody else can write it) and has a
+// root-owned manifest `<pin_root>/<sha>.nuget.manifest.json` written at prefetch time; EVERY worker restore first verifies the cache against it (unknown, changed or missing file = refuse).
+function hashTree(dir) { return fdtool(['hashtree', dir]); }
+function verifyCache(cfg, baseSha) {
+  const root = assertRootOwnedPath(cfg.pin_root); const cache = assertRootOwnedPath(path.join(root, `${baseSha}.nuget`)); const mf = assertRootOwnedPath(path.join(root, `${baseSha}.nuget.manifest.json`));
+  let m; try { m = JSON.parse(fs.readFileSync(mf, 'utf8')); } catch (e) { throw refuse('CACHE_MANIFEST_UNREADABLE'); }
+  if (!m || m.schema !== 'hasm-local-sdk-cache-manifest/1' || m.base_sha !== baseSha || !m.files || typeof m.files !== 'object') throw refuse('CACHE_MANIFEST_INVALID');
+  let now; try { now = hashTree(cache); } catch (e) { throw refuse(`CACHE_REFUSED: ${e.message}`); }
+  for (const [f, h] of Object.entries(now)) { if (!(f in m.files)) throw refuse(`CACHE_UNKNOWN_FILE: ${f}`); if (m.files[f] !== h) throw refuse(`CACHE_CHANGED: ${f}`); }
+  for (const f of Object.keys(m.files)) if (!(f in now)) throw refuse(`CACHE_MISSING_FILE: ${f}`);
+  return { cache, files: Object.keys(now).length };
+}
+// ADMIN step: prepares the cache of a pinned base. It is the ONLY step with network access. The restore runs as its OWN dedicated uid (`prefetch_unpriv`) that never runs worker code and
+// has no access to worker or run directories: root exports the base commit of a ROOT-OWNED clone into a root-owned READ-ONLY tree, the sandboxed step (prefetch uid, minimal root, seccomp)
+// copies it into its own 0700 output directory and restores there (`--locked-mode` when the repo has lock files); then ROOT (the namespace is gone) hashes every package into the
+// root-owned manifest and moves the packages to the root-owned cache. Hosts needed (NOT VERIFIED against the real hosts): api.nuget.org and its CDN.
+function prefetchPlan(cfg, baseSha, tmp, cache, { locked = false, netPrivate = false } = {}) {
+  const pu = cfg.prefetch_unpriv; const ro = path.join(tmp, 'base'); const out = path.join(tmp, 'out'); const home = path.join(out, 'home'); const pk = path.join(out, 'packages'); const src = path.join(out, 'src');
+  const pcfg = { ...cfg, unpriv: pu };
+  return { ro, out, home, packages: pk, src, cache, steps: [
+    { id: 'restore-trusted-base', ...unprivArgv(pcfg, ['/bin/sh', '-c', 'cp -a "$1/." "$2/" && cd "$2" && exec dotnet restore src/backend/Hasm.slnx --nologo -v q "$3"', 'sh', ro, src, locked ? '--locked-mode' : '--force-evaluate'],
+      { env: { ...TOOL_ENV(home), NUGET_PACKAGES: pk }, ro: [ro], rw: [out], net: netPrivate ? 'private' : undefined }) },
   ] };
 }
-function prefetch({ cfg, repo, baseSha, env = process.env }) {
+function prefetch({ cfg, repo, baseSha, env = process.env, netPrivate = false }) {
   assertRoot(); if (!/^[0-9a-f]{40}$/.test(baseSha)) throw refuse('base_sha invalid');
-  assertRootOwnedPath(repo); assertConfigPaths(cfg); verifyUnprivAccount(cfg);
-  const cache = path.join(assertRootOwnedPath(cfg.pin_root), `${baseSha}.nuget`); if (fs.existsSync(cache)) throw refuse(`${cache} exists; a prepared cache is never overwritten`);
-  const tmp = fs.mkdtempSync(path.join(assertRootOwnedPath(cfg.work_root), 'prefetch-')); fs.chmodSync(tmp, 0o711);
+  if (!cfg.prefetch_unpriv) throw refuse('prefetch_unpriv is not configured (a DISTINCT dedicated uid is required)');
+  assertRootOwnedPath(repo); assertConfigPaths(cfg); verifyUnprivAccount(cfg); verifyAccount(cfg.prefetch_unpriv, 'prefetch'); 
+  if (cfg.prefetch_unpriv.uid === cfg.unpriv.uid || cfg.prefetch_unpriv.gid === cfg.unpriv.gid) throw refuse('the prefetch uid/gid must differ from the worker uid/gid');
+  const root = assertRootOwnedPath(cfg.pin_root); const cache = path.join(root, `${baseSha}.nuget`); const mf = path.join(root, `${baseSha}.nuget.manifest.json`);
+  if (fs.existsSync(cache) || fs.existsSync(mf)) throw refuse(`${cache} exists; a prepared cache is never overwritten`);
+  const tmp = fs.mkdtempSync(path.join(assertRootOwnedPath(cfg.work_root), 'prefetch-')); fs.chmodSync(tmp, 0o711);   // unlistable (0711) and its random name is unknown to anyone else
   try {
-    const plan = prefetchPlan(cfg, baseSha, tmp, cache);
-    const mk = spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), plan.src, plan.home, plan.packages]); if (mk.status !== 0) throw new BrokerError(3, 'cannot create the prefetch directories');
+    const plan0 = prefetchPlan(cfg, baseSha, tmp, cache);
+    fs.mkdirSync(plan0.ro, { mode: 0o755 });
     const ar = spawnSync('/usr/bin/git', ['-C', repo, '-c', 'core.fsmonitor=false', 'archive', '--format=tar', baseSha, 'src', 'tests'], { env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }, maxBuffer: 512 * 1024 * 1024 });
     if (ar.status !== 0) throw refuse(`git archive failed: ${String(ar.stderr).slice(0, 150)}`);
-    const tx = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', plan.src], { input: ar.stdout, env: { PATH: '/usr/bin:/bin' } }); if (tx.status !== 0) throw new BrokerError(3, 'tar extract failed');
-    spawnSync('/usr/bin/chown', ['-R', `${cfg.unpriv.uid}:${cfg.unpriv.gid}`, plan.src]);
+    const tx = spawnSync('/usr/bin/tar', ['-x', '--no-same-owner', '--no-same-permissions', '-C', plan0.ro], { input: ar.stdout, env: { PATH: '/usr/bin:/bin' } }); if (tx.status !== 0) throw new BrokerError(3, 'tar extract failed');
+    spawnSync('/usr/bin/chown', ['-R', '0:0', plan0.ro]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan0.ro]);       // ROOT-OWNED, read-only for every other uid
+    const locked = listFiles(plan0.ro).some((f) => /(^|\/)packages\.lock\.json$/.test(f));
+    const plan = prefetchPlan(cfg, baseSha, tmp, cache, { locked, netPrivate });
+    const mk = spawnSync('/usr/bin/install', ['-d', '-m', '0700', '-o', String(cfg.prefetch_unpriv.uid), '-g', String(cfg.prefetch_unpriv.gid), plan.out, plan.src, plan.home, plan.packages]); if (mk.status !== 0) throw new BrokerError(3, 'cannot create the prefetch directories');
     for (const st of plan.steps) { const r = runStep(st, {}); if (r.status !== 0) throw new BrokerError(3, `${st.id} failed (exit ${r.status}): ${String(r.stderr || '').slice(-200)}`); }
-    fs.renameSync(plan.packages, cache); spawnSync('/usr/bin/chown', ['-R', '0:0', cache]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', cache]);
-    return { cache };
+    // the namespace (and every process of the prefetch uid) is gone: root now fixes ownership, hashes EVERY file by descriptor walk and pins it in a root-owned manifest
+    spawnSync('/usr/bin/chown', ['-R', '0:0', plan.packages]); spawnSync('/usr/bin/chmod', ['-R', 'go-w,a+rX', plan.packages]);
+    const files = hashTree(plan.packages);
+    fs.renameSync(plan.packages, cache);
+    fs.writeFileSync(mf, JSON.stringify({ schema: 'hasm-local-sdk-cache-manifest/1', base_sha: baseSha, locked, created_at: new Date().toISOString(), files }), { mode: 0o644, flag: 'wx' });
+    return { cache, manifest: mf, files: Object.keys(files).length, locked };
   } finally { try { removeTree(tmp); } catch (e) { /* ignore */ } }
 }
-module.exports = { prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };
+module.exports = { verifyAccount, verifyCache, hashTree, prefetchPlan, prefetch, ISOLATE_SCRIPT, ISOLATION_CHECK, DEFAULT_LIMITS, ensureUnprivUser, verifyUnprivAccount, assertConfigPaths, assertWorkersEnabled, installedConfigPath, runStep, loadBoundaryConfig, assertRootOwnedPath, assertRoot, hashRootFile, verifyPins, prepareBase, validateArgs, authorize, resolveWorktree, unprivArgv, assertRootStep, buildPlan, copyOutResults, treeStats, removeTree, execute, ROOT_BINARIES, UID_MIN, UID_MAX, TOOL_ENV };
