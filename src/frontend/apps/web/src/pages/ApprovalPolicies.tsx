@@ -1,5 +1,5 @@
 import type { ApprovalPoliciesResponse, ApprovalPolicy, Branch, PolicyJournalType, PolicySource } from "@hasm/api-client";
-import { TableViewport, useI18n } from "@hasm/ui";
+import { fieldSizeAttrs, TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -85,7 +85,7 @@ function Form({ editor, docTypes, branches, onDone, reload }: { editor: Editor; 
           {f.staged ? (
             <div data-testid="pol-stages">
               {f.stages.map((s, i) => (
-                <div className="field" key={i}>
+                <div className="field" key={i} {...fieldSizeAttrs("S")}>
                   <label htmlFor={`pol-stage-${i}`}>{t("pol.stage_n", { n: String(i + 1) })}{s.roleId ? ` (${t("pol.stage_role_bound")})` : ""}</label>
                   <input id={`pol-stage-${i}`} inputMode="numeric" aria-label={t("pol.stage_required", { n: String(i + 1) })} value={s.required} onChange={(e) => setF({ ...f, stages: f.stages.map((x, j) => (j === i ? { ...x, required: e.target.value } : x)) })} />
                   <button type="button" className="ghost" disabled={f.stages.length <= 1} onClick={() => setF({ ...f, stages: f.stages.filter((_, j) => j !== i) })}>{t("pol.remove_stage")}</button>

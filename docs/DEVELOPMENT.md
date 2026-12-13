@@ -20,6 +20,17 @@ tests/integration/              Hasm.Api.Tests (WebApplicationFactory), Hasm.Dat
 ```
 Clients talk only to the Backend API over HTTPS; neither the web app nor the desktop shell can reach PostgreSQL.
 
+## Production Web hosting
+
+Serve the Web bundle over HTTPS. Configure the static host to send `X-Frame-Options: DENY` and an HTTP `Content-Security-Policy` header for the application HTML. Replace the sample API origin with the exact configured `VITE_API_BASE_URL` origin. For a same-origin API, omit the extra source from `connect-src`.
+
+```http
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.example.com
+X-Frame-Options: DENY
+```
+
+The Web build writes the same policy (plus `X-Frame-Options: DENY`) to the sidecar `src/frontend/apps/web/dist-hosting/content-security-policy.txt` (outside `dist/`, not an embedded asset) and `vite preview` sends it as HTTP headers. No CSP `<meta>` is added to `index.html`: the Web build and the Tauri rebuild must stay byte-identical (one shared frontend; `tools/verify/inspect-production-artifacts.cjs`). The Web CSP allows inline styles for the shared layout controls and loads scripts from its own origin. Tauri builds apply the policy from the desktop configuration. Installation-time header configuration belongs to the E4 installer slice.
+
 ## Run locally
 One-time: `dotnet dev-certs https --trust` (the dev certificate must be trusted; certificate validation is never bypassed).
 
@@ -254,7 +265,8 @@ HASM_BOOTSTRAP_OPERATOR_MFA_CODE=<first administrator's current authenticator co
 It works only while exactly one identity administrator exists (active, authentic, MFA-enrolled) and the permanent marker is unused; the target must be an existing active user with no authenticator yet; the target becomes an administrator whose MFA enrolment is REQUIRED and receives a one-time enrolment code (printed once; hand it over out of band). It can never be repeated, even after either administrator is deactivated. Afterwards two named administrators complete every privileged grant (codes in `HASM_OPERATOR_MFA_CODE`, one fresh code per command):
 ```
 Hasm.Admin approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-1>
-Hasm.Admin approval-approve <request-id> --operator <administrator-2>
+Hasm.Admin approval-show <request-id>        # read-only: shows who, what and the payload SHA-256 (audit 5.2 review H-1); compare the CONTENT with what the requester told you out of band
+Hasm.Admin approval-approve <request-id> --operator <administrator-2> [--confirm-hash <full hash or at least 16 hex characters>]   # prompts for the hash when run on a terminal; non-interactive needs --confirm-hash
 Hasm.Admin grant-import-approver <login> <company-id> --approval <request-id>
 ```
 **Mandatory procedural controls for production provisioning (owner-accepted residual risk, D-542 context, 2026-12-10; this is the installation and security-administration procedure: no separate installation or security administration guide exists yet, so it lives here, the closest existing document).** The first administrator chooses the target's initial password and receives the one-time enrolment code, so ONE person could end up controlling BOTH administrator identities, which would defeat the separation of duties of every later approval. The product cannot tell two persons from one; these controls are procedural and DO NOT technically eliminate the risk. Before and while running `bootstrap-second-admin` in production: (1) the two administrators are two distinct, named individuals; (2) each controls their own MFA device (authenticator), independently, never shared, never enrolled on the other's device or phone; (3) no shared credentials: each person sets their own password (the initial one is changed by its owner, who is not the first administrator) and nobody knows the other's password or codes; (4) an independent second person (a witness who is neither administrator) is present during the production provisioning and records that the controls above held (date, the two names, the witness, the audit event ids 1352 and the MFA state change); (5) the one-time enrolment code is handed over out of band to the second administrator only. The record is kept with the installation documents; an auditor can compare it with the audit trail (event 1352 names operator and target).

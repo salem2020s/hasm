@@ -50,7 +50,7 @@ public sealed record AccessApprovalRequestSpec(
             {
                 var name = Opt("--name")?.Trim();
                 var permissions = Codes(Opt("--permissions"));
-                if (string.IsNullOrEmpty(name) || name.Length > AccessService.MaxRoleNameLength || name.Any(char.IsControl) || permissions is null || permissions.Any(p => !PermissionCatalog.Default.TryGet(p, out _))) return null;
+                if (string.IsNullOrEmpty(name) || name.Length > AccessService.MaxRoleNameLength || name.Any(char.IsControl) || ApprovalDescriber.HasHiddenFormatting(name) || permissions is null || permissions.Any(p => !PermissionCatalog.Default.TryGet(p, out _))) return null;
                 return new(args[1], company, executor, op, name, permissions, null, null, null, null, null, null, null);
             }
             case AccessChangeApprovals.KindRolePermissions:

@@ -1,16 +1,21 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-13",
   "main": {
-    "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
-    "head": "5cb22548",
-    "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
-    "latestVerifiedGreenBackend": "NOT VERIFIED",
+    "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
+    "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
+    "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
     "previous": {
-      "updatedAt": "2026-12-09",
-      "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
-      "head": "c9cfdc37",
-      "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+      "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
+      "head": "5cb22548",
+      "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
+      "latestVerifiedGreenBackend": "NOT VERIFIED",
+      "previous": {
+        "updatedAt": "2026-12-09",
+        "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+        "head": "c9cfdc37",
+        "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+      }
     }
   },
   "baseline": {
@@ -21,6 +26,41 @@
     "generator": "tools/roadmap (node tools/roadmap/generate.js --check)"
   },
   "mergedRecently": [
+    {
+      "pr": 757,
+      "phase": "consolidated backend batch 8+9+10",
+      "mergeCommit": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
+      "headMerged": "802a7a8adfcdcba2abcef10393afc4c28effb871",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
+    {
+      "pr": 758,
+      "phase": "UI Wave 2",
+      "mergeCommit": "208d9a4e95652df6fbcd8b97be85a653c0ba3b90",
+      "headMerged": "e8b9f72d1ba4916e6c3e6183b20c56e63572a3d0",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
+    {
+      "pr": 756,
+      "phase": "UI Wave 1",
+      "mergeCommit": "5e416322fce04641b3161c99b1890a90666b5c0a",
+      "headMerged": "239c767612505b5cbf3c609558d39849e12cc879",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
+    {
+      "pr": 755,
+      "phase": "approval-read-lows",
+      "mergeCommit": "81ce2f66c07228032e0491fe777fe234165a6b86",
+      "headMerged": "2600777214b6e81ce9220d33ee14d7d1b393eb05",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
+    {
+      "pr": 753,
+      "phase": "UI consolidation",
+      "mergeCommit": "9c9b876dea0bdb1d5526d0c8fbc41c7511b5bb6b",
+      "headMerged": "97c40c74e92269095c86775313b16cb85ea43a86",
+      "postMergeMainCI": "NOT VERIFIED"
+    },
     {
       "pr": 740,
       "phase": "batch/inert-backend-1",
@@ -1094,32 +1134,9 @@
   },
   "openPullRequests": [
     {
-      "pr": 497,
-      "branch": "feature/phase-3-13-s4d3-5h",
-      "head": "2e3176b2c8339f16f1f04ea965d5655b1f45f119",
-      "state": "APPROVE at code head 64d75ab2; conflicts with main in backend.yml and DECISIONS.md",
-      "nextAction": "merge main, re-pin registry from sum, exact-head CI, merge"
-    },
-    {
-      "pr": 488,
-      "branch": "feature/phase-3-12-quota-scan",
-      "head": "68c33cd9293448a434447983c2e43a93bf46333d",
-      "state": "APPROVE at code head 4de8cfa7; conflicts with main in backend.yml and DECISIONS.md",
-      "nextAction": "merge main, re-pin registry, exact-head CI, merge"
-    },
-    {
-      "pr": 498,
-      "branch": "feature/qa08-cash-comboboxes",
-      "head": "a5c235182bcd599db0fffaff57a63703253215fc",
-      "state": "APPROVE at code head c3913db3; conflicts with main in DECISIONS.md only",
-      "nextAction": "merge main, exact-head CI, merge"
-    },
-    {
-      "pr": "475/476/486",
-      "branch": "drafts",
-      "head": "see GitHub",
-      "state": "conflict with main (update-branch 422)",
-      "nextAction": "authors merge main locally"
+      "pr": 754,
+      "phase": "protected Local SDK docs PR",
+      "state": "open; owner merge instruction required; NOT merged; verifier, broker and kit packages not yet folded in"
     }
   ],
   "inertPullRequests": [],

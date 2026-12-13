@@ -20,6 +20,27 @@ export async function expectFirstLineAboveBar(page: Page, rowTestId: string, bar
   expect(bottom, `${label}: and above where the STUCK bar sits`).toBeLessThanOrEqual(stuckTop);
 }
 
+/** M-1 (UI Wave 2 review): the first line row fits its wrapper HORIZONTALLY: no inner horizontal scroll, the Remove button and the quantity input lie inside the wrapper, the quantity keeps a usable width, the page has no horizontal scroll. Returns whether the row is laid out as a table row (wide) or as a card (grid). */
+export async function expectLineRowFits(page: Page, rowTestId: string, label: string, minQtyWidth = 0): Promise<"table-row" | "grid"> {
+  const m = await page.evaluate((id) => {
+    const row = document.querySelector(`[data-testid="${id}"]`)!;
+    const wrap = row.closest("table")!.parentElement!;
+    const r = (e: Element) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, width: b.width }; };
+    const qty = row.querySelector("input[id^=cd-qty]")!;
+    return { display: getComputedStyle(row).display, wrap: r(wrap), wrapScroll: wrap.scrollWidth, wrapClient: wrap.clientWidth, remove: r(row.querySelector("button.commercial-remove-line")!), qty: r(qty), qtyContent: (qty as HTMLElement).clientWidth, docScroll: document.documentElement.scrollWidth, docClient: document.documentElement.clientWidth };
+  }, rowTestId);
+  console.log(`M-1 ${label} layout=${m.display} wrap=${Math.round(m.wrap.width)} remove=${Math.round(m.remove.left)}..${Math.round(m.remove.right)} qty-width=${Math.round(m.qty.width)}`);
+  expect(m.wrapScroll, `${label}: lines wrapper has no horizontal scroll`).toBeLessThanOrEqual(m.wrapClient);
+  expect(m.docScroll, `${label}: page has no horizontal scroll`).toBeLessThanOrEqual(m.docClient);
+  for (const [name, b] of [["Remove button", m.remove], ["quantity input", m.qty]] as const) {
+    expect(b.left, `${label}: ${name} inside the wrapper (start edge)`).toBeGreaterThanOrEqual(m.wrap.left - 1);
+    expect(b.right, `${label}: ${name} inside the wrapper (end edge)`).toBeLessThanOrEqual(m.wrap.right + 1);
+  }
+  expect(m.qty.width, `${label}: quantity input wide enough for its role`).toBeGreaterThanOrEqual(minQtyWidth);
+  expect(m.qtyContent, `${label}: quantity value is not clipped (content box)`).toBeGreaterThan(20);
+  return m.display as "table-row" | "grid";
+}
+
 /** The collapse chevron points down when the header is open and up when collapsed, in BOTH directions (review F1: an expand/collapse glyph must not mirror): no borders (they follow the writing direction) and a rotation of 0 / 180 degrees. */
 export async function expectChevronVertical(page: Page, collapsed: boolean, label: string) {
   const g = await page.locator(".record-head-chevron").evaluate((el) => {

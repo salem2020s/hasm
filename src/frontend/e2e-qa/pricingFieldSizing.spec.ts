@@ -128,5 +128,25 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await noCollapse(page);
       await snap(page, "group", "#cg-name-en");
     });
+
+    /** UI Wave 2 A5 (G6): the quote form's item picker wrapper carries the L role and no field of the tab is without a role. */
+    test("quote item picker has a role (G6)", async ({ page }) => {
+      await enter(page, locale, t);
+      await openTab(page, "pricing.tab.quote");
+      await page.getByTestId("pricing-quote-form").waitFor();
+      const m = await page.evaluate(() => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const w = document.querySelector("[data-testid=pq-item-picker]") as HTMLElement;
+        const fields = Array.from(document.querySelectorAll("#content .field"));
+        return { role: w.getAttribute("data-field-size"), wRem: w.getBoundingClientRect().width / rem, right: w.getBoundingClientRect().right, left: w.getBoundingClientRect().left, vw: window.innerWidth,
+          unroledFields: fields.filter((f) => !f.hasAttribute("data-field-size")).length, scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 };
+      });
+      await snap(page, "quote", "#pq-item-list");
+      expect(m.role).toBe("l");
+      expect(m.wRem, "picker wrapper within the L role (16..30 rem)").toBeGreaterThanOrEqual(15.9);
+      expect(m.wRem).toBeLessThanOrEqual(30.01);
+      expect(m.unroledFields, "no field of the quote tab is without a role").toBe(0);
+      expect(m.left).toBeGreaterThanOrEqual(-0.5); expect(m.right).toBeLessThanOrEqual(m.vw + 0.5); expect(m.scroll).toBe(true);
+    });
   });
 }

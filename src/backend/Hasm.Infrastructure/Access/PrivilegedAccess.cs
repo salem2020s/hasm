@@ -77,6 +77,8 @@ public static class PrivilegedAccess
         "company.purchasing",
         // Phase 3.16 S1: view of the sales details is ordinary; update is in PrivilegedPermissions.
         "company.sales",
+        // Phase 3.19 and 3.17 read slices: viewing the cheque register and the open items / ageing is ordinary (like the view of cash vouchers and commercial documents); neither resource has any other action.
+        "company.cheques", "company.receivables",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>

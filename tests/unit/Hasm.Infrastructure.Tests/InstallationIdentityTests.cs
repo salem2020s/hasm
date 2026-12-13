@@ -432,7 +432,7 @@ public sealed class InstallationIdentityTests : IDisposable
         var parent = Path.GetDirectoryName(dir)!;
         Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == parent ? f with { Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupWrite } : f)));   // group-writable parent
         Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == parent ? f with { IsSymlink = true, IsDirectory = false, OwnerUid = 1000 } : f)));  // attacker-owned symlink parent
-        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == parent ? f with { OwnerUid = 1000 } : f)));                                         // parent owned by another user
+        Assert.Equal("key_store_permissions", Open(new OverrideProbe((p, f) => p == parent ? f with { OwnerUid = f.OwnerUid + 1 } : f)));                                         // parent owned by another user
     }
 
     [Fact]

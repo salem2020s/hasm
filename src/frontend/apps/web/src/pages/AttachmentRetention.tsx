@@ -1,5 +1,5 @@
 import { ApiError, type LegalHold, type RetentionCapabilities, type RetentionPolicyVersion, type RetentionPreview, type RetentionRuleInfo } from "@hasm/api-client";
-import { TableViewport, SearchPicker, Tabs, useI18n, contentLanguageOf } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -48,7 +48,7 @@ function HoldRecordPicker({ kind, value, onChange, error }: { kind: string; valu
     );
   }
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-testid="ret-hold-record-picker">
+    <div className={`field${error ? " field-invalid" : ""}`} data-testid="ret-hold-record-picker" {...fieldSizeAttrs("L")}>
       <label htmlFor="ret-hsubject-list">{t("ret.hold.record")}<span aria-hidden="true" className="required"> *</span></label>
       <SearchPicker id="ret-hsubject-list" size="L" label={t("ret.hold.record")} value={value} onChange={(id) => onChange(id)} load={load} getId={(r: RecordChoice) => r.id} getLabel={(r) => r.label}
         noneLabel={t("ret.hold.record_choose")} reloadKey={kind} invalid={!!error} required describedBy={error ? "ret-hsubject-error" : undefined} />
@@ -73,7 +73,7 @@ function HoldAttachmentPicker({ kind, subjectId, value, onChange, error }: { kin
       .then((r) => ({ items: r.items.map((i) => ({ id: i.attachmentId, label: `${isolate(i.attachmentId.slice(0, 8))} \u2014 ${day(i.removedAtUtc)}${i.isSensitive ? ` (${t("ret.preview.sensitive")})` : ""} \u2014 ${t(`ret.reason.${i.reason}`)}` })), total: r.total }))
       .catch((e) => { auth.handleError(e); throw e; }), [auth.api, auth.handleError, kind, subjectId, t]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-testid="ret-hold-attachment-picker">
+    <div className={`field${error ? " field-invalid" : ""}`} data-testid="ret-hold-attachment-picker" {...fieldSizeAttrs("L")}>
       <label htmlFor="ret-hatt-list">{t("ret.hold.attachment")}<span aria-hidden="true" className="required"> *</span></label>
       {!GUID.test(subjectId)   /* a partial or malformed typed record id sends no request: the server would answer 400 for every keystroke */
         ? <p className="hint">{t("ret.hold.attachment_pick_record")}</p>

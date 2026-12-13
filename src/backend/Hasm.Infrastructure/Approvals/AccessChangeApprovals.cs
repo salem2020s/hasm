@@ -15,15 +15,12 @@ namespace Hasm.Infrastructure.Approvals;
 /// The persisted operation is <see cref="ApprovalOperation.RoleGrantSensitive"/> for all of them (the database CHECK allows only the eight allocated codes; a dedicated code needs a system migration, recorded in
 /// docs/security/SA-01-03-APPROVED-ACCESS-CHANGES.md); the <c>kind</c> member of the payload distinguishes them and is part of the hash.
 ///
-/// Permission sets are bound by the SHA-256 of the sorted set (<c>set</c>) and, for the human reviewer, the privileged members are listed (<c>privileged</c>, omitted only when the list would not fit the 4000-byte payload, in
-/// which case the count and the set hash still bind it).
+/// Permission sets are bound by the SHA-256 of the sorted set (<c>set</c>) and, for the human reviewer, the privileged members are ALWAYS listed in full (<c>privileged</c>); a set whose list does not fit the 4000-byte payload is refused (ArgumentException)
+/// rather than shown without the list (review H-1).
 /// </summary>
 public static class AccessChangeApprovals
 {
     public const string KindRoleCreate = "role-create", KindRolePermissions = "role-permissions", KindMembership = "membership", KindRoleAssignment = "role-assignment", KindMfaPolicyDowngrade = "mfa-policy-downgrade";
-
-    /// <summary>The bound list of privileged permissions is written only while it stays below this size, so every payload fits <see cref="ApprovalPayload.MaxBytes"/>.</summary>
-    private const int MaxListedBytes = 2800;
 
     // ------------------------------------------------------------------ the classification (reviewed; fail closed through PrivilegedAccess)
 
@@ -80,7 +77,7 @@ public static class AccessChangeApprovals
         var policy = kind switch { CompanyMfaPolicyKind.RequiredForAll => "all", CompanyMfaPolicyKind.RequiredForRoles => "roles", _ => "off" };
         return Build(null,
             ("company", Id(companyId)), ("executor", Id(executorId)), ("fromRevision", fromRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("kind", Str(KindMfaPolicyDowngrade)),
-            ("policy", Str(policy)), ("roleCount", roles.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("roles", Str(HashHex(roles))));
+            ("policy", Str(policy)), ("roleCount", roles.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("roleIds", "[" + string.Join(",", roles.Select(Str)) + "]"), ("roles", Str(HashHex(roles))));   // review M-1: the covered role ids themselves are bound, so the approver sees which roles stay covered (a set that cannot fit the payload is refused)
     }
 
     // ------------------------------------------------------------------ canonical JSON (members in ordinal key order, no whitespace, System.Text.Json string escaping)
@@ -91,7 +88,7 @@ public static class AccessChangeApprovals
         var list = "[" + string.Join(",", privileged.Select(Str)) + "]";
         return
         [
-            ("privileged", Encoding.UTF8.GetByteCount(list) <= MaxListedBytes ? list : "null"),
+            ("privileged", list),   // audit 5.2 review H-1: ALWAYS the full list (never null); a set whose list cannot fit the payload limit is refused by ApprovalPayload.Custom (fail closed) instead of hiding permissions from the approver
             ("privilegedCount", privileged.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             ("set", Str(HashHex(sortedSet))),
         ];

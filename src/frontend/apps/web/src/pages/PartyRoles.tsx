@@ -1,5 +1,5 @@
 import { ApiError, type Account, type LocalPartySummary, type PartyRole, type PartyRolesResponse, type SalesRepresentative, type SalesRepresentativesResponse } from "@hasm/api-client";
-import { TableViewport, SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { TableViewport, SearchPicker, Tabs, fieldSizeAttrs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -86,7 +86,7 @@ function PartyPicker({ id, kind, value, onChange, usedCount, error }: { id: stri
   if (forbidden) return <p className="hint">{t("pr.party_unavailable")}</p>;
   const hintId = `${id}-hint`;
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`}>
+    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`} {...fieldSizeAttrs("L")}>
       <label htmlFor={`${id}-list`}>{t("pr.party")}<span aria-hidden="true" className="required"> *</span></label>
       <SearchPicker id={`${id}-list`} label={t("pr.party")} value={value} onChange={(v) => onChange(v)} load={load} getId={(p: LocalPartySummary) => p.id} getLabel={(p) => `\u2068${p.code}\u2069 — \u2068${p.displayName}\u2069`}   /* isolates keep a Latin code in order next to an Arabic name */
         noneLabel={t("pr.choose_party")} reloadKey={usedCount} invalid={!!error} required describedBy={[error ? `${id}-error` : null, hintId].filter(Boolean).join(" ")} />
