@@ -1,6 +1,6 @@
 # UI modernization Wave 3 verification
 
-Branch `codex/ui-mod-wave3` starts from `7d159597b61d332a3bcaaf9fce938a4b9ba9f01a`. [Assignment and reservations](https://github.com/salem2020s/hasm/issues/741#issuecomment-7666628823)
+Branch `codex/ui-mod-wave3` starts from `7d159597b61d332a3bcaaf9fce938a4b9ba9f01a`. [Consolidated assignment and reservations](https://github.com/salem2020s/hasm/issues/741#issuecomment-7670531432) · [Independent review at 0d8b9584](https://github.com/salem2020s/hasm/blob/9036c8f2cb5ebf51cc41e9aaddecfab619c396b8/docs/review-records/ui-mod-wave3-review.md)
 
 ## T1 · Shared record headers
 
@@ -49,6 +49,46 @@ Seven focused production-bundle Chromium tests passed against synthetic data. Th
 | 960×600 | [Five views and design reference](cheques-receivables-ar-960x600.jpg) | [Five views and design reference](cheques-receivables-en-960x600.jpg) |
 
 Cheque registration, transitions and receivables writes remain deferred. No backend changes were required. Production currently registers no eligible document types for open items, so the populated receivables views use synthetic data.
+
+### Independent review findings
+
+| Finding | Implementation and verification |
+|---|---|
+| High 1 | Report styles precede the mobile slice marker. Ageing normalizes Arabic comma and digits without a literal user-facing string. The command inventory accounts for both read screens. |
+| Medium 2 | Transition times and actors stay on one line. The narrow history table uses the shared horizontal rail. Keyboard End exposes Actor and the last part of the row. |
+| Medium 3 | Register amounts and ageing numbers remain whole and exact. The visible shared rail handles overflow. End exposes Total and the exact amount, and Home returns to inline start in both directions. |
+| Low 4 | Ageing uses Reset / إعادة ضبط. |
+| Low 5 | The party control is the existing shared SearchPicker. Its stacked search input and native result select are visible in both locales. |
+| Low 6 | The shared Pagination test checks the allowed offset, exact server total, and disabled forward controls at the cap. |
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1920×1080 | [Scroll evidence](read-table-scroll-ar-1920x1080.jpg) | [Scroll evidence](read-table-scroll-en-1920x1080.jpg) |
+| 1366×768 | [Scroll evidence](read-table-scroll-ar-1366x768.jpg) | [Scroll evidence](read-table-scroll-en-1366x768.jpg) |
+| 960×600 | [Scroll evidence](read-table-scroll-ar-960x600.jpg) | [Scroll evidence](read-table-scroll-en-960x600.jpg) |
+
+## T4b · Cheque due notifications
+
+The Alerts tab retains low-stock quantities and their labels alongside cheque alerts with number, bank, due status, date, and exact amount. The bell, seen action, alert digest, and company preference behavior still use the server summary. The six cases cover both languages and all three windows, including mixed rows, keyboard access, axe checks, unknown destinations, and a valid detail open. Missing and branch-refused details show the same localized unavailable message. The cheque fixture follows the held backend contract and the detail uses the existing cheque read permission and GET. [Notification Center design](../ui-modernization-followups/notification-center.md) · [Held backend contract adapter](https://github.com/salem2020s/hasm/blob/881647b583bbabf51133f093d96108ed03f88d2f/src/backend/Hasm.Infrastructure/Inbox/ChequeDueAlertSource.cs)
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1920×1080 | [Mixed list and detail](cheque-alerts-ar-1920x1080.jpg) | [Mixed list and detail](cheque-alerts-en-1920x1080.jpg) |
+| 1366×768 | [Mixed list and detail](cheque-alerts-ar-1366x768.jpg) | [Mixed list and detail](cheque-alerts-en-1366x768.jpg) |
+| 960×600 | [Mixed list and detail](cheque-alerts-ar-960x600.jpg) | [Mixed list and detail](cheque-alerts-en-960x600.jpg) |
+
+## V-16 · Keyboard focus above sticky actions
+
+The shared action-bar scroll padding kept Add above Save/Cancel with the Calculator open and four serial-count rows. A new keyboard test tabs through the editor, checks that Add is fully in the viewport, and hit-tests its top and bottom edges. Existing workbook tests cover the same shared behavior on other editors.
+
+| Window | Arabic RTL | English LTR |
+|---|---|---|
+| 1366×768 | [93 px clearance](v16-stocktake-ar-1366x768.jpg) | [26 px clearance](v16-stocktake-en-1366x768.jpg) |
+| 960×600 | [116 px clearance](v16-stocktake-ar-960x600.jpg) | [89 px clearance](v16-stocktake-en-960x600.jpg) |
+
+## P3 · Aggregated trial balance design
+
+Design only, pending Claude’s merge confirmation. The shared report frame can show From / من and To / إلى with Run / تشغيل. Present the server’s currency and a summary labeled Accessible totals / إجماليات النطاق المتاح, then one row per returned company with Opening / الافتتاحي, Debit / مدين, Credit / دائن, and Closing / الختامي. Show Partial scope / نطاق جزئي in the summary and relevant rows when the contract flags it. Keep four decimal places from the exact strings. Use the horizontal rail if required. The request sends only the date range. Localize missing or invalid dates, MFA, permission failure and currency conflicts, and clear stale totals when a request fails. Resolve a returned company label only from existing authorized company data. [Draft aggregation contract](https://github.com/salem2020s/hasm/blob/18b4517b9e606c2ec7cc80a43c767aa923d277a7/docs/api-contracts/aggregation.md)
 
 ## T5 · Merged follow-ups
 
