@@ -125,7 +125,7 @@ public static class EntitlementCodec
         t = x; return true;
     }
 
-    private static bool TryTime(string s, out DateTimeOffset t)
+    internal static bool TryTime(string s, out DateTimeOffset t)
     {
         t = default;
         if (s.Length != 20 || !DateTimeOffset.TryParseExact(s, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out t)) return false;
