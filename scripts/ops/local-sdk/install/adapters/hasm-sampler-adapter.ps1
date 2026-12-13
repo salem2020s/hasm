@@ -11,7 +11,11 @@ function Out($o) { $o['v'] = 1; [Console]::Out.WriteLine(($o | Microsoft.PowerSh
 $line = [Console]::In.ReadLine()
 try { $req = $line | Microsoft.PowerShell.Utility\ConvertFrom-Json; if ($req.op -ne 'sample') { throw 'unknown op' } } catch { Out @{ status = 'error'; error = 'bad request' }; exit 3 }
 try {
-  $cpu = (Microsoft.PowerShell.Diagnostics\Get-Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 2).CounterSamples[-1].CookedValue
+  # Locale-independent (audit F-05): CIM class and property names are not localized, unlike the Get-Counter paths. Two reads one second apart; the second is used.
+  $null = CimCmdlets\Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"
+  Microsoft.PowerShell.Utility\Start-Sleep -Seconds 1
+  $cpuObj = CimCmdlets\Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"
+  $cpu = if ($null -eq $cpuObj) { $null } else { @($cpuObj)[0].PercentProcessorTime }
   $os = CimCmdlets\Get-CimInstance Win32_OperatingSystem
   $disk = (Microsoft.PowerShell.Management\Get-PSDrive -Name C).Free / 1GB
   $freeGib = $os.FreePhysicalMemory / 1MB

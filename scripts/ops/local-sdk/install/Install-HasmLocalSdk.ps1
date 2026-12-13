@@ -26,7 +26,7 @@ $manifestPath = Join-Path $Target 'hasm-local-sdk-install.json'
 $manifest = @{ files = @{} }
 if (Test-Path -LiteralPath $manifestPath) {   # Windows PowerShell 5.1 compatible (no -AsHashtable)
   $raw = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-  if ($raw.PSObject.Properties.Name -contains 'files') { foreach ($p in $raw.files.PSObject.Properties) { $manifest['files'][$p.Name] = $p.Value } }
+  if ((Get-PropNames $raw) -contains 'files') { foreach ($p in $raw.files.PSObject.Properties) { $manifest['files'][$p.Name] = $p.Value } }
 }
 $report = New-Object System.Collections.Generic.List[string]
 
@@ -34,7 +34,13 @@ if ($PSCmdlet.ShouldProcess($Target, 'install console, adapters and WSL side')) 
   $backupDir = Join-Path (Join-Path $Target 'backup') $stamp
   # v06 console: copied to a .bak-<time> file, never touched otherwise; v07 is installed beside it
   $v06 = Join-Path $Target 'hasm_console_v06.py'
-  if (Test-Path -LiteralPath $v06) { Copy-Item -LiteralPath $v06 -Destination "$v06.bak-$stamp"; $report.Add("backed up hasm_console_v06.py as hasm_console_v06.py.bak-$stamp (v06 itself is untouched)") }
+  if (Test-Path -LiteralPath $v06) {
+    $v06Sha = Get-Sha256 $v06; $sameBak = $null   # no new backup when the newest existing one is identical (audit F-19)
+    $newest = @(Get-ChildItem -LiteralPath $Target -Filter 'hasm_console_v06.py.bak-*' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending) | Select-Object -First 1
+    if ($newest -and (Get-Sha256 $newest.FullName) -eq $v06Sha) { $sameBak = $newest.Name }
+    if ($sameBak) { $report.Add("hasm_console_v06.py is already backed up as $sameBak (unchanged; no new backup)") }
+    else { Copy-Item -LiteralPath $v06 -Destination "$v06.bak-$stamp"; $report.Add("backed up hasm_console_v06.py as hasm_console_v06.py.bak-$stamp (v06 itself is untouched)") }
+  }
   $v07 = Join-Path $Target 'hasm_console_v07.py'
   if (-not (Test-Path -LiteralPath $v07)) { Copy-Item -LiteralPath $consoleSrc -Destination $v07; $report.Add('installed hasm_console_v07.py') }
   elseif ((Get-Sha256 $v07) -ne (Get-Sha256 $consoleSrc)) { Copy-Item -LiteralPath $v07 -Destination "$v07.bak-$stamp"; Copy-Item -LiteralPath $consoleSrc -Destination $v07 -Force; $report.Add("updated hasm_console_v07.py (previous copy: hasm_console_v07.py.bak-$stamp)") }
@@ -64,12 +70,13 @@ if ($PSCmdlet.ShouldProcess($Target, 'install console, adapters and WSL side')) 
     if ($installedBefore -and $installedBefore -eq $cur) { Copy-Item -LiteralPath $f.FullName -Destination $dst -Force; $manifest['files'][$f.Name] = $newHash; $report.Add("updated $($f.Name) (backup in $backupDir)") }
     else { Copy-Item -LiteralPath $f.FullName -Destination "$dst.new" -Force; $report.Add("KEPT owner-modified $($f.Name); new version written as $($f.Name).new (backup in $backupDir)") }
   }
-  $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+  [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))   # UTF-8 WITHOUT BOM (Windows PowerShell 5.1 Set-Content -Encoding UTF8 writes a BOM; audit F-12)
   $bad = Test-OwnerOnlyAcl $adapterDst
   if ($bad.Count -gt 0) { throw "the adapters folder is writable by: $($bad -join ', ')" }
 }
 $report | ForEach-Object { Write-Host "windows: $_" }
 Write-Host 'Done. Workers stay DISABLED (local_workers_enabled=false).'
+if (-not $WhatIfPreference) { $grpHint = Get-WslGroupHint $Distro; if ($grpHint) { Write-Host $grpHint } }   # new hasm-sdk membership needs a WSL restart (audit F-08)
 Write-Host 'Next commands (one each):'
 Write-Host '  validate  : powershell -ExecutionPolicy Bypass -File scripts\ops\local-sdk\install\Validate-HasmLocalSdk.ps1'
 Write-Host '  activate  : powershell -ExecutionPolicy Bypass -File scripts\ops\local-sdk\install\Activate-HasmLocalSdk.ps1 -ConfirmActivation'
