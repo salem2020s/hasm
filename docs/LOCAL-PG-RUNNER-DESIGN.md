@@ -1,91 +1,74 @@
-# Local PG runner: safe PostgreSQL integration testing for Claude Local (design + benchmark protocol)
+# Local PG runner: autonomous PostgreSQL integration testing for Claude Local (supervised mode)
 
-Status: DESIGN AND PREPARATION (docs and one non-protected script). Nothing here activates anything. Protected edits are NOT applied: they are in `docs/owner-requests/LOCAL-PG-RUNNER-PROTECTED-CHANGES.patch` (ready to apply, section 7).
+Status: IMPLEMENTED in non-protected files (this branch); the contradictory policy texts are NOT yet changed: they are in `docs/owner-requests/LOCAL-PG-RUNNER-PROTECTED-CHANGES.patch` (exact-hash authorization, section 8). Windows/WSL execution of the new entry is NOT VERIFIED here (see section 7).
 
-Rule labels used below: **[OWNER]** = owner-approved (owner decision of 2026-12-13 as relayed by the lead: the blanket prohibition on Claude Local running PostgreSQL integration tests is NOT authorized and is to be removed; safe local database testing becomes a standard requirement for applicable packages; LW-M3 may use its existing isolated PostgreSQL environment if technically safe), **[EXISTING]** = already binding policy/code on `main` (cited), **[PROPOSED]** = agent-proposed; every PROPOSED material restriction is collected in section 6 ("needs owner approval") and kept to the minimum needed for safety.
+Rule labels: **[OWNER]** = OWNER-APPROVED in the owner's direct decision of 2026-12-13 (autonomous local PostgreSQL integration testing in SUPERVISED mode; strict rejection of unexpected skipped tests; exact-class filtering; accurate TRX validation; the owner never invokes the runner per test or retry; NOT approved: the first version of the protected patch; workers configurable, default 2, up to 3 evaluated from measured CPU/RAM, no other arbitrary restriction). **[EXISTING]** = already binding on `main` (cited). There are no PROPOSED restrictions in this document.
 
-## 1. Current restriction and its exact sources
+## 1. What changed (and what is reused)
 
-| Source | Text (shortened) |
+Reused unchanged [EXISTING]: `scripts/test-pg/run-oneshot.sh` (unprivileged, non-root; one disposable cluster created by `new-test-cluster.sh`, 127.0.0.1:5433 only, never 5432, random credentials, restricted roles, marker database, own-run cleanup under INT/TERM/HUP, one run per machine, capacity tokens) and `run-pg-tests.sh` (`HASM_REQUIRE_PG_TESTS=1`, `HASM_REQUIRE_PG_ROLE_TESTS=1`: a closed gate fails instead of skipping). This is the path the owner measured in the real HASM-Worker environment: 53/53 PostgreSQL tests passed, 158 s test window, 285.038 s wall (owner-reported baseline, not reproduced here).
+
+New (all outside protected paths):
+
+| File | Purpose |
 |---|---|
-| `CLAUDE.md:227` | "...PostgreSQL tests are written by Local and registered and run by Cloud." (the blanket prohibition; the one sentence the owner decision removes) |
-| `CLAUDE.md:205` | Local SDK limits: PostgreSQL tests run only through the unprivileged-uid boundary (`docs/LOCAL-SDK-EXECUTION-DESIGN.md`) |
-| `CLAUDE.md:206` | workers disabled until activation; "real PostgreSQL through the wrapper ... NOT VERIFIED today" |
-| `docs/LOCAL-WORKER-ALLOCATION.md:10` | "PostgreSQL execution (PostgreSQL tests are WRITTEN by Local, REGISTERED and RUN by Cloud)" |
-| `docs/LOCAL-WORKER-ALLOCATION.md:15` | reservation criterion: "testable without PostgreSQL execution by Local" |
-| `docs/LOCAL-WORKER-SUPERVISED.md:20` and `:68` | supervised mode: "PostgreSQL work stays on the Cloud VM until LS-001 passes"; `pg-test` kind "out of scope in this release" |
-| `docs/LOCAL-SDK-QUEUE.md:60` and `:66` | real PostgreSQL shard through the boundary NOT VERIFIED; LS-001 "AVAILABLE only after activation; until then Cloud runs the same validation itself" |
-| `docs/CLOUD-PG-VALIDATION.md:38,68` | Cloud-VM-only entry point (`cloud-validate.sh`); Cloud and Local policies are distinct (not a Local prohibition) |
-| `docs/CLOUD-PG-VALIDATION.md:116` (CPG-GAP-2) | the wrapper has no per-class option; the sanctioned granularity is a whole shard |
+| `scripts/test-pg/local-pg-test.sh` | THE fixed entry. Refuses root. Validates arguments by regex, builds the class-exact filter, plans expectations, runs `run-oneshot.sh --build --filter ...`, finds the TRX, runs the strict gate, prints the analysis and one verdict line `LOCAL PG GATE: PASS/FAIL` (LOCAL EVIDENCE). No `dotnet`, `psql`, `pg_ctl` or cluster command is ever composed by the worker. |
+| `scripts/test-pg/local-pg-gate.js` | `discover` (classes from source with registry count and source-derived count), `filter` (class-exact), `plan` (refuse before building), `check` (strict TRX verdict). |
+| `scripts/ops/local-sdk/console/hasm_console_v07.py` | the supervised console auto-allows exactly `bash scripts/test-pg/local-pg-test.sh <validated args>` (and implements the `pg-test` command kind with the same fixed argv); the Bash timeout for that one command is 1800 s instead of 600 s. Everything else about `bash` stays refused. |
+| `scripts/ops/local-worker/setup.sh` | `--pg-class <Class>` writes fixed `pg-test` entries into `commands.json` (for `/test pg-N`). |
+| `scripts/test-pg/benchmark-run.sh` | new `--runner local-oneshot` (the unprivileged worker path); workers 1 to 3 for local runners. |
 
-Technical state found in the code (not a policy text): `scripts/ops/local-sdk/pg-boundary/boundary.js:246` already implements the Local execution path (`local-sdk-task pg-run` -> broker admission -> root drain -> private namespace + disposable cluster -> unprivileged `dotnet test`, `HASM_REQUIRE_PG_TESTS=1`), but (a) it filters with `FullyQualifiedName~<shard>` (a substring: `CashAccountTests` also selects `CashAccountAccessTests`), (b) it does not compare executed counts with the registry or fail on skipped tests, (c) it needs an SDK reservation (activation gates of `docs/LOCAL-SDK-QUEUE.md` section 12 are NOT VERIFIED). The legacy harness (`scripts/test-pg/run-isolated.sh`, `run-pg-tests.sh`) already enforces zero failed/zero skipped from the TRX counters and, for a full run, the per-class registry check.
+## 2. Autonomous capability in the existing supervised console [OWNER]
 
-## 2. Design: reuse the existing environment, add only the minimum
-
-Principle [OWNER]: enable the EXISTING isolated environment; no new infrastructure. The runner is the existing chain plus three small guards.
-
-Execution chain (all [EXISTING] unless marked):
-
-1. Entry. A fixed wrapper entry, no shell, no free arguments: on a Local machine `scripts/test-pg/benchmark-run.sh --runner local-isolated` is the measuring form, and the plain form is `scripts/test-pg/run-isolated.sh <worktree> --build --filter <class-exact filter>` (legacy harness, WSL/Linux) or `local-sdk-task pg-run --shard <name>` where the SDK is activated. A Local agent never composes `dotnet test`, `psql`, `pg_ctl` or cluster commands itself; the filter comes from `tools/verify/pg-shard.js filter|classes` (class-exact, trailing dot) instead of a substring [PROPOSED fix of boundary.js:246, section 6 item 1].
-2. Disposable cluster, never 5432. `run-isolated.sh` creates a fresh cluster per run (random passwords, fingerprint in a marker database) inside `unshare --net` (a private loopback: the cluster listens on 127.0.0.1:5433 of that namespace only); `PostgresClusterIdentity` refuses any other port/cluster; `unix_socket_directories=''`; destroy runs on success, failure, INT/TERM/HUP [EXISTING: header of `run-isolated.sh`]. Zero idle clusters. Never 5432, never the shared `/tmp/hasm-test` cluster (`CLAUDE.md` database safety [EXISTING]).
-3. Restricted role. The cluster superuser exists only inside the disposable cluster; the tests use the harness's restricted roles (the `PostgresRole` facts exercise runtime roles, no superuser outside the cluster); no production DB, credential or connection string is ever reachable (private namespace, test credentials generated per run and never printed) [EXISTING]. On the SDK path the test step additionally runs as the dedicated unprivileged uid under `setpriv`, `prlimit`, seccomp and the minimal-root sandbox (`LOCAL-SDK-EXECUTION-DESIGN.md` sections 5 and 5e) [EXISTING design, not verified on the owner machine].
-4. No migration authoring [OWNER, `CLAUDE.md:227` and `LOCAL-WORKER-ALLOCATION.md` item 5, unchanged]. The runner only applies migrations already in the tested commit through the existing loader (the tests' own bootstrap); Local still writes migration REQUESTS and never edits `Migrations` directories or `tools/schema/**`. Enforced by the existing Local guard (path allow-list), not by the runner.
-5. Network. Loopback only: the harness namespace has no route out; the build step needs NuGet, so restore happens before (offline restore or the Local SDK `prefetch`), then `dotnet build/test --no-restore`; on the legacy harness `--build` runs outside the namespace and is the only network use (package restore from the already prepared cache); tests never have network [EXISTING; "no unrestricted network" holds for the test step].
-6. Deterministic cleanup of the run's OWN artefacts only: its worktree/results directory, its capacity token, its namespace processes (by held namespace descriptor, never by name). Forbidden for Local as for Cloud: `pkill` by name, `--recover` against uncertain state, prune, forced removal, global cleanup [EXISTING + `CLOUD-PG-VALIDATION.md` cleanup rules].
-7. Mandatory failure on unexpected skips [EXISTING in the legacy harness, PROPOSED for the SDK boundary]. The rule: after the run, parse the TRX; any of `NotExecuted`, `executed != total`, `failed > 0`, `passed != total`, a missing TRX, or `executed` different from the registry sum of the selected classes (shard 1 additionally runs `SafetyGateTests`, which are not in the registry) is a FAILURE with exit code 1. `HASM_REQUIRE_PG_TESTS=1` and `HASM_REQUIRE_PG_ROLE_TESTS=1` make a closed gate fail instead of skip, so a skipped `PostgresRole` fact appears as `NotExecuted` and fails the run (skipped > 0 for PostgresRole facts = fail). `scripts/test-pg/benchmark-run.sh` implements this comparison as `strict_gate` and was run against real data (section 9); `tools/verify/pg-shard.js check-shard|verify` stays the grading tool (from `origin/main`).
-8. Workers from CPU and RAM [OWNER values 2 default / 3 maximum / 4 GiB RAM from `CLAUDE.md:205`, formula PROPOSED]. `workers = max(0, min(3, requested, floor((cpus - 1) / 2), floor((MemAvailable_MiB - 4096) / 1536)))`, where 1536 MiB is the per-worker allowance (measured peak RSS of one test process 273 MB plus its cluster and build; the allowance is a conservative proposal, not a measurement), requested defaults to 2, and `workers = 0` (refuse, NOT VERIFIED) when MemAvailable is below 4096 MiB or sustained CPU is at/above the admission threshold (65 percent admit, 85 percent hard stop, `LOCAL-SDK-QUEUE.md` section 8/CLAUDE.md). Examples: 4 CPUs, 16 GB free -> min(3, 2, 1, 8) = 1 under `floor((cpus-1)/2)`, so a 4-CPU machine runs ONE worker unless the owner approves `cpus/2` (section 6 item 3); 8 CPUs, 16 GB -> 2; 12 CPUs -> 3 only when explicitly requested. Active tests are never killed because of pressure (the next dispatch waits).
-9. One heavy-build mutex. Builds are serialized under one lock: `Global\HASM-BuildLock-v1` on the Windows/WSL owner machine [OWNER], `/run/hasm-cloud-pg/heavy-build.lock` on the Cloud VM [EXISTING]. The legacy harness takes the shared capacity tokens (`/tmp/hasm-iso-capacity`, `HASM_ISO_WORKERS`, hard maximum 3).
-10. Invocation by the Local worker. Fixed entry, argv array, no shell: `local-sdk-task pg-run --shard <name>` (SDK) or the single wrapper above; arguments validated by regex (`SHARD_RE`, 40-hex sha, integer shard numbers); no `--trusted-ref`, no `--recover`, no environment overrides. In supervised mode (no uid separation yet) the owner starts the same wrapper; the worker only reads the JSON result.
-
-## 3. What stays with Cloud [OWNER, unchanged]
-
-Independent review (Opus for accounting/security/architecture), final validation, hosted CI, approval and merging; the expected-count registry in `.github/workflows/backend.yml` (bookkeeping per `CLAUDE.md` DP-02); migrations and their owner authorization; `FULL SUITE PASS` on the Cloud VM through `cloud-validate.sh`. Local PostgreSQL results are labelled **LOCAL EVIDENCE** in every report (`scripts/test-pg/benchmark-run.sh` records `runner`, `host_id`, `strict_gate` and the runner-script sha256) and never replace hosted CI, Cloud validation or an independent review; a Local run of a commit that is not on `origin/main` produced its own harness evidence (same caveat as `--trusted-ref`).
-
-## 4. Role of the existing Cloud wrapper
-
-On the Cloud VM nothing changes: Local-origin commits are validated there only through `cloud-validate.sh` (`--trusted-ref` by the lead, LOCAL EVIDENCE). CPG-GAP-2 (no per-class run) stays open: a class-level option would need its own reviewed change; this design needs it only for convenience, because the runner on the Local machine can use the class-exact filter directly.
-
-## 5. Labelled summary
-
-| Rule | Label |
-|---|---|
-| Local may run PostgreSQL integration tests; blanket prohibition removed; standard requirement for applicable packages | OWNER |
-| Use the existing isolated environment (`scripts/test-pg/*`, private namespace, 5433 cluster, never 5432) | OWNER + EXISTING |
-| No migration authoring, no protected files, no credentials, no production access | OWNER + EXISTING |
-| Workers 2 default, 3 maximum, no new job below 4 GiB, one heavy-build mutex, cleanup of own run only | OWNER (`CLAUDE.md:205`) + EXISTING |
-| Independent review, final validation, merge stay with Cloud; results are not a substitute | OWNER |
-| Skipped/not executed test = failure (legacy harness) | EXISTING |
-| Same strict gate plus executed-vs-registry comparison on the SDK boundary and a class-exact filter there | PROPOSED (section 6) |
-| Worker formula by CPU and RAM and the 1536 MiB per-worker allowance | PROPOSED |
-| `benchmark-run.sh` as the measuring entry | PROPOSED (non-protected script) |
-
-## 6. Needs owner approval (agent-proposed, minimum for safety)
-
-1. Change `scripts/ops/local-sdk/pg-boundary/boundary.js` filter from `FullyQualifiedName~<shard>` to the class-exact `pg-shard.js` filter and add the strict TRX gate (item 7) to the root-side result step. Not applied here (the Local SDK is Cloud-owned and its tests are many); it is a safety fix, small, and needs its own reviewed PR.
-2. Treat "PostgreSQL tests skipped unexpectedly" as FAILURE also in Local reports (a Local report without `strict_gate: ok` is not accepted as evidence).
-3. Worker formula: `floor((cpus-1)/2)` (conservative) versus `floor(cpus/2)` (2 workers on 4 CPUs). The Cloud VM measurement (section 9) justifies the owner's 2-default only when CPU is quiet; the choice stays with the owner.
-4. Whether supervised mode (no uid separation, `LOCAL-WORKER-SUPERVISED.md`) may run the legacy harness for LW-type packages before SDK activation. The owner has already told LW-M3 to use its existing isolated environment "if technically safe"; this design records the conditions (section 2) but the safety judgement for that machine is the owner's.
-No other restriction is proposed.
-
-## 7. Protected changes needed (NOT applied)
-
-`docs/owner-requests/LOCAL-PG-RUNNER-PROTECTED-CHANGES.patch` (checked with `git apply --check` against `origin/main` 0ac1236a) changes exactly: `CLAUDE.md` (the sentence of line 227 and the PostgreSQL clause of line 205), `docs/LOCAL-WORKER-ALLOCATION.md` (items 5 and the reservation criterion), `docs/LOCAL-WORKER-SUPERVISED.md` (two sentences), `docs/LOCAL-SDK-QUEUE.md` (new section 14). It cites the owner decision of 2026-12-13. No `.github/**`, `tools/verify/**`, `required-checks.json`, CODEOWNERS or `SESSION-ROTATION.md` change is needed. If item 1 of section 6 is approved, its code change is a separate PR (the PostgreSQL test registration of any new test stays Cloud bookkeeping). Apply with `git apply docs/owner-requests/LOCAL-PG-RUNNER-PROTECTED-CHANGES.patch` in a PR carrying the owner's recorded instruction.
-
-## 8. Benchmark protocol and script
-
-`scripts/test-pg/benchmark-run.sh --sha <40-hex> --shards N --only-shards I[,J] --workers 1|2 --label TEXT --out FILE.json [--runner cloud|local-isolated]` records, as JSON, for one exact commit and one class-exact shard filter: wall clock; CPU user+sys of all waited descendants; peak RSS of the largest single process; machine-wide minimum MemAvailable, minimum free disk, maximum CPU/memory PSI avg10 and load (this includes other agents); evidence-directory size; test counts (expected from the registry, total, executed, passed, failed, not executed); setup overhead (`pre_harness_s` = admission + worktree + build, `harness_outside_test_window_s` = cluster start/teardown, `setup_overhead_s` = wall minus the TRX test window); the `strict_gate` verdict; the verdict line of the wrapper. Unreadable values are `null`. The class filter on the Cloud VM is a whole shard (`--shards 32 --only-shards 2` = 14 classes, 48 tests), because `cloud-validate.sh` has no per-class option (CPG-GAP-2). `--runner cloud` uses `origin/main`'s copy of the wrapper and `tools/verify` and is refused outside the Cloud VM; `--runner local-isolated` uses `run-isolated.sh --build` and is refused on the Cloud VM. Protocol: pin the SHA; same shard and workers for every run; repeat 3 times, serial; note machine load before (the numbers are only comparable when the machine was similarly quiet); report all runs, not the best; never extrapolate.
-
-Commands for the owner or Local (same script, same commit):
+Local runs, analyses and reruns by itself; the owner does not invoke anything:
 
 ```
-# Local machine (WSL, clean checkout at the commit, PostgreSQL 16 installed, run as root)
-git fetch origin && git checkout --detach 0ac1236ad09cd0ea344667505966caad0cf6cfe7
-for k in 1 2 3; do scripts/test-pg/benchmark-run.sh --runner local-isolated --sha 0ac1236ad09cd0ea344667505966caad0cf6cfe7 \
-  --shards 32 --only-shards 2 --workers 1 --label "local wsl w1 run$k" --out bench-local-$k.json; done
-# repeat with --workers 2 and --only-shards 2 after a second worktree is not needed: one shard per run; for 2 workers measure two concurrent runs by hand and sum
+bash scripts/test-pg/local-pg-test.sh --list
+bash scripts/test-pg/local-pg-test.sh --class CashAccountTests [--class Other] [--expect NewClass=12] [--workers 1|2|3|auto] [--no-build]
 ```
 
-## 9. Measurements
+Fixed entry guarantees [EXISTING mechanisms, now reachable by Local]: no root (the entry refuses uid 0 and `run-oneshot.sh` runs as the worker user), no unrestricted shell (the console accepts only this argument grammar: `--list`, or `--class`, `--expect`, `--workers`, `--no-build`; anything else, including `--filter`, `--keep-results`, paths, `;`, `&&`, variable prefixes and other `bash` scripts, is refused), no 5432, loopback only, no new network at test time (the build uses the existing offline package cache; restore stays an owner `/run` step as before), results directory created `0700` and removed after the gate. A failing run prints, per failed test, the test name and the first message lines, so Local can fix the code and run the same command again. The real supervised path is exercised by the console tests (`bash_decision`, `supervised_guard_async` timeout rewrite, `approved_argv` for `pg-test`) and by the wrapper tests with a stub harness; it does not depend on SDK activation or on `local_workers_enabled`.
+
+## 3. Newly authored tests (not yet in the Cloud registry) [OWNER]
+
+`local-pg-gate.js discover` reads `tests/integration/Hasm.Database.IntegrationTests/*.cs`: per top-level test class it counts `[PostgresFact]`, `[PostgresRoleFact]`, `[Fact]` as one case and `[PostgresTheory]`/`[Theory]` as the number of `[InlineData]` rows (several per line counted); a theory with `MemberData`/`ClassData` is not derivable. Measured against the real source: the derived count equals the registry count for 552 of the 554 comparable classes; the other two are `ApprovalFrameworkTests` (MemberData, registry 41) and `SafetyGateTests` (not in the registry by design). Expected count per selected class: the registry count when registered (Cloud's number; a contradicting `--expect` is refused), else `--expect Class=N` (explicit local evidence, must equal the source-derived count when derivable), else the source-derived count, else refuse BEFORE building. Cloud still registers the new class in `.github/workflows/backend.yml` (DP-02 bookkeeping) and runs the final validation; `dotnet test --list-tests` remains the Cloud-side discovery (`pg-shard.js discover`), because listing needs a built assembly and the worker's own list would be circular.
+
+## 4. Exact-class filtering and the strict TRX gate [OWNER]
+
+Filter: `FullyQualifiedName~Hasm.Database.IntegrationTests.<Class>.` joined with `|` (trailing dot, class-exact: `CashAccountTests` never selects `CashAccountAccessTests`), replacing the substring `FullyQualifiedName~<shard>` of `pg-boundary/boundary.js:246`. The gate FAILS (exit 1) when: the TRX is missing or empty; any result is not `Passed` (Failed, NotExecuted, skipped, inconclusive, aborted, timeout, error); a selected class executed a different number of cases than expected; a result belongs to a class outside the selection; the `Counters` element is missing or not clean (`total == executed == passed`, all others 0) or its total differs from the number of results. Failed tests are listed with name and message. Verified on a REAL TRX of the Cloud VM (shard 2 of 32, 14 classes, 48 results): PASS with the 14 classes selected, FAIL when only one class is selected (foreign results). The boundary.js filter fix itself (SDK path) is a separate small change to the Cloud-owned SDK; supervised mode does not use it.
+
+## 5. Workers [OWNER]
+
+Configurable `--workers 1|2|3|auto`, default 2 (the owner's policy values `CLAUDE.md` "Local resources": zero idle, two default, three at most; no new job below 4 GiB free RAM, enforced by the entry; active tests are never terminated). `auto` = `min(3, max(1, cpus/2))`, a heuristic that has NOT been validated by measurement; the previously proposed per-worker 1536 MiB allowance and the `(cpus-1)/2` formula are removed. Honest note: the worker count sets `HASM_ISO_WORKERS`, the machine-wide number of capacity tokens shared with `run-isolated.sh`; `run-oneshot.sh` itself keeps ONE cluster on 127.0.0.1:5433 at a time (no private namespace in the unprivileged path), so concurrent oneshot runs queue for the single cluster. Whether a third worker pays off is to be decided from `benchmark-run.sh --runner local-oneshot --workers 3` measurements on the owner machine (NOT measured).
+
+## 6. What stays with Cloud [OWNER, unchanged]
+
+Independent review (Opus for accounting/security/architecture), final PostgreSQL validation through `cloud-validate.sh`, hosted CI, the expected-count registry, approval and merging; migrations and their exact-hash owner authorization (Local writes migration REQUESTS only, never edits `Migrations` or `tools/schema/**`); protected files and gates. Local never merges, approves or runs as root. Every Local PostgreSQL result is LOCAL EVIDENCE and never replaces hosted CI, Cloud validation or an independent review. On the Cloud VM nothing changes: only `cloud-validate.sh` (CPG-GAP-2, no per-class option, stays open and is not needed by this design).
+
+## 7. Verification status (honest)
+
+| Item | Status |
+|---|---|
+| Gate, discovery, filter, wrapper (stub harness, non-root), console grammar and timeout, `setup.sh --pg-class`, benchmark script syntax | EXECUTED here: `node --test scripts/ops/tests/local-pg-gate.test.js scripts/ops/tests/local-worker.test.js` (27 tests) and `python3 -m pytest scripts/ops/local-sdk/tests/console` (89 tests) pass |
+| Gate against a REAL TRX (Cloud shard-2 run) | EXECUTED: PASS 48/48 over 14 classes; FAIL when the selection is a subset |
+| `local-pg-test.sh` driving the REAL `run-oneshot.sh` and a real cluster | NOT executed on the Cloud VM (policy: only `cloud-validate.sh` runs PostgreSQL there; the entry refuses root). The underlying path is the owner-measured HASM-Worker run (53/53, 158 s, 285.038 s) |
+| Windows/WSL, the real SDK honouring `updatedInput` and the 1800 s timeout, HASM-Worker distro end to end | NOT VERIFIED |
+| `benchmark-run.sh --runner local-oneshot` | syntax and argument checks only; first real measurement is for the owner machine |
+
+## 8. Protected changes (NOT applied)
+
+`docs/owner-requests/LOCAL-PG-RUNNER-PROTECTED-CHANGES.patch` (rewritten; `git apply --check` clean against `origin/main` 65bcf3e6) changes only text: `CLAUDE.md` (the three PostgreSQL sentences: "Local resources" clause, the "Activation" clarification, the last bullet of the Local allocation section), `docs/LOCAL-WORKER-ALLOCATION.md` (item 5 and the reservation criterion), `docs/LOCAL-WORKER-SUPERVISED.md` (three sentences), `docs/LOCAL-SDK-QUEUE.md` (LS-001 status sentence and a NEW section 15; the first patch created a second section 14), `docs/protected-diffs/local-worker-allocation-claude-md.md` (supersession note). Each inserted rule is labelled OWNER-APPROVED (this decision) or EXISTING; none is PROPOSED. It keeps: independent review, no Local root, no Local merge or approval authority, no migration authoring, no protected-file changes by Local. No `.github/**` or `tools/verify/**` change is needed. The exact sha256 is recorded in the PR or handoff that carries the request. Other documents with duplicate section numbers (`IDENTITY-INTEGRITY-PLAN`, `OWNER-DECISIONS-FINAL-2026-12-10`, `PHASE-3.23`, `PHASE-4.1`, `PHASES-3.16-3.27-EXECUTION-PLAN`) are unrelated to Local and were not touched.
+
+## 9. Benchmark protocol and script
+
+`scripts/test-pg/benchmark-run.sh --sha <40-hex> --shards N --only-shards I --workers 1|2|3 --runner cloud|local-isolated|local-oneshot [--label T] [--out F.json]` records, for one exact commit and one class-exact shard filter: wall clock, CPU time, peak RSS (largest process), machine-wide minimum MemAvailable and disk, peak PSI and load, test counts, setup overhead split, the strict gate verdict. `local-oneshot` is the actual unprivileged path (run as the worker user, never root): compare it with the owner's baseline (53/53, 158 s test, 285.038 s wall). Protocol: pin the SHA, same shard and workers for every run, repeat three times serially, note machine load, report every run, never extrapolate. `--runner cloud` and `local-isolated` are unchanged (`local-isolated` is the root/namespace harness, refused on the Cloud VM).
+
+```
+# worker machine (HASM-Worker, non-root), clean checkout at the commit
+for k in 1 2 3; do scripts/test-pg/benchmark-run.sh --runner local-oneshot --sha <sha> --shards 32 --only-shards 2 --workers 2 --label "worker w2 run$k" --out bench-$k.json; done
+```
+
+## 10. Measurements (Cloud VM, benchmark script)
 
 All numbers below are REAL and were measured on the Cloud VM (4 vCPU, 16 GB, shared with other agents) through `scripts/test-pg/benchmark-run.sh` -> `cloud-validate.sh` (origin/main's copy), commit `0ac1236ad09cd0ea344667505966caad0cf6cfe7` (origin/main), `--shards 32 --only-shards 2 --workers 1` (14 classes, 48 registry tests), three identical serial runs; raw JSON in `docs/evidence/local-pg-benchmark/`. Verdict of every run: `SUBSET PASS (shards 2 of 32; NOT a full-suite result)`, strict gate ok, 48 expected = 48 executed = 48 passed, 0 failed, 0 skipped. Admission admitted every run (it waited while other agents loaded the CPU: the dispatch gate printed `WAIT cpu 97% above 85%` in run 1).
 
@@ -100,7 +83,7 @@ Reading (measured facts only): the most quiet run (3, peak PSI 52) took 349.9 s 
 | Environment | Status |
 |---|---|
 | Cloud VM (above) | MEASURED, 3 runs, one commit |
-| Owner's Local machine (WSL) | NOT VERIFIED: Cloud cannot measure it; run the commands of section 8 |
+| Owner's Local machine (WSL) | NOT VERIFIED: Cloud cannot measure it; run the commands of section 9 |
 | GitHub-hosted CI | NOT the same workload. Existing data only (`gh api repos/salem2020s/hasm/actions/runs/<id>/jobs`, workflow Backend): the whole `pg-shard` job (checkout, build, service container, one of 4 shards of the FULL suite) lasted, for `main` run 49154357536 (commit 0ac1236a, the same commit) 1217 s (shard 1), 1605 s (2), 1460 s (3), 1271 s (4); run 49149471894: 1321, 1103, 1359, 1370 s. A like-for-like hosted number for shard 2 of 32 does NOT exist and is NOT VERIFIED; the figures show only the size of the hosted jobs. |
 
-Not measured: three workers; CPU/RAM formula validation (the 1536 MiB allowance is a proposal); the SDK boundary path; Windows. Open limitation: `benchmark-run.sh` peak RSS is a single-process maximum, not the tree sum.
+Not measured: three workers; CPU/RAM formula validation (the earlier 1536 MiB allowance was removed); the SDK boundary path; Windows. Open limitation: `benchmark-run.sh` peak RSS is a single-process maximum, not the tree sum.

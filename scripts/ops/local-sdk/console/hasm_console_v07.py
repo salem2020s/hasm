@@ -254,7 +254,26 @@ def _worker_decision(w, data):
 # PROTECTED_RE is mirrored byte for byte by PROTECTED in scripts/ops/local-worker/finish.sh (grep -Ei; a test compares both strings)
 PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker)(/|$)', re.I)
 SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
-COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # phase 1 implements only node-test; the others refuse
+COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # implemented: node-test and pg-test (owner decision 2026-12-13); the others refuse
+PG_WRAPPER = 'scripts/test-pg/local-pg-test.sh'   # the ONE fixed entry for local PostgreSQL integration tests (unprivileged run-oneshot.sh, class-exact filter, strict TRX gate)
+PG_CLASS_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}')
+PG_EXPECT_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}=[1-9][0-9]{0,5}')
+PG_TIMEOUT_MS = 1800000   # a PostgreSQL run (build + cluster + tests) takes minutes; the generic 600 s Bash limit would cut it off
+
+
+def pg_wrapper_args_error(args):
+    """None when args are valid for the fixed PostgreSQL entry: [--list] or one or more --class <C>, optional --expect <C>=<N>, --workers 1|2|3|auto, --no-build. No other word is accepted."""
+    if args == ['--list']: return None
+    k, classes, seen = 0, 0, set()
+    while k < len(args):
+        x = args[k]
+        if x == '--class' and k + 1 < len(args) and PG_CLASS_RE.fullmatch(args[k + 1]): classes += 1; k += 2; continue
+        if x == '--expect' and k + 1 < len(args) and PG_EXPECT_RE.fullmatch(args[k + 1]): k += 2; continue
+        if x == '--workers' and k + 1 < len(args) and args[k + 1] in ('1', '2', '3', 'auto') and x not in seen: seen.add(x); k += 2; continue
+        if x == '--no-build' and x not in seen: seen.add(x); k += 1; continue
+        return f'{PG_WRAPPER}: argument {x!r} is not allowed (only --list, or --class <Class> (repeatable), --expect <Class>=<N>, --workers 1|2|3|auto, --no-build)'
+    return None if classes else f'{PG_WRAPPER} needs --class <Class> (or --list)'
+
 IDENTITY = ('Claude Local', 'claude-local@hasm.invalid')
 
 
@@ -350,8 +369,13 @@ def approved_argv(s, entry):
     """Returns the argv of an approved command entry or raises. Phase 1: kind node-test only, argv exactly ['node', '--test', <allowed, unprotected relative path>]."""
     kind = entry.get('kind')
     if kind not in COMMAND_KINDS: raise RuntimeError(f'unknown command kind {kind!r}')
-    if kind != 'node-test': raise RuntimeError(f'command kind {kind} is not implemented in phase 1')
     argv = entry.get('argv')
+    if kind == 'pg-test':
+        if not (isinstance(argv, list) and len(argv) >= 3 and all(isinstance(x, str) for x in argv) and argv[:2] == ['bash', PG_WRAPPER]): raise RuntimeError(f'pg-test argv must be bash {PG_WRAPPER} <arguments>')
+        why = pg_wrapper_args_error(argv[2:])
+        if why: raise RuntimeError(why)
+        return argv
+    if kind != 'node-test': raise RuntimeError(f'command kind {kind} is not implemented in phase 1')
     if not (isinstance(argv, list) and len(argv) == 3 and argv[:2] == ['node', '--test'] and isinstance(argv[2], str)): raise RuntimeError('node-test argv must be exactly node --test <path>')
     if not allowed_write(s, argv[2]): raise RuntimeError(f'test path {argv[2]!r} is not a safe path on the allow-list')
     return argv
@@ -522,6 +546,7 @@ def _cmd_rule(s, a):
         if len(a) > 2 and a[1] == '-m' and a[2] in ('pytest', 'unittest'): return None
         return None if len(a) > 1 and not a[1].startswith('-') and a[1].endswith('.py') else 'python3: only <script.py> or -m pytest|unittest'
     if c == 'pytest': return None
+    if c == 'bash': return pg_wrapper_args_error(a[2:]) if len(a) >= 2 and a[1] == PG_WRAPPER else f'bash: only {PG_WRAPPER} is allowed (the fixed local PostgreSQL test entry)'
     if c == 'git': return _git_rule(s, a)
     if c == 'mkdir': return None if all(x == '-p' or not x.startswith('-') for x in a[1:]) and len(a) > 1 else 'mkdir [-p] <dirs>'
     if c in ('cp', 'mv'):
@@ -609,7 +634,7 @@ def bash_decision(s, cmd):
 async def supervised_guard_async(s, data):
     out = await worker_guard_async(s, data)
     if out == {} and isinstance(data, dict) and data.get('tool_name') == 'Bash':
-        inp = dict(data['tool_input']); inp['command'] = bash_prefix(s) + inp['command']; inp['timeout'] = 600000
+        inp = dict(data['tool_input']); orig = inp['command']; inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if orig.startswith('bash ' + PG_WRAPPER + ' ') else 600000
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'updatedInput': inp}}
     return out
 
@@ -635,7 +660,7 @@ def supervised_finish(s):
 def supervised_system_prompt(s):
     return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
             'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
-            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; no network, no credentials, no push. If a needed command is refused, '
+            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
             'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
 AUTOCONTINUE_PROMPT = ('Continue with the next eligible task in .local-worker/TASK.md (build, test, fix defects, update documentation, commit each deliverable). If a task is blocked on an owner decision or a missing dependency, '
                        'record it in the evidence NEEDS file and continue with the next task. When every task is complete or blocked, finish the metrics file and end your final message with the single line ALL_TASKS_COMPLETE.')

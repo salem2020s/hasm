@@ -10,7 +10,10 @@
 #                                  The wrapper has no per-class option (CPG-GAP-2): the class filter is expressed as "--shards N --only-shards i" (a whole shard = a registry class set).
 #   --runner local-isolated        the legacy harness scripts/test-pg/run-isolated.sh --build --filter <class-exact filter of the shard>; for the owner's WSL machine or a Local
 #                                  machine ONLY. REFUSED on the Cloud VM (/root/.ccr or HASM_CLOUD_VM=1), where only cloud-validate.sh is allowed.
-# Usage: benchmark-run.sh --sha <40-hex> --shards N --only-shards I[,J] [--workers 1|2] [--label TEXT] [--out FILE.json] [--runner cloud|local-isolated] [--admission-wait S]
+#   --runner local-oneshot         the ACTUAL unprivileged worker environment (owner decision 2026-12-13): scripts/test-pg/local-pg-test.sh -> run-oneshot.sh as a non-root user
+#                                  (HASM-Worker), class-exact filter of the shard, strict TRX gate. Refused on the Cloud VM and when run as root. --workers 1..3 (default of the owner policy is 2).
+#                                  Owner's measured baseline of this path (53/53 PostgreSQL tests, 158 s test window, 285.038 s wall) is the reference for comparing a run; it is not reproduced by the script.
+# Usage: benchmark-run.sh --sha <40-hex> --shards N --only-shards I[,J] [--workers 1|2] [--label TEXT] [--out FILE.json] [--runner cloud|local-isolated|local-oneshot] [--admission-wait S]
 # Exit: the exit code of the measured run (0 = pass, 3/4 = NOT VERIFIED admission refused or gate closed, 1 fail, 2 refused argument); the JSON is written in every case.
 set -euo pipefail
 die() { echo "benchmark-run: $*" >&2; exit 2; }
@@ -26,12 +29,13 @@ done
 [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || die "--sha needs a full 40-hex commit"
 [[ "${SHARDS}" =~ ^[0-9]+$ && "${SHARDS}" -ge 1 && "${SHARDS}" -le 32 ]] || die "--shards 1..32"
 [[ "${ONLY}" =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--only-shards needs a comma list of shard numbers"
-[[ "${WORKERS}" =~ ^[12]$ ]] || die "--workers 1 or 2 (hard maximum 2 here; 3 only by the owner's Local policy, never a default)"
+[[ "${WORKERS}" =~ ^[1-3]$ ]] || die "--workers 1, 2 or 3"
 [[ "${ADMIT_WAIT}" =~ ^[0-9]+$ ]] || die "--admission-wait is a number of seconds"
-[[ "${RUNNER}" == cloud || "${RUNNER}" == local-isolated ]] || die "--runner cloud|local-isolated"
+[[ "${RUNNER}" == cloud || "${RUNNER}" == local-isolated || "${RUNNER}" == local-oneshot ]] || die "--runner cloud|local-isolated|local-oneshot"
+[[ "${RUNNER}" != cloud || "${WORKERS}" -le 2 ]] || die "--runner cloud: workers 1 or 2 (the Cloud wrapper admission policy)"
 [[ "${LABEL}" =~ ^[A-Za-z0-9._:\ /+=-]*$ ]] || die "--label has unsupported characters"
 cloud_vm=no; { [[ -d /root/.ccr ]] || [[ "${HASM_CLOUD_VM:-}" == 1 ]]; } && cloud_vm=yes
-if [[ "${RUNNER}" == local-isolated && "${cloud_vm}" == yes ]]; then die "the local-isolated runner is refused on the Cloud VM: only scripts/test-pg/cloud-validate.sh is allowed there (docs/CLOUD-PG-VALIDATION.md)"; fi
+if [[ "${RUNNER}" != cloud && "${cloud_vm}" == yes ]]; then die "the ${RUNNER} runner is refused on the Cloud VM: only scripts/test-pg/cloud-validate.sh is allowed there (docs/CLOUD-PG-VALIDATION.md)"; fi
 if [[ "${RUNNER}" == cloud && "${cloud_vm}" == no ]]; then die "--runner cloud is for the Cloud VM; on a Local/WSL machine use --runner local-isolated"; fi
 for t in jq node python3 git; do command -v "${t}" >/dev/null || die "${t} is required"; done
 
@@ -56,7 +60,14 @@ RID="$(date +%s)"; RUN_DIR="/root/hasm-cloud-validate/${RID}"
 T0="$(date +%s.%N)"
 
 # the measured command ------------------------------------------------------------------------------------------------------------------------------------
-if [[ "${RUNNER}" == cloud ]]; then
+if [[ "${RUNNER}" == local-oneshot ]]; then
+  [[ "$(id -u)" != 0 ]] || die "local-oneshot is the unprivileged path: run it as the worker user, not root"
+  [[ "$(git rev-parse HEAD)" == "${SHA}" && -z "$(git status --porcelain)" ]] || die "local-oneshot measures the clean checked-out HEAD, which must equal --sha"
+  [[ "${ONLY}" != *,* ]] || die "local-oneshot measures ONE shard per run"
+  WSHA="$(sha256sum scripts/test-pg/local-pg-test.sh | cut -d' ' -f1)"; RUN_DIR="${TMP}/oneshot-results"
+  CMD=("${REPO}/scripts/test-pg/local-pg-test.sh" --workers "${WORKERS}" --keep-results "${RUN_DIR}")
+  for c in ${CLASSES//,/ }; do CMD+=(--class "${c}"); done
+elif [[ "${RUNNER}" == cloud ]]; then
   git show origin/main:scripts/test-pg/cloud-validate.sh > "${TMP}/cloud-validate.sh"; chmod 700 "${TMP}/cloud-validate.sh"   # main's copy grades the run
   WSHA="$(sha256sum "${TMP}/cloud-validate.sh" | cut -d' ' -f1)"
   CMD=("${TMP}/cloud-validate.sh" --sha "${SHA}" --shards "${SHARDS}" --only-shards "${ONLY}" --workers "${WORKERS}" --run-id "${RID}" --admission-wait "${ADMIT_WAIT}")
@@ -99,7 +110,7 @@ PY
 RC=$?
 set -e
 FREE1="$(df -Pk / | awk 'NR==2{print $4}')"
-VERDICT="$(grep -hE '^(FULL SUITE PASS|SUBSET PASS|FAIL:|NOT VERIFIED:)' "${TMP}/run.stdout" "${TMP}/run.stderr" | tail -1 || true)"
+VERDICT="$(grep -hE '^(FULL SUITE PASS|SUBSET PASS|FAIL:|NOT VERIFIED:|LOCAL PG GATE:)' "${TMP}/run.stdout" "${TMP}/run.stderr" | tail -1 || true)"
 
 # counts and phases from the raw TRX ------------------------------------------------------------------------------------------------------------------------
 TRXS="$(find "${RUN_DIR}" -name 'pg-integration.trx' 2>/dev/null | sort || true)"
