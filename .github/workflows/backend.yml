@@ -636,5 +636,7 @@ jobs:
                 "AccessApprovalRegressionTests": 7,
                 # Integration of migrations 0072 to 0075 (raise-only registry bookkeeping, DP-02): classes of the 0072 branch and of the B6 drafts branch that were never registered; counts taken from whole-assembly discovery (PostgresFact, no theories) and the source (CanonicalCsvParserTests: 5 facts + 20 inline cases, pure logic)
                 "AttachmentScanQuotaSchemaTests": 13, "RecurringRunLedgerTests": 8, "BankReconciliationTests": 40, "CanonicalCsvParserTests": 25, "PrintTemplateTests": 5,
+                # LW-M2 / Phase 3.17 R4 (no migration; DP-02 raise-only): receivable credit-limit enforcement end to end on PostgreSQL (3 tests, [PostgresFact] count by source; NOT YET EXECUTED: the lead runs them via cloud-validate.sh and corrects this line if discovery differs)
+                "ReceivableCreditLimitEnforcementTests": 3,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
