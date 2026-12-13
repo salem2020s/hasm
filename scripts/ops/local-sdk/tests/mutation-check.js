@@ -102,6 +102,16 @@ const MUTANTS = [
   // review N1/N2 (delta): a FIFO swapped over .git/HEAD must never block the broker; a worktree with alternates or a .git pointer file is refused
   { id: 'snapshot-reads-block-on-fifo', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: ' | fs.constants.O_NONBLOCK);', to: ');' },
   { id: 'snapshot-alternates-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "if (fs.existsSync(path.join(objs, 'info', 'alternates'))) throw", to: "if (false) throw" },
+  // supervised local-worker mode (owner directive 2026-12-13): allow-list, protected set, symlink containment, tool gate, all-or-nothing commit, approved-command matcher, /mnt refusal, API key scrub
+  { id: 'supervised-protected-set-ignored', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "or '..' in rel.split('/') or PROTECTED_RE.search(rel): return False", to: "or '..' in rel.split('/'): return False" },
+  { id: 'supervised-allow-list-ignored', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "fnmatch.fnmatchcase(rel, g) for g in s['allowed'])", to: "True for g in s['allowed'])" },
+  { id: 'supervised-symlink-escape-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if not (r == real_root or r.startswith(real_root + os.sep)): return False, f'{key} resolves outside the supervised workdir'", to: 'pass' },
+  { id: 'supervised-any-tool-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if tool not in READ_TOOLS + WRITE_TOOLS: return False, f'tool {tool} is not allowed in supervised mode", to: "if tool not in READ_TOOLS + WRITE_TOOLS: return True, f'tool {tool} is not allowed in supervised mode" },
+  { id: 'supervised-commit-partial', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "    if bad: return False, 'REFUSED (nothing committed)", to: "    if False: return False, 'REFUSED (nothing committed)" },
+  { id: 'supervised-test-argv-extra-args', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "len(argv) == 3 and argv[:2] == ['node', '--test']", to: "argv[:2] == ['node', '--test']" },
+  { id: 'supervised-run-approved-args-accepted', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: 'if entry is None or args: raise', to: 'if entry is None: raise' },
+  { id: 'supervised-workdir-mnt-allowed', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: " or linux == '/mnt' or linux.startswith('/mnt/'):", to: ':' },
+  { id: 'supervised-api-key-passed-to-tests', file: 'scripts/ops/local-sdk/console/hasm_console_v07.py', test: 'console/test_console_v07.py', from: "if k not in ('ANTHROPIC_API_KEY', 'WSLENV')}", to: "if k not in ('WSLENV',)}" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

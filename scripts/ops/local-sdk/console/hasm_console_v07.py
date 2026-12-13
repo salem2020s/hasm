@@ -34,6 +34,8 @@ def parse_args(argv=None):
     modes.add_argument('--check', action='store_true', help='Offline dependency/profile check; no API call')
     modes.add_argument('--pilot', action='store_true', help='Explicit isolated, tool-free streaming pilot')
     modes.add_argument('--worker', action='store_true', help='Delegated worker of the Local SDK broker (needs --slot and --reservation; fails closed)')
+    modes.add_argument('--supervised', action='store_true', help='Owner-supervised worker in a clone prepared by scripts/ops/local-worker/setup.sh (needs --workdir)')
+    p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
     p.add_argument('--reservation', default=None, help='Worker mode: reservation JSON file staged by local-sdk-task fetch')
@@ -42,10 +44,11 @@ def parse_args(argv=None):
         p.error('--worker requires --slot (1 or 2) and --reservation <file>')
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
+    if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
     if a.budget is not None and (not math.isfinite(a.budget) or a.budget <= 0):
         p.error('--budget must be finite and positive')
-    if a.budget is not None and not (a.pilot or a.worker):
-        p.error('--budget applies only to --pilot or --worker')
+    if a.budget is not None and not (a.pilot or a.worker or a.supervised):
+        p.error('--budget applies only to --pilot, --worker or --supervised')
     return a
 
 
@@ -177,7 +180,7 @@ def _bad_component(c):
 def worker_decision(w, data):
     """PreToolUse policy. Returns (allowed, reason); any exception means DENY. Reads stay inside the worktree; writes must pass the verifier path check (allowed_files, forbidden, built-ins)."""
     try:
-        return _worker_decision(w, data)
+        return (_supervised_decision if w.get('supervised') else _worker_decision)(w, data)
     except Exception as exc:   # fail closed: a failing/slow verifier call, an unexpected input shape
         return False, f'decision failed closed ({type(exc).__name__})'
 
@@ -236,6 +239,138 @@ def _worker_decision(w, data):
         return (True, '') if rc == 0 and d.get('allowed') else (False, f'verifier path check refused {rel}: {[r.get("code") for r in d.get("reasons", [])]}')
     return False, f'tool {tool} is not allowed for a worker (no shell, no git, no network, no MCP)'
 
+# ---- supervised mode (owner directive 2026-12-13; docs/LOCAL-WORKER-SUPERVISED.md). No broker, no reservation, no local_workers_enabled, no lead lock: the owner watches the
+# session. The model gets Read/Glob/Grep (the worker containment rules plus a symlink check) and Write/Edit only on the task allow-list; NO shell, git or network. Tests and
+# commits are HUMAN slash commands (/test, /commit) running fixed argv arrays (no shell) inside WSL. Application guards, not an OS sandbox; every decision fails closed.
+PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github/|tools/verify/|\.claude/|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|src/backend/Hasm\.Infrastructure/Migrations|tools/schema/)|(^|/)migrations(/|$)', re.I)
+SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
+COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # phase 1 implements only node-test; the others refuse
+IDENTITY = ('Claude Local', 'claude-local@hasm.invalid')
+
+
+def allowed_write(s, rel):
+    # mirrors finish.sh: `case "$p" in $g)` ('*' also crosses '/'); stricter: globs with classes/escapes never match; protected set, .git and .local-worker never writable
+    if not rel or not SAFE_REL.fullmatch(rel) or '..' in rel.split('/') or PROTECTED_RE.search(rel): return False
+    if any(c.lower().rstrip('. ') in ('.git', '.local-worker') for c in rel.split('/')): return False
+    return any(re.search(r'[\[\]\\]', g) is None and fnmatch.fnmatchcase(rel, g) for g in s['allowed'])
+
+
+def _supervised_decision(s, data):
+    tool, inp = data.get('tool_name'), data.get('tool_input') or {}
+    if tool not in READ_TOOLS + WRITE_TOOLS: return False, f'tool {tool} is not allowed in supervised mode (no shell, no git, no network, no MCP)'
+    real_root = os.path.realpath(s['cwd'])
+    for key in ('file_path', 'path'):
+        v = inp.get(key)
+        if v is None: continue
+        r = os.path.realpath(os.path.join(s['cwd'], str(v)))   # symlinks are resolved: a link inside the clone that points outside is refused
+        if not (r == real_root or r.startswith(real_root + os.sep)): return False, f'{key} resolves outside the supervised workdir'
+    if tool in READ_TOOLS: return _worker_decision(s, data)   # the worker containment and pattern rules, unchanged
+    p = inp.get('file_path')
+    if p is not None and '..' in re.split(r'[\\/]', str(p)): return False, 'file_path must not contain .. components'
+    ok, why = _worker_decision(s, {'tool_name': 'Read', 'tool_input': {'file_path': p}}) if p else (False, 'no file_path')
+    if not ok: return False, why
+    rel = os.path.relpath(os.path.normpath(os.path.join(s['cwd'], str(p))), os.path.normpath(s['cwd'])).replace(os.sep, '/')
+    return (True, '') if allowed_write(s, rel) else (False, f'{rel} is not on the task allow-list or is protected')
+
+
+def supervised_setup(args, here=None):
+    """Fails closed (RuntimeError) unless --workdir is a setup.sh clone on the native WSL filesystem: .local-worker files, branch local/<task>, no-push remote."""
+    wd = str(args.workdir); distro = None
+    if '..' in re.split(r'[\\/]', wd): raise RuntimeError('REFUSED: --workdir must not contain .. components')
+    m = re.match(r'^\\\\(?:wsl\.localhost|wsl\$)\\([A-Za-z0-9._-]+)(\\.*)$', wd, re.I)
+    if m: distro, linux = m.group(1), m.group(2).replace('\\', '/')
+    elif sys.platform != 'win32' and wd.startswith('/'): linux = os.path.normpath(wd)
+    else: raise RuntimeError('REFUSED: --workdir must be \\\\wsl.localhost\\<distro>\\... (Windows) or an absolute Linux path; never a drive path')
+    if '..' in linux.split('/') or not re.fullmatch(r'/[A-Za-z0-9._/-]+', linux) or linux == '/mnt' or linux.startswith('/mnt/'):
+        raise RuntimeError('REFUSED: --workdir must be on the native WSL filesystem (not /mnt, no traversal, no spaces)')
+    cwd = wd if m else linux
+    if m is None and os.path.realpath(cwd) != cwd: raise RuntimeError('REFUSED: --workdir must not be or contain a symlink')
+    here = here or Path(__file__).resolve().parents[4]
+    if os.path.realpath(cwd) == os.path.realpath(str(here)): raise RuntimeError('REFUSED: --workdir is the repository checkout of this console')
+    lw = Path(cwd) / '.local-worker'
+    need = {n: lw / n for n in ('allowed-paths.txt', 'BASE_SHA', 'TASK.md', 'commands.json')}
+    for n, f in need.items():
+        if not f.is_file(): raise RuntimeError(f'REFUSED: .local-worker/{n} missing (prepare the clone with scripts/ops/local-worker/setup.sh)')
+    if not (Path(cwd) / '.git').is_dir(): raise RuntimeError('REFUSED: --workdir is not a git clone')
+    head = (Path(cwd) / '.git' / 'HEAD').read_text(encoding='utf-8').strip()
+    hm = re.fullmatch(r'ref: refs/heads/local/([A-Za-z0-9][A-Za-z0-9._-]{0,48})', head)
+    if not hm: raise RuntimeError(f'REFUSED: branch is not local/<task>: {head}')
+    if 'no-push://disabled-for-local-worker' not in (Path(cwd) / '.git' / 'config').read_text(encoding='utf-8'): raise RuntimeError('REFUSED: the clone has a push path (not prepared by setup.sh)')
+    base = need['BASE_SHA'].read_text(encoding='utf-8').strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', base): raise RuntimeError('REFUSED: .local-worker/BASE_SHA is not a commit id')
+    allowed = [g.strip() for g in need['allowed-paths.txt'].read_text(encoding='utf-8').splitlines() if g.strip()]
+    if not allowed: raise RuntimeError('REFUSED: empty allow-list')
+    cmds = json.loads(need['commands.json'].read_text(encoding='utf-8-sig'))['commands']
+    finish = lw / 'FINISH'
+    return {'supervised': True, 'cwd': cwd, 'linux': linux, 'distro': distro, 'task': hm.group(1), 'base': base, 'allowed': allowed, 'commands': cmds,
+            'brief': need['TASK.md'].read_text(encoding='utf-8-sig'), 'finish': finish.read_text(encoding='utf-8').strip() if finish.is_file() else None}
+
+
+def run_argv(s, argv, timeout, clean=False):
+    # argv array, no shell; inside WSL through `wsl.exe --exec` on Windows; env -C sets the workdir; the API key is never handed over
+    pre = ['/usr/bin/env'] + (['-i'] if clean else []) + ['-C', s['linux']] + (['PATH=/usr/local/bin:/usr/bin:/bin'] if clean else [])
+    cmd = (['wsl.exe', '-d', s['distro'], '--exec'] if s['distro'] else []) + pre + list(argv)
+    env = {k: v for k, v in os.environ.items() if k not in ('ANTHROPIC_API_KEY', 'WSLENV')}
+    r = subprocess.run(cmd, capture_output=True, timeout=timeout, shell=False, env=env, stdin=subprocess.DEVNULL)
+    return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
+
+
+def approved_argv(s, entry):
+    """Returns the argv of an approved command entry or raises. Phase 1: kind node-test only, argv exactly ['node', '--test', <allowed, unprotected relative path>]."""
+    kind = entry.get('kind')
+    if kind not in COMMAND_KINDS: raise RuntimeError(f'unknown command kind {kind!r}')
+    if kind != 'node-test': raise RuntimeError(f'command kind {kind} is not implemented in phase 1')
+    argv = entry.get('argv')
+    if not (isinstance(argv, list) and len(argv) == 3 and argv[:2] == ['node', '--test'] and isinstance(argv[2], str)): raise RuntimeError('node-test argv must be exactly node --test <path>')
+    if not allowed_write(s, argv[2]): raise RuntimeError(f'test path {argv[2]!r} is not a safe path on the allow-list')
+    return argv
+
+
+def run_approved(s, entry_id, args=(), out_limit=8000):
+    entry = next((e for e in s['commands'] if e.get('id') == entry_id), None)
+    if entry is None or args: raise RuntimeError(f'no approved command {entry_id!r} (extra arguments are never accepted in phase 1)')
+    argv = approved_argv(s, entry)
+    timeout = min(int(entry.get('timeout_s', 600)), 3600)
+    try: rc, out = run_argv(s, argv, timeout)
+    except subprocess.TimeoutExpired: rc, out = 124, f'TIMEOUT after {timeout}s'
+    if len(out) > out_limit: out = '[... truncated ...]\n' + out[-out_limit:]
+    return rc, f'$ {" ".join(argv)}\nexit={rc}\n{out}'
+
+
+def git_argv(*a):
+    return ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'git', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
+            '-c', 'user.name=' + IDENTITY[0], '-c', 'user.email=' + IDENTITY[1], '-c', 'commit.gpgsign=false'] + list(a)
+
+
+def supervised_commit(s, note=''):
+    """Stages ONLY allowed added/modified files (never `git add -A`); ANY other change refuses the whole commit. Returns (ok, text)."""
+    rc, out = run_argv(s, git_argv('status', '--porcelain=v1', '-z', '--untracked-files=all'), 120, clean=True)
+    if rc != 0: return False, f'git status failed: {out[-500:]}'
+    items, bad, it = [], [], iter(out.split('\0'))
+    for e in it:
+        if not e: continue
+        xy, p = e[:2], e[3:]
+        if xy[0] in 'RC': next(it, None); bad.append(f'{xy} {p}'); continue
+        if xy == '??' or (xy[0] in ' MA' and xy[1] in ' M' and xy != '  '):
+            (items if allowed_write(s, p) else bad).append(p if allowed_write(s, p) else f'{xy} {p}')
+        else: bad.append(f'{xy} {p}')
+    if bad: return False, 'REFUSED (nothing committed): changes outside the allow-list, protected, deleted or renamed: ' + ', '.join(bad)
+    if not items: return False, 'nothing to commit'
+    first = re.sub(r'[^\x20-\x7e]', '', (note.strip().splitlines() or [''])[0])[:72].strip() or 'checkpoint'
+    rc, out = run_argv(s, git_argv('add', '--', *items), 120, clean=True)
+    if rc == 0: rc, out = run_argv(s, git_argv('commit', '--no-verify', '-q', '-m', f'local({s["task"]}): {first}'), 120, clean=True)
+    if rc != 0: return False, f'git failed: {out[-500:]}'
+    fin = s['finish'] or 'scripts/ops/local-worker/finish.sh'
+    how = (f'wsl.exe -d {s["distro"]} --exec bash {fin} --dir {s["linux"]}' if s['distro'] else f'bash {fin} --dir {s["linux"]}')
+    return True, f'committed {len(items)} file(s): {", ".join(items)}\nNext (owner): {how}'
+
+
+def supervised_system_prompt(s):
+    return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
+            'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. No shell, no git, no network. Never read or write secrets. The owner runs the approved tests with '
+            '/test and commits with /commit; never claim a test passed unless its /test output shows it.\n\n' + s['brief'])
+# ---- end supervised mode
+
 
 def worker_guard(w, data):
     ok, why = worker_decision(w, data)
@@ -281,15 +416,19 @@ async def pilot(args):
     if not os.environ.get('ANTHROPIC_API_KEY'):
         raise RuntimeError('ANTHROPIC_API_KEY missing')
     wctx = worker_setup(args) if args.worker else None   # fails closed; registers this slot with the broker
+    sctx = supervised_setup(args) if getattr(args, 'supervised', False) else None   # fails closed; no broker, no lock
     cwd = ROOT / 'streaming-pilot-v06' if wctx is None else Path(wctx['cwd'])
-    if wctx is None: cwd.mkdir(parents=True, exist_ok=True)
+    if sctx is not None: cwd = Path(sctx['cwd'])
+    elif wctx is None: cwd.mkdir(parents=True, exist_ok=True)
+    tools = [] if wctx is None and sctx is None else WORKER_TOOLS
     async def guard(data, tool_use_id, context):
+        if sctx is not None: return await worker_guard_async(sctx, data)
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
     options = ClaudeAgentOptions(
-        model='sonnet', cwd=str(cwd), tools=[] if wctx is None else WORKER_TOOLS, allowed_tools=[] if wctx is None else WORKER_TOOLS, setting_sources=[],
-        permission_mode='default', max_turns=4 if wctx is None else 60,
+        model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
+        permission_mode='default', max_turns=60 if tools else 4,
         hooks={'PreToolUse': [HookMatcher(hooks=[guard], timeout=10)]},
-        system_prompt='Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
+        system_prompt=supervised_system_prompt(sctx) if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
         **budget_kwargs(args.budget))
     pending = deque()
     wake, closing, fault = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -312,7 +451,7 @@ async def pilot(args):
     def toolbar():
         elapsed = int(time.monotonic() - started) if busy and started is not None else 0
         amount = 'unknown' if cost is None else f'${cost:.4f}'
-        slot = '' if wctx is None else f' | Slot {args.slot} {wctx["rid"]} {"PAUSED" if paused else "RUNNING"} ckpt={last_ckpt or "-"}'
+        slot = f' | SUPERVISED {sctx["task"]}' if sctx is not None else '' if wctx is None else f' | Slot {args.slot} {wctx["rid"]} {"PAUSED" if paused else "RUNNING"} ckpt={last_ckpt or "-"}'
         return f' {status()} | {elapsed}s | Queue: {len(pending)} | Results: {results}/{sent} | Last reported: {amount} | Cap: {budget_label}{slot} '
 
     def prompt_label():
@@ -371,9 +510,10 @@ async def pilot(args):
                 last_ckpt = time.strftime('%H:%M:%S') if ok else last_ckpt
                 print(f'[Checkpoint {"accepted" if ok else "REFUSED"}: {d.get("error") or d.get("verdict", {}).get("reasons") or ""}]')
         ckpt_task = asyncio.create_task(checkpoints()) if wctx is not None else None
-        if wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
+        if sctx is not None: print(f'HASM {VERSION} | SUPERVISED {sctx["task"]} | {sctx["cwd"]} | allowed: {", ".join(sctx["allowed"])} | no broker, no lead-lock access')
+        elif wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
         else: print(f'HASM {VERSION} | WORKER slot {args.slot} | reservation {wctx["rid"]} | admitted by the broker | no lead-lock access')
-        print('/status /cost /queue /clear /interrupt /exit' + ('' if wctx is None else ' /pause /resume /pg <shard>'))
+        print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /commit [message]' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
         try:
             with patch_stdout():
                 while True:
@@ -411,6 +551,16 @@ async def pilot(args):
                         except Exception as exc: print(f'[Broker {line[1:]} error: {exc}]')
                         if not paused: wake.set()
                         print(f'[{"Paused: queued prompts are held, the running turn finishes" if paused else "Resumed"}]'); continue
+                    if sctx is not None and (line == '/test' or line.startswith('/test ') or line == '/commit' or line.startswith('/commit ')):
+                        if busy: print('[Refused while the model is working; wait for its result]'); continue
+                        if line.startswith('/commit'):
+                            ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_commit, sctx, line[7:]); print(f'[COMMIT {"done" if ok else "not done"}] {text}'); continue
+                        ids = line[5:].split() or [e.get('id') for e in sctx['commands']]
+                        for eid in ids:
+                            try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_approved, sctx, eid)
+                            except Exception as exc: print(f'[TEST {eid} refused: {exc}]'); continue
+                            print(text); pending.append(f'Output of the owner-run approved command {eid}:\n{text}'); wake.set()
+                        continue
                     if line == '/cost': print(f'Last SDK reported cost: {cost}; cap: {budget_label}; not a guaranteed spend limit'); continue
                     if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue
                     if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue

@@ -272,6 +272,132 @@ class Encodings(Base):
         t = V07.read_text()
         self.assertEqual(t.count("encoding='utf-8', errors='replace'"), 2)
 
+# ---------------------------------------------------------------- supervised mode (owner directive 2026-12-13)
+def _git(cwd, *a): return subprocess.run(['git', *a], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+class SupBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.outside = Path(self.tmp) / 'outside'; self.outside.mkdir(); (self.outside / 'secret.txt').write_text('s')
+        self.wd = str(Path(self.tmp) / 'clone' / 'T1'); w = Path(self.wd); w.mkdir(parents=True)
+        _git(w, 'init', '-q', '-b', 'local/T1'); _git(w, 'config', 'user.email', 'o@example.invalid'); _git(w, 'config', 'user.name', 'o')
+        _git(w, 'remote', 'add', 'origin', 'https://example.invalid/r.git'); _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker')
+        (w / 'README.md').write_text('x\n'); (w / 'CLAUDE.md').write_text('rules\n'); (w / 'tests/ops').mkdir(parents=True); (w / 'tests/ops/old.test.js').write_text('1\n')
+        _git(w, 'add', '.'); _git(w, 'commit', '-q', '-m', 'init'); self.base = _git(w, 'rev-parse', 'HEAD')
+        (w / '.local-worker').mkdir(); (w / '.git/info/exclude').write_text('.local-worker/\n')
+        (w / '.local-worker/BASE_SHA').write_text(self.base + '\n'); (w / '.local-worker/TASK.md').write_text('# brief T1\n')
+        (w / '.local-worker/allowed-paths.txt').write_text('tests/ops/*.test.js\ndocs/evidence/t1/*\n')
+        (w / '.local-worker/commands.json').write_text(json.dumps({'schema': 'hasm-local-worker-commands/1', 'commands': [{'id': 'test-1', 'kind': 'node-test', 'argv': ['node', '--test', 'tests/ops/a.test.js'], 'timeout_s': 120, 'network': False}]}))
+    def sargs(self, wd=None): return self.m.parse_args(['--supervised', '--workdir', wd or self.wd])
+    def s(self): return self.m.supervised_setup(self.sargs(), here=Path(self.tmp) / 'repo')
+    def d(self, tool, **inp): return self.m.worker_decision(self.s(), {'tool_name': tool, 'tool_input': inp})[0]
+
+class SupervisedSetup(SupBase):
+    def test_args_mutually_exclusive_and_workdir_required(self):
+        for argv in (['--supervised'], ['--pilot', '--workdir', '/x'], ['--worker', '--slot', '1', '--reservation', 'r', '--workdir', '/x'], ['--supervised', '--check', '--workdir', '/x'], ['--supervised', '--workdir', '/x', '--slot', '1']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(argv)
+        self.assertTrue(self.sargs().supervised)
+    def test_valid_clone_is_accepted_without_any_broker_call(self):
+        s = self.s(); self.assertEqual((s['task'], s['base'], s['allowed']), ('T1', self.base, ['tests/ops/*.test.js', 'docs/evidence/t1/*'])); self.assertEqual(self.verbs(), [])
+    def test_refusals_fail_closed(self):
+        w = Path(self.wd)
+        for bad in ('/mnt/c/HASM/x', 'C:\\HASM\\Repository', 'relative/dir', '/home/a b', self.wd + '/../T1'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.supervised_setup(self.sargs(bad), here=Path(self.tmp) / 'repo')
+        with self.assertRaisesRegex(RuntimeError, 'native WSL'): self.m.supervised_setup(self.sargs('/mnt/c/HASM/x'), here=Path(self.tmp) / 'repo')
+        with self.assertRaisesRegex(RuntimeError, 'repository checkout'): self.m.supervised_setup(self.sargs(), here=w)
+        link = Path(self.tmp) / 'link'; link.symlink_to(w)
+        with self.assertRaisesRegex(RuntimeError, 'symlink'): self.m.supervised_setup(self.sargs(str(link)), here=Path(self.tmp) / 'repo')
+        for n in ('allowed-paths.txt', 'BASE_SHA', 'TASK.md', 'commands.json'):
+            f = w / '.local-worker' / n; keep = f.read_bytes(); f.unlink()
+            with self.assertRaisesRegex(RuntimeError, n): self.s()
+            f.write_bytes(keep)
+        _git(w, 'checkout', '-q', '-b', 'main')
+        with self.assertRaisesRegex(RuntimeError, 'local/<task>'): self.s()
+        _git(w, 'checkout', '-q', 'local/T1'); _git(w, 'remote', 'set-url', '--push', 'origin', 'https://example.invalid/r.git')
+        with self.assertRaisesRegex(RuntimeError, 'push path'): self.s()
+        _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker'); shutil.rmtree(w / '.git')
+        with self.assertRaisesRegex(RuntimeError, 'git clone'): self.s()
+    def test_main_refuses_and_never_creates_a_client(self):
+        with contextlib.redirect_stderr(io.StringIO()): self.assertEqual(self.m.main(['--supervised', '--workdir', '/mnt/c/x']), 1)
+        self.assertIsNone(SCRIPT['options'])
+
+class SupervisedGuard(SupBase):
+    def test_reads_stay_inside_including_symlinks_and_traversal(self):
+        w = Path(self.wd); (w / 'tests/ops/lnk').symlink_to(self.outside); (w / 'tests/ops/lf.txt').symlink_to(self.outside / 'secret.txt')
+        self.assertTrue(self.d('Read', file_path='README.md')); self.assertTrue(self.d('Read', file_path=self.wd + '/tests/ops/old.test.js')); self.assertTrue(self.d('Read', file_path='.local-worker/TASK.md'))
+        for bad in ('/etc/passwd', '../outside/secret.txt', str(self.outside / 'secret.txt'), 'tests/ops/lnk/secret.txt', 'tests/ops/lf.txt', '.git/config', '.GIT/config', '~/.ssh/id_rsa',
+                    '\\\\wsl.localhost\\Ubuntu-24.04\\etc\\passwd', 'C:\\Users\\x', '/mnt/c/Users', os.path.expanduser('~')):
+            self.assertFalse(self.d('Read', file_path=bad), bad)
+        self.assertFalse(self.d('Grep', pattern='x', path='tests/ops/lnk')); self.assertFalse(self.d('Grep', pattern='x')); self.assertFalse(self.d('Glob', pattern='**/*'))
+        self.assertTrue(self.d('Glob', pattern='tests/**/*.js')); self.assertFalse(self.d('Glob', pattern='tests/../../*')); self.assertTrue(self.d('Grep', pattern='x', path='tests'))
+    def test_writes_only_allowed_never_protected_git_or_local_worker(self):
+        w = Path(self.wd); (w / 'tests/ops/lnk').symlink_to(self.outside)
+        for ok in ('tests/ops/a.test.js', self.wd + '/tests/ops/b.test.js', 'docs/evidence/t1/RESULT.md', 'docs/evidence/t1/sub/x.md'):
+            self.assertTrue(self.d('Write', file_path=ok, content='x'), ok); self.assertTrue(self.d('Edit', file_path=ok, old_string='a', new_string='b'), ok)
+        for bad in ('README.md', 'CLAUDE.md', 'tests/ops/a.js', 'tests/ops/lnk/a.test.js', '../T1/tests/ops/a.test.js', '/tmp/a.test.js', '.git/hooks/pre-commit', '.local-worker/allowed-paths.txt',
+                    '.local-worker/commands.json', 'tests/ops/ a.test.js', '\\\\wsl.localhost\\U\\home\\x.test.js', 'C:\\x\\tests\\ops\\a.test.js', None, ''):
+            self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
+        (w / '.local-worker/allowed-paths.txt').write_text('*\n[a-z]*\n')   # '*' crosses '/' like the finish.sh case glob, but the protected set always wins
+        for bad in ('CLAUDE.md', 'claude.md', '.github/workflows/x.yml', 'tools/verify/x.js', '.claude/settings.json', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md',
+                    '.gitattributes', 'tools/schema/x', 'src/backend/Hasm.Infrastructure/Migrations/x.sql', 'src/x/migrations/1.sql', '.git/config', 'a/.git/x', '.local-worker/TASK.md', 'a/.git./x'):
+            self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
+        self.assertTrue(self.d('Write', file_path='deep/a/b.txt', content='x'))
+        s = self.s(); s['allowed'] = ['[a-z]*']; self.assertFalse(self.m.worker_decision(s, {'tool_name': 'Write', 'tool_input': {'file_path': 'abc'}})[0], 'class globs never match')
+    def test_tool_allow_list_and_fail_closed(self):
+        for t in ('Bash', 'WebFetch', 'WebSearch', 'Task', 'NotebookEdit', 'mcp__github__x', None, 'KillShell'): self.assertFalse(self.d(t, command='git push'), t)
+        s = self.s()
+        for data in (None, 5, {'tool_name': 'Read', 'tool_input': 'x'}, {'tool_name': 'Write', 'tool_input': {'file_path': 5}}):
+            ok, why = self.m.worker_decision(s, data); self.assertFalse(ok, data)
+        s2 = dict(s); s2['allowed'] = None; self.assertEqual(self.m.worker_decision(s2, {'tool_name': 'Write', 'tool_input': {'file_path': 'tests/ops/a.test.js'}})[0], False)
+        self.assertEqual(self.m.worker_guard(s, {'tool_name': 'Bash', 'tool_input': {}})['hookSpecificOutput']['permissionDecision'], 'deny')
+
+class SupervisedCommands(SupBase):
+    def e(self, cmd, kind='node-test'): return {'id': 'x', 'kind': kind, 'argv': cmd.split(' ') if isinstance(cmd, str) else cmd}
+    def test_approved_argv_matcher(self):
+        s = self.s(); self.assertEqual(self.m.approved_argv(s, self.e('node --test tests/ops/x.test.js')), ['node', '--test', 'tests/ops/x.test.js'])
+        for bad in ('node --test tests/ops/x.test.js; rm -rf /', 'node --test tests/ops/x.test.js && id', 'node --test tests/ops/$(id).test.js', 'node --test tests/ops/`id`.test.js',
+                    'node --test tests/ops/x.test.js;id', 'node --eval tests/ops/x.test.js', 'node --test --eval x', 'node --test scripts/x.test.js', 'node --test ../x.test.js',
+                    'node --test /tmp/x.test.js', 'bash -c node --test tests/ops/x.test.js', 'node --test', 'node --test tests/ops/x.test.js --eval=1', 'node --test CLAUDE.md', 'node --test .local-worker/x.test.js'):
+            with self.assertRaises(RuntimeError, msg=bad): self.m.approved_argv(s, self.e(bad))
+        with self.assertRaises(RuntimeError): self.m.approved_argv(s, self.e(['node', '--test', 'tests/ops/x.test.js|id']))
+        with self.assertRaisesRegex(RuntimeError, 'not implemented in phase 1'): self.m.approved_argv(s, self.e('dotnet build', 'dotnet-build'))
+        with self.assertRaisesRegex(RuntimeError, 'unknown command kind'): self.m.approved_argv(s, self.e('sh x', 'shell'))
+    def test_run_approved_runs_only_registered_entries(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => {});\n")
+        rc, out = self.m.run_approved(self.s(), 'test-1'); self.assertEqual(rc, 0, out); self.assertIn('pass 1', out); self.assertIn('$ node --test tests/ops/a.test.js', out)
+        with self.assertRaises(RuntimeError): self.m.run_approved(self.s(), 'nope')
+        with self.assertRaises(RuntimeError): self.m.run_approved(self.s(), 'test-1', ['--eval', 'x'])
+        rc, out = self.m.run_approved(self.s(), 'test-1', out_limit=10); self.assertIn('truncated', out)
+        (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => { console.log('KEY=' + process.env.ANTHROPIC_API_KEY); });\n")
+        rc, out = self.m.run_approved(self.s(), 'test-1'); self.assertIn('KEY=undefined', out); self.assertNotIn(SECRET, out)
+    def test_session_slash_test_feeds_the_model_and_commit_works(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text("require('node:test')('t', () => {});\n")
+        SCRIPT['turns'] = [{'cost': 0.2, 'in': 1, 'out': 1}]
+        PromptSession.lines = ['/test', lambda: SCRIPT['results'] >= 1, '/commit add test', '/exit']; buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = asyncio.run(self.m.pilot(self.sargs()))
+        out = buf.getvalue(); self.assertEqual(rc, 0, out)
+        self.assertIn('Output of the owner-run approved command test-1', SCRIPT['prompts'][0]); self.assertIn('exit=0', SCRIPT['prompts'][0])
+        o = SCRIPT['options'].kw; self.assertEqual(o['tools'], ['Read', 'Glob', 'Grep', 'Write', 'Edit']); self.assertEqual(o['cwd'], self.wd); self.assertNotIn('max_budget_usd', o)
+        self.assertIn('# brief T1', o['system_prompt']); self.assertIn('tests/ops/*.test.js', o['system_prompt']); self.assertIn('[COMMIT done]', out); self.assertEqual(self.verbs(), [])
+        self.assertEqual(_git(w, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%s'), 'Claude Local <claude-local@hasm.invalid>|Claude Local <claude-local@hasm.invalid>|local(T1): add test')
+        self.assertNotIn(SECRET, out)
+
+class SupervisedCommit(SupBase):
+    def test_commits_only_allowed_files(self):
+        w = Path(self.wd); (w / 'tests/ops/a.test.js').write_text('a\n'); (w / 'docs/evidence/t1').mkdir(parents=True); (w / 'docs/evidence/t1/R.md').write_text('r\n'); (w / 'tests/ops/old.test.js').write_text('2\n')
+        ok, text = self.m.supervised_commit(self.s(), ''); self.assertTrue(ok, text)
+        self.assertEqual(sorted(_git(w, 'show', '--name-only', '--format=', 'HEAD').split()), ['docs/evidence/t1/R.md', 'tests/ops/a.test.js', 'tests/ops/old.test.js'])
+        self.assertEqual(_git(w, 'log', '-1', '--format=%s'), 'local(T1): checkpoint'); self.assertIn('finish.sh --dir ' + self.wd, text); self.assertEqual(_git(w, 'status', '--porcelain'), '')
+        ok, text = self.m.supervised_commit(self.s(), ''); self.assertFalse(ok); self.assertIn('nothing to commit', text)
+    def test_any_forbidden_change_refuses_the_whole_commit(self):
+        w = Path(self.wd)
+        for mutate in (lambda: (w / 'CLAUDE.md').write_text('changed\n'), lambda: (w / 'README.md').write_text('y\n'), lambda: (w / 'README.md').unlink(),
+                       lambda: (w / 'x.txt').write_text('n\n'), lambda: _git(w, 'mv', 'tests/ops/old.test.js', 'tests/ops/new.test.js')):
+            _git(w, 'reset', '-q', '--hard'); _git(w, 'clean', '-qfd', '-e', '.local-worker'); head = _git(w, 'rev-parse', 'HEAD')
+            (w / 'tests/ops/a.test.js').write_text('a\n'); mutate()
+            ok, text = self.m.supervised_commit(self.s(), 'x'); self.assertFalse(ok, text); self.assertIn('REFUSED', text)
+            self.assertEqual(_git(w, 'rev-parse', 'HEAD'), head); self.assertNotIn('A  tests/ops/a.test.js', _git(w, 'status', '--porcelain'))
+
 class Static(unittest.TestCase):
     def test_no_lock_state_access_in_v07(self):
         t = V07.read_text()
@@ -280,10 +406,11 @@ class Static(unittest.TestCase):
         self.assertFalse([l for l in code if 'lock' in l.lower()])
     def test_diff_against_v06_is_limited_to_documented_hunks(self):
         import difflib
-        a, b = V06.read_text().splitlines(), V07.read_text().splitlines()
+        t = V07.read_text(); i, j = t.index('# ---- supervised mode'), t.index('# ---- end supervised mode')
+        a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 260)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 280)   # 260 (worker) + 20 supervised hook-up lines outside the block
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
