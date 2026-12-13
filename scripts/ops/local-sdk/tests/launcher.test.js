@@ -51,6 +51,10 @@ test('lock (B): stale lock recovery: a SIGKILLed guard whose descendant still ru
   const r2 = spawnSync('/usr/bin/bash', [GUARD, '--run-dir', rd, '--kind', 'install', '--', '/usr/bin/true'], { env: guardEnv(rd), encoding: 'utf8' });
   assert.equal(r2.status, 0, r2.stderr); assert.match(r2.stderr, /recovered a stale lock \(previous holder pid \d+ is gone\)/);
 });
+test('guard (A): the run sees no /mnt entry in PATH (nothing is looked up on a Windows drive)', () => {
+  const rd = scratch('lsgrd-'); const r = spawnSync('/usr/bin/bash', [GUARD, '--run-dir', rd, '--kind', 'x', '--', '/usr/bin/bash', '-c', 'echo "$PATH"'], { env: { ...guardEnv(rd), PATH: `/mnt/c/Windows/System32:${process.env.PATH}:/mnt/c/Users/x/bin` }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr); assert.ok(!/\/mnt\//.test(r.stdout), r.stdout); assert.ok(r.stdout.includes(process.env.PATH.split(':')[0]));
+});
 test('lock (B): a symlinked lock file or run directory is refused', () => {
   const rd = scratch('lsgrd-'); fs.symlinkSync('/tmp/hasm-nonexistent-lock', path.join(rd, 'run.lock'));
   const r = spawnSync('/usr/bin/bash', [GUARD, '--run-dir', rd, '--kind', 'x', '--', '/usr/bin/true'], { env: guardEnv(rd), encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /symlink/);
@@ -73,6 +77,17 @@ test('cancel (C): a run that ignores TERM is KILLed after --grace; nothing is le
   const g = collect(startGuard(rd, ['--kind', 'validate', '--grace', '2'], ['/usr/bin/bash', '-c', `trap '' TERM; echo $$ >> ${pf}; sleep 125 & echo $! >> ${pf}; wait`]));
   assert.ok(await until(() => readPids(pf).length === 2)); const pids = readPids(pf);
   g.kill('SIGTERM'); const e = await g.done; assert.equal(e.code, 143); assert.match(g.err, /ignored TERM for 2s: sending KILL/); assert.ok(await until(() => pids.every((p) => !alive(p)), 8000));
+});
+test('cancel (C): a daemonised orphan that left the session and lost its parent is found through the run marker in its environment (and stopped on cancellation)', async () => {
+  const rd = scratch('lsgrd-'); const pf = path.join(rd, 'pid');
+  const g = collect(startGuard(rd, ['--kind', 'validate', '--grace', '5'], ['/usr/bin/bash', '-c', `( setsid sleep 129 </dev/null >/dev/null 2>&1 & echo $! > ${pf} ); sleep 120`]));
+  assert.ok(await until(() => readPids(pf).length === 1)); const orphan = readPids(pf)[0]; await sleep(300); assert.ok(alive(orphan));
+  g.kill('SIGTERM'); const e = await g.done; assert.equal(e.code, 143); assert.ok(await until(() => !alive(orphan), 8000), 'the orphan is gone');
+});
+test('cancel (C): an orphan WITHOUT the marker (env -i, new session) that the tracker saw while its parent lived is still stopped at the end of the run', async () => {
+  const rd = scratch('lsgrd-'); const pf = path.join(rd, 'pid');
+  const r = spawnSync('/usr/bin/bash', [GUARD, '--run-dir', rd, '--kind', 'validate', '--grace', '3', '--', '/usr/bin/bash', '-c', `env -i /usr/bin/setsid /usr/bin/sleep 130 </dev/null >/dev/null 2>&1 & echo $! > ${pf}; sleep 2.6`], { env: guardEnv(rd), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /stopping leftover processes of the run/); const o = readPids(pf)[0]; assert.ok(await until(() => !alive(o), 6000), 'orphan stopped');
 });
 test('cancel (C): stdin EOF (the Windows launcher died or closed the pipe) stops the run when --stdin-eof-kills is set, and only then', async () => {
   const rd = scratch('lsgrd-'); const pf = path.join(rd, 'pids');

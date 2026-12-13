@@ -29,6 +29,8 @@ done
 [[ -z "${FROM}" || "${COMMIT}" =~ ^[0-9a-f]{40}$ ]] || die "--clone-from needs an explicit full 40-hex --commit"
 WHO="$(printf '%s' "${WHO}" | tr -c 'A-Za-z0-9 _.@:\\/-' '?' | cut -c1-120)"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# PATH hygiene: WSL appends the Windows PATH (/mnt/c/...); nothing of the run may be looked up on a Windows-mounted drive
+NP=""; IFS=: read -r -a _parts <<< "${PATH}"; for _p in "${_parts[@]}"; do [[ "${_p}" == /mnt/* ]] || NP="${NP:+${NP}:}${_p}"; done; export PATH="${NP:-/usr/sbin:/usr/bin:/sbin:/bin}"
 SELF_PID=$$
 cleanup_boot() { [[ -n "${BOOT}" && "${BOOT}" == */hasm-boot.* && -d "${BOOT}" ]] && rm -rf -- "${BOOT}"; return 0; }
 # /proc helpers: "pid ppid pgrp sid state start" for every process (field positions after the `)` of the comm field)
@@ -59,13 +61,14 @@ printf 'pid=%s\nstart_ticks=%s\nkind=%s\nwho=%s\nstarted=%s\n' "${SELF_PID}" "${
 cleanup_exit() { rm -f "${KNOWN:-/nonexistent}"; [[ "$(sed -n 's/^pid=//p' "${INFO}" 2>/dev/null | head -1)" == "${SELF_PID}" ]] && rm -f "${INFO}"; cleanup_boot; }
 trap cleanup_exit EXIT
 
-# ---- the run: its own session (pid == pgid == sid)
+# ---- the run: its own session (pid == pgid == sid); its environment carries HASM_GUARD_RUN=<guard pid>-<start>, which finds even daemonised processes that left the session and were reparented
+MARK="${SELF_PID}-${MYSTART}"
 INNER='set -euo pipefail; MR=$1; FROM=$2; CLONE=$3; SRCROOT=$4; COMMIT=$5; shift 5
 out="$(/usr/bin/bash "${MR}" --from "${FROM}" --to "${CLONE}" --worktree "${COMMIT}" --src-root "${SRCROOT}")"; printf "%s\n" "${out}" >&2
 W="${out##*WORKTREE=}"; [[ "${W}" == /* && -d "${W}" ]] || { echo "run-guard: no worktree was produced" >&2; exit 1; }
 args=(); for a in "$@"; do args+=("${a//@SRC@/${W}}"); done; exec "${args[@]}"'
-if [[ -n "${FROM}" ]]; then MR="${BOOT:-${HERE}}/make-root-clone.sh"; [[ -f "${MR}" ]] || die "make-root-clone.sh not found at ${MR}"; setsid /usr/bin/bash -c "${INNER}" run-inner "${MR}" "${FROM}" "${CLONE}" "${SRCROOT}" "${COMMIT}" "$@" < /dev/null &
-else setsid "$@" < /dev/null & fi
+if [[ -n "${FROM}" ]]; then MR="${BOOT:-${HERE}}/make-root-clone.sh"; [[ -f "${MR}" ]] || die "make-root-clone.sh not found at ${MR}"; HASM_GUARD_RUN="${MARK}" setsid /usr/bin/bash -c "${INNER}" run-inner "${MR}" "${FROM}" "${CLONE}" "${SRCROOT}" "${COMMIT}" "$@" < /dev/null &
+else HASM_GUARD_RUN="${MARK}" setsid "$@" < /dev/null & fi
 CHILD=$!
 CANCEL=0; CANCEL_RC=0
 group_members() {   # pids (with start ticks) that belong to the run: session == CHILD, group == CHILD, or a descendant of CHILD (even in another group); zombies excluded
@@ -74,8 +77,10 @@ group_members() {   # pids (with start ticks) that belong to the run: session ==
   while read -r p pp pg sid st start; do parent[$p]="${pp}"; if [[ "${st}" != Z && ( "${sid}" == "${CHILD}" || "${pg}" == "${CHILD}" ) ]]; then member[$p]="${start}"; fi; done <<< "${snap}"
   local changed=1
   while (( changed )); do changed=0; while read -r p pp pg sid st start; do [[ "${st}" == Z || -n "${member[$p]:-}" || "${p}" == "${SELF_PID}" ]] && continue; if [[ "${pp}" == "${CHILD}" || -n "${member[$pp]:-}" ]]; then member[$p]="${start}"; changed=1; fi; done <<< "${snap}"; done
+  while read -r p pp pg sid st start; do [[ -z "${p}" || "${st}" == Z || "${p}" == "${SELF_PID}" || -n "${member[$p]:-}" ]] && continue; has_marker "${p}" && member[$p]="${start}"; done <<< "${snap}"
   for p in "${!member[@]}"; do [[ "${p}" == "${SELF_PID}" ]] || echo "${p}:${member[$p]}"; done
 }
+has_marker() { local -a e; local x; { mapfile -d '' -t e < "/proc/$1/environ"; } 2>/dev/null || return 1; for x in "${e[@]}"; do [[ "${x}" == "HASM_GUARD_RUN=${MARK}" ]] && return 0; done; return 1; }
 KNOWN="${RUN_DIR}/members.${SELF_PID}"; : > "${KNOWN}"
 all_members() { { group_members; cat "${KNOWN}" 2>/dev/null; } | sort -u; }   # the run's processes now + every one the tracker saw earlier (a grandchild whose parent already died is no longer a descendant by ppid)
 entry_alive() { local p="${1%%:*}" s="${1##*:}" line; { read -r line < "/proc/${p}/stat"; } 2>/dev/null || return 1; local rest="${line##*) }"; local -a f; read -r -a f <<< "${rest}"; [[ "${f[19]:-}" == "${s}" && "${f[0]:-Z}" != Z ]]; }

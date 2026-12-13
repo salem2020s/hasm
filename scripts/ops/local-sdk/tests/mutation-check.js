@@ -107,6 +107,7 @@ const MUTANTS = [
   { id: 'guard-signal-run-noop', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'local sig="$1" e p s list; list="$(all_members)"; kill -"${sig}" -- "-${CHILD}" 2>/dev/null', to: 'return 0' },
   { id: 'guard-stdin-eof-ignored', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'kill -TERM "${SELF_PID}" 2>/dev/null; exit 0', to: 'exit 0' },
   { id: 'guard-orphans-not-tracked', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'do group_members >> "${KNOWN}"; sleep 1; done', to: 'do sleep 1; done' },
+  { id: 'guard-marker-ignored', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: '[[ "${x}" == "HASM_GUARD_RUN=${MARK}" ]] && return 0', to: 'false && return 0' },
   { id: 'guard-post-cleanup-skipped', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: 'if [[ -f "${PJ}" ]]; then', to: 'if false; then' },
   { id: 'scrub-touches-live-runs', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'launcher.test.js', from: "if (cur && cur.start === o.start && cur.state !== 'Z') { rep.live_runs += 1; continue; }", to: 'if (false) { rep.live_runs += 1; continue; }' },
   { id: 'scrub-removes-any-ledger-dir', file: 'scripts/ops/local-sdk/tests/cleanup.js', test: 'launcher.test.js', from: "path.dirname(d) !== varLib || !FIX_DIR.test(path.basename(d))", to: 'false' },
@@ -118,11 +119,13 @@ const MUTANTS = [
   { id: 'acl-set-by-rule-enumeration', file: 'scripts/ops/local-sdk/install/HasmSdkCommon.ps1', test: 'install.test.js', from: '  $acl.SetSecurityDescriptorSddlForm((Get-OwnerOnlySddl $me), [System.Security.AccessControl.AccessControlSections]::Access)\n', to: '  foreach ($existing in @($acl.GetAccessRules($false, $false, [System.Security.Principal.SecurityIdentifier]))) { [void]$acl.RemoveAccessRuleSpecific($existing) }\n' },
   { id: 'make-root-clone-not-exact-commit', file: 'scripts/ops/local-sdk/install/make-root-clone.sh', test: 'launcher.test.js', from: 'worktree add --detach --force -q "${W}" "${WT}"', to: 'worktree add --detach --force -q "${W}" HEAD' },
   { id: 'install-runs-from-windows-path', file: 'scripts/ops/local-sdk/install/Install-HasmLocalSdk.ps1', test: 'launcher.test.js', from: "'bash', '@SRC@/scripts/ops/local-sdk/install/install-wsl.sh', '--source', '@SRC@',", to: "'bash', \"$srcWsl/scripts/ops/local-sdk/install/install-wsl.sh\", '--source', $srcWsl," },
+  { id: 'guard-path-not-cleaned', file: 'scripts/ops/local-sdk/install/run-guard.sh', test: 'launcher.test.js', from: '[[ "${_p}" == /mnt/* ]] ||', to: 'false ||' },
   { id: 'validate-lock-not-entered', file: 'scripts/ops/local-sdk/install/Validate-HasmLocalSdk.ps1', test: 'launcher.test.js', from: "$launcherLock = Enter-HasmLauncherLock $Target 'validate'", to: '$launcherLock = $null' },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
-  for (const f of ['scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk-validate.sh']) fs.cpSync(path.join(SRC, f), path.join(dst, f));   // the verifier CLI (F-03) and the validate entry point (F-08) are exercised by kit.test.js
+  for (const f of ['scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk-validate.sh']) fs.cpSync(path.join(SRC, f), path.join(dst, f));
+  for (const d of ['docs/LOCAL-SDK-EXECUTION-DESIGN.md', 'docs/LOCAL-SDK-INSTALL.md']) fs.cpSync(path.join(SRC, d), path.join(dst, d));   // install.test.js 'docs consistency' reads them: without them the install.test.js baseline fails inside the copy   // the verifier CLI (F-03) and the validate entry point (F-08) are exercised by kit.test.js
 }
 function run(root, test) {
   if (test.endsWith('.py')) {
