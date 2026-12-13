@@ -49,3 +49,7 @@ Cannot be specified: the A13 commit does not exist; 4 of the 6 pins are target a
 
 ## Suggested single message
 "C-1 (580ea130...bb6a), C-3 (cc76eec6...9c50 after provenance, 14d3370c...fff7), C-4 step 1 (a90544f0...bb49e), C-5 (32769cc0...ffd9 after review): authorized as described in docs/OWNER-AUTH-PACKAGE-2026-12-13.md; C-4 step 2 and C-6 not yet." Labels are applied by you per PR.
+
+## Item C-7 (proposal, optional): merge-gate noise on already-merged PRs
+Observation (PR #785): run 49146518102 of `.github/workflows/merge-gate.yml` started 18:23:43Z, three minutes after the merge (18:20:23Z), because the `labeled` event (`ci-change-approved` applied 18:23:41Z by the owner after the merge) triggers the workflow on the closed PR; the gate then fails closed (PR closed, `main` advanced). Not a regression: the pre-merge run 49146055273 passed on the same head, and every check of the post-merge `main` commit 46928e10 is green.
+Proposed change (protected file, NOT applied, needs your explicit instruction): add `if: github.event.pull_request.state == 'open'` at job level of `merge-gate` so a closed or merged PR skips the job instead of failing; no check on an open PR changes. Practical alternative with no code change: apply `ci-change-approved` before the merge, not after.
