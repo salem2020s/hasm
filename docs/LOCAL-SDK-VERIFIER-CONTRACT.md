@@ -1,6 +1,6 @@
 # Local SDK delegation verifier: contract (PROPOSAL-level tooling, inactive until the owner activates workers)
 
-Implements `docs/LOCAL-SDK-QUEUE.md` sections 8-14 (as on `origin/docs/local-sdk-operating-model`). Files: `scripts/ops/local-sdk-verify.js`, `scripts/ops/local-sdk/lib.js`, `docs/local-sdk/reservation.schema.json` (id `hasm-local-sdk-reservation/1`), tests `scripts/ops/tests/local-sdk-verify.test.js` (`node --test`). Node built-ins only, runs unprivileged, no network.
+Implements the delegation model of `docs/LOCAL-SDK-QUEUE.md` (sections 8 and 10-12: authorization, resource policy, reservation contract, activation validation); installation in `docs/LOCAL-SDK-INSTALL.md`. Files: `scripts/ops/local-sdk-verify.js`, `scripts/ops/local-sdk/lib.js`, `docs/local-sdk/reservation.schema.json` (id `hasm-local-sdk-reservation/1`), tests `scripts/ops/tests/local-sdk-verify.test.js` (`node --test`). Node built-ins only, runs unprivileged, no network.
 
 ## 1. Enforcement honesty (binding for readers of any verdict)
 The verifier is a pure function of the reservation and the facts it is given. It cannot prevent a push, and commit trailers, `[LOCAL-SYNC]` comments and claim text are NOT authorization: anyone who can push or comment can forge them.
