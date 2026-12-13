@@ -61,8 +61,8 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       expect(overlap(m.editor, m.secondary), `${at}: editor and column do not overlap`).toBe(false);
       return m;
     };
-    const EDITOR = { "1920x1080": 1354, "1366x768": 800, "960x600": 578 } as const;
-    const NONE = { "1920x1080": 1680, "1366x768": 1126, "960x600": 720 } as const;
+    const EDITOR = { "1920x1080": 1412, "1366x768": 858, "960x600": 578 } as const;
+    const NONE = { "1920x1080": 1738, "1366x768": 1184, "960x600": 778 } as const;
 
     const none = await sample("none");
     expect(none.secondary, "S0: no column").toBeNull();
@@ -93,8 +93,8 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       expect(calcEnd!.y + calcEnd!.height, "calculator reachable inside the viewport after scrolling the column").toBeLessThanOrEqual(comb.vh + 1);
       if (OUT) appendFileSync(`${OUT}/production-measurements.jsonl`, JSON.stringify({ locale, vp: vp.name, screen, state: "combined-scrolled-end", calcBottom: Math.round(calcEnd!.y + calcEnd!.height), calcFullyVisibleWithoutScroll: comb.calc!.b <= comb.vh }) + "\n");
       await page.evaluate(() => { document.getElementById("workspace-secondary-body")!.scrollTop = 0; });
-      expect(comb.tabsection!.h, "tab section keeps a usable height (>= 120) and is capped at 28vh").toBeGreaterThanOrEqual(120);
-      expect(comb.tabsection!.h).toBeLessThanOrEqual(Math.round(0.28 * comb.vh) + 1);
+      expect(comb.tabsection!.h, "tab section keeps a usable height when the bay needs room").toBeGreaterThanOrEqual(120);
+      expect(comb.tabsection!.h, "600 px profile leaves room for the tool bay").toBeLessThanOrEqual(169);
       if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. RM-6a now provides one complete line in both locales.
         expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar);
         // Ratchet to the verified RM-6a target in both languages; the page must keep that line in the optional bottom fallback.
