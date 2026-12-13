@@ -360,7 +360,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <DataTable label={t("commdoc.tab.lines")} className="commercial-lines" density="compact" responsiveRows columns={[
+          <DataTable label={t("commdoc.tab.lines")} className={`commercial-lines${sealed ? " commercial-lines-sealed" : ""}`} wrapClassName="commercial-lines-wrap" density="compact" responsiveRows columns={[
             { key: "line", header: "#" }, { key: "item", header: t("commdoc.item") }, { key: "unit", header: t("commdoc.unit") }, { key: "quantity", header: t("commdoc.quantity") },
             ...(sealed ? [{ key: "net", header: t("commdoc.line_net"), numeric: true }] : []), { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
           ]}>
@@ -786,7 +786,7 @@ function LinksPanel({ doc, canLink, canClose }: { doc: CommercialDocument; canLi
           {notice && <Banner kind="success" testId="link-created">{notice}</Banner>}
           {error && <Banner kind="error" testId="link-error">{error}</Banner>}
           <div className="fields">
-            <div className={`field${errors.fromDocumentId ? " field-invalid" : ""}`} data-testid="cl-source-picker">
+            <div className={`field${errors.fromDocumentId ? " field-invalid" : ""}`} data-testid="cl-source-picker" {...fieldSizeAttrs("M")}>
               <label htmlFor="cl-source-list">{t("commdoc.links.source")}<span aria-hidden="true" className="required"> *</span></label>
               <SearchPicker id="cl-source-list" label={t("commdoc.links.source")} value={sourceId} onChange={(id) => void chooseSource(id)} load={loadSources} getId={(c: CommercialDocument) => c.id}
                 getLabel={(c) => `\u2068${c.officialNumber ?? shortId(c.id)}\u2069 — \u2068${c.docType}\u2069`} noneLabel={t("form.select")} reloadKey={kind} disabled={!kind} invalid={!!errors.fromDocumentId} required />
