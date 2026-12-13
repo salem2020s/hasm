@@ -221,6 +221,22 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
   });
 }
 
+test("read-only report tabs remember the selection and a linked cheque opens on Register", async ({ page }) => {
+  await signedIn(page, "en");
+  const t = tr("en");
+  await go(page, "#/accounting/cheques");
+  await page.getByRole("tab", { name: t("cr.due_soon") }).click();
+  await go(page, "#/accounting/receivables");
+  await page.getByRole("tab", { name: t("cr.ageing") }).click();
+  await go(page, "#/accounting/cheques");
+  await expect(page.getByRole("tab", { name: t("cr.due_soon") })).toHaveAttribute("aria-selected", "true");
+  await go(page, `#/accounting/cheques/${chequeId}`);
+  await expect(page.getByRole("tab", { name: t("cr.register") })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("First transition", { exact: true })).toBeVisible();
+  await go(page, "#/accounting/receivables");
+  await expect(page.getByRole("tab", { name: t("cr.ageing") })).toHaveAttribute("aria-selected", "true");
+});
+
 test("ungranted cheque and receivables routes and navigation remain unavailable", async ({ page }) => {
   const { requests } = await signedIn(page, "en", false);
   await page.getByTestId("go-menu-button").click();

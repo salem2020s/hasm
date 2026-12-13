@@ -1,5 +1,5 @@
 import { ApiError, type ChequeDirection, type ChequeRecord, type ChequeState } from "@hasm/api-client";
-import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, Tabs, useRememberedReportTab, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
 import { Field, Loading, PageHeader, RowAction, requireTotal } from "../../components";
@@ -32,9 +32,11 @@ const emptyFilters: Filters = { ...noEntities, direction: "", state: "", dueFrom
 
 export function ChequesPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ChequeTab>("register");
+  const [preferredTab, rememberTab] = useRememberedReportTab("cheques");
+  const [linkedTab, setLinkedTab] = useState<ChequeTab>("register");
   const [selected, setDetail] = useState<string | null>(null);
   const linked = useDocumentRoute();
+  const tab = linked ? linkedTab : preferredTab;
   const detail = linked?.id ?? selected;
   const opener = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -61,7 +63,7 @@ export function ChequesPage() {
     <PageHeader title={t("nav.cheques")} />
     <ReportFormatProvider>
       <div className={detail ? "read-report-with-detail" : undefined}>
-        <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { setTab(value as ChequeTab); setDetail(null); }} tabs={[
+        <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { if (linked) setLinkedTab(value as ChequeTab); else rememberTab(value); setDetail(null); }} tabs={[
           { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
           { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
         ]} />

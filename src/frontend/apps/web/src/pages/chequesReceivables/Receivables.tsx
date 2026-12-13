@@ -1,5 +1,5 @@
 import type { AgeingCurrencyTotal, AgeingPartyRow, ReceivableKind } from "@hasm/api-client";
-import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, Tabs, useRememberedReportTab, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useState } from "react";
 import { useAuth } from "../../auth";
 import { Field, PageHeader, requireTotal } from "../../components";
@@ -16,12 +16,12 @@ const itemColumns = ["document", "party", "branch", "document_date", "due_date",
 
 export function ReceivablesPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ReceivablesTab>("open_items");
+  const [tab, rememberTab] = useRememberedReportTab("receivables");
   const lookups = useReadLookups("company.receivables.view");
   return <section aria-labelledby="page-title">
     <PageHeader title={t("nav.receivables")} />
     <ReportFormatProvider>
-      <Tabs label={t("nav.receivables")} value={tab} onChange={(value) => setTab(value as ReceivablesTab)} tabs={[
+      <Tabs label={t("nav.receivables")} value={tab} onChange={rememberTab} tabs={[
         { id: "open_items", label: t("cr.open_items"), content: <OpenItems active={tab === "open_items"} lookups={lookups} /> },
         { id: "ageing", label: t("cr.ageing"), content: <Ageing active={tab === "ageing"} lookups={lookups} /> },
       ]} />
