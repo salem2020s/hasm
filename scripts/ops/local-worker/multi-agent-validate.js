@@ -49,7 +49,7 @@ function launch(pkg, allowed, cmd) {
   const victim = s.agents.find((a) => a.package === 'VAL-2'); const others = s.agents.filter((a) => a !== victim);
   if (victim) { process.kill(victim.pid, 'SIGKILL'); await sleep(1000); }
   check('crash of slot 2 does not affect slots 1, 3, 4', others.length === 3 && others.every((a) => alive(a.pid) && alive(a.childPid)));
-  check('crashed slot shows inactive, others active', up && status().active === 3);
+  check('crashed supervisor: its live child still counts as active (orphan, slot kept), others active', up && status().active === 4 && status().agents.find((x) => x.package === 'VAL-2').orphan === true);
   const early = launch('VAL-2', ['validate/1/*'], ['node', '-e', '0']); await until(() => early.code !== null, 10000);
   check('restart refused while the orphan runs (never killed by a start)', early.code === 6 && victim && alive(victim.childPid));
   // wait for the dummies to finish their workload, then verify per-agent files

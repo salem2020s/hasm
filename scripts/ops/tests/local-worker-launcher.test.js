@@ -124,7 +124,7 @@ function staticChecks(src) {
   if (!/Prepare-Package\r?\n  Normalize-Runtime\r?\n  \$run =/.test(src)) problems.push('normalise before launch');
   if (!/EXEC_RC=\(\\d\+\)/.test(src) || !/EFFECTIVE INTEROP/.test(src)) problems.push('interop test');
   if (!/\*" sudo "\*\|\*" docker "\*/.test(src) || !/passwordless sudo works/.test(src)) problems.push('group/sudo checks');
-  if (!/TASK\.md \]; then echo "WORKSPACE_EXISTS \(kept\)"; else\r?\n  bash ~\/hasm-kit\/scripts\/ops\/local-worker\/setup\.sh/.test(src)) problems.push('workspace kept');
+  if (!/TASK\.md \]; then echo "WORKSPACE_EXISTS \(kept\)"; else\r?\n  bash ~\/hasm-local\/core\/scripts\/ops\/local-worker\/setup\.sh/.test(src)) problems.push('workspace kept');
   if (/[^\x00-\x7F]/.test(src)) problems.push('non-ascii');
   return problems;
 }
@@ -135,7 +135,7 @@ test('launcher static assertions hold', () => {
 });
 test('per-package state keys differ and never touch another package', () => {
   assert.match(SRC, /\$sfx = if \(\$Package -eq 'LW-M1'\) \{ '' \} else \{ ':' \+ \$Package \}/);
-  assert.match(SRC, /Done \('kit' \+ \$sfx\)/); assert.match(SRC, /Done \('workspace' \+ \$sfx\)/); assert.match(SRC, /Done \('restored' \+ \$sfx\)/);
+  assert.match(SRC, /KIT_READY/); assert.doesNotMatch(SRC, /Done \('kit'/); assert.match(SRC, /Done \('workspace' \+ \$sfx\)/); assert.match(SRC, /Done \('restored' \+ \$sfx\)/);
   const key = (p) => (p === 'LW-M1' ? '' : ':' + p);
   assert.equal(new Set(['LW-M1', 'LW-M2', 'LW-M3'].map(key)).size, 3);
   // workspace paths are always the package's own directory
@@ -159,4 +159,23 @@ test('mutation: restoring the bare solution path is caught', () => {
 test('mutation: putting .claude back in the presence list or dropping .ssh is caught', () => {
   const a = SRC.replace('for p in .ssh ', 'for p in .ssh .claude '); assert.notEqual(a, SRC); assert.ok(staticChecks(a).includes('presence list too weak'));
   const b = SRC.replace('for p in .ssh .config/gh', 'for p in .config/gh'); assert.notEqual(b, SRC); assert.ok(staticChecks(b).some((x) => x === 'missing .ssh' || x === 'presence list too weak' || x === 'missing .ssh'));
+});
+
+// ---------- M4: shared ~/.claude of a live (legacy) agent is never modified; per-agent claude-home is scanned ----------
+const cp2 = require('node:child_process');
+test('M4: a live console protects the shared ~/.claude (report only, launch not blocked); an inactive agent claude-home is cleaned, an active one only reported', async () => {
+  const h = home(); mk(h, '.claude/projects/y.jsonl', 'said ' + fakeAnt() + ' end\n'); mk(h, '.claude/.credentials.json', '{}');
+  const idle = mk(h, 'hasm-local/agents/LW-I/claude-home/.credentials.json', '{}'); const busy = mk(h, 'hasm-local/agents/LW-B/claude-home/auth.json', '{}');
+  const locks = path.join(h, 'hasm-local', 'locks'); fs.mkdirSync(locks, { recursive: true });
+  const holder = cp2.spawn('flock', ['-x', path.join(locks, 'pkg-LW-B.lock'), 'sleep', '30'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 500));
+  const live = cp2.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', 'hasm_console_v07.py', '--workdir', path.join(h, 'hasm-local', 'LW-L')], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 300));
+  try {
+    const r = run(h); assert.equal(r.code, 0, r.out); assert.match(r.out, /NORMALIZED_OK/); assert.match(r.out, /live-agent=1/);
+    assert.ok(exists(path.join(h, '.claude/projects/y.jsonl')) && exists(path.join(h, '.claude/.credentials.json')), 'shared tree untouched');
+    assert.match(r.out, /QUARANTINE_REPORT: \.claude\/\.credentials\.json/); assert.ok(!r.out.includes(fakeAnt()));
+    assert.ok(!exists(idle), 'inactive agent claude-home cleaned'); assert.ok(exists(busy), 'active agent claude-home only reported');
+    assert.match(r.out, /QUARANTINE_REPORT: hasm-local\/agents\/LW-B\/claude-home\/auth\.json/);
+  } finally { live.kill('SIGKILL'); holder.kill('SIGKILL'); }
+  await new Promise((r) => setTimeout(r, 400));
+  const r2 = run(h); assert.equal(r2.code, 0, r2.out); assert.match(r2.out, /live-agent=0/); assert.ok(!exists(path.join(h, '.claude/.credentials.json')), 'without a live agent the normal cleaning applies');
 });

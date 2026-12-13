@@ -31,6 +31,7 @@ git merge-base --is-ancestor "$BASE" HEAD || refuse "base is not an ancestor of 
 while IFS= read -r a; do [ "$a" = "Claude Local <claude-local@hasm.invalid>" ] || refuse "commit author/committer not the fixed identity: $a"; done < <(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..HEAD" | sort -u)
 PROTECTED='^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker)(/|$)'
 mapfile -t ALLOWED < <(grep -v '^[[:space:]]*$' "$KA" || true)
+NEWONLY=(); KN="${KIT}/tasks/${TASK}.newonly"; if [ -f "$KN" ] && [ ! -L "$KN" ]; then mapfile -t NEWONLY < <(grep -v '^[[:space:]]*$' "$KN" || true); fi
 EXEC=(); if [ -f "$KX" ] && [ ! -L "$KX" ]; then mapfile -t EXEC < <(grep -v '^[[:space:]]*$' "$KX" || true); fi
 [ ${#ALLOWED[@]} -gt 0 ] || refuse "empty allow-list"
 n=0
@@ -41,6 +42,7 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' p; do
   [[ "$p" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$p" != *..* ]] || refuse "unsafe path: $(printf '%q' "$p")"
   ok=no; for g in "${ALLOWED[@]}"; do case "$p" in $g) ok=yes;; esac; done
   [ "$ok" = yes ] || refuse "path outside the allowed list: $p"
+  if [ "$st" = M ]; then for g in "${NEWONLY[@]}"; do case "$p" in $g) refuse "modification of an existing file in a new-files-only area ($g): $p";; esac; done; fi
   [ "$nm" != 120000 ] || refuse "symlink in the change: $p"
   [ "$nm" != 160000 ] && [ "$om" != 160000 ] || refuse "gitlink (submodule) in the change: $p"
   [ "$st" = A ] || [ "$om" = "$nm" ] || refuse "file mode change ($om -> $nm): $p"

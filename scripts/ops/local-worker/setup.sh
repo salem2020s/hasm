@@ -5,10 +5,10 @@
 # The session runs in the supervised mode of the SDK console (hasm_console_v07.py --supervised, inside WSL; a venv under <root>/.venv is created once, the only step that
 # uses the network besides the clone). Nothing here uses the Local SDK activation gates. It never reads or writes any credential (the API key stays in the owner's environment).
 set -euo pipefail
-TASK=""; BASE="origin/main"; ORIGIN="https://github.com/salem2020s/hasm.git"; ROOT="${HOME}/hasm-local"; BRIEF=""; ALLOWED=(); EXECS=(); TESTS=(); VENV=yes
+TASK=""; BASE="origin/main"; ORIGIN="https://github.com/salem2020s/hasm.git"; ROOT="${HOME}/hasm-local"; BRIEF=""; ALLOWED=(); NEWONLY=(); EXECS=(); TESTS=(); VENV=yes
 while [ $# -gt 0 ]; do case "$1" in
   --task) TASK="$2"; shift 2;; --base) BASE="$2"; shift 2;; --origin) ORIGIN="$2"; shift 2;; --root) ROOT="$2"; shift 2;;
-  --brief) BRIEF="$2"; shift 2;; --allowed) ALLOWED+=("$2"); shift 2;; --executable) EXECS+=("$2"); shift 2;; --test) TESTS+=("$2"); shift 2;; --no-venv) VENV=no; shift;; *) echo "unknown argument: $1" >&2; exit 2;; esac; done
+  --brief) BRIEF="$2"; shift 2;; --allowed) ALLOWED+=("$2"); shift 2;; --newonly) NEWONLY+=("$2"); shift 2;; --executable) EXECS+=("$2"); shift 2;; --test) TESTS+=("$2"); shift 2;; --no-venv) VENV=no; shift;; *) echo "unknown argument: $1" >&2; exit 2;; esac; done
 [[ "$TASK" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$ ]] || { echo "ERROR: --task must match [A-Za-z0-9][A-Za-z0-9._-]{0,48}" >&2; exit 2; }
 [ ${#ALLOWED[@]} -gt 0 ] || { echo "ERROR: at least one --allowed glob is required (the only paths this task may change)" >&2; exit 2; }
 for g in "${ALLOWED[@]}"; do case "$g" in /*|*..*|"") echo "ERROR: unsafe allowed glob: $g" >&2; exit 2;; esac; done
@@ -21,7 +21,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "${ROOT}/locks" "${ROOT}/kit/tasks"
 # several agents may be prepared at the same time (docs/LOCAL-MULTI-AGENT.md): the shared venv and the shared kit files are created under one lock, and the kit files are
 # replaced atomically (temp file + rename) so that a running agent never reads a half-written finish.sh or console
-exec 9>"${ROOT}/locks/setup.lock"; flock -w 900 9 || { echo "ERROR: could not take ${ROOT}/locks/setup.lock" >&2; exit 2; }
+[ ! -L "${ROOT}/locks/setup.lock" ] || { echo "ERROR: ${ROOT}/locks/setup.lock is a symbolic link" >&2; exit 2; }
+exec 9>>"${ROOT}/locks/setup.lock"; flock -w 900 9 || { echo "ERROR: could not take ${ROOT}/locks/setup.lock" >&2; exit 2; }
 if [ "$VENV" = yes ] && [ ! -x "${ROOT}/.venv/bin/python" ]; then
   python3 -m venv "${ROOT}/.venv" || { echo "ERROR: python3 -m venv failed (install it once: sudo apt-get install -y python3-venv)" >&2; exit 2; }
   # review L3: exact versions (latest on the package index when pinned, 2026-12-13); transitive dependencies are not hash-pinned (docs/LOCAL-WORKER-SUPERVISED.md)
@@ -49,6 +50,8 @@ printf '%s\n' "${ALLOWED[@]}" > .local-worker/allowed-paths.txt
 # review M2: the scope copy outside the clone is the one finish.sh and the console /finish read; the clone copy must stay identical (else REFUSED)
 install -m 0444 .local-worker/BASE_SHA "${ROOT}/kit/tasks/${TASK}.base"
 install -m 0444 .local-worker/allowed-paths.txt "${ROOT}/kit/tasks/${TASK}.allowed"
+# --newonly GLOB: shared directories in which this task may only ADD files (finish.sh refuses a modified existing file there)
+{ [ ${#NEWONLY[@]} -eq 0 ] || printf '%s\n' "${NEWONLY[@]}"; } > "${ROOT}/kit/tasks/${TASK}.newonly"; chmod 0444 "${ROOT}/kit/tasks/${TASK}.newonly"
 printf '%s\n' "${EXECS[@]}" | grep -v '^$' > "${ROOT}/kit/tasks/${TASK}.executable" || true
 chmod 0444 "${ROOT}/kit/tasks/${TASK}.executable"
 if [ -n "$BRIEF" ]; then cp -- "$BRIEF" .local-worker/TASK.md; else printf '# %s\n(no brief given)\n' "$TASK" > .local-worker/TASK.md; fi

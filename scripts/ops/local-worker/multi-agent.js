@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 'use strict';
 // HASM-Worker multi-agent core (docs/LOCAL-MULTI-AGENT.md): up to 4 concurrently active Claude Local agents, one per slot.
-// Linux/WSL, no dependency, no network, no credential. Every shared runtime file is created atomically (link/rename) and never overwritten;
-// a process is only ever signalled when it is the recorded child of the caller's own slot (never by name, never another slot).
-//   multi-agent.js start --package P [--slot 0..4] --allowed GLOB... [--root R] [--coordination FILE] [--] CMD ARGS...
-//   multi-agent.js status [--root R] [--json|--count-active]
+// Linux/WSL, no dependency, no network, no credential. Every lock is a KERNEL flock(2) held by a helper process that the owner keeps alive through a pipe:
+// the lock is released by the kernel when the owner dies (no stale state, no takeover path, so no check-then-act race). Lock files are never unlinked or renamed.
+// A process is only ever signalled when it is the recorded child of the caller's own slot (never by name, never another slot).
+//   multi-agent.js start --package P [--slot 0..4] --allowed GLOB... [--root R] [--coordination FILE] [--repo DIR [--ref REF] | --tree FILE] [--] CMD ARGS...
+//   multi-agent.js status [--root R] [--json|--count-active|--terminate-safe]
 //   multi-agent.js stop --package P [--root R]            (SIGTERM to that agent's recorded child only)
-//   multi-agent.js with-lock --kind heavy|pg [--root R] [--slot N] [--] CMD ARGS...   (global mutex; FIFO-ish by polling)
-//   multi-agent.js overlap --allowed GLOB... [--package P] [--root R] [--coordination FILE]   (dry-run of the launch check)
-// Exit: child's code | 2 usage | 3 no free slot | 4 package already active | 5 file-ownership overlap | 6 orphan of this package still running.
+//   multi-agent.js with-lock --kind heavy|pg|prep [--package P] [--root R] [--slot N] [--] CMD ARGS...   (global mutex; waits by polling)
+//   multi-agent.js overlap --allowed GLOB... [--package P] [--root R] [--coordination FILE] [--repo DIR|--tree FILE]   (dry-run of the launch check)
+// Exit: child's code | 2 usage | 3 no free slot or cannot determine | 4 package already active | 5 file-ownership overlap / unreadable reservation table
+//       | 6 orphan of this package still running | 7 a legacy (old-launcher) console of this package is running | 8 cannot determine running agents (fail closed).
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const cp = require('node:child_process');
 const MAX_SLOTS = 4;
 const PG_PORT_BASE = 5440; // slot N -> 5440+N (isolated range, never 5432); see docs section 6
+// Integration points edited only by Cloud (shared registration files). No Local package may allow them; Local writes a request/note instead.
+const CLOUD_OWNED = ['src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs', '.github/workflows/backend.yml', 'src/frontend/apps/web/src/errorCodes.test.ts'];
+// Areas in which every package only ADDS new files (existing tests and specs are never edited; finish.sh enforces it through <task>.newonly): two globs under these prefixes
+// never conflict (a collision would need two packages to create the same new file name; Cloud sees that at integration).
+const NEWFILE_PREFIXES = ['tests/', 'docs/api-contracts/', 'src/frontend/e2e-fullstack/specs/'];
+const RESERVED_ROOT_DIRS = new Set(['kit', 'locks', 'agents', '.venv', 'core', 'transfer']);
 const die = (m, c = 2) => { process.stderr.write('multi-agent: ' + m + '\n'); process.exit(c); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,33 +28,85 @@ function procStart(pid) { // field 22 of /proc/<pid>/stat; distinguishes a recyc
 }
 const alive = (i) => !!i && Number.isInteger(i.pid) && procStart(i.pid) !== null && procStart(i.pid) === i.start;
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }
-function writeAtomic(f, obj) { const t = f + '.tmp.' + process.pid + '.' + Math.random().toString(36).slice(2); fs.writeFileSync(t, JSON.stringify(obj, null, 1)); fs.renameSync(t, f); }
+function writeAtomic(f, obj) { const t = f + '.tmp.' + process.pid + '.' + Math.random().toString(36).slice(2); fs.writeFileSync(t, JSON.stringify(obj, null, 1), { mode: 0o600 }); fs.renameSync(t, f); }
 
-// Lock = a file created complete by link(2) (EEXIST if held). Stale (holder dead or pid recycled) locks are renamed away, never unlinked blindly.
+// ---- locks: kernel flock held by a helper (`flock -x -n FILE sh -c 'echo L; exec cat'`); the helper dies with its stdin pipe, i.e. with the owner ----
+const HOLDERS = new Set(); process.on('exit', () => { for (const c of HOLDERS) { try { c.kill('SIGKILL'); } catch { /* gone */ } } });
+const O = fs.constants;
+function ensureLockFile(file) { // never follows a symlink, never truncates, never unlinks
+  const fd = fs.openSync(file, O.O_RDWR | O.O_CREAT | O.O_NOFOLLOW, 0o600); const st = fs.fstatSync(fd); fs.closeSync(fd);
+  if (!st.isFile()) throw new Error('lock path is not a regular file: ' + file);
+}
+function tryOnce(file) {
+  return new Promise((resolve, reject) => {
+    const c = cp.spawn('flock', ['-x', '-n', '-E', '99', file, 'sh', '-c', 'echo L; exec cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'], cwd: '/' });
+    let got = false; c.on('error', (e) => reject(e));
+    c.stdout.on('data', (d) => { if (!got && String(d).includes('L')) { got = true; HOLDERS.add(c); resolve(c); } });
+    c.on('close', (code) => { HOLDERS.delete(c); if (!got) { if (code === 99) resolve(null); else reject(new Error('flock failed (exit ' + code + ')')); } });
+  });
+}
 async function acquire(file, meta, waitMs) {
-  const me = { pid: process.pid, start: procStart(process.pid), token: Math.random().toString(36).slice(2) + Date.now(), ...meta };
-  const deadline = Date.now() + waitMs;
+  ensureLockFile(file); const deadline = Date.now() + waitMs; const delay = Number(process.env.HASM_TEST_LOCK_DELAY_MS || 0); // delay: test hook that widens any check/act window
   for (;;) {
-    const tmp = file + '.new.' + process.pid + '.' + Math.random().toString(36).slice(2);
-    fs.writeFileSync(tmp, JSON.stringify(me));
-    try { fs.linkSync(tmp, file); fs.unlinkSync(tmp); return me; } catch (e) { fs.unlinkSync(tmp); if (e.code !== 'EEXIST') throw e; }
-    const cur = readJson(file);
-    if (!cur || !alive(cur)) { try { fs.renameSync(file, file + '.stale.' + process.pid + '.' + Date.now()); } catch { /* another process took it over */ } continue; }
+    if (delay) await sleep(delay);
+    const c = await tryOnce(file);
+    if (c) {
+      const me = { pid: process.pid, start: procStart(process.pid), token: Math.random().toString(36).slice(2) + Date.now(), ...meta, holder: c };
+      const fd = fs.openSync(file, O.O_WRONLY | O.O_NOFOLLOW); try { fs.ftruncateSync(fd, 0); fs.writeSync(fd, JSON.stringify({ ...me, holder: undefined })); } finally { fs.closeSync(fd); } // diagnostics only
+      return me;
+    }
     if (Date.now() >= deadline) return null;
     await sleep(100 + Math.floor(Math.random() * 100));
   }
 }
-function release(file, me) { const cur = readJson(file); if (cur && cur.token === me.token) { try { fs.unlinkSync(file); } catch { /* gone */ } } }
+function release(file, me) { if (me && me.holder) { try { me.holder.kill('SIGKILL'); } catch { /* gone */ } HOLDERS.delete(me.holder); me.holder = null; } }
+function isHeld(file) { // true when somebody holds the lock right now (probe never keeps it)
+  try { if (!fs.existsSync(file) || !fs.lstatSync(file).isFile()) return false; } catch { return false; }
+  const r = cp.spawnSync('flock', ['-x', '-n', '-E', '99', file, 'true'], { stdio: 'ignore' }); if (r.error) throw r.error; return r.status === 99;
+}
 
-// Two allow-list globs may touch the same file when one literal prefix (before the first wildcard) is a prefix of the other ('*' crosses '/', as in finish.sh).
-const prefix = (g) => { const m = g.search(/[*?[]/); return m < 0 ? g : g.slice(0, m); };
-const globsOverlap = (a, b) => { const x = prefix(a), y = prefix(b); return a === b || x.startsWith(y) || y.startsWith(x); };
-function findOverlap(mine, theirs) { for (const a of mine) for (const b of theirs) if (globsOverlap(a, b)) return [a, b]; return null; }
+// ---- globs: file-granular overlap ----
+const GLOBCHARS = /[*?[]/;
+const hasWild = (g) => GLOBCHARS.test(g);
+function toRegex(g) { let r = '^'; for (let i = 0; i < g.length; i++) { const ch = g[i]; if (ch === '*') r += '.*'; else if (ch === '?') r += '.'; else if (ch === '[') { const j = g.indexOf(']', i + 2); if (j < 0) r += '\\['; else { r += '[' + g.slice(i + 1, j).replace(/^!/, '^').replace(/\\/g, '\\\\') + ']'; i = j; } } else r += ch.replace(/[.+^${}()|\\]/g, '\\$&'); } return new RegExp(r + '$'); }
+const globMatch = (g, s) => toRegex(g).test(s);
+function tokens(g) { const t = []; for (let i = 0; i < g.length; i++) { const ch = g[i]; if (ch === '*') t.push('*'); else if (ch === '?') t.push('?'); else if (ch === '[') { const j = g.indexOf(']', i + 2); if (j < 0) t.push('['); else { t.push('?'); i = j; } } else t.push(ch); } return t; }
+function globsIntersect(a, b) { // conservative: can ANY string match both globs ('*' crosses '/', as in finish.sh)
+  const x = tokens(a), y = tokens(b); const memo = new Map();
+  const f = (i, j) => {
+    const k = i * 100000 + j; if (memo.has(k)) return memo.get(k); let r;
+    if (i === x.length && j === y.length) r = true;
+    else if (i < x.length && x[i] === '*') r = f(i + 1, j) || (j < y.length && f(i, j + 1));
+    else if (j < y.length && y[j] === '*') r = f(i, j + 1) || (i < x.length && f(i + 1, j));
+    else if (i < x.length && j < y.length) r = (x[i] === '?' || y[j] === '?' || x[i] === y[j]) && f(i + 1, j + 1);
+    else r = false;
+    memo.set(k, r); return r;
+  };
+  return f(0, 0);
+}
+// With a file list (the base tree of the repository) the test is file-granular: two globs overlap when a file matches both, when one is a literal path matched by the other,
+// or when they are the same wildcard text (outside the shared new-file directories). Without a list it falls back to the conservative intersection test.
+function globsOverlap(a, b, files) {
+  const nf = (g) => NEWFILE_PREFIXES.some((p) => g.startsWith(p));
+  if (nf(a) && nf(b)) return a === b && !hasWild(a); // new files only (finish.sh --newonly)
+  if (a === b) return true;
+  if (!hasWild(a)) return globMatch(b, a); if (!hasWild(b)) return globMatch(a, b);
+  if (!files) return globsIntersect(a, b);
+  const ra = toRegex(a), rb = toRegex(b); for (const f of files) if (ra.test(f) && rb.test(f)) return true; return false;
+}
+function findOverlap(mine, theirs, files) { for (const a of mine) for (const b of theirs) if (globsOverlap(a, b, files)) return [a, b]; return null; }
+function cloudOwnedHit(mine) { for (const g of mine) for (const f of CLOUD_OWNED) if (globMatch(g, f)) return [g, f]; return null; }
+function loadTree(o) {
+  if (o.tree) { try { return fs.readFileSync(o.tree, 'utf8').split('\n').filter(Boolean); } catch { return null; } }
+  if (o.repo) { const r = cp.spawnSync('git', ['-C', o.repo, 'ls-tree', '-r', '--name-only', o.ref || 'origin/main'], { encoding: 'utf8', maxBuffer: 1 << 28 }); return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null; }
+  return null;
+}
 
 // docs/COORDINATION.md section (l): | Phase | Owner | Code areas (backticked globs) | Package | State |; rows of OTHER packages that are not released reserve their areas.
+// Fail closed: a given but unreadable file, or one without section (l), is an error (the caller refuses the launch).
 function coordinationAreas(file, pkg) {
-  const out = []; if (!file) return out; let txt; try { txt = fs.readFileSync(file, 'utf8'); } catch { return out; }
-  const i = txt.indexOf('## (l)'); if (i < 0) return out;
+  const out = []; if (!file) return out; let txt; try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { throw new Error('reservation table unreadable: ' + file + ' (' + e.code + ')'); }
+  const i = txt.indexOf('## (l)'); if (i < 0) throw new Error('reservation table has no section (l): ' + file);
   const rest = txt.slice(i + 6); const j = rest.search(/\n## /); const sec = j < 0 ? rest : rest.slice(0, j);
   for (const row of sec.split('\n')) {
     const c = row.split('|').map((s) => s.trim()); if (c.length < 7 || !/^LW-|^[A-Z]{2,}-/.test(c[4] || '')) continue;
@@ -55,16 +115,60 @@ function coordinationAreas(file, pkg) {
   }
   return out;
 }
+
+// ---- running agents: managed (agent.json) and LEGACY (started by the old launcher: a bare console without the core) ----
 const dirs = (root) => ({ root, locks: path.join(root, 'locks'), agents: path.join(root, 'agents') });
 function activeAgents(root) {
   const d = dirs(root); const res = [];
-  let names = []; try { names = fs.readdirSync(d.agents); } catch { return res; }
+  let names = []; try { names = fs.readdirSync(d.agents); } catch (e) { if (e.code === 'ENOENT') return res; throw e; }
   for (const n of names) {
     const info = readJson(path.join(d.agents, n, 'agent.json')); if (!info) continue;
-    const lock = readJson(path.join(d.locks, 'pkg-' + n + '.lock'));
-    res.push({ ...info, active: alive(lock), childAlive: !!info.child && procStart(info.child.pid) === info.child.start });
+    const held = isHeld(path.join(d.locks, 'pkg-' + n + '.lock'));
+    const childAlive = !!info.child && procStart(info.child.pid) === info.child.start;
+    res.push({ ...info, held, childAlive, active: held || childAlive, orphan: !held && childAlive });
   }
   return res;
+}
+function procTable() { // throws when /proc cannot be listed (callers fail closed)
+  const out = new Map();
+  for (const n of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(n)) continue; const pid = Number(n);
+    try {
+      const st = fs.readFileSync('/proc/' + n + '/stat', 'utf8'); const f = st.slice(st.lastIndexOf(')') + 2).split(' ');
+      if (f[0] === 'Z' || f[0] === 'X') continue;
+      let cmd = []; try { cmd = fs.readFileSync('/proc/' + n + '/cmdline', 'utf8').split('\0').filter(Boolean); } catch { /* vanished or unreadable */ }
+      let cwd = null; try { cwd = fs.readlinkSync('/proc/' + n + '/cwd'); } catch { /* other user or vanished */ }
+      out.set(pid, { pid, ppid: Number(f[1]), cmd, cwd });
+    } catch { /* vanished */ }
+  }
+  return out;
+}
+function scanProcesses(root, managed) {
+  const procs = procTable(); const known = new Set(); const kids = new Map();
+  for (const p of procs.values()) { if (!kids.has(p.ppid)) kids.set(p.ppid, []); kids.get(p.ppid).push(p.pid); }
+  const closure = (seeds) => { const s = new Set(); const st = [...seeds]; while (st.length) { const x = st.pop(); if (s.has(x)) continue; s.add(x); for (const k of kids.get(x) || []) st.push(k); } return s; };
+  const seeds = [];
+  for (const a of managed) { if (a.pid && procStart(a.pid) === a.start) seeds.push(a.pid); if (a.childAlive) seeds.push(a.child.pid); }
+  for (const x of closure(seeds)) known.add(x);
+  const self = new Set([process.pid]); let q = process.pid; for (let i = 0; i < 64; i++) { const p = procs.get(q); if (!p || !p.ppid) break; self.add(p.ppid); q = p.ppid; }
+  for (const x of closure([process.pid])) self.add(x);
+  const legacy = []; const legacyPids = [];
+  for (const p of procs.values()) {
+    if (self.has(p.pid) || known.has(p.pid)) continue;
+    if (!p.cmd.some((a) => path.basename(a) === 'hasm_console_v07.py')) continue;
+    const i = p.cmd.indexOf('--workdir'); const workdir = i >= 0 ? p.cmd[i + 1] : (p.cwd || null);
+    if (!workdir || !(workdir + '/').startsWith(root.replace(/\/+$/, '') + '/')) continue; // a console of another installation is none of our business
+    const pkg = workdir ? path.basename(workdir.replace(/\/+$/, '')) : null;
+    let allowed = null; if (pkg) { try { allowed = fs.readFileSync(path.join(root, 'kit', 'tasks', pkg + '.allowed'), 'utf8').split('\n').map((s) => s.trim()).filter(Boolean); } catch { allowed = null; } }
+    legacy.push({ pid: p.pid, package: pkg, workdir, allowed, legacy: true }); legacyPids.push(p.pid);
+  }
+  const legacySet = closure(legacyPids); const unknown = []; const prefix = root.replace(/\/+$/, '') + '/';
+  for (const p of procs.values()) {
+    if (self.has(p.pid) || known.has(p.pid) || legacySet.has(p.pid) || !p.cwd || !p.cwd.startsWith(prefix)) continue;
+    const seg = p.cwd.slice(prefix.length).split('/')[0]; if (RESERVED_ROOT_DIRS.has(seg) && !p.cmd.some((a) => /multi-agent\.js$/.test(a))) continue;
+    unknown.push({ pid: p.pid, cmd: p.cmd.slice(0, 4).join(' ').slice(0, 160), cwd: p.cwd });
+  }
+  return { legacy, unknown };
 }
 function parse(argv) {
   const o = { allowed: [], cmd: [] };
@@ -74,7 +178,8 @@ function parse(argv) {
     const v = () => { if (i + 1 >= argv.length) die('missing value for ' + a); return argv[++i]; };
     if (a === '--root') o.root = v(); else if (a === '--package') o.package = v(); else if (a === '--slot') o.slot = Number(v());
     else if (a === '--allowed') o.allowed.push(v()); else if (a === '--coordination') o.coordination = v(); else if (a === '--kind') o.kind = v();
-    else if (a === '--json') o.json = true; else if (a === '--count-active') o.count = true; else die('unknown argument: ' + a);
+    else if (a === '--repo') o.repo = v(); else if (a === '--ref') o.ref = v(); else if (a === '--tree') o.tree = v();
+    else if (a === '--json') o.json = true; else if (a === '--count-active') o.count = true; else if (a === '--terminate-safe') o.termSafe = true; else die('unknown argument: ' + a);
   }
   o.root = path.resolve(o.root || process.env.HASM_LOCAL_ROOT || path.join(os.homedir(), 'hasm-local'));
   if (o.package !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$/.test(o.package)) die('--package must match [A-Za-z0-9][A-Za-z0-9._-]{0,48}');
@@ -82,16 +187,29 @@ function parse(argv) {
   for (const g of o.allowed) if (!g || g[0] === '/' || g.includes('..')) die('unsafe allowed glob: ' + g);
   return o;
 }
-// overlap of `mine` against every other ACTIVE package and the coordination register; returns null or a description
-function checkOverlap(o) {
-  for (const a of activeAgents(o.root)) { if (a.package === o.package || !a.active) continue; const h = findOverlap(o.allowed, a.allowed || []); if (h) return `${h[0]} overlaps ${h[1]} of active package ${a.package}`; }
-  for (const r of coordinationAreas(o.coordination, o.package)) { const h = findOverlap(o.allowed, [r.glob]); if (h) return `${h[0]} overlaps ${r.glob} reserved for ${r.pkg} in section (l)`; }
+// overlap of `mine` against every other ACTIVE package (managed incl. orphans, and legacy) and the coordination register; returns null or a description. Throws when it cannot be decided.
+function checkOverlap(o, scan, managed) {
+  const hit = cloudOwnedHit(o.allowed); if (hit) return `${hit[0]} would allow ${hit[1]}, a Cloud-owned integration point (Local writes a request or note instead)`;
+  const files = loadTree(o); if ((o.repo || o.tree) && !files) process.stderr.write('multi-agent: warning: base tree unreadable, using the conservative glob test\n');
+  for (const a of managed) { if (a.package === o.package || !a.active) continue; const h = findOverlap(o.allowed, a.allowed || [], files); if (h) return `${h[0]} overlaps ${h[1]} of active package ${a.package}${a.orphan ? ' (supervisor gone, child still running)' : ''}`; }
+  for (const l of scan.legacy) {
+    if (l.package === o.package) return `legacy console of ${l.package} (pid ${l.pid}) is running`;
+    if (!l.allowed) return `legacy agent ${l.package || '?'} (pid ${l.pid}) has no readable allow-list (kit/tasks/${l.package}.allowed): fail closed`;
+    const h = findOverlap(o.allowed, l.allowed, files); if (h) return `${h[0]} overlaps ${h[1]} of running legacy agent ${l.package} (pid ${l.pid})`;
+  }
+  let areas; try { areas = coordinationAreas(o.coordination, o.package); } catch (e) { return e.message + ' (fail closed)'; }
+  for (const r of areas) { const h = findOverlap(o.allowed, [r.glob], files); if (h) return `${h[0]} overlaps ${r.glob} reserved for ${r.pkg} in section (l)`; }
   return null;
 }
+const snapshot = (root) => { const managed = activeAgents(root); return { managed, scan: scanProcesses(root, managed) }; };
 
+function pruneLocks(dir) { // leftovers of the old rename-based locks (.stale.*, .new.*) older than an hour; own directory only, regular files only
+  try { for (const n of fs.readdirSync(dir)) { if (!/\.(stale|new)\./.test(n)) continue; const f = path.join(dir, n); const st = fs.lstatSync(f); if (st.isFile() && Date.now() - st.mtimeMs > 3600e3) fs.unlinkSync(f); } } catch { /* best effort */ }
+}
 async function start(o) {
   if (!o.package) die('--package is required'); if (!o.allowed.length) die('at least one --allowed glob is required'); if (!o.cmd.length) die('a command after -- is required');
   const d = dirs(o.root); fs.mkdirSync(d.locks, { recursive: true, mode: 0o700 }); fs.mkdirSync(d.agents, { recursive: true, mode: 0o700 });
+  pruneLocks(d.locks);
   const A = path.join(d.agents, o.package);
   // 1. package lock (one live agent per package), then orphan check, then slot lock
   const pkgFile = path.join(d.locks, 'pkg-' + o.package + '.lock');
@@ -100,21 +218,28 @@ async function start(o) {
   const undo = () => { if (slotLock) release(slotFile, slotLock); release(pkgFile, pkgLock); };
   const prev = readJson(path.join(A, 'agent.json'));
   if (prev && prev.child && procStart(prev.child.pid) === prev.child.start) { undo(); die('an earlier process of ' + o.package + ' (pid ' + prev.child.pid + ') is still running; it is never killed by a start', 6); }
-  const wanted = o.slot ? [o.slot] : [1, 2, 3, 4];
+  let managed0; try { managed0 = activeAgents(o.root); } catch (e) { undo(); die('cannot determine running agents (' + e.message + '): fail closed', 8); }
+  const orphanSlots = new Set(managed0.filter((a) => a.orphan && a.package !== o.package).map((a) => a.slot));
+  const wanted = (o.slot ? [o.slot] : [1, 2, 3, 4]).filter((s) => !orphanSlots.has(s));
   for (const s of wanted) { const f = path.join(d.locks, 'slot-' + s + '.lock'); const l = await acquire(f, { package: o.package, slot: s }, 0); if (l) { slotLock = l; slotFile = f; o.slot = s; break; } }
   if (!slotLock) { undo(); die('no free agent slot (maximum ' + MAX_SLOTS + ' concurrent agents)', 3); }
-  // 2. the overlap check and the registry write are one critical section (no time-of-check/time-of-use gap between two concurrent starts)
+  // 2. the capacity/overlap check and the registry write are one critical section (no time-of-check/time-of-use gap between two concurrent starts)
   const regFile = path.join(d.locks, 'registry.lock'); const reg = await acquire(regFile, { op: 'register' }, 30000);
   if (!reg) { undo(); die('registry lock busy'); }
-  const ov = checkOverlap(o);
-  if (ov) { release(regFile, reg); undo(); die('REFUSED: allowed files overlap an active or reserved package: ' + ov, 5); }
-  for (const sub of ['state', 'logs', 'outbox', 'evidence', 'claude-home', 'tmp', 'pg']) fs.mkdirSync(path.join(A, sub), { recursive: true, mode: 0o700 });
+  let snap; try { snap = snapshot(o.root); } catch (e) { release(regFile, reg); undo(); die('cannot determine running agents (' + e.message + '): fail closed', 8); }
+  const others = snap.managed.filter((a) => a.package !== o.package && a.active).length + snap.scan.legacy.length;
+  if (others >= MAX_SLOTS) { release(regFile, reg); undo(); die('no free agent slot: ' + others + ' agents are running (managed or legacy), maximum ' + MAX_SLOTS, 3); }
+  let ov; try { ov = checkOverlap(o, snap.scan, snap.managed); } catch (e) { release(regFile, reg); undo(); die('cannot decide file ownership (' + e.message + '): fail closed', 5); }
+  if (ov) { release(regFile, reg); undo(); die('REFUSED: allowed files overlap an active or reserved package: ' + ov, /legacy console of/.test(ov) ? 7 : 5); }
+  for (const sub of ['state', 'logs', 'outbox', 'evidence', 'claude-home', 'tmp', 'pg', 'bin']) fs.mkdirSync(path.join(A, sub), { recursive: true, mode: 0o700 });
   const info = { schema: 'hasm-agent/1', package: o.package, slot: o.slot, pid: process.pid, start: procStart(process.pid), allowed: o.allowed,
     workspace: path.join(o.root, o.package), dir: A, pgPort: PG_PORT_BASE + o.slot, startedAt: new Date().toISOString(), child: null, state: 'starting' };
   writeAtomic(path.join(A, 'agent.json'), info); release(regFile, reg);
-  // 3. run the agent with its own environment; only this child is ever signalled
+  // 3. run the agent with its own environment; only this child is ever signalled. A `dotnet` shim in the agent's own bin dir routes heavy builds through the heavy mutex.
+  installShims(A, d.locks, o);
   const env = { ...process.env, HASM_LOCAL_ROOT: o.root, HASM_AGENT_SLOT: String(o.slot), HASM_AGENT_PACKAGE: o.package, HASM_AGENT_DIR: A, HASM_OUTBOX: path.join(A, 'outbox'),
-    CLAUDE_CONFIG_DIR: path.join(A, 'claude-home'), HASM_ISO_TMP: path.join(A, 'tmp'), HASM_PG_PORT: String(info.pgPort), HASM_LOCK_DIR: d.locks };
+    CLAUDE_CONFIG_DIR: path.join(A, 'claude-home'), HASM_ISO_TMP: path.join(A, 'tmp'), HASM_PG_PORT: String(info.pgPort), HASM_LOCK_DIR: d.locks,
+    TMPDIR: path.join(A, 'tmp'), PATH: path.join(A, 'bin') + path.delimiter + (process.env.PATH || '') };
   const child = cp.spawn(o.cmd[0], o.cmd.slice(1), { stdio: 'inherit', env });
   child.on('error', (e) => { process.stderr.write('multi-agent: cannot start: ' + e.message + '\n'); });
   await new Promise((r) => child.once('spawn', r).once('error', r));
@@ -124,15 +249,28 @@ async function start(o) {
   info.state = 'exited'; info.exitCode = code; info.child = null; info.endedAt = new Date().toISOString(); writeAtomic(path.join(A, 'agent.json'), info);
   undo(); process.exit(code);
 }
+// bin/dotnet: build-like subcommands run under `with-lock --kind heavy` (once; nested dotnet calls inside a held build are not re-locked); everything else runs directly.
+function installShims(A, locksDir, o) {
+  const self = process.argv[1]; const binDir = path.join(A, 'bin');
+  const real = (process.env.PATH || '').split(path.delimiter).filter((p) => p && path.resolve(p) !== path.resolve(binDir)).map((p) => path.join(p, 'dotnet')).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
+  if (!real) return;
+  const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+  const sh = `#!/bin/sh\n# generated by multi-agent.js: heavy dotnet steps hold the global heavy-build mutex\nREAL=${q(real)}\ncase "\${1:-}" in\n  build|restore|test|publish|pack|msbuild|vstest|clean)\n    if [ -n "\${HASM_HEAVY_HELD:-}" ]; then exec "$REAL" "$@"; fi\n    exec ${q(process.execPath)} ${q(self)} with-lock --kind heavy --root ${q(o.root)} --package ${q(o.package)} -- "$REAL" "$@";;\n  *) exec "$REAL" "$@";;\nesac\n`;
+  const f = path.join(binDir, 'dotnet'); const t = f + '.new.' + process.pid; fs.writeFileSync(t, sh, { mode: 0o755 }); fs.renameSync(t, f);
+}
 function status(o) {
-  const ag = activeAgents(o.root); const act = ag.filter((a) => a.active);
-  if (o.count) { console.log(String(act.length)); return; }
-  const holder = (k) => { const l = readJson(path.join(dirs(o.root).locks, k + '.lock')); return l && alive(l) ? { package: l.package || null, slot: l.slot || null, pid: l.pid } : null; };
-  const out = { max: MAX_SLOTS, active: act.length, agents: ag.map((a) => ({ package: a.package, slot: a.slot, active: a.active, state: a.state, pid: a.pid, childPid: a.child ? a.child.pid : null, pgPort: a.pgPort, workspace: a.workspace, startedAt: a.startedAt })),
-    heavyBuild: holder('heavy'), pgRun: holder('pg') };
+  let snap; try { snap = snapshot(o.root); } catch (e) { if (o.termSafe || o.count) { console.log('UNKNOWN: ' + e.message); process.exit(8); } throw e; }
+  const ag = snap.managed; const act = ag.filter((a) => a.active); const total = act.length + snap.scan.legacy.length;
+  if (o.count) { console.log(String(total)); return; }
+  if (o.termSafe) { const n = act.length + snap.scan.legacy.length + snap.scan.unknown.length; if (n === 0) { console.log('SAFE_TO_TERMINATE'); return; } console.log(`NOT_SAFE: managed=${act.length} legacy=${snap.scan.legacy.length} other-processes-in-workspaces=${snap.scan.unknown.length}`); process.exit(4); }
+  const holder = (k) => { const f = path.join(dirs(o.root).locks, k + '.lock'); if (!isHeld(f)) return null; const l = readJson(f) || {}; return { package: l.package || null, slot: l.slot || null, pid: l.pid || null }; };
+  const out = { max: MAX_SLOTS, active: total, managedActive: act.length,
+    agents: ag.map((a) => ({ package: a.package, slot: a.slot, active: a.active, orphan: a.orphan, state: a.state, pid: a.pid, childPid: a.child ? a.child.pid : null, pgPort: a.pgPort, workspace: a.workspace, startedAt: a.startedAt })),
+    legacy: snap.scan.legacy.map((l) => ({ package: l.package, pid: l.pid, workdir: l.workdir, allowListKnown: !!l.allowed })), otherProcesses: snap.scan.unknown, heavyBuild: holder('heavy'), pgRun: holder('pg') };
   if (o.json) { console.log(JSON.stringify(out, null, 1)); return; }
-  console.log(`agents active: ${out.active}/${MAX_SLOTS}   heavy-build: ${out.heavyBuild ? 'held by ' + out.heavyBuild.package : 'free'}   pg-run: ${out.pgRun ? 'held by ' + out.pgRun.package : 'free'}`);
-  for (const a of out.agents) console.log(`  slot ${a.slot}  ${a.package.padEnd(12)} ${a.active ? 'ACTIVE ' : 'inactive'} state=${a.state} pid=${a.pid} child=${a.childPid} pg-port=${a.pgPort}`);
+  console.log(`agents active: ${out.active}/${MAX_SLOTS} (legacy ${out.legacy.length})   heavy-build: ${out.heavyBuild ? 'held by ' + out.heavyBuild.package : 'free'}   pg-run: ${out.pgRun ? 'held by ' + out.pgRun.package : 'free'}`);
+  for (const a of out.agents) console.log(`  slot ${a.slot}  ${a.package.padEnd(12)} ${a.active ? (a.orphan ? 'ORPHAN ' : 'ACTIVE ') : 'inactive'} state=${a.state} pid=${a.pid} child=${a.childPid} pg-port=${a.pgPort}`);
+  for (const l of out.legacy) console.log(`  legacy     ${String(l.package).padEnd(12)} console pid=${l.pid} (started by the old launcher; counted, protected, never signalled)`);
 }
 function stop(o) {
   if (!o.package) die('--package is required'); const info = readJson(path.join(dirs(o.root).agents, o.package, 'agent.json'));
@@ -140,15 +278,18 @@ function stop(o) {
   process.kill(info.child.pid, 'SIGTERM'); console.log('SIGTERM sent to the recorded child pid ' + info.child.pid + ' of ' + o.package);
 }
 async function withLock(o) {
-  if (!['heavy', 'pg'].includes(o.kind)) die('--kind must be heavy or pg'); if (!o.cmd.length) die('a command after -- is required');
+  if (!['heavy', 'pg', 'prep'].includes(o.kind)) die('--kind must be heavy, pg or prep'); if (!o.cmd.length) die('a command after -- is required');
+  if (o.kind === 'prep' && !o.package) die('--package is required for --kind prep');
   const d = dirs(o.root); fs.mkdirSync(d.locks, { recursive: true, mode: 0o700 });
-  const f = path.join(d.locks, o.kind + '.lock'); const t0 = Date.now();
+  const held = o.kind === 'heavy' ? 'HASM_HEAVY_HELD' : o.kind === 'pg' ? 'HASM_PG_HELD' : null;
+  if (held && process.env[held]) { const r = cp.spawnSync(o.cmd[0], o.cmd.slice(1), { stdio: 'inherit' }); process.exit(r.status === null ? 1 : r.status); } // re-entrant: this process tree already holds it
+  const f = path.join(d.locks, (o.kind === 'prep' ? 'prep-' + o.package : o.kind) + '.lock'); const t0 = Date.now();
   const l = await acquire(f, { kind: o.kind, package: process.env.HASM_AGENT_PACKAGE || o.package || null, slot: Number(process.env.HASM_AGENT_SLOT || o.slot || 0) }, 24 * 3600 * 1000);
   if (!l) die('could not acquire the ' + o.kind + ' mutex');
   process.stderr.write(`multi-agent: ${o.kind} mutex acquired after ${Date.now() - t0} ms\n`);
-  const child = cp.spawn(o.cmd[0], o.cmd.slice(1), { stdio: 'inherit' });
+  const child = cp.spawn(o.cmd[0], o.cmd.slice(1), { stdio: 'inherit', env: held ? { ...process.env, [held]: '1' } : process.env });
   for (const sg of ['SIGTERM', 'SIGINT']) process.on(sg, () => { try { child.kill(sg); } catch { /* exited */ } });
-  const code = await new Promise((r) => child.once('close', (c, s) => r(c === null ? 128 + (os.constants.signals[s] || 0) : c)));
+  const code = await new Promise((r) => { child.once('error', () => r(127)); child.once('close', (c, s) => r(c === null ? 128 + (os.constants.signals[s] || 0) : c)); });
   release(f, l); process.exit(code);
 }
 async function main() {
@@ -158,10 +299,13 @@ async function main() {
     case 'status': case 'list': return status(o);
     case 'stop': return stop(o);
     case 'with-lock': return withLock(o);
-    case 'overlap': { if (!o.allowed.length) die('--allowed is required'); const r = checkOverlap(o); if (r) die('REFUSED: ' + r, 5); console.log('NO_OVERLAP'); return undefined; }
+    case 'overlap': {
+      if (!o.allowed.length) die('--allowed is required'); let r; try { const s = snapshot(o.root); r = checkOverlap(o, s.scan, s.managed); } catch (e) { die('cannot decide (' + e.message + '): fail closed', 8); }
+      if (r) die('REFUSED: ' + r, 5); console.log('NO_OVERLAP'); return undefined;
+    }
     default: die('usage: multi-agent.js start|status|stop|with-lock|overlap ... (see the header)');
   }
   return undefined;
 }
 if (require.main === module) main().catch((e) => die(e.stack || String(e), 1));
-module.exports = { globsOverlap, findOverlap, coordinationAreas, procStart, alive, acquire, release, MAX_SLOTS };
+module.exports = { pruneLocks, globsOverlap, globsIntersect, globMatch, findOverlap, cloudOwnedHit, coordinationAreas, procStart, alive, acquire, release, isHeld, scanProcesses, activeAgents, checkOverlap, MAX_SLOTS, CLOUD_OWNED, NEWFILE_PREFIXES };
