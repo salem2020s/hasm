@@ -217,7 +217,7 @@ function ItemPicker({ id, label, value, onChange, error }: { id: string; label: 
   const auth = useAuth();
   const load = useCallback((search: string) => auth.api.listInventoryItems({ search: search === "" ? undefined : search, limit: PICKER_LIMIT }).then((r) => ({ items: r.items, total: r.total })).catch((e) => { auth.handleError(e); throw e; }), [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`}>
+    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`} {...fieldSizeAttrs("L")}>
       <label htmlFor={`${id}-list`}>{label}<span aria-hidden="true" className="required"> *</span></label>
       <SearchPicker id={`${id}-list`} label={label} value={value} onChange={onChange} load={load} getId={(i: InventoryItem) => i.id} getLabel={(i: InventoryItem) => itemLabel(i, locale)}
         invalid={!!error} describedBy={error ? `${id}-error` : undefined} required />

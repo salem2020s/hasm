@@ -403,7 +403,10 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const { barRef, keepFocusAboveBar } = useStickyActionBar(true);   // Save/Cancel stay reachable on every tab (shared with the commercial, stock and stocktake editors)
   const tabs: TabItem[] = [
     { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: linesDirty },
-    ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <EventsTable events={current.events} format={format} /> } as TabItem] : []),
+    ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <>
+      <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} />
+      <EventsTable events={current.events} format={format} />
+    </> } as TabItem] : []),
   ];
 
   const accountLabel = isNew ? (() => { const a = creatable.find((x) => x.id === form.cashAccountId); return a ? `${a.code} — ${cashAccountName(a, locale)}` : ""; })() : labels.account(current.cashAccountId);
@@ -412,7 +415,6 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   return (
     <>
       <h2 className="card-title">{t(isNew ? "cashv.form_new" : "cashv.form_edit")}</h2>
-      {current && <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} />}
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}

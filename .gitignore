@@ -16,6 +16,7 @@
 # React / Node.js
 **/node_modules/
 **/dist/
+**/dist-hosting/
 **/coverage/
 
 # Rust / Tauri

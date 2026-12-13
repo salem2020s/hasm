@@ -199,6 +199,12 @@ public sealed partial class PermissionCatalog
         // Purchase accounting mapping (Phase 3.15 slice S4a, docs/PHASE-3.15-S4A-PLAN.md, D-313 Q-P1 A, plan section 6 name `company.purchasemappings`): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and
         // approve (approve, reject). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, D-254; a test proves it); the whole resource is privileged (PrivilegedAccess). INERT: no route and no consumer exists in S4a.
         new("company.purchasemappings", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
+        // Cheque register read (Phase 3.19 read slice, docs/api-contracts/cheques-receivables-read.md): BRANCH-scoped (a cheque belongs to its branch). View only (list, due-soon, detail); there is no write permission because the register has no
+        // authorized write path yet (Q-CHQ-4). CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A; a test proves it): nobody can obtain this code until a reviewed preset migration.
+        new("company.cheques", ScopeKind.Branch, [PermissionAction.View]),
+        // Receivables read (Phase 3.17 read slice, docs/PHASE-3.17.md section 6 "company.receivables.read family"): BRANCH-scoped (an open item belongs to its branch; totals only count the branches the caller holds). View only: open items and ageing.
+        // CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened; a test proves it).
+        new("company.receivables", ScopeKind.Branch, [PermissionAction.View]),
         // Company mode policy per business flow (Phase 3.13 G7, D-313, D-314, D-317): COMPANY-scoped (a policy governs every branch). View, configure (create, edit, submit and cancel a draft) and approve (approve or reject). The design named the
         // draft permission "manage"; the catalog has no such action and "configure" is the existing action for company-level configuration (retention, parties). In NO preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A):
         // nobody can obtain these codes until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
@@ -393,6 +399,8 @@ public sealed partial class PermissionCatalog
         public const string FlowModeConfigure = "company.flowmode.configure";
         public const string FlowModeApprove = "company.flowmode.approve";
         public const string ReconciliationView = "company.reconciliation.view";
+        public const string ChequesView = "company.cheques.view";
+        public const string ReceivablesView = "company.receivables.view";
         public const string CommercialAccountingView = "company.commercialaccounting.view";
         public const string CommercialAccountingConfigure = "company.commercialaccounting.configure";
         public const string CommercialAccountingApprove = "company.commercialaccounting.approve";
@@ -480,6 +488,8 @@ public static class PresetRoles
         [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
     /// <summary>The reconciliation report permission (Phase 3.13 slice S4-R1, D-318): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] ReconciliationCodes = [PermissionCatalog.Codes.ReconciliationView];
+    /// <summary>The cheque register and receivables read permissions (Phase 3.19 and 3.17 read slices): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
+    private static readonly string[] ReceivablesChequeCodes = [PermissionCatalog.Codes.ChequesView, PermissionCatalog.Codes.ReceivablesView];
     /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The expiry correction permission (Phase 3.8C S3b, D-483): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
@@ -493,7 +503,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. SalesCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. SalesCodes, .. PurchaseMappingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. ReceivablesChequeCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove, PermissionCatalog.Codes.CompensationPlansExecute]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

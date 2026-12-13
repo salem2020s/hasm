@@ -62,6 +62,7 @@ describe("company MFA policy screen", () => {
     await openByHash();
     expect(screen.getByTestId("mfapolicy-readonly")).toBeInTheDocument();
     expect(screen.queryByTestId("mfapolicy-save")).toBeNull();
+    expect(screen.queryByLabelText(A("mfapolicy.approval.label"))).toBeNull();
     expect(kindRadio("all")).toBeDisabled();
   });
 
@@ -103,6 +104,50 @@ describe("company MFA policy screen", () => {
     await userEvent.click(screen.getByTestId("mfapolicy-save"));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: A("mfapolicy.confirm") }));
     await waitFor(() => expect(client.putMfaPolicy).toHaveBeenCalledWith({ policy: "roles", roleIds: [R2.id, R1.id] }, 3));
+  });
+
+  it.each(["ar", "en"] as const)("keeps the policy draft through independent-approval refusals (%s)", async (locale) => {
+    const id = "215b2fa9-9379-44f6-8a09-7262aa457b28";
+    const text = locale === "ar" ? A : E;
+    const putMfaPolicy = vi.fn()
+      .mockRejectedValueOnce(new ApiError(403, "approval_required"))
+      .mockRejectedValueOnce(new ApiError(403, "approval_unavailable"))
+      .mockResolvedValueOnce({ ...OFF, revision: 9 });
+    setupScreen({ getMfaPolicy: vi.fn().mockResolvedValue({ ...OFF, policy: "all", revision: 8 }), putMfaPolicy });
+    await openByHash();
+    if (locale === "en") await userEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
+    await userEvent.click(kindRadio("off"));
+    const save = screen.getByTestId("mfapolicy-save");
+    await userEvent.click(save);
+    expect(await screen.findByTestId("mfapolicy-error")).toHaveTextContent(text("error.approval_required"));
+    expect(putMfaPolicy).toHaveBeenNthCalledWith(1, { policy: "off", roleIds: [] }, 8);
+    expect(kindRadio("off")).toBeChecked();
+    await userEvent.click(save);
+    const dialog = within(await screen.findByRole("dialog"));
+    const input = dialog.getByLabelText(text("mfapolicy.approval.label"));
+    const confirm = dialog.getByRole("button", { name: text("mfapolicy.confirm") });
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAttribute("autocomplete", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
+    expect(input).toHaveAttribute("dir", "ltr");
+    await userEvent.type(input, "bad format");
+    expect(confirm).toBeDisabled();
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(text("mfapolicy.approval.format")));
+    expect(putMfaPolicy).toHaveBeenCalledTimes(1);
+    await userEvent.clear(input);
+    await userEvent.type(input, id);
+    await userEvent.click(confirm);
+    expect(await screen.findByTestId("mfapolicy-error")).toHaveTextContent(text("error.approval_unavailable"));
+    expect(kindRadio("off")).toBeChecked();
+    expect(putMfaPolicy).toHaveBeenNthCalledWith(2, { policy: "off", roleIds: [], approvalRequestId: id }, 8);
+    await userEvent.click(save);
+    const retry = within(await screen.findByRole("dialog"));
+    expect(retry.getByLabelText(text("mfapolicy.approval.label"))).toHaveValue(id);
+    await userEvent.click(retry.getByRole("button", { name: text("mfapolicy.confirm") }));
+    expect(await screen.findByTestId("mfapolicy-notice")).toHaveTextContent(text("mfapolicy.saved"));
+    expect(putMfaPolicy).toHaveBeenNthCalledWith(3, { policy: "off", roleIds: [], approvalRequestId: id }, 8);
+    expect(screen.queryByLabelText(text("mfapolicy.approval.label"))).toBeNull();
   });
 
   it("409 mfa_policy_requires_own_enrolment explains it and links to the security settings; the policy is not shown as saved", async () => {

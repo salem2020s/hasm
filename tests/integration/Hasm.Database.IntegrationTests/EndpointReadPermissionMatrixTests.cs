@@ -144,6 +144,15 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
             if (res.Status != HttpStatusCode.Forbidden || EndpointPermissionMatrixTests.ErrorOf(res) != "forbidden") failures.Add($"{g} ({path}) -> {Snip(res)}");
         }
         Assert.True(failures.Count == 0, $"{failures.Count} GET route(s) did not answer 403 forbidden to a member without permissions:\n" + string.Join("\n", failures));
+        // 403 before 400: with an invalid or unknown query the cheque and receivables routes still answer 403 (permission precedes parameter validation)
+        var badQueries = new[] { "/api/v1/company/cheques?limit=-1&bogus=1", "/api/v1/company/cheques/due-soon?days=x&bogus=1", $"/api/v1/company/cheques/{Guid.NewGuid()}?bogus=1", "/api/v1/company/receivables/open-items?kind=nonsense&limit=-1&bogus=1", "/api/v1/company/receivables/ageing?asOf=nope&buckets=x&bogus=1" };
+        var order = new List<string>();
+        foreach (var path in badQueries)
+        {
+            var res = await Get(path, cookie);
+            if (res.Status != HttpStatusCode.Forbidden || EndpointPermissionMatrixTests.ErrorOf(res) != "forbidden") order.Add($"{path} -> {Snip(res)}");
+        }
+        Assert.True(order.Count == 0, "permission must precede parameter validation (403, never 400):\n" + string.Join("\n", order));
     }
 
     [PostgresFact]

@@ -1184,7 +1184,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     /** Needs `access.mfapolicy.update`; a fresh second-factor proof (the step-up host handles 401 `mfa_step_up_required`). 409 `mfa_policy_requires_own_enrolment`: the caller has no authenticator and the change would require one of them.
      * `revision` (from the last GET or save answer) is sent as If-Match: 412 `revision_conflict` when the policy was changed meanwhile (the error carries `currentRevision`), 428 `precondition_required` without it. The step-up
      * retry repeats the identical request, so the same If-Match. */
-    putMfaPolicy: (body: { policy: MfaPolicyKind; roleIds?: string[] }, revision: number) => request<MfaPolicy>("PUT", "/api/v1/access/mfa-policy", { body, ifMatch: revision }),
+    putMfaPolicy: (body: { policy: MfaPolicyKind; roleIds?: string[]; approvalRequestId?: string }, revision: number) => request<MfaPolicy>("PUT", "/api/v1/access/mfa-policy", { body, ifMatch: revision }),
     listAccessRoles: () => get<{ roles: AccessRole[] }>("/api/v1/access/roles"),
     /** Server requires company-wide access.members.view. The inbox needs only IDs and display names. */
     listAccessMemberNames: async (signal?: AbortSignal) => {
