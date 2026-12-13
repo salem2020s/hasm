@@ -53,3 +53,15 @@ Cannot be specified: the A13 commit does not exist; 4 of the 6 pins are target a
 ## Item C-7 (proposal, optional): merge-gate noise on already-merged PRs
 Observation (PR #785): run 49146518102 of `.github/workflows/merge-gate.yml` started 18:23:43Z, three minutes after the merge (18:20:23Z), because the `labeled` event (`ci-change-approved` applied 18:23:41Z by the owner after the merge) triggers the workflow on the closed PR; the gate then fails closed (PR closed, `main` advanced). Not a regression: the pre-merge run 49146055273 passed on the same head, and every check of the post-merge `main` commit 46928e10 is green.
 Proposed change (protected file, NOT applied, needs your explicit instruction): add `if: github.event.pull_request.state == 'open'` at job level of `merge-gate` so a closed or merged PR skips the job instead of failing; no check on an open PR changes. Practical alternative with no code change: apply `ci-change-approved` before the merge, not after.
+
+## Owner authorization recorded (2026-12-13, owner message in the session; hashes are those of the patch bytes above)
+| Item | SHA-256 | Authorized | Condition |
+|---|---|---|---|
+| C-1 | 580ea1309f50ab2f1b8a55005e9e34c67e1cc41c5ae49bd5133820e81077bb6a | yes | for the 0072-0075 integration PR only (commit 99cb55a6 added-lines verified identical to the patch) |
+| C-3a (SA-04) | cc76eec65bd9d5d41ba3dd1dcc00fdeefa4ef3d6ba2a95cd1b30847c3d2b9c50 | conditional | verified upstream provenance of the pinned SHAs (NOT YET VERIFIED) |
+| C-3b (SA-05) | 14d3370c2ead011f6d763d4bf751719df01e7da8d9cf2765c9b64ac35623fff7 | conditional | successful validation (NOT YET DONE) |
+| C-4 step 1 | a90544f034dd9c137a3b01f5944944774d990962f91d6af48a7f9221667bb49e | conditional | actual hosted test count |
+| C-5 | 32769cc06d6fc6931c90f337ab55aa404c7e30692cdef7d9cc75368d4ddbffd9 | conditional | independent security and database review (NOT YET DONE) |
+| C-4 step 2, C-6 | - | NOT authorized | - |
+| C-7 | - | patch to be prepared, independently verified and presented for approval | labels requested separately |
+Labels (`ci-change-approved`) are never applied by an agent; they are requested from the owner per PR.
