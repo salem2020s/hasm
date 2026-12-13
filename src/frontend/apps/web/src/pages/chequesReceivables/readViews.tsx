@@ -1,11 +1,45 @@
 import { ApiError, type Branch } from "@hasm/api-client";
-import { SearchPicker, useI18n, type DataTableColumn } from "@hasm/ui";
+import { PREFERENCE_KEYS, SearchPicker, useI18n, usePreferenceStore, usePreferenceVersion, type DataTableColumn } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../../auth";
 import { ErrorState, Field, errorText, fieldErrors } from "../../components";
 import { formatDateOnly } from "../../format";
 import { localName } from "../../ledgerCommon";
 import { useDisplayFormat } from "../../useDisplayFormat";
+
+const REPORT_TABS = {
+  cheques: ["register", "due_soon"],
+  receivables: ["open_items", "ageing"],
+} as const;
+
+type ReportScreen = keyof typeof REPORT_TABS;
+function reportTabs(raw: unknown): Partial<Record<ReportScreen, string>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const data = raw as Record<string, unknown>;
+  return Object.fromEntries((Object.keys(REPORT_TABS) as ReportScreen[])
+    .filter((screen) => (REPORT_TABS[screen] as readonly unknown[]).includes(data[screen]))
+    .map((screen) => [screen, data[screen] as string]));
+}
+
+/** Opt-in read-only report preference. Call only for a normal screen visit; a route can
+ * choose its own active tab without writing over this preference. */
+export function useRememberedReportTab<S extends ReportScreen>(screen: S) {
+  type Id = (typeof REPORT_TABS)[S][number];
+  const store = usePreferenceStore();
+  const version = usePreferenceVersion();
+  const load = () => (reportTabs(store?.get(PREFERENCE_KEYS.reportTabs))[screen] ?? REPORT_TABS[screen][0]) as Id;
+  const [selected, setSelected] = useState(load);
+  useEffect(() => {
+    setSelected((reportTabs(store?.get(PREFERENCE_KEYS.reportTabs))[screen] ?? REPORT_TABS[screen][0]) as Id);
+  }, [screen, store, version]);
+  const choose = (id: string) => {
+    if (!(REPORT_TABS[screen] as readonly string[]).includes(id)) return;
+    setSelected(id as Id);
+    const previous = reportTabs(store?.get(PREFERENCE_KEYS.reportTabs));
+    store?.set(PREFERENCE_KEYS.reportTabs, { ...previous, [screen]: id });
+  };
+  return [selected, choose] as const;
+}
 
 export interface EntityFilters { branchId: string; partyId: string }
 export const maxReadOffset = 100_000;

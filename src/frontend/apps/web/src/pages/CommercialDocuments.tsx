@@ -16,6 +16,10 @@ import { formatCommercialMoneyText, formatRateText, resolveCommercialScales, typ
 import { useDisplayFormat } from "../useDisplayFormat";
 import { blankToNull, invName } from "./inventoryCommon";
 
+const COMPACT_QUANTITY_CHARACTERS = 7;
+const QUANTITY_GLYPH_ALLOWANCE = 4;
+const MAX_VISIBLE_QUANTITY_CHARACTERS = 30;
+
 /**
  * Commercial documents (Phase 3.13 S6, owner decision D-079): the drafts of the commercial documents and their life cycle (submit, withdraw, approve, reject, cancel) with the official number and the server-sealed totals.
  * ONE implementation for Web and Windows Desktop. The screen only DRIVES the server: authorization (branch-scoped permissions, separation of duties), validation, pricing, taxes, numbering, the fiscal period, the life
@@ -237,7 +241,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<string>("lines");
+  const [tab, setTab] = useState<string>(linked ? "history" : "lines");
   const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Note is a disclosure: closed until it holds text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel">(null);
@@ -342,13 +346,13 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createCommercialDocument(toInput()); onChanged(t("commdoc.created")); setBase(snapshot(form)); onSwitch(d.id); }
-      else { await auth.api.updateCommercialDocument(editor.id, toInput(), doc!.revision); setBase(snapshot(form)); onChanged(t("commdoc.saved")); await load(); }
+      else { historyActivity.acknowledgeOwnChange(await auth.api.updateCommercialDocument(editor.id, toInput(), doc!.revision)); setBase(snapshot(form)); onChanged(t("commdoc.saved")); await load(); }
     } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
-  async function act(run: () => Promise<unknown>, message: string | ((result: unknown) => string)) {
+  async function act(run: () => Promise<CommercialDocument>, message: string | ((result: CommercialDocument) => string)) {
     setBusy(true); setError(null); setConflict(false); setDialog(null); setConfirmSubmit(false); setActionNotice(null);
-    try { const result = await run(); const text = typeof message === "function" ? message(result) : message; onChanged(text); setActionNotice(text); await load(); setReason(""); } catch (err) { showServerError(err); } finally { setBusy(false); }
+    try { const result = await run(); historyActivity.acknowledgeOwnChange(result); const text = typeof message === "function" ? message(result) : message; onChanged(text); setActionNotice(text); await load(); setReason(""); } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
   if (loading) return <Loading />;
@@ -376,8 +380,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
-                    <td role="cell" className="commercial-line-quantity" data-expanded-quantity={l.quantity.length >= 8 || undefined}
-                      style={{ "--commercial-quantity-digits": Math.min(l.quantity.length + 4, 34) } as CSSProperties}>
+                    <td role="cell" className="commercial-line-quantity" data-expanded-quantity={l.quantity.length > COMPACT_QUANTITY_CHARACTERS || undefined}
+                      style={{ "--commercial-quantity-digits": Math.min(l.quantity.length, MAX_VISIBLE_QUANTITY_CHARACTERS) + QUANTITY_GLYPH_ALLOWANCE } as CSSProperties}>
                       <span className="commercial-line-label" aria-hidden="true">{t("commdoc.quantity")}</span>
                       <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
@@ -401,7 +405,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       content: <LinksPanel doc={doc} canLink={can("company.commercialdocs.update")} canClose={can("company.commercialdocs.close")} />,
     } as TabItem] : []),
     ...(doc ? [{
-      id: "history", activityLabel: historyActivity, label: t("commdoc.tab.history"),
+      id: "history", label: t("commdoc.tab.history"), activityLabel: historyActivity.label,
       content: (
         <>
           <DocumentActivity source="commercial" id={doc.id} revision={doc.revision} active={tab === "history"} />
@@ -485,7 +489,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
             <span className="jrn-metric">{t("commdoc.total_gross")}: <b>{showAmount(doc.totalGross, doc.currency, format, prec, "taxMoneyDecimals", "total-gross")}</b></span>
           </section>
         )}
-        <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
+        <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" initialFocus={linked ? "history" : undefined} />
         <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
         <div className="actions jrn-actions" data-testid="commercial-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
@@ -493,7 +497,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
           {doc && status === 1 && can("company.commercialdocs.submit") && <button type="button" disabled={busy || dirty} title={dirty ? t("commdoc.save_first") : undefined} onClick={() => setConfirmSubmit(true)}>{t("commdoc.submit")}</button>}
           {doc && status === 2 && can("company.commercialdocs.submit") && <button type="button" disabled={busy} onClick={() => void act(() => auth.api.withdrawCommercialDocument(doc.id, rev), t("commdoc.withdrawn"))}>{t("commdoc.withdraw")}</button>}
           {doc && status === 2 && canDecide && !notEligible && <button type="button" className="primary" data-testid="approve" disabled={busy || mine} title={mine ? t("commdoc.self_approval") : undefined}
-            onClick={() => void act(() => auth.api.approveCommercialDocument(doc.id, rev), (r) => ((r as CommercialDocument).status === 3 ? t("commdoc.approved") : t("commdoc.decision_recorded")))}>{t("commdoc.approve")}</button>}
+            onClick={() => void act(() => auth.api.approveCommercialDocument(doc.id, rev), (r) => (r.status === 3 ? t("commdoc.approved") : t("commdoc.decision_recorded")))}>{t("commdoc.approve")}</button>}
           {doc && status === 2 && canDecide && !stageRoleMissing && <button type="button" data-testid="reject" disabled={busy || mine} onClick={() => { setReason(""); setReasonError(null); setDialog("reject"); }}>{t("commdoc.reject")}</button>}
           {doc && status !== 5 && can("company.commercialdocs.cancel") && <button type="button" className="danger" data-testid="cancel-document" disabled={busy} onClick={() => { setReason(""); setReasonError(null); setDialog("cancel"); }}>{t("commdoc.cancel_document")}</button>}
         </div>

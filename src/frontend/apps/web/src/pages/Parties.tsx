@@ -252,7 +252,7 @@ function PartyEditor({ editor, caps, onClose, onChanged, onSwitch }: { editor: E
     {
       id: "details", label: t("pty.tab.details"), invalid: invalid.has("details"), dirty: dirtyLocal,
       content: (
-        <div className="fields">
+        <div className="fields fields-readable">
           <Field id="pty-code" size="S" label={t("pty.code")} required hint={t("pty.code_hint")} error={errors.code}>{(aria) => <input {...aria} dir="ltr" value={form.code} readOnly={!canEditLocal} maxLength={30} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} autoComplete="off" />}</Field>
           <Field id="pty-name" size="L" label={t("pty.display_name")} required error={errors.displayName}>{(aria) => <input {...aria} value={form.displayName} readOnly={!canEditLocal} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />}</Field>
           <Field id="pty-notes" size="Fluid" label={t("pty.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEditLocal} rows={3} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>

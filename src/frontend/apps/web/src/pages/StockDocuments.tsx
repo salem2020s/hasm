@@ -202,7 +202,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("lines");
+  const [tab, setTab] = useState(linked ? "history" : "lines");
   const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "post" | "reverse">(null);
@@ -304,13 +304,13 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStockDocument(toInput()); onChanged(t("stock.created")); setBase(snapshot(form)); onSwitch(d.id); }
-      else { const d = await auth.api.updateStockDocument(editor.id, toInput(), doc!.revision); setDoc(d); setBase(snapshot(form)); onChanged(t("stock.saved")); await load(); }
+      else { const d = await auth.api.updateStockDocument(editor.id, toInput(), doc!.revision); historyActivity.acknowledgeOwnChange(d); setDoc(d); setBase(snapshot(form)); onChanged(t("stock.saved")); await load(); }
     } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
-  async function act(run: () => Promise<unknown>, message: string, onPosting = false) {
+  async function act(run: () => Promise<StockDocument | StockPosting>, message: string, onPosting = false) {
     setBusy(true); setError(null); setConflict(false); setDialog(null); setConfirmSubmit(false);
-    try { await run(); onChanged(message); await load(); setReason(""); }
+    try { const changed = await run(); if ("revision" in changed) historyActivity.acknowledgeOwnChange(changed); onChanged(message); await load(); setReason(""); }
     catch (err) { showServerError(err, onPosting); } finally { setBusy(false); }
   }
 
@@ -460,7 +460,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       ),
     } as TabItem] : []),
     ...(doc ? [{
-      id: "history", activityLabel: historyActivity, label: t("stock.tab.history"),
+      id: "history", label: t("stock.tab.history"), activityLabel: historyActivity.label,
       content: (
         <>
           <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} active={tab === "history"} />
@@ -515,7 +515,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
-        <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
+        <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" initialFocus={linked ? "history" : undefined} />
         {!isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stock-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

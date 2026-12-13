@@ -18,7 +18,7 @@ import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDat
  * currency (D-211 Q7); the server and PostgreSQL decide that, the branch permission for BOTH accounts, the active-account rules, optimistic concurrency (If-Match) and idempotent creation. States: draft, submitted, cancelled
  * ONLY: there is no approval, number, journal entry or balance (D-214) and none is offered. A submitted transfer can only be cancelled, with a reason. The screen is a simple form: no tabs.
  */
-type Editor = { mode: "new" } | { mode: "open"; transfer: CashTransfer };
+type Editor = { mode: "new" } | { mode: "open"; transfer: CashTransfer; createdInEditor?: boolean };
 const P = "company.cashtransfers";
 
 interface Form { fromAccountId: string; toAccountId: string; date: string; amount: string; reference: string; note: string }
@@ -155,12 +155,12 @@ export function CashTransfersPage() {
 
       {editor && (
         <TransferForm
-          key={editor.mode === "open" ? editor.transfer.id : "new"}
+          key={editor.mode === "open" && !editor.createdInEditor ? editor.transfer.id : "new"}
           initial={editor.mode === "open" ? editor.transfer : null}
           lookups={lookups}
           onClose={() => guard(() => { if (linked) navigate(linked.base); else setEditor(null); })}
           onChanged={changed}
-          onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", transfer: v }); }}
+          onCreated={(v, message) => { setNotice(message); setEditor({ mode: "open", transfer: v, createdInEditor: true }); }}
           onNotice={setNotice}
         />
       )}
@@ -230,7 +230,8 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     }
   }
 
-  const [tab, setTab] = useState("editor");
+  const linked = useDocumentRoute();
+  const [tab, setTab] = useState(linked ? "history" : "editor");
   const historyActivity = useHistoryActivity(current, tab === "history");
 
   async function save(e: FormEvent) {
@@ -245,9 +246,12 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       if (current === null) {
         const saved = await auth.api.createCashTransfer({ ...body(), fromAccountId: form.fromAccountId, toAccountId: form.toAccountId, idempotencyKey: createKey.keyFor(signature(form)) });
         createKey.rotate();
+        apply(saved);
         onCreated(saved, saved.replayed ? t("cashx.replayed") : t("cashx.created"));
       } else {
-        apply(await auth.api.updateCashTransfer(current.id, { ...body(), fromAccountId: current.fromAccountId, toAccountId: current.toAccountId }, current.revision));
+        const saved = await auth.api.updateCashTransfer(current.id, { ...body(), fromAccountId: current.fromAccountId, toAccountId: current.toAccountId }, current.revision);
+        historyActivity.acknowledgeOwnChange(saved);
+        apply(saved);
         onNotice(t("cashx.updated"));
       }
     } catch (err) { failure(err); } finally { setBusy(false); }
@@ -256,7 +260,11 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
   async function act(call: (v: CashTransfer) => Promise<CashTransfer>, message: string) {
     if (!current) return;
     setBusy(true); setError(null); setConflict(false); onNotice(null);
-    try { apply(await call(current)); onNotice(message); } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
+    try {
+      const updated = await call(current);
+      historyActivity.acknowledgeOwnChange(updated);
+      apply(updated); onNotice(message);
+    } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
   }
 
   async function reloadLatest() {
@@ -311,13 +319,13 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashx.form_section")}>
-        {current ? <Tabs label={t("cashx.form_section")} value={tab} onChange={setTab} testId="cx-tabs" tabs={[
-          { id: "editor", label: t("nc.editor"), content: editorFields },
-          { id: "history", label: t("cashd.history"), activityLabel: historyActivity, content: <>
+        <Tabs hideSingleTab label={t("cashx.form_section")} value={tab} onChange={setTab} testId="cx-tabs" initialFocus={linked ? "history" : undefined} tabs={[
+          { id: "editor", label: t("nc.editor"), dirty, content: editorFields },
+          ...(current ? [{ id: "history", label: t("cashd.history"), activityLabel: historyActivity.label, content: <>
             <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} active={tab === "history"} />
             <Card title={t("cashd.history")}><EventsTable events={current.events} format={format} /></Card>
-          </> },
-        ]} /> : editorFields}
+          </> }] : []),
+        ]} />
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions">
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>

@@ -29,8 +29,13 @@ export function useHistoryActivity(document: { id: string; revision: number } | 
       setSeen((previous) => selected || previous?.id !== id ? { id, revision } : previous);
     }
   }, [id, revision, selected]);
-  return !selected && seen?.id === id && revision !== undefined && seen && revision > seen.revision
+  const label = !selected && seen?.id === id && revision !== undefined && seen && revision > seen.revision
     ? t("nc.new_activity") : undefined;
+  function acknowledgeOwnChange(saved: { id: string; revision: number }) {
+    setSeen((previous) => previous?.id === saved.id && previous.revision === saved.revision - 1
+      ? saved : previous);
+  }
+  return { label, acknowledgeOwnChange };
 }
 
 export function DocumentActivity({ source, id, revision, active }: { source: ActivitySource; id: string; revision: number; active: boolean }) {

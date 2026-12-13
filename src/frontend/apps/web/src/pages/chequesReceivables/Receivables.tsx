@@ -1,5 +1,5 @@
 import type { AgeingCurrencyTotal, AgeingPartyRow, ReceivableKind } from "@hasm/api-client";
-import { DataTable, Pagination, Tabs, useRememberedReportTab, useI18n, usePagination } from "@hasm/ui";
+import { DataTable, Pagination, Tabs, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useState } from "react";
 import { useAuth } from "../../auth";
 import { Field, PageHeader, requireTotal } from "../../components";
@@ -7,7 +7,7 @@ import { currencyDecimals, formatAmountText } from "../../format";
 import { toLatinDigits } from "../../ledgerCommon";
 import { AmountCell, ReportFormatProvider } from "../../reportComponents";
 import { useScreenRefresh } from "../../screenRefresh";
-import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
+import { useRememberedReportTab, EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
 type ReceivablesTab = "open_items" | "ageing";
 interface Filters extends EntityFilters { kind: ReceivableKind; asOf: string; buckets: string }

@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
-import { PREFERENCE_KEYS } from "./PreferenceStore";
-import { usePreferenceStore, usePreferenceVersion } from "./ViewPreferences";
 
 /**
  * The one shared Tabs component (HASM UI standard for tabs): used by Web and Tauri alike. Sections of ONE screen only (never separate modules or sequential steps).
@@ -32,46 +30,14 @@ export interface TabsProps {
   defaultValue?: string;
   onChange?: (id: string) => void;
   testId?: string;
-}
-
-const REPORT_TABS = {
-  cheques: ["register", "due_soon"],
-  receivables: ["open_items", "ageing"],
-} as const;
-
-type ReportScreen = keyof typeof REPORT_TABS;
-function reportTabs(raw: unknown): Partial<Record<ReportScreen, string>> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const data = raw as Record<string, unknown>;
-  return Object.fromEntries((Object.keys(REPORT_TABS) as ReportScreen[])
-    .filter((screen) => (REPORT_TABS[screen] as readonly unknown[]).includes(data[screen]))
-    .map((screen) => [screen, data[screen] as string]));
-}
-
-/** Opt-in read-only report preference. Call only for a normal screen visit; a route can
- * choose its own active tab without writing over this preference. */
-export function useRememberedReportTab<S extends ReportScreen>(screen: S) {
-  type Id = (typeof REPORT_TABS)[S][number];
-  const store = usePreferenceStore();
-  const version = usePreferenceVersion();
-  const load = () => (reportTabs(store?.get(PREFERENCE_KEYS.reportTabs))[screen] ?? REPORT_TABS[screen][0]) as Id;
-  const [selected, setSelected] = useState(load);
-  useEffect(() => {
-    setSelected((reportTabs(store?.get(PREFERENCE_KEYS.reportTabs))[screen] ?? REPORT_TABS[screen][0]) as Id);
-  }, [screen, store, version]);
-  const choose = (id: string) => {
-    if (!(REPORT_TABS[screen] as readonly string[]).includes(id)) return;
-    setSelected(id as Id);
-    const previous = reportTabs(store?.get(PREFERENCE_KEYS.reportTabs));
-    store?.set(PREFERENCE_KEYS.reportTabs, { ...previous, [screen]: id });
-  };
-  return [selected, choose] as const;
+  initialFocus?: string;
+  hideSingleTab?: boolean;
 }
 
 /** Width of the edge fade in app.css (`--tabs-fade-start/end`); an active tab is scrolled clear of it. */
 const FADE_REM = 1.75;
 
-export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: TabsProps) {
+export function Tabs({ tabs, label, value, defaultValue, onChange, testId, initialFocus, hideSingleTab }: TabsProps) {
   const { t, direction } = useI18n();
   const base = useId();
   const [inner, setInner] = useState(defaultValue ?? tabs.find((x) => !x.disabled)?.id ?? tabs[0]?.id ?? "");
@@ -79,6 +45,15 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
   const active = value ?? inner;
   const enabled = tabs.filter((x) => !x.disabled);
   const tabKey = tabs.map((x) => x.id).join("\u0000");
+
+  const focused = useRef(false);
+  useEffect(() => {
+    const target = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!focused.current && initialFocus === active && target) {
+      focused.current = true;
+      target.focus();
+    }
+  }, [active, initialFocus, tabKey]);
 
   // Overflow cue: which edge(s) of the strip hide further tabs. scrollLeft is negative in RTL, so the distance travelled is its absolute value (inline-start = 0).
   const [more, setMore] = useState({ start: false, end: false });
@@ -152,7 +127,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
 
   return (
     <div className="tabs-root" data-testid={testId}>
-      <div className="tabs-strip" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
+      <div hidden={hideSingleTab && tabs.length === 1} className="tabs-strip" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
       <div role="tablist" aria-label={label} className="tabs" ref={listRef}>
         {tabs.map((x) => (
           <button key={x.id} type="button" role="tab" id={`${base}-tab-${x.id}`} data-tab={x.id} aria-selected={active === x.id} aria-controls={`${base}-panel-${x.id}`}

@@ -108,7 +108,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         expect(two.display).toBe("table-row");
         expect(Math.abs(two.date - 168)).toBeLessThanOrEqual(2);
         expect(Math.abs(two.branch - 256)).toBeLessThanOrEqual(2);
-        expect(Math.abs(two.description - (vp.width === 1366 ? 612 : 1024))).toBeLessThanOrEqual(2);
+        expect(Math.abs(two.description - (vp.width === 1366 ? 670 : 1024))).toBeLessThanOrEqual(2);
         expect(two.header).toBeLessThanOrEqual(locale === "ar" ? 138 : 134);
         expect(two.oneRow).toBe(true);
       }
@@ -154,9 +154,9 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         await expect(desc).toBeFocused();
         const gridFits = await line.evaluate((row) => {
           const wrap = row.closest(".jrn-grid-wrap")!;
-          return wrap.scrollWidth <= wrap.clientWidth + 1;
+          return wrap.scrollWidth - wrap.clientWidth;
         });
-        expect(gridFits, `journal fits at ${size.width}×${size.height}`).toBe(true);
+        expect(gridFits, `journal fits at ${size.width}×${size.height}`).toBeLessThanOrEqual(1);
         await expect(desc).toHaveValue("Synthetic journal line");
         expect(await desc.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([3, 10]);
         await expect(debit).toHaveValue("825.125");

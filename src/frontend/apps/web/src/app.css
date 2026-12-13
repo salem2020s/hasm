@@ -131,6 +131,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+.fields-readable { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--field-l-min)), 1fr)); }
 /* RM-3 stretch guard (G6): the column logic is unchanged (same column count as before RM-3 at every width); instead each unroled field is capped at the M role maximum and start-aligned, so a wide operational workspace adds columns and never stretches an input. Fields with a role (data-field-size) and full-row fields keep their own rules. */
 .fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { inline-size: 100%; max-inline-size: var(--field-m-max); justify-self: start; }
 /* RM-3 fallback guard (G6) for operational screens until RM-7 gives every field a role: an unroled field outside a .fields grid never grows beyond the Fluid role maximum (64rem, below the 72rem column those screens had before RM-3); fields inside tables keep filling their cell. */
@@ -338,6 +339,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-topbar button { min-height: var(--touch-target); }
 .app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
 /* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+/* Keep the DF-03 operational frame at its approved 1920px reference width,
+   while allowing it to grow as the viewport gets wider. */
+.app-main .content[data-width-policy="operational"] { max-inline-size: max(1680px, calc(100vw - 240px)); }
 .app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
 .app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
@@ -475,7 +479,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .jrn-grid thead th { position: sticky; inset-block-start: 0; z-index: 2; }
   .jrn-grid :is(input, select, button) { scroll-margin-block-start: 4rem; }
 }
-@container journal-lines (850px < width <= 1020px) {
+@container journal-lines (850px < width <= 1080px) {
   .jrn-grid .jrn-col-no { width: 3.75rem; }
   .jrn-grid .jrn-col-acct { width: 15%; }
   .jrn-grid .jrn-col-desc { width: 9%; }

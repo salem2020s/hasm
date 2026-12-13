@@ -236,7 +236,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [current, setCurrent] = useState<CashVoucher | null>(initial);
   const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
   const [form, setForm] = useState<Form>(() => toForm(initial));
-  const [tab, setTab] = useState("lines");
+  const linked = useDocumentRoute();
+  const [tab, setTab] = useState(linked ? "history" : "lines");
   const historyActivity = useHistoryActivity(current, tab === "history");
   const [noteOpen, setNoteOpen] = useState(() => toForm(initial).note !== "");   // the Note is a disclosure: closed until it holds text or an error
   const formRef = useRef<HTMLFormElement>(null);
@@ -324,7 +325,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         createKey.rotate();
         onCreated(saved, saved.replayed ? t("cashv.replayed") : t("cashv.created"));
       } else {
-        apply(await auth.api.updateCashVoucher(current.id, { ...body(), kind: current.kind, cashAccountId: current.cashAccountId }, current.revision));
+        const saved = await auth.api.updateCashVoucher(current.id, { ...body(), kind: current.kind, cashAccountId: current.cashAccountId }, current.revision);
+        historyActivity.acknowledgeOwnChange(saved);
+        apply(saved);
         onNotice(t("cashv.updated"));
       }
     } catch (err) { failure(err); } finally { setBusy(false); }
@@ -333,7 +336,11 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   async function act(call: (v: CashVoucher) => Promise<CashVoucher>, message: string) {
     if (!current) return;
     setBusy(true); setError(null); setConflict(false); onNotice(null);
-    try { apply(await call(current)); onNotice(message); } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
+    try {
+      const updated = await call(current);
+      historyActivity.acknowledgeOwnChange(updated);
+      apply(updated); onNotice(message);
+    } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
   }
 
   async function reloadLatest() {
@@ -404,7 +411,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const { barRef, keepFocusAboveBar } = useStickyActionBar(true);   // Save/Cancel stay reachable on every tab (shared with the commercial, stock and stocktake editors)
   const tabs: TabItem[] = [
     { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: linesDirty },
-    ...(current ? [{ id: "history", activityLabel: historyActivity, label: t("cashd.tab.history"), content: <>
+    ...(current ? [{ id: "history", label: t("cashd.tab.history"), activityLabel: historyActivity.label, content: <>
       <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} active={tab === "history"} />
       <EventsTable events={current.events} format={format} />
     </> } as TabItem] : []),
@@ -463,7 +470,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           </RecordNote>
         </RecordHead>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
-        <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
+        <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" initialFocus={linked ? "history" : undefined} />
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions jrn-actions" data-testid="cv-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>

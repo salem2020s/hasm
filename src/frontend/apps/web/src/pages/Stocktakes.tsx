@@ -2,7 +2,7 @@ import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import { useScreenRefresh } from "../screenRefresh";
-import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
+import { ApiError, type StockAdjustment, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
 import { ListToolbar, Pagination, TableViewport, Tabs, useI18n, useLatestRequest, usePagination, type TabItem } from "@hasm/ui";
@@ -207,7 +207,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("lines");
+  const [tab, setTab] = useState(linked ? "history" : "lines");
   const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
@@ -284,13 +284,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStocktake(toInput()); onChanged(t("stk.created")); setBase(snap(form)); onSwitch(d.id); }
-      else { await auth.api.updateStocktake(editor.id, toInput(), doc!.revision); onChanged(t("stk.saved")); await load(); }
+      else { historyActivity.acknowledgeOwnChange(await auth.api.updateStocktake(editor.id, toInput(), doc!.revision)); onChanged(t("stk.saved")); await load(); }
     } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
-  async function act(run: () => Promise<unknown>, message: string) {
+  async function act(run: () => Promise<Stocktake | StockAdjustment>, message: string) {
     setBusy(true); setError(null); setConflict(false); setDialog(null);
-    try { await run(); onChanged(message); await load(); setReason(""); }
+    try { const changed = await run(); if ("revision" in changed) historyActivity.acknowledgeOwnChange(changed); onChanged(message); await load(); setReason(""); }
     catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
@@ -366,7 +366,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         </div>
       ),
     } as TabItem, {
-      id: "history", activityLabel: historyActivity, label: t("stk.tab.history"),
+      id: "history", label: t("stk.tab.history"), activityLabel: historyActivity.label,
       content: (
         <>
           <DocumentActivity source="stocktake" id={doc.id} revision={doc.revision} active={tab === "history"} />
@@ -420,7 +420,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
-        {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
+        {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" initialFocus={linked ? "history" : undefined} />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
         {doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stk-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

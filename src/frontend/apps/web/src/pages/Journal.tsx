@@ -128,7 +128,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const linked = useDocumentRoute();
   const [refused, setRefused] = useState(false);
   const [entry, setEntry] = useState<JournalEntry | null>(null);
-  const [tab, setTab] = useState("editor");
+  const [tab, setTab] = useState(linked ? "history" : "editor");
   const historyActivity = useHistoryActivity(entry?.entry ?? null, tab === "history");
   const [loadError, setLoadError] = useState<string | null>(null);
   const defaultBranch = lookups.branches.find((b) => b.isMain)?.id ?? lookups.branches[0]?.id ?? "";
@@ -213,13 +213,14 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       }
       // Confirmed by the API: only now does the assistant learn of a save (with the new revision).
       emit(() => ({ type: "draftSaveSucceeded", requestId, status: result.entry.status, revision: result.entry.revision }));
+      historyActivity.acknowledgeOwnChange(result.entry);
       apply(result);
       return result;
     }, t("jrn.saved"));
     if (saved && !entry) onOpen(saved.entry.id);
   }
 
-  const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); apply(r); return r; }, message);
+  const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); historyActivity.acknowledgeOwnChange(r.entry); apply(r); return r; }, message);
 
   const retry = useLoadRetry(load, (!id || !!entry) && !loadError);
   if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
@@ -355,9 +356,9 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
         </RecordHead>
-        {h ? <Tabs label={t("jrn.entry")} value={tab} onChange={setTab} testId="jrn-tabs" tabs={[
-          { id: "editor", label: t("nc.editor"), content: linesEditor },
-          { id: "history", label: t("jrn.history"), activityLabel: historyActivity, content: <>
+        {h ? <Tabs label={t("jrn.entry")} value={tab} onChange={setTab} testId="jrn-tabs" initialFocus={linked ? "history" : undefined} tabs={[
+          { id: "editor", label: t("nc.editor"), dirty, content: linesEditor },
+          { id: "history", label: t("jrn.history"), activityLabel: historyActivity.label, content: <>
             <DocumentActivity source="journal" id={h.id} revision={h.revision} active={tab === "history"} />
             {entry && entry.approvals.length > 0 && (
               <Card title={t("jrn.approvals")}>
