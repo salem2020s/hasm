@@ -35,6 +35,7 @@ class ClaudeSDKClient:
             SCRIPT['results'] += 1
             yield ResultMessage('error_during_execution', True, 's1', 0.1); return
         t = SCRIPT['turns'].pop(0)
+        if t.get('do'): t['do']()   # the turn's effect on the workdir (progress-marker tests)
         yield AssistantMessage([TextBlock(t.get('text', 'answer'))] + ([ToolUseBlock('Bash')] if t.get('tool') else []))
         SCRIPT['results'] += 1
         yield ResultMessage(t.get('subtype', 'success'), t.get('err', False), 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
@@ -45,7 +46,10 @@ class PromptSession:
     async def prompt_async(self, label, bottom_toolbar=None, refresh_interval=None):
         TOOLBARS.append(bottom_toolbar())
         while True:
-            if not PromptSession.lines: raise EOFError
+            if not PromptSession.lines:   # bounded: the console retries EOF while busy; yield to the loop, and after ~10 s fail instead of spinning (and growing output) forever
+                PromptSession.eofs = getattr(PromptSession, 'eofs', 0) + 1
+                if PromptSession.eofs > 200: PromptSession.eofs = 0; raise RuntimeError('fake terminal exhausted while the console stays busy')
+                await asyncio.sleep(0.05); raise EOFError
             x = PromptSession.lines.pop(0)
             if callable(x):
                 while not x(): await asyncio.sleep(0.01)
@@ -79,7 +83,7 @@ class Base(unittest.TestCase):
         self.set_state({})
         os.environ.update({'ANTHROPIC_API_KEY': SECRET, 'FAKE_TASK_STATE': str(self.state), 'FAKE_TASK_LOG': str(self.log), 'REAL_TASK_JS': str(LS / 'task' / 'local-sdk-task.js'),
                            'HASM_SDK_TASK_CMD': json.dumps([sys.executable, str(HERE / 'fake_task.py')])})
-        SCRIPT.update({'turns': [], 'fail': False, 'block': False, 'prompts': [], 'interrupted': False, 'options': None, 'results': 0}); TOOLBARS.clear()
+        SCRIPT.update({'turns': [], 'fail': False, 'block': False, 'prompts': [], 'interrupted': False, 'options': None, 'results': 0}); TOOLBARS.clear(); PromptSession.eofs = 0
         self.m = load(self.tmp)
     def set_state(self, over):
         st = {'rid': RSV['reservation_id'], 'status': {'workers_enabled': True, 'admission_paused': False, 'reservations': {RSV['reservation_id']: {'status': 'RESERVED', 'token': 2}}}}
@@ -577,7 +581,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 314)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines (describe_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 320)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
@@ -669,6 +673,102 @@ class TurnLimitRecovery(SupBase):
         SCRIPT['turns'] = [{'cost': 0.1, 'in': 1, 'out': 1}]; PromptSession.lines = ['x', lambda: SCRIPT['results'] >= 1, '/exit']
         with contextlib.redirect_stdout(io.StringIO()): asyncio.run(self.m.pilot(self.sargs()))
         self.assertEqual(SCRIPT['options'].kw['max_turns'], 150)
+
+
+class NoProgress(SupBase):   # PR-779 review L7: an unlimited unattended session needs a GENUINE no-progress stop (git-visible changes), counting recovery turns
+    def until(self, cond, seconds=8):   # the deadline starts at the FIRST check (not when the line list is built): a regression fails, never hangs
+        import time as _t; end = []
+        return lambda: cond() or _t.monotonic() > (end or end.append(_t.monotonic() + seconds) or end)[0]
+    def run_auto(self, turns, extra=(), n='unlimited', expect=None):
+        SCRIPT['turns'] = list(turns); want = len(turns) if expect is None else expect
+        self.buf = io.StringIO()   # wait for the stop line, then a short settle time so /exit never meets a busy worker
+        PromptSession.lines = ['go', self.until(lambda: SCRIPT['results'] >= want and 'Auto-continue stopped' in self.buf.getvalue()), self.until(lambda: False, 0.3), '/exit']
+        with contextlib.redirect_stdout(self.buf): rc = asyncio.run(self.m.pilot(self.m.parse_args(['--supervised', '--workdir', self.wd, '--autocontinue', n, *extra])))
+        return rc, self.buf.getvalue()
+    def T(self, **k): return dict({'cost': 0.1, 'in': 1, 'out': 1, 'tool': True}, **k)
+    def stop_reason(self): p = Path(self.wd) / '.local-worker' / 'STOP_REASON'; return p.read_text() if p.exists() else ''
+    def write(self, rel, text):
+        def f(): q = Path(self.wd) / rel; q.parent.mkdir(parents=True, exist_ok=True); q.write_text(text)
+        return f
+    # ---- the marker
+    def test_marker_changes_on_commit_new_untracked_file_and_edit_of_a_modified_file(self):
+        s = self.s(); w = Path(self.wd); mk = self.m.progress_marker
+        m0 = mk(s); self.assertIsNotNone(m0); self.assertEqual(mk(s), m0, 'identical state, identical marker')
+        (w / 'notes.txt').write_text('a\n'); m1 = mk(s); self.assertNotEqual(m1, m0, 'new untracked file')
+        (w / 'README.md').write_text('x\ny\n'); m2 = mk(s); self.assertNotEqual(m2, m1, 'first edit of a tracked file')
+        (w / 'README.md').write_text('x\nz\n'); m3 = mk(s); self.assertNotEqual(m3, m2, 'edit of an ALREADY modified file (same line counts)')
+        self.assertEqual(mk(s), m3)
+        _git(w, 'add', 'README.md'); _git(w, 'commit', '-q', '-m', 'c'); m4 = mk(s); self.assertNotEqual(m4, m3, 'commit'); self.assertNotEqual(m4.split('|')[0], m0.split('|')[0])
+        (w / 'docs/evidence/t1').mkdir(parents=True); self.assertEqual(mk(s).split('|')[-1], '0'); (w / 'docs/evidence/t1/a.md').write_text('e'); self.assertEqual(mk(s).split('|')[-1], '1')
+    def test_git_failure_is_no_progress_and_never_raises(self):
+        s = self.s(); good = self.m.progress_marker(s)
+        nogit = Path(self.tmp) / 'plain'; nogit.mkdir(); s2 = dict(s, cwd=str(nogit), linux=str(nogit))
+        self.assertIsNone(self.m.progress_marker(s2), 'not a repository')
+        for exc in (OSError('boom'), subprocess.TimeoutExpired('git', 1)):
+            orig = self.m.subprocess.run
+            def bad(*a, **k): raise exc
+            self.m.subprocess.run = bad
+            try: self.assertIsNone(self.m.progress_marker(s))
+            finally: self.m.subprocess.run = orig
+        step = self.m.progress_step
+        self.assertEqual(step(good, None, 0, 3), (good, 1, False), 'an unknown marker is no progress and keeps the previous marker')
+        self.assertEqual(step(None, good, 0, 3), (good, 1, False), 'no previous marker: no progress claimed')
+        self.assertEqual(step(good, good + 'x', 2, 3), (good + 'x', 0, False)); self.assertEqual(step(good, good, 2, 3), (good, 3, True))
+    def test_marker_uses_argv_arrays_env_i_and_a_scrubbed_environment(self):
+        s = self.s(); seen = []; orig = self.m.subprocess.run
+        def spy(cmd, **k): seen.append((cmd, k)); return orig(cmd, **k)
+        self.m.subprocess.run = spy
+        try: self.assertIsNotNone(self.m.progress_marker(s))
+        finally: self.m.subprocess.run = orig
+        self.assertEqual(len(seen), 3)
+        for cmd, k in seen:
+            self.assertIsInstance(cmd, list); self.assertIs(k.get('shell'), False); self.assertNotIn('ANTHROPIC_API_KEY', k['env']); self.assertNotIn(SECRET, json.dumps(k['env']))
+            self.assertEqual(cmd[:2], ['/usr/bin/env', '-i']); self.assertIn('core.hooksPath=/dev/null', cmd); self.assertIn('git', cmd); self.assertNotIn('bash', cmd)
+        self.assertNotIn('progress_marker', ''.join(self.m.AUTOCONTINUE_PROMPT + self.m.RECOVER_PROMPT + self.m.supervised_system_prompt(s)))
+        for p in (self.m.AUTOCONTINUE_PROMPT, self.m.RECOVER_PROMPT): self.assertNotRegex(p.lower(), r'no progress|progress marker|counter|runtime')
+    # ---- the loop
+    def test_stops_after_exactly_n_unchanged_turns_including_recovery_turns(self):
+        turns = [self.T(), self.T(subtype='error_max_turns', err=True), self.T(), self.T(subtype='error_max_turns', err=True)] + [self.T() for _ in range(6)]
+        rc, out = self.run_auto(turns, ['--no-progress-turns', '4'], expect=4)
+        self.assertEqual(rc, 0, out); self.assertEqual(len(SCRIPT['prompts']), 4, out); self.assertIn('[Auto-continue stopped: no progress in 4 turns]', out)
+        self.assertIn('no progress in 4 turns', self.stop_reason()); self.assertEqual(out.count('Turn limit reached, recovering automatically'), 2)
+    def test_a_changing_marker_keeps_the_session_running_past_n(self):
+        turns = [self.T(do=self.write(f'docs/evidence/t1/{i}.md', str(i))) for i in range(6)] + [self.T(text='ALL_TASKS_COMPLETE')]
+        rc, out = self.run_auto(turns, ['--no-progress-turns', '2'])
+        self.assertEqual(len(SCRIPT['prompts']), 7, out); self.assertNotIn('no progress', out); self.assertIn('Auto-continue stopped: ALL_TASKS_COMPLETE', out); self.assertIn('ALL_TASKS_COMPLETE', self.stop_reason())
+    def test_edits_of_an_already_modified_file_count_as_progress(self):
+        turns = [self.T(do=self.write('README.md', f'x\n{i}\n')) for i in range(5)] + [self.T(text='ALL_TASKS_COMPLETE')]
+        rc, out = self.run_auto(turns, ['--no-progress-turns', '2']); self.assertEqual(len(SCRIPT['prompts']), 6, out); self.assertNotIn('no progress', out)
+    def test_default_eight_applies_to_numeric_mode_too(self):
+        rc, out = self.run_auto([self.T() for _ in range(12)], n='50', expect=8)
+        self.assertEqual(len(SCRIPT['prompts']), 8, out); self.assertIn('[Auto-continue stopped: no progress in 8 turns]', out)
+    def test_recovery_no_longer_resets_the_idle_counter(self):
+        turns = [self.T(tool=False), self.T(subtype='error_max_turns', err=True), self.T(tool=False), self.T(), self.T()]
+        rc, out = self.run_auto(turns, expect=3)
+        self.assertEqual(len(SCRIPT['prompts']), 3, out); self.assertIn('[Auto-continue stopped: two idle turns in a row]', out); self.assertIn('two idle turns', self.stop_reason())
+    def test_max_runtime_hours_stops_at_the_next_turn_boundary(self):
+        rc, out = self.run_auto([self.T(do=self.write(f'docs/evidence/t1/{i}.md', 'x')) for i in range(4)], ['--max-runtime-hours', '1e-9'], expect=1)
+        self.assertEqual(len(SCRIPT['prompts']), 1, out); self.assertIn('[Auto-continue stopped: maximum runtime reached]', out); self.assertIn('maximum runtime', self.stop_reason())
+        SCRIPT.update({'prompts': [], 'results': 0})
+        rc, out = self.run_auto([self.T(do=self.write(f'docs/evidence/t1/b{i}.md', 'x')) for i in range(3)] + [self.T(text='ALL_TASKS_COMPLETE')], ['--max-runtime-hours', '5'])
+        self.assertEqual(len(SCRIPT['prompts']), 4, out); self.assertNotIn('maximum runtime', out)
+        self.assertFalse(self.m.runtime_exceeded(0, None, 10 ** 9), 'no limit by default'); self.assertTrue(self.m.runtime_exceeded(0, 1, 3600)); self.assertFalse(self.m.runtime_exceeded(0, 1, 3599))
+    def test_stop_reason_is_not_written_through_a_symlink(self):
+        s = self.s(); lw = Path(self.wd) / '.local-worker'; tgt = self.outside / 'victim'; tgt.write_text('keep')
+        os.symlink(tgt, lw / 'STOP_REASON'); self.assertFalse(self.m.record_stop(s, 'x')); self.assertEqual(tgt.read_text(), 'keep')
+        os.unlink(lw / 'STOP_REASON'); self.assertTrue(self.m.record_stop(s, 'why')); self.assertIn('why', (lw / 'STOP_REASON').read_text())
+        self.assertNotIn('.local-worker', _git(Path(self.wd), 'status', '--porcelain'), 'STOP_REASON is never committed')
+    def test_argument_rules(self):
+        P = lambda *x: self.m.parse_args(['--supervised', '--workdir', '/x', *x])
+        self.assertEqual(P('--autocontinue', 'unlimited').no_progress_turns, 8); self.assertIsNone(P('--autocontinue', '3').max_runtime_hours)
+        self.assertEqual(P('--autocontinue', '3', '--no-progress-turns', '2').no_progress_turns, 2); self.assertEqual(P('--autocontinue', '3', '--no-progress-turns', '200').no_progress_turns, 200)
+        self.assertEqual(P('--autocontinue', 'unlimited', '--max-runtime-hours', '0.5').max_runtime_hours, 0.5)
+        bad = (('--autocontinue', '3', '--no-progress-turns', '1'), ('--autocontinue', '3', '--no-progress-turns', '201'), ('--autocontinue', '3', '--no-progress-turns', 'x'),
+               ('--no-progress-turns', '5'), ('--max-runtime-hours', '1'), ('--autocontinue', '3', '--max-runtime-hours', '0'), ('--autocontinue', '3', '--max-runtime-hours', '-1'),
+               ('--autocontinue', '3', '--max-runtime-hours', 'inf'), ('--autocontinue', '3', '--max-runtime-hours', 'nan'))
+        for argv in bad:
+            with self.assertRaises(SystemExit, msg=argv), contextlib.redirect_stderr(io.StringIO()): P(*argv)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(['--pilot', '--no-progress-turns', '5'])
 
 
 if __name__ == '__main__': unittest.main()
