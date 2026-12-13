@@ -53,7 +53,7 @@ function pythonTests(name, dir, mod) {
 if (skipSuites) { for (const g of ['verifier_tests', 'broker_tests', 'kit_tests', 'install_tests', 'boundary_tests', 'admission_tests', 'console_tests', 'e2e_dry_run']) set(g, 'NOT_VERIFIED', { detail: '--skip-suites (test environment only)' }); }
 else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
-nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
+nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js', 'scripts/ops/local-sdk/tests/export-bundle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
 nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js']);
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);

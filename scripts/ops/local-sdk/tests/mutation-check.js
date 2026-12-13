@@ -71,6 +71,21 @@ const MUTANTS = [
   { id: 'locked-mode-not-used', file: 'scripts/ops/local-sdk/pg-boundary/boundary.js', test: 'boundary.test.js', from: "const locked = listFiles(plan0.ro).some((f) => /(^|\\/)packages\\.lock\\.json$/.test(f));", to: 'const locked = false;' },
   // follow-up V-23: the checkpoint [LOCAL-SYNC] text loses its Local-SDK-Fence line
   { id: 'sync-text-fence-line-removed', file: 'scripts/ops/local-sdk/task/local-sdk-task.js', test: 'kit.test.js', from: " `Local-SDK-Fence: ${rsv.reservation_id}:${token}`, ''].join", to: " ''].join" },
+  // owner-side bundle transfer (F-04): export tool and Windows import script
+  { id: "export-per-commit-path-check-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "    check(entries, `commit ${c.sha.slice(0, 12)}`);\n", to: "    // mutant: per-commit path check removed\n" },
+  { id: "export-fence-check-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (fr.length) throw new Refused('FENCE'", to: "if (false) throw new Refused('FENCE'" },
+  { id: "export-author-convention-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (an !== WORKER_IDENT.name ||", to: "if (false && an !== WORKER_IDENT.name ||" },
+  { id: "export-linear-chain-not-enforced", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (parents.length !== 1) throw", to: "if (false) throw" },
+  { id: "export-bundle-without-base-prerequisite", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "`refs/heads/${rsv.branch}`, `^${rsv.base_sha}`), 'git bundle create'", to: "`refs/heads/${rsv.branch}`), 'git bundle create'" },
+  { id: "export-binary-cap-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (isBin && size >", to: "if (false && size >" },
+  { id: "export-repo-config-allow-list-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (!ok) throw new Refused('REPO_CONFIG'", to: "if (false) throw new Refused('REPO_CONFIG'" },
+  { id: "export-overwrite-check-removed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (fs.existsSync(path.join(transfer, n))) throw new Refused('EXISTS'", to: "if (false) throw new Refused('EXISTS'" },
+  { id: "export-transfer-symlink-allowed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (st && st.isSymbolicLink()) throw", to: "if (false) throw" },
+  { id: "export-alternates-shallow-allowed", file: "scripts/ops/local-sdk/broker/export-bundle.js", test: "export-bundle.test.js", from: "if (fs.existsSync(path.join(g, f))) throw new Refused('REPO_CONFIG'", to: "if (false) throw new Refused('REPO_CONFIG'" },
+  { id: "import-ps1-bundle-hash-not-compared", file: "scripts/ops/local-sdk/windows/Import-HasmLocalSdkBundle.ps1", test: "export-bundle.test.js", from: "if ($actual -ne $bsha) {", to: "if ($false) {" },
+  { id: "import-ps1-protected-path-not-refused", file: "scripts/ops/local-sdk/windows/Import-HasmLocalSdkBundle.ps1", test: "export-bundle.test.js", from: "if (Test-Protected $path) {", to: "if ($false) {" },
+  { id: "import-ps1-lease-not-checked", file: "scripts/ops/local-sdk/windows/Import-HasmLocalSdkBundle.ps1", test: "export-bundle.test.js", from: "if ($ExpectedOldSha.Trim().ToLowerInvariant() -ne $oldSha) {", to: "if ($false) {" },
+  { id: "import-ps1-existing-branch-overwritten", file: "scripts/ops/local-sdk/windows/Import-HasmLocalSdkBundle.ps1", test: "export-bundle.test.js", from: "if (-not $ReplaceExisting) { Stop-Import", to: "if ($false) { Stop-Import" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
