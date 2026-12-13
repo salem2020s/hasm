@@ -18,6 +18,10 @@ DIR="${ROOT}/${TASK}"
 [ ! -e "$DIR" ] || { echo "ERROR: $DIR already exists (never overwritten)" >&2; exit 2; }
 mkdir -p "$ROOT"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "${ROOT}/locks" "${ROOT}/kit/tasks"
+# several agents may be prepared at the same time (docs/LOCAL-MULTI-AGENT.md): the shared venv and the shared kit files are created under one lock, and the kit files are
+# replaced atomically (temp file + rename) so that a running agent never reads a half-written finish.sh or console
+exec 9>"${ROOT}/locks/setup.lock"; flock -w 900 9 || { echo "ERROR: could not take ${ROOT}/locks/setup.lock" >&2; exit 2; }
 if [ "$VENV" = yes ] && [ ! -x "${ROOT}/.venv/bin/python" ]; then
   python3 -m venv "${ROOT}/.venv" || { echo "ERROR: python3 -m venv failed (install it once: sudo apt-get install -y python3-venv)" >&2; exit 2; }
   # review L3: exact versions (latest on the package index when pinned, 2026-12-13); transitive dependencies are not hash-pinned (docs/LOCAL-WORKER-SUPERVISED.md)
@@ -25,8 +29,10 @@ if [ "$VENV" = yes ] && [ ! -x "${ROOT}/.venv/bin/python" ]; then
   echo "INSTALLED into ${ROOT}/.venv: $("${ROOT}/.venv/bin/pip" list --disable-pip-version-check 2>/dev/null | grep -Ei '^(claude-agent-sdk|prompt.toolkit) ' | tr -s ' ' | paste -sd ',')"
 fi
 mkdir -p "${ROOT}/kit/tasks"
-install -m 0644 "${HERE}/finish.sh" "${ROOT}/kit/finish.sh"
-install -m 0644 "${HERE}/../local-sdk/console/hasm_console_v07.py" "${ROOT}/kit/hasm_console_v07.py"
+for f in "${HERE}/finish.sh:finish.sh" "${HERE}/../local-sdk/console/hasm_console_v07.py:hasm_console_v07.py"; do
+  install -m 0644 "${f%%:*}" "${ROOT}/kit/.${f##*:}.new.$$" && mv -f "${ROOT}/kit/.${f##*:}.new.$$" "${ROOT}/kit/${f##*:}"
+done
+flock -u 9
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --quiet --no-tags "$ORIGIN" "$DIR"
 cd "$DIR"
 BASE_SHA="$(git rev-parse --verify "${BASE}^{commit}")"

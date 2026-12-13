@@ -13,6 +13,8 @@ param(
   [switch]$Launch,
   [switch]$Interactive,
   [string]$Package = 'LW-M1',
+  [ValidateRange(0, 4)][int]$AgentSlot = 0,   # 0 = lowest free slot; at most 4 agents run at once (docs/LOCAL-MULTI-AGENT.md)
+  [switch]$Status,                            # list the agent slots (read-only; never starts, stops or terminates anything)
   [string]$BriefRef = 'origin/main',
   [string]$SourceDistro = 'Ubuntu-24.04',
   [string]$LinuxUser = '',
@@ -51,8 +53,19 @@ function Wsl-Script([string]$script, [string]$user, [bool]$passKey = $false) {
   if ($code -ne 0) { Write-Host $txt; Fail ('script in ' + $Worker + ' failed (exit ' + $code + ')') }
   return $txt
 }
-function Done([string]$n) { if (Test-Path $State) { return (@(Get-Content $State) -contains $n) } else { return $false } }
-function Mark([string]$n) { Add-Content -Path $State -Value $n; Info ('step done: ' + $n) }
+# Base steps (imported, configured, ...) live in setup-state.txt (setup mode only, one process). Package steps (kit/workspace/restored[:PKG]) are per package in
+# state-<Package>.txt so that concurrent launches of different packages never write the same file; the legacy file is still READ for them (never rewritten).
+$PkgState = Join-Path $Root ('state-' + $Package + '.txt')
+function Read-Lines([string]$f) { for ($i = 0; $i -lt 5; $i++) { try { return @(Get-Content $f -ErrorAction Stop) } catch { Start-Sleep -Milliseconds 200 } }; return @() }
+function Done([string]$n) {
+  $f = $State; if ($n -match '^(kit|workspace|restored)') { if ((Test-Path $PkgState) -and (@(Read-Lines $PkgState) -contains $n)) { return $true } }
+  if (Test-Path $f) { return (@(Read-Lines $f) -contains $n) } else { return $false }
+}
+function Mark([string]$n) {
+  $f = $State; if ($n -match '^(kit|workspace|restored)') { $f = $PkgState }
+  for ($i = 0; $i -lt 10; $i++) { try { Add-Content -Path $f -Value $n -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 300 } }
+  Info ('step done: ' + $n)
+}
 
 # ---------- user name, preflight ----------
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { Fail 'wsl.exe not found' }
@@ -68,12 +81,16 @@ Info ('Linux user: ' + $U)
 
 $py = '/home/' + $U + '/hasm-local/.venv/bin/python'
 $console = '/home/' + $U + '/hasm-local/kit/hasm_console_v07.py'
+$Core = '/home/' + $U + '/hasm-kit/scripts/ops/local-worker/multi-agent.js'
+$LocalRoot = '/home/' + $U + '/hasm-local'
 
 # Runtime state that the Claude SDK and dotnet legitimately recreate (~/.claude, ~/.claude.json, ~/.nuget/NuGet) is not a leak by presence.
 # It is normalised by CONTENT and well-known credential file names: only offending files are deleted, nothing else. Parameterised by $HOME only.
 $NormalizeRuntimeState = @'
 set -u
 H="${HOME:?}"
+# one normaliser at a time (another agent may be launching); waits, never skips
+mkdir -p "$H/hasm-local/locks" 2>/dev/null && { exec 8>"$H/hasm-local/locks/normalize.lock"; flock -w 120 8 || { echo "NORMALIZE_ERROR: lock timeout"; exit 1; }; }
 fail=0; scanned=0; found=0; nrem=0; removed=""
 RE_ALL='sk-ant-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|gh[osu]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|https?://[^/@ ]+:[^/@ ]+@'
 RE_NUGET='packageSourceCredentials|ClearTextPassword|<add key="Password"'
@@ -162,7 +179,12 @@ function Normalize-Runtime {
 
 function Verify-Isolation {
   Info 'verifying isolation of the worker distro'
-  & wsl.exe --terminate $Worker | Out-Null
+  # Never terminate the shared distro while ANY agent is active (that would kill every other agent). It is only needed once, after wsl.conf was written in setup mode.
+  $act = 0
+  try { $act = [int]((Wsl-Script ('node ' + $Core + ' status --count-active 2>/dev/null || echo 0') $U).Trim().Split("`n")[-1]) } catch { $act = 0 }
+  if ($act -gt 0) { Info ('NOT terminating ' + $Worker + ': ' + $act + ' agent(s) are active; checks run against the running distro') }
+  elseif ($Launch) { Info 'no agent active; the distro is left running (non-destructive start)' }
+  else { & wsl.exe --terminate $Worker | Out-Null }
   Normalize-Runtime
   $chk = @'
 set -u
@@ -236,6 +258,7 @@ function Prepare-Package {
   if (-not (Done ('kit' + $sfx))) {
     $kit = @'
 set -e
+mkdir -p ~/hasm-local/locks; exec 7>~/hasm-local/locks/kit.lock; flock -w 300 7   # the shared kit clone is updated by one launch at a time
 [ -d ~/hasm-kit/.git ] || { echo "KIT_MISSING: ~/hasm-kit is not a git clone in this distro"; exit 3; }
 [ -x ~/hasm-local/.venv/bin/python ] || { echo "VENV_MISSING: ~/hasm-local/.venv"; exit 3; }
 git -C ~/hasm-kit remote set-url origin https://github.com/salem2020s/hasm.git
@@ -271,18 +294,30 @@ echo WORKSPACE_READY
   }
 }
 
+# ---------- status mode (read-only) ----------
+if ($Status) {
+  if ($Worker -notin (Wsl-List)) { Fail ($Worker + ' is not installed') }
+  Write-Host (Wsl-Script ('[ -f ' + $Core + ' ] && node ' + $Core + ' status --root ' + $LocalRoot + ' || echo "multi-agent core not present in the kit yet (no agent has been launched with it)"') $U)
+  exit 0
+}
+
 # ---------- launch mode ----------
 if ($Launch) {
   foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
+  # The agent runs under the multi-agent core: per-package/slot lock, overlap refusal against active packages and COORDINATION.md (l), per-agent state/log/outbox/claude-home dirs.
+  $allowedArgs = ($Pk.Allowed | ForEach-Object { "--allowed '" + $_ + "'" }) -join ' '
+  $coreCmd = 'node ' + $Core + ' start --root ' + $LocalRoot + ' --package ' + $Package + ' --slot ' + $AgentSlot + ' --coordination /home/' + $U + '/hasm-kit/docs/COORDINATION.md ' + $allowedArgs + ' -- '
   Verify-Isolation
   Prepare-Package
   Normalize-Runtime
-  $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
+  $run = $coreCmd + $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
+  $Host.UI.RawUI.WindowTitle = 'HASM Claude Local ' + $Package + ' (slot ' + $AgentSlot + ')'
   Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.')
   $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
   try {
     if ($Interactive) {
-      & wsl.exe -d $Worker --cd $ws --exec $py $console --supervised --workdir $ws --autocontinue unlimited
+      $icmd = $coreCmd + $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
+      & wsl.exe -d $Worker --cd $ws --exec bash -c $icmd
     } else {
       $fm = $FirstMessage.Replace("'", '')
       $cmd = "(printf '%s\n' '" + $fm + "'; cat) | " + $run
