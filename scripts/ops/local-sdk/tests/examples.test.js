@@ -48,3 +48,19 @@ test('F-05: make-facts.js is local-only and fail-closed: required arguments, no 
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmf-')); const o = path.join(d, 'x.json'); assert.equal(mk(...base, '--out', o).status, 0); assert.equal(mk(...base, '--out', o).status, 2, 'never overwrites');
   const src = fs.readFileSync(MAKE, 'utf8'); assert.ok(!/child_process|https?:|fetch\(|require\('net'\)|git /.test(src.replace(/\/\/.*$/gm, '')), 'no process, network or git access');
 });
+
+// ------------------------------------------------------------- LS-000: first non-PostgreSQL task (tests-only)
+const tpl0 = fs.readFileSync(path.join(EX, 'LS-000.reservation.json'), 'utf8');
+test('LS-000 template: placeholders, refused unfilled, valid when filled; no PostgreSQL, no heavy build, only the new test file and its evidence', () => {
+  for (const p of ['@BASE_SHA_40_HEX@', '@ISSUED_AT@', '@CLAIM_DEADLINE@', '@EXPIRES_AT@']) assert.ok(tpl0.includes(p), p);
+  assert.notEqual(validate(tpl0).code, 0);
+  const v = validate(fill(tpl0)); assert.equal(v.code, 0, JSON.stringify(v.out));
+  const r = JSON.parse(fill(tpl0)); assert.equal(r.task_id, 'LS-000'); assert.equal(r.resources.pg_workers, 0); assert.equal(r.resources.heavy_build_slot, false);
+  assert.deepEqual(r.allowed_files, ['tests/ops/classify-changes.test.js', 'docs/evidence/ls-000/**']); assert.ok(!('allow_deletions' in r) || r.allow_deletions === false);
+  const L = require('../lib.js'); const d = (entries) => L.checkDiff(r, { entries, base_sha: r.base_sha, base_is_ancestor: true, head_sha: 'b'.repeat(40) }, r.branch);
+  assert.deepEqual(d([{ status: 'A', mode_old: '000000', mode_new: '100644', path: 'tests/ops/classify-changes.test.js' }]), []);
+  for (const p of ['scripts/ops/classify-changes.sh', 'tests/ops/other.test.js', 'CLAUDE.md', '.github/workflows/backend.yml', 'tools/verify/check-docs.js', 'docs/SESSION-ROTATION.md', 'src/backend/Hasm.slnx']) assert.ok(d([{ status: 'M', mode_old: '100644', mode_new: '100644', path: p }]).some((x) => x.code === 'FILE_NOT_ALLOWED' || x.code === 'FILE_FORBIDDEN'), p);
+});
+test('LS-000 filled example: valid inside its window, refused after expiry', () => {
+  const f = fs.readFileSync(path.join(EX, 'LS-000.reservation.filled-example.json'), 'utf8'); assert.equal(validate(f).code, 0); assert.notEqual(validate(f, '2026-12-12T19:00:00Z').code, 0);
+});

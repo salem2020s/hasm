@@ -1,0 +1,38 @@
+{
+  "schema": "hasm-local-sdk-reservation/1",
+  "reservation_id": "RSV-@ISSUED_AT_COMPACT@-@4HEX@",
+  "task_id": "LS-000",
+  "issued_by": "cloud-lead:@CLOUD_SESSION@",
+  "lock_seq": 1,
+  "worker_id": "local-sdk-1",
+  "fencing_token": 1,
+  "base_sha": "@BASE_SHA_40_HEX@",
+  "branch": "local/LS-000-classify-tests",
+  "worktree": "/var/lib/hasm-sdk/workers/ls-000",
+  "allowed_files": [
+    "tests/ops/classify-changes.test.js",
+    "docs/evidence/ls-000/**"
+  ],
+  "forbidden": [],
+  "expected_tests": [
+    "node --test tests/ops/classify-changes.test.js"
+  ],
+  "resources": {
+    "cpu_share": 1,
+    "ram_gib": 2,
+    "disk_gib": 2,
+    "pg_workers": 0,
+    "heavy_build_slot": false
+  },
+  "issued_at": "@ISSUED_AT@",
+  "claim_deadline": "@CLAIM_DEADLINE@",
+  "expires_at": "@EXPIRES_AT@",
+  "checkpoint_interval_min": 30,
+  "stale_after_min": 60,
+  "acceptance": [
+    "only tests/ops/classify-changes.test.js is added (pure node:test, temporary git repositories under the OS temp dir, no network, no PostgreSQL) and docs/evidence/ls-000/RESULT.md records the command, its exit code and the head SHA",
+    "scripts/ops/classify-changes.sh and every other existing file are READ-ONLY: the diff contains only added files from the allowed list",
+    "the new test passes locally with node --test and does not weaken or edit any existing test"
+  ],
+  "status": "RESERVED"
+}
