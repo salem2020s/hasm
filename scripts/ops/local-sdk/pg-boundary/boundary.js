@@ -234,7 +234,7 @@ function buildPlan(cfg, req, auth, pins, runDir) {
   const outer = [
     { id: 'mkdirs', who: 'root', argv: ['/usr/bin/install', '-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), copy, res, home] },
     // the worker tree is copied by the unprivileged uid in ONE step (bash pipefail); root never buffers or reads it
-    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' }, ro: [src], rw: [copy] }) },
+    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' }, net: 'private', ro: [src], rw: [copy] }) },   // R4-L3: its own EMPTY network namespace: the copy never reaches host abstract unix sockets
     { id: 'limits-check', who: 'root', internal: 'treeStats', dir: copy },
     // NO NETWORK (review NEW-M2): the restore evaluates worker MSBuild code in its own EMPTY network namespace (nothing reachable, not even the host loopback) and takes its packages from the root-owned cache only
     { id: 'restore-as-unpriv', phase: 'restore', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'restore', 'src/backend/Hasm.slnx', '--source', cache, '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), net: 'private', rw: [copy, home], ro: [cache] }) },

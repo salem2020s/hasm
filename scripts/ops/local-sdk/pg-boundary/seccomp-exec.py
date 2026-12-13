@@ -4,22 +4,22 @@ Runs as the UNPRIVILEGED uid after no_new_privs, inside the minimal root of the 
   2. system call numbers >= 0x40000000 (x32 ABI) fail with EPERM;
   3. io_uring_setup/enter/register: EPERM (io_uring can create sockets, e.g. AF_VSOCK, without the socket system call);
   4. clone with ANY CLONE_NEW* flag: EPERM (user namespace etc.); clone3: ENOSYS (glibc falls back to clone, whose flags are inspectable);
-  5. socket(): only AF_UNIX, AF_INET, AF_INET6, AF_NETLINK, everything else (AF_VSOCK...) EPERM;
-  6. EPERM: ptrace, mount and the new mount API (mount_setattr move_mount open_tree fsopen fsconfig fsmount fspick), umount2, pivot_root, chroot, unshare, setns, pidfd_open, pidfd_getfd,
+  5. socket() and socketpair(): only AF_UNIX, AF_INET, AF_INET6, AF_NETLINK, everything else (AF_VSOCK...) EPERM;
+  6. EPERM: ptrace, mount and the new mount API (mount_setattr move_mount open_tree open_tree_attr listmount statmount fsopen fsconfig fsmount fspick), lsm_get_self_attr/lsm_set_self_attr/lsm_list_modules, umount2, pivot_root, chroot, unshare, setns, pidfd_open, pidfd_getfd,
      process_vm_readv/writev, kcmp, open_by_handle_at, name_to_handle_at, perf_event_open, userfaultfd, bpf, keyctl/add_key/request_key, acct, swapon/swapoff, reboot, kexec_*,
      init_module/finit_module/delete_module.
 An unknown architecture or a failure to install the filter aborts the step (fail closed)."""
 import ctypes, os, platform, struct, sys
 
 M = platform.machine()
-COMMON = dict(io_uring_setup=425, io_uring_enter=426, io_uring_register=427, pidfd_open=434, pidfd_getfd=438, mount_setattr=442, move_mount=429, open_tree=428, fsopen=430, fsconfig=431, fsmount=432, fspick=433)
+COMMON = dict(io_uring_setup=425, io_uring_enter=426, io_uring_register=427, pidfd_open=434, pidfd_getfd=438, mount_setattr=442, open_tree_attr=467, listmount=458, statmount=457, lsm_get_self_attr=459, lsm_set_self_attr=460, lsm_list_modules=461, move_mount=429, open_tree=428, fsopen=430, fsconfig=431, fsmount=432, fspick=433)
 if M == 'x86_64':
-    AUDIT = 0xC000003E; NR_CLONE = 56; NR_CLONE3 = 435; NR_SOCKET = 41
+    AUDIT = 0xC000003E; NR_CLONE = 56; NR_CLONE3 = 435; NR_SOCKET = 41; NR_SOCKETPAIR = 53
     NR = dict(ptrace=101, mount=165, umount2=166, pivot_root=155, chroot=161, reboot=169, swapon=167, swapoff=168, kexec_load=246, init_module=175, delete_module=176, finit_module=313,
               keyctl=250, add_key=248, request_key=249, bpf=321, perf_event_open=298, userfaultfd=323, open_by_handle_at=304, name_to_handle_at=303, unshare=272, setns=308,
               process_vm_readv=310, process_vm_writev=311, kcmp=312, acct=163, kexec_file_load=320, **COMMON)
 elif M in ('aarch64', 'arm64'):
-    AUDIT = 0xC00000B7; NR_CLONE = 220; NR_CLONE3 = 435; NR_SOCKET = 198
+    AUDIT = 0xC00000B7; NR_CLONE = 220; NR_CLONE3 = 435; NR_SOCKET = 198; NR_SOCKETPAIR = 199
     NR = dict(ptrace=117, mount=40, umount2=39, pivot_root=41, chroot=51, reboot=142, swapon=224, swapoff=225, kexec_load=104, init_module=105, delete_module=106, finit_module=273,
               keyctl=219, add_key=217, request_key=218, bpf=280, perf_event_open=241, userfaultfd=282, open_by_handle_at=265, name_to_handle_at=264, unshare=97, setns=268,
               process_vm_readv=270, process_vm_writev=271, kcmp=272, acct=89, kexec_file_load=294, **COMMON)
@@ -42,11 +42,14 @@ for name, nr in NR.items():                                                     
 prog += [ins(0x15, 0, 1, NR_CLONE3), ins(0x06, 0, 0, RET_ENOSYS)]                               # 4. clone3 -> ENOSYS
 clone_blk = [LD_ARG0, ins(0x54, 0, 0, CLONE_NEW_MASK), ins(0x15, 1, 0, 0), ins(0x06, 0, 0, RET_ERRNO), LD_NR]   # A=flags; A&=mask; jeq 0 -> skip the EPERM; reload the number
 prog += [ins(0x15, 0, len(clone_blk), NR_CLONE)] + clone_blk
-fam_block = [LD_ARG0]                                                                            # 5. socket(domain,...)
-for i, fam in enumerate(FAMILIES):
-    fam_block.append(ins(0x15, (len(FAMILIES) - i - 1) + 1, 0, fam))   # a matching family lands on the ALLOW return that follows the block
-fam_block.append(ins(0x06, 0, 0, RET_ERRNO))
-prog += [ins(0x15, 0, len(fam_block), NR_SOCKET)] + fam_block
+def family_block(nr):                                                                           # 5. socket(domain,...) / socketpair(domain,...): domain is arg0
+    blk = [LD_ARG0]
+    for i, fam in enumerate(FAMILIES):
+        blk.append(ins(0x15, (len(FAMILIES) - i - 1) + 1, 0, fam))   # a matching family lands on the block's own ALLOW return (after the EPERM return)
+    blk += [ins(0x06, 0, 0, RET_ERRNO), ins(0x06, 0, 0, RET_ALLOW)]
+    return [ins(0x15, 0, len(blk), nr)] + blk
+prog += family_block(NR_SOCKET)
+prog += family_block(NR_SOCKETPAIR)
 prog += [ins(0x06, 0, 0, RET_ALLOW)]
 raw = b''.join(prog)
 n = len(prog)

@@ -191,26 +191,40 @@ def _worker_decision(w, data):
         rel = os.path.relpath(a, cwd).replace(os.sep, '/')
         if rel != '.' and any(_bad_component(c) for c in rel.split('/')): return None
         return rel
+    def anchored(v):
+        # an explicit directory prefix: the first path component is a literal (no wildcard) and there is a further component
+        comps = str(v).split('/')
+        return len(comps) > 1 and comps[0] not in ('', '.', '..') and not re.search(r'[*?]', comps[0])
     def safe_pattern(v):
-        # Glob/Grep glob: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream
+        # Glob/Grep glob, FAIL CLOSED: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream.
+        # Wildcards are only allowed when they cannot reach the protected '.git' directory of the worktree root: a wildcard in the FIRST component
+        # of a multi-component pattern ('*/config', '*/hooks/*', '*/**') or a '**' anywhere needs an explicit literal directory prefix ('src/**/*.cs');
+        # a component that can match '.git' ('.gi*', '.g?t', '.*') is refused everywhere; only a bare '*' directly under a literal prefix is tolerated.
         v = str(v)
         if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
         comps = v.split('/')
         if any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps): return False
-        # a wildcard component that can MATCH the protected name '.git' (".gi*", ".g?t", ".*") would enumerate it: refused, except a bare '*' / '**' (which only lists its name);
-        # '**' followed by any component that can match '.git' ("**/*") would walk into it: refused. Equivalent to path-checking every possible result of the expansion.
+        anc = anchored(v)
+        if not anc and (len(comps) > 1 or '**' in comps):
+            if any(re.search(r'[*?]', c) for c in comps): return False
         recursive = False
         for c in comps:
             if c == '**': recursive = True; continue
             if re.search(r'[*?]', c) and fnmatch.fnmatchcase('.git', c.lower()):
-                if c != '*' or recursive: return False
+                if c != '*' or recursive or not anc: return False
         return True
     if tool in READ_TOOLS:
         for key in ('file_path', 'path'):
             v = inp.get(key)
             if v is not None and inside(v) is None: return False, f'{key} is outside the reservation worktree'
         pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
-        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive or stream)'
+        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive, stream, or a wildcard that could reach .git)'
+        for key in ('file_path', 'path'):
+            if inp.get(key) is not None and re.search(r'[*?]', str(inp[key])): return False, f'{key} must not contain wildcards'
+        if tool == 'Grep':
+            # a Grep without a path (or rooted at the worktree without an anchored glob) would search the whole tree including .git
+            if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'
+            if inside(inp['path']) == '.' and not (pat is not None and anchored(pat)): return False, 'Grep at the worktree root needs a glob under an explicit directory prefix (for example src/**)'
         return True, ''
     if tool in WRITE_TOOLS:
         p = inp.get('file_path')
