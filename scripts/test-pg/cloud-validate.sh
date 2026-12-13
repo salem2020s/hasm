@@ -6,16 +6,17 @@
 # Verdict: exactly one of "FULL SUITE PASS" (every shard, check-shard per shard, aggregate verify), "SUBSET PASS (...)" (never a full-suite result) or "FAIL: ...". Exit 0 only on a pass.
 #
 # TRUST MODEL (read this, it is deliberately modest): every agent on this VM already runs as root and can read /root (SSH keys, proxy and cloud credentials). The legacy harness executes the
-# tested worktree's scripts and test code as root. The Cloud VM is therefore ONE trust domain and nothing here is a security boundary against a malicious agent. `env -i` and the SHA
-# rules reduce ACCIDENTS, they do not sandbox code. The checks exist to prevent: running externally supplied paths, unreviewed accidental branches, stale or locally forged refs, and
-# git replace/graft tricks that would make the evidence say one commit while another tree ran. Untrusted code needs the privilege-separated boundary of the Local SDK
-# (docs/LOCAL-SDK-QUEUE.md), not this script.
-# What is enforced: (1) the commit must be an ancestor-or-equal of a FRESHLY fetched origin/main (explicit refspec into the private namespace refs/hasm-cloud/, local remote-tracking
-# refs are ignored), or of the branch named by --trusted-ref, which ONLY the lead passes (PR heads with an independent review record bound to that exact SHA, or the lead's own
-# integration commits; subagents never choose it); (2) replace objects, grafts, alternates and refs/replace/* are refused or disabled (a shallow file is accepted: it can only truncate history, never extend trust); (3) the tree actually tested is printed;
-# (4) pg-shard.js (filter/classes/check-shard/verify) runs from a TRUSTED checkout (origin/main, or the named trusted ref when the commit is not on main) and reads the registry of the tested
-# commit; run-isolated.sh must come from the tested worktree (harness constraint) and is therefore the one tested-commit script that executes before verification; (5) build and tests run
-# under `env -i` whitelists (build: clean HOME, proxy variables only for restore; tests: HOME=/root, no tokens).
+# tested worktree's scripts and test code as root. The Cloud VM is therefore ONE trust domain and nothing here is a security boundary against a malicious agent or malicious test code.
+# `env -i` and the commit rules reduce ACCIDENTS (externally supplied paths, unreviewed accidental branches, stale or locally forged refs, replace/graft/commit-graph tricks); they do not
+# sandbox code. Untrusted code needs the privilege-separated boundary of the Local SDK (docs/LOCAL-SDK-QUEUE.md, added by PR #754), not this script.
+# What IS enforced: (1) the commit must be an ancestor-or-equal of a FRESHLY fetched origin/main (explicit refspec into the private namespace refs/hasm-cloud/; local remote-tracking refs are
+# ignored); alternatively of the branch named by --trusted-ref, which is lead-only BY INSTRUCTION (the tool cannot know its caller): a PR head with an independent review record bound to that
+# exact SHA, or the lead's own integration commit; a notice is printed when it is used; (2) replace objects, grafts, alternates, refs/replace/* and the commit-graph are refused or
+# disabled (a shallow file is accepted: it can only truncate history); (3) the tested tree hash is printed; (4) pg-shard.js (filter/classes/check-shard/verify) ALWAYS runs from a checkout of
+# the freshly fetched origin/main, never from the tested commit, and parses the tested commit's backend.yml registry; (5) build and tests run under `env -i` whitelists (build: clean HOME,
+# proxy variables only for restore; tests: HOME=/root, no tokens).
+# What is NOT guaranteed: run-isolated.sh and the test code necessarily come from the tested worktree and produce the TRX and the namespace evidence, so for a commit that is not on origin/main
+# the evidence is produced by the tested commit itself; such runs carry the label "LOCAL EVIDENCE" and hosted CI stays authoritative.
 # Heavy-resource policy: ONE serial heavy-build lock, atomic admission (one flock-protected check-and-reserve in a root-owned 0700 directory), the shared run-isolated capacity tokens, zero idle
 # clusters. Running tests are never killed because of pressure; only this run's own processes are ever signalled, by PID and process group.
 set -euo pipefail
@@ -24,6 +25,7 @@ set -euo pipefail
 MAX_WORKERS=2                      # approved for the measured 4-vCPU/16 GB Cloud VM; changing it needs the owner-approved reassessment of docs/CLOUD-PG-VALIDATION.md
 DEFAULT_WORKERS="${MAX_WORKERS}"
 CPU_ADMIT_PCT=65 CPU_STOP_PCT=85 MEM_MIN_MB=4096 DISK_MIN_GB=20 PSI_MAX=10
+GATE_CPU_PSI_MAX=50                # dispatch-time tolerance for the run's own load (measured CPU PSI avg10 peak 29.75 with two workers); admission itself uses PSI_MAX
 CPU_SAMPLES=3 CPU_INTERVAL=2       # at least 3 intervals of 2 s = 6 s of sustained observation, all below the threshold
 
 for v in CLOUD_PG_STATE_DIR CLOUD_PG_PROC CLOUD_PG_BASE CLOUD_PG_INTERVAL CLOUD_PG_POLL CLOUD_PG_TERM_WAIT CLOUD_PG_ALLOW_ANY_ORIGIN; do
@@ -38,8 +40,8 @@ ADMIT_LOCK="${STATE_DIR}/admission.lock"; ADMIT_STATE="${STATE_DIR}/admission.st
 
 # git must see the real objects and refs of this repository, nothing else
 for v in $(compgen -e | grep '^GIT_' || true); do unset "${v}"; done
-export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_TERMINAL_PROMPT=0
-gitq() { git -c core.useReplaceRefs=false -c advice.graftFileDeprecated=false "$@"; }
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1
+gitq() { git -c core.useReplaceRefs=false -c core.commitGraph=false -c gc.auto=0 -c advice.graftFileDeprecated=false "$@"; }
 
 log() { echo "cloud-validate: $*" >&2; }
 die() { echo "FAIL: $1" >&2; exit "${2:-1}"; }
@@ -48,7 +50,7 @@ usage() {
   cat <<E
 Usage: cloud-validate.sh --sha <40-hex> [--shards N=8] [--workers 1..${MAX_WORKERS} (default ${DEFAULT_WORKERS}; admission may lower it)] [--only-shards 1,3]
                          [--run-id POSITIVE-INTEGER] [--attempt N=1] [--admission-wait SECONDS=900] [--keep-worktrees]
-                         [--trusted-ref <remote-branch>   LEAD ONLY: PR head with an independent review record bound to that SHA, or the lead's own integration commit]
+                         [--trusted-ref <remote-branch>   LEAD ONLY (by instruction; the tool cannot know its caller): PR head with an independent review record bound to that exact SHA, or the lead's own integration commit]
        cloud-validate.sh --cleanup-run <run-id>          after a SIGKILL or crash: remove ONLY that run's own worktrees and reservation (never touches a live harness)
 Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; one worker at ${CPU_ADMIT_PCT}-${CPU_STOP_PCT}% CPU; none above ${CPU_STOP_PCT}%, under PSI >= ${PSI_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
 E
@@ -70,6 +72,19 @@ admission_decide() {
   local w="${req}"; (( w <= free )) || w="${free}"
   (( cpu <= CPU_ADMIT_PCT )) || w=1                         # between the two thresholds: no scale-out
   echo "ADMIT ${w}"
+}
+# Dispatch-time gate for one more shard of a run that already holds its reservation: the same observation as admission, but the run's own load is tolerated (CPU PSI up to GATE_CPU_PSI_MAX,
+# no 65 percent scale-out rule because the worker count is already fixed); other agents' reservations, CPU above the stop threshold, memory/io pressure, memory and disk still refuse.
+gate_decide() {
+  local cpu="$1" mem="$2" disk="$3" pc="$4" pm="$5" pi="$6" resv="$7" x
+  for x in "${cpu}" "${mem}" "${disk}" "${resv}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo "WAIT resource data unavailable or unparsable (fail closed)"; return 0; }; done
+  for x in "${pc}" "${pm}" "${pi}"; do is_num "${x}" || { echo "WAIT pressure data unavailable or unparsable (fail closed)"; return 0; }; done
+  (( MAX_WORKERS - resv >= 1 )) || { echo "WAIT worker capacity reserved by other runs (${resv}/${MAX_WORKERS})"; return 0; }
+  (( cpu <= CPU_STOP_PCT )) || { echo "WAIT cpu ${cpu}% above ${CPU_STOP_PCT}%"; return 0; }
+  awk -v a="${pc}" -v b="${pm}" -v c="${pi}" -v g="${GATE_CPU_PSI_MAX}" -v m="${PSI_MAX}" 'BEGIN{exit !(a<g && b<m && c<m)}' || { echo "WAIT pressure (cpu ${pc}, memory ${pm}, io ${pi} avg10)"; return 0; }
+  (( mem >= MEM_MIN_MB + 1024 * resv )) || { echo "WAIT MemAvailable ${mem} MiB below ${MEM_MIN_MB} MiB (+1 GiB per reserved worker)"; return 0; }
+  (( disk >= DISK_MIN_GB )) || { echo "WAIT free disk ${disk} GiB below ${DISK_MIN_GB}"; return 0; }
+  echo "ADMIT 1"
 }
 # The filter must be EXACTLY what pg-shard.js emits for this shard: the classes of `pg-shard.js classes` (plus SafetyGateTests in shard 1), each as
 # FullyQualifiedName~Hasm.Database.IntegrationTests.<Class>. joined by '|'; nothing else (no compound or foreign terms). Arguments: filter [shard classes(newline separated)]
@@ -109,14 +124,19 @@ check_overlap_isolation() {
     done < "${f}"
   done < "${f}"
 }
-# Verdict label. Arguments: shards_total shards_run_csv all_ok(yes|no) verify_ok(yes|no|na)
+# Verdict label. Arguments: shards_total shards_run_csv all_ok(yes|no) verify_ok(yes|no|na) [local_evidence(yes|no)]
+# A run of a commit that is not on origin/main (--trusted-ref) produced its harness and TRX evidence itself: it carries the LOCAL EVIDENCE qualifier.
 verdict() {
-  local total="$1" run="$2" ok="$3" ver="$4" n
+  local total="$1" run="$2" ok="$3" ver="$4" loc="${5:-no}" n q=""
+  [[ "${loc}" != yes ]] || q="LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative"
   [[ "${ok}" == yes ]] || { echo "FAIL: at least one shard failed (see results)"; return 1; }
   n="$(tr ',' '\n' <<<"${run}" | sort -un | grep -c .)"
-  if [[ "${n}" == "${total}" && "${ver}" == yes ]]; then echo "FULL SUITE PASS (${total}/${total} shards, check-shard and aggregate verify)"; return 0; fi
+  if [[ "${n}" == "${total}" && "${ver}" == yes ]]; then
+    if [[ -n "${q}" ]]; then echo "FULL SUITE PASS (${q})"; else echo "FULL SUITE PASS (${total}/${total} shards, check-shard and aggregate verify)"; fi
+    return 0
+  fi
   if [[ "${n}" == "${total}" ]]; then echo "FAIL: all shards ran but the aggregate verify did not pass"; return 1; fi
-  echo "SUBSET PASS (shards ${run} of ${total}; NOT a full-suite result, the aggregate verify was not run)"
+  echo "SUBSET PASS (${q:+${q}; }shards ${run} of ${total}; NOT a full-suite result, the aggregate verify was not run)"
 }
 # Removes ONLY the worktrees listed in <owned_file>, never forced.
 cleanup_owned() {
@@ -196,7 +216,7 @@ admit_peek() {
   state_dir_init || return 1
   exec 7>>"${ADMIT_LOCK}"; flock -x 7
   touch "${ADMIT_STATE}"; read_reservations
-  out="$(decision_now 1 "${RESV_OTHERS}")"
+  out="$(gate_decide "$(cpu_max_pct)" "$(mem_mb)" "$(disk_gb /tmp)" "$(psi10 cpu)" "$(psi10 memory)" "$(psi10 io)" "${RESV_OTHERS}")"
   flock -u 7; exec 7>&-
   [[ "${out}" == ADMIT* ]] || { log "dispatch gate: ${out}"; return 1; }
 }
@@ -222,6 +242,16 @@ wait_for() {   # wait_for <limit_seconds> <command...>: retries the command ever
     sleep "${POLL}"; waited=$((waited + POLL))
   done
   echo "${g}"
+}
+# A shard job writes status/shard-N.starting before it launches its harness and status/shard-N.hpid right after; a TERM in between must not be missed: wait (bounded) for the pid files.
+await_hpids() {
+  local dir="$1" max="$2" f n waited=0 pending
+  while :; do
+    pending=0
+    for f in "${dir}"/shard-*.starting; do [[ -e "${f}" ]] || continue; n="${f%.starting}"; [[ -e "${n}.hpid" ]] || pending=1; done
+    (( pending == 1 && waited < max )) || return 0
+    sleep 1; waited=$((waited + 1))
+  done
 }
 dispatch_gate() { wait_for "${ADMIT_WAIT:-900}" admit_peek >/dev/null; }
 
@@ -252,6 +282,7 @@ if [[ -n "${CLEANUP_RUN}" ]]; then
     [[ -e "${f}" ]] || continue; read -r hp hs < "${f}"
     [[ -z "${hs}" || "$(pid_start "${hp}")" != "${hs}" ]] || die "a harness of this run is still alive (pid ${hp}); wait for it or send TERM to that PID yourself; nothing was removed"
   done
+  if [[ -f "${D}/build.pid" ]]; then read -r bp bs < "${D}/build.pid"; [[ -z "${bs}" || "$(pid_start "${bp}")" != "${bs}" ]] || die "a build of this run is still alive (pid ${bp}); send TERM to that PID yourself and retry; nothing was removed"; fi
   PPID_SELF="${rp}"; admit_release || true
   cleanup_owned "${D}/owned-worktrees.txt" "${REPO}"; log "run ${CLEANUP_RUN}: own worktrees removed where clean, reservation released"; exit 0
 fi
@@ -271,13 +302,15 @@ SPECS=("+refs/heads/main:refs/hasm-cloud/trusted/main"); [[ -z "${TRUSTED_REF}" 
 gitq -C "${REPO}" fetch -q --no-tags --no-write-fetch-head origin "${SPECS[@]}" || die "fetch of origin main${TRUSTED_REF:+ and ${TRUSTED_REF}} failed" 2
 refuse_unsafe_repo "${REPO}" || die "unsafe repository state after fetch" 2
 gitq -C "${REPO}" cat-file -e "${SHA}^{commit}" 2>/dev/null || die "commit ${SHA} is not in this repository after a fresh fetch (it is not reachable from origin/main${TRUSTED_REF:+ or ${TRUSTED_REF}})" 2
-TOOLS_REF=""
-if sha_trusted_by "${REPO}" "${SHA}" refs/hasm-cloud/trusted/main; then TOOLS_REF=refs/hasm-cloud/trusted/main; TRUST_WHY="ancestor-or-equal of freshly fetched origin/main"
-elif [[ -n "${TRUSTED_REF}" ]] && sha_trusted_by "${REPO}" "${SHA}" refs/hasm-cloud/trusted/ref; then TOOLS_REF=refs/hasm-cloud/trusted/ref; TRUST_WHY="ancestor-or-equal of the lead-named trusted ref ${TRUSTED_REF}"
+LOCAL_EVIDENCE=no
+if sha_trusted_by "${REPO}" "${SHA}" refs/hasm-cloud/trusted/main; then TRUST_WHY="ancestor-or-equal of freshly fetched origin/main"
+elif [[ -n "${TRUSTED_REF}" ]] && sha_trusted_by "${REPO}" "${SHA}" refs/hasm-cloud/trusted/ref; then
+  TRUST_WHY="ancestor-or-equal of the lead-named trusted ref ${TRUSTED_REF}"; LOCAL_EVIDENCE=yes
+  log "NOTICE: --trusted-ref is lead-only by instruction (this tool cannot know its caller); the result will carry the LOCAL EVIDENCE label"
 else die "commit ${SHA} is neither on origin/main nor on the lead-named --trusted-ref: refusing (local branches and remote-tracking refs are not believed)" 2; fi
 TREE="$(gitq -C "${REPO}" rev-parse "${SHA}^{tree}")"
-TOOLS_SHA="$(gitq -C "${REPO}" rev-parse "${TOOLS_REF}^{commit}")"
-log "testing commit ${SHA}, tree ${TREE} (${TRUST_WHY}); verification tools from ${TOOLS_SHA}"
+TOOLS_SHA="$(gitq -C "${REPO}" rev-parse 'refs/hasm-cloud/trusted/main^{commit}')"   # the grading tools ALWAYS come from the freshly fetched origin/main
+log "testing commit ${SHA}, tree ${TREE} (${TRUST_WHY}); verification tools from origin/main ${TOOLS_SHA}"
 
 RUN_ID="${RUN_ID:-$(date +%s)}"; [[ "${RUN_ID}" =~ ^[1-9][0-9]*$ ]] || die "--run-id must be a positive integer (pg-shard.js requires it)" 2
 RUN_DIR="${BASE}/${RUN_ID}"; mkdir -m 700 "${RUN_DIR}" || die "run directory ${RUN_DIR} already exists (never reuse results of another attempt)" 2
@@ -290,6 +323,7 @@ harness_alive() { local hp hs f; for f in "${RUN_DIR}"/status/*.hpid; do [[ -e "
 on_exit() {
   local rc=$? f hp hs p waited=0 live=()
   trap '' INT TERM HUP
+  await_hpids "${RUN_DIR}/status" 5
   [[ -z "${BUILD_PID}" ]] || { kill -TERM -- "-${BUILD_PID}" 2>/dev/null || true; wait "${BUILD_PID}" 2>/dev/null || true; }
   for f in "${RUN_DIR}"/status/*.hpid; do
     [[ -e "${f}" ]] || continue; read -r hp hs < "${f}" || true
@@ -333,8 +367,8 @@ for w in $(seq 1 "${WORKERS}"); do
   # build: clean HOME, no tokens; only proxy settings for restore; own session so a forwarded signal reaches flock and dotnet together
   setsid flock "${BUILD_LOCK}" env -i HOME="${RUN_DIR}/home" PATH="${SAFE_PATH}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_HOME="${RUN_DIR}/home" NUGET_PACKAGES="${NUGET_PACKAGES:-/root/.nuget/packages}" "${PROXY_ARGS[@]}" \
     dotnet build "${RUN_DIR}/worker${w}/src/backend/Hasm.slnx" -c Release --nologo -v q --disable-build-servers > "${RUN_DIR}/build${w}.log" 2>&1 &
-  BUILD_PID=$!
-  wait "${BUILD_PID}" || die "build of worker${w} failed (see ${RUN_DIR}/build${w}.log)"; BUILD_PID=""
+  BUILD_PID=$!; echo "${BUILD_PID} $(pid_start "${BUILD_PID}")" > "${RUN_DIR}/build.pid"
+  wait "${BUILD_PID}" || die "build of worker${w} failed (see ${RUN_DIR}/build${w}.log)"; BUILD_PID=""; rm -f "${RUN_DIR}/build.pid"
   log "built worker${w} in $(( $(date +%s) - s )) s"
 done
 log "all builds done in $(( $(date +%s) - build_start )) s (serial, under ${BUILD_LOCK})"
@@ -348,6 +382,7 @@ shard_job() {   # background subshell; writes status/shard-N.rc; the harness run
   local n="$1" wt="$2" f cl start end trx ns hp rc rcf="${RUN_DIR}/status/shard-${n}.rc"
   f="$(shard_tool filter --shard "${n}" --of "${SHARDS}")" && cl="$(shard_tool classes --shard "${n}" --of "${SHARDS}")" || { echo 1 > "${rcf}"; echo "shard ${n}: filter/classes step failed" >&2; return 1; }
   validate_filter "${f}" "${n}" "${cl}" || { echo 1 > "${rcf}"; echo "shard ${n}: refusing an empty, compound or foreign filter" >&2; return 1; }
+  : > "${RUN_DIR}/status/shard-${n}.starting"
   start=$(date +%s)
   setsid env -i HOME=/root USER=root LOGNAME=root PATH="${SAFE_PATH}" HASM_PG_BIN=/usr/lib/postgresql/16/bin HASM_ISO_WORKERS="${WORKERS}" HASM_REQUIRE_PG_TESTS=1 HASM_REQUIRE_PG_ROLE_TESTS=1 \
     HASM_ISO_RESULTS="${RUN_DIR}/raw/shard-${n}" "${wt}/scripts/test-pg/run-isolated.sh" "${wt}" --filter "${f}" > "${RUN_DIR}/shard-${n}.out" 2>&1 &
@@ -369,15 +404,13 @@ for n in "${LIST[@]}"; do (( n >= 1 && n <= SHARDS )) || die "shard ${n} is outs
 [[ "$(printf '%s\n' "${LIST[@]}" | sort -n | uniq -d | wc -l)" == 0 ]] || die "--only-shards lists a shard twice" 2
 FULL_CANDIDATE=no; (( ${#LIST[@]} == SHARDS )) && FULL_CANDIDATE=yes   # naming every shard is a full run and gets the aggregate verify
 declare -A FREE=(); for w in $(seq 1 "${WORKERS}"); do FREE[$w]=1; done
-ALL_OK=yes
+ALL_OK=yes; FAIL_REASON=""
 reap_one() { local p s; wait -n -p p || true; s="${PIDSLOT[$p]:-}"; if [[ -n "${s}" ]]; then FREE[${s%%:*}]=1; [[ "$(cat "${RUN_DIR}/status/shard-${s##*:}.rc" 2>/dev/null)" == 0 ]] || ALL_OK=no; unset "PIDSLOT[$p]"; fi; return 0; }
-first=yes
 for n in "${LIST[@]}"; do
   [[ "${ALL_OK}" == yes ]] || break                          # fail fast: no new shard after a failure; running shards finish normally
   slot=""; while [[ -z "${slot}" ]]; do for w in "${!FREE[@]}"; do [[ "${FREE[$w]}" == 1 ]] && { slot="${w}"; break; }; done; [[ -n "${slot}" ]] || reap_one; done
   [[ "${ALL_OK}" == yes ]] || break
-  if [[ "${first}" != yes ]]; then dispatch_gate || { log "dispatch gate refused for ${ADMIT_WAIT}s before shard ${n}"; ALL_OK=no; break; }; fi   # everything is observed again immediately before each later dispatch
-  first=no
+  dispatch_gate || { FAIL_REASON="the dispatch gate stayed closed for ${ADMIT_WAIT}s before shard ${n} (load or pressure on the machine; no shard had failed)"; ALL_OK=no; break; }   # everything is observed again immediately before EVERY dispatch
   FREE[$slot]=0
   shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"
   log "shard ${n}/${SHARDS} dispatched on worker${slot} (pid $!)"
@@ -391,6 +424,6 @@ if [[ "${ALL_OK}" == yes ]]; then check_overlap_isolation "${RUN_DIR}/isolation.
 if [[ "${ALL_OK}" == yes && "${FULL_CANDIDATE}" == yes ]]; then
   if ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js verify --dir "${RES}" --of "${SHARDS}" --run-id "${RUN_ID}" --attempt "${ATTEMPT}" --sha "${SHA}" --registry "${REGISTRY}" ) > "${RUN_DIR}/verify.out" 2>&1; then VER=yes; else VER=no; fi
 fi
-V="$(verdict "${SHARDS}" "${RUN_CSV}" "${ALL_OK}" "${VER}")" && rc=0 || rc=1
+if [[ -n "${FAIL_REASON}" ]]; then V="FAIL: ${FAIL_REASON}"; rc=1; else V="$(verdict "${SHARDS}" "${RUN_CSV}" "${ALL_OK}" "${VER}" "${LOCAL_EVIDENCE}")" && rc=0 || rc=1; fi
 echo "${V}"; echo "evidence: ${RUN_DIR} (tree ${TREE}; shard-N.trx and shard-N.json under results/, raw TRX, run.log and postgres.log under raw/)"
 exit "${rc}"

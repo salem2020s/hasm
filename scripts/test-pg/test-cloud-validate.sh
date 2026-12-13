@@ -73,6 +73,25 @@ sc_race() {   # $1 = script path; succeeds when exactly 2 of 8 concurrent single
 }
 sc_race "${SCRIPT}" && ok "8 concurrent requests: exactly 2 grants ($(cat "${T}/race.result"))" || bad "8-way race ($(cat "${T}/race.result"))"
 
+# memory rule, gate, commit-graph, TERM window
+expect "memory: +1 GiB per reserved worker is required (refused)" "WAIT MemAvailable" "$(admission_decide 1 20 4500 30 0 0 0 1)"
+expect "memory: +1 GiB per reserved worker is satisfied (admitted)" "ADMIT 1" "$(admission_decide 1 20 5200 30 0 0 0 1)"
+sc_mem() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 20 4500 30 0 0 0 1)" == WAIT* && "$(gate_decide 20 4500 30 0 0 0 1)" == WAIT* ]] ); }
+check "memory rule holds in admission and gate" sc_mem "${SCRIPT}"
+expect "gate tolerates the run's own CPU PSI (30)" "ADMIT 1" "$(gate_decide 70 12000 30 30 0 0 0)"
+expect "gate refuses a high CPU PSI (60)" "WAIT pressure" "$(gate_decide 70 12000 30 60 0 0 0)"
+expect "gate refuses io pressure" "WAIT pressure" "$(gate_decide 20 12000 30 0 0 12 0)"
+expect "gate refuses CPU above the stop threshold" "WAIT cpu" "$(gate_decide 90 12000 30 0 0 0 0)"
+expect "gate refuses missing PSI data" "WAIT pressure data unavailable" "$(gate_decide 20 12000 30 NA 0 0 0)"
+expect "gate refuses when other runs hold all capacity" "WAIT worker capacity" "$(gate_decide 20 12000 30 0 0 0 2)"
+sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --type=bool core.commitGraph)" == false ]] ); }
+check "git runs with the commit-graph disabled" sc_cg "${SCRIPT}"
+mkdir -p "${T}/st"; : > "${T}/st/shard-1.starting"; ( sleep 1; : > "${T}/st/shard-1.hpid" ) & t0=$(date +%s); await_hpids "${T}/st" 5; t1=$(date +%s)
+(( t1 - t0 >= 1 && t1 - t0 < 5 )) && ok "a TERM waits for a harness that is just starting (pid file appears)" || bad "await_hpids ($((t1 - t0)) s)"
+rm -f "${T}/st/shard-1.hpid"; t0=$(date +%s); await_hpids "${T}/st" 2; t1=$(date +%s); (( t1 - t0 >= 2 && t1 - t0 <= 4 )) && ok "the wait for a starting harness is bounded" || bad "await_hpids bound ($((t1 - t0)) s)"
+expect "label: LOCAL EVIDENCE qualifier on FULL" "FULL SUITE PASS (LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative)" "$(verdict 4 1,2,3,4 yes yes yes)"
+expect "label: LOCAL EVIDENCE qualifier on SUBSET" "SUBSET PASS (LOCAL EVIDENCE:" "$(verdict 4 1,2 yes na yes)"
+
 # filters
 refuse "empty filter refused" validate_filter ""
 refuse "blank filter refused" validate_filter "   "
@@ -134,7 +153,7 @@ mk_fake() {
   cp "${SCRIPT}" "${r}/scripts/test-pg/"; : > "${r}/src/backend/Hasm.slnx"; echo "EXPECTED = {}" > "${r}/.github/workflows/backend.yml"
   cat > "${r}/tools/verify/pg-shard.js" <<'JS'
 const [, , cmd, ...a] = process.argv; const o = {}; for (let i = 0; i < a.length; i += 2) o[a[i].slice(2)] = a[i + 1];
-const fs = require("fs"); const F = "@FAKE@";
+const fs = require("fs"); const F = "@FAKE@"; fs.writeFileSync(F + "/node.env", Object.keys(process.env).map(k => k + "=" + process.env[k]).join("\n"));
 const cls = o.shard === "1" ? [`Cls${o.shard}`, "SafetyGateTests"] : [`Cls${o.shard}`];
 if (cmd === "filter") {
   if (fs.existsSync(F + "/empty") && fs.readFileSync(F + "/empty", "utf8").trim() === o.shard) { console.log(""); process.exit(0); }
@@ -142,18 +161,20 @@ if (cmd === "filter") {
   if (fs.existsSync(F + "/compound")) f += "|FullyQualifiedName~Other.Foreign.";
   console.log(f);
 } else if (cmd === "classes") { console.log(`Cls${o.shard}`); }
-else if (cmd === "check-shard") { if (!/^[1-9][0-9]*$/.test(o["run-id"]) || !fs.existsSync(o.registry)) process.exit(1); fs.writeFileSync(o.out, "{}"); }
+else if (cmd === "check-shard") {
+  if (fs.existsSync(F + "/reject")) process.exit(1);
+  if (!/^[1-9][0-9]*$/.test(o["run-id"]) || !fs.existsSync(o.registry)) process.exit(1); fs.writeFileSync(o.out, "{}"); }
 else if (cmd === "verify") { for (let i = 1; i <= +o.of; i++) if (!fs.existsSync(`${o.dir}/shard-${i}.trx`) || !fs.existsSync(`${o.dir}/shard-${i}.json`)) process.exit(1); }
 else process.exit(1);
 JS
   cat > "${r}/scripts/test-pg/run-isolated.sh" <<'SH'
 #!/usr/bin/env bash
-wt="$1"; f="$3"; R=@FAKE@; d="${HASM_ISO_RESULTS}/hasm-pgw-$$"; mkdir -p "${d}"
+wt="$1"; f="$3"; R=@FAKE@; env > "${R}/harness.env"; d="${HASM_ISO_RESULTS}/hasm-pgw-$$"; mkdir -p "${d}"
 echo "$$ $(date +%s.%N) $f" >> "${R}/log"
 [[ -f "${wt}/EVIL" ]] && touch "${R}/evil-ran"
 cleanup() { echo "cleanup-start wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; sleep 1; echo "cleanup-end wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; exit 143; }
 trap cleanup TERM INT HUP
-if [[ -f "${R}/gate" && "${f}" == *Cls1.* ]]; then echo "some avg10=50.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu; ( sleep 5; echo "some avg10=0.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu ) >/dev/null 2>&1 & fi
+if [[ -f "${R}/gate" && "${f}" == *Cls1.* ]]; then echo "some avg10=80.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu; ( sleep 5; echo "some avg10=0.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu ) >/dev/null 2>&1 & fi
 echo "isolated: private network namespace net:[$((1000 + $$))] (outer net:[1]), loopback up, no listening sockets before the cluster is created." > "${d}/run.log"
 if [[ -f "${R}/slow" ]]; then sleep "$(cat "${R}/slow")" & wait $!; fi
 sleep 1
@@ -166,11 +187,11 @@ SH
   git clone -q --bare "${r}" "${r}.git"; git -C "${r}" remote add origin "${r}.git"; git -C "${r}" fetch -q origin
 }
 E2E="${T}/e2e"
-reset_fake() { rm -f "${T}"/fake/{empty,compound,gate,slow,fail,log,order,evil-ran}; set_proc; rm -f "${ADMIT_STATE}"; }
+reset_fake() { rm -f "${T}"/fake/{empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
 runw() { local id="$1"; shift; "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
 verdict_of() { grep -E '^(FULL|SUBSET|FAIL)' | tail -1; }
 if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/dev/null; then
-  mkdir -p "${T}/bin"; printf '#!/bin/sh\nexit 0\n' > "${T}/bin/dotnet"; chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
+  mkdir -p "${T}/bin"; printf '#!/bin/sh\nenv > %s/fake/dotnet.env\nexit 0\n' "${T}" > "${T}/bin/dotnet"; chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   mk_fake "${E2E}"; SHA="$(git -C "${E2E}" rev-parse HEAD)"
 
   reset_fake; out="$(runw 901 --shards 4 --workers 2)"; expect "e2e: all shards -> FULL SUITE PASS" "FULL SUITE PASS" "$(verdict_of <<<"${out}")"
@@ -204,10 +225,40 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   trusted_ref_flow() {   # an unreviewed branch head is refused; accepted only with the lead's --trusted-ref
     reset_fake; git -C "${E2E}" push -q origin "${EVIL}:refs/heads/pr-head"; local o1 o2
     o1="$(SHA="${EVIL}" runw 914 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o1}")" == FAIL* ]] || return 1
-    o2="$(SHA="${EVIL}" runw 915 --shards 2 --workers 1 --trusted-ref pr-head)"; [[ "$(verdict_of <<<"${o2}")" == "FULL SUITE PASS"* ]]; }
+    o2="$(SHA="${EVIL}" runw 915 --shards 2 --workers 1 --trusted-ref pr-head)"
+    [[ "$(verdict_of <<<"${o2}")" == "FULL SUITE PASS (LOCAL EVIDENCE: harness and TRX produced by the tested commit; hosted CI is authoritative)" ]] && grep -q "NOTICE: --trusted-ref is lead-only by instruction" <<<"${o2}"; }
   check "e2e: a PR head runs only with the lead's --trusted-ref" trusted_ref_flow
   stale_main() { reset_fake; git -C "${E2E}" update-ref refs/remotes/origin/main "${EVIL}"; local o; o="$(SHA="${EVIL}" runw 916 --shards 2 --workers 1)"; git -C "${E2E}" update-ref -d refs/remotes/origin/main; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
   check "e2e: a locally forged origin/main is ignored (fresh fetch)" stale_main
+
+  # --- M-A: the grading tools always come from origin/main, also for --trusted-ref runs; the PR's own pg-shard.js must never run
+  git -C "${E2E}" checkout -q -b prtools main; sed -i '/reject/d' "${E2E}/tools/verify/pg-shard.js"; sed -i "1i require('fs').writeFileSync('${T}/fake/pr-tools-ran', '1');" "${E2E}/tools/verify/pg-shard.js"
+  git -C "${E2E}" add -A; git -C "${E2E}" -c user.email=t@t -c user.name=t commit -q -m "PR: pg-shard.js that always passes"; PRSHA="$(git -C "${E2E}" rev-parse HEAD)"; git -C "${E2E}" push -q origin "${PRSHA}:refs/heads/prtools"; git -C "${E2E}" checkout -q main
+  sc_tools() {
+    reset_fake; touch "${T}/fake/reject"; local o1 o2
+    o1="$(SHA="${PRSHA}" runw 930 --shards 2 --workers 1 --trusted-ref prtools)"
+    [[ "$(verdict_of <<<"${o1}")" == FAIL* && ! -e "${T}/fake/pr-tools-ran" ]] || return 1       # the trusted (main) tools reject; the PR's always-pass tools never ran
+    rm -f "${T}/fake/reject"; o2="$(SHA="${PRSHA}" runw 931 --shards 2 --workers 1 --trusted-ref prtools)"
+    [[ "$(verdict_of <<<"${o2}")" == "FULL SUITE PASS (LOCAL EVIDENCE:"* && ! -e "${T}/fake/pr-tools-ran" ]]   # control: without the rejection the same PR passes, still graded by main's tools
+  }
+  check "e2e: a PR that modifies pg-shard.js is graded by origin/main's tools, never its own; label says LOCAL EVIDENCE" sc_tools
+  reset_fake; out="$(SHA="${PRSHA}" runw 932 --shards 4 --workers 1 --trusted-ref prtools --only-shards 1)"; expect "e2e: a --trusted-ref SUBSET carries the LOCAL EVIDENCE qualifier" "SUBSET PASS (LOCAL EVIDENCE:" "$(verdict_of <<<"${out}")"
+
+  # --- M-C: the environments of build, harness and trusted tools are whitelists (no token reaches them)
+  sc_env() {
+    reset_fake; local o f bad=0
+    o="$(SECRET_TOKEN=leak GH_TOKEN=leak GITHUB_TOKEN=leak runw 933 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o}")" == "FULL SUITE PASS"* ]] || return 1
+    for f in dotnet.env harness.env node.env; do [[ -s "${T}/fake/${f}" ]] || return 1; grep -q -E 'leak|SECRET_TOKEN|GH_TOKEN|GITHUB_TOKEN' "${T}/fake/${f}" && return 1; done
+    cut -d= -f1 "${T}/fake/harness.env" | grep -v -E '^(HOME|USER|LOGNAME|PATH|HASM_PG_BIN|HASM_ISO_WORKERS|HASM_REQUIRE_PG_TESTS|HASM_REQUIRE_PG_ROLE_TESTS|HASM_ISO_RESULTS|PWD|SHLVL|_|OLDPWD)$' | grep -q . && return 1
+    cut -d= -f1 "${T}/fake/node.env" | grep -v -E '^(HOME|USER|LOGNAME|PATH|HASM_PG_BIN|HASM_ISO_WORKERS|HASM_REQUIRE_PG_TESTS|HASM_REQUIRE_PG_ROLE_TESTS|PWD|SHLVL|_|OLDPWD)$' | grep -q . && return 1
+    cut -d= -f1 "${T}/fake/dotnet.env" | grep -v -E '^(HOME|PATH|DOTNET_[A-Z_]+|NUGET_PACKAGES|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|http_proxy|https_proxy|no_proxy|SSL_CERT_FILE|PWD|SHLVL|_|OLDPWD)$' | grep -q . && return 1
+    return 0
+  }
+  check "e2e: build, harness and tools run under env -i whitelists (planted tokens never arrive)" sc_env
+
+  # --- L4: a gate timeout reports itself accurately
+  sc_gatemsg() { reset_fake; touch "${T}/fake/gate"; local o; o="$(runw 934 --shards 2 --workers 1 --admission-wait 2)"; sleep 4; grep -q "FAIL: the dispatch gate stayed closed" <<<"${o}" && ! grep -q "at least one shard failed" <<<"${o}"; }
+  check "e2e: a dispatch-gate timeout is reported as such, not as a failed shard" sc_gatemsg
 
   # --- M3: SIGTERM is forwarded, the wrapper waits for the harness cleanup, then releases and removes
   sc_sigterm() {
@@ -234,6 +285,13 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   }
   check "e2e: --cleanup-run refuses while a harness is alive and cleans only the run's own worktrees afterwards" sc_recover
 
+  sc_buildpid() {
+    mkdir -p "${T}/base/940/status"; sleep 30 & local bp=$!; echo "999999 1" > "${T}/base/940/runner"; echo "${bp} $(pid_start "${bp}")" > "${T}/base/940/build.pid"; : > "${T}/base/940/owned-worktrees.txt"
+    local o; o="$("${E2E}/scripts/test-pg/cloud-validate.sh" --cleanup-run 940 2>&1)"; kill "${bp}" 2>/dev/null; wait "${bp}" 2>/dev/null
+    grep -q "a build of this run is still alive" <<<"${o}"
+  }
+  check "e2e: --cleanup-run refuses while a build of that run is alive" sc_buildpid
+
   # --- M4/M5: the dispatch-time gate re-observes pressure before each later shard
   sc_gate() {
     reset_fake; touch "${T}/fake/gate"; runw 922 --shards 2 --workers 1 --admission-wait 60 >/dev/null
@@ -246,6 +304,7 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   caught() { local name="$1" sed_expr="$2" fn="$3"
     cp "${SCRIPT}" "${T}/mut.sh"; sed -i "${sed_expr}" "${T}/mut.sh"
     if cmp -s "${SCRIPT}" "${T}/mut.sh"; then bad "mutation '${name}' did not apply"; return; fi
+    rm -rf "${T}/base"; git -C "${E2E}" worktree prune   # fresh run directories: a mutant must fail for its own reason, never because a run id exists (test repo only)
     cp "${E2E}/scripts/test-pg/cloud-validate.sh" "${T}/orig.sh"; cp "${T}/mut.sh" "${E2E}/scripts/test-pg/cloud-validate.sh"; chmod +x "${E2E}/scripts/test-pg/cloud-validate.sh"
     if "${fn}" "${T}/mut.sh" >/dev/null 2>&1; then bad "mutant '${name}' SURVIVED"; else ok "mutant '${name}' is caught"; fi
     cp "${T}/orig.sh" "${E2E}/scripts/test-pg/cloud-validate.sh"; chmod +x "${E2E}/scripts/test-pg/cloud-validate.sh"; }
@@ -254,6 +313,12 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   caught "FULL label without verify" 's/"${n}" == "${total}" \&\& "${ver}" == yes/"${n}" == "${total}"/' sc_verdict
   caught "trust check removed" 's/if sha_trusted_by "${REPO}" "${SHA}" refs\/hasm-cloud\/trusted\/main; then/if true; then/' bypass_localref
   caught "replace-object refusal removed" 's/\[\[ -z "$(gitq -C "${repo}" for-each-ref refs\/replace)" \]\] ||.*$/true/' bypass_replace
+  caught "env -i removed from the build" 's/setsid flock "${BUILD_LOCK}" env -i /setsid flock "${BUILD_LOCK}" env /' sc_env
+  caught "env -i removed from the harness invocation" 's/setsid env -i HOME=\/root/setsid env HOME=\/root/' sc_env
+  caught "pg-shard.js run from the tested worktree" 's|shard_tool() { ( cd "${TRUSTED}"|shard_tool() { ( cd "${RUN_DIR}/worker1"|' sc_tools
+  caught "tools taken from the trusted ref's tip" "s|'refs/hasm-cloud/trusted/main^{commit}'|'refs/hasm-cloud/trusted/ref^{commit}'|" sc_tools
+  caught "memory +1 GiB per reserved worker removed" 's/MEM_MIN_MB + 1024 \* resv/MEM_MIN_MB/' sc_mem
+  caught "commit-graph left enabled" 's/ -c core.commitGraph=false//' sc_cg
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 
