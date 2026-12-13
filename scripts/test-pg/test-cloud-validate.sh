@@ -25,13 +25,18 @@ set +e +u
 expect "admits 2 on a quiet machine"            "ADMIT 2" "$(admission_decide 2 20 12000 30 0.1 0 0 0)"
 expect "no scale-out between 65 and 85 percent" "ADMIT 1" "$(admission_decide 2 70 12000 30 0.1 0 0 0)"
 expect "refuses above 85 percent"               "WAIT cpu" "$(admission_decide 2 90 12000 30 0.1 0 0 0)"
-expect "refuses on CPU pressure"                "WAIT pressure" "$(admission_decide 2 20 12000 30 12.5 0 0 0)"
-expect "refuses on IO pressure"                 "WAIT pressure" "$(admission_decide 1 20 12000 30 0 0 11 0)"
-expect "refuses on memory pressure"             "WAIT pressure" "$(admission_decide 1 20 12000 30 0 11 0 0)"
+expect "refuses on CPU pressure (PSI 65 >= 60)" "WAIT pressure" "$(admission_decide 2 20 12000 30 65 0 0 0)"
+expect "CPU PSI 59 is not significant"        "ADMIT 2" "$(admission_decide 2 20 12000 30 59 0 0 0)"
+expect "refuses on IO pressure (45 >= 40)"      "WAIT pressure" "$(admission_decide 1 20 12000 30 0 0 45 0)"
+expect "IO PSI 39 is not significant"         "ADMIT 1" "$(admission_decide 1 20 12000 30 0 0 39 0)"
+expect "refuses on memory pressure (25 >= 20)"  "WAIT pressure" "$(admission_decide 1 20 12000 30 0 25 0 0)"
+expect "memory PSI 19 is not significant"     "ADMIT 1" "$(admission_decide 1 20 12000 30 0 19 0 0)"
 expect "refuses below the memory minimum"       "WAIT MemAvailable" "$(admission_decide 1 20 3000 30 0 0 0 0)"
 expect "refuses below 20 GiB disk"              "WAIT free disk" "$(admission_decide 1 20 12000 19 0 0 0 0)"
 expect "capacity reserved by others limits"     "ADMIT 1" "$(admission_decide 2 20 12000 30 0 0 0 1)"
-expect "owner probe: CPU 84 with PSI 49.9 is never 2 workers" "WAIT" "$(admission_decide 2 84 12000 30 49.9 0 0 0)"
+expect "owner probe: CPU 84 with PSI 49.9 is never 2 workers" "ADMIT 1" "$(admission_decide 2 84 12000 30 49.9 0 0 0)"
+expect "CPU 40 with the run's own CPU PSI 30 still gets 2 workers" "ADMIT 2" "$(admission_decide 2 40 12000 30 30 0 0 0)"
+expect "CPU 40 with CPU PSI 65 is refused"     "WAIT pressure" "$(admission_decide 2 40 12000 30 65 0 0 0)"
 expect "owner probe: CPU 70 admits 1 worker"    "ADMIT 1" "$(admission_decide 2 70 12000 30 0 0 0 0)"
 expect "owner probe: CPU 40 admits 2 workers"   "ADMIT 2" "$(admission_decide 2 40 12000 30 0 0 0 0)"
 expect "owner probe: CPU 90 is refused"         "WAIT cpu" "$(admission_decide 2 90 12000 30 0 0 0 0)"
@@ -87,10 +92,11 @@ expect "memory: +1 GiB per reserved worker is satisfied (admitted)" "ADMIT 1" "$
 sc_mem() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(admission_decide 1 20 4500 30 0 0 0 1)" == WAIT* && "$(gate_decide 20 4500 30 0 0 0 1 0)" == WAIT* ]] ); }
 check "memory rule holds in admission and gate" sc_mem "${SCRIPT}"
 expect "gate: quiet machine, nothing of this run running -> admit" "ADMIT 1" "$(gate_decide 20 12000 30 0 0 0 0 0)"
-expect "gate: PSI is a hard stop (owner probe CPU 84, PSI 49.9) while a shard runs" "WAIT pressure" "$(gate_decide 84 12000 30 49.9 0 0 0 1)"
-expect "gate: PSI is a hard stop with no shard of this run running" "WAIT pressure" "$(gate_decide 84 12000 30 49.9 0 0 0 0)"
-expect "gate: no tolerance for CPU PSI 30 (owner policy)" "WAIT pressure" "$(gate_decide 30 12000 30 30 0 0 0 1)"
-expect "gate: io pressure refuses" "WAIT pressure" "$(gate_decide 20 12000 30 0 0 12 0 0)"
+expect "gate: CPU 84 with a shard running degrades (owner probe)" "WAIT cpu 84% at or above" "$(gate_decide 84 12000 30 49.9 0 0 0 1)"
+expect "gate: CPU 84, PSI 49.9, nothing of this run running: one shard is allowed" "ADMIT 1" "$(gate_decide 84 12000 30 49.9 0 0 0 0)"
+expect "gate: the run's own CPU PSI 30 with CPU 40 dispatches the second shard" "ADMIT 1" "$(gate_decide 40 12000 30 30 0 0 0 1)"
+expect "gate: CPU 40 with CPU PSI 65 waits" "WAIT pressure" "$(gate_decide 40 12000 30 65 0 0 0 1)"
+expect "gate: io pressure refuses" "WAIT pressure" "$(gate_decide 20 12000 30 0 0 45 0 0)"
 expect "gate: CPU above the stop threshold refuses" "WAIT cpu" "$(gate_decide 90 12000 30 0 0 0 0 0)"
 expect "gate: missing PSI data refuses" "WAIT pressure data unavailable" "$(gate_decide 20 12000 30 NA 0 0 0 0)"
 expect "gate: CPU 70 with another shard of this run running degrades to one worker" "WAIT cpu 70% at or above 65% while another shard" "$(gate_decide 70 12000 30 0 0 0 0 1)"
@@ -190,6 +196,7 @@ echo "$$ $(date +%s.%N) $f" >> "${R}/log"
 [[ -f "${wt}/EVIL" ]] && touch "${R}/evil-ran"
 cleanup() { echo "cleanup-start wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; sleep 1; echo "cleanup-end wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; exit 143; }
 trap cleanup TERM INT HUP
+if [[ -f "${R}/ownpsi" ]]; then echo "some avg10=30.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu; fi
 if [[ -f "${R}/gate" && "${f}" == *Cls1.* ]]; then echo "some avg10=80.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu; ( sleep 5; echo "some avg10=0.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu ) >/dev/null 2>&1 & fi
 echo "isolated: private network namespace net:[$((1000 + $$))] (outer net:[1]), loopback up, no listening sockets before the cluster is created." > "${d}/run.log"
 if [[ -f "${R}/slow" ]]; then sleep "$(cat "${R}/slow")" & wait $!; fi
@@ -203,7 +210,7 @@ SH
   git clone -q --bare "${r}" "${r}.git"; git -C "${r}" remote add origin "${r}.git"; git -C "${r}" fetch -q origin
 }
 E2E="${T}/e2e"
-reset_fake() { rm -f "${T}"/fake/{droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
+reset_fake() { rm -f "${T}"/fake/{ownpsi,droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
 cw() { ( cd "${E2E}" && "${E2E}/scripts/test-pg/cloud-validate.sh" "$@" ); }
 runw() { local id="$1"; shift; cw --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
 verdict_of() { grep -E '^(FULL|SUBSET|FAIL)' | tail -1; }
@@ -248,6 +255,14 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   stale_main() { reset_fake; git -C "${E2E}" update-ref refs/remotes/origin/main "${EVIL}"; local o; o="$(SHA="${EVIL}" runw 916 --shards 2 --workers 1)"; git -C "${E2E}" update-ref -d refs/remotes/origin/main; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
   check "e2e: a locally forged origin/main is ignored (fresh fetch)" stale_main
 
+  # --- own load: two real workers raise CPU PSI to ~30; that must not hold back the second shard
+  sc_ownload() {
+    reset_fake; touch "${T}/fake/ownpsi"; echo "some avg10=30.00 avg60=0 avg300=0 total=0" > "${CLOUD_PG_PROC}/pressure/cpu"; local o t1 t2
+    o="$(runw 937 --shards 2 --workers 2)"; [[ "$(verdict_of <<<"${o}")" == "FULL SUITE PASS"* ]] || return 1
+    t1="$(sed -n 1p "${T}/fake/log" | awk '{print $2}')"; t2="$(sed -n 2p "${T}/fake/log" | awk '{print $2}')"
+    [[ -n "${t2}" ]] && awk -v a="${t1}" -v b="${t2}" 'BEGIN{exit !(b - a < 2.0)}'
+  }
+  check "e2e: the run's own CPU PSI (30) does not delay the second shard on two workers" sc_ownload
   # --- L11: a shard whose evidence line is missing can never yield a pass
   sc_evidence() { reset_fake; touch "${T}/fake/droptsv"; local o; o="$(runw 935 --shards 2 --workers 1)"; [[ "$(verdict_of <<<"${o}")" == FAIL* ]]; }
   check "e2e: missing isolation evidence of a shard fails the run" sc_evidence
@@ -354,6 +369,7 @@ if [[ "$(id -u)" == 0 ]] && command -v node >/dev/null && command -v setsid >/de
   caught "stop flag before the harness start removed" 's/\[\[ ! -e "${RUN_DIR}\/stop" \]\] ||/true ||/' sc_termrace
   caught "no-scale-out rule removed" 's/(( cpu < CPU_ADMIT_PCT || resv == 0 )) ||/true ||/' sc_noscale
   caught "degrade-to-one-worker rule removed" 's/(( own == 0 || cpu < CPU_ADMIT_PCT )) ||/true ||/' sc_degrade
+  caught "strict CPU PSI threshold of 10 (own load blocks the second shard)" 's/PSI_CPU_MAX=60/PSI_CPU_MAX=10/' sc_ownload
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 
