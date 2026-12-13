@@ -76,8 +76,38 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
     public async Task<StockBalancePage> BalancesAsync(Guid companyId, StockBalanceFilter f, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
+        return await BalancesCoreAsync(conn, null, f, ct);
+    }
+
+    /// <summary>
+    /// The balances as ONE open repeatable-read snapshot for an export (Phase 3.8E, D-339 pattern): every <see cref="BalanceSnapshot.PageAsync"/> call reads the same snapshot, so the count, the total value and every page of rows agree
+    /// even while postings continue. The caller disposes it (releasing the connection).
+    /// </summary>
+    public async Task<BalanceSnapshot> OpenBalancesAsync(Guid companyId, CancellationToken ct = default)
+    {
+        var conn = await resolver.OpenAsync(companyId, ct);
+        try
+        {
+            var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+            return new BalanceSnapshot(this, conn, tx);
+        }
+        catch { await conn.DisposeAsync(); throw; }
+    }
+
+    /// <summary>An open read-only repeatable-read snapshot of the stock balances; the first call fixes the snapshot.</summary>
+    public sealed class BalanceSnapshot(StockBalanceService owner, NpgsqlConnection conn, NpgsqlTransaction tx) : IAsyncDisposable
+    {
+        public Task<StockBalancePage> PageAsync(StockBalanceFilter f, CancellationToken ct = default) => owner.BalancesCoreAsync(conn, tx, f, ct);
+        public async ValueTask DisposeAsync()
+        {
+            try { await tx.DisposeAsync(); } finally { await conn.DisposeAsync(); }
+        }
+    }
+
+    private async Task<StockBalancePage> BalancesCoreAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, StockBalanceFilter f, CancellationToken ct)
+    {
         var where = new List<string> { $"e.{CE.WarehouseId} = ANY(@vis)" };
-        await using var cmd = new NpgsqlCommand { Connection = conn };
+        await using var cmd = new NpgsqlCommand { Connection = conn, Transaction = tx };
         cmd.Parameters.Add(Ids("vis", f.VisibleWarehouses));
         if (f.AsOf is { } asOf) { where.Add($"e.{CE.EffectiveDate} <= @asof"); cmd.Parameters.Add(new NpgsqlParameter("asof", NpgsqlDbType.Date) { Value = asOf.ToDateTime(TimeOnly.MinValue) }); }
         if (f.ItemId is { } item) { where.Add($"e.{CE.ItemId} = @item"); cmd.Parameters.AddWithValue("item", item); }
