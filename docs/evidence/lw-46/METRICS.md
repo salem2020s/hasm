@@ -35,3 +35,7 @@ The 2 failures are both pre-existing tests that conflict with the new wiring by 
 
 ## Known gaps
 N1, N3 in NEEDS.md; integration tests uncompiled; limits listed in the PHASE-4.6.md notes.
+
+## Correction note (2026-12-13, Cloud integration `claude/lw-46-integration`; the author's text above is unchanged)
+* Deliverable 5 says the PostgreSQL tests were "written, not compiled or run", and "Known gaps" says "integration tests uncompiled". The commands table above is correct: `AuditExportDatabaseTests` COMPILED (integration project build succeeded) and was NOT run. The Cloud integration rebuilt the integration project with the class; it is still not run by the author or the integrator (the lead runs it through `scripts/test-pg/cloud-validate.sh`).
+* The 2 unit failures listed above are fixed in the integration branch (ApprovalRouting classification and the exact-caller-list rewrite of the inert-state test), not by the author.

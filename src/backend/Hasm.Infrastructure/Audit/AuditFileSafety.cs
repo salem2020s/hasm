@@ -1,4 +1,8 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using Hasm.Infrastructure.Backup;
 
 namespace Hasm.Infrastructure.Audit;
@@ -65,9 +69,7 @@ public static class AuditFileSafety
         var temp = Path.Combine(Path.GetDirectoryName(full)!, "." + Path.GetFileName(full) + TempMarker + Guid.NewGuid().ToString("N"));
         try
         {
-            var o = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.WriteThrough };
-            if (!OperatingSystem.IsWindows()) o.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using (var fs = new FileStream(temp, o)) { fs.Write(content); fs.Flush(flushToDisk: true); }
+            using (var fs = CreateOwnerOnly(temp)) { fs.Write(content); fs.Flush(flushToDisk: true); }
             if (new FileInfo(full).Exists || new FileInfo(full).LinkTarget is not null) { TryDelete(temp); return "already_exists"; }
             File.Move(temp, full, overwrite: false);
             return null;
@@ -76,11 +78,53 @@ public static class AuditFileSafety
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { TryDelete(temp); return "write_failed"; }
     }
 
+    /// <summary>
+    /// Creates the file exclusively and owner-only FROM THE START: Unix mode 0600; on Windows an explicit protected ACL (no inherited entries, full control for the current user only) is passed to the
+    /// creation call itself, so the content is never readable under the directory's inherited ACL (audit details can contain personal data). The rename keeps the security descriptor.
+    /// </summary>
+    private static FileStream CreateOwnerOnly(string path)
+    {
+        if (OperatingSystem.IsWindows()) return CreateOwnerOnlyWindows(path);
+        var o = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.WriteThrough, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite };
+        return new FileStream(path, o);
+    }
+
+    /// <summary>The owner-only ACL applied at creation on Windows (also used by the Windows-only test).</summary>
+    [SupportedOSPlatform("windows")]
+    internal static FileSecurity OwnerOnlySecurity()
+    {
+        var security = new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        using var me = WindowsIdentity.GetCurrent();
+        security.AddAccessRule(new FileSystemAccessRule(me.User!, FileSystemRights.FullControl, AccessControlType.Allow));
+        return security;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static FileStream CreateOwnerOnlyWindows(string path) =>
+        new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.Write | FileSystemRights.Read, FileShare.None, 4096, FileOptions.WriteThrough, OwnerOnlySecurity());
+
     private static void TryDelete(string temp) { try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+
+    [DllImport("libc", SetLastError = true)] private static extern int statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, byte[] buf);
+
+    /// <summary>Linux only: the S_IFMT bits of the entry (statx(2) with AT_SYMLINK_NOFOLLOW; struct statx has an architecture-independent layout, stx_mode at offset 28), or null when it does not exist. Any other failure throws IOException.</summary>
+    [SupportedOSPlatform("linux")]
+    private static int? LinuxFileType(string path)
+    {
+        var buf = new byte[256];
+        if (statx(-100 /* AT_FDCWD */, path, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x1 /* STATX_TYPE */, buf) != 0)
+            return Marshal.GetLastWin32Error() == 2 /* ENOENT */ ? null : throw new IOException("file_unreadable");
+        return BitConverter.ToUInt16(buf, 28) & 0xF000;
+    }
 
     public static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-    /// <summary>Reads an existing regular file (never through a link) up to <paramref name="maxBytes"/>. Returns null bytes and a code on refusal.</summary>
+    /// <summary>
+    /// Reads an existing REGULAR file (never through a link) up to <paramref name="maxBytes"/>. Returns null bytes and a code on refusal. Not a regular file (<c>not_a_regular_file</c>): on Linux the file type is checked
+    /// with statx(2) before opening (anything but a regular file is refused); everywhere a directory, a Windows device and any entry that reports size 0 (an empty file is never an export; character and block devices, FIFOs, sockets and procfs entries report size 0, so they are refused BEFORE they are opened and a FIFO
+    /// can never block the tool). The read itself is bounded: it stops after the reported length plus one byte, and a file whose content does not match its reported length is refused (<c>file_changed_while_reading</c>).
+    /// </summary>
     public static (byte[]? Bytes, string? Code) ReadRegularFile(string path, long maxBytes)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0')) return (null, "path_invalid");
@@ -90,10 +134,35 @@ public static class AuditFileSafety
         {
             var full = Path.GetFullPath(path);
             if (BackupDestinations.LinkOnPath(full)) return (null, "symbolic_link_refused");
+            if (OperatingSystem.IsLinux())
+            {
+                // the file TYPE, not following a final link: a device, FIFO, socket or directory is never opened
+                switch (LinuxFileType(full))
+                {
+                    case null: return (null, "file_missing");
+                    case 0x8000: break;                                   // S_IFREG
+                    case 0xA000: return (null, "symbolic_link_refused");  // S_IFLNK
+                    default: return (null, "not_a_regular_file");
+                }
+            }
+            if (Directory.Exists(full)) return (null, "not_a_regular_file");
             var info = new FileInfo(full);
             if (!info.Exists) return (null, "file_missing");
+            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Attributes.HasFlag(FileAttributes.Device)) return (null, "not_a_regular_file");
+            if (info.Length == 0) return (null, "not_a_regular_file");
             if (info.Length > maxBytes) return (null, "file_too_large");
-            return (File.ReadAllBytes(full), null);
+            using var fs = new FileStream(full, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.Read });
+            var expected = info.Length;
+            var buffer = new byte[expected + 1];
+            var total = 0;
+            while (total < buffer.Length)
+            {
+                var n = fs.Read(buffer, total, buffer.Length - total);
+                if (n == 0) break;
+                total += n;
+            }
+            if (total != expected) return (null, "file_changed_while_reading");
+            return (buffer[..total], null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return (null, "file_unreadable"); }
     }

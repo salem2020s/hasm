@@ -112,8 +112,14 @@ public static class AuditExportCommands
     }
 
     /// <summary>
-    /// Verifies the exact bytes of an export. The anchor is the head hash of a checkpoint with a valid MAC (key required) whose sequence equals the export's last sequence. A valid checkpoint NEWER than the export's end
-    /// makes the result Incomplete (a truncated or partial export); one that contradicts the export's head makes it Failed.
+    /// Verifies the exact bytes of an export and applies the protected checkpoint evidence exactly as <see cref="AuditVerifier"/> does (shared <c>AuditVerifier.VerifyCheckpointChain</c>):
+    /// <list type="bullet">
+    /// <item>checkpoint order, PrevMac chain or MAC broken anywhere in the stream's checkpoint file: Failed (<c>checkpoint_order</c>, <c>checkpoint_chain_broken</c>, <c>checkpoint_mac_invalid</c>); an invalid checkpoint is never silently dropped;</item>
+    /// <item>an authentic checkpoint inside [firstSeq, lastSeq] whose hash differs from the exported record of that sequence: Failed (<c>checkpoint_mismatch</c>);</item>
+    /// <item>a checkpoint whose key is missing (<c>checkpoint_key_missing</c>) or unreadable checkpoint lines (<c>checkpoint_unreadable</c>): Incomplete, as in AuditVerifier; such checkpoints are not used as evidence;</item>
+    /// <item>the anchor is the authentic checkpoint at exactly lastSeq; none: Incomplete (<c>head_not_anchored</c>); an authentic checkpoint NEWER than lastSeq: Incomplete (<c>export_ends_before_newest_checkpoint</c>, a partial or truncated export).</item>
+    /// </list>
+    /// The manifest's <c>exportedAt</c> and any <c>.sha256</c> sidecar are NOT evidence: neither is covered by a record hash, a MAC or the anchor.
     /// </summary>
     public static async Task<AuditExportReport> VerifyBytesAsync(byte[] bytes, AuditKeyRing? keys, ICheckpointStore? store, CancellationToken ct = default)
     {
@@ -121,29 +127,41 @@ public static class AuditExportCommands
         try { text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes); }
         catch (ArgumentException) { return AuditExportVerifier.Verify(null, keys); }   // not UTF-8: the verifier reports export_malformed
         var first = AuditExportVerifier.Verify(text, keys);
-        if (first.Failures.Any() || keys is null || store is null || first.LastSeq is not { } last) return first;
-        IReadOnlyList<AuditCheckpoint> valid;
-        try
-        {
-            var read = await store.ReadAllAsync(first.Stream, ct);
-            valid = [.. read.Checkpoints.Where(c => keys.Find(c.KeyId) is { } k && k.VerifyCheckpointMac(c.Canonical(), c.Mac))];
-        }
-        catch (AuditUnavailableException) { return With(first, new AuditFinding("checkpoint_store_unavailable", FindingSeverity.Incomplete, null, "checkpoint_store_unavailable")); }
-        var match = valid.FirstOrDefault(c => c.Seq == last);
-        var anchored = AuditExportVerifier.Verify(text, keys, null, match is null ? null : Convert.ToHexString(match.Hash).ToLowerInvariant());
-        if (anchored.Verdict != AuditVerdict.Failed && valid.Any(c => c.Seq > last))
-            anchored = With(anchored, new AuditFinding("export_ends_before_newest_checkpoint", FindingSeverity.Incomplete, null, "export_ends_before_newest_checkpoint"));
+        if (first.Failures.Any() || keys is null || store is null || first.FirstSeq is not { } firstSeq || first.LastSeq is not { } last) return first;
+        CheckpointRead read;
+        try { read = await store.ReadAllAsync(first.Stream, ct); }
+        catch (AuditUnavailableException) { return With(first, [new AuditFinding("checkpoint_store_unavailable", FindingSeverity.Incomplete, null, "checkpoint_store_unavailable")]); }
+
+        var chainFindings = new List<AuditFinding>();
+        var bySeq = new Dictionary<long, AuditCheckpoint>();
+        long? lastValid = null;
+        AuditVerifier.VerifyCheckpointChain(first.Stream, read.Checkpoints, keys, bySeq, (code, sev, seq, _) => chainFindings.Add(new AuditFinding(code, sev, seq, code)), ref lastValid);
+        if (read.UnreadableLines > 0) chainFindings.Add(new AuditFinding("checkpoint_unreadable", FindingSeverity.Incomplete, null, "checkpoint_unreadable"));
+
+        var inRange = bySeq.Values.Where(c => c.Seq >= firstSeq && c.Seq <= last).ToDictionary(c => c.Seq, c => c.Hash);
+        var anchor = bySeq.TryGetValue(last, out var match) ? Convert.ToHexString(match.Hash).ToLowerInvariant() : null;
+        var anchored = With(AuditExportVerifier.Verify(text, keys, null, anchor, inRange), chainFindings);
+        if (anchored.Verdict != AuditVerdict.Failed && bySeq.Keys.Any(s => s > last))
+            anchored = With(anchored, [new AuditFinding("export_ends_before_newest_checkpoint", FindingSeverity.Incomplete, null, "export_ends_before_newest_checkpoint")]);
         return anchored;
     }
 
-    private static AuditExportReport With(AuditExportReport r, AuditFinding extra)
+    private static AuditExportReport With(AuditExportReport r, IEnumerable<AuditFinding> extra)
     {
-        var all = r.Findings.Append(extra).ToList();
-        var verdict = all.Any(f => f.Severity == FindingSeverity.Failure) ? AuditVerdict.Failed : all.Any(f => f.Severity == FindingSeverity.Incomplete) ? AuditVerdict.Incomplete : AuditVerdict.Verified;
+        var added = extra.ToList();
+        var all = r.Findings.Concat(added).ToList();
+        // the verdict never improves: r.Verdict already accounts for findings the verifier omitted beyond its report cap
+        var verdict = r.Verdict == AuditVerdict.Failed || added.Any(f => f.Severity == FindingSeverity.Failure) ? AuditVerdict.Failed
+            : r.Verdict == AuditVerdict.Incomplete || added.Any(f => f.Severity == FindingSeverity.Incomplete) ? AuditVerdict.Incomplete : AuditVerdict.Verified;
         return r with { Verdict = verdict, Findings = all };
     }
 
     public static int ExitCodeFor(AuditVerdict v) => v switch { AuditVerdict.Verified => Ok, AuditVerdict.Failed => AuditFailed, _ => AuditIncomplete };
+
+    /// <summary>L1: printed with every verification result. The export format is unchanged; these two items are outside the hash, MAC and anchor.</summary>
+    public const string NotEvidenceNote = "Note: the manifest's exportedAt and any .sha256 sidecar are informational and NOT evidence: neither is covered by a record hash, a MAC or the checkpoint anchor.";
+    /// <summary>L2: the operating procedure for an export that verifies without --allow-incomplete.</summary>
+    public const string AnchorGuidance = "To obtain an anchored export: run audit-anchor for the stream, then export with --to-seq <the anchored sequence>; do not make --allow-incomplete routine.";
 
     public static void PrintVerification(AuditExportReport r, TextWriter o)
     {
@@ -152,6 +170,9 @@ public static class AuditExportCommands
         o.WriteLine($"Records: {r.Count}" + (r.FirstSeq is { } f ? $" (sequence {f}..{r.LastSeq})" : ""));
         foreach (var f2 in r.Findings.Take(AuditExportVerifier.MaxReportedFindings))
             o.WriteLine($"  [{f2.Severity.ToString().ToUpperInvariant()}] {f2.Code}{(f2.Seq is { } q ? $" seq={q}" : "")}");
+        if (r.Findings.Any(f => f.Code is "head_not_anchored" or "export_ends_before_newest_checkpoint"))
+            o.WriteLine(AnchorGuidance);
+        o.WriteLine(NotEvidenceNote);
     }
 
     // ---- audit-export-verify ----
