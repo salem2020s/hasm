@@ -31,9 +31,8 @@ function heartbeatMain(file, parent) {
   const every = Math.max(1, Number(process.env.HASM_PROGRESS_HEARTBEAT_S || 30)) * 1000; let last = Date.now();
   setInterval(() => {
     try { process.kill(parent, 0); } catch (e) { process.exit(0); }
-    if (Date.now() - last < every) return;
     let st = null; try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* no state yet */ }
-    if (st && st.suite) { last = Date.now(); emit(line(`still running: ${st.suite}, elapsed ${Math.round((Date.now() - st.at) / 1000)} s`)); }
+    if (st && st.suite && Date.now() - Math.max(last, st.at) >= every) { last = Date.now(); emit(line(`still running: ${st.suite}, elapsed ${Math.round((Date.now() - st.at) / 1000)} s`)); }
   }, 500);
 }
 if (require.main === module && process.argv[2] === '--heartbeat') heartbeatMain(process.argv[3], Number(process.argv[4]));

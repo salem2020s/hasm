@@ -126,7 +126,7 @@ test('cleanup (C): the run-end scrub removes ONLY the entries of dead runs from 
   assert.ok(!fs.existsSync(dead2), 'scrubbed after the cancelled run: ' + g.err); assert.ok(fs.existsSync(foreignDir) && fs.existsSync(notFixture));
 });
 test('cleanup (C): tmpguard writes the owner file the scrub relies on; a fresh scrub never removes this live run', () => {
-  const o = JSON.parse(fs.readFileSync(path.join(process.env.LSDK_TMPGUARD, 'owner.json'), 'utf8')); assert.equal(o.pid, process.pid); assert.ok(o.start > 0);
+  const o = JSON.parse(fs.readFileSync(path.join(process.env.LSDK_TMPGUARD, 'owner.json'), 'utf8')); assert.ok(alive(o.pid), 'the owner is the run root (this process, or the validation driver that started it)'); assert.ok(o.start > 0);
   const r = CL.scrubStale({ tmpRoot: path.dirname(process.env.LSDK_TMPGUARD), varLib: scratch('lsvar-'), accounts: false }); assert.ok(r.live_runs >= 1); assert.ok(fs.existsSync(process.env.LSDK_TMPGUARD));
 });
 
