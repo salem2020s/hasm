@@ -12,11 +12,13 @@ namespace Hasm.Infrastructure.Approvals;
 /// approval-request-access membership           &lt;company-id&gt; --executor &lt;login&gt; --user &lt;login&gt; --operator &lt;administrator-login&gt;
 /// approval-request-access role-assignment      &lt;company-id&gt; --executor &lt;login&gt; --user &lt;login&gt; --role &lt;role-id&gt; --scope company|branch|warehouse|costcenter [--scope-id &lt;id&gt;] --operator &lt;administrator-login&gt;
 /// approval-request-access mfa-policy-downgrade &lt;company-id&gt; --executor &lt;login&gt; --policy off|roles|all --from-revision &lt;n&gt; [--roles &lt;id,id,...&gt;] --operator &lt;administrator-login&gt;
+/// approval-request-access mfa-coverage-removal &lt;company-id&gt; --executor &lt;login&gt; --assignment &lt;assignment-id&gt; --user &lt;login&gt; --role &lt;role-id&gt; --operator &lt;administrator-login&gt;      (D-596 M-3)
+/// approval-request-access user-reactivation    &lt;user-login&gt; --executor &lt;login&gt; --companies &lt;id,id,...&gt; --operator &lt;administrator-login&gt;      (D-596 M-2: the companies where the user holds a privileged grant; the third argument is the user, not a company)
 /// </code>
 /// </summary>
 public sealed record AccessApprovalRequestSpec(
     string Kind, Guid CompanyId, string ExecutorLogin, string OperatorLogin, string? Name, IReadOnlyList<string>? Permissions, Guid? RoleId, string? UserLogin, ScopeKind? Scope, Guid? ScopeId,
-    CompanyMfaPolicyKind? Policy, long? FromRevision, IReadOnlyList<Guid>? Roles)
+    CompanyMfaPolicyKind? Policy, long? FromRevision, IReadOnlyList<Guid>? Roles, Guid? AssignmentId = null, IReadOnlyList<Guid>? Companies = null)
 {
     public const string Command = "approval-request-access";
 
@@ -27,13 +29,17 @@ public sealed record AccessApprovalRequestSpec(
         [AccessChangeApprovals.KindMembership] = ["--executor", "--operator", "--user"],
         [AccessChangeApprovals.KindRoleAssignment] = ["--executor", "--operator", "--user", "--role", "--scope", "--scope-id"],
         [AccessChangeApprovals.KindMfaPolicyDowngrade] = ["--executor", "--operator", "--policy", "--from-revision", "--roles"],
+        [AccessChangeApprovals.KindMfaCoverageRemoval] = ["--executor", "--operator", "--assignment", "--user", "--role"],
+        [AccessChangeApprovals.KindUserReactivation] = ["--executor", "--operator", "--companies"],
     };
 
     /// <summary>Parses the whole argument vector (args[0] is the command). Null for any malformed, unknown, repeated or missing option: the tool then prints the usage and changes nothing.</summary>
     public static AccessApprovalRequestSpec? TryParse(IReadOnlyList<string> args)
     {
         if (args.Count < 3 || args[0] != Command || !Allowed.TryGetValue(args[1], out var allowed)) return null;
-        if (!Guid.TryParse(args[2], out var company) || company == Guid.Empty) return null;
+        var reactivation = args[1] == AccessChangeApprovals.KindUserReactivation;   // the third argument is the USER login of a reactivation (the request names a set of companies instead of one)
+        Guid company = Guid.Empty;
+        if (reactivation ? string.IsNullOrWhiteSpace(args[2]) : !Guid.TryParse(args[2], out company) || company == Guid.Empty) return null;
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 3; i < args.Count; i += 2)
         {
@@ -61,6 +67,17 @@ public sealed record AccessApprovalRequestSpec(
             }
             case AccessChangeApprovals.KindMembership:
                 return Opt("--user") is { } member ? new(args[1], company, executor, op, null, null, null, member, null, null, null, null, null) : null;
+            case AccessChangeApprovals.KindUserReactivation:
+            {
+                var companies = Codes(Opt("--companies"))?.Select(Id).ToList();
+                if (companies is null || companies.Count is 0 or > 50 || companies.Any(c => c is null) || companies.Select(c => c!.Value).Distinct().Count() != companies.Count) return null;
+                return new(args[1], Guid.Empty, executor, op, null, null, null, args[2], null, null, null, null, null, null, [.. companies.Select(c => c!.Value)]);
+            }
+            case AccessChangeApprovals.KindMfaCoverageRemoval:
+            {
+                if (Id(Opt("--assignment")) is not { } assignment || Id(Opt("--role")) is not { } coveredRole || Opt("--user") is not { } coveredUser) return null;
+                return new(args[1], company, executor, op, null, null, coveredRole, coveredUser, null, null, null, null, null, assignment);
+            }
             case AccessChangeApprovals.KindRoleAssignment:
             {
                 ScopeKind? scope = Opt("--scope")?.ToLowerInvariant() switch { "company" => ScopeKind.Company, "branch" => ScopeKind.Branch, "warehouse" => ScopeKind.Warehouse, "costcenter" => ScopeKind.CostCenter, _ => null };
@@ -89,6 +106,8 @@ public sealed record AccessApprovalRequestSpec(
         AccessChangeApprovals.KindRolePermissions => AccessChangeApprovals.RolePermissions(CompanyId, executorId, RoleId!.Value, Permissions!),
         AccessChangeApprovals.KindMembership => AccessChangeApprovals.Membership(CompanyId, executorId, targetUserId!.Value),
         AccessChangeApprovals.KindRoleAssignment => AccessChangeApprovals.RoleAssignment(CompanyId, executorId, RoleId!.Value, targetUserId!.Value, Scope!.Value, ScopeId),
+        AccessChangeApprovals.KindMfaCoverageRemoval => AccessChangeApprovals.MfaCoverageRemoval(CompanyId, executorId, AssignmentId!.Value, targetUserId!.Value, RoleId!.Value),
+        AccessChangeApprovals.KindUserReactivation => AccessChangeApprovals.UserReactivation(executorId, targetUserId!.Value, Companies!),
         _ => AccessChangeApprovals.MfaPolicyDowngrade(CompanyId, executorId, FromRevision!.Value, Policy!.Value, Roles!),
     };
 }

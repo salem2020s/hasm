@@ -70,6 +70,19 @@ public static class ApprovalDescriber
         if (G("executor") is { } executor) lines.Add($"Executor:          {await LoginAsync(conn, executor, ct)} (the only person who can perform this change through the API)");
         if (G("user") is { } user) lines.Add($"User (target):     {await LoginAsync(conn, user, ct)}");
         if (kind == "administrator-reactivation") lines.Add("Effect:            re-activates the identity administrator above (restores central privilege)");
+        if (kind == AccessChangeApprovals.KindUserReactivation)
+        {
+            lines.Add("Effect:            re-activates the user above; every company listed below holds a PRIVILEGED effective grant that becomes effective again");
+            if (root.TryGetProperty("companies", out var companyList) && companyList.ValueKind == JsonValueKind.Array)
+                foreach (var e in companyList.EnumerateArray())
+                    lines.Add("  - " + (Guid.TryParse(e.GetString(), out var cid) ? await CompanyAsync(conn, cid, ct) : "(unreadable company id)"));
+            else lines.Add("  (the payload carries NO company list: refuse to approve a request whose companies cannot be read)");
+        }
+        if (kind == AccessChangeApprovals.KindMfaCoverageRemoval)
+        {
+            lines.Add("Effect:            revokes the role assignment below; the user is covered by the company MFA policy now and will NOT be covered afterwards (downgrade by role substitution)");
+            if (G("assignment") is { } assignment) lines.Add($"Assignment:        {assignment}");
+        }
         if (S("name") is { } roleName) lines.Add($"New role name:     {roleName}");
         if (G("role") is { } roleId && G("company") is { } roleCompany)
         {

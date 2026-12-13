@@ -303,11 +303,12 @@ public static class AccessEndpoints
             a => Results.Json(new { id = a.Id, userId = a.UserId, roleId = a.RoleId, scope = ScopeName(a.Scope), scopeId = a.ScopeId }, statusCode: 201));
     }
 
-    private static async Task<IResult> RevokeAssignment(Guid id, HttpContext http, AccessService access)
+    // approvalRequestId (query, D-596 M-3): the Approved request consumed when the revocation removes the user's MFA-policy coverage (role substitution); ignored otherwise.
+    private static async Task<IResult> RevokeAssignment(Guid id, Guid? approvalRequestId, HttpContext http, AccessService access)
     {
         var (actor, failure) = await ResolveActor(http, access);
         if (failure is not null) return failure;
-        return Map(await access.RevokeAssignmentAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted), _ => Results.NoContent());
+        return Map(await access.RevokeAssignmentAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted, approvalRequestId), _ => Results.NoContent());
     }
 
     // ---- audit

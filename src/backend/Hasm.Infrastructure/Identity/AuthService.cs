@@ -454,7 +454,7 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         }
     }
 
-    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused }
+    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused, ReactivationApprovalRequired, ReactivationApprovalRefused }
 
     /// <summary>
     /// Administrative lifecycle change. An administrator cannot change their own state, and no change may leave a company without a usable
@@ -474,6 +474,8 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
                 SetStateOutcome.ActorNotActive => SetStateStatus.ActorNotActive,
                 SetStateOutcome.ApprovalRequired => SetStateStatus.ApprovalRequired,
                 SetStateOutcome.ApprovalRefused => SetStateStatus.ApprovalRefused,
+                SetStateOutcome.ReactivationApprovalRequired => SetStateStatus.ReactivationApprovalRequired,
+                SetStateOutcome.ReactivationApprovalRefused => SetStateStatus.ReactivationApprovalRefused,
                 _ => SetStateStatus.NotFound,
             };
         }
