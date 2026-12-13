@@ -31,5 +31,8 @@ Status: slice (a) backend implemented (no migration, read model only). Slice (b)
 ## 3.25 (a): engine design
 - NOT started (design slice, no code defined by the plan); blocked on the 3.23 definitions and the UI track.
 
+## Implementation notes (LW-M1/P2)
+- `OperationalReportDocuments` (`Reporting/OperationalReportDocuments.cs`): neutral export documents for the branch summary, cost-centre summary and tax report, pure over the authorized engine views (no recomputation, unverifiable tax snapshots announced by count only). Unit tests `OperationalReportDocumentsTests` (5). Contract: `docs/api-contracts/operational-reports.md`. Endpoints not wired (see docs/evidence/lw-m1/NEEDS.md N-5).
+
 ## UI/Endpoint/export work for the UI track
 Endpoints, `ReportDefinitions` registration, export documents (shared export engine), screens and screenshots for: branch/cost-centre summaries, tax report, aggregation.

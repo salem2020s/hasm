@@ -95,3 +95,14 @@ test('finish refuses an already exported bundle (never overwrites) and a non-wor
   assert.equal(sh('finish.sh', ['--dir', d, '--transfer', f.transfer]).status, 1);
   assert.equal(sh('finish.sh', ['--dir', f.origin, '--transfer', f.transfer]).status, 1);
 });
+
+test('setup --pg-class writes fixed pg-test entries after the node tests; unsafe class names are refused', () => {
+  const f = fixture(); const r = setup(f, 'T9', ['--pg-class', 'CashAccountTests', '--pg-class', 'AlphaTests']); assert.equal(r.status, 0, r.stderr);
+  const c = JSON.parse(fs.readFileSync(path.join(f.root, 'T9/.local-worker/commands.json'), 'utf8')).commands;
+  assert.deepEqual(c.map((e) => e.id), ['test-1', 'pg-1', 'pg-2']);
+  assert.deepEqual(c[1], { id: 'pg-1', kind: 'pg-test', argv: ['bash', 'scripts/test-pg/local-pg-test.sh', '--class', 'CashAccountTests'], timeout_s: 1800, network: false });
+  const g = fixture(); const x = sh('setup.sh', ['--task', 'T8', '--origin', g.origin, '--root', g.root, '--allowed', 'tests/ops/*.test.js', '--pg-class', 'A;id', '--no-venv'], { home: g.t });
+  assert.equal(x.status, 2); assert.match(x.stderr, /unsafe --pg-class/);
+  const h = fixture(); const y = sh('setup.sh', ['--task', 'T7', '--origin', h.origin, '--root', h.root, '--allowed', 'tests/ops/*.test.js', '--pg-class', 'OnlyPg', '--no-venv'], { home: h.t });
+  assert.equal(y.status, 0, y.stderr); JSON.parse(fs.readFileSync(path.join(h.root, 'T7/.local-worker/commands.json'), 'utf8'));
+});

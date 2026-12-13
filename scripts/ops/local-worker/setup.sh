@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Supervised Claude Local worker: prepare an isolated working clone on the native WSL ext4 filesystem.
-#   setup.sh --task <ID> [--base <sha|origin/main>] [--origin <url>] [--root <dir>] [--allowed <glob>]... [--executable <path>]... [--test <path>]... [--brief <file>] [--no-venv]
+#   setup.sh --task <ID> [--base <sha|origin/main>] [--origin <url>] [--root <dir>] [--allowed <glob>]... [--executable <path>]... [--test <path>]... [--pg-class <TestClass>]... [--brief <file>] [--no-venv]
 # The clone has NO push path (push URL disabled), NO credential helper, NO hooks, a fixed commit identity, the task allow-list and the approved commands (commands.json).
 # The session runs in the supervised mode of the SDK console (hasm_console_v07.py --supervised, inside WSL; a venv under <root>/.venv is created once, the only step that
 # uses the network besides the clone). Nothing here uses the Local SDK activation gates. It never reads or writes any credential (the API key stays in the owner's environment).
 set -euo pipefail
-TASK=""; BASE="origin/main"; ORIGIN="https://github.com/salem2020s/hasm.git"; ROOT="${HOME}/hasm-local"; BRIEF=""; ALLOWED=(); NEWONLY=(); EXECS=(); TESTS=(); VENV=yes
+TASK=""; BASE="origin/main"; ORIGIN="https://github.com/salem2020s/hasm.git"; ROOT="${HOME}/hasm-local"; BRIEF=""; ALLOWED=(); NEWONLY=(); EXECS=(); TESTS=(); PGC=(); VENV=yes
 while [ $# -gt 0 ]; do case "$1" in
   --task) TASK="$2"; shift 2;; --base) BASE="$2"; shift 2;; --origin) ORIGIN="$2"; shift 2;; --root) ROOT="$2"; shift 2;;
-  --brief) BRIEF="$2"; shift 2;; --allowed) ALLOWED+=("$2"); shift 2;; --newonly) NEWONLY+=("$2"); shift 2;; --executable) EXECS+=("$2"); shift 2;; --test) TESTS+=("$2"); shift 2;; --no-venv) VENV=no; shift;; *) echo "unknown argument: $1" >&2; exit 2;; esac; done
+  --brief) BRIEF="$2"; shift 2;; --allowed) ALLOWED+=("$2"); shift 2;; --newonly) NEWONLY+=("$2"); shift 2;; --executable) EXECS+=("$2"); shift 2;; --test) TESTS+=("$2"); shift 2;; --pg-class) PGC+=("$2"); shift 2;; --no-venv) VENV=no; shift;; *) echo "unknown argument: $1" >&2; exit 2;; esac; done
 [[ "$TASK" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$ ]] || { echo "ERROR: --task must match [A-Za-z0-9][A-Za-z0-9._-]{0,48}" >&2; exit 2; }
 [ ${#ALLOWED[@]} -gt 0 ] || { echo "ERROR: at least one --allowed glob is required (the only paths this task may change)" >&2; exit 2; }
 for g in "${ALLOWED[@]}"; do case "$g" in /*|*..*|"") echo "ERROR: unsafe allowed glob: $g" >&2; exit 2;; esac; done
 for t in "${TESTS[@]}" "${EXECS[@]}"; do [[ "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$t" != *..* ]] || { echo "ERROR: unsafe --test or --executable path: $t" >&2; exit 2; }; done
+for c in "${PGC[@]}"; do [[ "$c" =~ ^[A-Za-z][A-Za-z0-9_]{0,100}$ ]] || { echo "ERROR: unsafe --pg-class: $c" >&2; exit 2; }; done
 case "$ROOT" in /mnt/*) echo "ERROR: the working root must be on the native WSL filesystem, not under /mnt (drvfs)" >&2; exit 2;; esac
 DIR="${ROOT}/${TASK}"
 [ ! -e "$DIR" ] || { echo "ERROR: $DIR already exists (never overwritten)" >&2; exit 2; }
@@ -59,6 +60,7 @@ printf '%s\n' "${ROOT}/kit/finish.sh" > .local-worker/FINISH
 date -u +%Y-%m-%dT%H:%M:%SZ > .local-worker/STARTED_AT
 { printf '{"schema":"hasm-local-worker-commands/1","commands":['; n=0
   for t in "${TESTS[@]}"; do n=$((n+1)); [ $n -eq 1 ] || printf ','; printf '{"id":"test-%d","kind":"node-test","argv":["node","--test","%s"],"timeout_s":600,"network":false}' "$n" "$t"; done
+  n=0; for c in "${PGC[@]}"; do n=$((n+1)); { [ ${#TESTS[@]} -eq 0 ] && [ $n -eq 1 ]; } || printf ','; printf '{"id":"pg-%d","kind":"pg-test","argv":["bash","scripts/test-pg/local-pg-test.sh","--class","%s"],"timeout_s":1800,"network":false}' "$n" "$c"; done
   printf ']}\n'; } > .local-worker/commands.json
 printf '.local-worker/\n' >> .git/info/exclude
 DISTRO="${WSL_DISTRO_NAME:-Ubuntu-24.04}"

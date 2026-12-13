@@ -471,6 +471,33 @@ class SupervisedBash(SupBase):
         r = subprocess.run(['bash', '-c', cmd.replace('git status', 'env')], capture_output=True, text=True, env={**os.environ}); self.assertNotIn(SECRET, r.stdout); self.assertNotIn('gh-x', r.stdout)
         self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'curl x'}}))['hookSpecificOutput']['permissionDecision'], 'deny')
         self.assertEqual(asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Read', 'tool_input': {'file_path': 'README.md'}})), {})
+    def test_pg_entry_is_the_only_bash_and_has_a_long_timeout(self):   # owner decision 2026-12-13: autonomous local PostgreSQL tests through ONE fixed entry
+        s = self.s(); W = 'scripts/test-pg/local-pg-test.sh'
+        for ok in (f'bash {W} --list', f'bash {W} --class CashAccountTests', f'bash {W} --class A --class B --expect B=12 --workers 3 --no-build', f'bash {W} --class A --workers auto'):
+            self.assertEqual(self.m.bash_decision(s, ok), (True, ''), ok)
+        for bad in ('bash scripts/test-pg/run-oneshot.sh', 'bash scripts/test-pg/run-isolated.sh --class A', 'bash -c id', 'bash x.sh', f'bash {W}', f'bash {W} --class', f'bash {W} --class A;B',
+                    f'bash {W} --class A --filter X', f'bash {W} --class A --workers 9', f'bash {W} --class A --workers 2 --workers 3', f'bash {W} --class A --expect A=0', f'bash {W} --class A --expect A',
+                    f'bash {W} --list --class A', f'bash {W} --class A --keep-results /x', f'bash {W} --class A.B', f'bash {W} --class A --no-build --no-build', f'bash ./{W} --class A', f'bash /{W} --class A', f'sudo bash {W} --class A',
+                    f'bash {W} --class A && id', f'bash {W} --class A | tee x', f'FOO=1 bash {W} --class A', f'bash ../{W} --class A', 'sh scripts/test-pg/local-pg-test.sh --class A'):
+            self.assertFalse(self.m.bash_decision(s, bad)[0], bad)
+        out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': f'bash {W} --class A'}}))['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'], 'allow'); self.assertEqual(out['updatedInput']['timeout'], 1800000); self.assertTrue(out['updatedInput']['command'].endswith(f'bash {W} --class A'))
+        out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))['hookSpecificOutput']; self.assertEqual(out['updatedInput']['timeout'], 600000)
+    def test_pg_timeout_only_for_the_exact_grammar_and_sdk_env_raises_the_bash_cap(self):   # review L1 and M2
+        s = self.s(); W = 'scripts/test-pg/local-pg-test.sh'
+        for cmd, want in ((f'bash {W} --class A', 1800000), (f'bash {W} --class A | node --test scripts/ops/tests/x.test.js', 600000), (f"bash '{W}' --class A", 600000), (f'bash  {W} --class A', 600000),
+                          (f'cat x | bash {W} --class A', 600000), (f'bash {W} --class A | tee /dev/null', 600000), (f'bash {W} --list > /dev/null', 600000)):
+            if self.m.bash_decision(s, cmd)[0]:
+                out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': cmd}}))['hookSpecificOutput']
+                self.assertEqual(out['updatedInput']['timeout'], want, cmd)
+        self.assertEqual(self.m.PG_BASH_ENV['BASH_MAX_TIMEOUT_MS'], str(self.m.PG_TIMEOUT_MS))   # the SDK process env raises the Bash tool maximum to the long timeout
+        self.assertIn("env=dict(PG_BASH_ENV) if sctx is not None", Path(self.m.__file__).read_text(encoding='utf-8'))   # and the supervised options pass it
+    def test_pg_test_kind_is_approved_only_in_the_fixed_form(self):
+        s = self.s(); W = 'scripts/test-pg/local-pg-test.sh'; e = lambda argv: {'id': 'p', 'kind': 'pg-test', 'argv': argv}
+        self.assertEqual(self.m.approved_argv(s, e(['bash', W, '--class', 'CashAccountTests'])), ['bash', W, '--class', 'CashAccountTests'])
+        for bad in (['bash', W], ['bash', W, '--class', 'A;id'], ['bash', 'x.sh', '--class', 'A'], ['sh', W, '--class', 'A'], ['bash', W, '--class', 'A', '--filter', 'x'], 'bash', ['bash', W, '--class', 1]):
+            with self.assertRaises(RuntimeError, msg=str(bad)): self.m.approved_argv(s, e(bad))
+        with self.assertRaisesRegex(RuntimeError, 'not implemented in phase 1'): self.m.approved_argv(s, {'id': 'x', 'kind': 'dotnet-test', 'argv': ['dotnet', 'test']})
     def test_run_owner_and_finish(self):
         s = self.s(); rc, out = self.m.run_owner(s, 'echo hi; env'); self.assertEqual(rc, 0); self.assertIn('hi', out); self.assertNotIn(SECRET, out)
         for bad in ('curl x', 'cat ~/.ssh/id_rsa', 'git push', 'sudo ls', 'cat .git/config'):
