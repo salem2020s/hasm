@@ -8,6 +8,7 @@ import { toLatinDigits } from "../../ledgerCommon";
 import { Amount, AmountCell, ReportFormatProvider } from "../../reportComponents";
 import { useDocumentRoute } from "../../notifications/DocumentRoute";
 import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../../notifications/DocumentActivity";
+import { inboxDestination } from "../../notifications/routes";
 import { navigate } from "../../router";
 import { useScreenRefresh } from "../../screenRefresh";
 import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
@@ -38,7 +39,15 @@ export function ChequesPage() {
   const opener = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const lookups = useReadLookups("company.cheques.view");
-  function open(id: string, button: HTMLButtonElement) { opener.current = button; setDetail(id); }
+  function open(id: string, button: HTMLButtonElement) {
+    if (linked) {
+      const path = inboxDestination("cheque_due", "/cheques", id);
+      if (path && id !== linked.id) navigate(path);
+      return;
+    }
+    opener.current = button;
+    setDetail(id);
+  }
   const close = useCallback(() => {
     if (linked) { navigate(linked.base); return; }
     setDetail(null);
@@ -200,7 +209,8 @@ function ChequeDetailView({ id, linkedBase, lookups, onClose }: { id: string; li
   }, []);
   useEffect(() => {
     if (!wide && dialog.current && !dialog.current.open) dialog.current.showModal();
-    closeButton.current?.focus();
+    const focus = requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(focus);
   }, [wide, id]);
 
   const titleId = "cheque-detail-title";

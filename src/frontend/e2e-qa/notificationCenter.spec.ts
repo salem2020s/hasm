@@ -93,7 +93,9 @@ async function setup(page: Page, exposeMembers: boolean) {
     etag = mute ? '"muted"' : '"seen"';
     return release(r, { revision: 8 });
   });
-  await page.route(`${API}/api/v1/company/cheques?**`, (r) => release(r, pageOf([])));
+  await page.route(`${API}/api/v1/company/cheques?**`, (r) => release(r, pageOf([
+    { ...chequeDue.fields, id: chequeId, direction: "incoming", state: "portfolio", issueDate: "2026-03-15" },
+  ])));
   await page.route(`${API}/api/v1/company/cheques/${chequeId}`, (r) => release(r, {
     cheque: { ...chequeDue.fields, id: chequeId, direction: "incoming", state: "portfolio", issueDate: "2026-03-15" },
     transitions: [],
@@ -206,6 +208,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await chequeRow.getByRole("button", { name: t("nc.open") }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`/accounting/cheques/${chequeId}$`));
     const chequeDetail = page.getByRole(viewport.width === 960 ? "dialog" : "complementary", { name: t("cr.detail") });
+    await expect(chequeDetail.getByRole("button", { name: t("cr.close") })).toBeFocused();
     await expect(chequeDetail).toContainText("CH-0001");
     await shot("notification-center", "cheque-detail", { evidence: [chequeDetail] });
     await chequeDetail.getByRole("button", { name: t("cr.close") }).press("Enter");
@@ -215,6 +218,11 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await list.getByRole("row").filter({ hasText: "CH-0002" }).getByRole("button", { name: t("nc.open") }).press("Enter");
     await expect(page.getByTestId("nc-document-unavailable")).toContainText(t("nc.missing"));
     await expect(chequeDetail).not.toContainText("CH-0002");
+    if (viewport.width > 960) {
+      await page.getByTestId("cheques-register").getByRole("button", { name: /CH-0001/ }).press("Enter");
+      await expect(page).toHaveURL(new RegExp(`/accounting/cheques/${chequeId}$`));
+      await expect(chequeDetail).toContainText("CH-0001");
+    }
 
     await page.evaluate(() => { window.location.hash = "#/inventory/stock-balances"; });
     await page.getByRole("tab", { name: t("stockbal.tab.movement") }).click();
