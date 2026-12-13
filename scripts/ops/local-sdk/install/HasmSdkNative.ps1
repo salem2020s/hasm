@@ -37,7 +37,7 @@ function ConvertTo-CleanLines([string]$Text) {
   $t = $Text -replace "`0", ''
   $lines = @($t -split "\r?\n")
   while ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq '') { $lines = @($lines | Select-Object -First ($lines.Count - 1)) }
-  return $lines
+  $lines   # implicit output enumerates exactly like `return $lines`; every caller wraps the call in @() (StrictMode .Count contract)
 }
 # Runs a native executable with an argument array and returns [pscustomobject]@{ ExitCode; Out; Err } (Out/Err are string arrays without NULs). Never throws for a non-zero exit code
 # or for output on stderr; $global:LASTEXITCODE is set to the exit code so existing callers keep working.

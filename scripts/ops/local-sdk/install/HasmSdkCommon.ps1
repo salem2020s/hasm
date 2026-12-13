@@ -70,7 +70,7 @@ function Test-OwnerOnlyAcl([string]$Dir) {
 function Get-AdapterManifest([string]$Distro) {
   $raw = Invoke-Wsl $Distro 'root' @('/usr/bin/cat', '/opt/hasm-sdk/current/adapters.manifest.json')
   if ($LASTEXITCODE -ne 0) { throw 'cannot read the release adapter manifest (is the SDK installed?)' }
-  $lines = @($raw | ForEach-Object { [string]$_ })   # skip wsl.exe warning lines before the JSON object (audit F-09)
+  $lines = [string[]]@($raw | ForEach-Object { [string]$_ })   # skip wsl.exe warning lines before the JSON object (audit F-09)
   $first = -1; for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].TrimStart().StartsWith('{')) { $first = $i; break } }
   if ($first -lt 0) { throw 'the release adapter manifest is not JSON (wsl.exe printed something unexpected)' }
   return (($lines | Select-Object -Skip $first) -join "`n") | ConvertFrom-Json

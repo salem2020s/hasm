@@ -85,10 +85,14 @@ const MUTANTS = [
   { id: 'preflight-dotnet-version-ignored', file: 'scripts/ops/local-sdk/install/preflight.js', test: 'preflight.test.js', from: 'major.includes(MIN.dotnet)', to: 'major.length > 0' },
   // lifecycle fixes: fenceCheck export (F-01), broker-derived facts (F-02), live status fact (F-03)
   { id: 'fence-check-export-removed', file: 'scripts/ops/local-sdk/lib.js', test: 'kit.test.js', from: 'fenceOf, checkFence, fenceCheck,', to: 'fenceOf, checkFence,' },
-  { id: 'broker-trusts-worker-checkpoint-facts', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'const derived = r0 ? this.deriveFacts(this._derived(r0), hint) : null;', to: 'const derived = r0 ? hint : null;' },
+  { id: 'broker-trusts-worker-checkpoint-facts', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'const derived = r0 ? await this.deriveFacts(this._derived(r0), hint) : null;', to: 'const derived = r0 ? hint : null;' },
   { id: 'derived-head-not-compared', file: 'scripts/ops/local-sdk/broker/broker.js', test: 'lifecycle.test.js', from: 'if (checkpoint && derived.git && checkpoint.head !== derived.git.head_sha) reasons.push(', to: 'if (false) reasons.push(' },
   { id: 'live-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (typeof facts.live_status !== 'string' || facts.live_status !== 'IN_PROGRESS') reasons.push(", to: 'if (false) reasons.push(' },
   { id: 'attested-file-status-not-checked', file: 'scripts/ops/local-sdk-verify.js', test: 'kit.test.js', from: "if (rsv.status !== 'RESERVED') reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status", to: "if (false) reasons.push(L.R('STATUS_NOT_ACTIVE', `attested file status" },
+  // review H1: git must never run against the worker-owned repository or read its config; the snapshot environment must forbid lazy fetch and every protocol
+  { id: 'snapshot-config-copied-from-worktree', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "fs.writeFileSync(path.join(snap, 'config'), SNAP_CONFIG);", to: "fs.copyFileSync(path.join(dirs.commonDir, 'config'), path.join(snap, 'config'));" },
+  { id: 'snapshot-lazy-fetch-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_NO_LAZY_FETCH: '1'", to: "GIT_NO_LAZY_FETCH: '0'" },
+  { id: 'snapshot-protocols-allowed', file: 'scripts/ops/local-sdk/broker/git-collect.js', test: 'lifecycle.test.js', from: "GIT_ALLOW_PROTOCOL: 'none'", to: "GIT_ALLOW_PROTOCOL: 'ext:file:ssh'" },
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });

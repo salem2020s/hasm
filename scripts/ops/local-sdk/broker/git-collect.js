@@ -1,7 +1,7 @@
 'use strict';
 // The hardened local git collector (config allow-list, no replace/graft/alternates/shallow, neutralised hooks/pager/fsmonitor/external diff, fixed argv, bounded output and time).
-// It lives inside the Local SDK package so the installed release carries it: the verifier (scripts/ops/local-sdk-verify.js) uses it for `--repo`, and the broker uses it
-// (resolveHead mode) to DERIVE checkpoint facts from the reservation worktree on the trusted side. Moved verbatim from the verifier; the only additions are timeout, resolveHead and safe.directory.
+// It lives inside the Local SDK package so the installed release carries it. `collectGit` is for a VERIFIER-OWNED clone (scripts/ops/local-sdk-verify.js `--repo`); moved verbatim from the
+// verifier, the only addition is a timeout. `collectSnapshot` (below) is what the BROKER uses on the worker-owned reservation worktree: it never runs git against that repository.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -40,8 +40,7 @@ function checkRepoConfig(gitDirs) {
 }
 function collectGit(repo, base, head, opts = {}) {
   const hex = /^[0-9a-f]{40}$/;
-  // opts.resolveHead (trusted-side callers, e.g. the broker): HEAD is read from the repository itself with the SAME hardened invocation; a caller-supplied head is never trusted.
-  if (!hex.test(base) || (!opts.resolveHead && !hex.test(head))) throw new L.InputError('git collector needs 40-hex base and head');
+  if (!hex.test(base) || !hex.test(head)) throw new L.InputError('git collector needs 40-hex base and head');
   // The repository must be a verifier-owned clone (contract section 2). Even so, repository config and replace refs are neutralized:
   // no replace objects, no signature/fsmonitor/external-diff/textconv/pager programs, no system or global config, scrubbed environment.
   const env = {
@@ -50,8 +49,7 @@ function collectGit(repo, base, head, opts = {}) {
   };
   const pre = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', 'diff.external=', '-c', 'core.pager=cat',
     '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.commitGraph=false', '-c', 'diff.ignoreSubmodules=none', '-c', 'status.submoduleSummary=false',
-    // trusted-side callers (the broker uid reading a worker-owned worktree): git refuses a repository owned by another uid unless safe.directory names it on the COMMAND LINE (the only place it is honoured here: no global/system config)
-    ...(opts.resolveHead ? ['-c', `safe.directory=${path.resolve(repo)}`] : []), '-C', repo];
+    '-C', repo];
   const gitRaw = (args, opts) => execFileSync('git', [...pre, ...args], { maxBuffer: 16 * 1024 * 1024, timeout: 60000, encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'], ...opts });
   // N1: refuse repositories carrying history overrides (grafts, shallow, replace refs, alternates) instead of trusting neutralisation alone.
   const gitDirs = [gitRaw(['rev-parse', '--git-dir']).trim(), gitRaw(['rev-parse', '--git-common-dir']).trim()].map((x) => path.resolve(repo, x));
@@ -68,7 +66,6 @@ function collectGit(repo, base, head, opts = {}) {
   const hasPath = (x) => gitDirs.some((g) => fs.existsSync(path.join(g, x)));
   for (const x of ['info/grafts', 'shallow', 'objects/info/alternates']) if (hasPath(x)) throw new L.InputError(`repository has ${x} (history override): refused`);
   if (gitRaw(['for-each-ref', '--count=1', 'refs/replace']).trim()) throw new L.InputError('repository has replace refs: refused');
-  if (opts.resolveHead) { head = gitRaw(['rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}']).trim(); if (!hex.test(head)) throw new L.InputError('HEAD of the repository is not a commit: refused'); }
   let anc = true;
   try { gitRaw(['merge-base', '--is-ancestor', base, head], { stdio: 'ignore' }); } catch (e) { anc = false; }
   const entries = L.parseRawDiffZ(gitRaw(['diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', '--no-relative', '--ignore-submodules=none', '--no-ext-diff', '--no-textconv', base, head]));
@@ -77,4 +74,78 @@ function collectGit(repo, base, head, opts = {}) {
   return { git: { base_sha: base, head_sha: head, base_is_ancestor: anc, entries }, commits };
 }
 
-module.exports = { collectGit, checkConfigText, checkRepoConfig };
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// BROKER SIDE (review H1): the reservation worktree is owned and writable by the WORKER uid, the broker runs as another uid. Running git against that repository would execute whatever its
+// (racing, swappable) .git/config says (core.sshCommand through a partial-clone lazy fetch, ext:: remotes, fsmonitor, hooks...): a worker-uid to broker-uid crossing, and a one-time config
+// check is a check-then-use race. So git is NEVER run against the worker's repository and its config is never read:
+//   1. HEAD is resolved by this code from the plain files (HEAD, loose ref or packed-refs; regular files only, bounded, strict ref syntax);
+//   2. a broker-owned, private, EMPTY bare repository is created with a minimal config written HERE (no remote, no extensions, no hooks) and `objects/info/alternates` pointing at the worker's
+//      object directory (read-only use of the objects: nothing in the worker's config, refs, grafts, shallow file or replace refs is consulted);
+//   3. git runs against that snapshot with a scrubbed environment (no lazy fetch, no protocol allowed, no global/system config), async, bounded in time and output.
+const { spawn } = require('child_process');
+const os = require('os');
+const HEX40 = /^[0-9a-f]{40}$/;
+const SNAP_CONFIG = '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tfilemode = false\n';
+const SNAP_ENV = { PATH: '/usr/bin:/bin', HOME: '/nonexistent', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null', GIT_PAGER: 'cat',
+  GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_ASKPASS: '/bin/false', SSH_ASKPASS: '/bin/false', GIT_EXTERNAL_DIFF: '' };
+const SNAP_PRE = ['--no-replace-objects', '--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.pager=cat', '-c', 'core.sshCommand=/bin/false',
+  '-c', 'core.alternateRefsCommand=', '-c', 'diff.external=', '-c', 'log.showSignature=false', '-c', 'protocol.allow=never', '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=never', '-c', 'uploadpack.packObjectsHook=',
+  '-c', 'core.commitGraph=false', '-c', 'gc.auto=0', '-c', 'diff.ignoreSubmodules=none'];
+const MAX_FILE = 1 << 20; const MAX_COMMITS = 500;
+function readRegular(file, max = MAX_FILE) {
+  const st = fs.lstatSync(file); if (!st.isFile() || st.size > max) throw new L.InputError(`${path.basename(file)}: not a regular file or too large`);
+  return fs.readFileSync(file, 'utf8');
+}
+function gitDirsOf(wt) {
+  const dot = path.join(wt, '.git'); const st = fs.lstatSync(dot);
+  if (st.isDirectory()) return { gitDir: dot, commonDir: dot };
+  if (!st.isFile()) throw new L.InputError('.git is neither a directory nor a file');
+  const m = /^gitdir: (.+)$/m.exec(readRegular(dot, 4096)); if (!m) throw new L.InputError('.git file unreadable');
+  const g = path.resolve(wt, m[1].trim()); let common = g;
+  try { common = path.resolve(g, readRegular(path.join(g, 'commondir'), 4096).trim()); } catch (e) { /* no commondir */ }
+  return { gitDir: g, commonDir: common };
+}
+const REF_OK = (r) => /^refs\/[A-Za-z0-9._\/-]{1,200}$/.test(r) && !r.includes('..') && !r.includes('//') && !r.endsWith('/') && !r.endsWith('.lock') && !/\/\./.test(r);
+function resolveHeadSha(dirs) {
+  const head = readRegular(path.join(dirs.gitDir, 'HEAD'), 4096).trim();
+  if (HEX40.test(head)) return head;
+  const m = /^ref: (\S+)$/.exec(head); if (!m || !REF_OK(m[1])) throw new L.InputError('HEAD is not a plain branch reference');
+  for (const d of [dirs.commonDir, dirs.gitDir]) { try { const v = readRegular(path.join(d, m[1]), 256).trim(); if (HEX40.test(v)) return v; } catch (e) { /* not a loose ref here */ } }
+  try { for (const l of readRegular(path.join(dirs.commonDir, 'packed-refs'), 8 << 20).split('\n')) { const x = /^([0-9a-f]{40}) (\S+)$/.exec(l); if (x && x[2] === m[1]) return x[1]; } } catch (e) { /* none */ }
+  throw new L.InputError('HEAD does not resolve to a commit');
+}
+function runGit(snap, args, { timeoutMs = 60000, maxBytes = 16 * 1024 * 1024 } = {}) {
+  return new Promise((resolve, reject) => {
+    const c = spawn('git', [...SNAP_PRE, '--git-dir', snap, ...args], { env: { ...SNAP_ENV, GIT_DIR: snap }, cwd: snap, stdio: ['ignore', 'pipe', 'ignore'] });
+    const chunks = []; let n = 0; let done = false;
+    const fail = (e) => { if (!done) { done = true; clearTimeout(t); try { c.kill('SIGKILL'); } catch (x) { /* gone */ } reject(e); } };
+    const t = setTimeout(() => fail(new L.InputError('git timed out')), timeoutMs);
+    c.stdout.on('data', (d) => { n += d.length; if (n > maxBytes) fail(new L.InputError('git output too large')); else chunks.push(d); });
+    c.on('error', (e) => fail(new L.InputError(`git failed to start: ${e.code}`)));
+    c.on('close', (code) => { if (done) return; done = true; clearTimeout(t); resolve({ code, out: Buffer.concat(chunks).toString('utf8') }); });
+  });
+}
+async function collectSnapshot(wt, base) {
+  if (!HEX40.test(base)) throw new L.InputError('base must be 40 hex');
+  const dirs = gitDirsOf(wt); const head = resolveHeadSha(dirs);
+  const objs = path.join(dirs.commonDir, 'objects'); const ost = fs.lstatSync(objs);
+  if (!ost.isDirectory() || objs.includes('\n')) throw new L.InputError('the object directory is not a plain directory');
+  const snap = fs.mkdtempSync(path.join(os.tmpdir(), 'lssnap-'));
+  try {
+    fs.chmodSync(snap, 0o700); fs.mkdirSync(path.join(snap, 'objects', 'info'), { recursive: true }); fs.mkdirSync(path.join(snap, 'refs'));
+    fs.writeFileSync(path.join(snap, 'HEAD'), 'ref: refs/heads/snapshot\n');
+    fs.writeFileSync(path.join(snap, 'config'), SNAP_CONFIG);
+    fs.writeFileSync(path.join(snap, 'objects', 'info', 'alternates'), `${objs}\n`);
+    let anc = true; const m = await runGit(snap, ['merge-base', '--is-ancestor', base, head]);
+    if (m.code === 1) anc = false; else if (m.code !== 0) throw new L.InputError('the base or head commit cannot be read from the worktree objects');
+    const dt = await runGit(snap, ['diff-tree', '-r', '--no-renames', '--raw', '-z', '--root', '--no-abbrev', '--no-relative', '--ignore-submodules=none', '--no-ext-diff', '--no-textconv', base, head]);
+    if (dt.code !== 0) throw new L.InputError('diff-tree failed');
+    const lg = await runGit(snap, ['log', '--no-show-signature', '--no-notes', `--max-count=${MAX_COMMITS + 1}`, '--format=%H%x00%B%x01', `${base}..${head}`]);
+    if (lg.code !== 0) throw new L.InputError('log failed');
+    const commits = lg.out.split('\x01').map((x) => x.replace(/^\n/, '')).filter((x) => x.trim()).map((x) => { const i = x.indexOf('\0'); return { sha: x.slice(0, i), message: x.slice(i + 1) }; });
+    if (commits.length > MAX_COMMITS) throw new L.InputError(`more than ${MAX_COMMITS} commits since base: refused`);
+    return { git: { base_sha: base, head_sha: head, base_is_ancestor: anc, entries: L.parseRawDiffZ(dt.out) }, commits };
+  } finally { fs.rmSync(snap, { recursive: true, force: true }); }
+}
+module.exports = { collectGit, checkConfigText, checkRepoConfig, collectSnapshot, SNAP_ENV, SNAP_PRE, SNAP_CONFIG };

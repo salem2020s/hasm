@@ -401,8 +401,8 @@ test('F-06: commit and checkpoint on a missing or non-git worktree give a clear 
 // ------------------------------------------------------------- F-03: verify-push takes the live status as a FACT; the attested bytes stay untouched
 const VERIFY_CLI = path.resolve(__dirname, '..', '..', 'local-sdk-verify.js');
 function verifyPush(extraArgs, over = {}) {
-  const d = F.tmp(); const orig = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'docs/local-sdk/examples/LS-001.reservation.filled-example.json'));
-  const rsv = JSON.parse(orig.toString('utf8')); const rf = path.join(d, 'r.json'); fs.writeFileSync(rf, orig);
+  const d = F.tmp(); let orig = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'docs/local-sdk/examples/LS-001.reservation.filled-example.json'));
+  const rsv = JSON.parse(orig.toString('utf8')); if (over.fileStatus) { rsv.status = over.fileStatus; orig = Buffer.from(JSON.stringify(rsv)); } const rf = path.join(d, 'r.json'); fs.writeFileSync(rf, orig);
   const head = 'b'.repeat(40);
   const facts = { expected_cloud_login: 'cloud-bot', issuer_attestation: { author_login: 'cloud-bot', commit_sha: 'c'.repeat(40), branch: 'local-sdk-coordination', file_sha256: crypto.createHash('sha256').update(over.hashOf || orig).digest('hex'), signature_verified: true },
     enforcement: { mode: 'detection_only' }, lock: { state: 'ACTIVE', owner: 'session_EXAMPLE', lock_seq: 1 }, branch: rsv.branch,
@@ -451,4 +451,8 @@ test('F-08: the default fixture scrub removes only directories THIS run created 
   const C = require('./cleanup.js'); const mineDir = fs.mkdtempSync('/var/lib/hasm-lsdr-'); const other = spawnSync('/usr/bin/mktemp', ['-d', '/var/lib/hasm-lsdr-XXXXXX'], { encoding: 'utf8' }).stdout.trim();
   try { const r = C.scrubFixtures(); assert.ok(r.dirs.includes(mineDir) && !r.dirs.includes(other)); assert.ok(!fs.existsSync(mineDir)); assert.ok(fs.existsSync(other), 'the other run\'s directory is left alone'); }
   finally { fs.rmSync(other, { recursive: true, force: true }); fs.rmSync(mineDir, { recursive: true, force: true }); }
+});
+test('F-03: with a live status the ATTESTED FILE must still say RESERVED: a re-attested copy edited to IN_PROGRESS is refused (the old workaround no longer passes)', () => {
+  const x = verifyPush(['--live-status', 'IN_PROGRESS'], { fileStatus: 'IN_PROGRESS' }); assert.equal(x.code, 12, JSON.stringify(x.v.reasons));
+  assert.ok(x.v.reasons.some((r) => r.code === 'STATUS_NOT_ACTIVE' && /attested file status/.test(r.detail)), JSON.stringify(x.v.reasons)); assert.equal(x.v.facts.attested, true, 'the hash itself matched: only the status rule refuses');
 });

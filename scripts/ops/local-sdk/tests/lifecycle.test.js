@@ -3,6 +3,7 @@ process.env.HASM_SDK_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const F = require('./fixtures.js');
 
@@ -227,25 +228,47 @@ test('F-02: no worktree -> clear refusal, not a crash; oversized hint is irrelev
   const v = await w.ctx.b.checkpoint(w.ck({ facts: { commits: new Array(3000).fill({ sha: w.head, message: 'x'.repeat(100) }), comments: [] } })); assert.notEqual(v.exit, 0);
   assert.ok(v.verdict.reasons.some((x) => x.code === 'MISSING_FACTS' && /worktree .* does not exist/.test(x.detail)), JSON.stringify(v.verdict.reasons));
 });
-test('F-02: hardened derivation refuses git attacks in the worker-controlled worktree (replace refs, grafts, hostile config) and never runs a planted hook/fsmonitor', async () => {
-  for (const attack of ['replace', 'graft', 'fsmonitor', 'include']) {
+const HOSTILE_CFG = (marker) => `[core]\n\trepositoryformatversion = 1\n\tfsmonitor = touch ${marker}\n\tsshCommand = touch ${marker}\n\talternateRefsCommand = touch ${marker}\n[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\turl = ext::sh -c "touch ${marker}"\n\tpromisor = true\n\tpartialclonefilter = blob:none\n[protocol "ext"]\n\tallow = always\n[diff]\n\texternal = touch ${marker}\n`;
+test('F-02/H1: git never runs against the worker-owned repository: hostile config, replace refs and grafts are never read and nothing runs (facts equal the clean facts)', async () => {
+  for (const attack of ['replace', 'graft', 'config', 'hook']) {
     const w = await mkReal(fenced()); const marker = path.join(F.tmp(), 'ran');
     if (attack === 'replace') gq(w.d, 'replace', w.base, w.head);
     if (attack === 'graft') fs.writeFileSync(path.join(w.d, '.git', 'info', 'grafts'), `${w.head}\n`);
-    if (attack === 'fsmonitor') fs.appendFileSync(path.join(w.d, '.git', 'config'), `[core]\n\tfsmonitor = touch ${marker}\n`);
-    if (attack === 'include') fs.appendFileSync(path.join(w.d, '.git', 'config'), `[include]\n\tpath = /etc/passwd\n`);
-    fs.mkdirSync(path.join(w.d, '.git', 'hooks'), { recursive: true }); fs.writeFileSync(path.join(w.d, '.git', 'hooks', 'post-checkout'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
-    const v = await w.ctx.b.checkpoint(w.ck()); assert.notEqual(v.exit, 0, attack); assert.ok(codes(v).includes('MISSING_FACTS'), `${attack}: ${codes(v).join()}`); assert.ok(!fs.existsSync(marker), attack);
+    if (attack === 'config') fs.appendFileSync(path.join(w.d, '.git', 'config'), HOSTILE_CFG(marker));
+    fs.mkdirSync(path.join(w.d, '.git', 'hooks'), { recursive: true }); for (const h of ['post-checkout', 'post-merge', 'reference-transaction', 'pre-auto-gc']) fs.writeFileSync(path.join(w.d, '.git', 'hooks', h), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
+    const v = await w.ctx.b.checkpoint(w.ck()); assert.equal(v.exit, 0, `${attack}: ${JSON.stringify(v.verdict.reasons)}`); assert.ok(!fs.existsSync(marker), attack);
   }
+});
+test('F-02/H1: a swap loop on .git/config (hostile partial-clone/ssh/fsmonitor config) during many derivations never runs anything, also with a missing object that would trigger a lazy fetch', async () => {
+  const w = await mkReal(fenced()); const marker = path.join(F.tmp(), 'ran'); const cfg = path.join(w.d, '.git', 'config'); const benign = fs.readFileSync(cfg, 'utf8'); const hostile = benign + HOSTILE_CFG(marker);
+  const d = w.ctx.b._derived(w.ctx.b.readState().reservations[w.rsv.reservation_id]); const { collectSnapshot } = require('../broker/git-collect.js');
+  let flip = false; const swapper = setInterval(() => { flip = !flip; try { fs.writeFileSync(cfg, flip ? hostile : benign); } catch (e) { /* race */ } }, 1);
+  try {
+    for (let i = 0; i < 40; i++) { const g = await collectSnapshot(w.d, d.base_sha); assert.equal(g.git.head_sha, w.head); assert.ok(!fs.existsSync(marker), `iteration ${i}`); }
+    // remove the head commit's tree object: a promisor-style lazy fetch would be attempted by a repository that trusts its own config
+    const tree = gq(w.d, 'rev-parse', `${w.head}^{tree}`).stdout.trim(); fs.rmSync(path.join(w.d, '.git', 'objects', tree.slice(0, 2), tree.slice(2)), { force: true });
+    await assert.rejects(collectSnapshot(w.d, d.base_sha)); assert.ok(!fs.existsSync(marker), 'no lazy fetch, no command');
+  } finally { clearInterval(swapper); }
+});
+test('F-02/H1: the snapshot is minimal and the git environment is hardened (no lazy fetch, no protocol, no global config; the config is written by the broker, not copied)', () => {
+  const G = require('../broker/git-collect.js'); assert.equal(G.SNAP_ENV.GIT_NO_LAZY_FETCH, '1'); assert.equal(G.SNAP_ENV.GIT_ALLOW_PROTOCOL, 'none'); assert.equal(G.SNAP_ENV.GIT_CONFIG_GLOBAL, '/dev/null'); assert.equal(G.SNAP_ENV.GIT_CONFIG_NOSYSTEM, '1'); assert.equal(G.SNAP_ENV.GIT_NO_REPLACE_OBJECTS, '1');
+  for (const c of ['core.sshCommand=/bin/false', 'core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'protocol.ext.allow=never', 'uploadpack.packObjectsHook=', 'core.alternateRefsCommand=']) assert.ok(G.SNAP_PRE.includes(c), c);
+  assert.ok(!/remote|extensions|promisor|ssh|hook/i.test(G.SNAP_CONFIG), 'no remote, extension or command in the snapshot config');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'broker', 'git-collect.js'), 'utf8'); assert.match(src, /fs\.writeFileSync\(path\.join\(snap, 'config'\), SNAP_CONFIG\)/);
 });
 test('F-02: more than 500 commits since base is refused (bounded output)', async () => {
   const w = await mkReal(fenced()); for (let i = 0; i < 501; i++) gq(w.d, 'commit', '-q', '--allow-empty', '-m', `c${i}\n\nLocal-SDK-Fence: ${w.rsv.reservation_id}:2`);
   const head = gq(w.d, 'rev-parse', 'HEAD').stdout.trim(); const v = await w.ctx.b.checkpoint({ ...w.ck(), checkpoint: cp(w.ctx.clk, head), remote_head: head });
   assert.notEqual(v.exit, 0); assert.ok(v.verdict.reasons.some((x) => /more than 500 commits/.test(x.detail)), JSON.stringify(v.verdict.reasons));
 });
-test('F-02: the broker uid can derive facts from a worktree owned by ANOTHER uid (safe.directory is named on the command line only)', { skip: !(process.getuid && process.getuid() === 0 && fs.existsSync('/usr/bin/setpriv')) && 'needs root and setpriv (NOT VERIFIED)' }, async () => {
-  const w = await mkReal(fenced()); spawnSync('/bin/chmod', ['-R', 'a+rX', w.d]); spawnSync('/bin/chmod', ['a+rx', path.dirname(w.d), process.env.TMPDIR || '/tmp']);
+test('F-02: another uid (the broker) can derive facts from a worktree owned by root/worker without any safe.directory waiver (read-only, snapshot in its own temp dir)', { skip: !(process.getuid && process.getuid() === 0 && fs.existsSync('/usr/bin/setpriv')) && 'needs root and setpriv (NOT VERIFIED)' }, async () => {
+  const w = await mkReal(fenced()); spawnSync('/bin/chmod', ['-R', 'a+rX', w.d]);
   const GC = path.join(__dirname, '..', 'broker', 'git-collect.js');
-  const r = spawnSync('/usr/bin/setpriv', ['--reuid=58831', '--regid=58831', '--clear-groups', process.execPath, '-e', `const g=require(${JSON.stringify(GC)}).collectGit(${JSON.stringify(w.d)},${JSON.stringify(w.base)},null,{resolveHead:true});console.log(JSON.stringify({head:g.git.head_sha,n:g.commits.length}))`], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stdout + r.stderr); assert.deepEqual(JSON.parse(r.stdout), { head: w.head, n: 1 });
+  // another uid must be able to traverse every directory below /tmp that leads to the worktree and to the code (a copied mutation tree lives in a private 0700 mkdtemp directory)
+  for (const f of [w.d, GC]) for (let d = path.dirname(f); d.startsWith('/tmp/'); d = path.dirname(d)) fs.chmodSync(d, 0o755);
+  const tmp = fs.mkdtempSync('/tmp/lsbrk-'); fs.chmodSync(tmp, 0o777);
+  try {
+    const r = spawnSync('/usr/bin/setpriv', ['--reuid=58831', '--regid=58831', '--clear-groups', process.execPath, '-e', `require(${JSON.stringify(GC)}).collectSnapshot(${JSON.stringify(w.d)},${JSON.stringify(w.base)}).then((g)=>console.log(JSON.stringify({head:g.git.head_sha,n:g.commits.length})),(e)=>{console.log('ERR '+e.message);process.exit(1)})`], { encoding: 'utf8', env: { PATH: process.env.PATH, TMPDIR: tmp } });
+    assert.equal(r.status, 0, r.stdout + r.stderr); assert.deepEqual(JSON.parse(r.stdout), { head: w.head, n: 1 });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

@@ -25,15 +25,11 @@ function defaultKiller(pid, start) {
 
 // F-02: the checkpoint facts (commit list, comment list, diff) are DERIVED on the trusted side from the reservation worktree with the verifier's hardened git collector
 // (config allow-list, no replace/graft/alternates, neutralised hooks/pager/fsmonitor, bounded output and time). Whatever the worker sends is only a hint and is never used.
-const MAX_DERIVED_COMMITS = 500;
 function defaultDeriveFacts(d) {
-  const { collectGit } = require('./git-collect.js');
-  try {
-    if (typeof d.worktree !== 'string' || !path.isAbsolute(d.worktree) || !fs.existsSync(d.worktree)) return { error: `worktree ${String(d.worktree).slice(0, 120)} does not exist: prepare it first (owner step)` };
-    const g = collectGit(d.worktree, d.base_sha, null, { resolveHead: true });
-    if (g.commits.length > MAX_DERIVED_COMMITS) return { error: `more than ${MAX_DERIVED_COMMITS} commits since base: refused` };
-    return { git: g.git, commits: g.commits, comments: [] };   // there is no comment channel on the local side: the comment list is derived as empty, never accepted
-  } catch (e) { return { error: String(e && e.message).slice(0, 200) }; }
+  const { collectSnapshot } = require('./git-collect.js');
+  if (typeof d.worktree !== 'string' || !path.isAbsolute(d.worktree) || !fs.existsSync(d.worktree)) return Promise.resolve({ error: `worktree ${String(d.worktree).slice(0, 120)} does not exist: prepare it first (owner step)` });
+  // git never runs against the worker-owned repository (review H1): see collectSnapshot. There is no comment channel on the local side: the comment list is derived as empty, never accepted.
+  return collectSnapshot(d.worktree, d.base_sha).then((g) => ({ git: g.git, commits: g.commits, comments: [] }), (e) => ({ error: String(e && e.message).slice(0, 200) }));
 }
 
 class Broker {
@@ -338,7 +334,7 @@ class Broker {
   async checkpoint({ reservation_id, checkpoint, remote_head, facts: hint = {} }) {
     // derived BEFORE taking the global lock (git runs outside the critical section); the reservation's worktree and base are immutable
     const r0 = this.readState().reservations[reservation_id];
-    const derived = r0 ? this.deriveFacts(this._derived(r0), hint) : null;
+    const derived = r0 ? await this.deriveFacts(this._derived(r0), hint) : null;
     return this.withLock(async (s) => {
       const r = s.reservations[reservation_id];
       if (!r) return verdictOf('checkpoint', [L.R('MISSING_FACTS', 'unknown reservation')]);
