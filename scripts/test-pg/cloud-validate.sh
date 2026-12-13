@@ -56,6 +56,7 @@ Usage: cloud-validate.sh --sha <40-hex> [--shards N=8] [--workers 1..${MAX_WORKE
                          [--trusted-ref <remote-branch>   LEAD ONLY (by instruction; the tool cannot know its caller): PR head with an independent review record bound to that exact SHA, or the lead's own integration commit]
        cloud-validate.sh --cleanup-run <run-id>          after a SIGKILL or crash: remove ONLY that run's own worktrees and reservation (never touches a live harness)
 Capacity: default ${DEFAULT_WORKERS}, maximum ${MAX_WORKERS} workers; new runs only below ${CPU_ADMIT_PCT}% sustained CPU (none from ${CPU_ADMIT_PCT}% on, none above ${CPU_STOP_PCT}%), none under PSI (cpu/memory/io avg10) >= ${PSI_CPU_MAX}/${PSI_MEM_MAX}/${PSI_IO_MAX}, below ${MEM_MIN_MB} MiB MemAvailable or ${DISK_MIN_GB} GiB disk.
+Exit codes: 0 pass, 1 FAIL, 2 refused argument or commit, 3 admission refused (not quiet), 4 dispatch gate timeout (NOT VERIFIED, remaining shards NOT RUN).
 E
 }
 
@@ -172,6 +173,7 @@ cpu_pair_pct() {   # two /proc/stat lines -> utilisation percent; non-numeric ->
   local i t1=0 t2=0 x
   for x in "${a[@]:1:8}" "${b[@]:1:8}"; do [[ "${x}" =~ ^[0-9]+$ ]] || { echo 999; return; }; done
   (( ${#a[@]} >= 9 && ${#b[@]} >= 9 )) || { echo 999; return; }
+  for x in "${a[@]:1:8}" "${b[@]:1:8}"; do (( ${#x} <= 16 && x <= 9007199254740992 )) || { echo 999; return; }; done   # absurd counters (above 2^53) fail closed
   for i in 1 2 3 4 5 6 7 8; do t1=$((t1 + a[i])); t2=$((t2 + b[i])); done
   (( t2 > t1 )) || { echo 999; return; }                    # counters frozen or going backwards: fail closed
   for i in 1 2 3 4 6 7 8; do (( b[i] >= a[i] )) || { echo 999; return; }; done   # any single counter going backwards (iowait, field 5, may legitimately dip) fails closed
@@ -261,13 +263,22 @@ await_hpids() {
     sleep 1; waited=$((waited + 1))
   done
 }
-# Dispatched-but-not-finished shards of this run. The PARENT creates status/shard-N.starting BEFORE it forks the job (so the count can never miss a shard that was just dispatched), and the job's
-# .rc file marks it finished. The count is the larger of the marker count and the in-memory table of dispatched jobs (PIDSLOT: "slot:shard"), each without an .rc.
+# Shards of this run that are dispatched, still ALIVE and without a result (.rc). Aliveness is read from /proc (a finished but not yet reaped job is a zombie and does not count), so a job
+# that died without writing its .rc can never hold the gate. The in-memory table PIDSLOT ("slot:shard" by job pid) is filled by the parent right after the fork, so a just-dispatched
+# shard is always counted.
+job_alive() { local st; st="$(sed -n 's/.*) \(.\).*/\1/p' "/proc/$1/stat" 2>/dev/null)"; [[ -n "${st}" && "${st}" != Z && "${st}" != X ]]; }
 own_running_count() {
-  local n=0 m=0 f b p e
-  for f in "${RUN_DIR}"/status/shard-*.starting; do [[ -e "${f}" ]] || continue; b="${f%.starting}"; [[ -e "${b}.rc" ]] || n=$((n + 1)); done
-  for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || m=$((m + 1)); done
-  (( n >= m )) && echo "${n}" || echo "${m}"
+  local m=0 p e
+  for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || { job_alive "${p}" && m=$((m + 1)); }; done
+  echo "${m}"
+}
+# A job that is gone without a result is recorded as FAILED (rc synthesized): the run stops admitting shards and ends with a FAIL verdict.
+reap_dead_jobs() {
+  local p e n
+  for p in "${!PIDSLOT[@]}"; do e="${PIDSLOT[$p]}"; n="${e##*:}"
+    if [[ ! -e "${RUN_DIR}/status/shard-${n}.rc" ]] && ! job_alive "${p}"; then echo 1 > "${RUN_DIR}/status/shard-${n}.rc"; ALL_OK=no; log "shard ${n}: its job (pid ${p}) died without a result; recorded as FAILED"; fi
+  done
+  return 0
 }
 dispatch_shard() {   # dispatch_shard <shard> <slot>
   local n="$1" slot="$2"
@@ -276,10 +287,12 @@ dispatch_shard() {   # dispatch_shard <shard> <slot>
   shard_job "${n}" "${RUN_DIR}/worker${slot}" & PIDSLOT[$!]="${slot}:${n}"
 }
 gate_try() { admit_peek "$(own_running_count)"; }
-# While shards of THIS run are running, waiting is free (the run finishes them and goes on); the wait limit applies only when nothing of this run is running. Returns 1 on timeout.
+# While shards of THIS run are running, waiting is free (the run finishes them and goes on); the wait limit applies only when nothing of this run is running. Returns 1 on timeout, 2 when a job died without a result.
 dispatch_gate() {
   local waited=0
-  until gate_try >/dev/null; do
+  while :; do
+    reap_dead_jobs; [[ "${ALL_OK}" == yes ]] || return 2   # a dead job: stop admitting shards
+    gate_try >/dev/null && return 0
     if (( $(own_running_count) == 0 )); then (( waited < ${ADMIT_WAIT:-900} )) || return 1; waited=$((waited + POLL)); fi
     sleep "${POLL}"
   done
@@ -440,12 +453,28 @@ for n in "${LIST[@]}"; do (( n >= 1 && n <= SHARDS )) || die "shard ${n} is outs
 FULL_CANDIDATE=no; (( ${#LIST[@]} == SHARDS )) && FULL_CANDIDATE=yes   # naming every shard is a full run and gets the aggregate verify
 declare -A FREE=(); for w in $(seq 1 "${WORKERS}"); do FREE[$w]=1; done
 ALL_OK=yes; FAIL_REASON=""; GATE_TIMEOUT=""; DISPATCHED=()
-reap_one() { local p s; wait -n -p p || true; s="${PIDSLOT[$p]:-}"; if [[ -n "${s}" ]]; then FREE[${s%%:*}]=1; [[ "$(cat "${RUN_DIR}/status/shard-${s##*:}.rc" 2>/dev/null)" == 0 ]] || ALL_OK=no; unset "PIDSLOT[$p]"; fi; return 0; }
+finish_entry() {   # a job is over: free its slot; no .rc or a non-zero .rc means FAILED
+  local k="$1" e="${PIDSLOT[$1]:-}"
+  [[ -n "${e}" ]] || return 0
+  FREE[${e%%:*}]=1
+  [[ -e "${RUN_DIR}/status/shard-${e##*:}.rc" ]] || echo 1 > "${RUN_DIR}/status/shard-${e##*:}.rc"
+  [[ "$(cat "${RUN_DIR}/status/shard-${e##*:}.rc" 2>/dev/null)" == 0 ]] || ALL_OK=no
+  unset "PIDSLOT[$k]"
+}
+reap_one() {
+  local p="" k
+  wait -n -p p 2>/dev/null || true
+  if [[ -n "${p:-}" ]]; then finish_entry "${p}"
+  else for k in "${!PIDSLOT[@]}"; do job_alive "${k}" || finish_entry "${k}"; done; sleep 0.2; fi   # bash may already have reaped a killed job
+  return 0
+}
 for n in "${LIST[@]}"; do
   [[ "${ALL_OK}" == yes ]] || break                          # fail fast: no new shard after a failure; running shards finish normally
   slot=""; while [[ -z "${slot}" ]]; do for w in "${!FREE[@]}"; do [[ "${FREE[$w]}" == 1 ]] && { slot="${w}"; break; }; done; [[ -n "${slot}" ]] || reap_one; done
   [[ "${ALL_OK}" == yes ]] || break
-  dispatch_gate || { GATE_TIMEOUT="the dispatch gate stayed closed for ${ADMIT_WAIT}s before shard ${n} (machine load or pressure, nothing of this run was running; no shard failed)"; break; }   # everything is observed again immediately before EVERY dispatch
+  dispatch_gate && gate_rc=0 || gate_rc=$?
+  if (( gate_rc == 2 )); then FAIL_REASON="a shard job died without a result; no further shard was admitted"; break; fi
+  if (( gate_rc == 1 )); then GATE_TIMEOUT="the dispatch gate stayed closed for ${ADMIT_WAIT}s before shard ${n} (machine load or pressure, nothing of this run was running; no shard failed)"; break; fi   # everything is observed again immediately before EVERY dispatch
   dispatch_shard "${n}" "${slot}"; DISPATCHED+=("${n}")
   log "shard ${n}/${SHARDS} dispatched on worker${slot} (pid $!)"
 done
@@ -459,7 +488,7 @@ if [[ "${ALL_OK}" == yes && "${FULL_CANDIDATE}" == yes && -z "${GATE_TIMEOUT}" ]
   if ( cd "${TRUSTED}" && safe_env node tools/verify/pg-shard.js verify --dir "${RES}" --of "${SHARDS}" --run-id "${RUN_ID}" --attempt "${ATTEMPT}" --sha "${SHA}" --registry "${REGISTRY}" ) > "${RUN_DIR}/verify.out" 2>&1; then VER=yes; else VER=no; fi
 fi
 if [[ -n "${FAIL_REASON}" ]]; then V="FAIL: ${FAIL_REASON}"; rc=1
-elif [[ "${ALL_OK}" == yes && -n "${GATE_TIMEOUT}" ]]; then V="NOT VERIFIED: ${GATE_TIMEOUT}; shards run and verified: ${RUN_CSV:-none}; the remaining shards were NOT RUN (this is not a pass and not a test failure)"; rc=3
+elif [[ "${ALL_OK}" == yes && -n "${GATE_TIMEOUT}" ]]; then V="NOT VERIFIED: ${GATE_TIMEOUT}; shards run and verified: ${RUN_CSV:-none}; the remaining shards were NOT RUN (this is not a pass and not a test failure)"; rc=4
 else V="$(verdict "${SHARDS}" "${RUN_CSV}" "${ALL_OK}" "${VER}" "${LOCAL_EVIDENCE}")" && rc=0 || rc=1; fi
 echo "${V}"; echo "evidence: ${RUN_DIR} (tree ${TREE}; shard-N.trx and shard-N.json under results/, raw TRX, run.log and postgres.log under raw/)"
 exit "${rc}"

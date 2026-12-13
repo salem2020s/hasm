@@ -98,6 +98,8 @@ expect "backwards /proc/stat counters refuse (999)" "999" "$(cpu_pair_pct "cpu 5
 expect "a single counter going backwards while totals advance refuses (999)" "999" "$(cpu_pair_pct "cpu 10 0 50 40 0 0 0 0" "cpu 60 0 40 50 0 0 0 0")"
 expect "a plausible interval still parses (20 percent)" "20" "$(cpu_pair_pct "cpu 0 0 0 0 0 0 0 0" "cpu 20 0 0 80 0 0 0 0")"
 sc_backwards() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 10 0 50 40 0 0 0 0" "cpu 60 0 40 50 0 0 0 0")" == 999 ]] ); }
+expect "an absurd counter (above 2^53) refuses (999)" "999" "$(cpu_pair_pct "cpu 0 0 0 0 0 0 0 0" "cpu 5 0 0 99999999999999999 0 0 0 0")"
+sc_absurd() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 0 0 0 0 0 0 0 0" "cpu 5 0 0 99999999999999999 0 0 0 0")" == 999 ]] ); }
 sc_frozen() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(cpu_pair_pct "cpu 5 0 0 95 0 0 0 0" "cpu 5 0 0 95 0 0 0 0")" == 999 ]] ); }
 
 # memory rule, gate, commit-graph, TERM window
@@ -121,6 +123,7 @@ sc_cg() { ( CLOUD_PG_SOURCE_ONLY=1 source "$1"; set +e +u; [[ "$(gitq config --t
 check "git runs with commit-graph, hooks and fsmonitor disabled" sc_cg "${SCRIPT}"
 check "frozen CPU counters fail closed" sc_frozen "${SCRIPT}"
 check "a backwards single counter fails closed" sc_backwards "${SCRIPT}"
+check "an absurd counter fails closed" sc_absurd "${SCRIPT}"
 mkdir -p "${T}/st"; : > "${T}/st/shard-1.starting"; ( sleep 1; : > "${T}/st/shard-1.hpid" ) & t0=$(date +%s); await_hpids "${T}/st" 5; t1=$(date +%s)
 (( t1 - t0 >= 1 && t1 - t0 < 5 )) && ok "a TERM waits for a harness that is just starting (pid file appears)" || bad "await_hpids ($((t1 - t0)) s)"
 rm -f "${T}/st/shard-1.hpid"; t0=$(date +%s); await_hpids "${T}/st" 2; t1=$(date +%s); (( t1 - t0 >= 2 && t1 - t0 <= 4 )) && ok "the wait for a starting harness is bounded" || bad "await_hpids bound ($((t1 - t0)) s)"
@@ -222,6 +225,7 @@ JS
 wt="$1"; f="$3"; R=@FAKE@; env > "${R}/harness.env"; [[ -f "${R}/droptsv" ]] && rm -f "$(dirname "$(dirname "${HASM_ISO_RESULTS}")")/isolation.tsv"; d="${HASM_ISO_RESULTS}/hasm-pgw-$$"; mkdir -p "${d}"
 echo "$$ $(date +%s.%N) $f" >> "${R}/log"
 [[ -f "${wt}/EVIL" ]] && touch "${R}/evil-ran"
+[[ -f "${R}/killjob" && "${f}" == *Cls1.* ]] && kill -9 "$PPID"
 cleanup() { echo "cleanup-start wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; sleep 1; echo "cleanup-end wt=$([ -d "${wt}/scripts" ] && echo present || echo gone)" >> "${R}/order"; exit 143; }
 trap cleanup TERM INT HUP
 if [[ -f "${R}/ownpsi" ]]; then echo "some avg10=30.00 avg60=0 avg300=0 total=0" > @PROC@/pressure/cpu; fi
@@ -238,7 +242,7 @@ SH
   git clone -q --bare "${r}" "${r}.git"; git -C "${r}" remote add origin "${r}.git"; git -C "${r}" fetch -q origin
 }
 E2E="${T}/e2e"
-reset_fake() { rm -f "${T}"/fake/{dotnetcount,cpu70,ownpsi,droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
+reset_fake() { rm -f "${T}"/fake/{killjob,dotnetcount,cpu70,ownpsi,droptsv,slowfilter,filter-started,empty,compound,gate,slow,fail,log,order,evil-ran,reject,pr-tools-ran,harness.env,node.env,dotnet.env}; set_proc; rm -f "${ADMIT_STATE}"; }
 cw() { ( cd "${E2E}" && "${E2E}/scripts/test-pg/cloud-validate.sh" "$@" ); }
 runw() { local id="$1"; shift; cw --sha "${SHA}" --admission-wait 0 --run-id "${id}" "$@" 2>&1; }
 verdict_of() { grep -E '^(FULL|SUBSET|FAIL)' | tail -1; }
@@ -308,6 +312,14 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
     [[ -n "${t2}" ]] && awk -v a="${t1}" -v b="${t2}" 'BEGIN{exit !(b - a >= 1.0)}'     # the second harness starts only after the first one finished (>= its 1 s run)
   }
   check "e2e: at 70 percent CPU the second shard waits for the first, also while the first is only just forked (deterministic)" sc_degrade_e2e
+  # --- L22: a shard job that dies without a result (SIGKILL) must neither hang the gate nor let further shards in
+  sc_deadjob() {
+    reset_fake; echo 2 > "${T}/fake/cpu70"; touch "${T}/fake/killjob"; local o rc
+    o="$(cd "${E2E}" && timeout 90 "${E2E}/scripts/test-pg/cloud-validate.sh" --sha "${SHA}" --admission-wait 60 --run-id 942 --shards 3 --workers 2 2>&1 < /dev/null)"; rc=$?
+    rm -f "${T}/fake/cpu70" "${T}/fake/killjob"; echo 5 > "${T}/cpubusy"
+    [[ "${rc}" == 1 ]] && grep -q "^FAIL" <<<"${o}" && ! grep -q "PASS" <<<"${o}" && [[ "$(wc -l < "${T}/fake/log")" == 1 ]] || { echo "deadjob debug: rc=${rc} log=$(wc -l < "${T}/fake/log")" >&2; grep -a -v '^hint' <<<"${o}" | tail -8 >&2; return 1; }   # FAIL, no hang (timeout would give 124), only shard 1 ever started
+  }
+  check "e2e: a job that died without a result ends the run with FAIL and admits no further shard (no hang)" sc_deadjob
   # --- L18: long own shards while the machine is busy never turn into a failure: waiting for them is free, the run goes on afterwards
   sc_ownwait() {
     reset_fake; echo 2 > "${T}/fake/cpu70"; echo 3 > "${T}/fake/slow"; local o
@@ -365,8 +377,8 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   check "e2e: build, harness and tools run under env -i whitelists (planted tokens never arrive)" sc_env
 
   # --- L4: a gate timeout reports itself accurately
-  sc_gatemsg() { reset_fake; touch "${T}/fake/gate"; local o rc; o="$(runw 934 --shards 2 --workers 1 --admission-wait 2)"; rc=$?; sleep 4; [[ "${rc}" == 3 ]] && grep -q "NOT VERIFIED: the dispatch gate stayed closed" <<<"${o}" && grep -q "NOT RUN" <<<"${o}" && ! grep -q -E "^FAIL|at least one shard failed|PASS" <<<"${o}"; }
-  check "e2e: a dispatch-gate timeout is NOT VERIFIED (exit 3, remaining shards NOT RUN), never FAIL or PASS" sc_gatemsg
+  sc_gatemsg() { reset_fake; touch "${T}/fake/gate"; local o rc; o="$(runw 934 --shards 2 --workers 1 --admission-wait 2)"; rc=$?; sleep 4; [[ "${rc}" == 4 ]] && grep -q "NOT VERIFIED: the dispatch gate stayed closed" <<<"${o}" && grep -q "NOT RUN" <<<"${o}" && ! grep -q -E "^FAIL|at least one shard failed|PASS" <<<"${o}"; }
+  check "e2e: a dispatch-gate timeout is NOT VERIFIED (exit 4, remaining shards NOT RUN), never FAIL or PASS" sc_gatemsg
 
   # --- M3: SIGTERM is forwarded, the wrapper waits for the harness cleanup, then releases and removes
   sc_sigterm() {
@@ -417,7 +429,7 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
     if "${fn}" "${T}/mut.sh" >/dev/null 2>&1; then bad "mutant '${name}' SURVIVED"; else ok "mutant '${name}' is caught"; fi
     cp "${T}/orig.sh" "${E2E}/scripts/test-pg/cloud-validate.sh"; chmod +x "${E2E}/scripts/test-pg/cloud-validate.sh"; }
   caught "flock removed from admission" 's/flock -x 7/true/' sc_race
-  caught "dispatch re-admission removed" 's/dispatch_gate || {/true || {/' sc_gate
+  caught "dispatch re-admission removed" 's/dispatch_gate \&\& gate_rc=0 || gate_rc=$?/gate_rc=0/' sc_gate
   caught "FULL label without verify" 's/"${n}" == "${total}" \&\& "${ver}" == yes/"${n}" == "${total}"/' sc_verdict
   caught "trust check removed" 's/if sha_trusted_by "${REPO}" "${SHA}" refs\/hasm-cloud\/trusted\/main; then/if true; then/' bypass_localref
   caught "replace-object refusal removed" 's/\[\[ -z "$(gitq -C "${repo}" for-each-ref refs\/replace)" \]\] ||.*$/true/' bypass_replace
@@ -436,10 +448,12 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   caught "await of the harness pid records removed" 's/^  await_hpids "${RUN_DIR}\/status" 5$/  true/' sc_hpidwindow
   caught "frozen CPU counters admit" 's/echo 999; return; }                    # counters frozen/echo 0; return; }                    # counters frozen/' sc_frozen
   caught "git hooks left enabled" 's/ -c core.hooksPath=\/dev\/null//' sc_cg
-  caught "dispatch count misses a just-forked shard (marker and in-memory table removed)" 's/^  : > "${RUN_DIR}\/status\/shard-${n}.starting" .*$/  :/;s/^  for p in "${!PIDSLOT\[@\]}"; do e=.*$/  :/' sc_degrade_e2e
-  caught "dispatch count misses a just-forked shard (stress)" 's/^  : > "${RUN_DIR}\/status\/shard-${n}.starting" .*$/  :/;s/^  for p in "${!PIDSLOT\[@\]}"; do e=.*$/  :/' sc_stress
+  caught "dispatch count misses a just-forked shard (in-memory table removed)" 's/^  for p in "${!PIDSLOT\[@\]}"; do e="${PIDSLOT\[$p\]}"; \[\[ -e "${RUN_DIR}\/status\/shard-${e##\*:}.rc" \]\] ||.*$/  :/' sc_degrade_e2e
+  caught "dispatch count misses a just-forked shard (stress)" 's/^  for p in "${!PIDSLOT\[@\]}"; do e="${PIDSLOT\[$p\]}"; \[\[ -e "${RUN_DIR}\/status\/shard-${e##\*:}.rc" \]\] ||.*$/  :/' sc_stress
   caught "own-shard wait counted against the admission wait" 's/if (( $(own_running_count) == 0 )); then (( waited/if true; then (( waited/' sc_ownwait
   caught "single backwards CPU counter ignored" 's/for i in 1 2 3 4 6 7 8; do (( b\[i\] >= a\[i\] )) || { echo 999; return; }; done/:/' sc_backwards
+  caught "dead jobs not reaped at the gate" 's/^    reap_dead_jobs; \[\[ "${ALL_OK}" == yes \]\] || return 2.*$/    :/' sc_deadjob
+  caught "absurd CPU counters admitted" 's/(( ${#x} <= 16 \&\& x <= 9007199254740992 )) || { echo 999; return; }/:/' sc_absurd
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi
 
