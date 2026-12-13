@@ -69,9 +69,101 @@ Info ('Linux user: ' + $U)
 $py = '/home/' + $U + '/hasm-local/.venv/bin/python'
 $console = '/home/' + $U + '/hasm-local/kit/hasm_console_v07.py'
 
+# Runtime state that the Claude SDK and dotnet legitimately recreate (~/.claude, ~/.claude.json, ~/.nuget/NuGet) is not a leak by presence.
+# It is normalised by CONTENT and well-known credential file names: only offending files are deleted, nothing else. Parameterised by $HOME only.
+$NormalizeRuntimeState = @'
+set -u
+H="${HOME:?}"
+fail=0; scanned=0; found=0; nrem=0; removed=""
+RE_ALL='sk-ant-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|gh[osu]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|https?://[^/@ ]+:[^/@ ]+@'
+RE_NUGET='packageSourceCredentials|ClearTextPassword|<add key="Password"'
+rel() { printf '%s' "${1#"$H"/}"; }
+note_removed() { nrem=$((nrem+1)); removed="$removed $(rel "$1")"; }
+is_bad_name() {
+  case "$1" in
+    .credentials.json|credentials.json|auth.json|*.token|id_rsa*|id_dsa*|id_ecdsa*|id_ed25519*) return 0;;
+  esac
+  return 1
+}
+# returns 0 = offending, 1 = clean, 2 = cannot be read (fail closed)
+check_file() {
+  b=$(basename -- "$1")
+  if is_bad_name "$b"; then return 0; fi
+  [ -r "$1" ] || return 2
+  grep -aqE -e "$RE_ALL" -- "$1"; rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  [ "$rc" -eq 1 ] || return 2
+  if [ "$2" = 1 ]; then
+    grep -aqE -e "$RE_NUGET" -- "$1"; rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    [ "$rc" -eq 1 ] || return 2
+  fi
+  return 1
+}
+# $1 path, $2 nuget flag, $3 mode (delete|check), $4 real path of the tree root
+handle() {
+  if [ -L "$1" ]; then
+    t=$(readlink -f -- "$1" 2>/dev/null) || t=""
+    case "$t" in
+      "$4"|"$4"/*) return 0;;
+    esac
+    if [ "$3" = delete ]; then
+      if rm -f -- "$1"; then note_removed "$1"; else fail=1; echo "NORMALIZE_ERROR: cannot remove link $(rel "$1")"; fi
+    else
+      found=$((found+1))
+    fi
+    return 0
+  fi
+  [ -f "$1" ] || return 0
+  scanned=$((scanned+1))
+  check_file "$1" "$2"; r=$?
+  if [ "$r" -eq 2 ]; then fail=1; echo "NORMALIZE_ERROR: cannot read $(rel "$1")"; return 0; fi
+  [ "$r" -eq 0 ] || return 0
+  if [ "$3" = delete ]; then
+    if rm -f -- "$1"; then note_removed "$1"; else fail=1; echo "NORMALIZE_ERROR: cannot remove $(rel "$1")"; fi
+  else
+    found=$((found+1))
+  fi
+}
+# $1 root path, $2 nuget flag, $3 mode
+walk() {
+  if [ -L "$1" ]; then
+    if [ "$3" = delete ]; then
+      if rm -f -- "$1"; then note_removed "$1"; else fail=1; echo "NORMALIZE_ERROR: cannot remove link $(rel "$1")"; fi
+    else
+      found=$((found+1))
+    fi
+    return 0
+  fi
+  [ -e "$1" ] || return 0
+  if [ -f "$1" ]; then handle "$1" "$2" "$3" "$H/.claude"; return 0; fi
+  [ -d "$1" ] || return 0
+  rr=$(readlink -f -- "$1") || { fail=1; return 0; }
+  list=$(mktemp) || { fail=1; return 0; }
+  find "$1" -mindepth 1 \( -type f -o -type l \) -print0 > "$list" 2>/dev/null || { fail=1; echo "NORMALIZE_ERROR: cannot traverse $(rel "$1")"; }
+  while IFS= read -r -d '' p; do handle "$p" "$2" "$3" "$rr"; done < "$list"
+  rm -f "$list"
+}
+if [ -L "$H/.nuget" ]; then fail=1; echo "NORMALIZE_ERROR: ~/.nuget is a symbolic link"; fi
+for mode in delete check; do
+  for spec in ".claude:0" ".claude.json:0" ".nuget/NuGet:1"; do
+    walk "$H/${spec%:*}" "${spec#*:}" "$mode"
+  done
+  if [ "$mode" = delete ]; then echo "NORMALIZE: scanned=$scanned removed=$nrem files:${removed:- none}"; scanned=0; fi
+done
+if [ "$fail" = 0 ] && [ "$found" = 0 ]; then echo NORMALIZED_OK; else echo "NORMALIZE_FAIL: unresolved=$found errors=$fail"; exit 1; fi
+'@
+
+function Normalize-Runtime {
+  $r = Wsl-Script $NormalizeRuntimeState $U
+  Write-Host $r
+  if ($r -notmatch 'NORMALIZED_OK') { Fail 'runtime-state normalisation failed (NORMALIZE_FAIL); nothing was launched' }
+}
+
 function Verify-Isolation {
   Info 'verifying isolation of the worker distro'
   & wsl.exe --terminate $Worker | Out-Null
+  Normalize-Runtime
   $chk = @'
 set -u
 fail=0
@@ -87,7 +179,7 @@ case " $(id -nG) " in *" sudo "*|*" docker "*|*" lxd "*|*" admin "*|*" wheel "*|
 if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then bad "passwordless sudo works"; fi
 command -v cmd.exe >/dev/null 2>&1 && bad "cmd.exe is on PATH"
 command -v powershell.exe >/dev/null 2>&1 && bad "powershell.exe is on PATH"
-for p in .ssh .config/gh .git-credentials .netrc .claude .npmrc .nuget/NuGet .docker .aws .azure .kube .gnupg .config/gcloud .vscode-server; do
+for p in .ssh .config/gh .git-credentials .netrc .npmrc .docker .aws .azure .kube .gnupg .config/gcloud .vscode-server; do
   [ ! -e "$HOME/$p" ] || bad "credential location still present: ~/$p"
 done
 [ -z "$(git config --global --get-regexp '^credential' 2>/dev/null)" ] || bad "global git credential configuration present"
@@ -170,7 +262,7 @@ echo WORKSPACE_READY
   }
   if (-not (Done ('restored' + $sfx))) {
     Info 'restoring dependencies (dotnet restore)'
-    Write-Host (Wsl-Script ('set -e; cd ~/hasm-local/' + $Package + ' && dotnet restore Hasm.slnx && echo RESTORED') $U)
+    Write-Host (Wsl-Script ('set -e; cd ~/hasm-local/' + $Package + ' && dotnet restore src/backend/Hasm.slnx && echo RESTORED') $U)
     Mark ('restored' + $sfx)
   }
 }
@@ -180,6 +272,7 @@ if ($Launch) {
   foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
   Verify-Isolation
   Prepare-Package
+  Normalize-Runtime
   $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
   Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.')
   $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
