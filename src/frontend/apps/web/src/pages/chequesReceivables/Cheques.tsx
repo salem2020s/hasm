@@ -6,6 +6,9 @@ import { Field, Loading, PageHeader, RowAction, requireTotal } from "../../compo
 import { currencyDecimals, formatAmountText, formatDateTime } from "../../format";
 import { toLatinDigits } from "../../ledgerCommon";
 import { Amount, AmountCell, ReportFormatProvider } from "../../reportComponents";
+import { useDocumentRoute } from "../../notifications/DocumentRoute";
+import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../../notifications/DocumentActivity";
+import { navigate } from "../../router";
 import { useScreenRefresh } from "../../screenRefresh";
 import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
@@ -29,27 +32,31 @@ const emptyFilters: Filters = { ...noEntities, direction: "", state: "", dueFrom
 export function ChequesPage() {
   const { t } = useI18n();
   const [tab, setTab] = useState<ChequeTab>("register");
-  const [detail, setDetail] = useState<string | null>(null);
+  const [selected, setDetail] = useState<string | null>(null);
+  const linked = useDocumentRoute();
+  const detail = linked?.id ?? selected;
   const opener = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const lookups = useReadLookups("company.cheques.view");
   function open(id: string, button: HTMLButtonElement) { opener.current = button; setDetail(id); }
   const close = useCallback(() => {
+    if (linked) { navigate(linked.base); return; }
     setDetail(null);
     requestAnimationFrame(() => {
       const target = opener.current?.isConnected ? opener.current : section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
       target?.focus();
     });
-  }, []);
+  }, [linked]);
+  const closeOnListRefusal = useCallback(() => { if (!linked) close(); }, [linked, close]);
   return <section ref={section} aria-labelledby="page-title">
     <PageHeader title={t("nav.cheques")} />
     <ReportFormatProvider>
       <div className={detail ? "read-report-with-detail" : undefined}>
         <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { setTab(value as ChequeTab); setDetail(null); }} tabs={[
-          { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} onForbidden={close} /> },
-          { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} onForbidden={close} /> },
+          { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
+          { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
         ]} />
-        {detail && <ChequeDetailView id={detail} lookups={lookups} onClose={close} />}
+        {detail && <ChequeDetailView id={detail} linkedBase={linked?.base} lookups={lookups} onClose={close} />}
       </div>
     </ReportFormatProvider>
   </section>;
@@ -175,7 +182,7 @@ function ChequeIdentity({ cheque, lookups }: { cheque: ChequeRecord; lookups: Re
   </dl>;
 }
 
-function ChequeDetailView({ id, lookups, onClose }: { id: string; lookups: ReadLookups; onClose: () => void }) {
+function ChequeDetailView({ id, linkedBase, lookups, onClose }: { id: string; linkedBase?: string; lookups: ReadLookups; onClose: () => void }) {
   const { t } = useI18n();
   const { api } = useAuth();
   const request = useCallback(() => api.getCheque(id), [api, id]);
@@ -204,7 +211,9 @@ function ChequeDetailView({ id, lookups, onClose }: { id: string; lookups: ReadL
     </div>
     <div className="read-detail-body">
       {loading && <Loading />}
-      {error !== undefined && <ReadError error={error} retry={retry} />}
+      {error !== undefined && (linkedBase && isDocumentUnavailable(error)
+        ? <LinkedDocumentUnavailable base={linkedBase} />
+        : <ReadError error={error} retry={retry} />)}
       {data && <>
         <ChequeIdentity cheque={data.cheque} lookups={lookups} />
         <h3>{t("cr.transitions")}</h3>

@@ -1,7 +1,8 @@
 export type InboxCategory = "approvals" | "myRequests" | "alerts";
 export type ActivitySource = "journal" | "commercial" | "stock_document" | "stocktake" | "cash_voucher" | "cash_transfer";
 export type ApprovalSource = ActivitySource | "import" | "fiscal_reopen" | "flow_mode" | "commercial_accounting" | "retention_policy";
-export type InboxSource = ApprovalSource | "low_stock";
+export type AlertSource = "low_stock" | "cheque_due";
+export type InboxSource = ApprovalSource | AlertSource;
 export interface InboxCount { total: number; unread: number }
 export interface InboxCompleteness { unavailable: InboxSource[]; truncated: InboxSource[] }
 export interface InboxSummary extends InboxCompleteness {
@@ -17,7 +18,7 @@ export interface ApprovalItem {
   currency: string | null; requestedBy: string | null; atUtc: string; stage: number | null;
   note: string | null; revision: number; link: string;
 }
-export interface InboxAlert {
+interface LowStockAlert {
   source: "low_stock"; key: string; link: string;
   fields: {
     itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null;
@@ -25,6 +26,17 @@ export interface InboxAlert {
     baseUnitCode: string; minQuantity: string; onHandQuantity: string; shortfall: string;
   };
 }
+interface ChequeDueAlert {
+  source: "cheque_due"; key: string; link: string;
+  fields: {
+    chequeId: string; status: "overdue" | "dueSoon"; daysToDue: string;
+    direction: "Incoming" | "Outgoing";
+    state: "Portfolio" | "Deposited" | "UnderCollection" | "Collected" | "Returned" | "Cancelled" | "Endorsed";
+    branchId: string; bankName: string; chequeNumber: string; partyId: string | null;
+    currency: string; amount: string; dueDate: string | null;
+  };
+}
+export type InboxAlert = LowStockAlert | ChequeDueAlert;
 export type InboxCompany = { companyId: string; nameAr: string | null; nameEn: string | null } & (
   { status: "ok"; unread: number; approvals: InboxCount; myRequests: InboxCount; alerts: InboxCount; unavailable: InboxSource[]; truncated?: InboxSource[] }
   | { status: "mfa_required" | "unavailable" }

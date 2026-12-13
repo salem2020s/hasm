@@ -19,6 +19,18 @@ const stock = { source: "low_stock", key: "apple:w1", link: "/inventory/stock-ba
   itemId: "apple", itemCode: "APPLE", itemNameAr: "تفاح", itemNameEn: "Apple", warehouseId: "w1", warehouseCode: "W1",
   warehouseNameAr: "المستودع الأول", warehouseNameEn: "Main warehouse", baseUnitCode: "PCS", minQuantity: "10", onHandQuantity: "4", shortfall: "6",
 } };
+const chequeId = "77b51000-242f-4d01-91a6-2577bf390310";
+const deniedChequeId = "77b51000-242f-4d01-91a6-2577bf390311";
+const chequeDue = { source: "cheque_due", key: chequeId.replaceAll("-", ""), link: "/cheques", fields: {
+  chequeId, status: "overdue", daysToDue: "-2", direction: "Incoming", state: "Portfolio", branchId: "main",
+  bankName: "Sample Bank", chequeNumber: "CH-0001", partyId: null, currency: "JOD", amount: "123456789012345.123456", dueDate: "2026-03-29",
+} };
+const refusedChequeDue = { ...chequeDue, key: deniedChequeId.replaceAll("-", ""), fields: {
+  ...chequeDue.fields, chequeId: deniedChequeId, chequeNumber: "CH-0002", status: "dueSoon", daysToDue: "2",
+} };
+const unsafeChequeDue = { ...chequeDue, key: "malformed", link: "https://example.test/cheques", fields: {
+  ...chequeDue.fields, chequeNumber: "CH-INVALID", daysToDue: "0", status: "dueSoon",
+} };
 const pageOf = (items: unknown[]) => ({ items, offset: 0, limit: 50, total: items.length, unavailable: [], truncated: [] });
 const amounts = { openingQuantity: 3, openingValue: 38, inQuantity: 1, inValue: 12, outQuantity: 0, outValue: 0, closingQuantity: 4, closingValue: 50 };
 const ref = { ...stock.fields, baseUnitCode: "PCS", amounts, groupId: "g1", groupCode: "FRUIT" };
@@ -30,7 +42,7 @@ const records = {
 
 async function setup(page: Page, exposeMembers: boolean) {
   const mock = new MockApi("web");
-  mock.extraPermissions = ["company.stockbalance.view", ...(exposeMembers ? ["access.members.view"] : [])];
+  mock.extraPermissions = ["company.stockbalance.view", "company.cheques.view", ...(exposeMembers ? ["access.members.view"] : [])];
   await makeDeterministic(page);
   await mock.install(page);
   let etag = '"first"';
@@ -54,14 +66,14 @@ async function setup(page: Page, exposeMembers: boolean) {
     }
     const zero = seen ? 0 : 1;
     return release(route, { companyId: reportedCompany, approvals: { total: 1, unread: muted.includes("approvals") ? 0 : zero }, myRequests: { total: 1, unread: 0 },
-      alerts: { total: 1, unread: muted.includes("alerts") ? 0 : zero }, unread: seen ? 0 : 2 - muted.length, alertsDigest: digest,
+      alerts: { total: 4, unread: muted.includes("alerts") ? 0 : zero }, unread: seen ? 0 : 2 - muted.length, alertsDigest: digest,
       seenAtUtc: seen ? when : null, muted, unavailable: [], truncated: [] }, 200, { ETag: etag });
   });
   await page.route(`${API}/api/v1/company/inbox?**`, (r) => release(r, pageOf([approvals, {
     ...approvals, id: "other", number: "unsafe-link", link: "https://example.test/escape",
   }])));
   await page.route(`${API}/api/v1/company/inbox/my-requests?**`, (r) => release(r, pageOf([{ ...approvals, state: "rejected", note: "Check reference" }])));
-  await page.route(`${API}/api/v1/company/inbox/alerts?**`, (r) => release(r, { ...pageOf([stock]), digest }));
+  await page.route(`${API}/api/v1/company/inbox/alerts?**`, (r) => release(r, { ...pageOf([stock, chequeDue, refusedChequeDue, unsafeChequeDue]), digest }));
   await page.route(`${API}/api/v1/me/inbox/companies`, (r) => release(r, { companies: [{ companyId: "c2", status: "mfa_required" }] }));
   await page.route(`${API}/api/v1/me/preferences/notifications*?**`, async (r) => {
     const request = r.request();
@@ -81,6 +93,12 @@ async function setup(page: Page, exposeMembers: boolean) {
     etag = mute ? '"muted"' : '"seen"';
     return release(r, { revision: 8 });
   });
+  await page.route(`${API}/api/v1/company/cheques?**`, (r) => release(r, pageOf([])));
+  await page.route(`${API}/api/v1/company/cheques/${chequeId}`, (r) => release(r, {
+    cheque: { ...chequeDue.fields, id: chequeId, direction: "incoming", state: "portfolio", issueDate: "2026-03-15" },
+    transitions: [],
+  }));
+  await page.route(`${API}/api/v1/company/cheques/${deniedChequeId}`, (r) => release(r, { error: "cheque_not_found" }, 404));
   await page.route(`${API}/api/v1/company/stock-balances/warehouses`, (r) => release(r, { warehouses: [] }));
   await page.route(`${API}/api/v1/company/stock-balances?**`, (r) => release(r, { balances: [], total: 0, totalValue: 0 }));
   await page.route(`${API}/api/v1/company/stock-balances/movement?**`, (r) => release(r, records));
@@ -143,6 +161,15 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await expect(list).toContainText("Check reference");
     await dialog.getByRole("tab", { name: new RegExp(t("nc.alerts")) }).click();
     await expect(list).toContainText("6 PCS");
+    const chequeRow = list.getByRole("row").filter({ hasText: "CH-0001" });
+    await expect(chequeRow).toContainText(t("nc.source.cheque_due"));
+    await expect(chequeRow).toContainText("123456");
+    await expect(chequeRow).toContainText(t("cr.overdue").split("{days}")[0]!.trim());
+    await expect(list.getByRole("row").filter({ hasText: "CH-0002" })).toContainText(t("cr.in_days").split("{days}")[0]!.trim());
+    await expect(list.getByRole("row").filter({ hasText: "CH-INVALID" }).getByRole("button")).toHaveCount(0);
+    await expect(trigger).toContainText("2");
+    const alertViolations = (await new AxeBuilder({ page }).include("[data-testid=nc-dialog]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations;
+    expect(alertViolations).toEqual([]);
     await shot("notification-center", "alerts", { evidence: [dialog, list] });
     expect(fixtures.preferenceGets()).toBe(0);
     await dialog.getByText(t("nc.preferences"), { exact: true }).click();
@@ -173,6 +200,21 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await page.evaluate((id) => { window.location.hash = `#/accounting/journal/${id}`; }, unavailableId);
     await expect(page.getByTestId("nc-document-unavailable")).toContainText(t("nc.missing"));
     expect(fixtures.blockedReads()).toBe(0);
+
+    await trigger.press("Enter");
+    await dialog.getByRole("tab", { name: new RegExp(t("nc.alerts")) }).click();
+    await chequeRow.getByRole("button", { name: t("nc.open") }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/accounting/cheques/${chequeId}$`));
+    const chequeDetail = page.getByRole(viewport.width === 960 ? "dialog" : "complementary", { name: t("cr.detail") });
+    await expect(chequeDetail).toContainText("CH-0001");
+    await shot("notification-center", "cheque-detail", { evidence: [chequeDetail] });
+    await chequeDetail.getByRole("button", { name: t("cr.close") }).press("Enter");
+    await expect(page).toHaveURL(/#\/accounting\/cheques$/);
+    await trigger.press("Enter");
+    await dialog.getByRole("tab", { name: new RegExp(t("nc.alerts")) }).click();
+    await list.getByRole("row").filter({ hasText: "CH-0002" }).getByRole("button", { name: t("nc.open") }).press("Enter");
+    await expect(page.getByTestId("nc-document-unavailable")).toContainText(t("nc.missing"));
+    await expect(chequeDetail).not.toContainText("CH-0002");
 
     await page.evaluate(() => { window.location.hash = "#/inventory/stock-balances"; });
     await page.getByRole("tab", { name: t("stockbal.tab.movement") }).click();
