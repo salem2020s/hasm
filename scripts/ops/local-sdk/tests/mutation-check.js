@@ -80,7 +80,7 @@ const MUTANTS = [
 ];
 function copyTree(dst) {
   for (const rel of ['scripts/ops/local-sdk', 'docs/local-sdk']) fs.cpSync(path.join(SRC, rel), path.join(dst, rel), { recursive: true, filter: (s) => !s.includes('node_modules') });
-  fs.cpSync(path.join(SRC, 'scripts/ops/local-sdk-verify.js'), path.join(dst, 'scripts/ops/local-sdk-verify.js'));   // the verifier CLI is exercised by kit.test.js (F-03)
+  for (const f of ['scripts/ops/local-sdk-verify.js', 'scripts/ops/local-sdk-validate.sh']) fs.cpSync(path.join(SRC, f), path.join(dst, f));   // the verifier CLI (F-03) and the validate entry point (F-08) are exercised by kit.test.js
 }
 function run(root, test) {
   if (test.endsWith('.py')) {
