@@ -28,3 +28,23 @@ test('LS-001 filled example: valid inside its window, refused after expiry, an a
   const f = fs.readFileSync(path.join(EX, 'LS-001.reservation.filled-example.json'), 'utf8'); assert.equal(validate(f).code, 0); assert.notEqual(validate(f, '2026-12-12T19:00:00Z').code, 0);
   assert.notEqual(validate(fill(tpl, { sha: '0'.repeat(40) })).code, 0); assert.notEqual(validate(fill(tpl, { sha: 'abc' })).code, 0);
 });
+
+// ------------------------------------------------------------- F-05 / F-09: coordination facts generator and the example
+const MAKE = path.join(R, 'docs/local-sdk/make-facts.js'); const FILLED = path.join(EX, 'LS-001.reservation.filled-example.json');
+const mk = (...a) => spawnSync(process.execPath, [MAKE, ...a], { encoding: 'utf8' });
+const base = ['--reservation', FILLED, '--cloud-login', 'cloud-lead-login', '--commit-sha', '1'.repeat(40), '--lock-owner', 'session_EXAMPLE', '--lock-seq', '1'];
+test('F-05: make-facts.js output equals the committed example and is accepted by the verifier (validate, with --now for the dated example: F-09)', () => {
+  const r = mk(...base); assert.equal(r.status, 0, r.stderr); assert.deepEqual(JSON.parse(r.stdout), JSON.parse(fs.readFileSync(path.join(EX, 'LS-001.facts.example.json'), 'utf8')));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmf-')); const ff = path.join(d, 'f.json'); fs.writeFileSync(ff, r.stdout);
+  const v = spawnSync(process.execPath, [VERIFY, 'validate', '--reservation', FILLED, '--facts', ff, '--now', '2026-12-12T10:05:00Z'], { encoding: 'utf8' }); assert.equal(v.status, 0, v.stdout); assert.equal(JSON.parse(v.stdout).facts.attested, true);
+  const late = spawnSync(process.execPath, [VERIFY, 'validate', '--reservation', FILLED, '--facts', ff], { encoding: 'utf8' }); assert.equal(late.status, 11, 'without --now the dated example is EXPIRED (documented)');
+});
+test('F-05: make-facts.js is local-only and fail-closed: required arguments, no overwrite, server_enforced needs explicit confirmation, unknown flags refused', () => {
+  assert.equal(mk(...base.slice(0, -2)).status, 2);                              // --lock-seq missing
+  assert.equal(mk(...base, '--bogus').status, 2); assert.equal(mk('--help').status, 2);
+  assert.equal(mk(...base.map((x) => (x === '1'.repeat(40) ? 'abc' : x))).status, 2);
+  assert.equal(mk(...base, '--enforcement', 'server_enforced').status, 2);      // no --worker-login / --ruleset-verified
+  const ok = mk(...base, '--enforcement', 'server_enforced', '--worker-login', 'hasm-local-worker', '--ruleset-verified'); assert.equal(ok.status, 0, ok.stderr); assert.equal(JSON.parse(ok.stdout).enforcement.mode, 'server_enforced');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lsmf-')); const o = path.join(d, 'x.json'); assert.equal(mk(...base, '--out', o).status, 0); assert.equal(mk(...base, '--out', o).status, 2, 'never overwrites');
+  const src = fs.readFileSync(MAKE, 'utf8'); assert.ok(!/child_process|https?:|fetch\(|require\('net'\)|git /.test(src.replace(/\/\/.*$/gm, '')), 'no process, network or git access');
+});

@@ -107,7 +107,7 @@ def sdk_cmd(tool):
 
 def sdk_call(*args, timeout=120):
     env = {k: v for k, v in os.environ.items() if k != 'ANTHROPIC_API_KEY'}   # the key is never handed to a helper process
-    r = subprocess.run(sdk_cmd('task') + list(args), capture_output=True, text=True, timeout=timeout, shell=False, env=env)
+    r = subprocess.run(sdk_cmd('task') + list(args), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, shell=False, env=env)
     lines = r.stdout.strip().splitlines()
     try: data = json.loads(lines[-1])
     except (ValueError, IndexError): raise RuntimeError(f'local-sdk-task {args[0] if args else ""}: no JSON answer (exit {r.returncode})')
@@ -126,7 +126,7 @@ def worker_setup(args):
     """Fails closed (RuntimeError) unless: workers enabled in the broker, reservation valid and claimed (IN_PROGRESS) for this slot, slot admitted (registered)."""
     import base64
     agent = f'local-sdk-{args.slot}'
-    text = Path(args.reservation).read_text(encoding='utf-8')
+    raw = Path(args.reservation).read_bytes(); text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')   # PowerShell 5.1: UTF-8 BOM / UTF-16 BOM
     rsv = json.loads(text)
     b64 = base64.b64encode(text.encode('utf-8')).decode('ascii')
     rc, st = sdk_call('status')
@@ -141,7 +141,7 @@ def worker_setup(args):
         rc, c = sdk_call('claim', '--reservation-id', rsv['reservation_id'])
         if rc != 0 or not c.get('ok'): raise RuntimeError(f'REFUSED: claim failed: {c}')
     elif live['status'] != 'IN_PROGRESS': raise RuntimeError(f'REFUSED: reservation status is {live["status"]}')
-    proc = subprocess.Popen(sdk_cmd('task') + ['session', '--agent', agent], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, shell=False,
+    proc = subprocess.Popen(sdk_cmd('task') + ['session', '--agent', agent], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', shell=False,
                             env={k: v for k, v in os.environ.items() if k != 'ANTHROPIC_API_KEY'})
     first = proc.stdout.readline()
     try: reg = json.loads(first)
