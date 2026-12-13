@@ -37,7 +37,7 @@ def parse_args(argv=None):
     modes.add_argument('--supervised', action='store_true', help='Owner-supervised worker in a clone prepared by scripts/ops/local-worker/setup.sh (needs --workdir)')
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
-    p.add_argument('--autocontinue', type=int, default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
+    p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
     p.add_argument('--reservation', default=None, help='Worker mode: reservation JSON file staged by local-sdk-task fetch')
     a = p.parse_args(argv)
@@ -46,7 +46,7 @@ def parse_args(argv=None):
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
     if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
-    if a.autocontinue and (not a.supervised or not 0 < a.autocontinue <= 60): p.error('--autocontinue applies only to --supervised and must be 1..60')
+    if a.autocontinue and (not a.supervised or not (0 < a.autocontinue <= 100000 or a.autocontinue == float('inf'))): p.error('--autocontinue applies only to --supervised and must be 1..100000 or unlimited')
     if a.budget is not None and (not math.isfinite(a.budget) or a.budget <= 0):
         p.error('--budget must be finite and positive')
     if a.budget is not None and not (a.pilot or a.worker or a.supervised):
@@ -245,7 +245,8 @@ def _worker_decision(w, data):
 # session. The model gets Read/Glob/Grep (the worker containment rules plus a symlink check), Write/Edit only on the task allow-list, and Bash only for commands that pass the
 # pattern guard below (bash_decision; everything else is refused with a hint to ask the owner for /run). Human slash commands: /test /run /commit /finish.
 # Application guards, not an OS sandbox: code the model runs (node, python, dotnet test) runs as the owner's WSL user; finish.sh is the mechanical scope check at delivery.
-PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github/|tools/verify/|\.claude/|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|src/backend/Hasm\.Infrastructure/Migrations|tools/schema/)|(^|/)migrations(/|$)', re.I)
+# PROTECTED_RE is mirrored byte for byte by PROTECTED in scripts/ops/local-worker/finish.sh (grep -Ei; a test compares both strings)
+PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker)(/|$)', re.I)
 SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
 COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # phase 1 implements only node-test; the others refuse
 IDENTITY = ('Claude Local', 'claude-local@hasm.invalid')
@@ -276,7 +277,21 @@ def _supervised_decision(s, data):
     ok, why = _worker_decision(s, {'tool_name': 'Read', 'tool_input': {'file_path': p}}) if p else (False, 'no file_path')
     if not ok: return False, why
     rel = os.path.relpath(os.path.normpath(os.path.join(s['cwd'], str(p))), os.path.normpath(s['cwd'])).replace(os.sep, '/')
+    real = os.path.relpath(os.path.realpath(os.path.join(s['cwd'], str(p))), real_root).replace(os.sep, '/')   # review L4: a link inside the workdir to another workdir location
+    if not allowed_write(s, real): return False, f'{rel} resolves to {real}, which is not on the task allow-list or is protected'
     return (True, '') if allowed_write(s, rel) else (False, f'{rel} is not on the task allow-list or is protected')
+
+
+def kit_scope(cwd, task):
+    """Review M2: the scope comes ONLY from the kit copy written by setup.sh outside the workdir (<root>/kit/tasks/<task>.base and .allowed); the workdir copy
+    (.local-worker/BASE_SHA, allowed-paths.txt) must be identical, otherwise REFUSED. Model-run code under the same uid can still rewrite the kit copy (no OS boundary)."""
+    kt, lw = Path(cwd).parent / 'kit' / 'tasks', Path(cwd) / '.local-worker'
+    pairs = ((kt / f'{task}.base', lw / 'BASE_SHA'), (kt / f'{task}.allowed', lw / 'allowed-paths.txt'))
+    for k, w in pairs:
+        if not k.is_file() or k.is_symlink(): raise RuntimeError(f'REFUSED: kit scope copy {k.name} missing (prepare the clone with scripts/ops/local-worker/setup.sh)')
+        if not w.is_file() or k.read_bytes() != w.read_bytes(): raise RuntimeError(f'REFUSED: .local-worker/{w.name} differs from the kit copy {k.name} (scope tampered)')
+    base = pairs[0][0].read_text(encoding='utf-8').strip()
+    return base, [g.strip() for g in pairs[1][0].read_text(encoding='utf-8').splitlines() if g.strip()]
 
 
 def supervised_setup(args, here=None):
@@ -303,9 +318,8 @@ def supervised_setup(args, here=None):
     hm = re.fullmatch(r'ref: refs/heads/local/([A-Za-z0-9][A-Za-z0-9._-]{0,48})', head)
     if not hm: raise RuntimeError(f'REFUSED: branch is not local/<task>: {head}')
     if 'no-push://disabled-for-local-worker' not in (Path(cwd) / '.git' / 'config').read_text(encoding='utf-8'): raise RuntimeError('REFUSED: the clone has a push path (not prepared by setup.sh)')
-    base = need['BASE_SHA'].read_text(encoding='utf-8').strip()
-    if not re.fullmatch(r'[0-9a-f]{40}', base): raise RuntimeError('REFUSED: .local-worker/BASE_SHA is not a commit id')
-    allowed = [g.strip() for g in need['allowed-paths.txt'].read_text(encoding='utf-8').splitlines() if g.strip()]
+    base, allowed = kit_scope(cwd, hm.group(1))
+    if not re.fullmatch(r'[0-9a-f]{40}', base): raise RuntimeError('REFUSED: the kit base is not a commit id')
     if not allowed: raise RuntimeError('REFUSED: empty allow-list')
     cmds = json.loads(need['commands.json'].read_text(encoding='utf-8-sig'))['commands']
     finish = lw / 'FINISH'
@@ -486,18 +500,14 @@ def _cmd_rule(s, a):
         opts = [x for x in a[1:] if x.startswith('-')]; scripts = [x for x in a[1:] if not x.startswith('-')][:1]
         if any(o not in ('-n', '-E', '-r') for o in opts): return 'sed: only -n/-E (never -i)'
         return None if scripts and re.fullmatch(r's/[^/]*/[^/]*/[gI0-9]*|[0-9]+(,[0-9]+)?p', scripts[0]) else 'sed: only s/a/b/[g] or N,Mp scripts'
-    if c == 'node': return None if len(a) > 1 and not any(x in ('-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '-i', '--interactive') or x.startswith(('--eval', '--print', '--require', '--import', '--loader', '--inspect')) for x in a[1:]) else 'node: no eval/print/require/import/inspect flags'
+    if c == 'node': return _node_rule(a)
     if c == 'npm':
         sub = a[1] if len(a) > 1 else ''
         if sub in ('test', 't', 'run', 'run-script'): return None
-        if sub in ('ci', 'install', 'i') and ('--offline' in a or '--prefer-offline' in a and sub == 'ci'): return None
+        if sub in ('ci', 'install', 'i') and '--offline' in a and not any(x.startswith(('--prefer-', '--registry', '--userconfig', '--globalconfig')) for x in a): return None   # review M1: precedence fixed
         return 'npm: only test, run <script>, ci/install --offline (ask the owner for /run otherwise)'
-    if c == 'npx': return None if '--no-install' in a or '--no' in a else 'npx needs --no-install'
-    if c == 'dotnet':
-        sub = a[1] if len(a) > 1 else ''
-        if sub in ('--info', '--version', '--list-sdks'): return None
-        if sub in ('build', 'test', 'format'): return None if '--no-restore' in a else f'dotnet {sub} needs --no-restore (restore uses the network: ask the owner to run /run dotnet restore)'
-        return f'dotnet {sub}: ask the owner to run it with /run'
+    if c == 'npx': return 'npx is not allowed (it can fetch and run packages); use npm test / npm run <script>'
+    if c == 'dotnet': return _dotnet_rule(s, a)
     if c in ('python3', 'python'):
         if len(a) > 2 and a[1] == '-m' and a[2] in ('pytest', 'unittest'): return None
         return None if len(a) > 1 and not a[1].startswith('-') and a[1].endswith('.py') else 'python3: only <script.py> or -m pytest|unittest'
@@ -515,6 +525,50 @@ def _cmd_rule(s, a):
         build = lambda x: any(p in BUILD_DIRS for p in x.strip('/').split('/'))
         return None if all(x not in ('.', '', '*') and (build(x) or (not rec and allowed_write(s, x))) for x in ps) else 'rm: only allowed files, or build output directories (bin, obj, node_modules, TestResults, ...)'
     return None if False else f'{c} is not on the auto-allow list'
+
+
+NODE_DENY = ('-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '--experimental-loader', '-i', '--interactive', '--inspect', '--env-file', '--test-reporter',
+             '--test-reporter-destination', '--experimental', '--watch', '--openssl-config', '--icu-data-dir', '--snapshot', '--build-snapshot', '-C', '--conditions', '--input-type')
+NODE_FLAGS = ('--test', '--test-only', '--no-warnings', '--trace-warnings', '--enable-source-maps', '--test-name-pattern', '--test-skip-pattern', '--test-concurrency', '--test-timeout')
+
+
+def _node_rule(a):
+    """Review M1: node <script> [args] or node --test [paths]; node options only from NODE_FLAGS (before the script), never an eval, loader, import, require, inspect, env-file or reporter."""
+    if len(a) < 2: return 'node: a script or --test is required (no REPL)'
+    script = False
+    for x in a[1:]:
+        if x.startswith('-') and any(x == d or x.startswith(d + '=') or (d.startswith('--') and x.startswith(d)) or (len(d) == 2 and x.startswith(d)) for d in NODE_DENY):
+            return 'node: no eval/print/require/import/loader/inspect/env-file/reporter flags'
+        if script: continue
+        if x.startswith('-'):
+            if x.split('=', 1)[0] not in NODE_FLAGS: return f'node: option {x.split("=", 1)[0]} is not allowed'
+        elif '--test' not in a: script = True   # node stops parsing its own options at the script; later words are the script's arguments
+    return None
+
+
+DOTNET_FILTER = re.compile(r'[A-Za-z0-9_.,=~:-]{1,200}')
+
+
+def _dotnet_rule(s, a):
+    """Review M1: only dotnet --info|--version|--list-sdks or build|test --no-restore [-c Debug|Release] [--filter <safe>] [--no-build] [-v q|m|n] <one path in the workdir>;
+    never -p:/-property:/-t:/-target:/-bl/-m:/--source/--runtime/--configfile/-logger or any other argument (MSBuild property and target injection)."""
+    sub = a[1] if len(a) > 1 else ''
+    if sub in ('--info', '--version', '--list-sdks') and len(a) == 2: return None
+    if sub not in ('build', 'test'): return f'dotnet {sub}: ask the owner to run it with /run (only build/test --no-restore are auto-allowed)'
+    rest, k, paths, seen = a[2:], 0, [], set()
+    while k < len(rest):
+        x = rest[k]
+        if x in ('--no-restore', '--no-build') and x not in seen: seen.add(x); k += 1; continue
+        if x == '-c' and k + 1 < len(rest) and rest[k + 1] in ('Debug', 'Release') and x not in seen: seen.add(x); k += 2; continue
+        if x == '-v' and k + 1 < len(rest) and rest[k + 1] in ('q', 'm', 'n') and x not in seen: seen.add(x); k += 2; continue
+        if x == '--filter' and sub == 'test' and k + 1 < len(rest) and DOTNET_FILTER.fullmatch(rest[k + 1]) and x not in seen: seen.add(x); k += 2; continue
+        if x.startswith(('-', '/')) or not SAFE_REL.fullmatch(x) or ':' in x: return f'dotnet {sub}: argument {x!r} is not allowed (no -p:/-t:/-bl/--source/--runtime/--configfile; only -c, --filter, --no-build, -v and one path)'
+        paths.append(x); k += 1
+    if '--no-restore' not in seen: return f'dotnet {sub} needs --no-restore (restore uses the network: ask the owner to run /run dotnet restore)'
+    if len(paths) != 1: return f'dotnet {sub}: exactly one project, solution or directory path in the workdir is required'
+    real_root = os.path.realpath(s['cwd']); r = os.path.realpath(os.path.join(s['cwd'], paths[0]))
+    if not r.startswith(real_root + os.sep): return f'dotnet {sub}: the path must resolve inside the workdir'
+    return None
 
 
 def bash_decision(s, cmd):
@@ -560,6 +614,9 @@ def run_owner(s, cmd, out_limit=8000):
 
 
 def supervised_finish(s):
+    try: base, allowed = kit_scope(s['cwd'], s['task'])
+    except RuntimeError as exc: return False, str(exc)
+    if (base, allowed) != (s['base'], s['allowed']): return False, 'REFUSED: the kit scope changed during the session'
     fin = s['finish'] or 'scripts/ops/local-worker/finish.sh'
     rc, out = run_argv(s, ['bash', fin, '--dir', s['linux']], 600)
     return rc == 0, out

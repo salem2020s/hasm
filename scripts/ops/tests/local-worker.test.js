@@ -35,6 +35,9 @@ test('setup: isolated clone, no push path, no credential helper, no hooks, fixed
   assert.ok(!fs.existsSync(path.join(d, '.claude')), 'no Claude Code CLI settings: the SDK console guard replaces them');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.local-worker/commands.json'), 'utf8')).commands, [{ id: 'test-1', kind: 'node-test', argv: ['node', '--test', 'tests/ops/a.test.js'], timeout_s: 600, network: false }]);
   assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish.sh'));
+  assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.allowed'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8'), 'review M2: kit copy outside the clone');
+  assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.base'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/BASE_SHA'), 'utf8'));
+  assert.match(fs.readFileSync(path.join(KIT, 'setup.sh'), 'utf8'), /'claude-agent-sdk==\d+\.\d+\.\d+' 'prompt_toolkit==\d+\.\d+\.\d+'/, 'review L3: pinned versions');
   for (const k of ['finish.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
   assert.ok(fs.existsSync(path.join(d, '.local-worker/TASK.md')));
   assert.match(fs.readFileSync(path.join(d, '.local-worker/STARTED_AT'), 'utf8'), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
@@ -61,7 +64,7 @@ test('finish: exports a verifiable bundle for an in-scope linear commit; the own
   assert.equal(execFileSync('sha256sum', [m[1]], { encoding: 'utf8' }).split(' ')[0], m[2]);
   const owner = fs.mkdtempSync(path.join(f.t, 'owner-')); git(owner, 'init', '-q'); git(owner, 'fetch', f.origin, 'main'); git(owner, 'fetch', m[1], 'local/T1:local/T1');
   assert.equal(git(owner, 'rev-parse', 'local/T1'), m[3]);
-  assert.match(r.stdout, /git -C C:\\HASM\\Repository push origin local\/T1/);
+  assert.match(r.stdout, /git -C 'C:\\HASM\\Repository' push origin 'local\/T1'/);   // review M3: every PowerShell argument single-quoted
 });
 
 for (const [name, mutate, re] of [
@@ -73,6 +76,10 @@ for (const [name, mutate, re] of [
   ['foreign author', (d) => { fs.mkdirSync(path.join(d, 'tests/ops'), { recursive: true }); fs.writeFileSync(path.join(d, 'tests/ops/a.test.js'), 'x\n'); git(d, 'add', '.'); execFileSync('git', ['-c', 'user.name=Mallory', '-c', 'user.email=m@example.invalid', 'commit', '-q', '-m', 'x'], { cwd: d }); }, /not the fixed identity/],
   ['dirty tree', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); fs.writeFileSync(path.join(d, 'tests/ops/u.test.js'), 'untracked\n'); }, /not clean/],
   ['no commits', () => {}, /no commits/],
+  ['tampered clone allow-list with a migration (review M2 PoC)', (d) => { fs.appendFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'src/*\n'); commit(d, 'src/m/migrations/1.sql', 'x\n'); }, /differs from the kit copy/],
+  ['branch name with PowerShell metacharacters (review M3 PoC)', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); git(d, 'branch', '-m', 'local/x;&("calc")'); }, /safe task id/],
+  ['symlink (review L1 PoC)', (d) => { fs.mkdirSync(path.join(d, 'tests/ops'), { recursive: true }); fs.symlinkSync('/root/.ssh/id_rsa', path.join(d, 'tests/ops/k.test.js')); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'l'); }, /symlink/],
+  ['executable file (review L1)', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); fs.chmodSync(path.join(d, 'tests/ops/a.test.js'), 0o755); git(d, 'commit', '-q', '-am', 'x'); }, /mode change|mode 100755/],
   ['merge commit', (d) => { commit(d, 'tests/ops/a.test.js', 'x\n'); git(d, 'checkout', '-q', '-b', 'side', 'HEAD~1'); commit(d, 'docs/evidence/t1/n.md', 'n\n'); git(d, 'checkout', '-q', 'local/T1'); git(d, 'merge', '-q', '--no-ff', '-m', 'm', 'side'); }, /merge commits/],
 ]) {
   test(`finish refuses: ${name}`, () => {

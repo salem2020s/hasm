@@ -286,8 +286,11 @@ class SupBase(Base):
         _git(w, 'add', '.'); _git(w, 'commit', '-q', '-m', 'init'); self.base = _git(w, 'rev-parse', 'HEAD')
         (w / '.local-worker').mkdir(); (w / '.git/info/exclude').write_text('.local-worker/\n')
         (w / '.local-worker/BASE_SHA').write_text(self.base + '\n'); (w / '.local-worker/TASK.md').write_text('# brief T1\n')
-        (w / '.local-worker/allowed-paths.txt').write_text('tests/ops/*.test.js\ndocs/evidence/t1/*\n')
+        self.kit = Path(self.tmp) / 'clone' / 'kit' / 'tasks'; self.kit.mkdir(parents=True); (self.kit / 'T1.base').write_text(self.base + '\n')
+        self.set_allowed('tests/ops/*.test.js\ndocs/evidence/t1/*\n')
         (w / '.local-worker/commands.json').write_text(json.dumps({'schema': 'hasm-local-worker-commands/1', 'commands': [{'id': 'test-1', 'kind': 'node-test', 'argv': ['node', '--test', 'tests/ops/a.test.js'], 'timeout_s': 120, 'network': False}]}))
+    def set_allowed(self, text):   # review M2: setup.sh writes the scope twice (kit copy outside the clone, read by the console and finish.sh; identical clone copy)
+        (Path(self.wd) / '.local-worker/allowed-paths.txt').write_text(text); (self.kit / 'T1.allowed').write_text(text)
     def sargs(self, wd=None): return self.m.parse_args(['--supervised', '--workdir', wd or self.wd])
     def s(self): return self.m.supervised_setup(self.sargs(), here=Path(self.tmp) / 'repo')
     def d(self, tool, **inp): return self.m.worker_decision(self.s(), {'tool_name': tool, 'tool_input': inp})[0]
@@ -337,7 +340,7 @@ class SupervisedGuard(SupBase):
         for bad in ('README.md', 'CLAUDE.md', 'tests/ops/a.js', 'tests/ops/lnk/a.test.js', '../T1/tests/ops/a.test.js', '/tmp/a.test.js', '.git/hooks/pre-commit', '.local-worker/allowed-paths.txt',
                     '.local-worker/commands.json', 'tests/ops/ a.test.js', '\\\\wsl.localhost\\U\\home\\x.test.js', 'C:\\x\\tests\\ops\\a.test.js', None, ''):
             self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
-        (w / '.local-worker/allowed-paths.txt').write_text('*\n[a-z]*\n')   # '*' crosses '/' like the finish.sh case glob, but the protected set always wins
+        self.set_allowed('*\n[a-z]*\n')   # '*' crosses '/' like the finish.sh case glob, but the protected set always wins
         for bad in ('CLAUDE.md', 'claude.md', '.github/workflows/x.yml', 'tools/verify/x.js', '.claude/settings.json', 'docs/SESSION-ROTATION.md', 'docs/CLAUDE-OPERATIONS-REFERENCE.md',
                     '.gitattributes', 'tools/schema/x', 'src/backend/Hasm.Infrastructure/Migrations/x.sql', 'src/x/migrations/1.sql', '.git/config', 'a/.git/x', '.local-worker/TASK.md', 'a/.git./x'):
             self.assertFalse(self.d('Write', file_path=bad, content='x'), bad)
@@ -401,14 +404,15 @@ class SupervisedCommit(SupBase):
 class SupervisedBash(SupBase):
     def b(self, cmd): return self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': cmd}})
     def test_auto_allowed_simple_commands(self):
-        for ok in ('node --test tests/ops/a.test.js', 'node tests/ops/a.js', 'npm test', 'npm run build', 'npm ci --offline', 'npm install --offline', 'npx --no-install vitest run',
-                   'dotnet build --no-restore', 'dotnet test --no-restore src/X.sln', 'dotnet format --no-restore', 'dotnet --info', 'python3 -m pytest tests', 'python3 tests/x.py', 'pytest -q',
+        for ok in ('node --test tests/ops/a.test.js', 'node tests/ops/a.js', 'npm test', 'npm run build', 'npm ci --offline', 'npm install --offline',
+                   'dotnet build --no-restore src/X.csproj', 'dotnet test --no-restore src/X.sln', 'dotnet --info', 'node --test --test-name-pattern=abc tests/ops/a.test.js',
+                   'dotnet test --no-restore -c Release --no-build -v q --filter FullyQualifiedName~Hasm.Tests.X src/X.sln', 'dotnet build -c Debug --no-restore src/backend', 'python3 -m pytest tests', 'python3 tests/x.py', 'pytest -q',
                    'git status', 'git diff --stat', 'git log --oneline -5', 'git log HEAD~1', 'git show HEAD:README.md', 'git add tests/ops/a.test.js docs/evidence/t1/R.md',
                    'git commit -q -m "local(T1): add test"', "git commit -m 'a b'", 'git restore --staged -- README.md', 'git checkout -- README.md', 'git branch --show-current',
                    'ls -la', 'ls tests/*.js', 'cat README.md', 'head -n 5 README.md', 'tail README.md', 'wc -l README.md', 'grep -rn "foo.*bar" src', "grep -n '^x$' README.md", 'rg -n foo src',
                    'find . -name "*.js"', 'sed -n 1,20p README.md', "sed 's/a/b/g' README.md", 'diff README.md CLAUDE.md', 'sort README.md', 'mkdir -p docs/evidence/t1', 'pwd',
                    'cp README.md tests/ops/c.test.js', 'mv tests/ops/a.test.js tests/ops/b.test.js', 'rm tests/ops/a.test.js', 'rm -rf src/X/bin src/X/obj node_modules',
-                   'node --test tests/ops/a.test.js 2>&1 | tail -20', 'dotnet test --no-restore > docs/evidence/t1/out.txt 2>&1', 'cat README.md | grep x | wc -l', 'ls > /dev/null', 'cat vite.config.ts'):
+                   'node --test tests/ops/a.test.js 2>&1 | tail -20', 'dotnet test --no-restore src/X.sln > docs/evidence/t1/out.txt 2>&1', 'cat README.md | grep x | wc -l', 'ls > /dev/null', 'cat vite.config.ts'):
             r = self.b(ok); self.assertTrue(r[0], (ok, r[1]))
     def test_hard_denied_and_injection_forms(self):
         for bad in ('curl https://x', 'wget x', 'ssh h', 'scp a h:b', 'sudo ls', 'su -', 'gh pr list', 'nc -l 1', 'ls; curl x', 'python3 -c "import socket"', 'python3 -m http.server',
@@ -427,6 +431,33 @@ class SupervisedBash(SupBase):
         self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'run_in_background': True}})[0])
         self.assertFalse(self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': 'ls', 'dangerouslyDisableSandbox': True}})[0])
         self.assertIn('/run', self.b('make')[1]); self.assertIn('HARD-DENIED', self.b('curl x')[1])
+    def test_review_m1_pocs_are_refused(self):   # PR-779 review M1: one-line execution, network and MSBuild injection without a reviewable file
+        for bad in ('''npx --no-install node -e "require('https').get('https://example.invalid')"''', 'npx --no-install vitest run', 'npx --no vitest', 'npx vitest',
+                    "dotnet build --no-restore '-p:PreBuildEvent=id -un'", 'dotnet build --no-restore -p:PreBuildEvent=id src/X.csproj', 'dotnet build --no-restore /p:X=1 src/X.csproj',
+                    'dotnet build --no-restore -property:X=1 src/X.csproj', 'dotnet build --no-restore --property:X=1 src/X.csproj', 'dotnet build --no-restore -t:Exec src/X.csproj',
+                    'dotnet build --no-restore -target:Exec src/X.csproj', 'dotnet build --no-restore /t:Exec src/X.csproj', 'dotnet build --no-restore --target Exec src/X.csproj',
+                    'dotnet build --no-restore -m:4 src/X.csproj', 'dotnet build --no-restore -bl src/X.csproj', 'dotnet build --no-restore -bl:x.binlog src/X.csproj',
+                    'dotnet build --no-restore -logger:x src/X.csproj', 'dotnet test --no-restore --logger x src/X.sln', 'dotnet build --no-restore --runtime https://x src/X.csproj',
+                    'dotnet build --no-restore --source https://x src/X.csproj', 'dotnet build --no-restore --configfile https://x src/X.csproj', 'dotnet build --no-restore',
+                    'dotnet build --no-restore src/X.csproj src/Y.csproj', 'dotnet format --no-restore', 'dotnet test --no-restore --filter "a|b" src/X.sln', 'dotnet --info x',
+                    'dotnet build --no-restore -c Evil src/X.csproj', 'dotnet test --no-restore -v diag src/X.sln', 'dotnet run --no-restore', 'dotnet build --no-restore -pp:x src/X.csproj',
+                    'npm ci --prefer-offline', 'npm install --prefer-offline', 'npm ci', 'npm ci --offline --registry=https://x', 'npm i --prefer-online --offline',
+                    'node --experimental-loader=./x.mjs tests/ops/a.js', 'node --experimental-loader ./x.mjs tests/ops/a.js', 'node --loader=./x.mjs a.js', 'node --import=./x.mjs a.js',
+                    'node --import ./x.mjs a.js', 'node -r ./x.js a.js', 'node --require=./x.js a.js', 'node -rx a.js', 'node --inspect a.js', 'node --inspect-brk=0 a.js', 'node -e 1',
+                    'node --eval 1', 'node -p 1', 'node --print=1', 'node --env-file=x.env a.js', 'node --test --test-reporter=./x.mjs tests/ops/a.test.js',
+                    'node --test --test-reporter-destination=x tests/ops/a.test.js', 'node --test tests/ops/a.test.js --import ./x.mjs', 'node --experimental-vm-modules a.js',
+                    'node --watch a.js', 'node -i', 'node tests/ops/a.js -e 1', 'node tests/ops/a.js --import=./x.mjs', 'node', 'node --input-type=module', 'node --conditions=x a.js', 'NODE_OPTIONS=--require=./x.js node a.js',
+                    'env NODE_OPTIONS=--require=./x.js node a.js', 'node --unknown-flag a.js'):
+            r = self.b(bad); self.assertFalse(r[0], (bad, r[1]))
+        self.assertFalse(self.b('''npx --no-install node -e "console.log('NODE_EVAL_RAN')"''')[0])
+        w = Path(self.wd); (w / 'tests/ops/out').symlink_to(self.outside)
+        self.assertFalse(self.b('dotnet build --no-restore tests/ops/out')[0], 'the path must resolve inside the workdir')
+    def test_review_l4_write_through_an_inner_symlink_is_checked_on_the_resolved_path(self):
+        w = Path(self.wd); (w / 'tests/ops/l').symlink_to('../../.local-worker'); (w / 'tests/ops/r.test.js').symlink_to('../../README.md')
+        for bad in ('tests/ops/l/allowed-paths.txt', 'tests/ops/r.test.js'):
+            self.assertFalse(self.d('Write', file_path=bad, content='x'), bad); self.assertFalse(self.d('Edit', file_path=bad, old_string='a', new_string='b'), bad)
+        (w / 'tests/ops/ok.test.js').write_text('1\n'); (w / 'tests/ops/k.test.js').symlink_to('ok.test.js')
+        self.assertTrue(self.d('Write', file_path='tests/ops/k.test.js', content='x'), 'a link to another allowed path stays allowed')
     def test_hook_rewrites_allowed_bash_with_secret_scrub_and_workdir(self):
         os.environ.update({'GH_TOKEN': 'gh-x', 'MY_SECRET': 'y', 'NUGET_API_KEY': 'z'}); self.addCleanup(lambda: [os.environ.pop(k, None) for k in ('GH_TOKEN', 'MY_SECRET', 'NUGET_API_KEY')])
         s = self.s(); out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))['hookSpecificOutput']
@@ -442,6 +473,97 @@ class SupervisedBash(SupBase):
             with self.assertRaises(RuntimeError, msg=bad): self.m.run_owner(s, bad)
         w = Path(self.wd); kit = Path(__file__).resolve().parents[2].parent / 'local-worker' / 'finish.sh'; s['finish'] = str(kit)
         ok, out = self.m.supervised_finish(s); self.assertFalse(ok); self.assertIn('no commits', out)
+
+class KitScope(SupBase):   # PR-779 review M2: the scope comes only from the kit copy outside the clone; a differing clone copy refuses
+    def test_setup_reads_the_kit_copy_and_refuses_a_tampered_or_missing_one(self):
+        w = Path(self.wd); self.assertEqual(self.s()['allowed'], ['tests/ops/*.test.js', 'docs/evidence/t1/*'])
+        (w / '.local-worker/allowed-paths.txt').write_text('tests/ops/*.test.js\ndocs/evidence/t1/*\nsrc/*\n')
+        with self.assertRaisesRegex(RuntimeError, 'differs from the kit copy'): self.s()
+        self.set_allowed('*\n'); (w / '.local-worker/BASE_SHA').write_text('b' * 40 + '\n')
+        with self.assertRaisesRegex(RuntimeError, 'differs from the kit copy'): self.s()
+        (w / '.local-worker/BASE_SHA').write_text(self.base + '\n'); (self.kit / 'T1.allowed').unlink()
+        with self.assertRaisesRegex(RuntimeError, 'kit scope copy'): self.s()
+        (self.kit / 'T1.allowed').symlink_to(w / '.local-worker/allowed-paths.txt')
+        with self.assertRaisesRegex(RuntimeError, 'kit scope copy'): self.s()
+    def test_console_finish_refuses_when_the_scope_changes_during_the_session(self):
+        s = self.s(); s['finish'] = str(LS.parent / 'local-worker' / 'finish.sh')
+        (Path(self.wd) / '.local-worker/allowed-paths.txt').write_text('*\n')
+        ok, out = self.m.supervised_finish(s); self.assertFalse(ok); self.assertIn('differs from the kit copy', out)
+        self.set_allowed('*\n'); ok, out = self.m.supervised_finish(s); self.assertFalse(ok); self.assertIn('scope changed during the session', out)
+    def test_protected_set_is_mirrored_exactly_by_finish_sh(self):
+        sh = (LS.parent / 'local-worker' / 'finish.sh').read_text()
+        self.assertIn("PROTECTED='" + self.m.PROTECTED_RE.pattern + "'", sh); self.assertEqual(self.m.PROTECTED_RE.flags & re.I, re.I); self.assertIn('grep -Eiq "$PROTECTED"', sh)
+        for p in ('src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/1.sql', 'src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/x.cs', 'src/m/MIGRATIONS/1.sql',
+                  'tools/schema', 'tools/Verify/x', '.GitHub/x', '.claude', 'claude.MD', 'docs/session-rotation.md', '.gitattributes', '.gitmodules', 'a/.local-worker/x', '.local-worker'):
+            self.assertTrue(self.m.PROTECTED_RE.search(p), p)
+            r = subprocess.run(['grep', '-Eiq', self.m.PROTECTED_RE.pattern], input=p, text=True); self.assertEqual(r.returncode, 0, p)
+
+
+class FinishScript(unittest.TestCase):   # PR-779 review M2, M3, L1 and TRANSFER: real setup.sh + finish.sh in scratch repositories (no network)
+    KIT = LS.parent / 'local-worker'
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, str(self.t), True)
+        o = self.t / 'origin'; o.mkdir(); _git(o, 'init', '-q', '-b', 'main'); _git(o, 'config', 'user.email', 'o@example.invalid'); _git(o, 'config', 'user.name', 'o')
+        (o / 'README.md').write_text('x\n'); (o / 'tests/ops').mkdir(parents=True); (o / 'tests/ops/old.test.js').write_text('1\n'); (o / 'tests/ops/x.sh').write_text('echo\n')
+        _git(o, 'add', '.'); _git(o, 'commit', '-q', '-m', 'init')
+        self.root = self.t / 'root'; self.transfer = self.t / 'transfer'
+        r = subprocess.run(['bash', str(self.KIT / 'setup.sh'), '--task', 'T1', '--origin', str(o), '--root', str(self.root), '--allowed', 'tests/ops/*', '--allowed', 'src/*.cs',
+                            '--executable', 'tests/ops/run.sh', '--no-venv'], capture_output=True, text=True, env={**os.environ, 'HOME': str(self.t)})
+        self.assertEqual(r.returncode, 0, r.stderr); self.d = self.root / 'T1'
+        for k, v in (('user.name', 'Claude Local'), ('user.email', 'claude-local@hasm.invalid')): _git(self.d, 'config', k, v)
+    def commit(self, rel, content=b'ok\n', mode=None):
+        f = self.d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(content)
+        if mode: os.chmod(f, mode)
+        _git(self.d, 'add', '--', rel); _git(self.d, 'commit', '-q', '-m', 'w')
+    def finish(self, *extra, env=None):
+        return subprocess.run(['bash', str(self.root / 'kit/finish.sh'), '--dir', str(self.d), *extra], capture_output=True, text=True, env={**os.environ, **(env or {})})
+    def refused(self, r, pat):
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertRegex(r.stderr, pat); self.assertNotIn('EXPORTED', r.stdout)
+    def test_kit_copy_written_outside_the_clone_and_in_scope_export_works(self):
+        self.assertEqual((self.root / 'kit/tasks/T1.allowed').read_text(), 'tests/ops/*\nsrc/*.cs\n'); self.assertEqual((self.root / 'kit/tasks/T1.executable').read_text(), 'tests/ops/run.sh\n')
+        self.assertEqual((self.root / 'kit/tasks/T1.base').read_text(), (self.d / '.local-worker/BASE_SHA').read_text())
+        self.commit('tests/ops/a.test.js'); self.commit('tests/ops/run.sh', b'echo\n', 0o755)
+        r = self.finish('--transfer', str(self.transfer)); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn('EXPORTED', r.stdout)
+    def test_m2_tampered_clone_allow_list_and_migrations_are_refused(self):   # review PoC: append src/* and commit src/m/migrations/1.sql
+        lw = self.d / '.local-worker/allowed-paths.txt'; lw.write_text(lw.read_text() + 'src/*\n'); self.commit('src/m/migrations/1.sql')
+        self.refused(self.finish('--transfer', str(self.transfer)), 'differs from the kit copy')
+        ka = self.root / 'kit/tasks/T1.allowed'; os.chmod(ka, 0o644); ka.write_text(lw.read_text())   # same-uid code rewriting the kit copy too: the protected set still refuses migrations
+        self.refused(self.finish('--transfer', str(self.transfer)), 'protected path')
+        (self.d / '.local-worker/BASE_SHA').write_text('0' * 40 + '\n'); self.refused(self.finish('--transfer', str(self.transfer)), 'BASE_SHA differs')
+    def test_m2_real_migration_directories_are_refused_even_with_a_broad_glob(self):
+        for p in ('src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/C1.sql', 'src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/S1.sql', 'src/x/Migrations/1.cs', 'tools/schema/x.json'):
+            ka = self.root / 'kit/tasks/T1.allowed'; os.chmod(ka, 0o644)
+            for f in (ka, self.d / '.local-worker/allowed-paths.txt'): f.write_text('*\n')
+            _git(self.d, 'reset', '-q', '--hard', (self.root / 'kit/tasks/T1.base').read_text().strip()); self.commit(p)
+            self.refused(self.finish('--transfer', str(self.transfer)), 'protected path')
+    def test_m3_unsafe_branch_name_is_refused(self):   # review PoC: local/x;&("calc")
+        self.commit('tests/ops/a.test.js'); _git(self.d, 'branch', '-m', 'local/x;&("calc")')
+        self.refused(self.finish('--transfer', str(self.transfer)), 'safe task id')
+        _git(self.d, 'branch', '-m', "local/x'y"); self.refused(self.finish('--transfer', str(self.transfer)), 'safe task id')
+    def test_m3_and_transfer_owner_lines_are_single_quoted_and_use_the_unc_path(self):
+        self.commit('tests/ops/a.test.js'); tr = self.t / "it's here"
+        r = self.finish('--transfer', str(tr), env={'WSL_DISTRO_NAME': 'HASM-Worker'}); self.assertEqual(r.returncode, 0, r.stderr)
+        unc = "\\\\wsl.localhost\\HASM-Worker" + str(tr).replace('/', '\\').replace("'", "''")
+        self.assertIn(f"Get-FileHash -LiteralPath '{unc}\\T1-", r.stdout)
+        self.assertIn(f"fetch '{unc}\\T1-", r.stdout); self.assertIn("'local/T1:local/T1'", r.stdout)
+        self.assertIn("diff 'origin/main...local/T1'", r.stdout); self.assertIn("push origin 'local/T1'", r.stdout)
+        for line in r.stdout.splitlines()[2:]:   # every argument of the owner lines is a quoted literal (no bare $, ;, & or parentheses outside quotes)
+            bare = re.sub(r"'(?:[^']|'')*'", '', line.split('#')[0]); self.assertIsNone(re.search(r'[$;&`"]', bare), line)
+    def test_transfer_defaults_inside_the_root_when_there_is_no_automount(self):
+        self.commit('tests/ops/a.test.js'); r = self.finish(env={'WSL_DISTRO_NAME': 'HASM-Worker'}); self.assertEqual(r.returncode, 0, r.stderr)
+        want = '/mnt/c/HASM/transfer/' if os.path.isdir('/mnt/c') else str(self.root / 'transfer') + '/'
+        self.assertIn('bundle=' + want, r.stdout)
+    def test_l1_symlink_gitlink_and_mode_changes_are_refused(self):
+        base = (self.root / 'kit/tasks/T1.base').read_text().strip()
+        os.symlink('/root/.ssh/id_rsa', self.d / 'tests/ops/k'); _git(self.d, 'add', 'tests/ops/k'); _git(self.d, 'commit', '-q', '-m', 'l')
+        self.refused(self.finish('--transfer', str(self.transfer)), 'symlink')
+        _git(self.d, 'reset', '-q', '--hard', base); os.chmod(self.d / 'tests/ops/x.sh', 0o755); _git(self.d, 'commit', '-q', '-am', 'x')
+        self.refused(self.finish('--transfer', str(self.transfer)), 'mode change')
+        _git(self.d, 'reset', '-q', '--hard', base); self.commit('tests/ops/new.sh', b'echo\n', 0o755)
+        self.refused(self.finish('--transfer', str(self.transfer)), 'mode 100755 is not allowed')
+        _git(self.d, 'reset', '-q', '--hard', base); _git(self.d, 'update-index', '--add', '--cacheinfo', '160000,' + base + ',tests/ops/sub'); _git(self.d, 'commit', '-q', '-m', 'g'); (self.d / 'tests/ops/sub').mkdir()   # an empty directory: an uninitialized submodule is a clean tree
+        self.refused(self.finish('--transfer', str(self.transfer)), 'gitlink')
+
 
 class Static(unittest.TestCase):
     def test_no_lock_state_access_in_v07(self):
@@ -497,13 +619,21 @@ class AutoContinue(unittest.TestCase):
         c, _, idle = d(5, 'thinking', 0, 0); self.assertTrue(c) and self.assertEqual(idle, 1)
         c, why, idle = d(5, 'thinking', 0, idle); self.assertFalse(c); self.assertEqual(why, 'two idle turns in a row')
         self.assertEqual(d(5, 'x', 2, 1)[2], 0)   # activity resets the idle counter
+    def test_unlimited_allowance_keeps_every_stop_rule(self):
+        d, inf = self.V.autocontinue_decision, float('inf')
+        self.assertTrue(d(inf - 1, 'x', 1, 0)[0]); self.assertTrue(self.V.recoverable_result('error_max_turns', True, inf - 1))
+        self.assertEqual(d(inf, 'done\nALL_TASKS_COMPLETE', 1, 0)[:1], (False,))
+        c, why, idle = d(inf, 'thinking', 0, 0); c, why, idle = d(inf, 'thinking', 0, idle); self.assertFalse(c); self.assertEqual(why, 'two idle turns in a row')
+        self.assertFalse(self.V.recoverable_result('error_during_execution', True, inf))
     def test_allowance_used_up_stops(self):
         self.assertEqual(self.V.autocontinue_decision(0, 'x', 1, 0)[:2], (False, 'autocontinue allowance used up'))
     def test_argument_rules(self):
         for argv in (['--pilot', '--autocontinue', '3'], ['--check', '--autocontinue', '3']):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(argv)
-        for n in ('0x', '61', '-1'):
-            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', n])
+        for n in ('0x', '100001', '-1', 'inf', 'Unlimited', 'nan', '1.5'):   # owner policy 2026-12-13: 1..100000 or unlimited (no arbitrary duration limit)
+            with self.assertRaises(SystemExit, msg=n), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', n])
+        for n, want in (('61', 61), ('100000', 100000), ('unlimited', float('inf'))): self.assertEqual(self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', n]).autocontinue, want)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.V.parse_args(['--pilot', '--autocontinue', 'unlimited'])
         a = self.V.parse_args(['--supervised', '--workdir', '/x', '--autocontinue', '12', '--budget', '30']); self.assertEqual((a.autocontinue, a.budget), (12, 30.0))
     def test_prompt_never_asks_to_widen_scope(self):
         p = self.V.AUTOCONTINUE_PROMPT; self.assertIn('ALL_TASKS_COMPLETE', p); self.assertIn('blocked', p); self.assertNotIn('push', p.lower())
