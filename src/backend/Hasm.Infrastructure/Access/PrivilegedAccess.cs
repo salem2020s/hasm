@@ -14,6 +14,7 @@ public static class PrivilegedAccess
         "access.members", "access.roles", "access.assignments", "access.audit", "access.mfapolicy", "company.settings", "company.approvalpolicies",
         // review M3 of PR #133 (when in doubt, privileged): company.attachmentssensitive authorizes the encryption-key rewrap of attachments, and company.journalsoftclosed is override-like (posting into a soft-closed period)
         "company.attachmentssensitive", "company.journalsoftclosed",
+        "company.attachmentquota",   // Phase 3.12 remainder (owner decision Q1): a dedicated, no-preset permission whose approval is two-person; classified privileged when in doubt (integration decision, confirmed by the independent review of 2026-12-13)
         // Phase R slice R1: retention policy, legal holds and the approval and execution of attachment deletion are destructive controls (D-096: when in doubt, privileged)
         "company.attachmentretention",
         // Phase 3.14 S1: the full bank account number (a payment-redirection and fraud vector) is sensitive data: the resource is privileged (D-155, the attachments-sensitive precedent)

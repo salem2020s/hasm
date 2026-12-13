@@ -24,6 +24,7 @@ public static class LedgerSetup
         services.AddSingleton(sp => new LedgerSettingsManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<LedgerSettingsService>()));
         services.AddSingleton(sp => new LedgerReportService(sp.GetRequiredService<CompanyDatabaseResolver>()));
         services.AddSingleton(sp => new LedgerReportManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<LedgerReportService>(), sp.GetRequiredService<JournalService>(), sp.GetRequiredService<Hasm.Infrastructure.Reporting.ReportOptions>(), sp.GetRequiredService<FiscalCalendarService>()));
+        services.AddSingleton(sp => new Hasm.Infrastructure.Reporting.AggregationReportService(sp.GetRequiredService<LedgerReportManagementService>()));
         services.AddSingleton(sp => Hasm.Infrastructure.Reporting.ReportOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
         services.AddSingleton<Hasm.Infrastructure.Reporting.IReportRenderer, Hasm.Infrastructure.Reporting.CsvReportRenderer>();
         services.AddSingleton<Hasm.Infrastructure.Reporting.IReportRenderer, Hasm.Infrastructure.Reporting.XlsxReportRenderer>();

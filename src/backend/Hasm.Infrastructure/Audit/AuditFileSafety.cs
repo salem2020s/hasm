@@ -107,15 +107,62 @@ public static class AuditFileSafety
     private static void TryDelete(string temp) { try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
 
     [DllImport("libc", SetLastError = true)] private static extern int statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, byte[] buf);
+    [DllImport("libc", EntryPoint = "open", SetLastError = true)] private static extern int OpenFd([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
 
-    /// <summary>Linux only: the S_IFMT bits of the entry (statx(2) with AT_SYMLINK_NOFOLLOW; struct statx has an architecture-independent layout, stx_mode at offset 28), or null when it does not exist. Any other failure throws IOException.</summary>
+    /// <summary>Test seams (LW-46 D1/D2). <see cref="AfterTypeCheckHook"/> runs between the type check and the open (a FIFO planted there must not hang the tool); <see cref="ForceStatxUnavailable"/> simulates glibc older than 2.28.</summary>
+    [ThreadStatic] internal static Action<string>? AfterTypeCheckHook;
+    [ThreadStatic] internal static bool ForceStatxUnavailable;
+
+    /// <summary>
+    /// Linux only: the S_IFMT bits of the entry (statx(2); struct statx has an architecture-independent layout, stx_mode at offset 28), or null when it does not exist. Any other failure throws IOException.
+    /// <paramref name="fd"/> &gt;= 0 asks about the open descriptor itself (AT_EMPTY_PATH) instead of the path (AT_SYMLINK_NOFOLLOW). Returns false when statx is unavailable (glibc older than 2.28, LW-46 D2): the caller then uses the portable checks.
+    /// </summary>
     [SupportedOSPlatform("linux")]
-    private static int? LinuxFileType(string path)
+    private static bool TryLinuxFileType(string path, int fd, out int? type)
     {
+        type = null;
+        if (ForceStatxUnavailable) return false;
         var buf = new byte[256];
-        if (statx(-100 /* AT_FDCWD */, path, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x1 /* STATX_TYPE */, buf) != 0)
-            return Marshal.GetLastWin32Error() == 2 /* ENOENT */ ? null : throw new IOException("file_unreadable");
-        return BitConverter.ToUInt16(buf, 28) & 0xF000;
+        int rc;
+        try { rc = fd >= 0 ? statx(fd, "", 0x1000 /* AT_EMPTY_PATH */, 0x1 /* STATX_TYPE */, buf) : statx(-100 /* AT_FDCWD */, path, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x1 /* STATX_TYPE */, buf); }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return false; }
+        if (rc != 0)
+        {
+            if (fd < 0 && Marshal.GetLastWin32Error() == 2 /* ENOENT */) return true;
+            // statx(2) itself missing in the kernel (ENOSYS): same as unavailable
+            if (Marshal.GetLastWin32Error() == 38 /* ENOSYS */) return false;
+            throw new IOException("file_unreadable");
+        }
+        type = BitConverter.ToUInt16(buf, 28) & 0xF000;
+        return true;
+    }
+
+    /// <summary>
+    /// Opens read-only with O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, so that a FIFO (or a link) swapped in after the type check can never block the tool in open(2). Returns null if the open fails (the caller reports file_unreadable).
+    /// O_NONBLOCK and O_CLOEXEC are the same on every Linux architecture; O_NOFOLLOW is 0x20000 on x86/x64 and 0x8000 on the architectures using the generic or powerpc values (arm, arm64, ppc64le, s390x, riscv64, loongarch64). Any other architecture fails closed (the file is refused).
+    /// </summary>
+    [SupportedOSPlatform("linux")]
+    private static FileStream? OpenNonBlocking(string full)
+    {
+        int noFollow;
+        switch (RuntimeInformation.ProcessArchitecture)
+        {
+            case Architecture.X64: case Architecture.X86: noFollow = 0x20000; break;
+            case Architecture.Arm: case Architecture.Armv6: case Architecture.Arm64: case Architecture.Ppc64le: case Architecture.S390x: case Architecture.RiscV64: case Architecture.LoongArch64: noFollow = 0x8000; break;
+            default: return null;   // unknown flag value: refuse rather than open without O_NOFOLLOW
+        }
+        int fd;
+        try { fd = OpenFd(full, 0 /* O_RDONLY */ | 0x800 /* O_NONBLOCK */ | noFollow | 0x80000 /* O_CLOEXEC */); }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return null; }
+        if (fd < 0) return null;
+        var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle((IntPtr)fd, ownsHandle: true);
+        try
+        {
+            // the descriptor decides, not the earlier path check
+            if (TryLinuxFileType("", fd, out var t) && t != 0x8000) { handle.Dispose(); return null; }
+            return new FileStream(handle, FileAccess.Read, 1, false);
+        }
+        catch { handle.Dispose(); throw; }
     }
 
     public static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -134,10 +181,10 @@ public static class AuditFileSafety
         {
             var full = Path.GetFullPath(path);
             if (BackupDestinations.LinkOnPath(full)) return (null, "symbolic_link_refused");
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() && TryLinuxFileType(full, -1, out var linuxType))
             {
                 // the file TYPE, not following a final link: a device, FIFO, socket or directory is never opened
-                switch (LinuxFileType(full))
+                switch (linuxType)
                 {
                     case null: return (null, "file_missing");
                     case 0x8000: break;                                   // S_IFREG
@@ -151,7 +198,11 @@ public static class AuditFileSafety
             if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Attributes.HasFlag(FileAttributes.Device)) return (null, "not_a_regular_file");
             if (info.Length == 0) return (null, "not_a_regular_file");
             if (info.Length > maxBytes) return (null, "file_too_large");
-            using var fs = new FileStream(full, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.Read });
+            AfterTypeCheckHook?.Invoke(full);
+            using var fs = OperatingSystem.IsLinux()
+                ? OpenNonBlocking(full)
+                : new FileStream(full, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.Read });
+            if (fs is null) return (null, "not_a_regular_file");
             var expected = info.Length;
             var buffer = new byte[expected + 1];
             var total = 0;
