@@ -852,12 +852,12 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .dt-wrap.sticky-head { max-height: min(65vh, 40rem); }
 .dt-compact { --table-pad-y: var(--space-1); }
 /* Keep the semantic Item/Unit/Quantity widths whenever the one-line table would not fit. The query is on the lines wrapper itself (its own container): the page-level `work` container is display: contents while no tool is docked, so a query on it never matches then (the 960x600 no-tool state). A document with the extra Line net column (sealed) needs 766 px at its natural minimum, so its card layout applies below 47.85rem of wrapper; the editable table without that column keeps the table down to 42.9rem. The next visual line carries the amount and action. */
-.commercial-lines-wrap { container: commercial-lines / inline-size; }
+.commercial-lines-wrap { container: commercial-lines / inline-size; --commercial-card-columns: 2rem minmax(12rem, 1fr) minmax(9rem, 1fr) 2rem; }   /* the one card-row column list shared by the two card-layout bands below */
 .commercial-remove-icon, .commercial-line-label { display: none; }
 @container commercial-lines (min-width: 27rem) and (max-width: 42.9rem) {
   .commercial-lines, .commercial-lines tbody { display: block; }
   .commercial-lines thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .commercial-lines tbody tr { display: grid; grid-template-columns: 2rem minmax(12rem, 1fr) minmax(9rem, 1fr) 2rem; border-block-end: 1px solid var(--color-border); }
+  .commercial-lines tbody tr { display: grid; grid-template-columns: var(--commercial-card-columns); border-block-end: 1px solid var(--color-border); }
   .commercial-lines tbody td { border: 0; padding: var(--space-1); min-inline-size: 0; }
   .commercial-lines .commercial-line-number { grid-area: 1 / 1; }
   .commercial-lines .commercial-line-item { grid-area: 1 / 2; }
@@ -871,9 +871,10 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .commercial-remove-line { min-inline-size: var(--space-5); padding-inline: var(--space-1); }
 }
 @container commercial-lines (min-width: 42.9rem) and (max-width: 47.85rem) {
+  /* Sealed band (document with the extra Line net column): the same card layout as the band above, gated by `.commercial-lines-sealed`; a container query cannot share rules across two different conditions, so only the column list is shared (--commercial-card-columns). */
   .commercial-lines.commercial-lines-sealed, .commercial-lines.commercial-lines-sealed tbody { display: block; }
   .commercial-lines.commercial-lines-sealed thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .commercial-lines.commercial-lines-sealed tbody tr { display: grid; grid-template-columns: 2rem minmax(12rem, 1fr) minmax(9rem, 1fr) 2rem; border-block-end: 1px solid var(--color-border); }
+  .commercial-lines.commercial-lines-sealed tbody tr { display: grid; grid-template-columns: var(--commercial-card-columns); border-block-end: 1px solid var(--color-border); }
   .commercial-lines.commercial-lines-sealed tbody td { border: 0; padding: var(--space-1); min-inline-size: 0; }
   .commercial-lines.commercial-lines-sealed .commercial-line-number { grid-area: 1 / 1; }
   .commercial-lines.commercial-lines-sealed .commercial-line-item { grid-area: 1 / 2; }
