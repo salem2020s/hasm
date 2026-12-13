@@ -15,6 +15,7 @@ import fnmatch
 import re
 import shutil
 import subprocess
+import unicodedata
 import sys
 import time
 from collections import deque
@@ -106,7 +107,7 @@ def sdk_cmd(tool):
 
 def sdk_call(*args, timeout=120):
     env = {k: v for k, v in os.environ.items() if k != 'ANTHROPIC_API_KEY'}   # the key is never handed to a helper process
-    r = subprocess.run(sdk_cmd('task') + list(args), capture_output=True, text=True, timeout=timeout, shell=False, env=env)
+    r = subprocess.run(sdk_cmd('task') + list(args), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, shell=False, env=env)
     lines = r.stdout.strip().splitlines()
     try: data = json.loads(lines[-1])
     except (ValueError, IndexError): raise RuntimeError(f'local-sdk-task {args[0] if args else ""}: no JSON answer (exit {r.returncode})')
@@ -125,7 +126,7 @@ def worker_setup(args):
     """Fails closed (RuntimeError) unless: workers enabled in the broker, reservation valid and claimed (IN_PROGRESS) for this slot, slot admitted (registered)."""
     import base64
     agent = f'local-sdk-{args.slot}'
-    text = Path(args.reservation).read_text(encoding='utf-8')
+    raw = Path(args.reservation).read_bytes(); text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')   # PowerShell 5.1: UTF-8 BOM / UTF-16 BOM
     rsv = json.loads(text)
     b64 = base64.b64encode(text.encode('utf-8')).decode('ascii')
     rc, st = sdk_call('status')
@@ -140,7 +141,7 @@ def worker_setup(args):
         rc, c = sdk_call('claim', '--reservation-id', rsv['reservation_id'])
         if rc != 0 or not c.get('ok'): raise RuntimeError(f'REFUSED: claim failed: {c}')
     elif live['status'] != 'IN_PROGRESS': raise RuntimeError(f'REFUSED: reservation status is {live["status"]}')
-    proc = subprocess.Popen(sdk_cmd('task') + ['session', '--agent', agent], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, shell=False,
+    proc = subprocess.Popen(sdk_cmd('task') + ['session', '--agent', agent], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', shell=False,
                             env={k: v for k, v in os.environ.items() if k != 'ANTHROPIC_API_KEY'})
     first = proc.stdout.readline()
     try: reg = json.loads(first)
@@ -162,6 +163,9 @@ def close_worker_session(w):
 
 
 HOOK_BUDGET_S = 8      # the decision (including the verifier call) must finish below the SDK hook timeout (10 s); on expiry the tool call is DENIED
+
+
+def _unprintable(v): return any(unicodedata.category(ch) in ('Cc', 'Cf', 'Zl', 'Zp', 'Zs', 'Cs', 'Co', 'Cn') or ch.isspace() or ch == ',' for ch in str(v))   # L-4: controls, format, separators (incl. space), surrogate/private/unassigned, comma
 
 
 def _bad_component(c):
@@ -191,18 +195,24 @@ def _worker_decision(w, data):
         rel = os.path.relpath(a, cwd).replace(os.sep, '/')
         if rel != '.' and any(_bad_component(c) for c in rel.split('/')): return None
         return rel
+    def anchored(v):
+        # an explicit directory prefix: the first path component is a literal (no wildcard) and there is a further component
+        comps = str(v).split('/')
+        return len(comps) > 1 and comps[0] not in ('', '.', '..') and '*' not in comps[0]
     def safe_pattern(v):
-        # Glob/Grep glob: relative, no brace/char-class/extglob expansion, no traversal, no home, no drive, no stream
+        # Glob/Grep glob, FAIL CLOSED: relative, no expansion forms, traversal, home, drive or stream; always under a literal directory prefix ('src/**/*.cs') so no wildcard
+        # (first component, '**') can reach the worktree's '.git'; a component that can match '.git' ('.gi*', '.g?t', '.*') is refused; only a bare '*' under a prefix is tolerated.
         v = str(v)
+        if _unprintable(v): return False   # R5-L1/L-4: the real tool splits a glob on whitespace and commas (and control characters): each part would be a separate pattern
         if re.search(r'[{}\[\]()!]', v) or '\\' in v or v.startswith('~') or ':' in v or v.startswith('/'): return False
         comps = v.split('/')
         if any(c == '..' or _bad_component(c.replace('*', 'x')) for c in comps): return False
-        # a wildcard component that can MATCH the protected name '.git' (".gi*", ".g?t", ".*") would enumerate it: refused, except a bare '*' / '**' (which only lists its name);
-        # '**' followed by any component that can match '.git' ("**/*") would walk into it: refused. Equivalent to path-checking every possible result of the expansion.
+        anc = anchored(v)
+        if not anc: return False   # R5-L1: gitignore semantics match a slash-free pattern ('config', 'HEAD', '*.sample') at ANY depth, .git included: a literal directory prefix is always required
         recursive = False
         for c in comps:
             if c == '**': recursive = True; continue
-            if re.search(r'[*?]', c) and fnmatch.fnmatchcase('.git', c.lower()):
+            if '*' in c and fnmatch.fnmatchcase('.git', c.lower()):      # ('?' and classes never reach here: _bad_component refused them)
                 if c != '*' or recursive: return False
         return True
     if tool in READ_TOOLS:
@@ -210,7 +220,13 @@ def _worker_decision(w, data):
             v = inp.get(key)
             if v is not None and inside(v) is None: return False, f'{key} is outside the reservation worktree'
         pat = inp.get('pattern') if tool == 'Glob' else inp.get('glob')
-        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive or stream)'
+        if pat is not None and not safe_pattern(pat): return False, 'pattern is not allowed (absolute, brace/class/extglob, traversal, home, drive, stream, or a wildcard that could reach .git)'
+        for key in ('file_path', 'path'):
+            if inp.get(key) is not None and (re.search(r'[*?]', str(inp[key])) or _unprintable(inp[key])): return False, f'{key} must not contain wildcards, whitespace, control characters or commas'
+        if tool == 'Grep':
+            # a Grep without a path (or rooted at the worktree without an anchored glob) would search the whole tree including .git
+            if inp.get('path') is None: return False, 'Grep needs a path argument inside the worktree'
+            if inside(inp['path']) == '.' and not (pat is not None and anchored(pat)): return False, 'Grep at the worktree root needs a glob under an explicit directory prefix (for example src/**)'
         return True, ''
     if tool in WRITE_TOOLS:
         p = inp.get('file_path')

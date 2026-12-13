@@ -78,6 +78,26 @@ echo "${P1} 1 2" > "${ADMIT_STATE}"; g5="$(admit_try 2)"; expect "a live PID wit
 kill "${P1}" "${P2}" 2>/dev/null; wait "${P1}" "${P2}" 2>/dev/null
 ln -s "${T}" "${T}/statelink"; ( STATE_DIR="${T}/statelink"; state_dir_init 2>/dev/null ) && bad "symlinked state directory accepted" || ok "symlinked state directory refused"
 mkdir -m 755 "${T}/openstate"; ( STATE_DIR="${T}/openstate"; state_dir_init 2>/dev/null ) && bad "mode-755 state directory accepted" || ok "state directory with the wrong mode refused"
+# --- L26: PID reuse (start time) and the check-then-act race of reap_dead_jobs; L28: the exit-3 message says NOT VERIFIED
+sleep 30 & LP=$!; PIDSTART[${LP}]="$(proc_start "${LP}")"
+check "L26b: a live job whose start time matches counts as alive" job_alive "${LP}"
+PIDSTART[${LP}]=1; refuse "L26b: a live PID with a different start time (PID reuse) is not the job" job_alive "${LP}"
+kill "${LP}" 2>/dev/null; wait "${LP}" 2>/dev/null; unset "PIDSTART[${LP}]"
+sc_reaprace() {   # the .rc appears between the first .rc test and the aliveness test: it must not be overwritten
+  local d="${T}/reaprace"; mkdir -p "${d}/status"; RUN_DIR="${d}"; PIDSLOT=([999999]="1:1"); ALL_OK=yes; echo 0 > "${d}/status/shard-1.rc"
+  job_alive() { return 1; }; reap_dead_jobs; local r; r="$(cat "${d}/status/shard-1.rc")"
+  unset -f job_alive; eval "$(sed -n '/^job_alive() {/,/^}/p' "${SCRIPT}")"; PIDSLOT=(); [[ "${r}" == 0 && "${ALL_OK}" == yes ]]
+}
+check "L26a: an existing rc 0 of a finished job is never overwritten by the dead-job reaper" sc_reaprace
+sc_reaprace2() {   # simulated race: the job writes rc 0 while the aliveness test runs (uses the script file given as $1, so the mutation check can mutate it)
+  local f="${1:-${SCRIPT}}" d="${T}/reaprace2" r; mkdir -p "${d}/status"; rm -f "${d}/status/"*
+  r="$(RUN_DIR="${d}" ALL_OK=yes bash -c 'log() { :; }; eval "$(sed -n "/^reap_dead_jobs() {/,/^}/p" "$1")"; declare -A PIDSLOT=([999999]="1:1"); job_alive() { echo 0 > "${RUN_DIR}/status/shard-1.rc"; return 1; }; reap_dead_jobs; cat "${RUN_DIR}/status/shard-1.rc"; echo "${ALL_OK}"' _ "${f}")"
+  [[ "${r}" == $'0\nyes' ]]
+}
+check "L26a: a result written during the aliveness test is kept (re-test after job_alive)" sc_reaprace2
+check "L28: the admission refusal (exit 3) is printed as NOT VERIFIED, not FAIL" bash -c 'grep -q "^die_nv() { echo \"NOT VERIFIED: " "$1" && grep -q "die_nv \"not quiet" "$1" && ! grep -q "die \"not quiet" "$1"' _ "${SCRIPT}"
+sc_dienv() { local o rc; o="$( (die_nv "x" 3) 2>&1 )"; rc=$?; [[ "${rc}" == 3 && "${o}" == "NOT VERIFIED: x" ]]; }
+check "L28: die_nv prints NOT VERIFIED and exits with the given code" sc_dienv
 ( STATE_DIR="${T}/newstate"; state_dir_init && [[ "$(stat -c %a "${T}/newstate")" == 700 ]] ) && ok "state directory is created with mode 700" || bad "state directory creation"
 
 # the REAL 8-way race: exactly MAX_WORKERS grants (the script under test may be a mutant)
@@ -453,6 +473,7 @@ chmod +x "${T}/bin/dotnet"; export PATH="${T}/bin:${PATH}"
   caught "own-shard wait counted against the admission wait" 's/if (( $(own_running_count) == 0 )); then (( waited/if true; then (( waited/' sc_ownwait
   caught "single backwards CPU counter ignored" 's/for i in 1 2 3 4 6 7 8; do (( b\[i\] >= a\[i\] )) || { echo 999; return; }; done/:/' sc_backwards
   caught "dead jobs not reaped at the gate" 's/^    reap_dead_jobs; \[\[ "${ALL_OK}" == yes \]\] || return 2.*$/    :/' sc_deadjob
+  caught "L26a re-test of rc after job_alive removed" 's/ \&\& \[\[ ! -e "${RUN_DIR}\/status\/shard-${n}.rc" \]\]; then echo 1/; then echo 1/' sc_reaprace2
   caught "absurd CPU counters admitted" 's/(( ${#x} <= 16 \&\& x <= 9007199254740992 )) || { echo 999; return; }/:/' sc_absurd
   caught "SIGTERM forwarding removed" 's/kill -TERM -- "-${hp}" 2>\/dev\/null || true; fi/true; fi/' sc_sigterm
 else echo "skip - end-to-end and mutation parts need root, node and setsid"; fi

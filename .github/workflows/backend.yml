@@ -581,7 +581,7 @@ jobs:
                 "EmergencyFlagIntegrityTests": 5, "EmergencyExclusionAdminToolTests": 3,
                 # Batch 3 (owner-authorized migrations, system 0047/0048 and company 0067-0071; DP-02 registry-only raise, counts verified against the actual execution of an isolated run on 2026-12-11): the security notice and emergency flag drafts, receipt valuation, sales foundation and gate, due-date seal, allocation records, cheque register
                 "S5S6DraftMigrationTests": 2, "SecurityNoticeReadTests": 3, "S5S6RuntimeRoleTests": 2, "ReceiptValuationTests": 11, "SalesFoundationLifecycleTests": 3, "SalesFoundationGuardTests": 2, "SalesFoundationAccessTests": 1, "SalesFoundationRuntimeRoleTests": 1,
-                "SalesGateTests": 5, "SalesSkeletonLifecycleTests": 7, "SalesCreditLimitSeamTests": 4, "DueDateSealTests": 4, "AllocationRecordTests": 11, "ChequeRegisterTests": 14, "ChequeReceivablesReadTests": 5,
+                "SalesGateTests": 5, "SalesSkeletonLifecycleTests": 7, "SalesCreditLimitSeamTests": 4, "DueDateSealTests": 4, "AllocationRecordTests": 11, "ChequeRegisterTests": 14, "ChequeReceivablesReadTests": 6,
                 # System migration 0046 (protected change A): the trigger restoration (success, failing run, edited copy) and the allowlist checksum binding
                 "CashApproverMigrationTests": 4,
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)

@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { readKitPolicy, mapToBroker } = require('../broker/kit-policy');
 const { DEFAULT_MUTEX } = require('../broker/config');
+const L = require('../lib.js');
 
 const POLICY_FILE = 'hasm_resource_policy.json';
 const ADAPTERS = { mutex: 'hasm-mutex-adapter.ps1', sampler: 'hasm-sampler-adapter.ps1' };
@@ -52,7 +53,7 @@ function main(argv) {
     if (argv[0] === 'build-config') {
       const k = readKit(get('--kit')); const manifest = adapterManifest(get('--adapters'));
       const fresh = buildConfig({ kitPolicy: k.policy, stateDir: get('--state-dir'), releaseAdapterDir: get('--release-adapters'), manifest, workerUids: (get('--worker-uid') || '1000').split(',').map(Number), socketPath: get('--socket'), group: get('--group') || 'hasm-sdk', pgStatusDir: get('--pg-status') || null });
-      let existing = null; const ex = get('--existing'); if (ex && fs.existsSync(ex)) existing = JSON.parse(fs.readFileSync(ex, 'utf8'));
+      let existing = null; const ex = get('--existing'); if (ex && fs.existsSync(ex)) existing = JSON.parse(L.readTextFileTolerant(ex));
       const d = mergeDecision(existing, fresh);
       console.log(JSON.stringify({ action: d.action, tuned: d.tuned, ignored_kit_keys: k.ignored_keys, config: d.config, fresh })); return 0;
     }

@@ -198,14 +198,14 @@ function resolveWorktree(cfg, rsv) {
 // the ONLY host paths visible inside the step.
 const { ISOLATE_SH, ISOLATION_CHECK, SECCOMP_PY, sandboxArgv } = require('./sandbox');
 const ISOLATE_SCRIPT = ISOLATE_SH;
-function unprivArgv(cfg, argv, { cwd, env, net, rw, ro, timeout_s } = {}) {
+function unprivArgv(cfg, argv, { cwd, env, net, dns, rw, ro, timeout_s } = {}) {
   const l = { ...DEFAULT_LIMITS, ...(cfg.limits || {}) };
   return {
     who: 'unpriv', cwd: '/', inner_cwd: cwd || '/', newroot: path.join(cfg.work_root, '.newroot'), timeout_s: timeout_s || l.step_timeout_s, timeout_ms: ((timeout_s || l.step_timeout_s) + 30) * 1000,   // host-side backstop only; the in-namespace `timeout` is the real limit
    
     env: { PATH: '/usr/bin:/bin', ...(env || {}) },
     // the step's working directory is entered inside the new root by a tiny wrapper (cd then exec): the sandbox script itself only knows absolute binds
-    argv: sandboxArgv(cfg, cwd ? ['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', cwd, ...argv] : argv, { net, rw: [...(rw || [])], ro: [...(ro || [])], limits: l, timeoutS: timeout_s || l.step_timeout_s }),
+    argv: sandboxArgv(cfg, cwd ? ['/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', cwd, ...argv] : argv, { net, dns: dns === true, rw: [...(rw || [])], ro: [...(ro || [])], limits: l, timeoutS: timeout_s || l.step_timeout_s }),
   };
 }
 // Static policy: a root step may only execute an allow-listed system binary, or a file inside the pinned base; no argument of a root step may name a path under the
@@ -234,7 +234,7 @@ function buildPlan(cfg, req, auth, pins, runDir) {
   const outer = [
     { id: 'mkdirs', who: 'root', argv: ['/usr/bin/install', '-d', '-m', '0700', '-o', String(cfg.unpriv.uid), '-g', String(cfg.unpriv.gid), copy, res, home] },
     // the worker tree is copied by the unprivileged uid in ONE step (bash pipefail); root never buffers or reads it
-    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' }, ro: [src], rw: [copy] }) },
+    { id: 'copy-tree-as-unpriv', ...unprivArgv(cfg, ['/bin/bash', '-c', 'set -o pipefail; tar -C "$1" --exclude=.git -cf - . | tar -C "$2" --no-same-owner --no-same-permissions -xf -', 'bash', src, copy], { env: { PATH: '/usr/bin:/bin' }, net: 'private', ro: [src], rw: [copy] }) },   // R4-L3: its own EMPTY network namespace: the copy never reaches host abstract unix sockets
     { id: 'limits-check', who: 'root', internal: 'treeStats', dir: copy },
     // NO NETWORK (review NEW-M2): the restore evaluates worker MSBuild code in its own EMPTY network namespace (nothing reachable, not even the host loopback) and takes its packages from the root-owned cache only
     { id: 'restore-as-unpriv', phase: 'restore', ...unprivArgv(cfg, ['/usr/bin/dotnet', 'restore', 'src/backend/Hasm.slnx', '--source', cache, '--nologo', '-v', 'q'], { cwd: copy, env: TOOL_ENV(home), net: 'private', rw: [copy, home], ro: [cache] }) },
@@ -476,7 +476,7 @@ function prefetchPlan(cfg, baseSha, tmp, cache, { locked = false, netPrivate = f
   const pcfg = { ...cfg, unpriv: pu };
   return { ro, out, home, packages: pk, src, cache, steps: [
     { id: 'restore-trusted-base', ...unprivArgv(pcfg, ['/bin/sh', '-c', 'cp -a "$1/." "$2/" && cd "$2" && exec dotnet restore src/backend/Hasm.slnx --nologo -v q "$3"', 'sh', ro, src, locked ? '--locked-mode' : '--force-evaluate'],
-      { env: { ...TOOL_ENV(home), NUGET_PACKAGES: pk }, ro: [ro], rw: [out], net: netPrivate ? 'private' : undefined }) },
+      { env: { ...TOOL_ENV(home), NUGET_PACKAGES: pk }, ro: [ro], rw: [out], net: netPrivate ? 'private' : undefined, dns: !netPrivate }) },
   ] };
 }
 // Builds the prefetch layout (also used by the tests to probe it as the worker uid): `base` = ROOT-OWNED read-only export of the base commit, `out` = 0700 owned by the DISTINCT prefetch uid.

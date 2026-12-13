@@ -1,6 +1,18 @@
 'use strict';
 // Driver of scripts/ops/local-sdk-validate.sh. No network. Runs: verifier tests, broker tests, install tests, boundary tests, end-to-end dry run, mutation spot checks and,
 // for the windows-wsl-kit profile, the install check and the helper protocol conformance tests against the REAL helpers configured in the broker config.
+// F-08: arguments are checked BEFORE anything else runs (before any require of the test helpers, before any process is spawned or any account/directory is touched):
+// --help or an unknown option prints the usage and exits 2 without starting any validation.
+const USAGE = 'usage: local-sdk-validate.sh [--profile linux-ci|windows-wsl-kit] [--config <file>] [--kit-dir <dir>] [--summary-out <file>] [--windows-gates <base64 json>] [--skip-mutation]\n'
+  + '  Runs the full Local SDK validation (about 5 to 17 minutes; it creates test uids in 59900-59999 and kills only its own processes and removes only directories it created and test accounts that did not exist at start). Exit 0 PASS, 1 FAIL, 4 NOT_VERIFIED, 2 usage.\n'
+  + '  Serialise concurrent runs on one machine with: flock /tmp/hasm-local-sdk-validate.lock bash scripts/ops/local-sdk-validate.sh --profile linux-ci\n';
+{
+  const VALUE_FLAGS = ['--profile', '--config', '--kit-dir', '--summary-out', '--windows-gates', '--test-facts']; const BOOL_FLAGS = ['--skip-mutation', '--skip-suites'];
+  const argv = process.argv.slice(2); let bad = null;
+  for (let i = 0; i < argv.length && !bad; i++) { const t = argv[i]; if (VALUE_FLAGS.includes(t)) { if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) bad = `${t} needs a value`; else i++; } else if (!BOOL_FLAGS.includes(t)) bad = (t === '--help' || t === '-h') ? 'help requested' : `unknown argument ${JSON.stringify(String(t).slice(0, 60))}`; }
+  if (bad) { process.stderr.write(`${bad === 'help requested' ? '' : 'ERROR: ' + bad + '\n'}${USAGE}`); process.exit(2); }
+}
+require('./tmpguard');   // one private TMPDIR and the per-run fixture ledger shared (through the environment) with every suite this driver starts
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -37,7 +49,7 @@ function nodeTests(name, files) {
   const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
   if (missing.length) return set(name, 'FAIL', { detail: `missing: ${missing.join(',')}` });
   // `timeout` puts itself in its own process group and signals the WHOLE group on expiry: node --test alone would die and leave its test subprocess (and the unprivileged processes) running (review R3-L4)
-  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 960000, env: { ...process.env, HASM_SDK_ENV: 'test' } });
+  const r = spawnSync('/usr/bin/timeout', ['-k', '20', '-s', 'TERM', '900', process.execPath, '--test', '--test-timeout=120000', ...files.map((f) => path.join(REPO, f))], { encoding: 'utf8', timeout: 960000, env: { ...process.env, HASM_SDK_ENV: 'test', HASM_SDK_PROFILE: profile } });
   const c = parseTap(r.stdout || '');
   set(name, verdict(c, r.status === 0), { ...c, skipped_note: c.skipped ? `${c.skipped} test(s) SKIPPED (NOT VERIFIED: usually need root, pwsh or a tool that is absent)` : undefined });
 }
@@ -55,7 +67,7 @@ else {
 nodeTests('verifier_tests', ['scripts/ops/tests/local-sdk-verify.test.js']);
 nodeTests('broker_tests', ['scripts/ops/local-sdk/tests/config-lock-sampler.test.js', 'scripts/ops/local-sdk/tests/broker.test.js', 'scripts/ops/local-sdk/tests/lifecycle.test.js']);
 nodeTests('kit_tests', ['scripts/ops/local-sdk/tests/kit.test.js']);
-nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js']);
+nodeTests('install_tests', ['scripts/ops/local-sdk/tests/install.test.js', 'scripts/ops/local-sdk/tests/preflight.test.js', 'scripts/ops/local-sdk/tests/examples.test.js', 'scripts/ops/local-sdk/tests/installed.test.js', 'scripts/ops/local-sdk/tests/ps-return-contract.test.js', ...(KIT ? [] : ['scripts/ops/local-sdk/tests/ps-return-contract-dynamic.test.js', 'scripts/ops/local-sdk/tests/ps-native-helpers.test.js'])]);   // the dynamic PowerShell tests are dev/CI only: never part of the kit validation (a skip would be a FAIL there)
 nodeTests('boundary_tests', ['scripts/ops/local-sdk/tests/boundary.test.js']);
 nodeTests('admission_tests', ['scripts/ops/local-sdk/tests/admission.test.js']);
 pythonTests('console_tests', path.join(T, 'console'), 'test_console_v07');
@@ -122,8 +134,14 @@ function windowsAndBoundaryGates() {
   const inconclusive = !inter.length || inter.some((c) => c.status === 'NOT_VERIFIED' || !c.ok);
   set('wsl_interop_containment', inter.length && inter.every((c) => c.ok) && !inconclusive ? 'PASS' : (inter.some((c) => !c.ok) ? 'FAIL' : 'NOT_VERIFIED'), { detail: 'WSL2 interop/DrvFs containment of the unprivileged uid is proven only where the negative control can discriminate (the owner machine)' });
 }
-if (KIT) { kitGates(); windowsAndBoundaryGates(); }
-else for (const g of ['windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
+// WSL prerequisites (read-only preflight, install/preflight.js): every missing item is named with ONE exact bash fix line. The PostgreSQL toolchain (needed only by the first real pg shard) is reported in the detail, not as a gate.
+function preflightGate() {
+  const PF = require(path.join(REPO, 'scripts/ops/local-sdk/install/preflight.js')); const checks = PF.runChecks(PF.realSys || undefined, { source: REPO, distro: process.env.WSL_DISTRO_NAME });
+  const v = PF.evaluate(checks, 'validate').blocking; const pg = PF.evaluate(checks, 'pg').blocking;
+  set('wsl_preflight', v.length ? 'FAIL' : 'PASS', { missing: v.map((c) => ({ id: c.id, detail: c.detail, fix: c.fix })), pg_toolchain_missing_for_LS001: pg.map((c) => ({ id: c.id, fix: c.fix })) });
+}
+if (KIT) { preflightGate(); kitGates(); windowsAndBoundaryGates(); }
+else for (const g of ['wsl_preflight', 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment']) set(g, 'NOT_VERIFIED', { detail: 'owner machine only' });
 if (!KIT) for (const g of KIT_GATES) set(g, 'NOT_VERIFIED', { detail: 'needs the owner Windows kit; run with --profile windows-wsl-kit on the owner machine' });
 for (const [g, st] of Object.entries(testFacts)) { set(g, st, { detail: 'TEST FACT (HASM_SDK_ENV=test only)' }); }
 // The v06 console is the owner's file; v07 is a minimal copy. Parity with v06 behaviour is verified only by the tests against the baseline fixture and by the owner on Windows.
@@ -137,7 +155,7 @@ const evidence = {};
   else { const r = spawnSync(py, ['-I', pf], { cwd: os.tmpdir(), encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH } }); evidence.kit_hasm_local_validate = { status: 'EVIDENCE_ONLY', exit: r.status, stdout_tail: String(r.stdout || '').slice(-400), note: 'recorded, never a gate: it cannot make anything pass' }; }
 }
 
-// Activation gates: never true here. They are recorded by the owner (docs/LOCAL-SDK-QUEUE.md section 12), not derived from this run.
+// Activation gates: never true here. They are recorded by the owner (section 12 of the Local SDK queue document, docs/LOCAL-SDK-QUEUE.md), not derived from this run.
 const nv = (what) => ({ verified: false, status: 'NOT_VERIFIED', needs: what });
 const activation_gates = {
   windows_mutex_provider: nv('owner machine: conformance of the real Windows helper plus the owner record'),
@@ -148,10 +166,10 @@ const activation_gates = {
 };
 // review R3-L4: no process of the reserved test uids (59900-59999) may remain after the suites (a leftover is killed by pid + start time, and the gate FAILS)
 if (skipSuites) { if (!('test_process_residue' in testFacts)) set('test_process_residue', 'NOT_VERIFIED', { detail: '--skip-suites (test environment only): no suites ran' }); }
-else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;
-  set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of uids 59900-59999, no test account and no test directory under /var/lib remains' }); }
+else { const CL = require('./cleanup'); const left = CL.testProcesses(0); if (left.length) CL.killTestProcesses(0); const fx = CL.scrubFixtures(); const bad = left.length || fx.accounts.length || fx.dirs.length;   // F-08: only what THIS run created (see cleanup.js)
+  set('test_process_residue', bad ? 'FAIL' : 'PASS', bad ? { detail: `leftover test processes (killed): ${left.map((i) => `${i.pid}:${i.cmd}`).join('; ').slice(0, 200)}; fixture accounts (removed): ${fx.accounts.join(',')}; fixture dirs (removed): ${fx.dirs.join(',')}` } : { detail: 'no process of THIS run in uids 59900-59999, no test account and no test directory created by this run remains', foreign_processes_left_alone: CL.foreignProcesses().length }); }
 // Overall: FAIL if any gate failed; PASS only if EVERY required gate is PASS; otherwise NOT_VERIFIED (a skipped or unverified required gate is never PASS).
-const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed'];
+const OWNER_ONLY = [...KIT_GATES, 'windows_adapter_hashes', 'windows_adapter_acl', 'boundary_selfcheck', 'wsl_interop_containment', 'release_installed', 'wsl_preflight'];
 const REQUIRED = KIT ? Object.keys(gates).filter((n) => !['console_v06_parity_on_windows', 'wsl_conf_hardening'].includes(n)) : Object.keys(gates).filter((n) => !OWNER_ONLY.includes(n) && n !== 'console_v06_parity_on_windows');
 const failing = Object.entries(gates).filter(([n, g]) => g.status === 'FAIL' && (KIT || !OWNER_ONLY.includes(n))).map(([n]) => n);
 const unverified = REQUIRED.filter((n) => gates[n].status !== 'PASS' && gates[n].status !== 'FAIL');
