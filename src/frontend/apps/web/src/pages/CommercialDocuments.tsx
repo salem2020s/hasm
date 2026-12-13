@@ -4,7 +4,7 @@ import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocu
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { TableViewport, ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
@@ -376,7 +376,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
-                    <td role="cell" className="commercial-line-quantity">
+                    <td role="cell" className="commercial-line-quantity" data-expanded-quantity={l.quantity.length >= 8 || undefined}
+                      style={{ "--commercial-quantity-digits": Math.min(l.quantity.length + 4, 34) } as CSSProperties}>
                       <span className="commercial-line-label" aria-hidden="true">{t("commdoc.quantity")}</span>
                       <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}

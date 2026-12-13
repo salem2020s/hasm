@@ -48,3 +48,9 @@ The bilingual draft follows the approved R5 shell and the shared workbook editor
 | 960×600 | [Reference and app](cash-voucher-ar-960x600.jpg) | [Reference and app](cash-voucher-en-960x600.jpg) |
 
 The six production workbook journeys cover the editor header, complete first line, and Save/Close with all workspace tools docked. The draft is submitted for design acceptance. [Bilingual reference](cash-voucher-reference.html) · [Owner direction D-613](../../../../OWNER-DIRECTIVE-RECORD-2026-12-13.md#f-4-d-613-odr-2026-12-13-f-4-cash-voucher-editor-reference-cv-ref)
+
+## F-5 · Commercial quantity readability
+
+The line preserves its existing compact layout for short values. Longer text expands the quantity cell to fit its digits, sign, padding and focus caret. In the card layout the expanded field spans the two content columns, with the amount and line action on the next row. In the table layout the table viewport owns any necessary horizontal scroll. Numeric text stays left to right with tabular digits, and the original parsed value and validation rules remain in use.
+
+At 1366×768 with the Calculator docked, the short fixture `2.125` needed about 60 CSS px including padding, with 130 px available in Arabic and 118 px in English. The long signed fixture needed about 208.5 px and received 264 px in both languages. In the three approved viewports the test checks caret access at the end of the value, a fully visible sign and digits, and no page-level horizontal overflow. The signed fixture exercises editing and was never submitted. [AR/EN measurements](quantity-widths.json)

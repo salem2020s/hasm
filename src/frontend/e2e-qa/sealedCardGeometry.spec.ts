@@ -56,6 +56,47 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, write
 for (const locale of LOCALES) {
   const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
   test.describe(`sealed card geometry ${locale}`, () => {
+    test("F-5: quantities show all digits and the sign without page overflow", async ({ page }) => {
+      const writes: string[] = [];
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const api = await enter(page, locale, t, writes);
+      await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
+      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-calculator").click();
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      const quantity = page.locator("#cd-qty-0");
+      const measure = () => quantity.evaluate((node: HTMLInputElement) => {
+        const style = getComputedStyle(node);
+        const context = document.createElement("canvas").getContext("2d")!;
+        context.font = `${style.fontSize} ${style.fontFamily}`;
+        const textWidth = context.measureText(node.value).width;
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        return { input: node.clientWidth, needed: textWidth + padding, direction: style.direction, horizontalScroll: node.scrollLeft };
+      });
+      const reads = [];
+      for (const [width, height] of [[1920, 1080], [1366, 768], [960, 600]] as const) {
+        await page.setViewportSize({ width, height });
+        await settle(page, api);
+        await quantity.fill("2.125");
+        const short = await measure();
+        expect(short.input).toBeGreaterThanOrEqual(short.needed);
+        const value = "-123456789012.1234567890";
+        await quantity.fill(value);
+        await quantity.press("End");
+        await expect(quantity).toBeFocused();
+        await expect(quantity).toHaveValue(value);
+        const long = await measure();
+        expect(long.direction).toBe("ltr");
+        expect(long.input).toBeGreaterThanOrEqual(long.needed);
+        expect(long.horizontalScroll).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+        reads.push({ width, height, short, long });
+      }
+      console.log("F5", JSON.stringify({ locale, reads }));
+      expect(writes).toEqual([]);
+    });
+
     for (const calc of [false, true]) test(`boxes of the sealed lines wrapper across widths${calc ? " with the calculator docked" : ""}`, async ({ page }) => {
       const dump: Record<string, unknown> = {};
       await page.setViewportSize({ width: 1366, height: 768 });

@@ -887,6 +887,16 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .commercial-lines-sealed .commercial-remove-icon { display: inline; }
   .commercial-lines-sealed .commercial-remove-line { min-inline-size: var(--space-5); padding-inline: var(--space-1); }
 }
+/* Keep short quantities compact. Wider values expand the cell; the existing table viewport owns any horizontal scrolling. */
+.commercial-line-quantity input { font-variant-numeric: tabular-nums; }
+.commercial-lines .commercial-line-quantity[data-expanded-quantity] {
+  min-inline-size: calc(var(--commercial-quantity-digits) * 1ch + 2 * var(--space-3) + 2 * var(--space-2) + 2px);
+  grid-area: 2 / 2 / 3 / 4;
+}
+.commercial-line-quantity[data-expanded-quantity] > .field { max-inline-size: 100%; }
+.commercial-lines tr:has(.commercial-line-quantity[data-expanded-quantity]) .commercial-line-net { grid-area: 3 / 3; }
+.commercial-lines tr:has(.commercial-line-quantity[data-expanded-quantity]) .commercial-line-actions { grid-area: 3 / 4; }
+
 .dt-comfortable { --table-pad-y: var(--space-2); }
 .dt .dt-sort { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; white-space: nowrap; cursor: pointer; }
 .dt .dt-sort:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
