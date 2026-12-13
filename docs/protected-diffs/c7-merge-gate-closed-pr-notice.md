@@ -1,7 +1,7 @@
 # C7 (redesign): merge-gate ends green with a notice when the live pull request state is closed or merged
 
 Status: PREPARED, NOT APPLIED. Protected files (`tools/verify/**`): needs the recorded explicit owner instruction and the `ci-change-approved` label.
-Patch: `docs/protected-diffs/c7-merge-gate-closed-pr-notice.patch`, sha256 `ffc01bcaebe1c468711d007f10aff08547b56e2e7c70bab689e1022ca94cea64`; `git apply --check` against origin/main cb05e469: OK. Files: `tools/verify/verify-head.js`, `tools/verify/tests/verify-head.test.js`. The workflow, `ci-guard.js` and `docs/CI-GATE-HARDENING.md` are NOT changed (the gate job stays unconditional with no `if`; the guard's "no condition" rule is untouched; no doc statement becomes false).
+Patch: `docs/protected-diffs/c7-merge-gate-closed-pr-notice.patch`, sha256 `1bb796062f5bcfa5b0a53fb24e2602fcb1c25690e44f957585b33416a8271330`; `git apply --check` against origin/main cb05e469: OK. Files: `tools/verify/verify-head.js`, `tools/verify/tests/verify-head.test.js`. The workflow, `ci-guard.js` and `docs/CI-GATE-HARDENING.md` are NOT changed (the gate job stays unconditional with no `if`; the guard's "no condition" rule is untouched; no doc statement becomes false).
 
 ## Rejected design (kept as a short note)
 Job-level `if: github.event.pull_request.state == 'open'` plus a ci-guard allowance was rejected by the independent review (473d8489): High, the exact-string allowance lets a YAML continuation line (`&& false`) disable the gate while guard and test still pass; Medium, the event payload can be stale (close, label, reopen race, skipped run cancels the real one via the concurrency group). The old patch files were removed.
@@ -21,7 +21,15 @@ Without `--require-trusted-checkout` (agent/manual use of verify-head, `--input`
 - GitHub API returns `state` open or closed only; `merged` is only used for the message.
 
 ## Shared head SHA (verifier finding, Medium, fixed)
-A NOTICE exit 0 attaches to the head SHA, and a closed PR A and an open PR B can share a head. Before the notice, \`sharedHeadProblem\` reads \`repos/<repo>/commits/<head>/pulls\` (all pages, same gh helper): ANY open PR targeting the same base with this head, a failed read, a malformed or non-array listing, or an entry lacking state/base/head.sha => exit 1 (fail closed, no notice). Closed A alone (or only closed/other-head/other-base siblings) => notice, exit 0.
+A NOTICE exit 0 attaches to the head SHA, and a closed PR A and an open PR B can share a head. Before the notice, \`sharedHeadProblem\` reads \`repos/<repo>/commits/<head>/pulls\` (all pages, same gh helper): ANY open PR with this head (REGARDLESS of its base), any listed state other than exactly \`open\` or \`closed\` (OPEN, draft, merged, null, missing), a failed read, a malformed or non-array listing, or an entry lacking state/base/head.sha => exit 1 (fail closed, no notice). Closed A alone (or only closed/other-head/other-base siblings) => notice, exit 0.
+
+## Hardening round (owner-approved; Low dispositions)
+- Any base: an open PR with this head blocks the notice whatever base it targets (the same-base condition is dropped).
+- States: only exactly \`open\` and \`closed\` are readable; every other state value or an entry lacking base/head fields (fork-like) => exit 1.
+- API failures: list read error, rate-limit object, malformed or truncated JSON, non-array, malformed page => exit 1 (tested). PR object read error => exit 1 (existing path).
+- Concurrent state changes (tested with a stateful fake gh): PR object closed but the listing shows an open PR => exit 1; PR object open at read => the listing is never consulted and the full unchanged verification path runs; open at the first read and closed at the second => never a green and never a notice (the later collect read refuses a closed PR; the unit test "a pull request that is not open is refused" covers that evaluation). A flip after the listing remains the reopen-lag Low below.
+- Tests: 238 tests, 237 pass, 0 fail, 1 pre-existing skip; verify-head.test.js alone 48 pass.
+- Note: a fake gh cannot reproduce hosted pagination limits; the truncated-pagination case is covered as truncated or malformed JSON only (NOT VERIFIED on hosted).
 
 ## Limits of the notice
 - A NOTICE is NO evidence that the gate ran from a trusted checkout: it exits before the trusted-checkout comparison, by design (nothing is verified). It must never be read as a verification result.
