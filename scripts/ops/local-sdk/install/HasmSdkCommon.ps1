@@ -41,16 +41,23 @@ function Set-OwnerOnlyAcl([string]$Dir) {
   }
   Set-Acl -LiteralPath $Dir -AclObject $acl
 }
-function Test-OwnerOnlyAcl([string]$Dir) {
-  $bad = @()
-  $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-  $ok = @($me, 'S-1-5-18', 'S-1-5-32-544')
-  foreach ($r in (Get-Acl -LiteralPath $Dir).Access) {
+# RETURN CONTRACT (Set-StrictMode safe): Test-OwnerOnlyAcl and Assert-AdapterHashes ALWAYS return ONE string[] (the unary comma keeps PowerShell from unwrapping it: zero findings
+# would become $null and one finding a bare string, and `.Count` on those throws PropertyNotFoundStrict). Callers assign the result directly and may use `.Count`; they must NOT wrap the
+# call in @(...) or $(...) (that would nest the array), pipe it to ForEach-Object / Where-Object, or iterate it with `foreach (... in <helper>)` (the array is then ONE item). scripts/ops/local-sdk/tests/ps-return-contract.test.js enforces this statically.
+# Pure core (testable without a real ACL): the principals of the allow-rules that can write and are not in $OkSids.
+function Get-ForeignWriterNames($Access, [string[]]$OkSids) {
+  $bad = New-Object System.Collections.Generic.List[string]
+  foreach ($r in $Access) {
     $sid = $r.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
     $writes = ($r.FileSystemRights -band ([System.Security.AccessControl.FileSystemRights]'WriteData,AppendData,Write,Modify,FullControl,Delete,ChangePermissions,TakeOwnership')) -ne 0
-    if ($r.AccessControlType -eq 'Allow' -and $writes -and ($ok -notcontains $sid)) { $bad += $r.IdentityReference.Value }
+    if ($r.AccessControlType -eq 'Allow' -and $writes -and ($OkSids -notcontains $sid)) { $bad.Add([string]$r.IdentityReference.Value) }
   }
-  return $bad
+  return , ([string[]]$bad.ToArray())
+}
+function Test-OwnerOnlyAcl([string]$Dir) {
+  $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $ok = @($me, 'S-1-5-18', 'S-1-5-32-544')
+  return , ([string[]](Get-ForeignWriterNames (Get-Acl -LiteralPath $Dir).Access $ok))
 }
 function Get-AdapterManifest([string]$Distro) {
   $raw = Invoke-Wsl $Distro 'root' @('/usr/bin/cat', '/opt/hasm-sdk/current/adapters.manifest.json')
@@ -59,7 +66,7 @@ function Get-AdapterManifest([string]$Distro) {
 }
 # Verifies the Windows copies of the adapters against the release manifest; mismatch = refuse (the broker itself never executes these copies, it re-verifies the release copy).
 function Assert-AdapterHashes([string]$Distro, [string]$Target) {
-  $m = Get-AdapterManifest $Distro; $dir = Join-Path $Target 'adapters'; $bad = @()
-  foreach ($p in $m.files.PSObject.Properties) { $f = Join-Path $dir $p.Name; if (-not (Test-Path -LiteralPath $f) -or (Get-Sha256 $f) -ne $p.Value) { $bad += $p.Name } }
-  return $bad
+  $m = Get-AdapterManifest $Distro; $dir = Join-Path $Target 'adapters'; $bad = New-Object System.Collections.Generic.List[string]
+  foreach ($p in $m.files.PSObject.Properties) { $f = Join-Path $dir $p.Name; if (-not (Test-Path -LiteralPath $f) -or (Get-Sha256 $f) -ne $p.Value) { $bad.Add([string]$p.Name) } }
+  return , ([string[]]$bad.ToArray())
 }
