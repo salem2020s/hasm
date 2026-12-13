@@ -1,0 +1,70 @@
+{
+  "label": "cloud shard2of32 w1 run2",
+  "date_utc": "2026-12-13T20:40:05Z",
+  "host_id": "427f93ca",
+  "commit": "0ac1236ad09cd0ea344667505966caad0cf6cfe7",
+  "runner": "cloud",
+  "runner_script_sha256": "c12fd4cd5a6c89172ab3ff0a423ecccbf38e9f259d8a05872806d3bd8029e3b0",
+  "shards_total": 32,
+  "only_shards": "2",
+  "workers": 1,
+  "classes": [
+    "ApiInputHardeningTests",
+    "BackupReplicaVerifyTests",
+    "BackupRestoreDrillTests",
+    "CashPresetRolesToolTests",
+    "CashVoucherFootprintTests",
+    "ChartBusinessTemplateTests",
+    "CompensationPlanStorageTests",
+    "ExecutionAccountPreLockTests",
+    "ExecutionApprovalRaceTests",
+    "ImportAccessTests",
+    "NumberingCollisionTests",
+    "PartyImportTests",
+    "PlanExecutionMigrationCompatibilityTests",
+    "ReversalBeforeOriginalMigrationDrillTests"
+  ],
+  "exit_code": 0,
+  "verdict_line": "SUBSET PASS (shards 2 of 32; NOT a full-suite result, the aggregate verify was not run)",
+  "strict_gate": "ok",
+  "machine": {
+    "cpus": 4,
+    "mem_total_mb": 16087
+  },
+  "time": {
+    "wall_s": 993.09,
+    "cpu_user_s": 188.14,
+    "cpu_sys_s": 33.65,
+    "cpu_total_s": 221.79,
+    "test_window_s": 340.25,
+    "setup_overhead_s": 652.84,
+    "pre_harness_s": 645.75,
+    "harness_outside_test_window_s": 2.75
+  },
+  "memory": {
+    "peak_rss_single_process_mb": 733.9,
+    "min_mem_available_mb": 12169,
+    "note": "peak RSS is the largest single process (ru_maxrss of waited descendants), not the tree sum"
+  },
+  "pressure": {
+    "max_psi_cpu_avg10": 84.17,
+    "max_psi_mem_avg10": 0.0,
+    "max_loadavg1": 19.25,
+    "samples": 993,
+    "note": "machine-wide, includes other agents"
+  },
+  "disk": {
+    "evidence_dir_kb": 4116,
+    "root_fs_free_kb_before": 48331212,
+    "root_fs_free_kb_after": 48129204,
+    "min_root_fs_free_gb_during": 42.23
+  },
+  "tests": {
+    "expected_registry": 48,
+    "total": 48,
+    "executed": 48,
+    "passed": 48,
+    "failed": 0,
+    "not_executed_or_skipped": 0
+  }
+}
