@@ -1,7 +1,7 @@
 # C7 (redesign): merge-gate ends green with a notice when the live pull request state is closed or merged
 
 Status: PREPARED, NOT APPLIED. Protected files (`tools/verify/**`): needs the recorded explicit owner instruction and the `ci-change-approved` label.
-Patch: `docs/protected-diffs/c7-merge-gate-closed-pr-notice.patch`, sha256 `5dbb59f5614696c2d872d3c45463825dadb8a4b8964767b4ea8a73ef1f1dbdb0`; `git apply --check` against origin/main cb05e469: OK. Files: `tools/verify/verify-head.js`, `tools/verify/tests/verify-head.test.js`. The workflow, `ci-guard.js` and `docs/CI-GATE-HARDENING.md` are NOT changed (the gate job stays unconditional with no `if`; the guard's "no condition" rule is untouched; no doc statement becomes false).
+Patch: `docs/protected-diffs/c7-merge-gate-closed-pr-notice.patch`, sha256 `ffc01bcaebe1c468711d007f10aff08547b56e2e7c70bab689e1022ca94cea64`; `git apply --check` against origin/main cb05e469: OK. Files: `tools/verify/verify-head.js`, `tools/verify/tests/verify-head.test.js`. The workflow, `ci-guard.js` and `docs/CI-GATE-HARDENING.md` are NOT changed (the gate job stays unconditional with no `if`; the guard's "no condition" rule is untouched; no doc statement becomes false).
 
 ## Rejected design (kept as a short note)
 Job-level `if: github.event.pull_request.state == 'open'` plus a ci-guard allowance was rejected by the independent review (473d8489): High, the exact-string allowance lets a YAML continuation line (`&& false`) disable the gate while guard and test still pass; Medium, the event payload can be stale (close, label, reopen race, skipped run cancels the real one via the concurrency group). The old patch files were removed.
@@ -20,10 +20,18 @@ Without `--require-trusted-checkout` (agent/manual use of verify-head, `--input`
 - Trust: closed PR exits 0 before the trusted-checkout check; nothing is verified or trusted in that case, so there is no trust decision to bypass.
 - GitHub API returns `state` open or closed only; `merged` is only used for the message.
 
-## Tests (verify-head.test.js, +2 tests; nothing removed)
-`node --test tools/verify/tests/*.test.js`: 237 tests, 236 pass, 0 fail, 1 skipped (the same pre-existing intentional skip); verify-head.test.js alone: 47 pass.
+## Shared head SHA (verifier finding, Medium, fixed)
+A NOTICE exit 0 attaches to the head SHA, and a closed PR A and an open PR B can share a head. Before the notice, \`sharedHeadProblem\` reads \`repos/<repo>/commits/<head>/pulls\` (all pages, same gh helper): ANY open PR targeting the same base with this head, a failed read, a malformed or non-array listing, or an entry lacking state/base/head.sha => exit 1 (fail closed, no notice). Closed A alone (or only closed/other-head/other-base siblings) => notice, exit 0.
+
+## Limits of the notice
+- A NOTICE is NO evidence that the gate ran from a trusted checkout: it exits before the trusted-checkout comparison, by design (nothing is verified). It must never be read as a verification result.
+- Residual Low (reopen lag): a run that read closed just before a reopen leaves a green run on the head next to the new pending run of the reopened event; the sibling check above does not help if the reopen lands after the listing. Ruleset resolution of the two runs is NOT VERIFIED.
+
+## Tests (verify-head.test.js, +3 tests; nothing removed)
+`node --test tools/verify/tests/*.test.js`: 238 tests, 237 pass, 0 fail, 1 skipped (the same pre-existing intentional skip); verify-head.test.js alone: 48 pass.
+- sharedHeadProblem unit mutants (open sibling with the same head blocks; closed/other-head/other-base siblings do not; null, non-array, malformed entries, incomplete listing all fail closed)
 - gateLiveState unit incl. mutations: exact state matching (CLOSED, "closed ", merged, all, null, boolean, array, missing, non-object all fail).
-- CLI with a fake `gh` on PATH: closed and merged exit 0 with NOTICE; open reaches the unchanged trusted-checkout refusal (exit 1, no NOTICE); unknown/null/missing state exit 1; API error exit 1 without NOTICE; without the gate flag a closed PR never exits 0 with a notice.
+- CLI with a fake `gh` on PATH: closed and merged (alone on the head) exit 0 with NOTICE; closed A plus open B on the same head exit 1; listing API error or malformed JSON exit 1; open reaches the unchanged trusted-checkout refusal (exit 1, no NOTICE); unknown/null/missing state exit 1; API error exit 1 without NOTICE; without the gate flag a closed PR never exits 0 with a notice.
 - `CI_CHANGE_APPROVED=1 ci-guard.js --base origin/main`: no weakening found (without the flag it lists the two protected files, as designed).
 
 ## NOT VERIFIED
