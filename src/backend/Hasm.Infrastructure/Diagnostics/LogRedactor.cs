@@ -80,6 +80,7 @@ public static class LogRedactor
             Budget();
             s = PgPass.Replace(s, m => m.Groups["pre"].Value + Redacted);
             s = KeyValue.Replace(s, m => m.Groups["q"].Value + m.Groups["name"].Value + m.Groups["q"].Value + "=" + Redacted);
+            s = PgKeyDetail.Replace(s, m => "Key (" + m.Groups["c"].Value + ")=(" + Redacted + ")");   // PostgreSQL "DETAIL: Key (email)=(value) already exists": the value is row data
             Budget();
             s = TokenBlob.Replace(s, m => LooksLikeSecret(m.Value) && !Guid.TryParseExact(m.Value, "D", out _) ? Redacted : m.Value);
             Budget();
@@ -90,6 +91,7 @@ public static class LogRedactor
         catch (Exception) { return Unsafe; }
     }
 
+    private static readonly Regex PgKeyDetail = new(@"\bKey \((?<c>[^)\r\n]{0,200})\)=\((?<v>[^)\r\n]{0,500})\)", O, Timeout);
     private static readonly Regex LineBreakRun = new(@"[ \t]*[\r\n]+[ \t]*", O, Timeout);
     private static readonly Regex UnicodeEscape = new(@"\\+u([0-9a-fA-F]{4})|\\+x([0-9a-fA-F]{2})", O, Timeout);
     private static readonly Regex Base64Run = new(@"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{16,}={0,2}(?![A-Za-z0-9+/_\-])", O, Timeout);
@@ -145,6 +147,15 @@ public static class LogRedactor
         budget();
         s = Base64Run.Replace(s, m => DecodesToCredential(m.Value) ? Redacted : m.Value);
         return s;
+    }
+
+    /// <summary>True when two CONSECUTIVE lines joined (as a split key name would be) expose a sensitive pair that neither line shows alone. Used by the bundle writer, which scans line by line. Never throws (a timeout counts as "yes": the caller then redacts the joined text).</summary>
+    internal static bool JoinedLinesExposePair(string first, string second)
+    {
+        if (first.Length == 0 || second.Length == 0 || first.Length + second.Length > 8192) return false;
+        try { return Count(KeyValue, first + second) > Count(KeyValue, first) + Count(KeyValue, second); }
+        catch (RegexMatchTimeoutException) { return true; }
+        catch (Exception) { return true; }
     }
 
     private static bool DecodesToCredential(string run)

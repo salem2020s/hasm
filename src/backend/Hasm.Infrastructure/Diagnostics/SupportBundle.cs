@@ -60,14 +60,23 @@ public static class SupportBundle
             var text = e.Content ?? "";
             if (text.Length > MaxEntryChars) { text = DropPartialFirstLine(text[^MaxEntryChars..]); truncated = true; }   // keep the tail (newest log lines); the cut line is dropped (review M-1)
             text = StripMultiLineBlocks(text);   // multi-line secrets (PEM) cannot be recognised line by line
-            var lines = text.Split('\n').Select(l => LogRedactor.RedactText(l.TrimEnd('\r')));
-            var redacted = string.Join("\n", lines);
+            var redacted = string.Join("\n", RedactLines(text.Split('\n').Select(l => l.TrimEnd('\r')).ToList()));
             if (total + redacted.Length > MaxTotalChars) { truncated = true; break; }
             total += redacted.Length;
             list.Add(new { name = e.Name, content = redacted });
         }
         var doc = new { format = "hasm-support-bundle-1", createdUtc = createdUtc.UtcDateTime.ToString("O"), containsCompanyData = false, truncated, entries = list };
         return JsonSerializer.SerializeToUtf8Bytes(doc);
+    }
+
+    /// <summary>Line-by-line redaction (unchanged result for ordinary lines). S1 revision: when two consecutive lines joined expose a credential pair that is split over the line break (for example "pass" / "word=value"), the two lines are redacted together as one line, so a split key name cannot hide a value from the per-line scan. LIMIT: a name split over three or more lines.</summary>
+    private static IEnumerable<string> RedactLines(List<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i + 1 < lines.Count && LogRedactor.JoinedLinesExposePair(lines[i], lines[i + 1])) { yield return LogRedactor.RedactText(lines[i] + lines[i + 1]); i++; }
+            else yield return LogRedactor.RedactText(lines[i]);
+        }
     }
 
     /// <summary>OPTIONAL extension (TR-4.6-BUNDLE-CONTENTS): the same document and format with extra named sections (health, schema levels) after the normal entries. The extras pass the same name rule, redaction and bounds. <see cref="BuildPlain"/> itself is unchanged, so the existing path is byte-identical.</summary>
