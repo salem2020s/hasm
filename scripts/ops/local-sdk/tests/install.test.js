@@ -122,6 +122,14 @@ test('powershell: balanced braces/parentheses and no destructive commands or pri
   }
   assert.match(ps('HasmSdkCommon.ps1'), /SetAccessRuleProtection\(\$true, \$false\)/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-18/); assert.match(ps('HasmSdkCommon.ps1'), /S-1-5-32-544/);
 });
+test('powershell: Set-OwnerOnlyAcl reads and writes ONLY the DACL (no Set-Acl with a fresh security object, which needs SeSecurityPrivilege), enforcement unchanged', () => {
+  const raw = ps('HasmSdkCommon.ps1'); const m = /function Set-OwnerOnlyAcl\b[\s\S]*?\n\}/.exec(raw); assert.ok(m, 'function present'); const body = m[0].split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.ok(!/\bSet-Acl\b/.test(body), 'Set-Acl would persist beyond the DACL (SeSecurityPrivilege for a non-elevated administrator)');
+  assert.match(body, /GetAccessControl\(\[System\.Security\.AccessControl\.AccessControlSections\]::Access\)/); assert.match(body, /\.SetAccessControl\(\$acl\)/);
+  assert.match(body, /SetAccessRuleProtection\(\$true, \$false\)/); assert.match(body, /RemoveAccessRuleSpecific/);
+  for (const sid of ['S-1-5-18', 'S-1-5-32-544']) assert.ok(body.includes(sid), sid); assert.ok(/WindowsIdentity\]::GetCurrent\(\)\.User/.test(body));
+  assert.ok((body.match(/AddAccessRule/g) || []).length === 1 && /FullControl/.test(body) && !/Everyone|BUILTIN\\Users|Authenticated/.test(body));
+});
 test('powershell: install never overwrites an owner-modified file (.new), backs up first, never touches v06 beyond a copy, verifies adapter hashes', () => {
   const i = ps('Install-HasmLocalSdk.ps1'); assert.match(i, /\.new/); assert.ok(i.indexOf('Copy-Item -LiteralPath $dst -Destination (Join-Path $backupDir') < i.indexOf('Copy-Item -LiteralPath $f.FullName -Destination $dst -Force'));
   assert.match(i, /Copy-Item -LiteralPath \$v06 -Destination "\$v06\.bak-\$stamp"/); assert.ok(!/Set-Content[^\n]*\$v06|Move-Item[^\n]*\$v06|Out-File[^\n]*\$v06/.test(i)); assert.match(i, /does not match the release manifest/);
