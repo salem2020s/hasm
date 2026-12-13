@@ -52,6 +52,21 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
     }
 
     private string Code(byte[] secret, long offset = 0) => Totp.Compute(secret, Totp.StepFor(Clock.GetUtcNow()) + offset);
+    /// <summary>
+    /// V-20: the offline tool verifies codes against the WALL clock with window +-1 around the step T current when it runs. A test that spends three consecutive steps of one secret (real-1, real, real+1: the replay guard
+    /// is strictly increasing and the database forbids clearing or lowering the stored step, migration 0031 user_totp guard trigger) is valid only while T stays equal to the step captured as <c>real</c>. This waits for the next 30 s step boundary when fewer than
+    /// <see cref="MinSecondsLeft"/> seconds remain in the current step and the caller captures <c>real</c> AFTER it returns, so the tool calls of the test (about 10 s) fall inside one step. Residual: a test slower than the
+    /// remaining step can still cross a boundary (on a very loaded host); the assertions and every consumed-code property are unchanged.
+    /// </summary>
+    private const int MinSecondsLeft = 22;
+    private static async Task AlignToFreshStepAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var intoStep = now.ToUnixTimeMilliseconds() % (Totp.StepSeconds * 1000L);
+        var left = Totp.StepSeconds * 1000L - intoStep;
+        if (left < MinSecondsLeft * 1000L) await Task.Delay(TimeSpan.FromMilliseconds(left + 300));
+    }
+
     private Task<long> Markers() => Scalar<long>($"SELECT count(*) FROM {AB.Table}");
     private Task<long> Events(short code) => Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} = @e", ("e", code));
     private Task<bool> IsAdmin(Guid user) => Scalar<bool>($"SELECT {Us.IsIdentityAdministrator} FROM {Us.Table} WHERE {Us.Id} = @u", ("u", user));
@@ -315,6 +330,7 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         var pending = await FileMfa.CreatePendingAsync(second.Id, secret2, null);
         Assert.True(await FileMfa.ActivatePendingAsync(second.Id, pending, Totp.StepFor(Clock.GetUtcNow()) - 10, null, consumeEnrolmentCode: true));
         var env = ToolEnv();
+        await AlignToFreshStepAsync();                                                                              // V-20: capture `real` AFTER a boundary wait so the whole tool sequence falls inside one wall step
         var real = Totp.StepFor(DateTimeOffset.UtcNow);
 
         // usage and proof: no code in the environment and no terminal, a wrong code, a plain user, an unknown person: all refused, nothing filed
@@ -408,9 +424,10 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
         var (first, secret1, second, secret2, company, executor) = await TwoAdministratorsAsync();
         var other = await MemberAsync(company, "other");
         var env = ToolEnv();                                                                                        // no HASM_OPERATOR_MFA_CODE in this environment
+        await AlignToFreshStepAsync();                                                                              // V-20: capture `real` AFTER a boundary wait so the whole tool sequence falls inside one wall step
         var real = Totp.StepFor(DateTimeOffset.UtcNow);
         var auth = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval.Table;
-        // the first administrator's last accepted step was consumed by the bootstrap: exactly one more code (real + 1) is usable for them; the second administrator has the whole window
+        // PrepareAsync sets the test Clock to wall time, so the bootstrap spent the first administrator's step P (the step at test start, at or before real): real + 1 is newer than P and always inside the tool's window [T-1, T+1]; the second administrator's last step is the enrolment's P-10, and the three codes real-1, real, real+1 (each spent once, strictly increasing) need T == real
         env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);
         var a = await AdminTool.RunWith(Options, env, "approval-request-access", "membership", company.ToString(), "--executor", executor.Login, "--user", other.Login, "--operator", first.Login);
         Assert.True(a.Exit == 0, a.All);
@@ -465,6 +482,7 @@ public class SecondAdministratorBootstrapTests : ApprovalToolTestBase
     {
         var (first, secret1, _, _, company, executor) = await TwoAdministratorsAsync();
         var env = ToolEnv();
+        await AlignToFreshStepAsync();                                                                              // V-20: capture `real` AFTER a boundary wait so the whole tool sequence falls inside one wall step
         var real = Totp.StepFor(DateTimeOffset.UtcNow);
         var unknownRole = Guid.NewGuid();
         env["HASM_OPERATOR_MFA_CODE"] = Totp.Compute(secret1, real + 1);

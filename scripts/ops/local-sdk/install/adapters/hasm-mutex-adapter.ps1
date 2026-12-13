@@ -14,6 +14,7 @@ $ProductionName = 'Global\HASM-BuildLock-v1'
 $InfoFile = [System.IO.Path]::Combine($env:ProgramData, 'HASM-AgentSDK', 'buildlock-holder.json')
 function Out($o) { $o['v'] = 1; [Console]::Out.WriteLine(($o | Microsoft.PowerShell.Utility\ConvertTo-Json -Compress -Depth 5)); [Console]::Out.Flush() }
 $mutex = $null
+function Prop($o, [string]$n) { if ($null -eq $o) { return $null }; $p = $o.PSObject.Properties[$n]; if ($null -eq $p) { return $null }; return $p.Value }   # StrictMode-safe read (audit F-13)
 function IsProductionName([string]$n) { return ($n -ceq $ProductionName) }
 function TryAcquireMutex([string]$name, [int]$timeoutMs) {
   $created = $false
@@ -29,25 +30,26 @@ function ClearHolderInfo { try { [System.IO.File]::Delete($InfoFile) } catch { }
 while (($line = [Console]::In.ReadLine()) -ne $null) {
   if ($line.Length -gt 4096) { Out @{ status = 'error'; error = 'line too long' }; exit 3 }
   try { $req = $line | Microsoft.PowerShell.Utility\ConvertFrom-Json } catch { Out @{ status = 'error'; error = 'invalid json' }; exit 3 }
-  switch ($req.op) {
+  switch (Prop $req 'op') {
     'acquire' {
-      if (-not (IsProductionName ([string]$req.name))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
+      if (-not (IsProductionName ([string](Prop $req 'name')))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
       if ($null -ne $mutex) { Out @{ status = 'error'; error = 'already holding' }; exit 3 }
-      $r = TryAcquireMutex $req.name ([int]$req.timeout_ms)
+      if ($null -eq (Prop $req 'timeout_ms') -or $null -eq (Prop $req 'holder')) { Out @{ status = 'error'; error = 'timeout_ms and holder are required' }; exit 3 }
+      $r = TryAcquireMutex ([string](Prop $req 'name')) ([int](Prop $req 'timeout_ms'))
       if ($null -eq $r) { Out @{ status = 'busy' }; exit 0 }
       $mutex = $r.mutex
-      WriteHolderInfo ([string]$req.holder)
+      WriteHolderInfo ([string](Prop $req 'holder'))
       Out @{ status = 'acquired'; owner_pid = $PID; abandoned = [bool]$r.abandoned }
     }
     'release' { if ($mutex) { ClearHolderInfo; $mutex.ReleaseMutex(); $mutex.Dispose(); $mutex = $null }; Out @{ status = 'released' }; exit 0 }
     'probe' {
-      if (-not (IsProductionName ([string]$req.name))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
-      $r = TryAcquireMutex $req.name 0
+      if (-not (IsProductionName ([string](Prop $req 'name')))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
+      $r = TryAcquireMutex ([string](Prop $req 'name')) 0
       if ($null -eq $r) { Out @{ status = 'busy' } } else { $r.mutex.ReleaseMutex(); $r.mutex.Dispose(); Out @{ status = 'free' } }
       exit 0
     }
     'info' {
-      if (-not (IsProductionName ([string]$req.name))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
+      if (-not (IsProductionName ([string](Prop $req 'name')))) { Out @{ status = 'error'; error = 'only the production mutex name is accepted' }; exit 3 }
       $info = $null
       if ([System.IO.File]::Exists($InfoFile)) { try { $info = [System.IO.File]::ReadAllText($InfoFile) | Microsoft.PowerShell.Utility\ConvertFrom-Json } catch { $info = $null } }
       Out @{ status = 'info'; info = $info }; exit 0

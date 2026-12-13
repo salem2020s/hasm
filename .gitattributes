@@ -1,0 +1,9 @@
+*.sh text eol=lf
+# Permanent LF policy (owner request 2026-12-13): scripts and hash-pinned sources run in WSL/Linux and are verified by sha256, so a Windows checkout
+# (core.autocrlf=true) must never rewrite them to CRLF. Blobs are already LF; this only pins the working-tree line endings.
+*.js text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
+*.py text eol=lf
+*.sql text eol=lf
+*.sha256 text eol=lf
