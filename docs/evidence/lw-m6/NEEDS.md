@@ -24,5 +24,19 @@ No `company.receivables.export` code exists: the ageing and statement exports ar
 ## N-8 (P4) no cheque export permission
 No `company.cheques.export` exists: the report is authorized by `company.cheques.view` (branch-scoped) plus the shared export gate. Cloud / owner: decide whether a dedicated code is wanted. Also: the report needs the whole result in memory (bounded at 100,000 cheques by the read service's offset ceiling); a streaming reader would need a change in `Cheques/*` (outside this package).
 
+## N-9 (P5) design run authorizes with the base report's EXPORT permission
+Every existing producer that returns a `ReportDocument` (trial balance, general ledger, cash movement, statements, branch/cost-centre summaries via `export:true`) authorizes with the base report's export permission; the view-typed results are not documents. So a design run needs the base EXPORT permission (stricter than the package text "view", never wider). A view-only run would need document producers that authorize on view: a change in `LedgerReportService.cs` / `FinancialStatements.cs` (outside this package). Cloud: decide whether that is wanted.
+
+## N-10 (P5) rounding in formulas
+No shared rounding helper exists (pricing, costing, tax each round privately, all `MidpointRounding.AwayFromZero`). `round(x, n)` rounds half away from zero and the contract says so. Cloud: confirm or name a policy.
+
+## N-11 (P5) audit event ids and persistence
+Design save/share/disable audit ids are NOT allocated (seam `IReportDesignAudit`; proposal 1114..1117 in MIGRATION-REQUEST-1.md). No production store or audit exists: the endpoints answer 501 until Cloud lands the migration and registers both. The permission codes are not in `PermissionCatalog.cs` (CATALOG-REQUEST.md), so the PostgreSQL tests use a test-only `IDesignerAccess` for the designer's own gate.
+
+## N-12 (P5) not delivered / not verified
+- Two-company isolation at HTTP level on PostgreSQL: NOT VERIFIED (the test harness switches one company database at a time); store and service company scoping is proven in unit tests only.
+- Exports do not embed the chart (the renderers have no chart support, no new package allowed); the series data is in the run response.
+- Designer UI (slice d) is Codex's.
+
 ## N-4 (P1) tax JSON lists excluded document ids
 The JSON screen lists `excludedDocumentIds` (an authorized viewer of the documents already sees those ids; needed so an operator can find a tampered snapshot). Exports carry the COUNT only (contract). The contract file states this.

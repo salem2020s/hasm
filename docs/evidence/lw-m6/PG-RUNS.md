@@ -9,5 +9,7 @@ Command form: `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <
 | P2 | StockValuationEndpointTests | 5 | PASS 5/5 | `--class StockValuationEndpointTests --expect StockValuationEndpointTests=5` |
 | P3 | ReceivablesStatementEndpointTests | 3 | PASS 3/3 | first run 2/3 (test miscount of the audit total, fixed), rerun green; unit class ReceivablesReportDocumentsTests 8/8 (dotnet test) |
 | P4 | ChequeReportEndpointTests | 4 | PASS 4/4 | first attempt did not compile (missing using), then green; unit class ChequeReportDocumentsTests 4/4 |
+| P5 | ReportDesignerRunTests | 6 | PASS 6/6 | two test bugs fixed on the way, then green |
+| P5 | ReportDesignerIsolationTests | 5 | PASS 5/5 | green first run |
 
 Mutation check P1: with the 403-before-400 pre-check disabled (`HoldsAnywhereAsync` returning true), exactly the two `Authentication_..._in_that_order` tests failed (Forbidden expected, BadRequest actual); reverted, rerun not needed because the code is byte-identical to the green run.
