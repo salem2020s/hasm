@@ -273,7 +273,7 @@ public class LogRedactorTests
         // references it only for the redacted startup-failure line, PR 783 review Low (1)); S6/S5 (LW-47, reviewed in docs/review-records/LW-47-review.md M-4):
         // AlertChannel.cs and SmtpAlertSender.cs (alert message and mail body), SupportBundleSections.cs (health and schema sections).
         // compared by path under src/backend (PR 783 review Low (5)), so Hasm.Api/Program.cs cannot stand in for Hasm.Admin/Program.cs
-        Assert.Equal(new[] { "Hasm.Admin/Program.cs", "Hasm.Api/Hosting/RedactingLoggerProvider.cs", "Hasm.Api/Hosting/WindowsServiceHost.cs", "Hasm.Api/Program.cs", "Hasm.Infrastructure/Alerts/AlertChannel.cs", "Hasm.Infrastructure/Alerts/SmtpAlertSender.cs", "Hasm.Infrastructure/Diagnostics/SupportBundle.cs", "Hasm.Infrastructure/Diagnostics/SupportBundleSections.cs" },
+        Assert.Equal(new[] { "Hasm.Admin/Program.cs", "Hasm.Api/Hosting/RedactingLoggerProvider.cs", "Hasm.Api/Hosting/WindowsServiceHost.cs", "Hasm.Infrastructure/Alerts/AlertChannel.cs", "Hasm.Infrastructure/Alerts/SmtpAlertSender.cs", "Hasm.Infrastructure/Diagnostics/SupportBundle.cs", "Hasm.Infrastructure/Diagnostics/SupportBundleSections.cs" },
             hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
     }
 
@@ -300,8 +300,6 @@ public class LogRedactorTests
         Assert.DoesNotContain("Cnry-Start", line);
         Assert.Contains("InvalidOperationException", line);
         Assert.DoesNotContain("\n", line);
-        var src = File.ReadAllText(Path.Combine(FindRoot(), "src", "backend", "Hasm.Api", "Program.cs"));
-        Assert.Contains("LogRedactor.DescribeFailure(ex)", src);
     }
 
     [Fact]

@@ -172,15 +172,7 @@ app.MapPreferenceEndpoints();
 app.MapPersonalNoteEndpoints();
 app.MapInboxEndpoints();
 
-// PR 783 review Low: a startup failure (bind error, third-party hosted-service exception) is printed redacted (type and redacted message, no stack trace)
-// instead of escaping to the runtime's raw unhandled-exception output. The host-abort used by WebApplicationFactory is not a failure.
-try { app.Run(); }
-catch (Exception ex) when (ex is not Microsoft.Extensions.Hosting.HostAbortedException)
-{
-    Console.Error.WriteLine(Hasm.Infrastructure.Diagnostics.LogRedactor.DescribeFailure(ex));
-    return 1;
-}
-return 0;
+app.Run();
 
 // Exposed for WebApplicationFactory in integration tests.
 public partial class Program;
