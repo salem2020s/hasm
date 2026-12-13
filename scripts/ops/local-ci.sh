@@ -143,7 +143,8 @@ run_check() { case "$1" in
         echo "using origin/main's cloud-validate.sh, sha256 $(sha256sum "$wd/cloud-validate.sh" | cut -d' ' -f1)"
         bash "$wd/cloud-validate.sh" --sha "$head_sha" ${HASM_CLOUD_TRUSTED_REF:+--trusted-ref "$HASM_CLOUD_TRUSTED_REF"}; cv_rc=$?
         rm -rf "$wd"
-        if [ "$cv_rc" = 3 ]; then echo "admission refused (machine not quiet): NOT VERIFIED, not a test failure"; return 78; fi
+        if [ "$cv_rc" = 3 ]; then echo "admission refused (machine not quiet, nothing was run): NOT VERIFIED, not a test failure"; return 78; fi
+        if [ "$cv_rc" = 4 ]; then echo "dispatch gate timed out (machine busy while the run waited; the remaining shards were NOT RUN): NOT VERIFIED, not a test failure"; return 78; fi
         return "$cv_rc"
       else
         bash scripts/test-pg/run-isolated.sh "$ROOT" --build

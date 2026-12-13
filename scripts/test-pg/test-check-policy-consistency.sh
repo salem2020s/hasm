@@ -27,5 +27,10 @@ mut "strict admission rule removed from CLAUDE.md" CLAUDE.md 's/strictly below 6
 mut "one-worker band reworded in the document"    docs/CLOUD-PG-VALIDATION.md 's/no one-worker admission between 65 and 85 percent/a single worker may still be admitted in the 65 to 85 band/'
 mut "CLAUDE.md dispatch rule weakened to above 85" CLAUDE.md 's/a dispatch waits at 65 percent or more/a dispatch waits only above 85 percent/'
 mut "gate-timeout verdict wording removed"        docs/CLOUD-PG-VALIDATION.md 's/the remaining shards are reported as NOT RUN/the remaining shards are ignored/'
+mut "exception clause added next to the 65 percent rule in CLAUDE.md" CLAUDE.md 's/strictly below 65 percent, then/strictly below 65 percent (except for urgent runs), then/'
+mut "CLAUDE.md threshold changed to 70"         CLAUDE.md 's/strictly below 65 percent, then/strictly below 70 percent, then/'
+mut "CLAUDE.md worker count changed to 3"       CLAUDE.md 's/then with up to 2 workers/then with up to 3 workers/'
+mut "document PSI threshold changed"            docs/CLOUD-PG-VALIDATION.md 's/cpu 60 or more, memory 20 or more, io 40 or more/cpu 90 or more, memory 20 or more, io 40 or more/'
+mut "document memory threshold changed"        docs/CLOUD-PG-VALIDATION.md 's/MemAvailable` below 4096 MiB/MemAvailable` below 1024 MiB/'
 mut "local-ci stops using main's wrapper"          scripts/ops/local-ci.sh 's/git show origin\/main:scripts\/test-pg\/cloud-validate.sh/cat scripts\/test-pg\/cloud-validate.sh/'
 echo "${n} checks, ${fails} failed"; [[ "${fails}" == 0 ]]
