@@ -98,3 +98,31 @@ test('redaction: ssh url credentials, bare Bearer, JSON token fields, key=value'
   const out = JSON.stringify(B.redact(['ssh://git:pw@host/x', 'Bearer abc.def-123', '{"token":"s3cr3t"}', '{"password": "p4ss"}', 'api_key=zzz', 'https://u:t@h/x']));
   for (const leak of ['pw@', 'abc.def', 's3cr3t', 'p4ss', 'zzz', 'u:t@']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
 });
+
+test('PROTECTED covers agent-instruction files at any depth', () => {
+  const r2 = Object.assign({}, res, { allowed: ['docs/', 'x/', 'CLAUDE.md'] });
+  for (const p of ['CLAUDE.md', 'docs/x/CLAUDE.md', 'x/CLAUDE.local.md', 'docs/x/AGENTS.md', 'x/y/.claude/settings.json', 'docs/x/.Claude/a', 'x/agents.MD'])
+    { const r = B.validateDelivery(r2, chg(p)); assert.equal(r.ok, false, p); assert.ok(r.errors.some(e => /protected/.test(e)), p); }
+});
+test('PROTECTED is byte-identical in broker-core.js, finish.sh and hasm_console_v07.py', () => {
+  const dir = __dirname; const js = B.PROTECTED.source.replace(/\\\//g, '/');
+  const sh = /^PROTECTED='(.*)'$/m.exec(fs.readFileSync(path.join(dir, 'finish.sh'), 'utf8'))[1];
+  const py = /^PROTECTED_RE = re\.compile\(r'(.*)', re\.I\)$/m.exec(fs.readFileSync(path.join(dir, '..', 'local-sdk', 'console', 'hasm_console_v07.py'), 'utf8'))[1];
+  assert.equal(B.PROTECTED.flags, 'i'); assert.equal(sh, js); assert.equal(py, js);
+});
+test('Windows aliases and trailing dot/space components are refused', () => {
+  const r2 = Object.assign({}, res, { allowed: ['docs/', 'x/', '.github./', 'tools/', 'GITHUB~1/'] });
+  for (const p of ['.github./workflows/a.yml', 'tools/verify./x.js', 'docs/CODEOWNERS.', 'docs/x./a', 'GITHUB~1/a', 'docs/a:stream', 'docs/a::$DATA', 'docs\\x', 'docs/a ', 'docs/ b /c'])
+    assert.equal(B.validateDelivery(r2, chg(p)).ok, false, p);
+});
+test('describeRange applies commit and file caps before inspecting everything', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'brk-cap-'));
+  const g = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=Claude Local', '-c', 'user.email=claude-local@hasm.invalid', ...a], { encoding: 'utf8' }).trim();
+  g('init', '-q'); fs.writeFileSync(path.join(d, 'r'), 'x'); g('add', '.'); g('commit', '-qm', 'base'); const b = g('rev-parse', 'HEAD');
+  for (let i = 0; i < 3; i++) { fs.writeFileSync(path.join(d, 'f' + i), 'a' + i); g('add', '.'); g('commit', '-qm', 'c' + i); }
+  const h = g('rev-parse', 'HEAD');
+  assert.throws(() => B.describeRange(d, b, h, { commits: 2 }), /too many commits/);
+  assert.throws(() => B.describeRange(d, b, h, { files: 2 }), /too many files/);
+  assert.equal(B.describeRange(d, b, h, { commits: 3, files: 3 }).changes.length, 3);
+  fs.rmSync(d, { recursive: true, force: true });
+});

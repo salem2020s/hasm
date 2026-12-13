@@ -525,7 +525,7 @@ class KitScope(SupBase):   # PR-779 review M2: the scope comes only from the kit
         sh = (LS.parent / 'local-worker' / 'finish.sh').read_text()
         self.assertIn("PROTECTED='" + self.m.PROTECTED_RE.pattern + "'", sh); self.assertEqual(self.m.PROTECTED_RE.flags & re.I, re.I); self.assertIn('grep -Eiq "$PROTECTED"', sh)
         for p in ('src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/1.sql', 'src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/x.cs', 'src/m/MIGRATIONS/1.sql',
-                  'tools/schema', 'tools/Verify/x', '.GitHub/x', '.claude', 'claude.MD', 'docs/session-rotation.md', '.gitattributes', '.gitmodules', 'a/.local-worker/x', '.local-worker'):
+                  'tools/schema', 'tools/Verify/x', '.GitHub/x', '.claude', 'claude.MD', 'docs/session-rotation.md', '.gitattributes', '.gitmodules', 'a/.local-worker/x', '.local-worker', 'docs/x/CLAUDE.md', 'a/b/AGENTS.md', 'a/CLAUDE.local.md', 'docs/x/.claude/settings.json', 'a/.Claude', 'AGENTS.md'):
             self.assertTrue(self.m.PROTECTED_RE.search(p), p)
             r = subprocess.run(['grep', '-Eiq', self.m.PROTECTED_RE.pattern], input=p, text=True); self.assertEqual(r.returncode, 0, p)
 

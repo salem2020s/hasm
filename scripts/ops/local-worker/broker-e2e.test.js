@@ -212,6 +212,46 @@ test('config: BOM tolerated, credentials in the remote URL rejected', () => {
   for (const r of ['https://u:tok@github.com/x.git', 'https://tok@github.com/x.git', 'ssh://git:pw@host/x.git']) { fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: r }, base))); assert.throws(() => B.loadConfig(f), /credentials/, r); }
   fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: 'git@github.com:x/y.git' }, base))); assert.equal(B.loadConfig(f).pushEnabled, false);
 });
+test('idempotent path (head already on origin) records the reservation as consumed: a later request with the same fencing is refused', () => {
+  const d = deliver('t40', { 'docs/x/a.md': 'x\n' });
+  g(work, 'push', '-q', origin, 'local/t40:refs/heads/local/t40');          // the push succeeded earlier but was reported as failed
+  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);
+  assert.ok(B.readAudit(cfg()).some(e => e.event === 'pushed' && e.task === 't40' && e.detail.consumed && e.detail.consumed.fencing === 'F-t40'));
+  expectReject(deliver('t40', { 'docs/x/a.md': 'x\n' }), /already consumed/);
+});
+function shim(failRe, failCountFile) {
+  const dir = fs.mkdtempSync(path.join(root, 'shim-')); const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/bash\nargs="$*"\nif [[ "$args" == *ls-remote* && "$args" =~ ${failRe} ]]; then echo x >> "${failCountFile}"; if [ "$(wc -l < "${failCountFile}")" -ge ${'$'}{FAIL_FROM:-1} ]; then echo "fatal: simulated" >&2; exit 128; fi; fi\nexec ${real} "$@"\n`, { mode: 0o755 });
+  return dir;
+}
+test('ls-remote failure around main: delivered but mainUnchanged is null (unknown), never true', () => {
+  const d = deliver('t41', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt41'); fs.writeFileSync(cf, '');
+  const dir = shim('refs/heads/main', cf), old = process.env.PATH; process.env.PATH = dir + path.delimiter + old;
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]); } finally { process.env.PATH = old; }
+  const rc = receipt(d.name, 'delivered'); assert.strictEqual(rc.mainUnchanged, null);
+  assert.ok(B.readAudit(cfg()).some(e => e.event === 'rejected' && e.detail && /unknown/.test(e.detail.alarm || '')));
+});
+test('failed confirmation after a successful push is a retry, then confirmed idempotently (never a permanent rejection)', () => {
+  const d = deliver('t42', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt42'); fs.writeFileSync(cf, '');
+  const dir = shim('refs/heads/local/t42', cf), old = process.env.PATH, oldF = process.env.FAIL_FROM; process.env.PATH = dir + path.delimiter + old; process.env.FAIL_FROM = '2';
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'retry' }]); } finally { process.env.PATH = old; delete process.env.FAIL_FROM; }
+  assert.equal(originRef('refs/heads/local/t42'), d.head);               // the push did land
+  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);   // retried: head found on origin
+});
+test('config: ext::/file transports and query/fragment tokens in the remote are refused', () => {
+  const f = path.join(root, 'tr.json'); const base = { outbox, state, repo: 'r', reservations: resDir };
+  for (const r of ['ext::sh -c id', 'file:///etc', 'FILE:///x', 'https://github.com/x/y.git?access_token=abc', 'https://github.com/x/y.git#tok']) { fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: r }, base))); assert.throws(() => B.loadConfig(f), /remote/, r); }
+});
+test('lock: heartbeat refreshes ts, release removes only own lock, takeover never deletes a different live lock', () => {
+  const d = B.dirs(cfg()); const c = cfg();
+  fs.rmSync(d.lock, { force: true });
+  const me = B.acquireLock(d, c); const t0 = JSON.parse(fs.readFileSync(d.lock, 'utf8')).ts;
+  fs.writeFileSync(d.lock, JSON.stringify(Object.assign({}, me, { ts: t0 - 1000 }))); assert.ok(B.heartbeat(d, me)); assert.ok(JSON.parse(fs.readFileSync(d.lock, 'utf8')).ts >= t0);
+  fs.writeFileSync(d.lock, JSON.stringify({ pid: process.pid, ts: Date.now(), nonce: 'other' }));
+  B.releaseLock(d, me); assert.ok(fs.existsSync(d.lock), 'foreign lock must survive release'); assert.equal(B.heartbeat(d, me), false);
+  assert.throws(() => B.acquireLock(d, c), /another broker instance/); assert.ok(fs.existsSync(d.lock), 'live foreign lock not stolen');
+  fs.writeFileSync(d.lock, JSON.stringify({ pid: 2 ** 22 + 99, ts: Date.now(), nonce: 'dead' })); const m2 = B.acquireLock(d, c); assert.notEqual(m2.nonce, 'dead'); B.releaseLock(d, m2); assert.ok(!fs.existsSync(d.lock));
+});
 test('continuation: next authorized package from the repository queue only', () => {
   const nextFile = path.join(state, 'next-package.json');
   put('docs/local-worker/QUEUE.json', JSON.stringify({ packages: [{ task: 't1', status: 'authorized' }, { task: 'LW-NEXT', status: 'authorized' }, { task: 'LW-LATER', status: 'planned' }] }));

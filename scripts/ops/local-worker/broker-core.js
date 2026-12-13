@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
-const PROTECTED = /^(CLAUDE\.md|\.github(\/|$)|tools\/verify(\/|$)|tools\/schema(\/|$)|\.claude(\/|$)|docs\/SESSION-ROTATION\.md|docs\/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src\/backend\/Hasm\.Infrastructure\/(CompanyDatabase|SystemDatabase)\/Migrations(\/|$))|(^|\/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules)(\/|$)/i;
+const PROTECTED = /^(CLAUDE\.md|\.github(\/|$)|tools\/verify(\/|$)|tools\/schema(\/|$)|\.claude(\/|$)|docs\/SESSION-ROTATION\.md|docs\/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src\/backend\/Hasm\.Infrastructure\/(CompanyDatabase|SystemDatabase)\/Migrations(\/|$))|(^|\/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(\/|$)/i;
 const SAFE_PATH = /^[A-Za-z0-9._@+\-\/]+$/;
 const SAFE_BRANCH = /^local\/[A-Za-z0-9][A-Za-z0-9._-]{0,48}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -15,6 +15,8 @@ function pathProblem(p) {
   if (!SAFE_PATH.test(p)) return 'unsafe characters';
   if (p.startsWith('/') || p.includes('//') || p.split('/').some(s => s === '' || s === '.' || s === '..')) return 'path traversal or absolute';
   if (/^\.git(\/|$)/i.test(p) || /(^|\/)\.git(\/|$)/i.test(p)) return 'git metadata path';
+  if (p.split('/').some(s => /[. ]$/.test(s))) return 'component ends with a dot or space (Windows alias)';
+  if (/~\d/.test(p) || /[:\\]/.test(p)) return 'Windows alias (8.3 short name, stream or backslash)';
   return null;
 }
 function inAllowed(p, allowed) {
@@ -74,10 +76,12 @@ function pushRefspec(d) {
 // Builds the change list from a local repository (read-only git, no network). EVERY commit of base..head is inspected (parent..commit),
 // so a protected/out-of-scope/binary/oversized file that is added in one commit and removed in a later one is still seen (and refused).
 const BLOB_READ_LIMIT = 8 * 1024 * 1024;
-function describeRange(repo, base, head) {
+function describeRange(repo, base, head, caps) {
+  caps = Object.assign({}, DEFAULT_CAPS, caps || {});
   if (!SHA.test(base) || !SHA.test(head)) throw new Error('bad sha');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const commits = git('rev-list', '--reverse', '--topo-order', `${base}..${head}`).split('\n').filter(Boolean);
+  if (commits.length > caps.commits) throw new Error('too many commits (' + commits.length + ' > ' + caps.commits + ')');   // checked before any commit is inspected
   const changes = [];
   for (const c of commits) {
     const parents = git('rev-list', '--parents', '-n', '1', c).trim().split(' ').slice(1);
@@ -88,6 +92,7 @@ function describeRange(repo, base, head) {
       const [om, nm, , nsha, st] = raw[i].slice(1).split(' ');
       const p = raw[i + 1];
       let size = 0, binary = false, lfs = false;
+      if (changes.length >= caps.files) throw new Error('too many files (> ' + caps.files + ')');
       if (st !== 'D' && nm !== '160000') {
         size = Number(git('cat-file', '-s', nsha).trim());
         if (size <= BLOB_READ_LIMIT) {
@@ -97,6 +102,7 @@ function describeRange(repo, base, head) {
         } else binary = true;                                  // too large to inspect: refused by the size cap anyway
       }
       changes.push({ status: st[0], path: p, oldMode: om, newMode: nm, size, binary, lfs, commit: c });
+      if (changes.length > caps.files) throw new Error('too many files (> ' + caps.files + ')');   // incremental cap
     }
   }
   const authors = git('log', '--format=%an <%ae>%n%cn <%ce>', `${base}..${head}`).split('\n').filter(Boolean);

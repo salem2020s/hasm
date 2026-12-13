@@ -17,6 +17,7 @@ function loadConfig(p) {
   const c = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));   // tolerate a UTF-8 BOM (Windows PowerShell 5.1 Set-Content -Encoding UTF8)
   for (const k of ['outbox', 'state', 'repo', 'remote', 'reservations']) if (typeof c[k] !== 'string' || !c[k]) throw new Error('config.' + k + ' is required');
   if (/^[a-z][a-z0-9+.-]*:\/\/[^\/?#]*@/i.test(c.remote)) throw new Error('config.remote must not contain credentials (user/password in the URL)');
+  if (/^(ext|fd|file)::/i.test(c.remote) || /^file:/i.test(c.remote) || /[?#]/.test(c.remote)) throw new Error('config.remote must not use ext::/file transports or carry a query/fragment (token) part');
   c.pushEnabled = c.pushEnabled === true;                       // default false: validate only (dry run)
   c.caps = Object.assign({}, core.DEFAULT_CAPS, c.caps || {});
   c.settleMs = Number.isFinite(c.settleMs) ? c.settleMs : 2000;
@@ -177,7 +178,7 @@ function processInner(c, name, ctx) {
   if (ci.code) return reject(c, ctx, ['cannot create the check repository: ' + ci.err], true);
   fs.mkdirSync(path.join(chk, 'objects', 'info'), { recursive: true });
   fs.writeFileSync(path.join(chk, 'objects', 'info', 'alternates'), path.resolve(c.repo, 'objects') + '\n');
-  const gc = (args) => git(c, ['-C', chk, ...args], { noRepo: true });
+  const gc = (args) => git(c, ['-C', chk, ...args], { noRepo: true, timeout: 120000 });   // bounded: fsck/unpack of a hostile bundle
   const un = gc(['fetch', '--no-tags', '--quiet', qb, `+refs/heads/${ctx.branch}:refs/hasm/incoming/${req.task}`]);
   if (un.code) return reject(c, ctx, ['bundle import failed (unpack): ' + un.err.split('\n')[0]]);
   const fk = gc(['fsck', '--strict', '--no-dangling', '--no-progress']);
@@ -188,7 +189,7 @@ function processInner(c, name, ctx) {
   if (git(c, ['merge-base', '--is-ancestor', res.base_sha, req.head]).code) return reject(c, ctx, ['reserved base is not an ancestor of the head']);
 
   let desc;
-  try { desc = core.describeRange(c.repo, res.base_sha, req.head); } catch (e) { return reject(c, ctx, ['cannot describe the change: ' + e.message]); }
+  try { desc = core.describeRange(c.repo, res.base_sha, req.head, c.caps); } catch (e) { return reject(c, ctx, ['cannot describe the change: ' + e.message]); }
   const delivery = Object.assign(desc, { branch: ctx.branch, fencing: req.fencing, bundleBytes, refs: [refs[0][1]] });
   const vr = core.validateDelivery(res, Object.assign(delivery, { base: res.base_sha }), { caps: c.caps });
   if (!vr.ok) return reject(c, ctx, vr.errors);
@@ -198,7 +199,11 @@ function processInner(c, name, ctx) {
   // fast-forward check against the remote branch
   const cur = lsRemote(c, 'refs/heads/' + ctx.branch);
   if (cur.error) return reject(c, ctx, ['ls-remote failed: ' + cur.error], true);
-  if (cur.sha === req.head) { audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, note: 'already on origin (idempotent)' } }); return receipt(c, ctx, 'delivered', { files, note: 'already on origin' }); }
+  if (cur.sha === req.head) {
+    if (!c.pushEnabled) return receipt(c, ctx, 'dry-run', { files, note: 'already on origin' });
+    audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, note: 'already on origin (idempotent)', consumed: { task: req.task, fencing: res.fencing } } });
+    const rc0 = receipt(c, ctx, 'delivered', { files, note: 'already on origin' }); transition(c); return rc0;
+  }
   if (cur.sha) {
     git(c, ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/' + ctx.branch + ':refs/hasm/remote-current']);
     if (git(c, ['merge-base', '--is-ancestor', cur.sha, req.head]).code) return reject(c, ctx, ['not a fast-forward of origin ' + ctx.branch]);
@@ -208,15 +213,20 @@ function processInner(c, name, ctx) {
   // delivery: the refspec is computed here (no '+', one local/** branch); the worker never influences it
   const spec = core.pushRefspec({ branch: ctx.branch, head: req.head });
   if (!/^[0-9a-f]{40}:refs\/heads\/local\/[A-Za-z0-9._-]+$/.test(spec) || spec.startsWith('+')) return reject(c, ctx, ['internal: unsafe refspec']);
-  const mainBefore = lsRemote(c, 'refs/heads/main').sha;
+  const mainBeforeR = lsRemote(c, 'refs/heads/main');
   const p = git(c, ['push', '--porcelain', 'origin', spec], { timeout: 600000 });
   if (p.code) return reject(c, ctx, ['push refused: ' + p.err.split('\n').slice(-3).join(' | ')], true);
   const after = lsRemote(c, 'refs/heads/' + ctx.branch);
-  const mainAfter = lsRemote(c, 'refs/heads/main').sha;
+  // the push may already have succeeded: a failed confirmation is a RETRY/confirm state (next attempt finds the head on origin = idempotent delivered), never a permanent rejection
+  if (after.error) return reject(c, ctx, ['push confirmation could not be read (ls-remote failed; will confirm on retry): ' + after.error], true);
+  const mainAfterR = lsRemote(c, 'refs/heads/main');
   if (after.sha !== req.head) return reject(c, ctx, ['push NOT confirmed: origin has ' + after.sha]);
-  if (mainBefore !== mainAfter) audit(c, { event: 'rejected', task: req.task, detail: { alarm: 'main changed during delivery (not by the broker push)', before: mainBefore, after: mainAfter } });
+  const mainKnown = !mainBeforeR.error && !mainAfterR.error;
+  const mainUnchanged = mainKnown ? mainBeforeR.sha === mainAfterR.sha : null;      // null = unknown (never reported as unchanged)
+  if (!mainKnown) audit(c, { event: 'rejected', task: req.task, detail: { alarm: 'main state could not be read around the delivery (unknown)', before: mainBeforeR.error || mainBeforeR.sha, after: mainAfterR.error || mainAfterR.sha } });
+  else if (!mainUnchanged) audit(c, { event: 'rejected', task: req.task, detail: { alarm: 'main changed during delivery (not by the broker push)', before: mainBeforeR.sha, after: mainAfterR.sha } });
   audit(c, { event: 'pushed', task: req.task, reservation: res.id, detail: { head: req.head, ref: 'refs/heads/' + ctx.branch, confirmed: true, consumed: { task: req.task, fencing: res.fencing } } });
-  const rc = receipt(c, ctx, 'delivered', { files, confirmedSha: after.sha, mainUnchanged: mainBefore === mainAfter });
+  const rc = receipt(c, ctx, 'delivered', { files, confirmedSha: after.sha, mainUnchanged });
   transition(c);
   return rc;
 }
@@ -257,26 +267,43 @@ function pending(c) {
   }
   return out;
 }
+// Lock: created atomically (wx) with a per-instance nonce; heartbeat refreshes ts per request; a stale lock (dead pid, or ts older than lockStaleMs
+// which also covers PID reuse) is taken over by an atomic rename that is verified against the content that was judged stale. A lock that turns out
+// to belong to someone else is restored (link, no overwrite), and release only removes a lock that still carries this instance's nonce.
+function lockWrite(file, o, flag) { fs.writeFileSync(file, JSON.stringify(o), { flag }); }
 function acquireLock(d, c) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try { fs.writeFileSync(d.lock, JSON.stringify({ pid: process.pid, ts: Date.now() }), { flag: 'wx' }); return; } catch (_) {}
-    let o = null; try { o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); } catch (_) {}
+  const me = { pid: process.pid, ts: Date.now(), nonce: crypto.randomBytes(8).toString('hex') };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { lockWrite(d.lock, me, 'wx'); return me; } catch (_) {}
+    let raw = null; try { raw = fs.readFileSync(d.lock, 'utf8'); } catch (_) { continue; }
+    let o = null; try { o = JSON.parse(raw); } catch (_) {}
     let alive = false;
     if (o && Number.isInteger(o.pid)) { try { process.kill(o.pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
     const fresh = o && Number.isFinite(o.ts) && Date.now() - o.ts < c.lockStaleMs;
-    if (alive && fresh) break;                                   // a live, recent owner: never steal
-    try { fs.unlinkSync(d.lock); } catch (_) {}                  // dead owner, unparsable or too old: stale
+    if (alive && fresh) break;                                   // a live, recently refreshed owner: never steal
+    const take = d.lock + '.take.' + me.nonce;
+    try { fs.renameSync(d.lock, take); } catch (_) { continue; }  // somebody else took it first
+    let moved = null; try { moved = fs.readFileSync(take, 'utf8'); } catch (_) {}
+    if (moved === raw) { try { fs.unlinkSync(take); } catch (_) {} continue; }   // exactly the stale lock that was judged: gone, retry wx
+    try { fs.linkSync(take, d.lock); } catch (_) {}              // it was a different (newer) lock: give it back
+    try { fs.unlinkSync(take); } catch (_) {}
+    break;
   }
   throw new Error('another broker instance holds ' + d.lock);
 }
+function heartbeat(d, me) {
+  try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce !== me.nonce) return false; const t = d.lock + '.hb.' + me.nonce; lockWrite(t, Object.assign({}, me, { ts: Date.now() }), 'w'); fs.renameSync(t, d.lock); return true; } catch (_) { return false; }
+}
+function releaseLock(d, me) { try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce === me.nonce) fs.unlinkSync(d.lock); } catch (_) {} }
 function runOnce(c) {
   const d = ensure(c);
   const v = verifyAudit(c); if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt);
-  acquireLock(d, c);
+  const me = acquireLock(d, c);
   const results = [];
   try {
     pruneQuarantine(c);
     for (const p of pending(c)) {
+      heartbeat(d, me);
       let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'retry', error: core.redact(String(e.message)) }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error, transient: true } }); } catch (_) {} }
       if (r.status === 'retry') {                                // transient (origin unreachable, push failed): retried, never marked done until exhausted
         const af = path.join(d.done, p.key + '.attempts'); const n = (fs.existsSync(af) ? Number(fs.readFileSync(af, 'utf8')) || 0 : 0) + 1;
@@ -285,12 +312,12 @@ function runOnce(c) {
       } else fs.writeFileSync(path.join(d.done, p.key), r.status + '\n');
       results.push({ request: p.name, status: r.status });
     }
-  } finally { try { fs.unlinkSync(d.lock); } catch (_) {} }
+  } finally { releaseLock(d, me); }
   return results;
 }
 function watch(c, intervalMs) { const tick = () => { try { const r = runOnce(c); if (r.length) console.log(JSON.stringify(r)); } catch (e) { console.error('broker:', core.redact(e.message)); } }; tick(); return setInterval(tick, intervalMs); }
 
-module.exports = { lsRemote, ensureRepo, pruneQuarantine, loadConfig, runOnce, processRequest, verifyAudit, readAudit, transition, pending, dirs, watch };
+module.exports = { acquireLock, heartbeat, releaseLock, lsRemote, ensureRepo, pruneQuarantine, loadConfig, runOnce, processRequest, verifyAudit, readAudit, transition, pending, dirs, watch };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const cmd = a[0]; const ci = a.indexOf('--config');
