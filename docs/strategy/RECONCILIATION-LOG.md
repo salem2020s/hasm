@@ -12,6 +12,7 @@ Abbreviations: REG = [batch0/QUESTION-REGISTER.md](batch0/QUESTION-REGISTER.md);
 | P-02 | The register's Batch field was `TBD [WS-x]`. | Replaced by `BATCH-1`, `BATCH-2` or `both` plus the unchanged workstream tag, by the rule in batch0/README.md section 6 (direct task reference, else same-area tasks, else dominant batch of the workstream). Result: BATCH-1 150, BATCH-2 67, both 6 (223 entries). |
 | P-03 | Counts changed through P-01: questions 221 to 223, OPEN 23 to 25, PO approval Y 110 to 112, validation blocks 14 to 16, class PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE 7 to 8, PRODUCT-BEHAVIOUR 75 to 76, ADM 10 to 11, UI 4 to 5. | Updated in REG conventions, ANSWER-REGISTER.md, batch0/README.md and OWNER-DECISIONS-OUTSTANDING.md (Q-ADM-011 and Q-UI-005 appear in Sitting F; the validation blocker row lists them). APPROVED 54 and PROPOSED 144 are unchanged. |
 | P-04 | The register referred to a companion `../BATCHES-AND-INVENTORY.md` (never created) and to the owner decision package as "on a branch, not on main". | The companion documents are the files listed in [README.md](README.md); the package is now at `docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` on this branch and links are relative. |
+| P-05 | The 2026-12-14 owner acceptance required reconciliation of the 223 entries. | See section D (process result): per-entry "Reconciled" lines, ANSWER-REGISTER.md disposition column, rewritten OWNER-DECISIONS-OUTSTANDING.md, D-633. |
 
 ## B. Contradictions of fact
 
@@ -38,3 +39,16 @@ Abbreviations: REG = [batch0/QUESTION-REGISTER.md](batch0/QUESTION-REGISTER.md);
 ## C. Not reconciled / owner confirmation needed
 
 C-05, C-06, C-08, C-10, C-13 (Linux scope) and C-14 need a one-line owner confirmation; C-09 needs the lead's tracker clean-up. The task-to-question mapping of P-01 is a proposal for the independent reviewer to verify.
+
+## D. Conflicts found by the Batch 0 reconciliation of the owner acceptance (2026-12-14; reported once, none resolved silently)
+
+Process result (P-05): every register entry carries one "Reconciled" line (ACCEPTED-APPROVED 54, ACCEPTED-RECOMMENDED 79, ACCEPTED-CONDITIONAL 65, OPEN 25); ANSWER-REGISTER.md has the "Reconciled disposition" column and keeps the original status counts as history; OWNER-DECISIONS-OUTSTANDING.md is the consolidated residual-action report; the acceptance is recorded as D-633 and `OWNER-2026-12-14-BATCH0-ACCEPTANCE`. Full text of each item: Part 2 of the three fragments in [batch0/reconciliation](batch0/reconciliation/); owner-facing view: section 5 of [batch0/OWNER-DECISIONS-OUTSTANDING.md](batch0/OWNER-DECISIONS-OUTSTANDING.md).
+
+| Id | Conflict | Treatment |
+|---|---|---|
+| C-18 | R1: Q-ACC-008 accepted default (restrict back-dating) versus register answer "default off"; Q-PRT-005 decided permission-aware labels versus proposed official names; Q-ACC-004 option B (restated comparatives) is new scope; IFRS-based recommendations versus D-550; sources below the hierarchy (bunud.ai, IASB project page, Deloitte IAS Plus, SANA) | Decided defaults stay until the security review (Q-PRT-005); A stays implemented for Q-ACC-004 (owner decision D1); IFRS read as design direction only; weak sources not used as authority |
+| C-19 | R2: Q-S9 refusal of tracked items versus SRS 9.1 and D-256 CQ-4/CQ-5 (reverses an explicit D-530 choice); Q-CDF-010 versus SRS 12 bullet 2, 19.5, 21.7 and D-024; Q-CASH-004/005/006 premises outdated against merged migration 0071 (forward-fix migrations needed); D-206 wrongly cited for cheque mappings; Q-CASH-013 split (FX differences OPEN) | Both scope conflicts are owner decisions D3 and D4; 0071 forward-fixes need exact-hash authorization later; citation corrected to D-313 P1-A, P11, D-618 |
+| C-20 | R3: Q-SEC-008 versus D-627 (no further antivirus provider); Q-SEC-005 option A versus D-279 (4); no migration-number allocation exists and the system 0049 drafts collide; Q-WIN-005 matrix differs from the earlier register proposal; Q-LIC-005 extends D-595; D-569 licensing blocker unchanged | D-627 stays unless the owner records a scope change (D5); D6 for the certificate model; lead allocates numbers (Q-ADM-010); the rest recorded as interpretations |
+
+Section C above stays valid; these three rows add owner-awareness items D1-D9 of OWNER-DECISIONS-OUTSTANDING.md.
+
