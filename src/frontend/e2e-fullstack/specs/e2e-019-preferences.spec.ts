@@ -105,9 +105,10 @@ test("E2E-019b preferences are per user: another user neither sees nor changes t
   expect(otherKeys).toHaveLength(1);
   expect(otherKeys[0]!.value).toBe("25");
 
-  // company-scoped keys: a company the user belongs to is accepted (no row yet), one he does not belong to is refused for read and list
+  // company-scoped keys: a company the user belongs to is accepted (a row may exist from an earlier scenario), one he does not belong to is refused for read and list
   expect((await selectCompany(admin, state.companyA.id)).status()).toBe(200);
-  expect((await admin.get(url(`/notificationsSeen?companyId=${state.companyA.id}`))).status()).toBe(404);
+  // accepted = never 403: 404 when no row exists, 200 when an earlier scenario of the suite (E2E-015, Notification Center) left its seen watermark for this user and company; the scenario must not depend on suite order
+  expect([200, 404], "a member's company is accepted").toContain((await admin.get(url(`/notificationsSeen?companyId=${state.companyA.id}`))).status());
   expect((await admin.get(url(`/notificationsSeen?companyId=${state.companyB.id}`))).status(), "not a member of company B").toBe(403);
   expect((await admin.get(url(`?companyId=${state.companyB.id}`))).status()).toBe(403);
 
