@@ -40,6 +40,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await overflow.focus();
     await page.keyboard.press("ArrowDown");
     await expect(page.getByTestId("quick-access")).toBeVisible();
+    await expect(page.getByTestId("quick-access").locator("[role=menuitem], [role=menuitemcheckbox]").first()).toBeFocused();
     await page.keyboard.press("End");
     await expect(page.getByTestId("quick-access-customize")).toBeFocused();
     await page.keyboard.press("Enter");

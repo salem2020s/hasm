@@ -139,9 +139,13 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
   const active = showSecondary || showBottom || showStatus;
 
   // Drawer focus management: move focus into the sheet when it opens, give it back to the previous element when it closes.
-  useEffect(() => {
+  // The opener is captured in a layout effect declared before the measuring layout effects below: reading layout there applies `inert` to the page, which would blur the focused element before a passive effect could record it.
+  useLayoutEffect(() => {
     if (!drawer) return;
     opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  }, [drawer]);
+  useEffect(() => {
+    if (!drawer) return;
     drawerEl.current?.querySelector<HTMLElement>(".workspace-close")?.focus();
     const release = lockBodyScroll();
     return () => {

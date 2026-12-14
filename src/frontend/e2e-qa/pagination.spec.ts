@@ -95,8 +95,8 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
 
     // R4-5: the shared list toolbar. Default state, an applied search or filter with Clear visible (also while the filters are folded), and the cleared state.
     const APPLY: Record<string, (page: Page, t: (k: string) => string) => Promise<void>> = {
-      parties: async (page, t) => { await page.getByLabel(t("pty.search")).fill("1"); },
-      "stock-documents": async (page, t) => { await page.getByLabel(t("stock.search")).fill("REF-1"); },
+      parties: async (page, t) => { await page.getByLabel(t("pty.search"), { exact: true }).fill("1"); },
+      "stock-documents": async (page, t) => { await page.getByLabel(t("stock.search"), { exact: true }).fill("REF-1"); },
       journal: async (page, t) => { await page.getByLabel(t("jrn.filter_status")).selectOption("posted"); await page.getByRole("button", { name: t("jrn.apply_filters") }).click(); },
       "cash-vouchers": async (page, t) => { await page.getByLabel(t("cashd.filter_status")).selectOption("draft"); },
       "cash-transfers": async (page, t) => { await page.getByLabel(t("cashd.filter_status")).selectOption("draft"); },
