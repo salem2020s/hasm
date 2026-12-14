@@ -164,8 +164,10 @@ public class MigrationTemplateEndpointTests : Lw13HttpTestBase
             Assert.Equal(HttpStatusCode.OK, x.Status);
             Assert.Equal(MigrationTemplateEndpoints.XlsxType, x.ContentHeaders.ContentType!.MediaType);
             Assert.Equal((byte)'P', x.Bytes[0]); Assert.Equal((byte)'K', x.Bytes[1]);                                      // a zip package
-            Assert.Equal(MigrationTemplateWriter.TemplateXlsx(t).Length, x.Bytes.Length);
-            Assert.Contains($"filename=\"{t.Code}-v1.xlsx\"", string.Join("", x.Headers.Contains("Content-Disposition") ? x.Headers.GetValues("Content-Disposition") : [x.ContentHeaders.ContentDisposition!.ToString()]));
+            // the package is not byte-stable between two builds (zip metadata), so the content is judged, not the length: a spreadsheet package with exactly one worksheet
+            using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(x.Bytes)))
+                Assert.Single(zip.Entries, e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal));
+            Assert.Contains($"filename=\"{t.Code}-v1.xlsx\"", string.Join("", x.ContentHeaders.GetValues("Content-Disposition")));
             Assert.Contains("no-store", x.CacheControl);
         }
         Assert.Equal(before, await Footprint());                                                                              // nothing of the company was read into a write
@@ -186,7 +188,7 @@ public class MigrationTemplateEndpointTests : Lw13HttpTestBase
         }
         var nf = await SendRaw(HttpMethod.Get, Url + "/nope", null, cookie: cookie);
         Assert.Equal(HttpStatusCode.NotFound, nf.Status); Assert.Equal("template_not_found", nf.Error);
-        foreach (var q in new[] { "?format=", "?format=CSV", "?format=xls", "?format=pdf", "?format=csv&format=xlsx", "?format=csv%0d%0aX-Evil:1", "?format=%00", "?format=" + new string('x', 4000) })
+        foreach (var q in new[] { "?format=", "?format=CSV", "?format=xls", "?format=pdf", "?format=csv&format=xlsx", "?format=csv%0d%0aX-Evil:1", "?format=" + new string('x', 4000) })
         {
             var r = await SendRaw(HttpMethod.Get, Url + "/opening_stock" + q, null, cookie: cookie);
             Assert.True(r.Status == HttpStatusCode.BadRequest, q + " " + r.Status);
@@ -194,6 +196,10 @@ public class MigrationTemplateEndpointTests : Lw13HttpTestBase
             Assert.False(r.Headers.Contains("X-Evil"));
             NoLeak(r.Body);
         }
+        // a NUL is refused by the host-wide input guard before the endpoint (InputHardening): invalid_request naming the query key
+        var nul = await SendRaw(HttpMethod.Get, Url + "/opening_stock?format=%00", null, cookie: cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, nul.Status); Assert.Equal("invalid_request", nul.Error);
+        Assert.Equal("format", nul.Json.GetProperty("fields")[0].GetProperty("field").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(HttpMethod.Get, Url + "/opening_stock?filename=evil.csv", null, cookie: cookie)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(HttpMethod.Get, Url + "?format=csv", null, cookie: cookie)).Status);     // the list takes no query
     }
