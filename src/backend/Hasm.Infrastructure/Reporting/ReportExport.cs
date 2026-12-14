@@ -100,6 +100,10 @@ public sealed class ReportExportService(CompanyAuditedTransactions transactions,
         return ConfigResult<ExportFile>.Ok(new ExportFile(file, $"{request.FileStem}.{renderer.Extension}", renderer.ContentType));
     }
 
+    /// <summary>Audits a bulk delivery of a complete report as an inline JSON response (the report designer run route), with the same record as a file export (fmt=json). Called BEFORE any data is returned; a failure to audit propagates, so nothing is delivered unaudited.</summary>
+    public Task AuditInlineDeliveryAsync(Guid companyId, Guid userId, ReportDocument document, CancellationToken ct = default)
+        => AuditAsync(new ReportExportRequest(companyId, userId, document, "json", null, "inline"), "json", ReportAuditEvents.Exported, document.RowCount, 0, "ok", ct);
+
     private async Task AuditAsync(ReportExportRequest r, string format, short eventType, long rows, long bytes, string outcome, CancellationToken ct)
     {
         var filters = r.Document.FiltersSummary.Length > 300 ? r.Document.FiltersSummary[..300] : r.Document.FiltersSummary;

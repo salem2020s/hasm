@@ -114,6 +114,7 @@ public static class ReportDesignerEndpoints
 
     private static Task<IResult> Definitions(HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
     {
+        if (http.Request.Query.Count > 0) return Invalid("query");
         var r = await svc.DiscoverAsync(user, company, http.RequestAborted);
         return CompanyConfigurationEndpoints.Map(r, list => new
         {
@@ -129,7 +130,8 @@ public static class ReportDesignerEndpoints
     });
 
     private static Task<IResult> List(HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
-        CompanyConfigurationEndpoints.Map(await svc.ListAsync(user, company, http.RequestAborted), l => new { designs = l.Select(h => Header(h)) }));
+        http.Request.Query.Count > 0 ? Invalid("query")
+        : CompanyConfigurationEndpoints.Map(await svc.ListAsync(user, company, http.RequestAborted), l => new { designs = l.Select(h => Header(h)) }));
 
     private static Task<IResult> Get(Guid id, int? version, HttpContext http, AccessService access) => Gate(http, access, async (svc, user, company) =>
     {
@@ -201,10 +203,20 @@ public static class ReportDesignerEndpoints
         if (bad is not null) return bad;
         var b = string.IsNullOrWhiteSpace(text) ? new RunBody(null, null) : Parse<RunBody>(text);
         if (b is null) return CompanyConfigurationEndpoints.Error(400, "design_invalid_json");
+        // Review M-1: the run delivers the COMPLETE base result (up to the row cap), so it passes the same admission control as a file export (SA-06) and is audited BEFORE any data is returned.
+        var (admission, slot, retryAfter) = http.RequestServices.GetRequiredService<ExportGate>().TryEnter(user);
+        if (slot is null)
+        {
+            http.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+            return CompanyConfigurationEndpoints.Error(429, admission == ExportAdmission.RateLimited ? "export_rate_limited" : "export_busy");
+        }
+        using var _ = slot;
         var r = await svc.RunAsync(user, company, id, b.Version, b.Filters, http.RequestAborted);
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         await using var source = r.Value!.Source;
         var res = r.Value.Result;
+        // the audit document only carries identity, filters and row count; the base document is disposed once, through `source` above
+        await http.RequestServices.GetRequiredService<ReportExportService>().AuditInlineDeliveryAsync(company, user, ReportDesignExport.ToDocument(r.Value!), http.RequestAborted);
         var types = res.Columns.Select(c => c.Type).ToArray();
         return Results.Json(new
         {

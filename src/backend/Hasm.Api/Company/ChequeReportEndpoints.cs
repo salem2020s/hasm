@@ -59,5 +59,5 @@ public static class ChequeReportEndpoints
         return await LedgerReportEndpoints.ExportAsync(http, exporter, actor.CompanyId, actor.UserId, format!, columns, stem, () => svc.DocumentAsync(actor.UserId, actor.CompanyId, filter, http.RequestAborted), lang);
     }
 
-    private static string StateName(ChequeState s) => s switch { ChequeState.Portfolio => "portfolio", ChequeState.Deposited => "deposited", ChequeState.UnderCollection => "under_collection", ChequeState.Collected => "collected", ChequeState.Returned => "returned", ChequeState.Cancelled => "cancelled", _ => "endorsed" };
+    private static string StateName(ChequeState s) => s switch { ChequeState.Portfolio => "portfolio", ChequeState.Deposited => "deposited", ChequeState.UnderCollection => "under_collection", ChequeState.Collected => "collected", ChequeState.Returned => "returned", ChequeState.Cancelled => "cancelled", ChequeState.Endorsed => "endorsed", _ => throw new InvalidOperationException("unmapped cheque state " + s) };
 }

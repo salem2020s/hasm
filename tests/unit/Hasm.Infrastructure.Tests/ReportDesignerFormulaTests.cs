@@ -26,6 +26,16 @@ public sealed class ReportDesignerFormulaTests
         return FormulaEvaluator.TryEvaluate(ast!, ctx, out var v, out var eerr) ? (v, null) : (null, eerr!.Code);
     }
 
+    [Fact]
+    public void If_with_a_missing_operand_in_the_condition_is_null_never_the_else_branch()
+    {
+        var v = new Dictionary<string, decimal?> { ["a"] = null, ["b"] = 4m, ["n"] = 3m, ["x"] = 1m, ["y"] = 2m, ["r"] = 1.5m };
+        Assert.Null(Run("if(a > 0, a, 0)", v).Value);
+        Assert.Null(Run("if(b > a, 1, 2)", v).Value);
+        Assert.Null(Run("if(a > 0, a, 0)", v).Error);
+        Assert.Equal(1m, Run("if(b > 0, 1, 2)", v).Value);
+    }
+
     [Theory]
     [InlineData("a + b", "14")]
     [InlineData("a - b * 2", "2")]
@@ -116,7 +126,7 @@ public sealed class ReportDesignerFormulaTests
         var v = new Dictionary<string, decimal?> { ["a"] = null, ["b"] = 4m, ["n"] = 1m, ["x"] = 1m, ["y"] = 1m, ["r"] = 1m };
         Assert.Null(Run("a + b", v).Value);
         Assert.Null(Run("a * 0", v).Value);
-        Assert.Equal("2", Run("if(a > 1, 1, 2)", v).Value?.ToString());
+        Assert.Null(Run("if(a > 1, 1, 2)", v).Value);       // integration review L-3: a missing operand in the condition is null, not the else branch
     }
 
     [Fact]

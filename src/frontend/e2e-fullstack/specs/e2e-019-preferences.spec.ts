@@ -1,7 +1,7 @@
 import { expect, test, apiContext, signInApi, selectCompany, API_HEADERS, apiUrl, state } from "../support";
 
 /**
- * E2E-017 user preferences through the REAL API (`/api/v1/me/preferences`, D-297), no mocked response. Exactly what `PreferenceEndpoints` and `UserPreferenceService` implement: the user is always the session's user
+ * E2E-019 user preferences through the REAL API (`/api/v1/me/preferences`, D-297), no mocked response. Exactly what `PreferenceEndpoints` and `UserPreferenceService` implement: the user is always the session's user
  * (per-user isolation), `If-Match` is mandatory for writes (428 when absent, 412 `revision_conflict` with `currentRevision` when stale, "0" = create), the key registry and the value schema refuse an unknown key (`unknown_key`) and an
  * out-of-range value (`invalid_value`), a malformed scope is `invalid_scope`, a company the user is not a member of is 403, and nothing is readable without a session (401). The key used is `pageSize` (enum "25","50","100","200").
  * Cleans up the rows it creates (DELETE with the revision) so it works alone and in any suite order.
@@ -23,7 +23,7 @@ async function clear(api: Awaited<ReturnType<typeof apiContext>>) {
   if (rev > 0) expect((await api.delete(url(`/${KEY}`), { headers: im(rev) })).status(), "cleanup").toBe(204);
 }
 
-test("E2E-017a preferences: read, write an allowed key, read back, revision rules, refusals and no session", async () => {
+test("E2E-019a preferences: read, write an allowed key, read back, revision rules, refusals and no session", async () => {
   // no session: nothing is readable or writable
   const anon = await apiContext();
   expect((await anon.get(url())).status()).toBe(401);
@@ -85,7 +85,7 @@ test("E2E-017a preferences: read, write an allowed key, read back, revision rule
   await api.dispose();
 });
 
-test("E2E-017b preferences are per user: another user neither sees nor changes them, and a company the user is not a member of is refused", async () => {
+test("E2E-019b preferences are per user: another user neither sees nor changes them, and a company the user is not a member of is refused", async () => {
   const admin = await apiContext();
   await signInApi(admin, "admin");
   await clear(admin);

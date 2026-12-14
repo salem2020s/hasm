@@ -10,7 +10,7 @@ Everything below was seen in command output in this supervised session unless it
 | P3 | `GET /receivables/ageing/export` (live) and `GET /receivables/statement` (fail-closed 501 while no entry source is registered, NEEDS N-7) | `Company/ReceivablesStatementEndpoints.cs`, `Reporting/ReceivablesReportDocuments.cs` |
 | P4 | `GET /api/v1/company/cheques/report?format=` | `Company/ChequeReportEndpoints.cs`, `Reporting/ChequeReportDocuments.cs` |
 | P5 | Report designer backend (3.25 a, b, c, e): strict design model, validator, closed formula grammar (decimal only), grouping/subtotals/chart series engine, nine producer adapters, service with ownership/sharing/versioning rules, export document, nine endpoints answering 501 until a real store exists | `Reporting/Designer/*`, `Company/ReportDesignerEndpoints.cs`, contract `docs/api-contracts/report-designer.md` |
-| P6 | e2e specs E2E-017 (preferences) and E2E-018 (session company) + FINDING | `src/frontend/e2e-fullstack/specs/*`, `docs/E2E-FULLSTACK.md` |
+| P6 | e2e specs E2E-019 (preferences; renumbered from E2E-017 at integration, the number was taken by the cheques and receivables spec) and E2E-018 (session company) + FINDING | `src/frontend/e2e-fullstack/specs/*`, `docs/E2E-FULLSTACK.md` |
 
 Contracts for Codex: `operational-reports.md`, `stock-valuation-export.md`, `receivables-statement.md`, `cheque-report.md`, `report-designer.md`.
 

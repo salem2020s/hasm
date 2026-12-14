@@ -386,16 +386,20 @@ public static class FormulaEvaluator
                 };
             }
             case FormulaIf f:
-                return Compare(f.Condition, ctx) ? Eval(f.Then, ctx) : Eval(f.Else, ctx);
+            {
+                // a missing (null) operand in the condition makes the whole result null, never the else branch (contract: "a missing operand makes the result null (never 0)")
+                if (Compare(f.Condition, ctx) is not { } taken) return null;
+                return taken ? Eval(f.Then, ctx) : Eval(f.Else, ctx);
+            }
             case FormulaCall c: return Call(c, ctx);
             default: throw new FormulaException("formula_syntax");
         }
     }
 
-    private static bool Compare(FormulaCompare c, IFormulaContext ctx)
+    private static bool? Compare(FormulaCompare c, IFormulaContext ctx)
     {
         var l = Eval(c.Left, ctx); var r = Eval(c.Right, ctx);
-        if (l is null || r is null) return false;
+        if (l is null || r is null) return null;
         return c.Op switch { "<" => l < r, "<=" => l <= r, ">" => l > r, ">=" => l >= r, "=" => l == r, _ => l != r };
     }
 
