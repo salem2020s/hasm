@@ -6,19 +6,8 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Sales;
-using Microsoft.AspNetCore.Http.Metadata;
 
 namespace Hasm.Api.Company;
-
-public static class SalesDocumentSetup
-{
-    public static IServiceCollection AddHasmSalesDocuments(this IServiceCollection services)
-    {
-        services.AddSingleton(sp => new SalesDocumentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>()));
-        services.AddSingleton(sp => new SalesDocumentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<SalesDocumentService>()));
-        return services;
-    }
-}
 
 /// <summary>
 /// /api/v1/company/sales-documents (Phase 3.16 S1 side table; contract <c>docs/api-contracts/sales-documents.md</c>): the sales HEADER (reference, customer reference, representative) of a sales document. <b>INERT today: production registers NO sales
@@ -29,14 +18,20 @@ public static class SalesDocumentSetup
 public static class SalesDocumentEndpoints
 {
     public const string Root = "/api/v1/company/sales-documents";
-    private sealed class BodyLimit : IRequestSizeLimitMetadata { public long? MaxRequestBodySize => StrictJson.MaxBytes; }
+
+    public static IServiceCollection AddHasmSalesDocuments(this IServiceCollection services)
+    {
+        services.AddSingleton(sp => new SalesDocumentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>()));
+        services.AddSingleton(sp => new SalesDocumentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<SalesDocumentService>()));
+        return services;
+    }
 
     public static void MapSalesDocumentEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup(Root).RequireAuthorization();
         g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
         g.MapGet("/{id:guid}", Get);
-        g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(new BodyLimit());
+        g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(new StrictJson.BodyLimit());
     }
 
     public static object Body(SalesDetailsView v) => new
