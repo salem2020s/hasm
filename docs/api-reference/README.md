@@ -10,6 +10,8 @@ Status: produced by LW-BATCH1 / LW-M15 (T-ADM-004). Documentation only. Every fa
 - Shared behaviour is documented once in [CONVENTIONS.md](CONVENTIONS.md) and not repeated per route.
 - A new group file follows [TEMPLATE.md](TEMPLATE.md).
 
+A generated alphabetical index of all documented routes is in [ROUTE-INDEX.md](ROUTE-INDEX.md) (script: `docs/evidence/lw-batch1/lw-m15/tools/gen-route-index.js`).
+
 ## Status vocabulary
 | Status | Meaning |
 |---|---|
