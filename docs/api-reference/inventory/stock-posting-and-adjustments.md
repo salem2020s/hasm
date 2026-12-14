@@ -20,7 +20,7 @@ Stock document posting uses `If-Match`. An adjustment is immutable, so its posti
 Posting body: `id,documentId,docType,effectiveDate,postedAtUtc,postedBy,costOperationId,accountingVersionId,journalEntryId,totalValue,accountingState,replayed,journalStatus,reversal,lines[]` (`StockPostingEndpoints.cs:36-42`). Adjustment body: `id,stocktakeId,stocktakeNumber,branchId,warehouseId,adjustmentDate,number,fiscalYearId,createdBy,createdAtUtc,replayed,lines[],posting` (`StockAdjustmentEndpoints.cs:41-56`). Whether amounts and quantities are JSON strings or numbers is determined by the view records and is NOT DETERMINABLE from these endpoint files.
 
 ## Not included
-Costing method and valuation rules (see `docs/api-contracts/stock-valuation-export.md`); stock documents and stocktakes themselves (see [stock documents and stocktake](stock-documents-and-stocktake.md) when present).
+Costing method and valuation rules (see `docs/api-contracts/stock-valuation-export.md`); stock documents and stocktakes themselves (see [stock documents](stock-documents.md) and [stocktakes](stocktakes.md)).
 
 ## Sources
 - `src/backend/Hasm.Api/Company/StockPostingEndpoints.cs:23-76`
