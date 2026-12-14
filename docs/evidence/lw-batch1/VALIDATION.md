@@ -31,3 +31,14 @@ Date: 2026-12-14 (session date). Base SHA c0f0b6facb042c3aa3a07bd2d1302177947543
 Gap: the SQL path of `OpenItemsExportService` (branch scope) is not covered by a PostgreSQL class.
 
 Validated HEAD: 4140c0cbfbe675006eafb47a9ba1355d6559e0e2
+
+## LW-M18 (M-A enumeration, M-C drills; tests and docs only, no production code changed, no PostgreSQL class, no UI)
+
+| step | command | result |
+|---|---|---|
+| 1 | solution build | unchanged production sources since the LW-M17 build; the unit test project rebuilt with 0 warnings, 0 errors |
+| 2 | `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --no-build -c Release` | total 5952, passed 5952, failed 0, skipped 0 (10 new: Lw18 KeyRotationDrillTests 3, PurgeEnablementTests 7) |
+| 3 | Hasm.Api.Tests | not re-run: no file of that project or of Hasm.Api changed since the LW-M17 run (449 passed) |
+| 4 | PostgreSQL | not applicable |
+
+Validated HEAD: be6129b26 (full hash in git log; M-B and part of M-A remain open, see STATE.md)
