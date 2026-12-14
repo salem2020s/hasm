@@ -54,6 +54,38 @@ class Stripper(unittest.TestCase):
     def test_overlong_pipe_line_counted_and_dropped(self):
         pt = self.m.PipeTerminal(os.open(os.devnull, os.O_RDONLY)); self.assertEqual(pt.buf_feed('x' * 70000 + '\nok\n'), ['ok']); self.assertEqual(pt.ignored, 1)
 
+class BareCR(unittest.TestCase):
+    """PipeTerminal splits on LF, CRLF and a bare CR; no command may be formed across a break (review L-CR)."""
+    def setUp(self): T.install_fakes(); self.m = T.load(tempfile_dir())
+    def pt(self): return self.m.PipeTerminal(os.open(os.devnull, os.O_RDONLY))
+    def test_bare_cr_never_merges_into_a_command(self):
+        for text, want in (('/ex\rit\n', ['/ex', 'it']), ('/fin\rish\n', ['/fin', 'ish']), ('/ex\r\nit\n', ['/ex', 'it']), ('/ex\nit\n', ['/ex', 'it'])):
+            out = self.pt().buf_feed(text); self.assertEqual(out, want, repr(text))
+            self.assertNotIn('/exit', out); self.assertNotIn('/finish', out)
+    def test_mixed_terminators(self):
+        self.assertEqual(self.pt().buf_feed('a\rb\nc\r\nd\n'), ['a', 'b', 'c', 'd'])
+        self.assertEqual(self.pt().buf_feed('a\r\rb\n\n\r\nc\r'), ['a', 'b', 'c'])   # empty lines are dropped, a trailing CR ends the line
+    def test_cr_inside_a_sequence_aborts_it_at_the_break(self):
+        self.assertEqual(self.pt().buf_feed('x\x1b[4\r/status\n'), ['x', '/status'])
+        self.assertEqual(self.pt().buf_feed('\x1b]0;ti\rtle\n'), ['tle'])
+    def test_cr_at_chunk_end_then_lf_is_one_break_without_empty_line(self):
+        pt = self.pt(); out = []
+        for c in ('/ex\r', '\nit\n'): out += pt.buf_feed(c)
+        self.assertEqual(out, ['/ex', 'it'])
+        pt = self.pt(); out = []
+        for c in ('/ex\r', '\r', '\n', 'it\n'): out += pt.buf_feed(c)
+        self.assertEqual(out, ['/ex', 'it']); self.assertNotIn('/exit', out)
+        pt = self.pt(); out = []
+        for c in ('/exit\r', '\n/status\n'): out += pt.buf_feed(c)
+        self.assertEqual(out, ['/exit', '/status'])
+    def test_cr_split_halves_are_not_executable_commands(self):
+        self.assertEqual(self.pt().buf_feed('/ex\rit\n'), ['/ex', 'it'])
+        self.assertTrue(self.pt().buf_feed('/ex\rit\n')[0] not in ('/exit', '/finish', '/status'))
+    def test_trailing_escape_before_text_current_behaviour(self):
+        # pinned (L6/L7, accepted): ESC X starts a string-type sequence which consumes the rest of the line
+        self.assertEqual(self.m.clean_line('/exit\x1bXnow'), '/exit')
+        self.assertEqual(self.pt().buf_feed('/exit\x1bXnow\n/status\n'), ['/exit', '/status'])
+
 def tempfile_dir():
     import tempfile; return tempfile.mkdtemp()
 
