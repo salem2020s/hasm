@@ -108,6 +108,13 @@ public static class ReportDesignerEndpoints
         http.Response.Headers.CacheControl = "no-store";
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
+        // permission BEFORE the "not enabled" answer (LW-M6 integration, 403 before 501): a member holding none of the designer codes is refused the same way whether or not the store exists, so the
+        // 501 never reveals the feature state to an unauthorized caller; while the codes are not registered in the catalog nobody holds them (an unknown code is denied), so every caller gets 403.
+        var designerAccess = http.RequestServices.GetRequiredService<IDesignerAccess>();
+        var holdsAny = false;
+        foreach (var code in ReportDesignerPermissions.All)
+            if (await designerAccess.HoldsAsync(actor!.UserId, actor.CompanyId, code, http.RequestAborted)) { holdsAny = true; break; }
+        if (!holdsAny) return CompanyConfigurationEndpoints.Error(403, "forbidden");
         if (!Enabled(http)) return CompanyConfigurationEndpoints.Error(501, "report_designer_not_enabled");
         return await run(http.RequestServices.GetRequiredService<ReportDesignService>(), actor!.UserId, actor.CompanyId);
     }

@@ -144,9 +144,7 @@ const ar2 = dual({
   // operational reports and report designer (LW-M6 integration)
   format_required: "صيغة التصدير مطلوبة (csv أو xlsx أو pdf).",
   statement_source_not_registered: "مصدر كشف الحساب غير مفعّل في هذه النسخة؛ لا يمكن إنتاج الكشف بعد.",
-  statement_currency_mismatch: "عملة الكشف لا تطابق عملة الحساب المحدد.",
   statement_period_invalid: "فترة الكشف غير صالحة.",
-  payload_too_large: "حجم الطلب يتجاوز الحد المسموح.",
   report_too_large: "عدد صفوف التقرير الأساسي يتجاوز الحد المسموح (50,000)؛ ضيّق المرشحات. لم يُقتطع أي شيء.",
   stale_revision: "تم تعديل السجل من مكان آخر؛ أعد تحميله ثم أعد المحاولة.",
   report_designer_not_enabled: "مصمم التقارير غير مفعّل في هذه النسخة.",
@@ -334,9 +332,7 @@ const en2 = dual({
   // operational reports and report designer (LW-M6 integration)
   format_required: "An export format is required (csv, xlsx or pdf).",
   statement_source_not_registered: "The statement source is not enabled in this version; the statement cannot be produced yet.",
-  statement_currency_mismatch: "The statement currency does not match the selected account's currency.",
   statement_period_invalid: "The statement period is not valid.",
-  payload_too_large: "The request is larger than the allowed size.",
   report_too_large: "The base report has more rows than the allowed limit (50,000); narrow the filters. Nothing was truncated.",
   stale_revision: "The record was changed elsewhere; reload it and try again.",
   report_designer_not_enabled: "The report designer is not enabled in this version.",

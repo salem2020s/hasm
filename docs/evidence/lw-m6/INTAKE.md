@@ -1,0 +1,26 @@
+# LW-M6 intake record (Cloud, branch `claude/lw-m6-integration`)
+
+Delivered package: `local/LW-M6` `761a6341` (operational reports, stock valuation, receivables statement, cheque report, report designer). Review: `docs/review-records/LW-M6-review.md` (Opus, request changes M-1, M-2, L-1..L-10; fixes recorded in `CLOUD-INTEGRATION-NOTES.md`). This record covers the SECOND round: reconciliation with `origin/main` `3c2edbfe` (Batch E #798, LW-M12 #802, #805, #809).
+
+## Merge of origin/main
+Two textual conflicts, both resolved keeping both sides:
+- `.github/workflows/backend.yml` (protected, registry bookkeeping DP-02, raise only): main's block (header 3397, LW-M12 and access-policy lines) plus the 7 LW-M6 classes. Header recomputed from the block: 3397 + 31 = 3428; 579 classes. Class counts recounted from `[PostgresFact]` in source: OperationalReportEndpointTests 5, OperationalTaxReportEndpointTests 3, StockValuationEndpointTests 5, ReceivablesStatementEndpointTests 3, ChequeReportEndpointTests 4, ReportDesignerRunTests 6, ReportDesignerIsolationTests 5 (no theories). `ci-guard --base origin/main`: 7 classes added, 0 raised, no weakening. NOT executed on PostgreSQL by this integration (hosted CI / `cloud-validate.sh` decide).
+- `errorCodes.test.ts`: main removed the LW-M12 `NOT_A_CLIENT_CODE` groups (activated, translated) and `stale_revision`/`permission_denied` entries; main's side taken, LW-M6's own entries kept.
+
+## Consistency with main's guard suites (nothing weakened)
+| Guard | Result |
+|---|---|
+| `EndpointPermissionMatrixTests.Matrix` | +6 rows: the six mutating `report-designer` routes. The five report endpoint groups have GET routes only. |
+| Designer permission order | Real defect found by reading the guards: the three designer GET routes and six POSTs answered 501 to a member holding no permission, but `EndpointReadPermissionMatrixTests` (member without permission: 403 on every GET) and the permission matrix demand 403 (`forbidden`). FIXED in `ReportDesignerEndpoints.Gate`: the designer permission check (any of the three codes) now precedes the 501 answer; while the codes are not in the catalog nobody holds them (an unknown code is denied), so every caller gets 403 (fail closed, same as LW-M12 before its activation). `ReportDesignerRunTests` is unaffected (it registers its own `IDesignerAccess`). Contract sentence updated. |
+| Read matrix, GET routes (branch/cost-center summary, tax report, stock valuation, cheque report, statement, ageing export) | Statically checked: each does `ResolveActor`, then the permission, THEN the parameters (403 before 400), so no `Query` entry is needed. |
+| `EndpointConstraintMatrixPart2Tests.Pending` | +6 designer routes declared unprobed, pins `(141, 60, 14)` -> `(141, 60, 20)`; part 1 pending 155 -> 161. Tracker row below. |
+| `RequestSizeLimitTests` (`DocumentSizedBodies`) | No new entry: designer bodies use `BodyLimit` (70,000 B, collection-bearing) and `RequestLimits.Action`; the suite passes unchanged. |
+| `errorCodes.test.ts`, messages, language QA | See the run table in the report; LW-M6 texts kept. |
+
+**TRACKER ROW (deferred requirement, LW-M6 constraint-matrix probes):** the 6 mutating report-designer routes are UNPROBED in `EndpointConstraintMatrixPart2Tests.Pending` because their permission codes are not in the catalog (owner request `docs/owner-requests/LW-M6-CATALOG-REQUEST.md`) and the design store needs the company migration (`docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md`). The ACTIVATION SLICE that registers the codes and the store MUST move each route from `Pending` into a share with a real stale-revision (`revision_conflict`) and transition race (`ConstraintRaces`) and lower the pinned counts in the same PR.
+
+## Owner requests that remain (NOT applied; routes fail closed)
+1. Catalog request `LW-M6-CATALOG-REQUEST.md` (sha256 9cfea49e...637dee): `company.reportdesigner.{design,run,share}`.
+2. Migration request `LW-M6-MIGRATION-REQUEST-1.md` (sha256 39dab9bb...afc7): design store tables.
+3. Owner decisions: `*.export` permission codes (recommended), Q-PT-4 statement sign convention, rounding half away from zero for the designer `round()`.
+The designer stays 403/501 (no store, codes unregistered) exactly like LW-M12 before activation; the other report routes are live read-only.
