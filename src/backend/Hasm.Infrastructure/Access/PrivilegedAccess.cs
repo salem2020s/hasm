@@ -21,6 +21,8 @@ public static class PrivilegedAccess
         "company.cashaccountssensitive",
         // Phase 3.15 S1: entering or overriding a purchase price decides what a purchase is valued at (plan section 6: privileged)
         "company.purchasing.pricing",
+        // LW-M12 intake: recurring document view and retry stay privileged (fail-closed, no preset role); the owner may relax them in a reviewed change.
+        "company.recurring",
         // Phase 3.15 S4a (D-313 Q-P1 A): the purchase accounting mapping decides which accounts and which tax recoverability every purchase posting will use (D-096: privileged, every action)
         "company.purchasemappings",
         // Phase 3.13 G7: the company mode policy decides which execution modes a business flow may use and so what can move stock (D-096: privileged, every action)
@@ -58,6 +60,8 @@ public static class PrivilegedAccess
         "company.purchasing.update",
         // Phase 3.16 S1: the same fail-closed reading for editing the sales details of a draft (docs/PHASE-3.16.md section 5: update is privileged; view is ordinary).
         "company.sales.update",
+        // LW-M12 intake: publishing or retiring a print template changes what issued documents look like (M-A CATALOG-REQUEST); design and print of company.printtemplates are ordinary.
+        "company.printtemplates.publish", "company.printtemplates.retire",
     };
 
     /// <summary>Resources classified as ordinary at resource level (their privileged ACTIONS, see <see cref="PrivilegedActions"/>, still count). Listing a resource here is a deliberate review decision.</summary>
@@ -80,6 +84,8 @@ public static class PrivilegedAccess
         "company.sales",
         // Phase 3.19 and 3.17 read slices: viewing the cheque register and the open items / ageing is ordinary (like the view of cash vouchers and commercial documents); neither resource has any other action.
         "company.cheques", "company.receivables",
+        // LW-M12 intake: the print-template resource is ordinary at resource level; publish and retire are listed in PrivilegedPermissions.
+        "company.printtemplates",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>

@@ -182,12 +182,13 @@ public class PrivilegeRoutingTests
         var policy = File.ReadAllText(Path.Combine(root, "src/backend/Hasm.Infrastructure/Identity/MfaPolicyService.cs"));
         Assert.Contains("internal bool UnapprovedPrivilegedChangesForTests { get; set; }", access);
         Assert.Contains("internal bool UnapprovedDowngradesForTests { get; set; }", policy);
+        Assert.Contains("internal bool UnapprovedReactivationsForTests { get; set; }", File.ReadAllText(Path.Combine(root, "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs")));
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", "backend"), "*.cs", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
             if (rel.Contains("/obj/") || rel.Contains("/bin/")) continue;
             var text = File.ReadAllText(file);
-            Assert.DoesNotMatch(@"Unapproved(PrivilegedChanges|Downgrades)ForTests\s*=", text);   // production code never turns the approval requirement off
+            Assert.DoesNotMatch(@"Unapproved(PrivilegedChanges|Downgrades|Reactivations)ForTests\s*=", text);   // production code never turns the approval requirement off
         }
     }
 

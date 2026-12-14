@@ -174,7 +174,7 @@ public class EndpointConstraintMatrixTests : JournalTestBase
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
         Assert.Equal(60, Probed.Count);
-        Assert.Equal(140, Pending.Count);   // the routes of part 2: 138 with the two inert cash voucher routes approve and reverse (3.14 S2b, D-522); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a; there is no withdraw route), 120 with the four cash transfer routes (3.14 S3a)
+        Assert.Equal(155, Pending.Count);   // 141 + the 14 LW-M12 routes that part 2 declares unprobed;   // the routes of part 2: 138 with the two inert cash voucher routes approve and reverse (3.14 S2b, D-522); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a; there is no withdraw route), 120 with the four cash transfer routes (3.14 S3a)
         await Task.CompletedTask;
     }
 

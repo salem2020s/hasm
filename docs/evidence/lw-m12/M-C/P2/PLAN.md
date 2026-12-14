@@ -1,0 +1,4 @@
+# M-C P2 PLAN: write scenarios W1 to W5 (as far as endpoints exist)
+
+`lib/stage3/writes.js`: W1 journal create/submit/post (stage 1 `run` path), W2 stock receipt/issue create/submit/approve (second user approves), W4 party and item create + update (PUT with If-Match). Each scenario returns its last HTTP status and an `effect` descriptor; `verifyEffects` reads every sampled effect back through the API (checkReadBack). W3 (commercial documents: no production route found in Hasm.Api) and W5 (inbox is read-only by FR-NC-3, decisions use the documents' own endpoints, covered by W1/W2) are reported `implemented:false`, never omitted.
+Command `writes` (--sessions, --iterations, --only, --verify-sample): runs the scenarios with bounded concurrency, then the P1 invariants (trial balance, numbering). Tests against the in-process stub: each scenario's effect read back, W2 skipped without approver, failures counted by status, invariants invoked.

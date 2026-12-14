@@ -84,7 +84,7 @@ class Base(unittest.TestCase):
         os.environ.update({'ANTHROPIC_API_KEY': SECRET, 'FAKE_TASK_STATE': str(self.state), 'FAKE_TASK_LOG': str(self.log), 'REAL_TASK_JS': str(LS / 'task' / 'local-sdk-task.js'),
                            'HASM_SDK_TASK_CMD': json.dumps([sys.executable, str(HERE / 'fake_task.py')])})
         SCRIPT.update({'turns': [], 'fail': False, 'block': False, 'prompts': [], 'interrupted': False, 'options': None, 'results': 0}); TOOLBARS.clear(); PromptSession.eofs = 0
-        self.m = load(self.tmp)
+        self.m = load(self.tmp); self.m._stdin_is_tty = lambda: True   # the fake PromptSession stands in for a real terminal
     def set_state(self, over):
         st = {'rid': RSV['reservation_id'], 'status': {'workers_enabled': True, 'admission_paused': False, 'reservations': {RSV['reservation_id']: {'status': 'RESERVED', 'token': 2}}}}
         st.update(over); self.state.write_text(json.dumps(st))
@@ -525,7 +525,7 @@ class KitScope(SupBase):   # PR-779 review M2: the scope comes only from the kit
         sh = (LS.parent / 'local-worker' / 'finish.sh').read_text()
         self.assertIn("PROTECTED='" + self.m.PROTECTED_RE.pattern + "'", sh); self.assertEqual(self.m.PROTECTED_RE.flags & re.I, re.I); self.assertIn('grep -Eiq "$PROTECTED"', sh)
         for p in ('src/backend/Hasm.Infrastructure/CompanyDatabase/Migrations/1.sql', 'src/backend/Hasm.Infrastructure/SystemDatabase/Migrations/x.cs', 'src/m/MIGRATIONS/1.sql',
-                  'tools/schema', 'tools/Verify/x', '.GitHub/x', '.claude', 'claude.MD', 'docs/session-rotation.md', '.gitattributes', '.gitmodules', 'a/.local-worker/x', '.local-worker'):
+                  'tools/schema', 'tools/Verify/x', '.GitHub/x', '.claude', 'claude.MD', 'docs/session-rotation.md', '.gitattributes', '.gitmodules', 'a/.local-worker/x', '.local-worker', 'docs/x/CLAUDE.md', 'a/b/AGENTS.md', 'a/CLAUDE.local.md', 'docs/x/.claude/settings.json', 'a/.Claude', 'AGENTS.md'):
             self.assertTrue(self.m.PROTECTED_RE.search(p), p)
             r = subprocess.run(['grep', '-Eiq', self.m.PROTECTED_RE.pattern], input=p, text=True); self.assertEqual(r.returncode, 0, p)
 
@@ -608,7 +608,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 320)   # 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 335)   # 12 more for the terminal-flood hook-up (non-TTY input, local control-sequence filter; helpers live inside the block) + 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
