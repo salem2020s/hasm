@@ -29,7 +29,7 @@ public static class BackupAuditEvents
     // 2020-2029: allocated by the lead to slice 7 (cutover). The codes are reserved here so no other feature can take them; the cutover engine is INERT (CutoverGate), nothing writes 2020-2026/2028/2029 today.
     /// <summary>Slice 7: a cutover request was filed (nothing live changed).</summary>
     public const short CutoverRequested = 2020;
-    /// <summary>Slice 7: the approval was consumed (same transaction as 2022).</summary>
+    /// <summary>Slice 7: the approval was consumed (written when claimed, same transaction as 2022).</summary>
     public const short CutoverApprovalConsumed = 2021;
     /// <summary>Slice 7: the cutover started (claimed).</summary>
     public const short CutoverStarted = 2022;
@@ -37,9 +37,9 @@ public static class BackupAuditEvents
     public const short CutoverCompleted = 2023;
     /// <summary>Slice 7: the cutover was reversed (resume BACK).</summary>
     public const short CutoverReversed = 2024;
-    /// <summary>Slice 7: the safety backup was taken and pinned.</summary>
-    public const short CutoverSafetyBackup = 2025;
-    /// <summary>Slice 7: the new checkpoint epoch started.</summary>
+    /// <summary>Slice 7 (D-149): a completed cutover was rolled back within its window (rollback command not built).</summary>
+    public const short CutoverRolledBack = 2025;
+    /// <summary>Slice 7 (D-147): AuditEpochStarted, in the system stream and as the first event of the new epoch in the business stream.</summary>
     public const short CutoverEpochStarted = 2026;
     /// <summary>Slice 7: a cutover command was refused (gate closed, validation failed). Reason codes are stable tokens.</summary>
     public const short CutoverRefused = 2027;
