@@ -140,6 +140,24 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
         return (long)(await cmd.ExecuteScalarAsync(ct))! != 0;
     }
 
+    // Only client sessions are signalled: a background worker attached to the database (an autovacuum or analyze worker started on a freshly migrated database) is owned by the superuser,
+    // so pg_terminate_backend by the database administrator fails with 42501 "permission denied to terminate process" (hosted CI flake). Such a worker ends by itself and is waited for below.
+    internal const string TerminateClientBackendsSql = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @d AND backend_type = 'client backend' AND pid <> pg_backend_pid()";
+    internal const string CountOtherSessionsSql = "SELECT count(*) FROM pg_stat_activity WHERE datname = @d AND pid <> pg_backend_pid()";
+
+    private static async Task WaitForBackgroundSessionsAsync(NpgsqlConnection conn, string database, CancellationToken ct)
+    {
+        // CREATE DATABASE ... TEMPLATE needs no other session on the source: wait (bounded) for the condition instead of failing on a worker that is about to exit; a session that stays is reported by CREATE DATABASE itself
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            await using var cmd = new NpgsqlCommand(CountOtherSessionsSql, conn);
+            cmd.Parameters.AddWithValue("d", database);
+            if ((long)(await cmd.ExecuteScalarAsync(ct))! == 0 || DateTime.UtcNow >= deadline) return;
+            await Task.Delay(100, ct);
+        }
+    }
+
     public async Task CreateCopyAsync(UpdateDbTarget live, string copy, CancellationToken ct)
     {
         if (await DatabaseExistsAsync(copy, ct)) throw new UpdateApplyException(UpdateDbCodes.CopyExists);
@@ -154,7 +172,8 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             await ExecAsync(conn, $"ALTER DATABASE {Q(live.LiveName)} WITH ALLOW_CONNECTIONS false", ct);
             try
             {
-                await ExecAsync(conn, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @d AND pid <> pg_backend_pid()", ct, ("d", live.LiveName));
+                await ExecAsync(conn, TerminateClientBackendsSql, ct, ("d", live.LiveName));
+                await WaitForBackgroundSessionsAsync(conn, live.LiveName, ct);
                 try { await ExecAsync(conn, $"CREATE DATABASE {Q(copy)} TEMPLATE {Q(live.LiveName)}", ct); }
                 catch
                 {

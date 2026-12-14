@@ -137,6 +137,37 @@ public class TrialFloorReconcilerTests
     }
 
     [Fact]
+    public void A_negative_local_floor_is_a_blocking_finding_not_a_silent_clamp()
+    {
+        var r = TrialFloorReconciler.Reconcile(In([], [], -3));
+        Assert.False(r.Consistent);
+        Assert.Contains(r.Findings, f => f.Code == TrialFindings.CounterNegative && f.Blocking);
+        Assert.Equal(0, r.InstallationFloor);   // never lowered below zero, never raised from the bad value
+        Assert.True(TrialFloorReconciler.Reconcile(In([], [], 0)).Consistent);
+    }
+
+    [Fact]
+    public void An_empty_registry_lineage_is_reported_as_a_missing_lineage_not_a_negative_counter()
+    {
+        var r = TrialFloorReconciler.Reconcile(In([], [new(Guid.Empty, Guid.NewGuid(), 5)]));
+        Assert.False(r.Consistent);
+        Assert.Contains(r.Findings, f => f.Code == TrialFindings.LineageMissing && f.Blocking);
+        Assert.DoesNotContain(r.Findings, f => f.Code == TrialFindings.CounterNegative);
+    }
+
+    [Fact]
+    public void Status_notice_codes_carry_the_trial_prefix_exactly_once()
+    {
+        var c = Guid.NewGuid(); var l = Guid.NewGuid();
+        var rec = TrialFloorReconciler.Reconcile(In([Co(c, l, 3, events: 40, chain: false), Co(Guid.NewGuid(), Guid.NewGuid(), -1)], [new(l, c, 3)]));
+        var usage = TrialUsageFactory.Build(rec, 2, 1, 1, 1);
+        var view = LicenceStatusProjection.Build(LicenceStateDerivation.Trial("license_absent", usage, Now), usage, rec);
+        Assert.Contains(view.Notices, n => n.Code == "trial_chain_invalid");
+        Assert.Contains(view.Notices, n => n.Code == "trial_counter_negative");
+        Assert.DoesNotContain(view.Notices, n => n.Code.StartsWith("trial_trial_", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Clock_rollback_beyond_the_tolerance_is_reported_and_the_effective_time_never_goes_back()
     {
         var hw = Now.AddDays(10);
@@ -194,6 +225,20 @@ public class TrialFloorReconcilerTests
         Assert.Equal([(l, 50L)], reg.Raises);
         Assert.Equal((50L, (DateTimeOffset?)Now), loc.Raised);
         Assert.All(reg.Raises, x => Assert.True(x.Item2 > 10));   // never a lower value than stored
+    }
+
+    [Fact]
+    public void A_negative_local_floor_stays_a_blocking_finding_and_the_runner_does_not_overwrite_the_local_file()
+    {
+        var loc = new Local(-3, Now.AddDays(-1));
+        var r = new TrialStartupReconciler(new Registry(), loc, new EvidenceSource(), new FixedClock(Now)).Run();
+        Assert.False(r.Consistent);
+        Assert.Contains(r.Findings, f => f.Code == TrialFindings.CounterNegative && f.Blocking);
+        Assert.Null(loc.Raised);   // the evidence is not erased: the next start sees the same negative floor and blocks again
+        // a non-negative local file is still raised as before
+        var ok = new Local(5, Now.AddDays(-1));
+        new TrialStartupReconciler(new Registry(), ok, new EvidenceSource(), new FixedClock(Now)).Run();
+        Assert.NotNull(ok.Raised);
     }
 
     [Fact]

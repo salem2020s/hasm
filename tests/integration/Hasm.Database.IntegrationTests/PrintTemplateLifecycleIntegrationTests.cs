@@ -40,7 +40,8 @@ public class PrintTemplateLifecycleIntegrationTests : B6TestBase
         await Prep(PrintTemplatePermissions.Publish);
         var t = await NewTemplate();
         var evil = await Life.PublishAsync(t.Id, "{\"v\":1,\"nodes\":[{\"t\":\"el\",\"tag\":\"script\"}]}");
-        Fails(evil, ConfigStatus.Invalid, "print_template_body_invalid:tag_not_allowed");
+        Fails(evil, ConfigStatus.Invalid, "print_template_body_invalid");
+        Assert.Equal([("body", "tag_not_allowed")], evil.Fields!.Select(f => (f.Field, f.Code)));
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Pv.Table}"));                          // nothing reached the table
         var body = Body("Invoice {{doc.number}} for {{doc.customer}}");
         var v = Ok(await Life.PublishAsync(t.Id, body));

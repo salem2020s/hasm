@@ -250,6 +250,15 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         "POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches", "POST /api/v1/company/bank-reconciliation/matches/{matchId:guid}/void",
         "POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review", "POST /api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge",
         "POST /api/v1/company/recurring/runs/{runId:guid}/retry", "POST /api/v1/company/recurring/templates/{templateId:guid}/preview",
+        // LW-M6 intake (DECLARED UNPROBED, with the reason): the six mutating routes of the report designer (Phase 3.25). Its three permission codes (company.reportdesigner.*) are NOT in the catalog (owner request LW-M6-CATALOG) and
+        // the design store needs the company migration (owner request LW-M6 migration), so no member can reach them (403 before the 501 answer) and no real revision or transition exists to race. PostgreSQL classes
+        // ReportDesignerRunTests and ReportDesignerIsolationTests exercise the routes with a test store and test access. They move into a share with a real stale-revision race when the catalog and the migration are authorized (the activation slice).
+        "POST /api/v1/company/report-designer/designs", "POST /api/v1/company/report-designer/designs/{id:guid}/versions", "POST /api/v1/company/report-designer/designs/{id:guid}/share",
+        "POST /api/v1/company/report-designer/designs/{id:guid}/disable", "POST /api/v1/company/report-designer/designs/{id:guid}/run", "POST /api/v1/company/report-designer/designs/{id:guid}/export",
+        // Phase 3.8C S4b tracking reassignment (DECLARED UNPROBED, with the reason): the privileged company.stockreassignment.* codes are in NO preset role, so no member can reach these routes without an explicit role; the stale-revision, maker-checker
+        // and gate refusals are exercised by TrackingReassignmentApiTests and the service suites (TrackingReassignmentTests); every document change is fenced by the counted revision and a row lock, so a race ends in 412 revision_conflict or 409 invalid_status.
+        "POST /api/v1/company/stock-tracking/reassignments/", "PUT /api/v1/company/stock-tracking/reassignments/{id:guid}", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/submit",
+        "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/cancel", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/approve", "POST /api/v1/company/stock-tracking/reassignments/{id:guid}/reject",
     ];
 
 
@@ -327,7 +336,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((141, 60, 14), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 14 pending: the LW-M12 routes declared unprobed above   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal((141, 60, 26), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 26 pending: the 14 LW-M12 routes, the 6 LW-M6 report designer routes and the 6 tracking reassignment routes (3.8C S4b) declared unprobed above   // 140 with the two inert cash transfer routes approve and reverse (3.14 S3b); 138 with the two inert cash voucher routes (S2b); 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
         Assert.Equal([35, 5, 7, 5, 10, 10, 11, 9, 18, 5, 6, 6, 7, 6, 1], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 6 with approve and reverse (3.14 S2b, D-522; no withdraw route) the cash transfer share is 6 with approve and reverse (3.14 S3b)
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();

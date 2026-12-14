@@ -140,6 +140,9 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         U("/api/v1/company/stock-tracking/settings"),
         // stock tracking, expiry correction (Phase 3.8C S3b wiring): the privileged company.stockexpiry.correct permission is in no preset, pinned by ExpiryCorrectionApiTests
         P("/api/v1/company/stock-tracking/expiry-corrections/"),
+        // stock tracking, tracking reassignment (Phase 3.8C S4b wiring): the privileged company.stockreassignment.* permissions are in no preset, pinned by TrackingReassignmentApiTests
+        P("/api/v1/company/stock-tracking/reassignments/"), U("/api/v1/company/stock-tracking/reassignments/{id:guid}"), P("/api/v1/company/stock-tracking/reassignments/{id:guid}/submit"),
+        P("/api/v1/company/stock-tracking/reassignments/{id:guid}/cancel"), P("/api/v1/company/stock-tracking/reassignments/{id:guid}/approve"), P("/api/v1/company/stock-tracking/reassignments/{id:guid}/reject"),
         // numbering
         U("/api/v1/company/numbering/{docType}"),
         // parties, party roles, sales representatives
@@ -175,6 +178,9 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/sessions"), P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches"),
         P("/api/v1/company/bank-reconciliation/matches/{matchId:guid}/void"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review"), P("/api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge"),
         P("/api/v1/company/recurring/runs/{runId:guid}/retry"), P("/api/v1/company/recurring/templates/{templateId:guid}/preview"),
+        // LW-M6 intake (Phase 3.25 report designer): company scope; the designer permission check precedes the 501 "not enabled" answer, the body and the load; the three company.reportdesigner.* codes are NOT in the catalog yet (owner request LW-M6-CATALOG), so every caller is refused 403
+        P("/api/v1/company/report-designer/designs"), P("/api/v1/company/report-designer/designs/{id:guid}/versions"), P("/api/v1/company/report-designer/designs/{id:guid}/share"), P("/api/v1/company/report-designer/designs/{id:guid}/disable"),
+        P("/api/v1/company/report-designer/designs/{id:guid}/run"), P("/api/v1/company/report-designer/designs/{id:guid}/export"),
     ];
 
     /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Empty: every mutating route is covered (the two stock posting routes joined the matrix).</summary>

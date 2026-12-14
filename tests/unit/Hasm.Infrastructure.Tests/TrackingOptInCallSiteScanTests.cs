@@ -19,9 +19,24 @@ public class TrackingOptInCallSiteScanTests
     private static IEnumerable<(string File, string Text)> EngineFiles() =>
         Directory.EnumerateFiles(CostingDir(), "InventoryCostingService*.cs").Select(f => (Path.GetFileName(f), File.ReadAllText(f)));
 
-    // The argument list of each call, up to the matching close of the first line's parentheses.
+    // The argument list of each call, up to the last close parenthesis of the statement. Multi-line aware (LW-M2 F7): a call whose arguments span several lines is scanned like a one-line call
+    // (the statement ends at ';' or at a brace, so the match never runs into the next member).
+    internal static IEnumerable<string> ArgsIn(string text, string method) =>
+        Regex.Matches(text, $@"(?<!Task<\w+> |Task |\bprivate async Task<ItemFacts> |\bprivate async Task )\b{method}\(([^;{{}}]*)\)").Select(m => m.Groups[1].Value);
+
     private static IEnumerable<(string File, string Args)> Calls(string method) =>
-        EngineFiles().SelectMany(f => Regex.Matches(f.Text, $@"(?<!Task<\w+> |Task |\bprivate async Task<ItemFacts> |\bprivate async Task )\b{method}\(([^\r\n;]*)\)").Select(m => (f.File, m.Groups[1].Value)));
+        EngineFiles().SelectMany(f => ArgsIn(f.Text, method).Select(a => (f.File, a)));
+
+    [Fact]
+    public void A_call_whose_arguments_span_several_lines_is_seen_by_the_scan_and_a_literal_true_in_it_is_caught()
+    {
+        const string source = "var f = await ItemAsync(cx,\r\n    itemId,\r\n    true,\r\n    true,\r\n    ct);\r\nvar g = await ItemAsync(cx, itemId, true, false, ct);";
+        var calls = ArgsIn(source, "ItemAsync").Select(a => a.Split(',').Select(p => p.Trim()).ToArray()).ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("true", calls[0][3]);    // the multi-line call is parsed: its opt-in argument is the forbidden literal true
+        Assert.Equal("false", calls[1][3]);
+        Assert.Equal(5, calls[0].Length);
+    }
 
     [Fact]
     public void Every_item_check_call_passes_the_opt_in_as_a_request_flag_or_a_literal_false_never_true_or_omitted()

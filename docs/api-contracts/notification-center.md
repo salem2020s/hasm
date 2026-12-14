@@ -26,6 +26,7 @@ Status: implemented on `feature/3.13-nc-local` (D-576, plan `docs/PHASE-NOTIFICA
 | `commercial_accounting` | commercial-accounting mapping drafts (`kind` = `mapping`) | `POST /api/v1/company/commercial-accounting/drafts/{id}/approve`, `.../reject` | `/company/commercial-accounting` |
 | `retention_policy` | attachment-retention policy drafts (`kind` = `retention_policy`, `number` = version, `documentDate` = effective from; no reject route) | `POST /api/v1/company/attachment-retention/policies/{id}/approve` | `/company/attachment-retention` |
 | `low_stock` | alert source (not an approval) | none | `/inventory/stock-balances` |
+| `cheque_due` | alert source (not an approval): one alert per open cheque due soon or overdue | none | `/cheques` |
 
 Deep links have the form `<existing screen route>/<id>`; the screens do not route the `/<id>` segment yet (S6 adds it). The UI must verify the exact decide route against the source's existing screen code; the inbox never decides. After an own decision the client re-polls the summary. A deep link re-runs authorization on open (the source screen's own GET); an inaccessible or deleted document shows the neutral "not available" message (FR-NC-11).
 
@@ -61,7 +62,7 @@ Same query and body as the inbox. Items the caller created or submitted (through
 
 ## `GET /api/v1/company/inbox/alerts`
 
-Query: `source` (optional, `low_stock`), `offset`, `limit` (max 200).
+Query: `source` (optional, `low_stock` or `cheque_due`), `offset`, `limit` (max 200).
 
 ```json
 { "items": [ { "source": "low_stock", "key": "<itemId N>:<warehouseId N>", "link": "/inventory/stock-balances",
@@ -71,6 +72,17 @@ Query: `source` (optional, `low_stock`), `offset`, `limit` (max 200).
 ```
 
 Low stock = the rows of `GET /api/v1/company/min-stock/low-stock` for the caller (warehouse-scoped `company.stockbalance.view`).
+
+Cheque due (`source: "cheque_due"`) = exactly the rows of `GET /api/v1/company/cheques/due-soon` for the caller (branch-scoped `company.cheques.view`; open cheques only, so collected, returned and cancelled ones never appear; earliest due first; one bounded page is read and a longer list is reported in `truncated`). A caller holding the permission on no branch gets no alert. `key` = cheque id (32 hex, no dashes); `link` = `/cheques`. All `fields` values are strings (or null):
+
+```json
+{ "source": "cheque_due", "key": "<chequeId N>", "link": "/cheques",
+  "fields": { "chequeId": "<guid>", "status": "overdue | dueSoon", "daysToDue": "-3", "direction": "Incoming | Outgoing",
+              "state": "Portfolio | Deposited | UnderCollection | Collected | Returned | Cancelled | Endorsed",
+              "branchId": "<guid>", "bankName": "…", "chequeNumber": "…", "partyId": "<guid> | null", "currency": "USD", "amount": "1500.00", "dueDate": "2026-12-20 | null" } }
+```
+
+`status` is `overdue` when `daysToDue` < 0, else `dueSoon`. Nothing is stored; derived on every request.
 
 ## `GET /api/v1/company/inbox/summary`  (poll this)
 

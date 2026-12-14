@@ -133,7 +133,7 @@ Migration numbers are indicative (0056, 0057, ...) and are FINAL only at merge o
 * **Blocked part.** OQ-8 (the third entry parent); the attribution rule OQ-2 is DECIDED (D-490).
 
 ### S4b Tracking reassignment document (CQ-14 a)
-* **STATUS (2026-12-08): BUILT as company migration 0061 on the owner approval of OQ-7 option (a) (D-485), recorded in D-487; branch `feature/phase-3.8c-s4b2`; independent security and database-integrity reviews required before merge.** Lots only (serials not moved; the target lot must exist), service only (no endpoint), inert behind the per-company gate. The text below is the original plan; where it says "migration 0060" read 0061.
+* **STATUS (2026-12-08): BUILT as company migration 0061 on the owner approval of OQ-7 option (a) (D-485), recorded in D-487; branch `feature/phase-3.8c-s4b2`; independent security and database-integrity reviews required before merge.** Lots only (serials not moved; the target lot must exist), inert behind the per-company gate. **HTTP surface wired (P-STOCK, 2026-12-14; D-632 proposed, contract `docs/api-contracts/tracking-reassignment.md`): the service-only statement of D-487 (6) is superseded for the route only; the gate, maker-checker, privileged no-preset permissions and the OQ-3 activation refusal are unchanged; no UI yet (Codex).** The text below is the original plan; where it says "migration 0060" read 0061.
 * **Scope.** Quantity-only document moving quantity between lots/serials of one item and warehouse: no cost entry, no journal, own number, independent approval (not creator/last editor/submitter), audit events, period rule (Open only; Soft Closed, Final Closed, missing refused), nets to zero per item and warehouse, no invented cost entries (D-256: "Do not invent cost entries for relabeling"). Review finding N1 of PR 197 is binding: a reassignment OUT of an EXPIRED lot is refused (or needs the expiry-correction permission) with a test, so it cannot sidestep the dispatch refusal. Adds the second parent of tracking entries and the "exactly one parent" CHECK (T12).
 * **Migration.** Company next free (document header, lines, header period guard, parent CHECK). Additive. New header insert guard against closed/missing periods, same kind as the other header tables (design section 9).
 * **Tests.** CT25, CT26 (approval, closed period, no total change, raw insert without document refused), CT16 (period guard for each kind of parent), T12, N1 test.
@@ -200,3 +200,15 @@ D-257: reservations stay in Release 1 scope as a later independently designed ca
 ## 13. Recommended first slice
 
 **S2.0** (engine opt-in and caller enumeration, no migration, plus the S2 API contract in `docs/COORDINATION.md`). It depends on no open owner decision: it implements design 5.2 and T13 exactly as approved, changes no behaviour for any user (nothing opts in), carries no migration number, and unblocks both the backend chain (S2a onward) and the Codex UI planning. The first migration slice after it is S2a (company 0056, allocated in `docs/INTEGRATION-STATUS.md` first), which also needs no owner decision. The only owner-gated slices are S3c (OQ-1), the attribution rule of S4a (OQ-2), the surfacing in S2f/S5 (OQ-3, activation only) and the phase boundary (OQ-4).
+
+
+## P-STOCK remainder (2026-12-14): what is still NOT done in 3.8C and why
+After the reassignment wiring every implemented 3.8C service has an HTTP surface or is gated, and nothing else is source-verified as service-without-route (reads of balances, traces and settings, the expiry correction and the reassignment are all routed). Remaining, each with its blocker:
+| Item | Blocker | Owner of the unblock |
+|---|---|---|
+| S2f activation of tracking per company (offline Admin) | OQ-3 acknowledgement not implemented (D-488); gate stays default OFF | owner decision, then Cloud |
+| S3c expired-stock disposal exit | OQ-1 (CQ-16 mapping shape) | owner |
+| S6 returns of tracked goods | commercial-return slice dependency (OQ-5) | dependency, then Cloud |
+| S4a posting part (tracked count adjustment) | OQ-8 | owner |
+| Reservations (R, D-257; `docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md`) | needs a company migration (owner exact-hash authorization) | owner, Cloud drafts |
+| UI for the expiry correction and the reassignment | design and implementation by Codex against the two contracts | Codex |

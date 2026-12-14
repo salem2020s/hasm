@@ -84,7 +84,7 @@ public sealed class KekHandle
 /// <summary>Versioned master keys, looked up by identifier so files written under an earlier key stay readable during and after a rotation.</summary>
 public abstract class KekRing
 {
-    private static readonly Regex KeyIdPattern = new("^[a-z0-9][a-z0-9-]{0,31}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex KeyIdPattern = new("^[a-z0-9][a-z0-9-]{0,31}\\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     public static bool IsValidKeyId(string id) => KeyIdPattern.IsMatch(id);
 
     /// <summary>The key for new files. Throws <see cref="EncryptionUnavailableException"/> when missing or unusable (fail closed).</summary>

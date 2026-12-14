@@ -23,6 +23,14 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
     public UpdateDatabaseStepsTests() => Directory.CreateDirectory(root);
     public void Dispose() { publisher.Key.Dispose(); try { Directory.Delete(root, true); } catch (IOException) { } }
 
+    [Fact]
+    public void The_live_database_session_termination_only_signals_client_backends()
+    {
+        // an autovacuum worker on the live database is a superuser backend: signalling it gives 42501 (hosted CI flake); only client sessions are terminated
+        Assert.Contains("backend_type = 'client backend'", NpgsqlUpdateDatabaseOps.TerminateClientBackendsSql, StringComparison.Ordinal);
+        Assert.Contains("datname = @d", NpgsqlUpdateDatabaseOps.TerminateClientBackendsSql, StringComparison.Ordinal);
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private sealed class PowerLoss() : UpdateJournalException("power_loss");

@@ -1,3 +1,4 @@
+using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AttachmentScan;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -390,6 +391,11 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                     ins.Parameters.AddWithValue("key", (object?)keyId ?? DBNull.Value); ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", now);
                     await ins.ExecuteNonQueryAsync(ct);
                 }
+                // V-54: a file scanned CLEAN at upload leaves the same evidence as a download-time scan: a clean (state 2) scan row in the same transaction as the attachment (the scan trigger writes its event), so a later
+                // scanner outage never refuses its download. Scanner off ("off") writes no row (option A: nothing is labelled clean).
+                if (scanTag.Tag == "clean")
+                    await ExecAsync(work, $"INSERT INTO {SC.Table} ({SC.AttachmentId}, {SC.State}, {SC.ScannerName}, {SC.ScannedAtUtc}, {SC.CreatedBy}, {SC.CreatedAtUtc}, {SC.UpdatedBy}, {SC.UpdatedAtUtc}) VALUES (@id, 2, @n, @t, @u, @t, @u, @t)",
+                        p => { p.AddWithValue("n", ScannerLabel); p.AddWithValue("t", now); p.AddWithValue("u", actor); p.AddWithValue("id", id); }, ct);
                 // the plaintext digest of a SENSITIVE file is not copied into the audit trail (for a low-entropy document it would be a confirmation oracle)
                 await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: UploadAuditDetail(subjectKind!, subjectId!.Value, content.Length, sensitive ? "withheld" : hash[..16], sensitive, scanTag.Tag)), ct);
                 await AppendQuotaLevelAsync(work, companyId, content.LongLength, ct);

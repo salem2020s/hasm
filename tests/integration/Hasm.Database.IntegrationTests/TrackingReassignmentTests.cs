@@ -121,7 +121,7 @@ public abstract class TrackingReassignmentTestBase : StockPostingTestBase
         Assert.True(role.IsOk, role.Code);
         await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
         await conn.OpenAsync();
-        foreach (var code in permissions)
+        foreach (var code in permissions.Distinct().Where(p => p != PermissionCatalog.Codes.ConfigView))   // the new role already holds ConfigView (CreateRoleAsync above): inserting it again violates the role-permission primary key
         {
             await using var rp = new NpgsqlCommand($"INSERT INTO {SystemSchema.RolePermission.Table} ({SystemSchema.RolePermission.RoleId}, {SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn);
             rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", code);
