@@ -30,6 +30,20 @@ internal static class Lw14Http
         foreach (var s in values) { if (!Guid.TryParse(s, out var v) || v == Guid.Empty) return false; if (!list.Contains(v)) list.Add(v); }
         return true;
     }
+    /// <summary>
+    /// The export options <c>format</c>, <c>columns</c> and <c>lang</c>: the format must be json, csv, xlsx or pdf; <c>columns</c> and <c>lang</c> (en or ar) are meaningful only for an export and are refused otherwise; each is single-valued and bounded.
+    /// Returns the name of the offending parameter or null.
+    /// </summary>
+    internal static string? ExportOptionsInvalid(HttpRequest r, string? format)
+    {
+        if (format is not null && !new[] { "json", "csv", "xlsx", "pdf" }.Contains(format, StringComparer.Ordinal)) return "format";
+        var export = format is not null && format != "json";
+        var columns = r.Query["columns"]; var lang = r.Query["lang"];
+        if (columns.Count > 1 || (columns.Count == 1 && (!export || columns[0]!.Length > 500))) return "columns";
+        if (lang.Count > 1 || (lang.Count == 1 && (!export || (lang[0] != "en" && lang[0] != "ar")))) return "lang";
+        return null;
+    }
+
     /// <summary>Exact decimal text without trailing zeros (culture independent).</summary>
     internal static string Dec(decimal d) => (d / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
     internal static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -54,7 +68,8 @@ public static class DocumentMovementEndpoints
     private static readonly string[] Allowed = ["family", "docType", "partyId", "itemId", "itemGroupId", "warehouseId", "branchId", "from", "to", "groupBy", "view", "offset", "limit", "format", "columns", "lang"];
     public const int MaxLimit = 1000;
 
-    public static void MapDocumentMovementEndpoints(this WebApplication app)
+    /// <summary>Takes <see cref="IEndpointRouteBuilder"/> (a <c>WebApplication</c> is one), so Program.cs calls it exactly like the other Map methods and the test host can mount it on top of the real pipeline.</summary>
+    public static void MapDocumentMovementEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/company/document-reports").RequireAuthorization();
         g.MapGet("/movement", Get);
@@ -88,6 +103,7 @@ public static class DocumentMovementEndpoints
         if (ParseGroupBy(single[8]) is not { } by) return Lw14Http.Bad("groupBy", "invalid_group_by");
         var detail = single[9] is null or "detail"; if (!detail && single[9] != "summary") return Lw14Http.Bad("view", "invalid_view");
         if (ListParameters.TryParsePage(single[10], single[11], 200, MaxLimit, out var offset, out var limit) is { } badPage) return Lw14Http.Bad(badPage);
+        if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return Lw14Http.Bad(badOption);
         var query = new DocumentMovementQuery(family, docType, party, item, group, warehouses, branch, from.Value, to.Value);
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, actor!.CompanyId, actor.UserId, format!, req.Query["columns"], $"document-movement-{family}-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}",
