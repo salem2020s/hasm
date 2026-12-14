@@ -222,10 +222,11 @@ public class CountedActionGateTests
     }
 
     private static IWriteScopeGate WGate(LicenceSnapshot s, IOverLimitSelectionSource sel, UsageSnapshot? u = null) =>
-        new LicenceWriteScopeGate(new GateFixtures.PolicyGate(s, u ?? GateFixtures.Usage()), () => s, sel);
+        new LicenceWriteScopeGate(() => (s, u ?? GateFixtures.Usage()), sel);
 
     private static readonly LicensedOperation[] ScopedWrites = [LicensedOperation.DraftCreateOrEdit, LicensedOperation.CountedPosting, LicensedOperation.CorrectionPosting, LicensedOperation.DocumentApproval,
-        LicensedOperation.MasterDataWrite, LicensedOperation.BusinessDataWrite, LicensedOperation.SettingsWrite, LicensedOperation.MasterDataImport, LicensedOperation.TransactionImport];
+        LicensedOperation.MasterDataWrite, LicensedOperation.BusinessDataWrite, LicensedOperation.SettingsWrite, LicensedOperation.MasterDataImport, LicensedOperation.TransactionImport,
+        LicensedOperation.CreateBranch, LicensedOperation.CreateWarehouse];   // D5: the creation classes are company-scoped too (wiring question W-2 in the audit); CreateOrEnableUser has its own test (its policy limit is the seat count)
 
     [Fact]
     public void N2_every_write_class_is_limited_to_the_selected_companies_and_seated_users_over_the_limit()
@@ -244,6 +245,32 @@ public class CountedActionGateTests
         foreach (var op in new[] { LicensedOperation.Read, LicensedOperation.Report, LicensedOperation.Export, LicensedOperation.Backup, LicensedOperation.LicenceManagement, LicensedOperation.DraftRetain })
             Assert.True(gate.Admit(new(op, a, other)).Allowed, op.ToString());
         Assert.True(gate.Admit(new(LicensedOperation.UseFeature, a, other, "sales")).Allowed);
+    }
+
+    [Fact]
+    public void D4_the_write_gate_decides_policy_trial_limit_and_scope_on_ONE_snapshot()
+    {
+        var a = Guid.NewGuid(); var reads = 0;
+        var u = GateFixtures.Usage(100);
+        var trial = LicenceStateDerivation.Trial("license_absent", u, GateFixtures.Now);
+        var gate = new LicenceWriteScopeGate(() => { reads++; return (trial, u); }, new GateFixtures.Selection([], [], [], []));
+        Assert.Equal("trial_limit_reached", gate.Admit(new(LicensedOperation.DocumentApproval, a, GateFixtures.Actor)).Code);
+        Assert.Equal(1, reads);                                                                                      // exactly one read per decision
+        Assert.True(gate.Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Allowed);
+        var ro = new LicenceWriteScopeGate(() => (GateFixtures.ReadOnly(), GateFixtures.Usage()), new GateFixtures.Selection([a], [a], [GateFixtures.Actor], [GateFixtures.Actor]));
+        foreach (var op in ScopedWrites) Assert.Equal("license_read_only", ro.Admit(new(op, a, GateFixtures.Actor)).Code);
+    }
+
+    [Fact]
+    public void D5_creating_or_enabling_a_user_is_company_scoped_and_seat_scoped_over_the_limit_wiring_question_W3()
+    {
+        var a = Guid.NewGuid(); var b = Guid.NewGuid(); var seated = Guid.NewGuid(); var other = Guid.NewGuid();
+        var gate = WGate(GateFixtures.Licensed(1, 5), new GateFixtures.Selection([a, b], [b], [seated, other], [seated]), new UsageSnapshot(2, 2, 1, 1, 0, true));
+        Assert.True(gate.Admit(new(LicensedOperation.CreateOrEnableUser, b, seated)).Allowed);
+        Assert.Equal(OverLimitSelection.CompanyNotWritable, gate.Admit(new(LicensedOperation.CreateOrEnableUser, a, seated)).Code);
+        Assert.Equal(WriteScope.ScopeInvalid, gate.Admit(new(LicensedOperation.CreateOrEnableUser, Guid.Empty, seated)).Code);   // a system-level user needs the call site to decide its scope (W-3)
+        var full = WGate(GateFixtures.Licensed(5, 1), new GateFixtures.Selection([a], [], [seated, other], [seated]), new UsageSnapshot(1, 1, 1, 1, 0, true));
+        Assert.Equal("user_limit_reached", full.Admit(new(LicensedOperation.CreateOrEnableUser, a, seated)).Code);                // the policy limit comes first
     }
 
     [Fact]
@@ -270,9 +297,11 @@ public class CountedActionGateTests
         Assert.Equal(OverLimitSelection.SeatNotAssigned, seatless.Admit(new(LicensedOperation.CreateCompany, Guid.Empty, GateFixtures.Actor)).Code);
         var trial = LicenceStateDerivation.Trial("license_absent", GateFixtures.Usage(), GateFixtures.Now);
         Assert.True(WGate(trial, new GateFixtures.Selection([], [], [], []), GateFixtures.Usage()).Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Allowed);
+        Assert.Null(new LicenceWriteScopeGate(() => null, new GateFixtures.Selection([], [], [], [])).Admit(new(LicensedOperation.Read, a, GateFixtures.Actor)).Code is "allowed" ? null : "");   // reads never need the state
+        Assert.Equal("license_read_only", new LicenceWriteScopeGate(() => null, new GateFixtures.Selection([], [], [], [])).Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Code);   // D4: no state, no write
         Assert.Equal("license_operation_unknown", within.Admit(null!).Code);
         Assert.Equal("license_operation_unknown", within.Admit(new((LicensedOperation)999, a, GateFixtures.Actor)).Code);
-        var throwing = new LicenceWriteScopeGate(new GateFixtures.PolicyGate(GateFixtures.Licensed(5, 5), GateFixtures.Usage()), () => throw new InvalidOperationException(), new GateFixtures.Selection([], [], [], []));
+        var throwing = new LicenceWriteScopeGate(() => throw new InvalidOperationException(), new GateFixtures.Selection([], [], [], []));
         Assert.False(throwing.Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Allowed);
     }
 

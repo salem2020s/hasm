@@ -345,15 +345,23 @@ public class StatusTokenTests
     [Fact]
     public void A_stored_token_of_a_compromised_key_is_treated_as_absent_and_an_unsigned_row_shape_is_not_well_formed()
     {
-        var r = new Rig(); var s0 = r.Svc(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        // D3: the ENTITLEMENT is signed by key A (stays valid), the TOKEN by key B; only B is later marked compromised, so the only thing that can change the outcome is the compromised-key rule for tokens
+        var r = new Rig(); var keyB = ECDsa.Create(ECCurve.NamedCurves.nistP256); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        EntitlementPublicKey[] both = [new("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo()), new("lic-2026-2", keyB.ExportSubjectPublicKeyInfo())];
+        var s0 = new LicenceStateService(Build1, AppEditionCatalogue.Release1, both, new Binding(), r.St, r.C);
         Assert.True(s0.Import(r.Ent(Sub(5, Now.AddDays(20)))).Accepted);
-        Assert.True(s0.ImportStatusToken(r.Tok(Tp("suspended"))).Accepted);
+        Assert.True(s0.ImportStatusToken(r.Tok(Tp("suspended"), "lic-2026-2", keyB)).Accepted);
         Assert.Equal(SubscriptionState.Suspended, s0.Current(u).SubscriptionState);
-        var comp = new LicenceStateService(Build1, AppEditionCatalogue.Release1, [new("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo(), true)], new Binding(), r.St, r.C);
-        Assert.NotEqual(SubscriptionState.Suspended, comp.Current(u).SubscriptionState); // the token's key is now compromised: token ignored
+        EntitlementPublicKey[] compromised = [both[0], new("lic-2026-2", keyB.ExportSubjectPublicKeyInfo(), true)];
+        var comp = new LicenceStateService(Build1, AppEditionCatalogue.Release1, compromised, new Binding(), r.St, r.C);
+        var after = comp.Current(u);
+        Assert.Equal(Basis(after), EntitlementBasis.Subscription);                    // the entitlement (key A) still verifies
+        Assert.Equal(SubscriptionState.RenewalNotice, after.SubscriptionState);       // the compromised key's token is absent: the entitlement's own state, not Suspended
         Assert.False((r.St.Value! with { EntitlementFile = null, ActivationId = null, HighestSerial = 0 }).IsWellFormed); // a token without an entitlement
         Assert.False((r.St.Value! with { SignedStatusToken = "not-a-token" }).IsWellFormed);
     }
+
+    private static EntitlementBasis Basis(LicenceSnapshot s) => s.Basis;
 
     [Fact]
     public void Activation_response_is_accepted_atomically_with_entitlement_and_token()

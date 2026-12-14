@@ -107,19 +107,23 @@ public interface IWriteScopeGate
     EnforcementDecision Admit(WriteRequest request);
 }
 
-public sealed class LicenceWriteScopeGate(ILicenceEnforcementGate enforcement, Func<LicenceSnapshot?> snapshot, IOverLimitSelectionSource selection) : IWriteScopeGate
+public sealed class LicenceWriteScopeGate(Func<(LicenceSnapshot State, UsageSnapshot Usage)?> read, IOverLimitSelectionSource selection) : IWriteScopeGate
 {
+    /// <summary>
+    /// ONE read of the licence state and usage decides the policy, the Trial limit and the scope (review D4): there is no second read that could disagree with the first inside the cache window. Read-only, Trial limit and
+    /// the other policy refusals come from <see cref="LicenceEnforcementPolicy.Decide"/> on that same snapshot; only then the option A scope applies.
+    /// </summary>
     public EnforcementDecision Admit(WriteRequest request)
     {
         try
         {
             if (request is null || !Enum.IsDefined(request.Operation)) return EnforcementDecision.Refuse("license_operation_unknown");
-            var decision = enforcement.Check(new EnforcementRequest(request.Operation, request.FeatureCode));
-            if (!decision.Allowed) return decision;
-            if (LicenceEnforcementPolicy.IsAlwaysAllowed(request.Operation) || request.Operation == LicensedOperation.UseFeature) return decision;
-            var state = snapshot();
-            if (state is null || state.Capability == Capability.ReadOnly) return EnforcementDecision.Refuse("license_read_only");   // a state that changed between the two reads never admits a write
-            var scope = WriteScope.Check(state, selection, request.Operation, request.CompanyId, request.ActorUserId);
+            var op = request.Operation;
+            if (LicenceEnforcementPolicy.IsAlwaysAllowed(op)) return LicenceEnforcementPolicy.Decide(null, null, new EnforcementRequest(op));
+            if (read() is not { } r) return EnforcementDecision.Refuse("license_read_only");
+            var decision = LicenceEnforcementPolicy.Decide(r.State, r.Usage, new EnforcementRequest(op, request.FeatureCode));
+            if (!decision.Allowed || op == LicensedOperation.UseFeature) return decision;
+            var scope = WriteScope.Check(r.State, selection, op, request.CompanyId, request.ActorUserId);
             return scope.Writable ? EnforcementDecision.Allow : EnforcementDecision.Refuse(scope.Code);
         }
         catch (Exception) { return EnforcementDecision.Refuse("license_read_only"); }

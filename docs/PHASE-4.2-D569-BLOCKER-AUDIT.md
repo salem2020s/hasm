@@ -37,7 +37,7 @@ The first version of this audit claimed that no High or Medium finding was open 
 | L4a review | L6 correction genuineness | activation condition (L4c architecture test of call sites) | `CountedActionGate.cs` catalogue |
 | L4a review | L8 | SRS wording of the restore clause is a recorded design reading (notes L10) | |
 
-Local evidence of this audit: Release build of `Hasm.Infrastructure.Tests` 0 errors; licensing-related unit tests 248 passed, 0 failed (EntitlementVerifier, GoldenVector, LicenceState, StatusToken, CountedActionGate, TrialFloorReconciler, InstallationIdentity, enforcement, trial counter).
+Local evidence of this audit: Release build of `Hasm.Infrastructure.Tests` 0 errors; licensing-related unit tests 248 passed, 0 failed at the time of the ORIGINAL audit (before the code changes of this branch; current counts: see the closing section) (EntitlementVerifier, GoldenVector, LicenceState, StatusToken, CountedActionGate, TrialFloorReconciler, InstallationIdentity, enforcement, trial counter).
 
 ## Blocker table (what keeps D-569 open)
 | # | Blocker | Owner-reserved / type | Next action |
@@ -53,4 +53,12 @@ Local evidence of this audit: Release build of `Hasm.Infrastructure.Tests` 0 err
 | B9 | L2-WIN-VERIFY native Windows verification of CNG/TPM/DACL/DPAPI; real Windows and PostgreSQL service tests | NOT VERIFIED here | target-platform validation (`docs/PRE-MERGE-TARGET-VALIDATION.md`) |
 
 ## Not done by this package
-No code change, no migration, no SQL, no protected file, no PostgreSQL test and therefore no registry change. Licensing activation stays OFF and fail-closed.
+The ORIGINAL audit commit changed no code. This branch afterwards changed licensing code and tests (N1, N2, L1, L3, delta D3 to D5; all inert, unwired). No migration, no SQL, no protected file, no PostgreSQL test and therefore no registry change. Licensing activation stays OFF and fail-closed.
+
+## Delta review follow-ups (D1 to D5, review record d6b1018a on `origin/docs/review-licensing-delta`)
+* D1: residual stated in the L4A notes and the authorization package: "absent" is the entitlement-only state, not the most restrictive; an editor of the licence-state row can delete a genuine suspended/cancelled token or replay an older genuine good token, bounded by that token's own signed window. A once-seen restrictive token is kept only by the database guard of draft 0049 (needs the owner's SQL authorization); no code was added for it (it would need SQL).
+* D2: the owner request note now reuses draft 0049's `status_token` / `status_token_issued_at` (no `status_token_signed`); the issued-at is derived by the store adapter from the signed server time.
+* D3: the compromised-key token test signs the entitlement with key A and the token with key B (marked compromised later); mutation "compromised key accepted for tokens" fails it.
+* D4: `LicenceWriteScopeGate` now takes ONE read `(snapshot, usage)` and decides policy, Trial limit and scope on it (test counts exactly one read); read-only is refused by the policy on that snapshot.
+* D5: tests for CreateBranch, CreateWarehouse and CreateOrEnableUser. Wiring questions for the owner or the wiring slice: W-2 CreateBranch/CreateWarehouse are company-scoped (confirm). W-3 CreateOrEnableUser is company-scoped and fails with `license_scope_invalid` without a company id; a system-level user needs the call site to decide its scope. W-4 RestoreOwnBackup stays always allowed and unscoped (design reading, L10), so a non-selected company's own backup can be restored; confirm against D-595 at wiring.
+* Test counts at closing: see the final report of the package (Hasm.Infrastructure.Tests whole project and licensing filters).
