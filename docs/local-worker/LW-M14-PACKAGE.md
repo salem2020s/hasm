@@ -49,3 +49,9 @@ None block M-A..M-J. Owner/Cloud-side items recorded for the record, each with a
 
 ## Integration plan for Cloud (after delivery)
 Review milestone by milestone against the REUSE list (no parallel re-implementation); apply the REQUEST files (Program.cs, print helper, matrices, registry, error codes); run `scripts/test-pg/cloud-validate.sh` for the PostgreSQL classes; independent full-diff review (Opus for the document-report accounting reads and the label disclosure) before any merge. The Local results are LOCAL EVIDENCE only.
+
+## Owner additions (2026-12-14, approval of LW-M14)
+- Start condition: after LW-M13 passed local validation and was delivered, in parallel with Cloud's review of LW-M13; route/file diff-check against `local/LW-M13` at the start and at each milestone start.
+- Three statuses per milestone in FINAL.md: IMPLEMENTED / WIRED / OPERATIONAL; Local claims neither WIRED nor OPERATIONAL.
+- Permissions: every existing view permission used for a new report/export/print route is a TEMPORARY fail-closed boundary, not a permanent authorization; new codes are PROPOSED in `docs/evidence/lw-m14/CLOUD-REQUESTS.md` per milestone (name, resource, privileged or not, why) for Cloud/owner review; routes stay unmapped/gated until decided. The earlier per-route "D-048 default" wording of export permissions is superseded by this.
+- Delivery: the direct-push command is not a prerequisite; after full validation use the console `push` if it exists, else `PUSH-PENDING` and the owner pushes `git push origin HEAD:refs/heads/local/LW-M14` (`docs/LOCAL-WORKER-DIRECT-PUSH.md`).
