@@ -208,6 +208,25 @@ const tabState = (page: Page) => page.evaluate(() => {
   const last = leaves[leaves.length - 1]?.getBoundingClientRect();
   return { budget, room, reserved, sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
 });
+/** F-A: with the Calculator docked, the Accounts empty-state Information Panel (a short paragraph) must show every line whole at rest: no text leaf may straddle the section's bottom edge. */
+for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) {
+  test(`L3-CLIP accounts panel shows no line cut through its text at rest ${locale} ${vp.name}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await enter(page, locale, "accounts");
+    await toggle(page, "learning"); await toggle(page, "info"); await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true)); await page.waitForTimeout(250);
+    const cut = await page.evaluate(() => {
+      const t = document.querySelector<HTMLElement>("[data-testid=workspace-tabsection]")!;
+      const edge = t.getBoundingClientRect().bottom;
+      return { scrollTop: t.scrollTop, edge, cut: Array.from(t.querySelectorAll<HTMLElement>(".info-row, .info-panel p, .info-panel li, .info-panel dd, .info-panel dt, .info-heading"))
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.top < edge - 1 && r.bottom > edge + 1).length };
+    });
+    expect(cut.scrollTop, "at rest").toBe(0);
+    expect(cut.cut, "no text line is cut by the section's bottom edge at rest").toBe(0);
+  });
+}
 for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) for (const screen of ["journal", "accounts"] as const satisfies readonly Screen[]) {
   test(`L3-CLIP information panel last line not clipped ${screen} ${locale} ${vp.name}`, async ({ page }) => {
     test.setTimeout(120_000);

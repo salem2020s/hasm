@@ -759,9 +759,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .workspace-toolbay .calc-actions button { min-block-size: 1.75rem; }
   .workspace-toolbay .calc-display { padding-block: 0; }
   .workspace-toolbay .calc-target { line-height: 1.25; }
-  .workspace-secondary.has-bay .workspace-tabsection { padding-block: var(--space-1); }
+  .workspace-secondary.has-bay .workspace-tabsection { padding-block: var(--space-1); min-block-size: min(7.5rem, var(--workspace-column-room)); }  /* the short empty-state panel keeps the usable 7.5rem area the RM-4 gate expects */
   .workspace-tabsection .info-heading { margin-block: 0; }
-  .workspace-tabsection .info-panel:has(.info-list) > .info-heading { /* The active tab already names this panel. */
+  .workspace-tabsection .info-panel > .info-heading { /* The active tab already names this panel (F-A: also for the empty states, whose heading would otherwise push the sentence out of the 8rem scroll area; the heading stays in the accessibility tree). */
     position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .workspace-tabsection .info-row { padding-block: 0; }

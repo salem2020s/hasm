@@ -328,3 +328,9 @@ The [UI modernization batch verification record](evidence/ui-modernization/READM
 
 ## Addendum (lead, 2026-12-06, D-461)
 - Slice ownership: RM-5, RM-6a, RM-6b, RM-7 (a/b/c) and the applicable RM-8 sub-slices are transferred to Codex (owner directive 2026-12-06; `docs/COORDINATION.md`, `docs/CODEX-HANDOFF-2026-12-06.md`). Claude reviews and merges. The dependency order, acceptance numbers, gates and tracker rows above are unchanged; a Codex slice updates its own tracker rows only. RM-6a was not started on a branch (its earlier Claude author was stopped before pushing). Status of every row in section 9 stays as written until a slice merges with verified evidence.
+
+## Open tracker row: design-fidelity review F-B / Wave 3 follow-up M2 (added by the F1-F6 takeover, 2026-12-14)
+| ID | Requirement | State | Slice and owner |
+|---|---|---|---|
+| UIF16-F-B (Wave 3 M2) | Arabic cheque detail at 1366x768: the transition table and the register's last column are cut without a visible horizontal rail; compare fitting or reflow against the shared keyboard-accessible rail (`TableViewport`) and verify at 960x600 and 1366x768 in AR and EN | OPEN, not fixed in the takeover (needs a layout decision, not a small CSS rail fix) | RM-8b follow-up slice for the cheque/receivables read screens; owner: Codex when usage resumes 2026-12-19; evidence needed: AR/EN screenshots at the three sizes plus a geometry assertion in `chequesReceivables.spec.ts` |
+| UIF16-F-C | `.workspace-tabsection` carries `tabindex=0` always (also when it does not overflow, an extra tab stop); `toolColumn.spec.ts` L3-CLIP currently asserts it | OPEN (Low); make it conditional on overflow and update that assertion in the same change | RM-5-F3 follow-up, Codex |
