@@ -8,6 +8,29 @@ public sealed class ClosedBackupCommandsTests
     private static readonly string Abs = OperatingSystem.IsWindows() ? @"C:\x\y" : "/x/y";
     private static readonly string G = Guid.NewGuid().ToString("D");
 
+    [Theory]
+    [InlineData((short)2027, true)]
+    [InlineData((short)2046, true)]
+    [InlineData((short)2020, true)]
+    [InlineData((short)2029, true)]
+    [InlineData((short)2009, false)]
+    [InlineData((short)2030, false)]
+    [InlineData((short)2050, false)]
+    public async Task The_backup_audit_writer_accepts_the_reserved_cutover_and_destination_blocks_only(short eventType, bool accepted)
+    {
+        // regression (hosted PG fact): the refusal event of a closed cutover command (2027) was rejected by the writer's range guard, so the command exited 1 instead of 3 and wrote no audit event
+        var ex = await Record.ExceptionAsync(() => BackupAudit.WriteAsync("", null!, eventType, "x"));
+        Assert.NotNull(ex);
+        Assert.Equal(!accepted, ex is ArgumentOutOfRangeException);
+    }
+
+    [Fact]
+    public void The_audit_event_of_every_closed_command_is_in_a_block_the_writer_accepts()
+    {
+        foreach (var e in new[] { BackupAuditEvents.CutoverRefused, BackupAuditEvents.DestinationWorkflowRefused })
+            Assert.True(e is (>= 2010 and <= 2029) or (>= 2040 and <= 2049));
+    }
+
     [Fact]
     public void Every_valid_shape_refuses_with_the_stable_code_and_an_audit_event()
     {
