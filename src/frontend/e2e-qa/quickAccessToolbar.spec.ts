@@ -37,8 +37,12 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await expect(page.getByTestId("calculator")).toBeVisible();
     await recorder(page, api, locale, viewport)("quick-access", "toolbar");
 
-    await overflow.press("Enter");
-    await page.getByTestId("quick-access-customize").press("Enter");
+    await overflow.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("quick-access")).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(page.getByTestId("quick-access-customize")).toBeFocused();
+    await page.keyboard.press("Enter");
     const dialog = page.getByTestId("qa-dialog");
     await expect(dialog).toBeVisible();
     const violations = (await new AxeBuilder({ page }).include("[data-testid=qa-dialog]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations;

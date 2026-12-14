@@ -34,7 +34,7 @@ describe.each(SCREENS)("no Refresh while an editor is open: $name", (s) => {
     await screen.findByTestId("view-menu-button");
     go(s.hash);
     const open = await screen.findByRole("button", { name: catalog.en[s.button]! });
-    await waitFor(() => expect(screenCapabilities()).toEqual(["view.refresh"]));
+    await waitFor(() => expect(screenCapabilities().sort()).toEqual(["view.create", "view.refresh"]));
     await userEvent.click(open);
     await waitFor(() => expect(screen.queryByRole("button", { name: catalog.en[s.button]! })).toBeNull());   // the editor replaced the list
     expect(screen.queryByTestId("not-found")).toBeNull();

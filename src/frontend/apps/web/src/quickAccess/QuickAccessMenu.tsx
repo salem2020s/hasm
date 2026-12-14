@@ -48,7 +48,8 @@ export function QuickAccessMenu({ registry, pins, toolbarIds, readContext, ports
   const items = (toolbarIds ?? TOOLBAR_DEFAULTS).flatMap((id) => choices.find((item) => item.id === id) ?? []);
   const strip = wide ? items.slice(0, 3) : [];
   const fallback = strip.some(({ id }) => id === active) ? active : strip[0]?.id;
-  const overflow = items.slice(strip.length);
+  // Find remains the first menu shortcut when it is also on the wide strip.
+  const overflow = [...strip.filter((item) => item.id === "find-commands"), ...items.slice(strip.length)];
   const legacyPins = pins.filter((id) => !items.some((item) => item.id === id)).flatMap(asMenuItem);
   const customize: ActionMenuItem = {
     id: "customize-quick-access", label: t("qa.customize_toolbar"), testId: "quick-access-customize",
