@@ -103,7 +103,7 @@ public abstract class TrackingReportTestBase : StockPostingTestBase
     protected static string Row(JsonElement i) => string.Join('|', i.GetProperty("kind").GetString(), i.GetProperty("itemCode").GetString(), i.GetProperty("warehouseCode").GetString(), i.GetProperty("lotCode").GetString(), i.GetProperty("serial").GetString(),
         i.GetProperty("quantity").GetString(), i.GetProperty("expiresOn").GetString(), i.GetProperty("state").GetString(), i.GetProperty("daysToExpiry").ToString());
     protected static string Row(TrackingBalanceRow r) => string.Join('|', r.Kind, r.ItemCode, r.WarehouseCode, r.LotCode, r.Serial, Dec(r.Quantity), r.ExpiresOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.State, r.DaysToExpiry?.ToString(CultureInfo.InvariantCulture) ?? "");
-    protected static List<string> Rows(string body) => [.. Json(body).GetProperty("items").EnumerateArray().Select(Row)];
+    protected static new List<string> Rows(string body) => [.. Json(body).GetProperty("items").EnumerateArray().Select(Row)];
 }
 
 /// <summary>LW-M14 M-G: tracking balance, expiry register and trace reports over real HTTP and PostgreSQL. Disposable cluster only.</summary>

@@ -148,12 +148,13 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
     private static async Task WaitForBackgroundSessionsAsync(NpgsqlConnection conn, string database, CancellationToken ct)
     {
         // CREATE DATABASE ... TEMPLATE needs no other session on the source: wait (bounded) for the condition instead of failing on a worker that is about to exit; a session that stays is reported by CREATE DATABASE itself
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var clock = System.Diagnostics.Stopwatch.StartNew();                  // monotonic: immune to wall-clock adjustments (Low of the update-ops flake review)
+        var limit = TimeSpan.FromSeconds(30);   // NOTE: also covers an autovacuum worker, which CREATE DATABASE would itself signal within its own retry; a long autovacuum can therefore add up to 30 s of ALLOW_CONNECTIONS-false time (accepted for an offline update; review Low)
         while (true)
         {
             await using var cmd = new NpgsqlCommand(CountOtherSessionsSql, conn);
             cmd.Parameters.AddWithValue("d", database);
-            if ((long)(await cmd.ExecuteScalarAsync(ct))! == 0 || DateTime.UtcNow >= deadline) return;
+            if ((long)(await cmd.ExecuteScalarAsync(ct))! == 0 || clock.Elapsed >= limit) return;
             await Task.Delay(100, ct);
         }
     }
@@ -316,7 +317,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
     public async Task TerminateDatabaseSessionsAsync(string database, CancellationToken ct)
     {
         await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
-        try { await ExecAsync(conn, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @d AND pid <> pg_backend_pid()", ct, ("d", database)); }
+        try { await ExecAsync(conn, TerminateClientBackendsSql, ct, ("d", database)); }      // client sessions only, as on the copy path (a superuser-owned worker would raise 42501 and abort the whole statement)
         catch (PostgresException) { /* a session the account may not signal blocks the rename, which then refuses */ }
         if (database == options.SystemDatabaseName) lockConnection = null;      // its session was just ended with the others: the advisory lock went with it
         NpgsqlConnection.ClearAllPools();

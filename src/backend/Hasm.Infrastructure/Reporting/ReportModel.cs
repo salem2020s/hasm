@@ -120,6 +120,14 @@ public sealed record ReportDefinition(
 {
     /// <summary>The permission codes of <see cref="AlsoRequiresView"/>: a single code, or several separated by '|' meaning ANY ONE of them suffices (the family-bound commercial reports need the purchasing OR the sales view; each call is still authorized per family by the endpoint). Empty when the definition has no second permission. Never a widening: the first, mandatory view permission is checked separately.</summary>
     public IReadOnlyList<string> AlsoRequiresAny => AlsoRequiresView is null ? [] : AlsoRequiresView.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>True when there is no second permission (<see cref="AlsoRequiresView"/> null), or the caller holds at least one alternative. A second permission that is set but names no code (empty, "|", " | ") is DENY, never "no second permission" (L-B1 of the batch-2 review: fail closed).</summary>
+    public async Task<bool> AlsoAllowedAsync(Func<string, Task<bool>> holds)
+    {
+        if (AlsoRequiresView is null) return true;
+        foreach (var code in AlsoRequiresAny) if (await holds(code)) return true;
+        return false;
+    }
 }
 
 /// <summary>The registry of report definitions. Statements are added by the statements slice.</summary>

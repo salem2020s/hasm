@@ -15,7 +15,7 @@ public abstract class NumberingRegisterTestBase : Lw14TestBase
     protected static readonly string[] View = [PermissionCatalog.Codes.NumberingView];
     protected Guid BranchA, BranchB;
 
-    protected Task Start() => StartLw14Async(s => s.AddHasmNumberingRegister(), e => e.MapNumberingRegisterEndpoints());
+    protected new Task Start() => StartLw14Async(s => s.AddHasmNumberingRegister(), e => e.MapNumberingRegisterEndpoints());
 
     protected async Task<(Guid Cancelled, int Total)> Issue()
     {

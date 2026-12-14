@@ -49,6 +49,25 @@ public sealed class CpNineAReviewFixTests : IDisposable
         Assert.NotNull(State((BackupAuditEvents.DeletionStarted, Started()), (BackupAuditEvents.DeletionRefused, $"backup deletion refused operator=os:x run={Run} reason=deletion_not_started destination=nas")).OpenStartSeq("nas", Run, Hash));
     }
 
+    [Fact]
+    public void A_2017_with_another_reason_even_with_a_status_token_is_not_a_closure()
+    {
+        // N1 of the backup delta review: pins the reason=deletion_not_started check of ReplicaAuditReader.Build (a 2017 with another reason and a valid status token must not close the 2015)
+        var other = $"backup deletion refused operator=os:x run={Run} reason=run_not_clean status={Hash} destination=nas";
+        var s = State((BackupAuditEvents.DeletionStarted, Started()), (BackupAuditEvents.DeletionRefused, other));
+        Assert.NotNull(s.OpenStartSeq("nas", Run, Hash));
+        Assert.True(s.HasStart("nas", Run, Hash));
+    }
+
+    [Fact]
+    public void The_not_started_idempotency_pattern_escapes_every_like_wildcard()
+    {
+        // N2 of the backup delta review (escaping part; the after-the-newest-2015 scoping is deferred to the wiring slice and documented)
+        Assert.Equal($"% run={Run} reason=deletion\\_not\\_started status={Hash} destination=nas", RetentionService.NotStartedLikePattern(Run, Hash, "nas"));
+        var evil = RetentionService.NotStartedLikePattern(Run, Hash, "a%b_c\\d");
+        Assert.EndsWith("destination=a\\%b\\_c\\\\d", evil);
+    }
+
     // ---- M2: the allow-list ----
     [Fact]
     public void The_not_started_marker_and_its_crash_leftover_are_recognised_in_a_tombstone_and_anything_else_is_not()

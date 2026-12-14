@@ -494,12 +494,7 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
 
     /// <summary>True when the definition has no second permission, or the caller holds at least one of its alternatives (L-1 of the LW-M14 review: a '|' list was once treated as one unknown code).</summary>
     private async Task<bool> AlsoAllowedAsync(Hasm.Infrastructure.Reporting.ReportDefinition d, Guid userId, Guid companyId, CancellationToken ct)
-    {
-        var codes = d.AlsoRequiresAny;
-        if (codes.Count == 0) return true;
-        foreach (var code in codes) if ((await ScopeAsync(userId, companyId, code, ct)).Allowed) return true;
-        return false;
-    }
+        => await d.AlsoAllowedAsync(async code => (await ScopeAsync(userId, companyId, code, ct)).Allowed);
 
     private async Task<ConfigResult<Hasm.Infrastructure.Reporting.ResolvedPeriod>> ResolveCoreAsync(Guid companyId, Hasm.Infrastructure.Reporting.ReportPeriodRequest request, CancellationToken ct)
     {

@@ -24,4 +24,28 @@ public class AlsoRequiresViewTests
         Assert.Equal(["company.cashaccounts.view"], ReportDefinitions.All.Single(r => r.AlsoRequiresView is not null).AlsoRequiresAny);
         Assert.Empty(ReportDefinitions.All.First(r => r.AlsoRequiresView is null).AlsoRequiresAny);
     }
+
+    private static ReportDefinition Def(string? also) => new("t", "ت", "T", "v", "e", [], [], [], false, false, also);
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("|", false)]
+    [InlineData(" | ", false)]   // L-B1: set but naming no code is DENY, never "no second permission"
+    [InlineData(null, true)]
+    public async Task A_second_permission_that_names_no_code_denies_and_none_allows(string? also, bool expected)
+        => Assert.Equal(expected, await Def(also).AlsoAllowedAsync(_ => Task.FromResult(false)));
+
+    [Theory]
+    [InlineData("a|b", "a", true)]
+    [InlineData("a|b", "b", true)]
+    [InlineData("a|b", "c", false)]   // L-B2: the any-one-of listing loop
+    [InlineData("a", "a", true)]
+    [InlineData("a", "b", false)]
+    public async Task The_any_one_of_loop_lists_when_at_least_one_alternative_is_held(string also, string held, bool expected)
+    {
+        var asked = new List<string>();
+        var ok = await Def(also).AlsoAllowedAsync(code => { asked.Add(code); return Task.FromResult(code == held); });
+        Assert.Equal(expected, ok);
+        if (!expected) Assert.Equal(also.Split('|'), asked);   // every alternative was tried before denying
+    }
 }
