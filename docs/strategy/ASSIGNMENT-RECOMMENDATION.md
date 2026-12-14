@@ -1,11 +1,13 @@
 # Assignment recommendation: which batch to Claude Local, which to Claude Cloud
 
+> SUPERSEDED IN PART (2026-12-14): `ALLOCATION-V2.md` supersedes the numbers of sections 1, 6 and 7 below (v1: Local about 505 h of 2,267 h, 22 percent, no UI; v2: Local 815 h of 2,347 h, 34.7 percent, including T-UI-002..006, T-LNX-002/004/005 and the test/document parts of the QA tasks; recomputed with the five new tasks in `REMAINING-WORK-INVENTORY.md`: 143 tasks, 2,347 h). All v1 figures in this file are HISTORICAL (kept for the reasoning of the cut); the cut itself (BATCH-1 = CORE + SURF, BATCH-2 = PLAT + UI + REL) is unchanged, and the executing environment is now a property of the task (exec column), not of the batch. Codex is not a dependency anywhere.
+
 Status: documentation only, a PROPOSAL for the lead; it changes neither environment, adds no mechanism and decides nothing. Basis `origin/main` `bdaf9a99`. Labels: VERIFIED(source), ESTIMATE, PROPOSED, UNVERIFIED. Inputs: `docs/LOCAL-WORKER-ALLOCATION.md` (read in full), `docs/LOCAL-WORKER-SUPERVISED.md`, the Local/Cloud sections of `CLAUDE.md`, `docs/COORDINATION.md` sections (l), (o), (p), `docs/PROGRESS-AUDIT-2026-12-14.md` sections 6 and 14, the evidence files of LW-M14 and the LW-M15 assignment brief.
 
 ## 1. Recommendation (5 lines)
 
 1. BATCH-1 (financial, commercial and inventory core with its reporting, print and operations surface: 77 tasks, about 1,125 h realistic) is assigned to CLAUDE LOCAL as owner of the batch and executor of its Local-capable share (about 505 h, 45 percent), with CLAUDE CLOUD executing the Cloud-owned slices inside it (about 620 h: migration SQL and generators, permission catalog and presets, Program.cs wiring, registry, protected files, accounting policy and Opus reviews, activation program, owner interface).
-2. BATCH-2 (platform, security, licensing, delivery, UI/UX and release validation: 61 tasks, about 1,142 h realistic) is assigned to CLAUDE CLOUD (lead plus up to four agents), with the UI track (Codex from 2026-12-19, Cloud UI lane before) as a stated assumption, not a third batch.
+2. BATCH-2 (platform, security, licensing, delivery, UI/UX and release validation: 61 tasks, about 1,142 h realistic in v1) is assigned to CLAUDE CLOUD (lead plus up to four agents); in v2 its UI screens T-UI-002..006 are executed by Local and design continuity is Cloud-owned (see the note at the top).
 3. Reason: BATCH-1's tasks are the ones the existing Local packages already delivered (LW-M6, M12, M13, M14 were 95 percent of the new slice credits of 2026-12-13/14) and are dependency-closed behind interfaces, tests and request files; BATCH-2 is dominated by items Local may never touch (security, licensing, protected files, installer on real Windows, owner VM evidence, UI fidelity governance).
 4. Cost of the cut: 28 of 158 task edges cross it (14 are UI contract edges that start against existing contracts); the largest forced Cloud-only content inside BATCH-1 is 25 tasks (334 h) and the Cloud side of 38 mixed tasks; there is no new mechanism, only the existing request files and Cloud-owned register rows.
 5. Calendar (ESTIMATE): both batches finish their agent work in roughly 5 to 6 weeks after the owner's first answer sittings; the binding constraints are the owner (answers, exact hashes, Windows VM, specialist), not agent capacity.
@@ -23,7 +25,7 @@ Status: documentation only, a PROPOSAL for the lead; it changes neither environm
 | Wiring, Program.cs, permission catalog, endpoint matrix, registry | Cloud | files a WIRING-REQUEST, ENDPOINT-MATRIX-REQUEST, PG-REGISTRY-REQUEST, ERRORCODES-REQUEST (LW-M14 precedent, `docs/evidence/lw-m14/`) |
 | Security, licensing, identity, backup/restore internals | Cloud (Opus) | never (policy) |
 | Windows/Tauri/installer validation | owner VM or verified runner with Cloud-prepared commands | WSL only; no native Windows validation |
-| UI | Cloud UI lane (precedent PR #808) and Codex (separate track) | no UI reservation exists; the Local allow-list for `src/frontend` and browser/geometry evidence is UNVERIFIED |
+| UI | Cloud UI lane (precedent PR #808): shared components, fidelity closure, gates, design-fidelity review | v1: no UI reservation. v2: T-UI-002..006 are implemented directly on the approved system and shared `packages/ui` (per-task brief allow-list); browser/geometry gates not runnable in WSL are run by Cloud (UNVERIFIED which can run locally) |
 | Measured throughput | audit section 20.9: Batch-1 merged 1 h after assembly; per-PR cycle 1 h 51 min to 7 h 21 min | LW-M14: 9 milestones in 1 h 42 min of commit time; LW-M13: 7 in 3 h 18 min; every package needed Cloud review rounds (LW-M12 three Opus rounds) |
 
 ## 3. Candidate cuts evaluated (numbers computed from the task data of the inventory; PROPOSED edges)
@@ -84,9 +86,9 @@ Each package is delivered to a `local/LW-M<n>` branch, pushed by the owner's dir
 
 Dates from 2026-12-15 (ESTIMATE): Cloud lanes about 2027-01-19 to 2027-01-23 for agent work if the owner answers in the first week, with the release tail (RC allowance, soak) afterwards; the first version of the audit gave Internal Alpha 2027-01-16 and Production 2027-03-17 realistic; my enumeration is about 50 percent larger in hours, so I would plan on the later half of that range. Five Cloud agents are not all used on BATCH-1/BATCH-2 content at all times: the lead's review and integration load is part of the 620 h and 1,142 h only partly; reviews are the real Cloud bottleneck (Opus reviews are serial), which is why the recommendation keeps Local's output in coherent packages.
 
-## 8. Codex (stated assumption and risk, not a batch)
+## 8. Design continuity (replaces the former Codex section)
 
-UI units (`T-UI-001..007`, 312 h) sit in BATCH-2. Codex is a separate provider track, usage-limited until 2026-12-19 (audit section 6.3, per the lead: UNVERIFIED independently); its approved designs are binding references, Codex is not an approval authority and never merges. If Codex is unavailable or late, the Cloud UI lane carries the work (precedent PR #808); the realistic effect is about +3 days (audit section 12.2). If Codex works, its PRs are reviewed by Cloud as today; Codex PRs must be folded into the integration branch (not opened as PRs against `main` in the CI-free window) and are not an exception to the CI policy of `CI-AND-PUSH-ASSESSMENT.md`: that interplay needs the lead's decision (a Codex PR to `main` would start hosted CI).
+UI units are no longer a stated assumption on an external provider. The approved Revision 4/5 package and the DOD remain binding; missing screen specifications are prepared by Cloud on reusable page patterns (`design/`), shared component requests go to `T-UI-009`, Local implements `T-UI-002..006`, Cloud keeps `T-UI-001/007/008/009`, runs the geometry and screenshot gates and the independent design-fidelity review. If a tool such as Codex is available it may review or fix defects; no plan depends on it.
 
 ## 9. Risks of the recommendation and the remedies available inside the existing mechanisms
 

@@ -1,10 +1,10 @@
 # Cross-batch dependencies
 
-Status: documentation only. Basis `origin/main` `bdaf9a99`. The cut: BATCH-1 = clusters CORE + SURF (77 tasks), BATCH-2 = clusters PLAT + UI + REL (61 tasks); definitions in `DEPENDENCY-MAP.md`, plans in `BATCH-1-PLAN.md` and `BATCH-2-PLAN.md`. All edges are PROPOSED (my reading), counts VERIFIED by script over the task data.
+Status: documentation only. Recomputed after the Batch 0 reconciliation and ALLOCATION-V2 (five tasks added, 16 edges added, cut unchanged; Codex is not a dependency anywhere). Basis `origin/main` `bdaf9a99`. The cut: BATCH-1 = clusters CORE + SURF (80 tasks), BATCH-2 = clusters PLAT + UI + REL (63 tasks); definitions in `DEPENDENCY-MAP.md`, plans in `BATCH-1-PLAN.md` and `BATCH-2-PLAN.md`. All edges are PROPOSED (my reading), counts VERIFIED by script over the task data.
 
 ## 1. Count and direction
 
-158 task-to-task edges exist; 28 cross the cut (17.7 percent). 5 point from BATCH-1 to a prerequisite in BATCH-2 (E1 to E5 below); 23 point from BATCH-2 to a prerequisite in BATCH-1 (E6 to E28). By type: 14 frontend-to-backend contract edges (UI units), 6 validation edges (release evidence), 4 functional, 2 migration-order, 1 technical, 1 security. In addition there are 6 SHARED-ARTEFACT couplings that are not task edges (section 3). No cycle crosses the cut: the BATCH-1 to BATCH-2 prerequisites (protected diffs, licensing counter, installer service path, migration register) do not themselves depend on BATCH-1 output except `T-LIC-003` (needs `T-ACC-001`), which is the one genuine two-way coupling (E2 versus E7); it resolves because `T-MIG-007` consumes the Trial counter only at the very end of the 3.27 chain.
+174 task-to-task edges exist (158 in the first draft, 16 added); 32 cross the cut (18.4 percent). 7 point from BATCH-1 to a prerequisite in BATCH-2 (E1 to E5 below plus the new E29 and E30); 25 point from BATCH-2 to a prerequisite in BATCH-1 (E6 to E28 plus the new E31 and E32). By type of the cross edges: 16 frontend-to-backend contract edges (UI units), 6 validation edges, 4 functional, 3 migration-order, 1 technical, 1 security, 1 Batch-0/owner. The executing environment does not change an edge: moving T-UI-002..006 to Local keeps every FB edge. In addition there are 7 SHARED-ARTEFACT couplings that are not task edges (section 3). No cycle crosses the cut: the BATCH-1 to BATCH-2 prerequisites (protected diffs, licensing counter, installer service path, migration register) do not themselves depend on BATCH-1 output except `T-LIC-003` (needs `T-ACC-001`), which is the one genuine two-way coupling (E2 versus E7); it resolves because `T-MIG-007` consumes the Trial counter only at the very end of the 3.27 chain.
 
 ## 2. Edge list with the earliest point at which each side can proceed
 
@@ -37,6 +37,10 @@ Status: documentation only. Basis `origin/main` `bdaf9a99`. The cut: BATCH-1 = c
 | E26 | T-UI-006 (B2) | T-CASH-004 cheque entries (B1) | FB | cheque entry routes behind policy | read views exist | after R-01/D-550 evidence |
 | E27 | T-UI-006 (B2) | T-AR-007 branch reports (B1) | FB | branch report routes | contract first | after `T-AR-005` |
 | E28 | T-UI-007 (B2) | T-MIG-008 3.27 apply orchestration (B1) | FB | File>Migrate wizard needs the apply routes | design/contract of the wizard now | after `T-MIG-002..007` |
+| E29 | T-RPT-007 restated comparatives (B1, NEW) | T-ACC-009 professional validation package (B2) | Q | the owner's R-1 record and the V-13 specialist confirmation that IAS 8 applies to the target customers | design only after R-1 | the package is prepared early; the specialist is engaged by the owner (DP-22) |
+| E30 | T-CASH-008 cheque forward-fix requests (B1, NEW) | T-ADM-002 migration register and allocation (B2) | D | company numbers and generator with `--check`, exact SQL authorization | requests can be written now | immediately (Cloud lead, Q-ADM-010) |
+| E31 | T-UI-005 commercial screens (B2) | T-SAL-004 tracked-item sales (B1, NEW) | FB | tracked sales routes (activation per company via T-INV-004) | untracked lines now; tracked-line entry (DS-03) after the routes | after R-1 and `T-SAL-001` |
+| E32 | T-UI-008 access administration page (B2, NEW) | T-ADM-001 permission and preset package (B1) | FB | codes and labels in the catalog; preset content only after Sitting A | roles/members tabs against existing `access/*` routes now | sitting A |
 
 ## 3. Shared-artefact couplings (not task edges; they serialize the Cloud lead across both batches)
 
@@ -44,12 +48,13 @@ Status: documentation only. Basis `origin/main` `bdaf9a99`. The cut: BATCH-1 = c
 2. PostgreSQL expected-count registry (`backend.yml` header 3634): new PostgreSQL facts of both batches raise it; recompute once per integration branch.
 3. Permission catalog, presets and pin tests (DP-01, DP-02, DP-03, DP-05, DP-12): both batches add codes; one package `T-ADM-001`.
 4. Migration number allocation (`docs/INTEGRATION-STATUS.md`): one contiguous block per batch (DEPENDENCY-MAP section 7); `T-ADM-002` is in B2.
-5. Protected-file approvals (owner sitting D): `T-SEC-001`, `T-LIC-006`, `T-INV-009`, `T-WIN-008`.
-6. Cloud independent review capacity (Opus for accounting, security, architecture): both batches consume it; the lead is the single reviewer authority.
+5. Shared UI components: `packages/ui` additions come only from Cloud through `T-UI-009`; Local UI tasks (T-UI-002..006) file requests and continue on existing components (the new edges to `T-UI-009` are inside BATCH-2, not cross-batch).
+6. Protected-file approvals (owner sitting D): `T-SEC-001`, `T-LIC-006`, `T-INV-009`, `T-WIN-008`.
+7. Cloud independent review capacity (Opus for accounting, security, architecture): both batches consume it; the lead is the single reviewer authority.
 
 ## 4. What this means in practice
 
-- BATCH-2 can start many tasks without a single BATCH-1 deliverable (9 of 61 tasks are startable at once, 160 h, taken from the `L0 READY-NOW` rows of the plan).
-- BATCH-1 can start 11 of 77 tasks at once (190 h, taken from the `L0 READY-NOW` rows of the plan) without any BATCH-2 deliverable.
-- The five edges E1 to E5 are the only ones where BATCH-1 waits for BATCH-2, and four of them are resolved by the lead's own early actions (diff package, migration allocation); E2/E7 is a two-way pair resolved by ordering.
-- The 23 edges from BATCH-2 into BATCH-1 are 14 UI contract edges (start against contracts today), 6 evidence edges (late) and 3 functional edges (E7, E8, E10).
+- BATCH-2 can start many tasks without a single BATCH-1 deliverable (11 of 63 tasks are startable at once, 196 h: the former 9 plus `T-LNX-001`, unblocked by the accepted Linux direction, and `T-UI-009`; taken from the `L0 READY-NOW` rows of the plan).
+- BATCH-1 can start 11 of 80 tasks at once (190 h, taken from the `L0 READY-NOW` rows of the plan) without any BATCH-2 deliverable.
+- The seven edges E1 to E5, E29 and E30 are the only ones where BATCH-1 waits for BATCH-2, and five of them are resolved by the lead's own early actions (diff package, migration allocation); E2/E7 is a two-way pair resolved by ordering.
+- The 25 edges from BATCH-2 into BATCH-1 are 16 UI contract edges (start against contracts today), 6 evidence edges (late) and 3 functional edges (E7, E8, E10).

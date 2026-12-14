@@ -2,6 +2,20 @@
 
 Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-12-14 on `origin/main` `bdaf9a996e02c44a602d6ae9555453079d28e5a8` (merge of PR #817). Documentation only. NOTHING in this file is an owner decision, an authorization, an activation or a professional accounting sign-off. Every answer marked PROPOSED is the preparing agent's recommendation from the cited sources; only the Product Owner (or, for TECH items, the lead under D-048) turns it into a decision, recorded in `docs/DECISIONS.md` / the owner-decision register of `docs/INTEGRATION-STATUS.md` through a later PR. How to answer: `README.md` in this folder.
 
+## Owner acceptance of review recommendations — 2026-12-14
+
+Owner statement in the project conversation: "تمام فينا نعتمدها" (acceptance of the presented review recommendations). Reviewed recommendation baseline: commit `f2c1ccc2d01670efa0a4cf638f584c8364356204` on `docs/batch0-chatgpt-review`.
+
+Scope: accept the proposed product/business and technical directions as a basis for Batch 0 consolidation, including the recommended interim handling of unresolved questions. Preserve the 54 previously approved answers. For the 93 RECOMMEND entries, Cloud may record the accepted direction after checking consistency with the approved SRS, decisions and relevant source. For the 51 CONDITIONAL entries, acceptance is of the recommended direction only; every stated condition remains binding. The 25 OPEN entries are not closed by this acceptance. The original source classifications and evidence are retained until reconciled by Cloud. The 69 tailored entries and the other 154 baseline-preserving dispositions must be distinguished in the review; no claim that every reference was independently verified.
+
+This acceptance does NOT authorize exact migration/guard/protected-file bytes, any D-214 or other activation, external procurement or expenditure, legal or professional sign-off, production data access, release, or a change to the development environments, tooling, CI/merge protections or agent limits. A conflicting or materially changed previously approved requirement must be explicitly reconciled and recorded; no silent supersession. Open external evidence and owner acts remain tracked.
+
+Cloud next session: verify the referenced review revision and current main; independently review the recommendation overlay and factual/source claims, reconcile the accepted answers into the canonical Batch 0 register and existing decision/answer/owner/plan documents, and report only genuine residual owner decisions and external evidence. Recompute the Batch 1/2 dependencies, practical Local/Cloud allocation and schedule. No new implementation until the final allocation and plans are accepted by the owner under the existing strategy. No new primary batch, tool, environment or coordination mechanism is requested.
+
+## ChatGPT review overlay (2026-12-14; owner review draft)
+
+Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existing question by ID, preserving the original 13 fields and all original statuses. The additional **ChatGPT review** line is a recommendation, not an owner decision, exact-hash authorization, independent review, test evidence, professional opinion or release clearance. No implementation or CI is authorized. PRESERVE = previously approved direction retained; RECOMMEND = proposed response retained or refined; CONDITIONAL = proposed direction subject to exact artifact, activation, evidence or professional gate; OPEN = external evidence/act or unresolved issue remains, with recommended interim handling. Existing approved decisions are not silently superseded. Default proposals are a screening disposition based on the existing register, not independent source re-verification of every claim. External links are research leads or official standard summaries, not complete legal source packages. Cloud must reconcile against the current main, independently review changes, update the existing decision/answer/plan records only after explicit owner acceptance, and preserve all current gates. No PR or merge is requested by this document.
+
 ## Conventions
 
 - **Id:** `Q-<AREA>-<NNN>`; areas ACC, CDF, SAL, PUR, INV, AR, CASH, FX, TAX, RPT, PRT, MIG, ADM, IDN, SEC, LIC, BKP, UPD, WIN, LNX, DSK, UI, QA (scheme fixed with the companion batch document). Ids are never reused or renumbered.
@@ -40,6 +54,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-214, D-618, D-619); VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row P2); VERIFIED(src/backend/Hasm.Api/Company/CommercialEndpoints.cs registers only `purchase_order`, per docs/PROGRESS-AUDIT-2026-12-14.md 7.1).
 - **Options:** A one consolidated staged instruction (3.14 vouchers and transfers, 3.13 effects, purchase, sales, receipts/payments, cheques, clearing), each gate opened only after its review record is bound to the exact head; B a separate instruction per gate; C keep everything closed until V-13 professional validation.
 - **Answer:** PROPOSED: A with the evidence discipline of B (D-619 is respected because each gate still needs its exact-head evidence); C only as a Production (not Beta) condition. P2 forbids re-asking whether to open; this question asks only order and form.
+- **ChatGPT review:** CONDITIONAL — Recommend one staged authorization package, but only actual gate-by-gate exact-head evidence and explicit recorded authorization may open posting. No blanket activation; retain D-214/D-619.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner (instruction), Cloud (evidence pack T-ACC-008). Binding conditions: Gate-by-gate exact-head evidence AND explicit recorded owner instruction per gate; nothing opened by the acceptance Evidence to close: Per-gate review record bound to exact head + owner instruction
 - **References:** SRS 5.2, 19.2-19.3; docs/PHASE-3.14.md; docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md.
 - **Dependencies:** Q-CASH-002, Q-ACC-005, Q-ADM-001 (presets), Q-ACC-017 (V-13), every per-module activation question.
 
@@ -52,6 +68,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md section 5, 19); VERIFIED(docs/DECISIONS.md D-009, D-051, D-044).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: never edited or deleted; corrected by an independent reversal or adjustment document with references, approvals and audit.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 21.2.
 - **Dependencies:** Q-ACC-003, Q-CDF-001.
 
@@ -64,6 +82,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md P1-6); VERIFIED(docs/DECISIONS.md D-455, D-476).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: never before the original; closed periods respected; closing and opening reversals carry the date of the reversed entry.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** IAS 8 (recollection only, see Q-ACC-004).
 - **Dependencies:** Q-ACC-004, Q-ACC-021.
 
@@ -76,6 +96,10 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md P1-6). UNVERIFIED: whether any restatement presentation exists in the statement engine (not found by name).
 - **Options:** A correction in the current open period with a reference to the original and a disclosure note only; B A plus a presentation-only restated comparative column in statements; C reopen the closed year.
 - **Answer:** PROPOSED: A for Release 1, B recorded as a compliance gap for V-13 review; C contradicts SRS 19.5 for Final Closed periods.
+- **ChatGPT review:** CONDITIONAL — Recommend B, subject to owner approval and V-13: preserve Final Closed ledger immutability, post a separately controlled correction and provide reproducible presentation-only retrospective comparatives for material errors when IAS 8 applies; if unavailable, disclose and block claims of IAS 8 compliance. Never reopen the closed year by default. IAS 8 official summary: https://www.ifrs.org/issued-standards/list-of-standards/ias-8-basis-of-preparation-of-financial-statements/ . Test a material prior-year error, restated opening equity/comparatives, reconciliation to immutable ledger, and impracticability disclosure.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: validation · Needed at: REL (compliance claim) / IMPL for B · Responsible: Specialist (V-13), Owner (scope of B in Release 1), Cloud (design). Binding conditions: Owner approval of B; V-13 specialist; closed year never reopened by default; presentation-only; reconcile to immutable ledger; if unavailable disclose and block any IAS 8 compliance claim; tests: material prior-year error, restated opening equity/comparatives, impracticability disclosure Evidence to close: Recorded V-13 view + owner scope decision + passing reconciliation tests
+- **Owner decision (2026-12-14):** D1: Retain current-period controlled correction and disclosure for Beta; include presentation-only restated comparatives as a Release 1 target where the qualified specialist confirms applicability; never reopen or modify Final Closed ledger periods; no IAS 8 compliance claim without supporting functionality and evidence. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
+- **Record (lead's application of the decision; not owner wording):** the T-RPT-007 target is conditional on the specialist's confirmation of applicability.
 - **References:** IAS 8 (text not recorded as read in S-2 for this point: PENDING-EVIDENCE); Syrian applicability R-01.
 - **Dependencies:** Q-ACC-017.
 
@@ -88,6 +112,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md rows (b), PA-1; `CashVoucherPostingService.cs` 128 calls `allowSoftClosed: false`).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: the approver or reverser must hold the existing `company.journalsoftclosed.post` (company scope); no new code. Implementation still open (TECH).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 5.4.
 - **Dependencies:** Q-ACC-001.
 
@@ -100,6 +126,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-459, D-571, D-572, D-548). UNVERIFIED: a single close-readiness report that lists every blocker family (not found).
 - **Options:** A every unresolved item blocks (zero threshold), with one consolidated close-readiness report; B a configurable materiality threshold per company; C warning only.
 - **Answer:** PROPOSED: A, consistent with the zero tolerances already decided; B would be a new accounting policy and is not recommended.
+- **ChatGPT review:** RECOMMEND — Recommend A for unresolved accounting effects, unexplained differences and existing hard gates. Distinguish harmless unposted drafts or future scheduled runs from actual unresolved effects; Cloud must enumerate blockers and preserve existing close rules. No rounding write-off threshold; this is a control rule, not an IFRS materiality conclusion.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Accepted direction A: distinguish harmless unposted drafts or future scheduled runs from actual unresolved effects; Cloud enumerates the blockers and preserves existing close rules; NO rounding write-off threshold; control rule, not an IFRS materiality conclusion; lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 5.5; IAS 1/IAS 8 materiality (not read: PENDING-EVIDENCE).
 - **Dependencies:** Q-ACC-015 (V-12), Q-FX-001, Q-CASH-012.
 
@@ -112,6 +140,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 5.6); VERIFIED(docs/PHASE-3.18.md row (f) "carry-forward of foreign + base"). UNVERIFIED: whether 3.2C re-creates anything besides the opening journal.
 - **Options:** A layers, open items and open documents are continuous (no re-creation); only GL balances move through the closing/opening entries; B re-create opening layers and items per year.
 - **Answer:** PROPOSED: A (no duplication by construction; B would create a second source of truth).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (no duplication by construction; B would create a second source of truth).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 5.6.
 - **Dependencies:** Q-FX-001, Q-FX-011.
 
@@ -124,6 +154,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs lines 120, 297: only `company.journalsoftclosed.post` is date-related); VERIFIED(docs/ROADMAP.md OD-14).
 - **Options:** A no restriction inside Open periods; B a company-configurable approval condition "document date older than N days" in the existing policy engine (default off); C a dedicated back-date permission.
 - **Answer:** PROPOSED: B (reuses the engine, no new permission, default off preserves current behaviour).
+- **ChatGPT review:** RECOMMEND — Recommend B+C: separate permission to back-date, configurable age threshold and approval using the existing policy engine. Never bypass closed-period rules; audit the effective date and actor. Default restrict back-dating to authorized users; company chooses approval threshold.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud (lead: design and catalogue-only code), Owner (preset grant authorization only). Binding conditions: B+C accepted as direction. C = new catalogue-only date permission (lead, D-048, D-554 precedent; privileged, in no preset). Any preset grant of it goes through D-254 with exact-hash authorization (R-4). Default per the accepted direction: back-dating restricted to holders of the permission; whether existing behaviour changes for current users is reported once as a tension with the register answer B "default off". Configurable age threshold and approval via the existing policy engine; audit effective date and actor; never bypass closed periods Evidence to close: Policy-engine tests incl. closed-period non-bypass; catalogue-only code reviewed; owner exact-hash authorization only if a preset grant is requested
 - **References:** SRS 4.2, 9.7.
 - **Dependencies:** Q-ADM-003.
 
@@ -136,6 +168,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row P11); VERIFIED(docs/OWNER-DECISIONS-FINAL-2026-12-10.md row P11 "3.22 waits", which predates the answer).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED (direction, 2026-12-11): explicit company-level mapping, maker-checker, no preset grants. FINDING: the "still open" remark of 2026-12-14 contradicts the 2026-12-11 record; the owner is asked only to confirm that P11 of 2026-12-11 is the governing record (one-line confirmation, see OWNER-DECISIONS-OUTSTANDING).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** docs/ACCOUNTING-REFERENCE-PLAYBOOK.md AR-35 (ENG proposal).
 - **Dependencies:** Q-ACC-010, Q-ACC-011.
 
@@ -148,6 +182,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-156 "every line posts to the voucher's own branch until 3.22 (Q11)").
 - **Options:** A clearing lines only for explicitly cross-branch documents (transfers and cross-branch settlement), manual journals must balance per branch; B automatic clearing lines for any journal whose lines span branches; C no automatic lines, users post clearing manually.
 - **Answer:** PROPOSED: A (deterministic, auditable, no hidden lines in manual journals); B only if the owner wants per-branch balanced trial balances for every journal (see Q-ACC-011).
+- **ChatGPT review:** CONDITIONAL — Recommend A: explicit cross-branch transfers and settlements with configured reciprocal clearing accounts and deterministic source linkage; manual journals must follow approved branch policy, no hidden automatic lines. Independent accounting review must validate the combination with Q-ACC-011.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud + independent reviewer. Binding conditions: Independent accounting review validates Q-ACC-010+011 together; no hidden lines in manual journals Evidence to close: Review record on 3.22 design
 - **References:** AR-35 (ENG proposal only).
 - **Dependencies:** Q-ACC-009, Q-ACC-011, Q-INV-011.
 
@@ -160,6 +196,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/REPORTING-REQUIREMENTS.md section 3A item 10).
 - **Options:** A analytical filter only (labelled "not self-balancing"); B self-balancing branches.
 - **Answer:** PROPOSED: A for Release 1 unless the owner requires branch balance sheets; B is a larger posting change.
+- **ChatGPT review:** RECOMMEND — Recommend analytical branch reports for Release 1, labelled as not necessarily self-balancing; no claim of separate branch financial statements. Explicit cross-branch documents still reconcile company-wide. Require an explicit later scope decision for full branch balance sheets.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Accepted direction: analytical branch reports for Release 1 labelled as not necessarily self-balancing; no claim of separate branch financial statements; explicit cross-branch documents still reconcile company-wide; full branch balance sheets need an explicit later scope decision; lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none authoritative (management accounting choice).
 - **Dependencies:** Q-ACC-010.
 
@@ -172,6 +210,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ROADMAP.md OD-1; docs/DECISIONS.md D-217).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: simple aggregation only; never presented as consolidated statements.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 3.7-3.8.
 - **Dependencies:** Q-FX-008.
 
@@ -184,6 +224,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-527, D-548, D-546); VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md P6/ESC-1).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: recognition at the evidenced transfer-of-control date, no forced invoice re-dating, no duplicate revenue, later invoicing is a reclassification; Syrian applicability PENDING-EVIDENCE (R-01).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** IFRS 15.31, 15.38, 15.105-108; IAS 2.34 (EVIDENCE READ, S-2).
 - **Dependencies:** Q-ACC-017, Q-ACC-020.
 
@@ -196,6 +238,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row ESC-2). UNVERIFIED: the measurement section of docs/ESC-1-ESC-2-ACCOUNTING-DESIGN.md (not read in full).
 - **Options:** A manual estimate document per period and product group, independently approved, adjusted at each period end; B computed from historical return rates; C defer measurement (refund liability only on actual returns).
 - **Answer:** PROPOSED: A (no invented algorithm, auditable); C would contradict ESC-2.
+- **ChatGPT review:** CONDITIONAL — Recommend A with documented estimation method, evidence, approval, period-end reassessment and linkage to refund liability/recovery asset; no fabricated default rate. IFRS 15 B20-B27 as already cited. Test estimate changes and actual return settlement without double counting.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud, Specialist. Binding conditions: Documented method, evidence, approval, period-end reassessment; no default rate; Syrian applicability pending Evidence to close: Examples + tests; specialist view
 - **References:** IFRS 15 B20-B27 (EVIDENCE READ per D-527 record); Syrian applicability PENDING-EVIDENCE.
 - **Dependencies:** Q-SAL-008, Q-ACC-017.
 
@@ -208,6 +252,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-12 "OPEN: NOT IMPLEMENTED"); VERIFIED(docs/DECISIONS.md D-528).
 - **Options:** A a dedicated base-only residual correction document posting to a company-mapped rounding account, maker-checker, mandatory reason, no automatic tolerance (mirrors Q-FX-001); B automatic write-off under a threshold; C keep Pending forever (blocks close).
 - **Answer:** PROPOSED: A; B conflicts with the zero-tolerance decisions; C makes affected periods unclosable.
+- **ChatGPT review:** CONDITIONAL — Recommend A only for independently verified arithmetic residuals, not unresolved tax or source mismatch. Use a mapped rounding account, maker-checker, explicit reason and source references; test exact residual and prohibition of automatic write-offs.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: release · Needed at: REL · Responsible: Cloud, Owner (exact SQL if any). Binding conditions: Only independently verified arithmetic residuals; mapped rounding account, maker-checker, reason; no automatic write-off; V-12 stays open Evidence to close: V-12 closure evidence
 - **References:** OR-2 (IFRS contains no rounding rule; tax rounding PENDING-EVIDENCE).
 - **Dependencies:** Q-TAX-002, Q-FX-001, Q-ACC-006.
 
@@ -220,6 +266,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md F-1 "UNRESOLVED"); VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-01 to R-03, hosts refused).
 - **Options:** none can be proposed without the sources.
 - **Answer:** OPEN: obtain R-02 (Companies Law 29/2011 financial-statement articles) and R-03 (Law 33/2009) texts; then the specialist confirms (Q-ACC-017). PENDING-EVIDENCE.
+- **ChatGPT review:** OPEN — Keep legal applicability pending. IFRS Foundation Syria profile explicitly reports full IFRS for commission-supervised entities and no IFRS for SMEs adoption, but the profile is historical and cannot establish current law for every unlisted trader. Source: https://www.ifrs.org/use-around-the-world/use-of-ifrs-standards-by-jurisdiction/view-jurisdiction/syria/ . Continue IFRS-informed design; obtain current consolidated Laws 29/2011 and 33/2009, relevant decrees and specialist determination by entity type; no universal IFRS compliance claim.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: REL · Responsible: Owner (obtain texts), Specialist. Binding conditions: Legal applicability stays pending; no universal IFRS compliance claim; profile is historical (2016), internally inconsistent about unlisted entities (F-1), and not current law Evidence to close: Current consolidated laws R-02/R-03 + specialist determination by entity type
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** F-1 (IFRS Syria profile, 2016), R-01..R-03.
 - **Dependencies:** Q-ACC-017, Q-FX-003.
 
@@ -232,6 +281,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-13, V-48); VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-09).
 - **Options:** A engage now for a staged review (revenue, purchasing, tax, FX, valuation, opening balances); B engage at release candidate; (dropping it contradicts D-472 and is not offered).
 - **Answer:** PROPOSED: A; Cloud prepares the consolidated package (about 24 agent-hours, audit B-08).
+- **ChatGPT review:** CONDITIONAL — Recommend engaging a qualified Syrian accountant early, with legal/tax counsel where required; Cloud prepares V-13/V-48 evidence and examples. No engagement or signature is claimed; commercial release remains gated.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: release · Needed at: REL · Responsible: Owner (procurement), Cloud (package). Binding conditions: No engagement or signature claimed; commercial release gated Evidence to close: Signed specialist report on file
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** RESEARCH-PLAN.md RP-01.
 - **Dependencies:** most ACCT-RESEARCH questions.
 
@@ -244,6 +296,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-529); VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md OR-15).
 - **Options:** authorize the exact hash / request changes.
 - **Answer:** PROPOSED: authorize after the independent database-safety review of the generated file; template "I authorize exact bytes sha256 <hash> of <path>".
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after the independent database-safety review of the generated file; template "I authorize exact bytes sha256 <hash> of <path>".. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner, Cloud. Binding conditions: Exact-bytes SHA-256 authorization only after independent database-safety review; acceptance authorizes NO bytes Evidence to close: Owner exact-hash instruction + review record
 - **References:** docs/MIGRATION-GUARD.md.
 - **Dependencies:** Q-ACC-001.
 
@@ -256,6 +310,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md PA-2 and "behaviour change" note); VERIFIED(docs/DECISIONS.md D-545).
 - **Options:** A the validation set: physical cashbox never negative, bank account with and without a facility, concurrent payments and transfers, reversal of a receipt that would overdraw, manual journal with mixed lines; B ratify without further tests.
 - **Answer:** PROPOSED: A, recorded in docs/PHASE-3.14-PA2-VALIDATION-REPORT.md (exists; content not re-read: UNVERIFIED whether it already covers all five).
+- **ChatGPT review:** RECOMMEND — Recommend option A and rerun the documented PA-2 scenarios against the actual head, including simultaneous payments and reversal overdraft. Do not lift the condition on the strength of this review.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: ACT · Responsible: Cloud. Binding conditions: Rerun PA-2 scenarios on the actual head incl. concurrent payments and reversal overdraft; condition not lifted by this review Evidence to close: Executed scenario results on exact head
 - **References:** SRS 10.1; D-213.
 - **Dependencies:** Q-CASH-003.
 
@@ -268,6 +324,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISION-REPORT-2026-12-13.md line 205 "S4d-8 Q4/Q9/Q10 ... Q1-Q3 ... already decided"); VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md P3-P5).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: keep D-348 creator attribution with separate audit of the recovery actor; refuse on mapping-version conflict; separate recover/resolve permissions, no preset grants, independent actors. Remaining S4d-8 Q5/Q8 per OR-8 stay PENDING-EVIDENCE/owner as recorded there (UNVERIFIED whether any is still live).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** OR-3..OR-8.
 - **Dependencies:** Q-CDF-008.
 
@@ -280,6 +338,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-459, D-528).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: no; the guard stays until 3.18 (f) replaces it under exact authorization (Q-FX-011).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** IAS 21.23, 21.28 (EVIDENCE READ).
 - **Dependencies:** Q-FX-001, Q-FX-011.
 ## CDF: commercial document lifecycle, numbering, recurring documents, notifications
@@ -293,6 +353,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-051).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: cancel only before any effect; afterwards only a reversal or return/credit document.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.13 · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** SRS 4.4.
 - **Dependencies:** Q-ACC-002.
 
@@ -305,6 +367,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-050, D-067, D-068).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: allocated at first approval inside the approval transaction (per fiscal year of the document date), kept through re-approval, never reused; the document date stays inside the numbered fiscal year.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.13 · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** SRS 7.6.
 - **Dependencies:** Q-CDF-003, Q-CDF-004.
 
@@ -317,6 +381,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-067); VERIFIED(docs/PHASE-3.16.md row S2 default prefixes, "TEAM choices, configurable once the type is listed").
 - **Options:** A per company per type per fiscal year, optional branch segment configurable per type, rule changes allowed only before the first number of a fiscal year; B mandatory per-branch sequences; C keep the non-configurable default.
 - **Answer:** PROPOSED: A (meets SRS 7.6 without forcing branch sequences on single-branch companies); C fails SRS 7.6.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (meets SRS 7.6 without forcing branch sequences on single-branch companies); C fails SRS 7.6.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-3.16 S2 · Responsible: Lead. Binding conditions: rule change only before first number of a fiscal year; if migration needed it is AUTH Evidence to close: numbering tests
 - **References:** SRS 7.6.
 - **Dependencies:** Q-CDF-004, Q-CDF-009.
 
@@ -329,6 +395,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-04 "required invoice particulars", R-06 electronic books). UNVERIFIED: any Syrian numbering rule (no source read).
 - **Options:** none until evidence.
 - **Answer:** OPEN: research R-04/R-06; current behaviour (gaps explained by the register) stays.
+- **ChatGPT review:** OPEN — Keep legal validation open. Maintain monotonic scoped numbering, immutable issued/voided numbers, explicit gap register and audit. Syrian Legal Encyclopedia discusses Commercial Law 33/2007 arts 16–19 book controls: https://arab-ency.com.sy/law/details/163639 ; this does not establish a gap-free invoice rule. Obtain current tax invoice and e-invoicing instructions before statutory claims.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: M-RC · Responsible: Spec. Binding conditions: keep monotonic scoped numbers, immutable voided numbers, gap register and audit; no statutory claim Evidence to close: R-04/R-06 evidence
 - **References:** Commercial Law 33/2007 (L-1, books), R-04, R-06.
 - **Dependencies:** Q-PRT-007.
 
@@ -341,6 +409,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-052, D-314).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.13 · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** SRS 7.2-7.4.
 - **Dependencies:** none.
 
@@ -353,6 +423,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-529); VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md OR-11).
 - **Options:** authorize the hash / request changes.
 - **Answer:** PROPOSED: authorize after independent review of the generated file and the full PostgreSQL run.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after independent review of the generated file and the full PostgreSQL run.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: M-3.13 5k · Responsible: PO (AUTH). Binding conditions: AUTH exact bytes after independent review + full PG run Evidence to close: exact-hash authorization
 - **References:** docs/MIGRATION-GUARD.md.
 - **Dependencies:** Q-TAX-006 (second replacement for tax).
 
@@ -365,6 +437,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S11 "owner-gated with the activation"); VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md 7.1 "production registers only purchase_order").
 - **Options:** A register role-0 sales types now (no stock or ledger effect) and effect types per Q-ACC-001; B register nothing until posting opens.
 - **Answer:** PROPOSED: A (role-0 types carry no financial effect, so they can become usable before D-214 opens; needs the presets of Q-ADM-001).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A (role-0 types carry no financial effect, so they can become usable before D-214 opens; needs the presets of Q-ADM-001).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: M-3.16 · Responsible: PO + Lead. Binding conditions: registration is activation: one reviewed PR, deliberate pin update; effect types follow Q-ACC-001; presets Q-ADM-001 Evidence to close: instruction + exact-head evidence
 - **References:** SRS 7.1.
 - **Dependencies:** Q-ACC-001, Q-ADM-001.
 
@@ -377,6 +451,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md exists; content not re-read: UNVERIFIED which criteria are final).
 - **Options:** lead-defined list.
 - **Answer:** PROPOSED: the lead (Opus review) writes the criteria; no owner decision unless a criterion changes accounting policy.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: the lead (Opus review) writes the criteria; no owner decision unless a criterion changes accounting policy.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-3.13 S4d-8 · Responsible: Lead (Opus). Binding conditions: no policy change without owner Evidence to close: criteria doc
 - **References:** docs/PHASE-3.13-S4D8-R1-PLAN.md.
 - **Dependencies:** Q-ACC-001, Q-ACC-015, Q-ACC-020.
 
@@ -389,6 +465,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/INTEGRATION-STATUS.md row SHORT-CLOSE-READINGS "only the registration of a closable product ... is blocked"); VERIFIED(docs/DECISIONS.md D-267).
 - **Options:** apply D-267 readings at registration / revisit.
 - **Answer:** PROPOSED: apply D-267 as recorded, pinned by `ShortCloseProductionGateTests`, in the registration PR of Q-CDF-007.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: apply D-267 as recorded, pinned by `ShortCloseProductionGateTests`, in the registration PR of Q-CDF-007.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-3.16 · Responsible: Lead. Binding conditions: applied in registration PR Evidence to close: tests
 - **References:** SRS 7.2.
 - **Dependencies:** Q-CDF-007.
 
@@ -401,6 +479,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md N-321-1/2, AR-34); VERIFIED(docs/api-contracts/recurring-documents.md retry `501 recurring_retry_not_available`).
 - **Options:** A drafts only in Release 1; B auto-submit into the normal approval policy (never auto-approve); C auto-approve and post when the policy has no approver requirement and the period is open.
 - **Answer:** PROPOSED: B (meets "automatic" without bypassing approvals, satisfies 21.7); C conflicts with D-212 for vouchers.
+- **ChatGPT review:** RECOMMEND — Recommend B: drafts default; optional submission to ordinary approval, never automatic bypass of required independent approval or posting gates. Idempotent runs and failure alerts.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.21 · Responsible: PO (scope note) + Lead. Binding conditions: R-2 recorded by the owner before any 3.21 posting design is frozen; drafts default; optional submission into ordinary approval; never bypass required independent approval or posting gates; automatic approval/posting only per R-2 option (i); idempotent runs; failure alerts (a run failing the approval, separation-of-duties or period rules fails and keeps the reason, SRS 21.7) Evidence to close: tests
+- **Owner decision (2026-12-14):** D4: Approve option (i) with submit-into-approval as default; automatic posting only for eligible document types where approved policy, permissions, segregation of duties and open-period requirements permit; D-212 and mandatory independent approval rules remain binding. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 12.2, 21.7.
 - **Dependencies:** Q-CDF-011, Q-CDF-012.
 
@@ -413,6 +494,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/evidence/lw-m3/NEEDS.md N-321-2 default 0 days, N-321-3 claim expiry 30 min).
 - **Options:** keep / change values.
 - **Answer:** PROPOSED: catch-up 0 days default, company-configurable up to 31 days; stale claim 30 min then `claim_expired` with bounded retry; idempotency key mandatory in the document factory. Record as a D-048 decision.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: catch-up 0 days default, company-configurable up to 31 days; stale claim 30 min then `claim_expired` with bounded retry; idempotency key mandatory in the document factory. Record as a D-048 decision.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.21 · Responsible: Lead. Binding conditions: idempotency key mandatory; bounded retry Evidence to close: D-048 record
 - **References:** SRS 12.3.
 - **Dependencies:** Q-CDF-010.
 
@@ -425,6 +508,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md 5.2 row 3.21 "scheduler wiring (hosted service)").
 - **Options:** A in-process hosted service with a database lease (single active instance); B OS scheduler calling an admin command.
 - **Answer:** PROPOSED: A (works identically on Windows and Linux; the lease prevents double runs).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (works identically on Windows and Linux; the lease prevents double runs).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.21 · Responsible: Lead. Binding conditions: DB lease prevents double runs Evidence to close: tests
 - **References:** SRS 12.3.
 - **Dependencies:** Q-LNX-001.
 
@@ -437,6 +522,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-576, D-616).
 - **Options:** NC alert source / separate list.
 - **Answer:** PROPOSED: a `recurring_run_failed` alert source in the NC inbox, like `cheque_due` (NC S7).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: a `recurring_run_failed` alert source in the NC inbox, like `cheque_due` (NC S7).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.21 · Responsible: Lead. Binding conditions: in-app only Evidence to close: tests
 - **References:** docs/PHASE-NOTIFICATION-CENTER.md.
 - **Dependencies:** Q-CDF-010.
 
@@ -449,6 +536,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 1).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: draft after Q-CDF-010; authorize exact bytes after independent review.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: draft after Q-CDF-010; authorize exact bytes after independent review.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.21 · Responsible: PO (AUTH). Binding conditions: AUTH exact bytes; draft after Q-CDF-010; number per Q-ADM-010 Evidence to close: exact-hash authorization
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
 - **Dependencies:** Q-CDF-010, Q-ADM-010 (migration numbering).
 
@@ -461,6 +550,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 4.6; docs/DECISIONS.md D-616).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: in-app only, 60-second polling, watermark viewed state, no new escalation rules; external channels deferred.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.13 NC · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** D-102 (SMTP for security notifications is a separate 4.1 channel).
 - **Dependencies:** none.
 
@@ -473,6 +564,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md P12).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: no bypass; independent attestor and approver.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.2C · Responsible: Lead. Binding conditions: no single-user bypass Evidence to close: n/a
 - **References:** SRS 4.3.
 - **Dependencies:** Q-ADM-003.
 
@@ -485,6 +578,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-608 "Answers register row S3E-ZERO-AMOUNT-2026-12-04"); VERIFIED(`hasm-query owner-open` still lists the row as open).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: refused in Release 1 pending evidence; same-purchase bonus handling preserved. FINDING: the register row should be closed (tracker housekeeping, no owner question).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.13 S3e · Responsible: Lead. Binding conditions: refused pending evidence; register row housekeeping Evidence to close: row closed
 - **References:** OR-18, R-08.
 - **Dependencies:** Q-PUR-010.
 
@@ -497,6 +592,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-84).
 - **Options:** 404 everywhere / 403 everywhere.
 - **Answer:** PROPOSED: 404 for both reads (does not reveal existence); align `GetAsync` when wiring.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: 404 for both reads (does not reveal existence); align `GetAsync` when wiring.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-LW-M14 · Responsible: Lead. Binding conditions: align GetAsync when wiring Evidence to close: tests
 - **References:** none.
 - **Dependencies:** Q-RPT-003.
 ## SAL: sales
@@ -510,6 +607,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-530); VERIFIED(docs/PHASE-3.16.md table Q-S1..Q-S10).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: the "A" defaults of docs/PHASE-3.16.md section 8 (no quotation expiry or re-pricing, direct invoice and symmetric delivery pair first, cash/mixed refused until D-214 and the linkage exist, overrides refused by default, credit hook inert, representative reference only, invoice-level adjustments refused, returns credit the control account, tracked items refused, no retrospective discounts). Residual items are separate questions below.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.16 · Responsible: Lead. Binding conditions: Q-S3 depends on D-214; Q-S9 refusal is re-examined only through Q-SAL-004 Evidence to close: n/a
 - **References:** SRS 7, 8.
 - **Dependencies:** Q-SAL-002, Q-SAL-003, Q-SAL-004.
 
@@ -522,6 +621,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S3 row and B6 row `payment_mode_not_supported`).
 - **Options:** A separate approved receipt voucher (normal 3.14 path) plus an automatic allocation proposal to the invoice; B voucher drafted automatically from the sale and submitted into its own approval; C one combined document posting revenue and cash.
 - **Answer:** PROPOSED: B (one cashier action, voucher keeps its independent approval, no double effect); C violates the separation of the voucher approval.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: B (one cashier action, voucher keeps its independent approval, no double effect); C violates the separation of the voucher approval.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.16 B6, M-PA · Responsible: PO (activation) + Lead. Binding conditions: voucher keeps its own independent approval (no combined document, option C refused); no invented receivable/advance; cash/mixed stay refused until D-214 opens Evidence to close: design + tests incl. no double effect
 - **References:** SRS 10.2, 19.2.
 - **Dependencies:** Q-ACC-001, Q-AR-002.
 
@@ -534,6 +635,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md R4 "policy enum WarnOnly default, Refuse named but selected by nothing"; Q-R6 row).
 - **Options:** A per-company setting warn / require approval / block, default "require approval" through the policy engine; B warn only; C block only. Base: open receivables plus approved uninvoiced orders plus incoming cheques not yet collected, in base currency.
 - **Answer:** PROPOSED: A with default "require approval"; exposure base as listed; mixed-currency exposures converted at the latest rate for the check only (Indeterminate today, see Q-AR-009).
+- **ChatGPT review:** RECOMMEND — Recommend configurable warn/approve/block, default require approval. Define exposure without double counting the same receivable, order, invoice or uncollected cheque; normalize at an effective documented rate for control only. Missing rate = indeterminate and no automatic pass. Test partial collections and conversions.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-3.17 · Responsible: Lead. Binding conditions: exposure base without double counting; control-only conversion at a documented rate; missing rate = indeterminate, never a silent pass; IFRS 9 ECL / IAS 32 gaps stay retained Evidence to close: tests: partial collection, conversions
 - **References:** SRS 7.1, 10.1; OD-14.
 - **Dependencies:** Q-AR-009, Q-CASH-009.
 
@@ -546,6 +649,10 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S9 row; `Costing/InventoryCostingService.cs:168,:180` `tracked_item_not_supported_yet` cited there).
 - **Options:** A enable in a dedicated slice after 3.16 B2/B3 and 3.8C S6, with lot/serial naming at delivery (D-490 style explicit naming); B keep refused in Release 1 and document the gap.
 - **Answer:** PROPOSED: A (SRS 9.1 is mandatory); the owner is asked because it reverses an accepted default.
+- **ChatGPT review:** RECOMMEND — Recommend A and explicitly supersede the interim refusal only after owner approves the scope change: Release 1 must support tracked sales, deliveries and returns with explicit valid lot/serial allocation, expiry checks, quantity and traceability. Keep unavailable until tested. No change to costing policy by implication.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.16 + 3.8C S2d/S2f · Responsible: PO (scope) + Lead. Binding conditions: explicit owner supersession of the Q-S9 default (not by implication; D-530 explicitly declined option B); explicit valid lot/serial naming (CQ-7, server never picks); expired dispatch refused (CQ-4/5); D-256 CQ-10/11: goods whose required treatment the model cannot represent are identified as unsupported (answers the AR-04 cost-formula-versus-lot-identity concern); D-488 quantity-only acknowledgement stays the activation prerequisite; the reserved-stock part of Q-S9 and the tracked-item refusal in reservations (Q-R3, Q-INV-005) are NOT changed by R-1; no costing-policy change; tracked posting stays behind the per-company gate and unavailable until tested Evidence to close: owner record; new task (Part 5); PG facts
+- **Owner decision (2026-12-14):** D3: Approved: tracked-item sales, deliveries and returns are in Release 1; the previous refusal is an interim restriction not a permanent exclusion; preserve explicit lot/serial allocation, expiry protection, traceability, quantity and costing requirements; activation remains subject to existing gates. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
+- **Record (lead's application of the decision; not owner wording):** T-SAL-004 is now owner-approved scope; activation stays gated (the D-530 refusal remains in force until the tracked-sales slice passes its gates and per-company activation).
 - **References:** SRS 9.1; D-219.
 - **Dependencies:** Q-INV-003, Q-INV-001.
 
@@ -558,6 +665,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-528 ODP-13).
 - **Options:** A revenue only, cost snapshot "not applicable" (not zero), margin check skipped for services; B refuse service lines.
 - **Answer:** PROPOSED: A (no inventory exists to measure; matches OD-5 "not applicable, never zero").
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (no inventory exists to measure; matches OD-5 "not applicable, never zero").. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.16 · Responsible: Lead. Binding conditions: cost "not applicable", never zero Evidence to close: tests
 - **References:** IAS 2 scope (services are not inventory unless held for sale; not re-read).
 - **Dependencies:** Q-SAL-006.
 
@@ -570,6 +679,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-528).
 - **Options:** A margin check only on stocked goods lines; B include services with a configured standard cost.
 - **Answer:** PROPOSED: A (no invented cost).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (no invented cost).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.16 · Responsible: Lead. Binding conditions: no invented cost Evidence to close: tests
 - **References:** SRS 8.3.
 - **Dependencies:** Q-SAL-005.
 
@@ -582,6 +693,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-203).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: no; refuse.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.16 B4 · Responsible: Lead. Binding conditions: refuse when cost not provable Evidence to close: n/a
 - **References:** AR-24.
 - **Dependencies:** Q-ACC-014.
 
@@ -594,6 +707,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S8 row).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: credit the customer control account; a refund or cash payout is a separate 3.17 action.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.16 · Responsible: Lead. Binding conditions: refund/cash payout separate 3.17 action Evidence to close: n/a
 - **References:** AR-24.
 - **Dependencies:** Q-ACC-014.
 
@@ -606,6 +721,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row Q-R11/Q-R1); VERIFIED(docs/PHASE-3.16.md Q-S14 "sealing them into the document (P-TERMS) is a later slice").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: sealed at approval. P-TERMS implementation is still open (TECH).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: M-3.16 · Responsible: Lead. Binding conditions: P-TERMS implementation still open Evidence to close: implementation + tests
 - **References:** SRS 10.1.
 - **Dependencies:** Q-AR-008.
 
@@ -620,6 +737,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md on main, section 7 item 1; interim refusal `value_differs_from_receipt_valuation`).
 - **Options:** A post the difference to inventory while the goods are on hand and to COGS/price variance for consumed quantity (IAS 2 cost of purchase); B a purchase price variance account always; C keep refusing (users correct the receipt first).
 - **Answer:** OPEN (no recommendation in the sources; C is the safe interim and stays). Specialist question for RP-03.
+- **ChatGPT review:** OPEN — Recommend C as Release 1 interim, consistent with D-313/D-607: refuse unexplained difference and use approved receipt correction path. Do not silently write off. Option A is a legitimate future design candidate where an actual purchase-cost adjustment is appropriate; IAS 2 cost principle alone does not settle local accounting/tax timing. Source https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/ . Specialist and Opus review required before enabling a variance path; test on-hand/consumed split and GRNI tie-out.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: M-3.15 S7+ · Responsible: Spec + PO. Binding conditions: interim C (refuse; code constant `value_differs_from_receipt_valuation` in `Purchasing/SupplierInvoiceClearing.cs:8`, D-313 names it `invoice_value_differs_from_receipt`) stays; no write-off of unexplained difference; variance path only after Spec + Opus review Evidence to close: specialist ruling RP-03; Opus review; GRNI tie-out tests
 - **References:** IAS 2.10-11 (EVIDENCE READ); D-258 LQ-12 (late costs).
 - **Dependencies:** Q-ACC-017, Q-PUR-008, Q-TAX-004.
 
@@ -632,6 +751,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 7 item 2).
 - **Options:** A sealed link row written at receipt posting; B derive from the journal entry date.
 - **Answer:** PROPOSED: A (explicit lineage, no inference); UNVERIFIED as owner preference.
+- **ChatGPT review:** RECOMMEND — Recommend A, explicit sealed recognition fact/link. Lead may resolve implementation under D-048 if no accounting policy changes; exact migration authorization remains separate.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.15 S6 · Responsible: Lead. Binding conditions: sealed link row; exact migration AUTH separate Evidence to close: design in S6 rev 6
 - **References:** D-605.
 - **Dependencies:** Q-PUR-007.
 
@@ -644,6 +765,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 7 item 3); VERIFIED(docs/VERIFICATION-BACKLOG.md V-43).
 - **Options:** A the purchase-return document is the business event (event key = its posting occurrence); the stock engine posts the stock leg and the GRNI reversal in the same transaction, bound like kind 1; B a separate purchasing journal.
 - **Answer:** PROPOSED: A (one event, one transaction, SRS 19.2); ambiguous lineage stays refused. Lead may reclassify as TECH (Opus) rather than an owner question.
+- **ChatGPT review:** RECOMMEND — Recommend A: one return posting event and atomic stock/GRNI journal, with exact original lineage; refuse ambiguity. Opus review and concurrent/idempotency tests required; not a new owner preference question if within existing policy.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.15 S8 · Responsible: Lead (Opus). Binding conditions: one event, one transaction (SRS 19.2); explicit original lineage; ambiguity fails closed; Opus review; idempotency/concurrency tests Evidence to close: review record, tests
 - **References:** SRS 19.2.
 - **Dependencies:** Q-PUR-007.
 
@@ -656,6 +779,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 7 item 4).
 - **Options:** net debit / debit side.
 - **Answer:** PROPOSED: accept net debit equality.
+- **ChatGPT review:** RECOMMEND — Recommend net debit equality plus verification of declared source components and account identity; netting must not conceal offsetting erroneous entries. Independent accounting review; technical disposition if unchanged policy.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.15 S6 rev 6 · Responsible: Lead (Opus). Binding conditions: net debit equality is accepted only together with verification of declared source components and account identity; netting must not conceal offsetting errors; independent accounting review Evidence to close: review record, adversarial tests
 - **References:** D-603.
 - **Dependencies:** Q-PUR-007.
 
@@ -668,6 +793,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ROADMAP.md 3.15 notes quoting D-258); VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md item 5).
 - **Options:** n/a for Release 1 direction.
 - **Answer:** APPROVED: stays refused until the reviewed amendment exists. FINDING: DP-06 item 5 re-asks a question D-258 already answered; only the amendment design (TECH, Opus) is open.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: M-3.15 · Responsible: Lead (Opus). Binding conditions: refused until reviewed amendment of the revaluation mechanism; never silently expensed Evidence to close: amendment design
 - **References:** IAS 2.10-11; docs/PHASE-3.15-LANDED-COST-CONTRACT.md.
 - **Dependencies:** Q-INV-008.
 
@@ -680,6 +807,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md item 7).
 - **Options:** yes / no.
 - **Answer:** PROPOSED: yes (technical parity, no policy).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: yes (technical parity, no policy).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.15 S6 · Responsible: Lead. Binding conditions: parity test on every vector Evidence to close: parity tests
 - **References:** none.
 - **Dependencies:** Q-PUR-007.
 
@@ -692,6 +821,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests DP-15 text ; docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 2).
 - **Options:** design approval now / wait.
 - **Answer:** PROPOSED: design approval now with the DP-15 template; exact SQL after generator, delta review and a real cluster run (77 cases, 9 mutants, C31..C40).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: design approval now with the DP-15 template; exact SQL after generator, delta review and a real cluster run (77 cases, 9 mutants, C31..C40).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.15 S6 · Responsible: PO (AUTH) + Lead. Binding conditions: design approval only; exact SQL needs separate AUTH after generator, delta review and real-cluster run; migration number per Q-ADM-010 Evidence to close: exact-hash authorization
 - **References:** docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md.
 - **Dependencies:** Q-PUR-001..Q-PUR-004, Q-ADM-010.
 
@@ -704,6 +835,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-602; docs/VERIFICATION-BACKLOG.md V-44).
 - **Options:** none until evidence (R-04, R-05).
 - **Answer:** OPEN: stays FAIL-CLOSED; see Q-TAX-001.
+- **ChatGPT review:** OPEN — Remain fail-closed for unsupported tax posting. Model effective-dated source, tax point, recoverable/non-recoverable split and sealed evidence. IAS 2.11 principle informs cost only; local tax rule is unresolved. See Q-TAX-001/002 and Ministry announcement https://sana.sy/economy/2515968/ .
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: M-3.15, M-3.25 · Responsible: Spec + PO. Binding conditions: fail-closed; no invented rates/rounding; effective-dated source, tax point, recoverable split, sealed evidence Evidence to close: authoritative source, rule design
 - **References:** IAS 2.11 (non-recoverable taxes in cost; EVIDENCE READ); R-04.
 - **Dependencies:** Q-TAX-001, Q-TAX-002.
 
@@ -716,6 +849,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-45, V-46).
 - **Options:** n/a (direction answered).
 - **Answer:** APPROVED (direction): linked documents with source-invoice linkage; append-only correction/release mechanism with its own design, review and migration authorization. Design work remains (TECH, Opus).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: M-3.15 · Responsible: Lead (Opus). Binding conditions: own design/migration/authorization for append-only correction rows Evidence to close: design
 - **References:** D-603, D-604.
 - **Dependencies:** Q-PUR-007.
 
@@ -728,6 +863,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md OR-18; docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-08).
 - **Options:** none until evidence.
 - **Answer:** OPEN: refusal stays; specialist pointer requested (RP-05).
+- **ChatGPT review:** OPEN — Keep existing refusal for independent gifts and genuinely zero-value receipts pending an authoritative treatment and specialist review. Same-purchase bonus behavior remains unchanged. Do not invent a fair value or income credit; IAS 2 general cost guidance alone does not settle all fact patterns.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: M-3.13 S3e, M-RC · Responsible: Spec. Binding conditions: refusal stays; same-purchase bonus unchanged; never nil or invented fair value Evidence to close: RP-05 ruling
 - **References:** IAS 2.10-11; R-08.
 - **Dependencies:** Q-ACC-017.
 
@@ -740,6 +877,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-565 title).
 - **Options:** A the charge document's own dated rate (transaction-date rate), allocation in base; B the receipt's rate.
 - **Answer:** PROPOSED: A (IAS 21.21 transaction-date rate; EVIDENCE READ per S-2); settlement differences of the charge go through 3.18.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A (IAS 21.21 transaction-date rate; EVIDENCE READ per S-2); settlement differences of the charge go through 3.18.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.18 · Responsible: Lead. Binding conditions: base currency only until 3.18 implemented, reviewed, activated; settlement differences via 3.18 Evidence to close: 3.18 design
 - **References:** IAS 21.21-22.
 - **Dependencies:** Q-FX-007.
 
@@ -752,6 +891,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/INTEGRATION-STATUS.md row OWNER-REVIEW-3.15; docs/DECISIONS.md D-571).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.15 · Responsible: Lead. Binding conditions: none new Evidence to close: n/a
 - **References:** docs/OWNER-DECISION-PACKAGE-PHASE-3.15.md.
 - **Dependencies:** none.
 
@@ -764,6 +905,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/INTEGRATION-STATUS.md row OWNER-REVIEW-3.15).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: refused; users correct the receipt (receipt-correction document, P11-2). Interacts with Q-PUR-001 for partial invoices.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.15 · Responsible: Lead. Binding conditions: exact match; tolerance disabled; correct via receipt-correction Evidence to close: n/a
 - **References:** none.
 - **Dependencies:** Q-PUR-001.
 ## INV: inventory and costing
@@ -777,6 +920,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md section 11 OQ-1, recommendation (a)).
 - **Options:** (a), (b), (c).
 - **Answer:** PROPOSED: (a) as the plan recommends (reuses the versioned configuration and its review path, fails closed per group); accounting reviewer confirms the debit class (expense vs loss).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: (a) as the plan recommends (reuses the versioned configuration and its review path, fails closed per group); accounting reviewer confirms the debit class (expense vs loss).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.8C S3c · Responsible: Lead + Spec. Binding conditions: accounting reviewer confirms debit class; refuse disposal posting until mapping and accounting tests exist; fail closed per group; no activation Evidence to close: reviewed mapping design, accounting tests, PG facts
 - **References:** IAS 2.34 (write-down/loss recognised as expense; EVIDENCE READ in S-2 for 2.34).
 - **Dependencies:** Q-INV-002.
 
@@ -789,6 +934,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md OQ-4, recommendation (b)).
 - **Options:** (a) one phase; (b) split.
 - **Answer:** PROPOSED: (b); reservations remain Release 1 scope.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: (b); reservations remain Release 1 scope.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: M-3.8C close · Responsible: Lead. Binding conditions: reservations stay Release 1 scope with own contract Evidence to close: roadmap row split recorded
 - **References:** docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md.
 - **Dependencies:** Q-INV-005.
 
@@ -801,6 +948,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md OQ-5).
 - **Options:** lead records the slice in docs/COORDINATION.md.
 - **Answer:** PROPOSED: the 3.16 B4 sales-return slice and the 3.15 S8 purchase-return slice each carry tracking details for their direction; lead records it.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: the 3.16 B4 sales-return slice and the 3.15 S8 purchase-return slice each carry tracking details for their direction; lead records it.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.16 B4, M-3.15 S8 · Responsible: Lead. Binding conditions: tracking lineage per D-203/CQ-13; expired returns never re-enter saleable stock Evidence to close: D-048 record in DECISIONS.md
 - **References:** D-203.
 - **Dependencies:** Q-SAL-004.
 
@@ -813,6 +962,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-PACKAGE-OQ-8.md; docs/DECISIONS.md D-529).
 - **Options:** authorize exact diff / request changes.
 - **Answer:** PROPOSED: authorize when the exact migration and allowlist diff are presented with the F9-b verification.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize when the exact migration and allowlist diff are presented with the F9-b verification.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.8C adjustment tracking · Responsible: PO (AUTH) + Lead. Binding conditions: AUTH exact guard/migration bytes with F9-b verification; independent database-safety review; no advance authorization Evidence to close: exact-hash authorization, PG run
 - **References:** docs/MIGRATION-GUARD.md.
 - **Dependencies:** Q-ADM-010.
 
@@ -825,6 +976,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md table Q-R1..Q-R6; docs/DECISIONS.md D-530).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: warehouse-scoped create/release; expiry mandatory, default 24 hours, maximum 30 days; tracked items refused; no automatic consumption; one warehouse per reservation; low-stock alert on physical on-hand with available shown.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.8C reservations · Responsible: Lead. Binding conditions: Q-R7 excluded (see Q-INV-006) Evidence to close: n/a
 - **References:** D-257.
 - **Dependencies:** Q-INV-006.
 
@@ -837,6 +990,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md Q-R7 and item 5 "default refuse `stock_reserved`").
 - **Options:** A never override, release first (blocks system reversals); B reversals and corrections bypass reservations with an audited automatic release of the affected reservation; C privileged audited override.
 - **Answer:** PROPOSED: B for reversals and corrections of already posted documents only (they restore a prior state and must not be blockable), A for every new issue; C not offered.
+- **ChatGPT review:** RECOMMEND — Recommend B only for authorized reversal/correction with atomic audited reservation release, and A for new stock issues. Never override physical/serial/lot availability or permit unauthorized negative stock. If reversal impossible, controlled Pending recovery rather than forced invalid posting.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.8C reservations · Responsible: Lead (Opus). Binding conditions: override only for authorized reversal/correction of an already posted document, atomic audited release; new issues never override; never override physical/serial/lot availability or create unauthorized negative stock; if reversal impossible then controlled Pending recovery; separately reviewed design before code Evidence to close: reviewed Q-R7 design, concurrency tests
 - **References:** SRS 9.1; D-019.
 - **Dependencies:** Q-INV-005.
 
@@ -849,6 +1004,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-199; docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md P1-8 "conversion workflow PENDING-EVIDENCE").
 - **Options:** authorize exact diff / defer conversion beyond Release 1.
 - **Answer:** PROPOSED: build and review first, authorize the exact diff; if not ready by RC, the owner decides an explicit scope deferral (SRS 9.2 requires "controls for changing the method").
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: build and review first, authorize the exact diff; if not ready by RC, the owner decides an explicit scope deferral (SRS 9.2 requires "controls for changing the method").. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.8D Q4 · Responsible: PO (AUTH) + Lead. Binding conditions: AUTH exact guard diff when presented; build and review first; if not ready by RC the owner records an explicit scope deferral (SRS requires the controls) Evidence to close: exact-hash authorization or recorded deferral
 - **References:** IAS 8 (change in accounting policy; not re-read).
 - **Dependencies:** Q-INV-008.
 
@@ -861,6 +1018,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-255; docs/PHASE-3.8D-REVALUATION-CONTRACT.md lines 7-16 quote the owner text); VERIFIED(docs/OWNER-DECISION-REPORT-2026-12-13.md line 205 lists RQ-1..16 as decided).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED. FINDING: DP-09 and audit OD-10 are stale on this point; only the RQ-9 pre-implementation evidence (independent database-safety review, reader regression) and the Q4 guard diff (Q-INV-007) remain.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: M-3.8D · Responsible: Lead. Binding conditions: RQ-9 pre-implementation evidence (independent database-safety review, reader regression) still required Evidence to close: RQ-9 evidence
 - **References:** IAS 2.28-33 (write-down); contract section 9.
 - **Dependencies:** Q-INV-009, Q-INV-007.
 
@@ -873,6 +1032,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-255).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: write-down only; the gap must be in the V-48 professional package and the release notes.
+- **ChatGPT review:** PRESERVE — Preserve approved write-down-only implementation direction, but flag IAS 2 para 33 limited reversal of previous write-down when conditions improve as a compliance gap requiring V-48 decision before applicable compliance claims. Do not authorize arbitrary write-ups. IAS 2 source https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/ .
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: M-RC · Responsible: Spec. Binding conditions: write-down only stays; gap goes in V-48 package and release notes; no claim of IAS 2 reversal compliance; no arbitrary write-ups Evidence to close: V-48 decision
 - **References:** IAS 2.33 (recollection, NOT VERIFIED in S-2 for this paragraph).
 - **Dependencies:** Q-ACC-017.
 
@@ -885,6 +1046,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-044, D-190, D-191). UNVERIFIED: which "owner contract" the audit refers to (no register row found by that name).
 - **Options:** A engineering contract under D-044 with Opus review, activation under Q-ACC-001; B new owner package.
 - **Answer:** PROPOSED: A; escalate only a concrete conflict found while writing it.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A; escalate only a concrete conflict found while writing it.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.8D CI · Responsible: Lead (Opus). Binding conditions: escalate only a concrete conflict found while writing; Opus review Evidence to close: engineering contract + review record
 - **References:** docs/PHASE-3.8D-PLAN-EXECUTION-DESIGN.md.
 - **Dependencies:** Q-ACC-001.
 
@@ -897,6 +1060,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** UNVERIFIED: transfer document implementation detail (not re-read); docs/PHASE-3.7C.md not opened.
 - **Options:** A keep one-step in Release 1; B add an in-transit virtual warehouse per branch pair.
 - **Answer:** PROPOSED: A unless the owner requires in-transit tracking (B is a new workflow).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A unless the owner requires in-transit tracking (B is a new workflow).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.22 · Responsible: Lead. Binding conditions: option B (in-transit) is a NEW workflow and would need owner decision; Q-ACC-010 clearing interaction Evidence to close: confirm code does one-step; D-048 record
 - **References:** SRS 3.6.
 - **Dependencies:** Q-ACC-010.
 
@@ -909,6 +1074,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md section 9 lists items, units, lots, serials, expiry, stocktake, transfers, reservations only).
 - **Options:** in scope / out of scope.
 - **Answer:** PROPOSED: out of Release 1 scope (no SRS source); recorded so it is not invented later.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: out of Release 1 scope (no SRS source); recorded so it is not invented later.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: M-RC scope · Responsible: Lead. Binding conditions: recorded as out of scope; no invention later Evidence to close: scope list entry
 - **References:** SRS 1 (scope).
 - **Dependencies:** none.
 
@@ -921,6 +1088,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-019).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: refused by default; limited authorized exception for eligible moving-average items with provisional cost and later settlement; never FIFO, lot or serial.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.8 · Responsible: Lead. Binding conditions: never FIFO, lot or serial Evidence to close: n/a
 - **References:** SRS 9.4.
 - **Dependencies:** none.
 
@@ -933,6 +1102,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-219, D-488).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: no; companies acknowledge "quantity-only" tracking at activation. Compliance gap goes to V-48.
+- **ChatGPT review:** PRESERVE — Preserve quantity-only serial tracking decision. IAS 2 requires specific identification for non-interchangeable inventory and certain specific projects; serial tracking alone does not determine that classification. Limit applicability and obtain V-48 validation; no claim of suitability for such inventory until supported. https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/ .
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: M-RC · Responsible: Spec. Binding conditions: quantity-only acknowledgement at activation; no claim of suitability for non-interchangeable or project inventory; V-48 Evidence to close: V-48
 - **References:** IAS 2.23 (not recorded as read; PENDING-EVIDENCE).
 - **Dependencies:** Q-ACC-017.
 
@@ -945,6 +1116,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ROADMAP.md OD-4, OD-5, T-4).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: "not applicable" (never zero) until inventory data exists; informational columns labelled with date and basis, never affecting valuation.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.8E · Responsible: Lead. Binding conditions: "not applicable", never zero Evidence to close: n/a
 - **References:** REPORTING-REQUIREMENTS 5.1-5.2.
 - **Dependencies:** none.
 
@@ -957,6 +1130,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 4).
 - **Options:** A tracking columns in the canonical opening-inventory template, posted through the migration movement with tracking entries; B import untracked and require a later reassignment.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.27 · Responsible: Lead. Binding conditions: existing stocked tracked items need explicit reconciliation before activation; tracking entries in same transaction Evidence to close: template + tests
 - **References:** D-219.
 - **Dependencies:** Q-MIG-006.
 ## AR: receivables and payables
@@ -970,6 +1145,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-R table and R3 owner answers; docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: ledger derived from documents and allocations reconciled to the control account; independent approver for allocations; notes linked and capped; FX on settlement refused until 3.18; ageing by due date with configurable buckets; impairment out of scope as a recorded gap; only the verified control-account portion of a voucher is allocable; minor-unit precision enforced; set-off refused pending evidence.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 10.
 - **Dependencies:** Q-AR-005, Q-AR-007.
 
@@ -982,6 +1159,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-86 `company.allocations.view`); VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md 7.1 "no permission code company.allocations").
 - **Options:** dedicated codes in no preset / dedicated preset / existing preset.
 - **Answer:** PROPOSED: `company.allocations.view` (ordinary), `.allocate` and `.unallocate.request` (ordinary), `.unallocate.approve` (privileged); placed in the operational presets of Q-ADM-001, none in Company Administrator.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: `company.allocations.view` (ordinary), `.allocate` and `.unallocate.request` (ordinary), `.unallocate.approve` (privileged); placed in the operational presets of Q-ADM-001, none in Company Administrator.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud (codes), Owner (preset grant). Binding conditions: Codes: lead decision (D-048), catalogue-only, privileged, in no preset; preset placement: D-254 exact-hash authorization (owner); acceptance authorizes no preset grant Evidence to close: Owner exact-hash authorization of the preset migration only
 - **References:** SRS 10.4.
 - **Dependencies:** Q-ADM-001.
 
@@ -994,6 +1173,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md "no advance model"); VERIFIED(docs/DECISIONS.md D-156).
 - **Options:** A an advance receipt voucher credits a company-mapped customer-advance liability (contract liability) account with the party reference; applying it to an invoice is an approved allocation that reclassifies advance to receivable; B treat advances as unallocated credits on the receivable control account.
 - **Answer:** PROPOSED: A (separates contract liabilities from receivables, IFRS 15.105-106 presentation); B is simpler but nets liabilities into receivables.
+- **ChatGPT review:** CONDITIONAL — Recommend separate customer advances/contract liabilities and supplier prepayments, with explicit mapped accounts and settlement linkage. Preserve gross receivable/payable presentation where required; reconcile open items to GL. IFRS 15.105–106 as cited; tax and local applicability pending.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud, Specialist. Binding conditions: Mapped accounts, settlement linkage, open-item/GL reconciliation; tax/local applicability pending Evidence to close: Reconciliation tests + review
 - **References:** IFRS 15.105-107 (EVIDENCE READ per P6 record); Syrian set-off/advance law PENDING-EVIDENCE.
 - **Dependencies:** Q-AR-001, Q-SAL-002.
 
@@ -1006,6 +1187,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-R3-9 text).
 - **Options:** A remains an open credit item of the party, shown on the statement, allocable later; B refuse receipts above open items.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 10.3.
 - **Dependencies:** Q-AR-003.
 
@@ -1018,6 +1201,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-PT-1, Q-PT-5).
 - **Options:** (1) setting / parameter; (2) document date / supplier date.
 - **Answer:** PROPOSED: (1) report parameter with a company default; (2) supplier invoice date when present, document date otherwise, sealed at approval (terms usually run from the supplier's invoice).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: (1) report parameter with a company default; (2) supplier invoice date when present, document date otherwise, sealed at approval (terms usually run from the supplier's invoice).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** AR-26.
 - **Dependencies:** Q-SAL-009.
 
@@ -1030,6 +1215,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-PT-4; docs/PROGRESS-AUDIT-2026-12-14.md 20.2 row 4).
 - **Options:** sign per type registration / per statement.
 - **Answer:** PROPOSED: sign and side declared by each type registration (3.15/3.16), base totals at the sealed document rate; register the sources in the type activation PRs.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: sign and side declared by each type registration (3.15/3.16), base totals at the sealed document rate; register the sources in the type activation PRs.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** Q-CDF-007.
 
@@ -1042,6 +1229,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-R3-13).
 - **Options:** none until evidence.
 - **Answer:** OPEN: research Syrian Civil Code set-off (المقاصة) articles; refusal stays.
+- **ChatGPT review:** OPEN — Recommend eventual explicitly authorized set-off workflow, not automatic netting. Civil Code reproduction art 360 indicates mutual due, undisputed, judicially enforceable same-kind debts: https://www.bunud.ai/sy/laws/civil-code (secondary reproduction, current official text not verified). IAS 32 requires enforceable set-off right and net/simultaneous settlement intent for presentation: https://www.ifrs.org/issued-standards/list-of-standards/ias-32-financial-instruments-presentation/ . Keep existing refusal until Syrian specialist validates applicable conditions/exceptions and separate reviewed posting design.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: IMPL (only if R1 includes set-off) · Responsible: Owner (obtain texts), Specialist. Binding conditions: Refusal stays; no automatic netting; set-off only via specialist-validated, separately reviewed, explicitly authorized workflow Evidence to close: Official Civil Code text + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-01 (Civil Code).
 - **Dependencies:** Q-ACC-016.
 
@@ -1054,6 +1244,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md Q-R8).
 - **Options:** A a credit-note-like write-off document allocated to the invoice, posting to a mapped bad-debt expense account, independently approved; B manual journal only (does not close the open item); C nothing.
 - **Answer:** PROPOSED: A (closes the open item and keeps GL and subledger reconciled); ECL stays a disclosed gap.
+- **ChatGPT review:** CONDITIONAL — Recommend approved write-off document where recovery is no longer reasonably expected, preserving audit and GL/subledger reconciliation; write-off is not a substitute for expected credit loss measurement when IFRS 9 applies. Disclose gap and obtain specialist review before compliance claim. IFRS Foundation staff analysis (not a standard): https://www.ifrs.org/projects/work-plan/amortised-cost-measurement/ .
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: validation · Needed at: REL · Responsible: Specialist, Cloud. Binding conditions: Disclosed ECL gap; specialist review before any compliance claim Evidence to close: Specialist view; documented gap in release notes
 - **References:** IFRS 9 5.4.4 write-off (recollection, NOT VERIFIED).
 - **Dependencies:** Q-ACC-017.
 
@@ -1066,6 +1258,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md R4 text).
 - **Options:** A limit in base currency, exposures converted at the latest effective rate for the check only (no posting); B per-currency limits.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** RECOMMEND — Recommend base-currency exposure using a dated approved rate only for the credit check; missing or ambiguous rate = indeterminate. No journal entry, no alteration of carrying values.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: IMPL · Responsible: Cloud. Binding conditions: Base-currency exposure at dated approved rate for the credit check only; missing/ambiguous rate = indeterminate; no journal Evidence to close: Tests
 - **References:** none.
 - **Dependencies:** Q-SAL-003.
 
@@ -1080,6 +1274,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-545; docs/PHASE-3.14-PRE-ACTIVATION-GAP-AUDIT.md PA table).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED as directions; remaining owner acts are the exact SQL of the PA-3 guard and PA-4 replacement when presented, and the D-214 activation (Q-ACC-001).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: activation · Needed at: M-PA · Responsible: Lead. Binding conditions: exact SQL AUTH of PA-3/PA-4 remains Evidence to close: n/a
 - **References:** docs/PHASE-3.14-PA7-MIGRATION-AUTHORIZATION-PACKAGE.md.
 - **Dependencies:** Q-CASH-002, Q-ACC-019.
 
@@ -1092,6 +1288,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row PA-3).
 - **Options:** authorize / request changes.
 - **Answer:** PROPOSED: authorize after independent database-safety review.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after independent database-safety review.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: M-PA · Responsible: PO (AUTH). Binding conditions: AUTH after independent database-safety review; privileged-DBA residual risk documented Evidence to close: exact-hash authorization
 - **References:** docs/PHASE-3.14-PA3-REVERSAL-DIMENSION-GUARD.md.
 - **Dependencies:** Q-ADM-010.
 
@@ -1104,6 +1302,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-213).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: physical cashbox never; bank only within an authorized, configured overdraft facility and limit.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.14 · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** SRS 10.1.
 - **Dependencies:** Q-ACC-019.
 
@@ -1116,6 +1316,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.19.md Q-CHQ-1).
 - **Options:** A add the drawer account number (incoming) or own bank account (outgoing) to the identity; B keep, warn on suspected duplicates.
 - **Answer:** PROPOSED: A for new rows if 0071 allows without schema change; otherwise B with a uniqueness check in the service (UNVERIFIED which columns 0071 has).
+- **ChatGPT review:** RECOMMEND — Recommend stable instrument identity and database-enforced uniqueness scoped to the validated business key; verify 0071 schema before selecting exact design. Service-only checks are insufficient for concurrent duplicate prevention.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.19 · Responsible: Lead + PO (AUTH). Binding conditions: a different identity (drawer/own account, a bank master or a normalized bank key) needs a forward-fix migration with AUTH; until then the current UNIQUE key stays and spelling variants evade it; no silent duplicates Evidence to close: design + exact-hash authorization
 - **References:** none.
 - **Dependencies:** none.
 
@@ -1128,6 +1330,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs line 11 "Re-presentation after return is NOT modelled").
 - **Options:** A explicit transition Returned to Portfolio with reason and audit, reversing the return entries per policy; B new cheque only.
 - **Answer:** PROPOSED: A, configurable per company (default off) until the specialist confirms practice (RP-04).
+- **ChatGPT review:** RECOMMEND — Recommend configurable re-presentation default disabled until legal/practice validation; preserve full state history and original identity. No duplicate recognition on re-presentation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.19 · Responsible: PO + Lead. Binding conditions: configurable, default OFF until legal/practice validation (RP-04, PO approval); no duplicate recognition; forward-fix migration with exact-hash AUTH (Part 2 C4: the log CHECK allows no transition into Portfolio and the log is UNIQUE per (cheque, from state)) Evidence to close: design, AUTH
 - **References:** Syrian Commercial Law cheque provisions (not read: PENDING-EVIDENCE).
 - **Dependencies:** Q-CASH-008.
 
@@ -1140,6 +1344,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.19.md Q-CHQ-3).
 - **Options:** add both states / keep.
 - **Answer:** PROPOSED: add Returned (bank refused, liability restored) and Stopped (reversal before presentation), each audited with reason.
+- **ChatGPT review:** RECOMMEND — Recommend explicit returned/stopped states and reason, with accounting effect derived from prior recognized state. Stop-payment legality and liability treatment require local validation; no automatic extinguishment of debt.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.19 · Responsible: PO + Spec. Binding conditions: outgoing Returned, a distinct Stopped state and re-presentation (Returned to Portfolio) each need a forward-fix migration changing the rule function, the transition-log CHECK and the forward-only consistency trigger (AUTH); a stop before presentation could map onto the existing outgoing 0 to 5 (Cancelled) without a migration, if the owner and the specialist accept those semantics; accounting effect derived from prior recognized state; no automatic extinguishment of debt; stop-payment legality PROF Evidence to close: design, AUTH
 - **References:** SRS 11.1.
 - **Dependencies:** Q-CASH-008.
 
@@ -1152,6 +1358,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.19.md Q-CHQ-4, Q-CHQ-5).
 - **Options:** codes per action, branch scope; maker-checker yes/no.
 - **Answer:** PROPOSED: `company.cheques.view|register|transition` (branch scope) and `company.chequepolicy.configure|approve` (privileged); policy versions maker-checker like the other mappings.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: `company.cheques.view|register|transition` (branch scope) and `company.chequepolicy.configure|approve` (privileged); policy versions maker-checker like the other mappings.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: M-3.19 · Responsible: PO + Lead. Binding conditions: permission codes = AUTH/catalog change (protected); policy maker-checker; presets Q-ADM-001 Evidence to close: catalog PR, authorization
 - **References:** OD-13.
 - **Dependencies:** Q-ADM-001.
 
@@ -1164,6 +1372,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Ledger/ChequeStateMachine.cs lines 6, 10, 27: `Endorsed` refused).
 - **Options:** none until evidence.
 - **Answer:** OPEN: research Syrian Commercial Law cheque endorsement articles (RP-04); refusal stays.
+- **ChatGPT review:** OPEN — Syrian Commercial Law 33/2007 arts 362–366 text reproduced in WIPO Lex and other sources supports endorsement of eligible cheques and restrictions on not-to-order/partial endorsements. Source https://www.bunud.ai/sy/laws/commercial-law ; WIPO Lex law text previously recorded as L-1. Recommend controlled supplier endorsement workflow only after specialist verifies current law, recourse and contingent liability treatment. Keep refused until reviewed state machine, journal examples and tests; never assume endorsement extinguishes liability.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: M-3.19 · Responsible: Spec + PO. Binding conditions: refusal stays; never assume endorsement extinguishes liability; Spec verification of current law, recourse, contingent liability Evidence to close: specialist ruling
 - **References:** R-01; Commercial Law 33/2007 (L-1 read for books only).
 - **Dependencies:** Q-ACC-016.
 
@@ -1176,6 +1386,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ROADMAP.md OD-13).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: per-company policy validated against the chart; the default set reuses the chart-template cheque accounts.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: M-3.19 · Responsible: Lead. Binding conditions: n/a Evidence to close: n/a
 - **References:** SRS 11.2.
 - **Dependencies:** Q-CASH-007.
 
@@ -1188,6 +1400,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/evidence/lw-m3/NEEDS.md N-320-3); VERIFIED(docs/DECISIONS.md D-572).
 - **Options:** A close allowed when the adjusted difference is exactly zero; outstanding items carried to the next session; B require every line matched; C allow an acknowledged difference.
 - **Answer:** PROPOSED: A (standard reconciliation; C contradicts zero tolerance).
+- **ChatGPT review:** CONDITIONAL — Recommend zero unexplained reconciliation difference, documented outstanding items may remain if independently reviewed; no automatic posting/write-off. Specialist confirms treatment.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.20 · Responsible: Lead + Spec. Binding conditions: zero unexplained difference; outstanding items independently reviewed; no auto posting/write-off; Spec confirms Evidence to close: design, tests
 - **References:** SRS 11.3-11.4.
 - **Dependencies:** Q-CASH-012.
 
@@ -1200,6 +1414,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/evidence/lw-m3/NEEDS.md N-320-2, N-320-4); VERIFIED(docs/VERIFICATION-BACKLOG.md V-36).
 - **Options:** A store as an encrypted company file under the attachment storage (same key management, retention per D-221), hash in the session row; B database blob.
 - **Answer:** PROPOSED: A; MT940/CAMT parsers keep the raw record text (no fabricated evidence) when those adapters are built later.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A; MT940/CAMT parsers keep the raw record text (no fabricated evidence) when those adapters are built later.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: M-3.20 · Responsible: Lead. Binding conditions: retain hash + original bytes; encrypted storage per D-221 Evidence to close: tests
 - **References:** D-221.
 - **Dependencies:** Q-SEC-007.
 
@@ -1212,6 +1428,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-37).
 - **Options:** A reject-to-matching state with reason, independent re-review, append-only history; B reopen of closed sessions (forbidden: closed reconciliations immutable).
 - **Answer:** PROPOSED: A, separately designed and reviewed, plus any migration authorization; scenario disabled until then.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A, separately designed and reviewed, plus any migration authorization; scenario disabled until then.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: M-3.20 · Responsible: Lead (Opus). Binding conditions: own design + migration AUTH; scenario disabled until then Evidence to close: design
 - **References:** D-572 (closed immutable).
 - **Dependencies:** Q-ADM-010.
 
@@ -1224,6 +1442,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 11.4).
 - **Options:** A draft cash payment/receipt voucher linked to the statement line, normal approval; B draft manual journal.
 - **Answer:** PROPOSED: A (voucher approval path and cash rules apply; the match then links the approved voucher).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (voucher approval path and cash rules apply; the match then links the approved voucher).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.20 · Responsible: Lead. Binding conditions: SPLIT: (a) bank charges: ACCEPTED-RECOMMENDED, voucher approval path; (b) FX differences: OPEN, pending 3.18 (Q-FX); the FX-difference half of SRS 11 bullet 4 (`SRS.md:102`) is unresolved Evidence to close: design
 - **References:** SRS 11.4.
 - **Dependencies:** Q-ACC-001.
 
@@ -1236,6 +1456,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-36, V-57).
 - **Options:** presets per DP-02 A/B/C.
 - **Answer:** PROPOSED: dedicated presets (DP-02 A), review/acknowledge privileged; activation only after V-57 is fixed.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: dedicated presets (DP-02 A), review/acknowledge privileged; activation only after V-57 is fixed.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: M-3.20 · Responsible: PO + Lead. Binding conditions: dedicated presets, review/acknowledge privileged; activation only after V-57 fixed; 0074 activation by owner instruction Evidence to close: V-57 fix, activation instruction
 - **References:** docs/owner-requests/LW-M12-OWNER-REQUESTS.md.
 - **Dependencies:** Q-ADM-001.
 ## FX: foreign currency
@@ -1249,6 +1471,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row Q-FX-1). FINDING: docs/PHASE-3.18.md still says "owner-reserved (Q-FX-1)"; the progress audit 9.3 already noted Q-FX was decided.
 - **Options:** n/a (direction answered).
 - **Answer:** APPROVED (direction). Open owner acts: exact authorization of the year-end guard replacement (Q-FX-011); tax effect PENDING-EVIDENCE.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: activation · Needed at: ACT · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** IAS 21.28 (EVIDENCE READ); OR-20.
 - **Dependencies:** Q-FX-011, Q-ACC-015.
 
@@ -1261,6 +1485,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row Q-FX-2). FINDING: docs/PHASE-3.18.md F10 still describes "R1 holds ONE rate" as the default and Q-FX-2 as open; the 3.18 (c) design must follow the decided configurable rate types.
 - **Options:** n/a (direction answered).
 - **Answer:** APPROVED (configurable rate types); the legally required source for Syrian entities remains PENDING-EVIDENCE (RP-06).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: REL (rate source evidence) · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 21.8, 21.26.
 - **Dependencies:** Q-FX-003, Q-FX-006.
 
@@ -1273,6 +1500,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row Q-FX-3). UNVERIFIED: any inflation data or professional view (none in the repository).
 - **Options:** A evaluate now with the specialist; until then unsupported and disclosed; B support IAS 29 restatement in Release 1 (large scope).
 - **Answer:** OPEN: research and specialist view (RP-07); interim: unsupported, fail closed, disclosed.
+- **ChatGPT review:** OPEN — Do not treat as optional risk: Deloitte IAS Plus October 2026-based assessment lists Syria as widely considered hyperinflationary for periods ending on/after 31 Dec 2026; https://www.iasplus.com/en-gb/resources/topics/hyperinflationary-economies . IAS 29 applies when functional currency is hyperinflationary, with quantitative and qualitative indicators: https://www.ifrs.org/issued-standards/list-of-standards/ias-29-financial-reporting-in-hyperinflationary-economies/ . Recommend explicit Release 1 applicability assessment, documented unsupported status where restatement unavailable, and no IFRS-compliant statement claims for affected entities. Specialist determines effective applicability and index source; owner decides whether to add full restatement or restrict market scope.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: REL · Responsible: Specialist (RP-07), Owner (scope), Cloud (assessment note). Binding conditions: Release-1 applicability assessment mandatory; unsupported status disclosed and fail closed; NO IFRS-compliant-statement claim for affected entities; specialist decides applicability and index source; owner decides full restatement scope vs market restriction Evidence to close: Specialist applicability determination + owner scope decision
+- **Owner decision (2026-12-14):** D2: Continue Release 1 with documented IAS 29 limitations; obtain specialist confirmation of applicability and authoritative index sources; no unsupported IFRS compliance claims; unrelated development continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 29 paras 3-4 indicators (not read); IAS 21.42-43.
 - **Dependencies:** Q-ACC-016, Q-ACC-017.
 
@@ -1285,6 +1515,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18-OPEN-QUESTIONS.md item 1).
 - **Options:** A delta to a tracked carrying value per account and currency (no reversal entries); B post and auto-reverse.
 - **Answer:** PROPOSED: A (realized differences at settlement use the tracked carrying value, matching the F4 worked example of docs/PHASE-3.18.md); B doubles entries and complicates settlement.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A (realized differences at settlement use the tracked carrying value, matching the F4 worked example of docs/PHASE-3.18.md); B doubles entries and complicates settlement.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: ACT · Responsible: Cloud, Owner (if SQL). Binding conditions: Exact authorization of any migration; independent accounting review Evidence to close: Review record
 - **References:** IAS 21.23, 21.28 (EVIDENCE READ).
 - **Dependencies:** Q-FX-005.
 
@@ -1297,6 +1529,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18-OPEN-QUESTIONS.md item 2).
 - **Options:** A an explicit account attribute set in the chart, defaulted by account type (cash, bank, receivables, payables monetary; inventory, prepayments for goods, advances received for goods non-monetary), change audited and blocked after foreign postings; B inferred at run time.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud. Binding conditions: Classification source reviewed independently before activation Evidence to close: Review record
 - **References:** IAS 21.16 (definition, not recorded as read).
 - **Dependencies:** Q-FX-004, Q-AR-003.
 
@@ -1309,6 +1543,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18-OPEN-QUESTIONS.md item 3).
 - **Options:** none until the specialist view.
 - **Answer:** OPEN: the configurable rate type and evidence fields of Q-FX-002 hold the user's choice; the estimation rule is a specialist question (RP-06).
+- **ChatGPT review:** OPEN — Recommend configurable documented rate types, exchangeability assessment and approved estimated spot rate where IAS 21 requires it; no invented rate or automatic selection among official/parallel rates. IASB amendment effective annual periods beginning 1 Jan 2025: https://www.ifrs.org/news-and-events/news/2023/08/iasb-sets-out-accounting-requirements-for-when-currency-not-exchangeable/ . Local legally acceptable sources and estimation method still pending specialist; fail closed if evidence insufficient.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: REL · Responsible: Specialist (RP-06), Owner. Binding conditions: Configurable documented rate type + exchangeability assessment; estimated spot rate only where IAS 21 requires and approved; no invented/automatic rate; fail closed on insufficient evidence Evidence to close: Specialist estimation rule + legal rate-source evidence
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 21.19A-19F (2023 amendment; not read).
 - **Dependencies:** Q-FX-002.
 
@@ -1321,6 +1558,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18.md F4 worked example; `FxDifferenceArithmetic` exists, unwired).
 - **Options:** as the plan / other.
 - **Answer:** PROPOSED: as the plan (proportional release half away from zero, exact final residual, residual at an unchanged rate is a rounding residual per Q-FX-001).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: as the plan (proportional release half away from zero, exact final residual, residual at an unchanged rate is a rounding residual per Q-FX-001).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** IAS 21.28.
 - **Dependencies:** Q-FX-001.
 
@@ -1333,6 +1572,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18.md F13).
 - **Options:** A closing rate for balances, period average or transaction rate for income/expense, difference shown separately, labelled aggregation; B closing rate for everything.
 - **Answer:** PROPOSED: A as F13 states.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A as F13 states.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** IAS 21.39-40 (EVIDENCE READ).
 - **Dependencies:** Q-FX-002.
 
@@ -1345,6 +1586,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 5.7; docs/DECISIONS.md D-556 title).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: with permission, reason and audit; central validator live.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** docs/FX-RATE-VALIDATION-AUDIT.md.
 - **Dependencies:** none.
 
@@ -1357,6 +1600,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-456 title "refused while ...").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: refused.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** none.
 - **Dependencies:** none.
 
@@ -1369,6 +1614,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.18.md row (f) "AUTH for the guard diff").
 - **Options:** authorize / keep D-459.
 - **Answer:** PROPOSED: authorize after Opus review and database-safety review of the exact diff.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after Opus review and database-safety review of the exact diff.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner, Cloud. Binding conditions: Exact-diff authorization after Opus accounting and database-safety review; none granted Evidence to close: Owner exact-hash instruction
 - **References:** IAS 21.23.
 - **Dependencies:** Q-FX-001, Q-FX-004.
 
@@ -1383,6 +1630,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-04, hosts refused).
 - **Options:** none until evidence.
 - **Answer:** OPEN: research R-04 (RP-02). Note: the engine is rule-configurable (SRS 6.1); HASM must not ship invented rates (V-44).
+- **ChatGPT review:** OPEN — Source lead: Ministry of Finance updated implementing instructions for consumption expenditure Decree 11/2015 as amended by Law 15/2024, announced 1 July 2026: https://sana.sy/economy/2515968/ . This announcement is not the complete operative text/rate schedule. Obtain current instruments, category rates, tax point, base, exemptions, e-invoicing applicability and effective dates; keep configurable engine and no invented default. Tax activation remains blocked until verified.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: ACT · Responsible: Owner (obtain texts), Specialist. Binding conditions: Tax activation blocked until operative instruments verified; no default rates; no invented citation Evidence to close: Operative instruments (rates, tax point, base, exemptions, e-invoicing applicability, effective dates) + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04, R-05.
 - **Dependencies:** Q-TAX-002, Q-PUR-008.
 
@@ -1395,6 +1645,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md P1-10, OR-19).
 - **Options:** configurable per company (line / document, increment) once the legal default is known.
 - **Answer:** OPEN: keep configurable modes with no claimed legal default; research R-04.
+- **ChatGPT review:** OPEN — Recommend configurable line/document rounding and currency increment, effective-dated and sealed in each transaction; no Syrian default until operative instructions verified. Test inclusive/exclusive discounts, partial invoices, credit notes and exact cumulative residuals. Same source lead as Q-TAX-001, not proof of rounding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: ACT · Responsible: Owner, Specialist. Binding conditions: Configurable, effective-dated, sealed per transaction; no claimed legal default Evidence to close: Operative rule + exact tests
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04.
 - **Dependencies:** Q-TAX-001, Q-ACC-015.
 
@@ -1407,6 +1660,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-457 example qty 3 x 0.835).
 - **Options:** A discount first, then extract tax from the discounted inclusive amount, gross fixed and tax = gross - round(net); B extract tax first.
 - **Answer:** PROPOSED: A (the customer-facing gross never changes); keep the early refusal for unrepresentable cases.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (the customer-facing gross never changes); keep the early refusal for unrepresentable cases.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** OR-19.
 - **Dependencies:** Q-TAX-002.
 
@@ -1419,6 +1674,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md out-of-scope list "withholding tax and customs (no approved source)").
 - **Options:** in scope / out of scope with extension point.
 - **Answer:** PROPOSED: out of Release 1 (localization module later); research R-05 to know what is excluded.
+- **ChatGPT review:** CONDITIONAL — Recommend no automatic withholding module in Release 1 only as an explicit scope limitation. Confirm applicable obligations by entity and transaction before market release; do not imply absence of withholding or enable incorrect postings.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: none · Needed at: REL · Responsible: Owner (scope statement), Specialist. Binding conditions: Explicit scope limitation only; do not imply absence of withholding; no incorrect postings; confirm obligations before market release Evidence to close: Research R-05 result or documented exclusion in release notes
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** Income Tax Law 24/2003 (L-2 read for accounting rules only).
 - **Dependencies:** Q-TAX-001.
 
@@ -1431,6 +1689,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-529, D-520 title).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: authorize after review.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after review.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Owner, Cloud. Binding conditions: Exact-hash authorization after review; none given Evidence to close: Owner exact-hash instruction
 - **References:** none.
 - **Dependencies:** Q-TAX-006, Q-ADM-010.
 
@@ -1443,6 +1703,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md OR-10).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: authorize after 5k (Q-CDF-006) and after the tax evidence of Q-TAX-001.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after 5k (Q-CDF-006) and after the tax evidence of Q-TAX-001.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner, Cloud. Binding conditions: Authorize only after 5k (Q-CDF-006) and Q-TAX-001 evidence Evidence to close: Owner exact-hash instruction
 - **References:** OR-10.
 - **Dependencies:** Q-CDF-006, Q-TAX-001.
 
@@ -1455,6 +1717,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md P7).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** IFRS 15 B20-B27 for financial statements.
 - **Dependencies:** none.
 
@@ -1467,6 +1731,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 6.3-6.4; docs/DECISIONS.md D-520 title).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: refuse; immutable snapshot; e-invoicing excluded.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 6.
 - **Dependencies:** none.
 ## RPT: reporting and exports
@@ -1480,6 +1746,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/REPORTING-REQUIREMENTS.md sections 1, 3A).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: the twelve requirement groups of REPORTING-REQUIREMENTS plus the SRS 13.1 families (tax, banks, cheques, branches, cost centres). Traceability refresh (audit B-43) is TECH.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** SRS 13.1-13.2.
 - **Dependencies:** Q-RPT-002.
 
@@ -1492,6 +1760,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/REPORTING-REQUIREMENTS.md section 5 item 7).
 - **Options:** not in Release 1 / in Release 1 with an approved allocation method.
 - **Answer:** PROPOSED: not in Release 1; report 7 shows gross profitability only; the P&L by cost centre covers net results where costs are posted to cost centres.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: not in Release 1; report 7 shows gross profitability only; the P&L by cost centre covers net results where costs are posted to cost centres.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** none.
 
@@ -1504,6 +1774,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-85, V-86).
 - **Options:** per DP-01.
 - **Answer:** PROPOSED: dedicated codes in no existing preset, `stocktracking.export` privileged, per-family print codes not created now; placed in the operational presets of Q-ADM-001.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: dedicated codes in no existing preset, `stocktracking.export` privileged, per-family print codes not created now; placed in the operational presets of Q-ADM-001.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud (codes), Owner (preset grant). Binding conditions: Codes: lead (D-048), catalogue-only, privileged (stocktracking.export), in no existing preset; preset placement: D-254 exact-hash authorization (owner) Evidence to close: Owner exact-hash authorization of the preset placement only
 - **References:** D-339, D-355 (export permission precedent).
 - **Dependencies:** Q-ADM-001.
 
@@ -1516,6 +1788,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 3).
 - **Options:** A dedicated presets; B existing roles; C unassigned.
 - **Answer:** PROPOSED: A; recurring, publish/retire and reconciliation review privileged; the preset migration is its own exact-hash request.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A; recurring, publish/retire and reconciliation review privileged; the preset migration is its own exact-hash request.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud, Owner. Binding conditions: Preset migration is its own exact-hash request Evidence to close: Owner exact-hash instruction
 - **References:** D-096.
 - **Dependencies:** Q-ADM-001, Q-CASH-014.
 
@@ -1528,6 +1802,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M6-CATALOG-REQUEST.md).
 - **Options:** as requested / fold into a preset.
 - **Answer:** PROPOSED: as requested; running also requires the base report's own permission (enforced by producers).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: as requested; running also requires the base report's own permission (enforced by producers).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud (codes), Owner (preset grant). Binding conditions: Codes: lead (D-048), catalogue-only, privileged, in no preset; preset placement: D-254 exact-hash authorization (owner); running a designed report also needs the base report permission Evidence to close: Owner exact-hash authorization of the preset placement only
 - **References:** SRS 13.3.
 - **Dependencies:** Q-RPT-006.
 
@@ -1540,6 +1816,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: if classified Class A, it proceeds with independent review under ODP-01 without an individual hash; if any permission or audit function is touched it is Class B and needs the hash. Lead classifies.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: if classified Class A, it proceeds with independent review under ODP-01 without an individual hash; if any permission or audit function is touched it is Class B and needs the hash. Lead classifies.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead). Binding conditions: Lead classifies A/B; any permission/audit function touched = Class B needs the hash Evidence to close: Classification record
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
 - **Dependencies:** Q-ADM-010.
 
@@ -1552,6 +1830,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Reporting/Designer/Formula.cs closed grammar; ReportDesign.cs mentions chart). UNVERIFIED: supported chart kinds.
 - **Options:** A structured designer (choose source definition, fields, filters, grouping, closed-grammar formulas, bar/line/pie charts, export PDF/XLSX); B free-form canvas.
 - **Answer:** PROPOSED: A for Release 1.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A for Release 1.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 13.3.
 - **Dependencies:** Q-RPT-005.
 
@@ -1564,6 +1844,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-81).
 - **Options:** cache / page / gate.
 - **Answer:** PROPOSED: SQL paging of the verified result with the export admission gate for exports.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: SQL paging of the verified result with the export admission gate for exports.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** OD-7.
 - **Dependencies:** Q-QA-003.
 
@@ -1576,6 +1858,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-26).
 - **Options:** fix / keep.
 - **Answer:** PROPOSED: cap after filter; partial results never silently, explicit per-company "unavailable" marker or 503.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: cap after filter; partial results never silently, explicit per-company "unavailable" marker or 503.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 3.7.
 - **Dependencies:** none.
 
@@ -1588,6 +1872,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-358 title; docs/evidence/lw-m12/M-A/NEEDS.md N-326-3).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED per docs/NUMBER-FORMATTING-POLICY.md; print engine to be checked against it (TECH).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** docs/NUMBER-FORMATTING-POLICY.md.
 - **Dependencies:** none.
 
@@ -1602,6 +1888,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/api-contracts/print-templates.md "Document types registered: journal_entry, cash_voucher").
 - **Options:** list.
 - **Answer:** PROPOSED: A4 for quotation, sales order, sales invoice, delivery note, sales return, purchase order, goods receipt, supplier invoice, purchase return, receipt/payment voucher, cash transfer, stock documents, stocktake sheet, cheque, customer/supplier statement, journal entry; thermal 80 mm for sales invoice and receipt voucher; A5 for vouchers.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A4 for quotation, sales order, sales invoice, delivery note, sales return, purchase order, goods receipt, supplier invoice, purchase return, receipt/payment voucher, cash transfer, stock documents, stocktake sheet, cheque, customer/supplier statement, journal entry; thermal 80 mm for sales invoice and receipt voucher; A5 for vouchers.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 13.4.
 - **Dependencies:** Q-PRT-002, Q-PRT-006.
 
@@ -1614,6 +1902,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/api-contracts/print-sources-operations.md "Only FINAL documents print (assumption N-326-9)").
 - **Options:** A final-only; B watermarked non-final print without sealing a template version, final print after approval.
 - **Answer:** PROPOSED: B for quotations and orders, A for invoices, vouchers and stock documents.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: B for quotations and orders, A for invoices, vouchers and stock documents.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** Q-PRT-003.
 
@@ -1626,6 +1916,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/evidence/lw-m3/NEEDS.md N-326-5 "reprint re-checks the hash").
 - **Options:** mark / no mark.
 - **Answer:** PROPOSED: first print "ORIGINAL", later prints "COPY n", each audited.
+- **ChatGPT review:** RECOMMEND — Recommend audited copy marking, but distinguish generated, delivered and physically printed events; failed print attempt must not falsely consume an original. Reprints use sealed data/template. Legal marking requirements pending Q-PRT-007.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud. Binding conditions: Failed print must not consume an original; reprints from sealed data/template; audit each Evidence to close: Tests
 - **References:** none.
 - **Dependencies:** Q-PRT-007.
 
@@ -1638,6 +1930,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/evidence/lw-m12/M-A/NEEDS.md N-326-8; P2 PLAN "QR not built").
 - **Options:** keep two / add QR.
 - **Answer:** PROPOSED: Code 128 and EAN-13 in Release 1 (item labels and documents); QR only if a localization module requires it later.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: Code 128 and EAN-13 in Release 1 (item labels and documents); QR only if a localization module requires it later.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** SRS 9.1 (barcodes on items).
 - **Dependencies:** none.
 
@@ -1650,6 +1944,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/api-contracts/print-sources-commercial.md "Label rules (answers N-326-10; decided default, flagged for Cloud security review)").
 - **Options:** confirm / always print names on an official document.
 - **Answer:** PROPOSED: official documents print account and party names regardless of the printer's master-data permission when the printer may print the document (the document itself is authorized); internal reports keep the permission-aware rule. Security review decides.
+- **ChatGPT review:** RECOMMEND — Recommend document-scoped authorized snapshot labels where legally/business necessary, not unrestricted lookup. Keep cost, confidential fields and cross-branch/company data protected on print/export. Security review must verify no inference/leak through templates.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud security review (Opus). Binding conditions: Security review decides; no leak of cost/confidential fields or cross-branch/company data through templates; ACCEPTED only as direction pending that review Evidence to close: Security review record on exact head
+- **Owner decision (2026-12-14):** D7: Keep the existing permission-aware print-label default unless an independent security review identifies a genuine need for change. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 19.4.
 - **Dependencies:** Q-PRT-001.
 
@@ -1662,6 +1959,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-80).
 - **Options:** widths and bundled fonts.
 - **Answer:** PROPOSED: 80 mm and 58 mm; bundle one Arabic/Latin font family with complete punctuation; visual check in both locales.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: 80 mm and 58 mm; bundle one Arabic/Latin font family with complete punctuation; visual check in both locales.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** docs/VISUAL-LOCALIZATION-QA.md.
 - **Dependencies:** none.
 
@@ -1674,6 +1973,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-04 "required invoice particulars").
 - **Options:** none until evidence.
 - **Answer:** OPEN: research R-04; templates editable by the company meanwhile.
+- **ChatGPT review:** OPEN — Recommend configurable templates with identity, document number/date, parties, line quantities/prices, totals and applicable tax fields as baseline, not a statutory certification. Current Syrian mandatory particulars/e-invoicing rules remain pending full instructions under Q-TAX-001; announcement https://sana.sy/economy/2515968/ .
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: REL · Responsible: Owner (texts), Specialist. Binding conditions: Templates editable by company; baseline field set is not statutory certification Evidence to close: Operative particulars list + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04.
 - **Dependencies:** Q-TAX-001, Q-CDF-004.
 
@@ -1686,6 +1988,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 13.7).
 - **Options:** company logo allowed / not.
 - **Answer:** PROPOSED: company logo as a company image asset (validated, size-limited); the HASM logo never altered and not printed on customer documents by default.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: company logo as a company image asset (validated, size-limited); the HASM logo never altered and not printed on customer documents by default.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** D-028.
 - **Dependencies:** none.
 ## MIG: data migration and opening balances
@@ -1699,6 +2003,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 1).
 - **Options:** A, B, C.
 - **Answer:** PROPOSED: C (strictest, fails closed; companies align the two settings before importing receivable opening lines).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: C (strictest, fails closed; companies align the two settings before importing receivable opening lines).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud. Binding conditions: Fail closed on mismatch; companies align settings before import Evidence to close: Tests
 - **References:** docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md section 6 (tier 3 proposals).
 - **Dependencies:** Q-MIG-002.
 
@@ -1711,6 +2017,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 2).
 - **Options:** (a), (a2), (b).
 - **Answer:** PROPOSED: (a).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: (a).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner, Cloud. Binding conditions: Preset change via exact-hash route Evidence to close: Owner authorization
 - **References:** docs/owner-requests/3.27-M2B-PERMISSION-SQL-REQUEST.md.
 - **Dependencies:** Q-MIG-003.
 
@@ -1723,6 +2031,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 3).
 - **Options:** authorize / waive generator and authorize hand-written text.
 - **Answer:** PROPOSED: generator first, then authorize the re-issued hash.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: generator first, then authorize the re-issued hash.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Owner, Cloud. Binding conditions: Generator first, then exact re-issued hash; none authorized Evidence to close: Owner exact-hash instruction
 - **References:** docs/MIGRATION-GUARD.md.
 - **Dependencies:** Q-MIG-002, Q-ADM-010.
 
@@ -1735,6 +2045,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topics 1-12); VERIFIED(docs/OWNER-DECISION-REPORT-2026-12-13.md line 205 "3.27 topics 1-12 ... decided").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: canonical XLSX/CSV first; one cutover at the first day of an open period; opening-only first; one GL control balance with traceable opening open items and migration inventory movements; preserve FC amounts and base carrying values; informational historical tax; preserve source references; opening imports do not consume Trial; separate duties (two- or four-person profile); retain encrypted originals; verified backup before applying; post-cutover corrections only through accounting documents. Professional validation still required (P1-15, V-13).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: per entry · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
 - **References:** docs/PHASE-3.27-DATA-MIGRATION-DESIGN.md.
 - **Dependencies:** Q-MIG-005.
 
@@ -1747,6 +2059,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 1). UNVERIFIED: which products customers use.
 - **Options:** canonical only / named profiles.
 - **Answer:** PROPOSED: canonical templates only in Release 1; the owner names any product for a later versioned profile.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: canonical templates only in Release 1; the owner names any product for a later versioned profile.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** none.
 
@@ -1759,6 +2073,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 4; docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md section 6.4 "Cost evidence, FIFO/MovingAverage layers ... belong to the M6 costing review").
 - **Options:** A one layer per item x warehouse at opening cost (moving-average items always one); B optional dated layers when the source supplies them, totals reconciled to the GL inventory balance.
 - **Answer:** PROPOSED: B with A as default; M6 costing review confirms.
+- **ChatGPT review:** CONDITIONAL — Recommend B for FIFO only with trustworthy dated source layers; A only if an approved opening valuation policy explicitly accepts loss of historical layer granularity. Moving average uses reconciled opening cost. Reject unsupported/negative/ambiguous tracking and reconcile quantity and value exactly.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud, Specialist (costing review). Binding conditions: B only with trustworthy dated layers, A only under an approved opening valuation policy; reject unsupported/negative/ambiguous tracking; exact quantity+value reconciliation; M6 costing review confirms Evidence to close: M6 costing review record
 - **References:** IAS 2.25-27 (cost formulas; not re-read).
 - **Dependencies:** Q-INV-016.
 
@@ -1771,6 +2087,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topics; no cheque topic).
 - **Options:** A opening cheque rows in their current state with the cheque accounts' opening balance in the opening entry; B re-enter manually after cutover.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Cloud. Binding conditions: Preserve exact cheque state at cutover; professional validation P1-15/V-13 Evidence to close: Review
 - **References:** SRS 11.1, 14.1.
 - **Dependencies:** Q-CASH-009.
 
@@ -1783,6 +2101,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(topic 3 of 2026-12-11).
 - **Options:** migrate / re-enter.
 - **Answer:** PROPOSED: re-entered by users in Release 1 (no financial effect; avoids a new import adapter).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: re-entered by users in Release 1 (no financial effect; avoids a new import adapter).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Owner (confirmation) + Cloud. Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** none.
 
@@ -1795,6 +2115,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 9 "setting store = slice M4 (separate SQL authorization)").
 - **Options:** authorize per slice.
 - **Answer:** PROPOSED: present per slice after independent accounting review.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: present per slice after independent accounting review.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: IMPL · Responsible: Owner, Cloud. Binding conditions: Present exact SQL per slice after independent accounting review; none authorized Evidence to close: Owner exact-hash per slice
 - **References:** none.
 - **Dependencies:** Q-ADM-010.
 
@@ -1807,6 +2129,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-68).
 - **Options:** keep / replace.
 - **Answer:** PROPOSED: keep until M4, then replace with the migration view code.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: keep until M4, then replace with the migration view code.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: IMPL · Responsible: Cloud (lead, D-048). Binding conditions: Lead confirms compatibility with current code before implementation Evidence to close: Tests and review record at implementation
 - **References:** none.
 - **Dependencies:** Q-MIG-002.
 
@@ -1821,6 +2145,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs lines 443-458 preset ids).
 - **Options:** A a published preset matrix (one migration per batch, Class B) reviewed with the owner; B ship none, administrators build roles.
 - **Answer:** PROPOSED: A; Cloud drafts the matrix (code by preset) as one owner sitting, then one preset migration per release batch.
+- **ChatGPT review:** RECOMMEND — Recommend role templates: accountant, chief accountant, cashier, sales clerk/manager, purchasing clerk/manager, storekeeper/warehouse manager, read-only auditor, report designer, migration analyst; retain existing Company Administrator role without implicit widening. Custom roles and existing assignment model; Cloud drafts least-privilege matrix and checks separation of duties before any grants.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: Sitting A (first) · Responsible: Owner (matrix approval); Cloud (draft, SQL). Binding conditions: Least-privilege matrix drafted by Cloud, SoD check before grants, no auto-grant to existing users, preset does not activate a feature (D-254); one preset migration needs exact-hash authorization Evidence to close: Owner-approved matrix + exact-hash migration authorization + SoD tests
 - **References:** SRS 4.2.
 - **Dependencies:** Q-RPT-003, Q-RPT-004, Q-AR-002, Q-CASH-007.
 
@@ -1833,6 +2159,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs: no cost-view code found by search).
 - **Options:** A a company-scope `company.cost.view` that masks cost fields server-side; B rely on report permissions only.
 - **Answer:** PROPOSED: A (server-side masking, never client-only).
+- **ChatGPT review:** RECOMMEND — Recommend server-side separate cost, purchase price, margin visibility and selling-price/discount edit permissions as applicable; reuse existing authorization model. Enforce across reads, searches, exports, print, reports and derived values; prevent inference by restricted users. Cloud designs exact code matrix.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: Sitting A · Responsible: Cloud (code matrix, lead D-048). Binding conditions: Server-side only; covers reads, search, export, print, reports, derived values; inference tests; codes are catalogue-only lead decisions (D-048, D-554/D-630/D-631 precedent), privileged, in no preset; preset grants go through Q-ADM-001 (D-254 exact-hash) Evidence to close: Approved code matrix; negative tests for leakage
 - **References:** SRS 4.2.
 - **Dependencies:** Q-ADM-001.
 
@@ -1845,6 +2173,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-141 "a submitted commercial document that no policy matches has an EMPTY plan").
 - **Options:** A seed a conservative default policy set (independent approval for every posting document type), editable by administrators; B no defaults.
 - **Answer:** PROPOSED: A.
+- **ChatGPT review:** RECOMMEND — Recommend balanced configurable defaults: mandatory independent approval for vouchers per D-212 and other existing mandatory gates; manual journals, reversals, adjustments/disposals and valuation changes conservative approval; ordinary sales/purchase and returns according to explicit company policy. Never bypass existing mandatory controls, including small companies. Cloud must validate exact seeded matrix before activation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: Sitting A/B · Responsible: Owner; Cloud. Binding conditions: Mandatory D-212 voucher approval never bypassed incl. small companies; seeded matrix validated before activation; D-141 digit-in-document-type limit still owner-open; the seeded matrix is data delivered by a migration: exact-hash authorization before activation Evidence to close: Approved seed matrix; tests per document type
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 4.3.
 - **Dependencies:** Q-CDF-016.
 
@@ -1857,6 +2188,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PROPOSAL-COA-TEMPLATES.md header "APPROVED and IMPLEMENTED").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED. Later modules must check that the templates contain the accounts they need (advances, cheques, rounding, bad debt) (TECH).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 5.1.
 - **Dependencies:** Q-AR-003, Q-AR-008.
 
@@ -1869,6 +2202,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S12); VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md 20.9 item 3).
 - **Options:** one register in docs/INTEGRATION-STATUS.md / per phase.
 - **Answer:** PROPOSED: one range table in docs/INTEGRATION-STATUS.md maintained by the lead.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: one range table in docs/INTEGRATION-STATUS.md maintained by the lead.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before first new audit code · Responsible: Lead. Binding conditions: Lead-maintained table Evidence to close: Range table in INTEGRATION-STATUS.md
 - **References:** none.
 - **Dependencies:** Q-ADM-010.
 
@@ -1881,6 +2216,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.6).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 17.6.
 - **Dependencies:** none.
 
@@ -1893,6 +2230,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md row TR-4.6-BUNDLE-AUDIT-APPROVAL).
 - **Options:** yes (read-only, redacted) / no.
 - **Answer:** PROPOSED: yes, read-only schema-level metadata only, redacted, audited.
+- **ChatGPT review:** RECOMMEND — Recommend read-only schema versions and safe diagnostic metadata only, redacted and audited; no credentials, customer financial rows, keys or connection strings.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: before activation · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** D-568.
 - **Dependencies:** none.
 
@@ -1905,6 +2244,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(`hasm-query owner-open` needs_review excerpt SEC-RT-SESSION-OD "production rollout ... stays blocked for each real installation until its installation owner designates the named...").
 - **Options:** installer step / post-install admin command.
 - **Answer:** PROPOSED: a mandatory step of the E6 wizard (and a CLI equivalent for Linux).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: a mandatory step of the E6 wizard (and a CLI equivalent for Linux).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** docs/IDENTITY-INTEGRITY-PLAN.md.
 - **Dependencies:** Q-WIN-003, Q-LNX-003.
 
@@ -1917,6 +2258,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 15.6).
 - **Options:** closed allow-list per module.
 - **Answer:** PROPOSED: Trial includes everything except the four listed exclusions plus bank reconciliation imports (bank-file feature) and recurring auto-submission; lots/serials, approvals and migration (opening-only) allowed.
+- **ChatGPT review:** RECOMMEND — Recommend proposed allow-list and preserve previously approved Trial limits. Opening-only import, approvals and core tracking allowed; exclusions remain explicit; test count/feature gates without blocking read/export of customer data.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: Sitting B/licence · Responsible: Lead (D-048). Binding conditions: Accepted register allow-list recorded (SRS 15 interpretation of "basic" noted); the four SRS exclusions stay (designers, multi-currency, cheques, aggregation); read/export never blocked after limit Evidence to close: Recorded decision + tests
 - **References:** SRS 15.6.
 - **Dependencies:** Q-LIC-007.
 
@@ -1929,6 +2272,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests DP package section 5 proposal).
 - **Options:** the DP section 5 table / another order.
 - **Answer:** PROPOSED: the DP section 5 order (0049 M2b, 0050 L4a, 0051 4.1 S5, 0052 backup R1; company 0076 Trial counter, 0077 S6, 0078 recurring, 0079 designer), recorded by the lead.
+- **ChatGPT review:** RECOMMEND — Recommend lead allocate from latest actual main/integration registry, not hard-code stale proposed numbers. No migration numbering reuse; verify exact generated bytes and current authorization class.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before any hash is presented · Responsible: Lead (allocation), Owner (per-hash authorization). Binding conditions: Allocate from actual main at time of request; numbers never reused; renumbering voids a hash; exact bytes and authorization class per migration Evidence to close: Final allocation row in INTEGRATION-STATUS.md
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
 - **Dependencies:** Q-MIG-003, Q-LIC-003, Q-IDN-001, Q-BKP-001.
 ### Q-ADM-011 Owner Windows/WSL validation run of the Local-environment tooling branches
@@ -1940,6 +2285,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(git rev-list origin/main..origin/claude/console-interactive-launch and origin/claude/local-direct-push, as read in docs/strategy/REMAINING-WORK-INVENTORY.md section 6).
 - **Options:** A the owner runs the pinned commands on the exact heads (then merge); B drop the branches; C leave them unmerged (status quo).
 - **Answer:** OPEN: owner act; nothing proposed beyond A or B. Until answered the branches stay unmerged and no product task depends on them.
+- **ChatGPT review:** OPEN — Recommend C: leave non-product tooling branches unmerged unless owner explicitly requests validation; existing functioning environments remain unchanged. Do not make tooling a product-release blocker without a demonstrated dependency. No Windows/WSL run claimed.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: none · Responsible: Owner. Binding conditions: No Windows/WSL run claimed; not a release blocker without demonstrated dependency Evidence to close: Owner choice A/B/C recorded
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/PRE-MERGE-TARGET-VALIDATION.md; docs/strategy/REMAINING-WORK-INVENTORY.md section 6.
 - **Dependencies:** none.
 
@@ -1954,6 +2302,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/4.1-S5-MFA-RECOVERY-REQUEST.md; `SystemDatabase/MigrationGuard.cs` has no DROP CONSTRAINT path per that request).
 - **Options:** A, B, C, D.
 - **Answer:** PROPOSED: A, after independent review of the real generated draft; guard change with V-14 L-1/L-2 hardening (C-5) in the same protected diff.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A, after independent review of the real generated draft; guard change with V-14 L-1/L-2 hardening (C-5) in the same protected diff.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Answer A, after independent review of the real generated draft; guard change with V-14 L-1/L-2 hardening (C-5) in the same protected diff; exact-hash owner authorization; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** docs/PHASE-4.1.md section 6.
 - **Dependencies:** Q-ADM-010, Q-SEC-002.
 
@@ -1966,6 +2316,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-40 "Determine the privilege mechanism").
 - **Options:** not yet drafted.
 - **Answer:** OPEN: Cloud drafts the mechanism; then exact authorization.
+- **ChatGPT review:** OPEN — Recommend Cloud draft narrowly scoped operation to record a receipt only for authenticated caller and authorized notice, without broad table write grant. Test forged identity, cross-company/branch and concurrent idempotency; exact protected diff/SQL authorization remains open.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: before activation · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
 - **References:** D-597.
 - **Dependencies:** Q-ADM-010.
 
@@ -1978,6 +2330,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-080; docs/PHASE-4.1.md lines 22, 130 "no slice").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: deferred beyond Release 1. FINDING: the audit backlog items that include AD sign-in contradict D-080 (7) and should be corrected.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead. Binding conditions: Audit backlog entries listing AD sign-in to be corrected Evidence to close: Backlog correction
 - **References:** SRS 4.1.
 - **Dependencies:** none.
 
@@ -1990,6 +2344,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Identity/PasswordPolicy.cs; AuthService.cs lines 408, 494).
 - **Options:** fixed / configurable.
 - **Answer:** PROPOSED: keep length-based policy without forced periodic expiry (current guidance), add an optional company/installation minimum above the default; record as D-048.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: keep length-based policy without forced periodic expiry (current guidance), add an optional company/installation minimum above the default; record as D-048.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** NIST SP 800-63B (not read here).
 - **Dependencies:** none.
 
@@ -2002,6 +2358,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-100, D-101, D-542, D-557). UNVERIFIED: whether the PR 704 Class B SQL was later authorized.
 - **Options:** n/a (answered).
 - **Answer:** APPROVED; only exact SQL authorizations remain where a slice needs one.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** docs/RUNBOOK-IDENTITY-APPROVALS.md.
 - **Dependencies:** Q-IDN-001.
 
@@ -2014,6 +2372,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 15.2, 20).
 - **Options:** values.
 - **Answer:** PROPOSED: heartbeat 60 s, lease 5 min, idle 30 min, absolute 12 h; all configurable, recorded as D-048 defaults and measured in 5.1.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: heartbeat 60 s, lease 5 min, idle 30 min, absolute 12 h; all configurable, recorded as D-048 defaults and measured in 5.1.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 15.2.
 - **Dependencies:** none.
 
@@ -2028,6 +2388,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-10, V-11, V-50).
 - **Options:** to be proposed in V-50.
 - **Answer:** OPEN: Cloud prepares the V-50 proposal; owner decides once before RC.
+- **ChatGPT review:** OPEN — Keep V-50 open: existing governance and protected gates remain unchanged, no new orchestration or protection layer. Cloud documents minimum viable independent approver mechanism within existing policy, with verified identity separation; do not assert independence or approve an unknown mechanism.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner; Cloud prepares V-50. Binding conditions: No independence asserted until mechanism verified; protected-file rules unchanged Evidence to close: Owner decision + verified identity separation
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/CI-GATE-HARDENING.md.
 - **Dependencies:** none.
 
@@ -2040,6 +2403,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-38).
 - **Options:** per diff.
 - **Answer:** PROPOSED: one sitting with every exact diff and hash.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: one sitting with every exact diff and hash.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before activation · Responsible: Owner. Binding conditions: One sitting with every exact diff and hash (D-588, D-590, D-592, D-593 in principle; V-38); the DF-03 pin was already authorized and merged in #808 and is not asked again; exact-hash authorization per artifact; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** docs/CLAUDE-OPERATIONS-REFERENCE.md.
 - **Dependencies:** Q-IDN-001.
 
@@ -2052,6 +2417,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-600).
 - **Options:** none until evidence.
 - **Answer:** OPEN: research R-06 and Commercial Law book-retention articles (RP-08); indefinite preservation is safe meanwhile.
+- **ChatGPT review:** OPEN — Commercial Law 33/2007 art 19 is corroborated by Syrian Legal Encyclopedia as ten years after closing commercial books: https://arab-ency.com.sy/law/details/163639 . Do not extrapolate to all attachments, tax, audit or licensing records. Recommend no automatic purge under existing no-deletion policy until current legal categories and retention instructions verified, with legal review of privacy and retention obligations.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: none · Needed at: before any retention/purge feature · Responsible: Owner/legal adviser (RP-08). Binding conditions: No automatic purge; no legal citation used as a requirement until verified; legal review Evidence to close: Verified legal text + legal review
 - **References:** L-1 (Commercial Law 33/2007 books).
 - **Dependencies:** Q-BKP-004.
 
@@ -2064,6 +2431,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.6).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: no deletion.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 17.3.
 - **Dependencies:** Q-SEC-003.
 
@@ -2076,6 +2445,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-279 title).
 - **Options:** A installer-generated local CA plus server certificate, CA exported for client installation, customer certificate import supported; B customer certificate mandatory.
 - **Answer:** PROPOSED: A (works offline), with renewal reminders through the operations alerts.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (works offline), with renewal reminders through the operations alerts.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048); owner (D-279 (4) confirmation, R3-7). Binding conditions: Option A supersedes the D-279 (4) proposal only once recorded in docs/DECISIONS.md with the CRL/revocation handling; lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D6: Support trusted certificates and enterprise CA certificates; for standalone customer deployments support a securely managed local CA approach where appropriate with documented trust installation, renewal, revocation and key protection; reconcile explicitly with D-279; never disable TLS certificate validation. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 17.1.
 - **Dependencies:** Q-WIN-003.
 
@@ -2088,6 +2460,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 17.1).
 - **Options:** always / split-server only.
 - **Answer:** PROPOSED: always (one rule, no exception path to review).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: always (one rule, no exception path to review).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 17.1.
 - **Dependencies:** Q-WIN-004.
 
@@ -2100,6 +2474,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E5).
 - **Options:** design.
 - **Answer:** PROPOSED: Windows DPAPI-machine wrapped key files under the protected secrets directory (TPM-backed where available), Linux root-owned 0600 files, both exported only encrypted to the offline recovery key; Opus security review.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: Windows DPAPI-machine wrapped key files under the protected secrets directory (TPM-backed where available), Linux root-owned 0600 files, both exported only encrypted to the offline recovery key; Opus security review.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 17.1.
 - **Dependencies:** Q-LNX-004.
 
@@ -2112,6 +2488,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-223, D-627 title).
 - **Options:** per platform.
 - **Answer:** PROPOSED: Defender command-line scan on Windows, ClamAV daemon on Linux, both behind the existing scanner port; unavailable scanner keeps the approved policy.
+- **ChatGPT review:** RECOMMEND — Recommend customer-operated external scanner via existing scanner port, not mandatory HASM-bundled antivirus. Defender/ClamAV can be supported integrations where customer provides/configures them. Maintain existing approved fail-closed/unavailable policy and audit; any relaxation is an explicit owner scope change, not implicitly approved. Review D-223/D-627 and customer model before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before 0072 activation · Responsible: Owner (scope), Cloud. Binding conditions: Accepted part: customer-operated scanner behind the existing scanner port, D-627 behaviour unchanged (scan off = served as not scanned, never labelled clean; scan on + scanner failure never clean; infected stays blocked). The Defender adapter part of the accepted line is NOT accepted: D-627 ("develops no other AV provider") governs; it is reported to the owner once, only if the owner wants a scope change (R3-2) Evidence to close: Owner decision on Defender adapter; V-54/V-55/V-58 closed
+- **Owner decision (2026-12-14):** D5: Retain D-627: customer-managed external scanning; no mandatory Windows Defender adapter, no bundled antivirus; existing scanner policy and activation requirements preserved. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/ATTACHMENT-SCANNING-CUSTOMER-MODEL.md.
 - **Dependencies:** Q-SEC-009.
 
@@ -2124,6 +2503,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-35, V-54, V-55).
 - **Options:** activate / defer.
 - **Answer:** PROPOSED: activate once the open Lows are fixed and evidenced.
+- **ChatGPT review:** CONDITIONAL — Recommend conditional activation only after V-35/V-54/V-55 closed, verified scanner policy and exact-head authorization. No activation by this review.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before attachment activation · Responsible: Owner (activation), Cloud. Binding conditions: V-35/V-54/V-55 closed, scanner policy verified, exact-head authorization; no activation by acceptance Evidence to close: Closed V-items + exact-head review + authorization
 - **References:** D-223.
 - **Dependencies:** Q-SEC-008.
 
@@ -2138,6 +2519,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md rows B1, B2, B7).
 - **Options:** n/a (gate).
 - **Answer:** PROPOSED: Opus re-review after B3 SQL drafts exist, with review records folded onto main (B2).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: Opus re-review after B3 SQL drafts exist, with review records folded onto main (B2).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: before any licence activation · Responsible: Cloud (remediation), independent reviewer. Binding conditions: STAYS A BLOCKER: all High and Medium fixed, independent exact-head re-review of integrated licensing code, Opus; acceptance does not lift it Evidence to close: Re-review record bound to exact head
 - **References:** docs/PHASE-4.2-LICENSING-ARCHITECTURE.md.
 - **Dependencies:** Q-LIC-003, Q-LIC-004.
 
@@ -2150,6 +2533,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/LICENSING-AZURE-OPTIONS.md section 8 recommendation, status PROPOSAL).
 - **Options:** adopt / modify / other host.
 - **Answer:** PROPOSED: adopt the section 8 recommendation; key generation in Key Vault (non-exportable), issuance by HASM support only.
+- **ChatGPT review:** RECOMMEND — Recommend Azure architecture in existing proposal as design direction, not actual provisioning or expenditure. Verify hosting cost, region, licensing and non-exportable production signing key configuration; owner remains custodian/authorizes spend.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before hosting · Responsible: Owner. Binding conditions: Design direction only (accepted review line): no provisioning, spend or key generation (D-569); owner custodian; owner authorizes any spend, hosting provider, cost and region before provisioning Evidence to close: Owner provider/cost/region decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/LICENSING-AZURE-OPTIONS.md.
 - **Dependencies:** Q-UPD-002.
 
@@ -2162,6 +2548,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B3, B6).
 - **Options:** agree sequence / other.
 - **Answer:** PROPOSED: agree the sequence now; widen the serial to 64-bit in the same request.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: agree the sequence now; widen the serial to 64-bit in the same request.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before activation · Responsible: Owner. Binding conditions: Agree the sequence now; widen the serial to 64-bit in the SAME request (D-569 (3)); exact-hash authorization; D-569 activation blocker unchanged; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
 - **Dependencies:** Q-ADM-010.
 
@@ -2174,6 +2562,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PROTECTED-CHANGE-REQUEST-LICENSING-CI.md on main).
 - **Options:** authorize / defer.
 - **Answer:** PROPOSED: authorize in sequence; hashes computed by the lead on the exact head.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize in sequence; hashes computed by the lead on the exact head.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before activation · Responsible: Owner. Binding conditions: Authorize in sequence; hashes computed by the lead on the exact head (D-591 C-4 approved in principle); exact-hash authorization; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** none.
 - **Dependencies:** none.
 
@@ -2186,6 +2576,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B8 and D5 W-2..W-4).
 - **Options:** per item.
 - **Answer:** PROPOSED: fail closed until a selection exists, with a guided selection screen; re-selection allowed once per 30 days with audit (prevents rotating writable companies); W-2 company-scoped; W-3 system-level users counted against seats, company memberships against selection; W-4 restore of own backup allowed (D-595 "backupable", no hostage data).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: fail closed until a selection exists, with a guided selection screen; re-selection allowed once per 30 days with audit (prevents rotating writable companies); W-2 company-scoped; W-3 system-level users counted against seats, company memberships against selection; W-4 restore of own backup allowed (D-595 "backupable", no hostage data).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before L4a wiring · Responsible: Lead (D-048). Binding conditions: No deletion/hostage data; read/report/export/backup kept Evidence to close: Recorded rule + tests
 - **References:** docs/PHASE-4.2-LICENSING-ARCHITECTURE.md 3.3.
 - **Dependencies:** Q-LIC-001.
 
@@ -2198,6 +2590,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md licensing Q-1..Q-7).
 - **Options:** owner's commercial decision.
 - **Answer:** OPEN.
+- **ChatGPT review:** OPEN — Recommend configurable catalog with no invented final prices or hard-coded currency/rates. Use clearly marked non-production test fixtures; actual selling prices, upgrade terms and tax treatment require owner commercial decision before sales. No implementation blocker for configurable catalog.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before sales · Responsible: Owner. Binding conditions: No invented prices/currency; test fixtures marked Evidence to close: Owner price/upgrade decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 15.1.
 - **Dependencies:** Q-LIC-002.
 
@@ -2210,6 +2605,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.2-LICENSING-ARCHITECTURE.md section 13 Q-7 "Still open: the opening-data criteria and one count per commercial chain").
 - **Options:** A one count per user-originated posted document (delivery and invoice of the same sale count separately); B one count per chain.
 - **Answer:** PROPOSED: A for documents with their own financial or stock effect, but the reconciliation of an invoice against an already-counted delivery (no new revenue, separate mode) does not count again; opening data = imports through the 3.27 opening workflow with the opening flag before the first ordinary posting.
+- **ChatGPT review:** RECOMMEND — Recommend count each distinct posted commercial effect according to approved Trial contract, avoid counting technical reconciliation twice and exclude eligible opening imports. Test retries, reversal, partial shipment and chains; document exact rule before activation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: Sitting B · Responsible: Lead (D-048); Cloud. Binding conditions: Exact rule documented before activation; retry/reversal/partial tests Evidence to close: Documented rule + tests
 - **References:** SRS 15.6.
 - **Dependencies:** Q-ADM-009.
 
@@ -2222,6 +2619,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row "Licensing Q-1..Q-7").
 - **Options:** n/a (answered).
 - **Answer:** APPROVED: one installation per entitlement, 12 months initial maintenance as catalogue default; subscription 30/60/30/30 days; 2 free transfers per 12 months then manual review; CLS retention per reviewed legal evidence (open, Q-SEC-003).
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 15.
 - **Dependencies:** Q-SEC-003.
 
@@ -2234,6 +2633,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ROADMAP.md OD-10).
 - **Options:** value.
 - **Answer:** PROPOSED: 500 MB per Trial installation, configurable in the licence policy; documented and tested.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: 500 MB per Trial installation, configurable in the licence policy; documented and tested.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 15.7.
 - **Dependencies:** none.
 
@@ -2246,6 +2647,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md later answers).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** none.
 - **Dependencies:** none.
 
@@ -2258,6 +2661,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B6).
 - **Options:** bind / keep.
 - **Answer:** PROPOSED: bind to Entra-authenticated portal identities with distinct-person check.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: bind to Entra-authenticated portal identities with distinct-person check.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: activation · Needed at: before activation · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation; presupposes the undecided hosting choice (Q-LIC-002) Evidence to close: Recorded decision/answer + tests
 - **References:** none.
 - **Dependencies:** Q-LIC-002.
 ## BKP: backup and restore
@@ -2271,6 +2676,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R1).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: authorize exact bytes after generation and database-safety review.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize exact bytes after generation and database-safety review.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Authorize exact bytes only after generation and database-safety review (D-081, D-143..D-153, D-229); exact-head independent review; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** docs/PHASE-4.3.md slice 7.
 - **Dependencies:** Q-ADM-010, Q-BKP-002.
 
@@ -2283,6 +2690,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R2).
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: authorize after a number is allocated (if a data row is needed).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize after a number is allocated (if a data row is needed).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Authorize only after a number is allocated, and only if a data row is needed (D-264, D-265, D-096); allocation from actual main (Q-ADM-010); exact-hash authorization Evidence to close: Recorded decision/answer + tests
 - **References:** none.
 - **Dependencies:** Q-ADM-010.
 
@@ -2295,6 +2704,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R3).
 - **Options:** A classify a closed list of non-accounting events; accounting events always block, numbering advances past lost numbers and voids them; B allow loss with acknowledgement.
 - **Answer:** PROPOSED: A (no silent loss of posted accounting events; SRS 19.3).
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: A (no silent loss of posted accounting events; SRS 19.3).. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before activation · Responsible: Owner. Binding conditions: Answer A: no silent loss of posted accounting events (SRS 19.3); ACCT-RESEARCH item: independent accounting review required, owner approval (Y) outstanding, professional validation outstanding; no authorization asserted Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 16.2, 21.8.
 - **Dependencies:** Q-BKP-001.
 
@@ -2307,6 +2718,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(`hasm-query owner-open` rows 4.3-ACT, CUTOVER-ACT, REL-ACC).
 - **Options:** instruct / defer.
 - **Answer:** PROPOSED: defer to Beta preparation; deletion only with an approved retention policy per installation.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: defer to Beta preparation; deletion only with an approved retention policy per installation.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: Beta preparation · Responsible: Owner. Binding conditions: Deletion only with approved retention; legal evidence (Q-SEC-003) Evidence to close: Activation instruction with exact-head evidence
 - **References:** SRS 16.
 - **Dependencies:** Q-SEC-003, Q-BKP-003.
 
@@ -2319,6 +2732,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-069 title).
 - **Options:** installer-registered schedule / manual.
 - **Answer:** PROPOSED: installer registers a daily default schedule; status visible to administrators; changing the schedule through an admin command.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: installer registers a daily default schedule; status visible to administrators; changing the schedule through an admin command.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 16.1.
 - **Dependencies:** Q-WIN-003, Q-LNX-003.
 
@@ -2331,6 +2746,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-085, D-088).
 - **Options:** mandatory / optional.
 - **Answer:** PROPOSED: mandatory wizard step with export to removable media and an acknowledgement recorded in audit.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: mandatory wizard step with export to removable media and an acknowledgement recorded in audit.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 16.1.
 - **Dependencies:** Q-WIN-003.
 
@@ -2343,6 +2760,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-073, D-086).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 16.4.
 - **Dependencies:** none.
 
@@ -2357,6 +2776,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-231).
 - **Options:** owner act.
 - **Answer:** OPEN: owner names the custodian; Cloud provides the ceremony runbook.
+- **ChatGPT review:** OPEN — Recommend owner as accountable custodian with documented offline recovery and dedicated update key; Cloud prepares existing ceremony runbook. No real key generation, custody or signature claimed; actual owner appointment and ceremony remain required.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner. Binding conditions: No key generated or custody claimed Evidence to close: Named custodian + ceremony record
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md.
 - **Dependencies:** Q-UPD-002.
 
@@ -2369,6 +2791,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E9).
 - **Options:** OV / EV / cloud signing service.
 - **Answer:** OPEN (commercial); recommendation to consider a cloud HSM-backed signing service so no private key sits on a build machine.
+- **ChatGPT review:** OPEN — Recommend evaluate supported HSM/cloud signing service vs certificate with protected private key, based on legal entity eligibility, cost and Windows trust. Separate update and Authenticode keys. Do not procure or claim signing until owner selects provider and actual validation passes.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner. Binding conditions: No procurement; separate update and Authenticode keys Evidence to close: Provider selection + signing run
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** D-231 (separate keys per purpose).
 - **Dependencies:** Q-LIC-002.
 
@@ -2381,6 +2806,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 16.5).
 - **Options:** portal / website / media.
 - **Answer:** PROPOSED: authenticated download area of the licensing portal, plus offline media through support.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: authenticated download area of the licensing portal, plus offline media through support.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation; portal download presupposes the undecided hosting choice (Q-LIC-002) Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 16.5.
 - **Dependencies:** Q-LIC-002.
 
@@ -2393,6 +2821,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-231..D-233).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 16.5.
 - **Dependencies:** none.
 
@@ -2407,6 +2837,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(`hasm-query owner-open` row OWNER-2026-12-14-INSTALLER-EXEMPTION-PATCH).
 - **Options:** authorize / reject / revise.
 - **Answer:** PROPOSED: authorize.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: authorize.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Authorize as proposed; target-platform validation (pre-merge rule): real-Windows evidence bound to the exact head before merge; a platform not available is NOT VERIFIED, never validated; independent review Evidence to close: Recorded decision/answer + tests
 - **References:** docs/review-records/installer-exemption-patch-review.md.
 - **Dependencies:** Q-WIN-005.
 
@@ -2419,6 +2851,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-544; docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md section 12 S1b).
 - **Options:** accept / request changes.
 - **Answer:** PROPOSED: accept, real-Windows verification still required. FINDING: DP-23 understates D-544.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: accept, real-Windows verification still required. FINDING: DP-23 understates D-544.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Accept; real-Windows verification still required; D-544: Q4, Q6, Q9 and Q11 are NOT final until a concrete tested solution is presented; finding: DP-23 understates D-544 Evidence to close: Recorded decision/answer + tests
 - **References:** docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md.
 - **Dependencies:** Q-WIN-005.
 
@@ -2431,6 +2865,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md rows E6-E8).
 - **Options:** list.
 - **Answer:** PROPOSED: all listed steps, with Trial as the default licence path and a resumable, audited setup journal.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: all listed steps, with Trial as the default licence path and a resumable, audited setup journal.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 2.6.
 - **Dependencies:** Q-SEC-005, Q-BKP-006, Q-ADM-008.
 
@@ -2443,6 +2879,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E7). V-2 targets PostgreSQL 18.6 (docs/VERIFICATION-BACKLOG.md V-2).
 - **Options:** bundle / existing only.
 - **Answer:** PROPOSED: bundle the official PostgreSQL Windows binaries of one pinned major version (PostgreSQL License permits redistribution; licence review recorded), existing installations supported through E3.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: bundle the official PostgreSQL Windows binaries of one pinned major version (PostgreSQL License permits redistribution; licence review recorded), existing installations supported through E3.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** PostgreSQL License (not re-read).
 - **Dependencies:** Q-SEC-006.
 
@@ -2455,6 +2893,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-1, V-2 NOT VERIFIED).
 - **Options:** matrix and environment.
 - **Answer:** PROPOSED: Windows 11 and Server 2022 as tested targets, Windows 10 and Server 2019 best effort; owner VM for V-2 plus an instructed hosted Windows job for installer smoke tests.
+- **ChatGPT review:** RECOMMEND — Recommend supported Windows 11 releases and Windows Server 2022/2025 as target matrix (validate each before support claim); Server 2019 conditional compatibility, Windows 10 not a normal supported production target after 14 Oct 2025 except explicitly verified supported ESU/LTSC case. Microsoft lifecycle https://learn.microsoft.com/en-us/lifecycle/products/windows-10-home-and-pro and https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2025 . Existing target-platform validation rules remain.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: validation · Needed at: before installer validation · Responsible: Lead (D-048). Binding conditions: Each OS validated before any support claim; target-platform validation rule (D-626, pre-merge); native acceptance at RC1 (D-626) Evidence to close: Real-Windows runs per OS; matrix recorded
 - **References:** SRS 2.2.
 - **Dependencies:** Q-QA-001.
 
@@ -2467,6 +2907,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-544).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** none.
 - **Dependencies:** none.
 
@@ -2481,6 +2923,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 2.4; docs/ARCHITECTURE.md line 39; docs/DECISIONS.md D-005 "Windows/Linux للسيرفر حسب الحاجة"). UNVERIFIED: absence of Linux packaging re-checked today (audit grep of 2026-12-14).
 - **Options:** A backend and PostgreSQL on Linux supported (package plus systemd); B only PostgreSQL on Linux, backend on Windows.
 - **Answer:** PROPOSED: A, since the approved documents name Linux for the backend; scope kept minimal (Q-LNX-002).
+- **ChatGPT review:** RECOMMEND — Recommend A: Linux backend and PostgreSQL supported in Release 1, consistent with owner architecture; minimal server installer only, no Linux desktop scope.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: Sitting C/Batch-2 start · Responsible: Lead (D-048). Binding conditions: Accepted direction recorded: Linux backend + PostgreSQL minimal server (no Linux desktop); real-Linux validation (T-LNX-006) required before any support claim (pre-merge target validation, D-626) Evidence to close: Real-Linux run (T-LNX-006)
 - **References:** SRS 2.4.
 - **Dependencies:** Q-LNX-002.
 
@@ -2493,6 +2937,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** none in repository.
 - **Options:** tarball / deb / rpm.
 - **Answer:** PROPOSED: self-contained tarball plus a systemd unit and setup command, tested on Ubuntu 24.04 LTS and one RHEL-compatible release.
+- **ChatGPT review:** RECOMMEND — Recommend Ubuntu 24.04 LTS as initial tested reference, self-contained tarball and systemd service; RHEL-compatible support only after actual validation. No new development environment; this is product deployment.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before T-LNX-001 · Responsible: Lead (D-048). Binding conditions: RHEL-compatible only after actual validation Evidence to close: Real-distro validation
 - **References:** none.
 - **Dependencies:** Q-LNX-003.
 
@@ -2505,6 +2951,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 2.6).
 - **Options:** CLI setup / web-based first-run setup.
 - **Answer:** PROPOSED: CLI setup reusing `Hasm.Admin` commands, same mandatory steps as Q-WIN-003.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: CLI setup reusing `Hasm.Admin` commands, same mandatory steps as Q-WIN-003.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 2.6.
 - **Dependencies:** Q-WIN-003.
 
@@ -2517,6 +2965,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-566 "installation key pair with proof of possession and OS/TPM protection").
 - **Options:** design.
 - **Answer:** PROPOSED: root-owned key file 0600 (TPM2 sealing if available), binding by installation key pair (not hardware fingerprint), transfers via support (D-035).
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: root-owned key file 0600 (TPM2 sealing if available), binding by installation key pair (not hardware fingerprint), transfers via support (D-035).. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** none.
 - **Dependencies:** Q-SEC-007.
 
@@ -2531,6 +2981,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.7).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED; the migration needs a later exact authorization.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 19.6.
 - **Dependencies:** Q-ADM-010.
 
@@ -2543,6 +2995,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E10).
 - **Options:** A first-run dialog storing one validated HTTPS origin, CSP generated from it in the native layer; B installer-time configuration only.
 - **Answer:** PROPOSED: A with B as the managed-deployment option; security review.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A with B as the managed-deployment option; security review.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 2.5.
 - **Dependencies:** Q-SEC-005.
 
@@ -2555,6 +3009,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/PrintTemplates/Layout/PrintLayoutModel.cs has thermal layout).
 - **Options:** PDF / direct.
 - **Answer:** PROPOSED: PDF in Release 1 for every paper size; direct thermal printing as a later platform adapter.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: PDF in Release 1 for every paper size; direct thermal printing as a later platform adapter.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** CLAUDE.md platform adapters (printing allowed as adapter).
 - **Dependencies:** Q-PRT-006.
 
@@ -2567,6 +3023,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-626).
 - **Options:** n/a (answered).
 - **Answer:** APPROVED.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: RC1 validation · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** none.
 - **Dependencies:** Q-QA-001.
 
@@ -2581,6 +3039,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-5, V-6, V-15).
 - **Options:** same specialist as Q-ACC-017 / separate reviewer.
 - **Answer:** OPEN: recommended to combine with the accounting specialist engagement; terms needing a decision include specific identification (V-15).
+- **ChatGPT review:** OPEN — Recommend same qualified Arabic-speaking accounting specialist where suitable, otherwise separate reviewer; use approved glossary, review actual screens and help. Human signature and evidence remain pending.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: No human sign-off claimed Evidence to close: Signed review
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/UI-JOURNAL-TERMINOLOGY-MAP.md; R-07.
 - **Dependencies:** Q-ACC-017, Q-UI-002.
 
@@ -2593,6 +3054,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-07).
 - **Options:** none until source.
 - **Answer:** OPEN: owner or ChatGPT supplies R-07 (RP-09).
+- **ChatGPT review:** OPEN — SOCPA Arabic IAS 2 and IAS 21 material located: https://socpa.org.sa/getattachment/Socpa/Professional-standards/Accounting-standards/Endorsed/20-IAS-2-2025.pdf.aspx?lang=ar-SA and https://socpa.org.sa/SOCPA/files/8e/8e2f45e9-1902-484d-bfb4-6d745deb2cfd.pdf . These are source leads, not a fully extracted verified glossary. Recommend existing approved terminology until Arabic text of relevant standards (including IFRS 15) and human review are recorded.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: before V-5/V-6 · Responsible: Owner/specialist. Binding conditions: Keep approved terminology until human-reviewed Arabic text recorded Evidence to close: Recorded Arabic standard text + review
 - **References:** R-07.
 - **Dependencies:** Q-UI-001.
 
@@ -2605,6 +3068,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/INTEGRATION-STATUS.md row OWNER-2026-12-05-SESSION-DIRECTIVES; docs/DECISIONS.md D-438).
 - **Options:** AR/EN only / AR/EN/DE.
 - **Answer:** PROPOSED: AR and EN only for Release 1; German stays prepared and unbundled.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: AR and EN only for Release 1; German stays prepared and unbundled.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: none · Needed at: none · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 1, 13.5.
 - **Dependencies:** none.
 
@@ -2617,6 +3082,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-52).
 - **Options:** owner act.
 - **Answer:** OPEN.
+- **ChatGPT review:** OPEN — Recommend existing Codex access/role only, UI design/fidelity support within Batch 2, no third development track or new activation tooling. Actual access/availability remains owner/lead evidence.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/COORDINATION.md.
 - **Dependencies:** none.
 
@@ -2629,6 +3097,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/OWNER-DECISION-PACKAGE-2026-12-13.md U-4).
 - **Options:** A supply the artwork; B accept production-only evidence.
 - **Answer:** OPEN: owner choice between A and B; no proposal beyond the two options.
+- **ChatGPT review:** OPEN — Recommend A: use an owner-approved standalone reference if available; otherwise production evidence can demonstrate behavior but not claim visual fidelity to nonexistent artwork. Cloud/Codex prepares a proposed reference using existing design system; owner approval and AR/EN geometry evidence remain required.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: RC1 validation · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/OWNER-DECISION-PACKAGE-2026-12-13.md; docs/DESIGN-FIDELITY-DOD.md.
 - **Dependencies:** none.
 
@@ -2643,6 +3114,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md OD-PERF).
 - **Options:** owner hardware / rented cloud VM of the same size.
 - **Answer:** PROPOSED: a rented cloud VM matching the spec is acceptable for the reference run if the owner agrees; by RC.
+- **ChatGPT review:** CONDITIONAL — Recommend existing matching reference environment, local or rented VM only if needed and owner authorizes cost. No new development infrastructure. Measure real 50-concurrent-session scenarios per approved SRS; no performance claim without execution.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: validation · Needed at: RC · Responsible: Owner. Binding conditions: Owner authorizes cost; no performance claim without run Evidence to close: Executed run report
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 18.
 - **Dependencies:** Q-QA-002.
 
@@ -2655,6 +3129,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/SRS.md 18.3).
 - **Options:** n/a (answered by the SRS).
 - **Answer:** APPROVED: the SRS values; harness thresholds must equal them.
+- **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: RC1 validation · Responsible: Lead (D-048). Binding conditions: Original implementation/authorization conditions stay Evidence to close: none (approved)
 - **References:** SRS 18.3.
 - **Dependencies:** Q-QA-001.
 
@@ -2667,6 +3143,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md section 11 "ASSUMPTION that they are still the owner's milestones").
 - **Options:** confirm / redefine.
 - **Answer:** PROPOSED: confirm as written; the owner is the only signatory.
+- **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: confirm as written; the owner is the only signatory.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: Confirm as written: the owner is the only signatory of final acceptance (owner-reserved); no agent, reviewer or CI result substitutes for it Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/RELEASE1-ACCEPTANCE.md.
 - **Dependencies:** none.
 
@@ -2679,6 +3158,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md section 16 row B).
 - **Options:** n/a.
 - **Answer:** PROPOSED: a traceability table in docs/RELEASE1-ACCEPTANCE.md maintained by Cloud.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: a traceability table in docs/RELEASE1-ACCEPTANCE.md maintained by Cloud.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 21.
 - **Dependencies:** none.
 
@@ -2691,6 +3172,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/RELEASE1-ACCEPTANCE.md section J).
 - **Options:** format choices.
 - **Answer:** PROPOSED: Arabic and English PDF guides plus the existing in-app assistance; human sign-off per Q-UI-001.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: Arabic and English PDF guides plus the existing in-app assistance; human sign-off per Q-UI-001.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 13.5.
 - **Dependencies:** Q-UI-001.
 
@@ -2703,6 +3186,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** none in the repository (UNVERIFIED).
 - **Options:** owner act.
 - **Answer:** OPEN.
+- **ChatGPT review:** OPEN — Recommend internal synthetic-data Beta first, then opt-in pilot only with explicit customer agreement, lawful data handling, backups and scope limits. No pilot customer identified or contacted; real-data use remains open.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: Beta · Responsible: Owner. Binding conditions: No pilot contacted; production customer data not authorized Evidence to close: Owner decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** none.
 - **Dependencies:** Q-MIG-005.
 
@@ -2715,6 +3201,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/DECISIONS.md D-302 title "Windows internal-preview upgrade helper").
 - **Options:** upgrade / reinstall.
 - **Answer:** PROPOSED: previews are reinstalled; upgrade tests run from the first released version onward plus one rehearsal from the last preview.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: previews are reinstalled; upgrade tests run from the first released version onward plus one rehearsal from the last preview.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: validation · Needed at: RC1 validation · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** SRS 18.4.
 - **Dependencies:** Q-WIN-005.
 
@@ -2727,6 +3215,9 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-3).
 - **Options:** owner / external tester.
 - **Answer:** OPEN (owner arranges; Cloud provides the script of screens).
+- **ChatGPT review:** OPEN — Recommend qualified tester using NVDA/Narrator on Web and Tauri, JAWS where required/available; use existing test script, capture versions and reproducible evidence. No accessibility sign-off claimed.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** WCAG 2.2 AA.
 - **Dependencies:** Q-DSK-004.
 
@@ -2739,5 +3230,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Evidence:** VERIFIED(docs/RELEASE1-ACCEPTANCE.md section H).
 - **Options:** n/a.
 - **Answer:** PROPOSED: on the RC head after SA-04/SA-05 and licensing re-review; Opus.
+- **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: on the RC head after SA-04/SA-05 and licensing re-review; Opus.. Lead confirms compatibility with approved requirements and current code before implementation.
+- **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
 - **References:** docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md.
 - **Dependencies:** Q-SEC-002, Q-LIC-001.

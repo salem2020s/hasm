@@ -1,144 +1,86 @@
-# Batch 0: owner decisions outstanding (agenda for the Product Owner)
+# Batch 0: consolidated residual owner actions (after the 2026-12-14 owner acceptance)
 
-Status: PREPARATION, documentation only (main `bdaf9a99`, 2026-12-14). Lists every entry of [QUESTION-REGISTER.md](QUESTION-REGISTER.md) whose field 11 is "PO approval: Y" (112 entries) and that is not APPROVED, grouped into sittings in the style of the 2026-12-14 owner package (DP ids reused). Nothing here is decided; the question text, options and recommendation live only in the register entry (one source of truth). How to record an answer: [README.md](README.md) section 3. Default when nothing is answered: the status quo stays (disabled or fail-closed), as in the 2026-12-14 package.
+Status: PREPARATION, documentation only (2026-12-14); D1-D9 decided by the Product Owner the same day (section 2). Supersedes the earlier "112 entries in sittings A-G" agenda: most of those entries are now accepted directions (section 1). This file lists only what the owner must still do, with the milestone at which it becomes necessary. Nothing here is a decision, authorization, activation or professional sign-off. Sources: [QUESTION-REGISTER.md](QUESTION-REGISTER.md) (per-entry "Reconciled" lines, single source of truth) and [reconciliation/R1, R2, R3](reconciliation/) Parts 2-4 as corrected by [REVIEW-R1-R3.md](reconciliation/REVIEW-R1-R3.md) and [REVIEW-R2.md](reconciliation/REVIEW-R2.md). Default when nothing is answered: the status quo stays (disabled or fail-closed). Answer convention: [README.md](README.md) section 3.
 
-Notation per item: `id` (DP id) [blocks: implementation | activation | validation | release | none] short subject. "implementation" means coding of that slice cannot finish correctly without the answer; "activation" means code can be finished fail-closed but cannot be switched on; "validation"/"release" means only acceptance waits.
+## 1. Accepted by the 2026-12-14 owner acceptance (do not re-ask)
 
-## 1. Sittings
+Scope as recorded at the top of the register: the product/business and technical directions of the review are accepted as the basis for Batch 0 consolidation; the 54 previously approved answers are preserved; RECOMMENDED entries are recorded as accepted direction after consistency checks; CONDITIONAL entries are accepted as direction only and every stated condition stays binding; the 25 OPEN entries are not closed; nothing is authorized (exact migration/guard/protected-file bytes, D-214 or any activation, procurement or expenditure, legal or professional sign-off, production data, release, tooling/CI/agent-limit changes).
 
-### Sitting A: permissions, presets and visibility (answers only; no SQL bytes; about 30 minutes)
-Unblocks operational use of everything already wired (audit: Alpha usability).
-- Q-ADM-001 [activation] operational preset roles (Accountant, Cashier, Sales, Purchasing, Storekeeper, Auditor, Report designer): approve the principle and receive the matrix.
-- Q-ADM-002 [implementation] cost/price visibility permission (SRS 4.2).
-- Q-ADM-003 [activation] default approval policies seeded for new companies.
-- Q-ACC-008 [activation] back-dating approval condition (SRS 4.2 "dates").
-- Q-RPT-003 (DP-01) [activation] LW-M14 export/view codes.
-- Q-AR-002 (DP-01) [activation] allocation codes.
-- Q-RPT-004 (DP-02) [activation] LW-M12 presets (print, reconciliation, recurring).
-- Q-CASH-014 (DP-02) [activation] reconciliation presets and 0074 activation condition.
-- Q-ADM-007 (DP-02) [activation] support bundle may read system schema levels.
-- Q-RPT-005 (DP-03) [activation] report designer codes.
-- Q-CASH-007 [activation] cheque codes and policy maker-checker.
-- Q-MIG-002 (DP-05) [activation] preset of `company.migration.analyze`.
-- Q-ADM-009 [implementation] Trial module allow-list ("basic modules only").
+Resulting dispositions (223 entries): ACCEPTED-APPROVED 54, ACCEPTED-RECOMMENDED 79, ACCEPTED-CONDITIONAL 65, OPEN 25 (index: [ANSWER-REGISTER.md](ANSWER-REGISTER.md)). Of the 112 entries that formerly needed the owner: 61 ACCEPTED-CONDITIONAL, 32 ACCEPTED-RECOMMENDED, 19 OPEN. None is re-asked; what remains is below.
 
-### Sitting B: accounting and business policy (answers; no professional sign-off is claimed by any answer; about 45 minutes)
-B1 posting, periods, branches
-- Q-ACC-001 (DP-11) [activation] order and form of the D-214 staged activation instruction.
-- Q-ACC-006 [activation] close blockers, zero materiality threshold.
-- Q-ACC-010 [implementation] which transactions create inter-branch clearing lines.
-- Q-ACC-011 [implementation] self-balancing branches or analytical only.
-- Q-ACC-019 [activation] PA-2 validation scenarios before the condition is lifted.
-- Q-ACC-015 [release] V-12 rounding-residual mechanism (mirror of Q-FX-1).
-- Q-ACC-004 [validation] prior-period errors: correction only (restatement as gap).
-B2 sales and receivables
-- Q-SAL-002 [implementation] cash/mixed sale: auto-drafted receipt voucher.
-- Q-SAL-003 [activation] credit-limit mode and exposure base.
-- Q-SAL-004 [implementation] sales of tracked items (reverses an accepted default; SRS 9.1).
-- Q-AR-003 [implementation] advances as contract liability.
-- Q-AR-008 [validation] bad-debt write-off document.
-- Q-ACC-014 [implementation] ESC-2 expected-return estimate input.
-B3 purchasing (DP-06)
-- Q-PUR-001 [implementation] partial invoice difference (OPEN; refusal stays; specialist).
-- Q-PUR-002, Q-PUR-003, Q-PUR-004 [implementation] link row, return poster, GRNI net equality (the lead may reclassify these three as TECH).
-B4 inventory
-- Q-INV-001 (DP-08) [implementation] expiry-disposal mapping shape.
-- Q-INV-006 [implementation] reservation override (Q-R7).
-- Q-INV-011 [implementation] inter-branch transfers one-step or in transit.
-- Q-INV-002 [none] split the 3.8C roadmap row.
-- Q-INV-012 [none] consignment out of scope.
-B5 cash, cheques, bank
-- Q-CASH-005, Q-CASH-006 [implementation] cheque re-presentation; outgoing returned/stopped.
-- Q-CASH-010 [implementation] reconciliation closing rule with outstanding items.
-- Q-CASH-013 [implementation] bank charges as drafted vouchers.
-B6 foreign currency
-- Q-FX-004 [implementation] remeasurement as delta to carrying value.
-- Q-FX-005 [implementation] monetary flag on accounts.
-B7 data migration
-- Q-MIG-001 (DP-04) [activation] receivable opening control account (C).
-- Q-MIG-006, Q-MIG-007 [implementation] FIFO opening layers; opening cheques.
-- Q-MIG-005, Q-MIG-008 [none] legacy profiles; open orders re-entered.
-B8 other policy
-- Q-CDF-010 (DP-02 N-321/AR-34) [implementation] recurring auto-submission into approval.
-- Q-LIC-005 (DP-10) [implementation] over-limit selection before first choice; re-selection cooldown; W-2..W-4.
-- Q-LIC-007 [implementation] Trial counting along a commercial chain; opening-data criteria.
-- Q-BKP-003 (DP-16 R3) [activation] lost-tail events at cutover.
+Confirmations of findings 1-12 of the register (Q-ACC-009, Q-INV-008, Q-FX-001/002, Q-WIN-002, Q-CDF-017, Q-IDN-003, Q-PUR-005, Q-MIG-004 are already decided by the cited records) need only a one-line acknowledgement, no decision.
 
-### Sitting C: exact SQL or guard authorizations (only when the lead presents generated bytes, the number from Q-ADM-010 and the review record; about 15 minutes per batch)
-Template for each: "I authorize exact bytes sha256 `<hash>` of `<path>` (`<commit>`)." Any byte change or renumbering voids it.
-- Q-MIG-003 (DP-14) [activation] system 0049 M2b permission seed.
-- Q-PUR-007 (DP-15) [implementation] S6 revision 6: DESIGN approval now possible; exact SQL later.
-- Q-LIC-003 (DP-13) [activation] licensing L4a/L4b/Trial counter/service schema; 64-bit serial.
-- Q-IDN-001 (DP-12) [implementation] 4.1 S5 revoke reason (decision A/B/C/D first, bytes later).
-- Q-IDN-002 [activation] notice mark-read GRANT (mechanism not drafted yet; OPEN).
-- Q-BKP-001, Q-BKP-002 (DP-16) [implementation] cutover persistence; approval operations.
-- Q-CDF-014, Q-RPT-006 (DP-17) [implementation] recurring template; report designer persistence.
-- Q-ACC-018 [activation] guard gap 0055/0058 (ODP-15).
-- Q-CDF-006 [activation] slice 5k guard replacement (ODP-10).
-- Q-TAX-005, Q-TAX-006 [implementation/activation] tax categories CHECK; S4d-7 tax migration.
-- Q-INV-004 [implementation] third tracking parent (ODP-07).
-- Q-INV-007 (DP-09 Q4) [implementation] method-conversion guard diff.
-- Q-CASH-002 [activation] PA-3 guard, PA-4 replacement.
-- Q-FX-011 [activation] year-end foreign-balance guard replacement.
-- Q-MIG-009 [implementation] M4b-M11 financial-writing slices.
+## 2. Decided by the Product Owner (2026-12-14, final Batch 0 acceptance)
 
-### Sitting D: protected files and CI (the owner applies the `ci-change-approved` label; about 20 minutes)
-- Q-SEC-002 (DP-20) [activation] C-1, C-3 (SA-04/SA-05), C-5, C-6, stage-3 node tests (the DF-03 pin was authorized and merged in #808).
-- Q-LIC-004 (DP-19) [activation] licensing CI patch 1 now, patch 2 after a green main run.
-- Q-WIN-001 (DP-18) [implementation] installer exemption patch `fb900110...e86e`.
-- Q-WIN-002 (DP-23) [implementation] accept the S1b solutions for installer Q4/Q6/Q9/Q11 (direction D-544 already given).
-- Q-WIN-005 [validation] includes the instruction for a hosted Windows CI job (workflow change).
+The Product Owner approved the final plans and decided D1-D9 in the project session (typed 2026-12-14; recorded once in `docs/DECISIONS.md` D-634 and the register row `OWNER-2026-12-14-FINAL-PLANS-D1-D9`). The decision text below is the owner's; the former recommendations and Needed-at columns are superseded. Per-question lines are in [QUESTION-REGISTER.md](QUESTION-REGISTER.md) ("Owner decision (2026-12-14)").
 
-### Sitting E: product scope and platform (answers; about 30 minutes)
-- Q-LNX-001 (DP-24) [implementation] Linux backend scope; Q-LNX-002 distributions/packaging; Q-LNX-003 CLI setup equivalence.
-- Q-WIN-003 [implementation] mandatory wizard steps; Q-WIN-005 [validation] Windows support matrix and VMs.
-- Q-RPT-007 [implementation] minimum scope of the visual report designer.
-- Q-PRT-001, Q-PRT-002 [implementation] standard print templates list; pro-forma printing.
-- Q-UI-003 [none] German UI not shipped in Release 1.
-- Q-RPT-002 [none] no net-profit allocation report.
-- Q-TAX-004 [none] withholding tax out of Release 1.
-- Q-ADM-008 [release] named security operator as a wizard step.
-- Q-QA-005 [release] user/administrator documentation format; Q-QA-007 [validation] previews reinstalled.
+| # | Decision (owner text) | Questions |
+|---|---|---|
+| D1 | Retain current-period controlled correction and disclosure for Beta; include presentation-only restated comparatives as a Release 1 target where the qualified specialist confirms applicability; never reopen or modify Final Closed ledger periods; no IAS 8 compliance claim without supporting functionality and evidence. | Q-ACC-004 |
+| D2 | Continue Release 1 with documented IAS 29 limitations; obtain specialist confirmation of applicability and authoritative index sources; no unsupported IFRS compliance claims; unrelated development continues. | Q-FX-003 |
+| D3 | Approved: tracked-item sales, deliveries and returns are in Release 1; the previous refusal is an interim restriction not a permanent exclusion; preserve explicit lot/serial allocation, expiry protection, traceability, quantity and costing requirements; activation remains subject to existing gates. | Q-SAL-004 (T-SAL-004 owner-approved scope; activation still gated) |
+| D4 | Approve option (i) with submit-into-approval as default; automatic posting only for eligible document types where approved policy, permissions, segregation of duties and open-period requirements permit; D-212 and mandatory independent approval rules remain binding. | Q-CDF-010 |
+| D5 | Retain D-627: customer-managed external scanning; no mandatory Windows Defender adapter, no bundled antivirus; existing scanner policy and activation requirements preserved. | Q-SEC-008 |
+| D6 | Support trusted certificates and enterprise CA certificates; for standalone customer deployments support a securely managed local CA approach where appropriate with documented trust installation, renewal, revocation and key protection; reconcile explicitly with D-279; never disable TLS certificate validation. | Q-SEC-005 (reconciled with D-279 in D-634) |
+| D7 | Keep the existing permission-aware print-label default unless an independent security review identifies a genuine need for change. | Q-PRT-005 |
+| D8 | Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. | Q-UPD-001/002/003, Q-LIC-002/006, Q-QA-006, Q-QA-001, Q-UI-001, Q-UI-005, Q-QA-008, Q-UI-004, Q-SEC-001, Q-ADM-011, Q-QA-003, Q-ADM-003 |
+| D9 | Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. | Q-ACC-016/017, Q-AR-007, Q-TAX-001/002/004, Q-PRT-007, Q-FX-002/006 |
 
-### Sitting F: commercial, external and calendar items (start in parallel; long lead times)
-- Q-ACC-017 (DP-22) [release] engage the Syrian accounting specialist; Q-ACC-016 [release] supply R-01..R-03 sources.
-- Q-UI-001 [release] human Arabic terminology/content reviewer (combine with Q-ACC-017).
-- Q-LIC-002 (DP-21) [activation] licensing hosting and key custody; Q-LIC-006 [release] prices.
-- Q-UPD-001 [release] update-signing key custodian; Q-UPD-002 (DP-21) [release] code-signing certificate; Q-UPD-003 [release] distribution channel.
-- Q-QA-001 (DP-24) [validation] reference environment; Q-QA-003 [release] milestone definitions and signatory; Q-QA-006 [release] Beta pilot customer; Q-QA-008 [release] screen-reader tester.
-- Q-SEC-001 (DP-25) [release] V-10/V-11 independent approver mechanism.
-- Q-UI-004 [implementation] Codex access confirmation (UI capacity).
-- Q-UI-005 [validation] CV-REF cash-voucher reference: supply artwork or accept production-only evidence (added by the reconciliation).
-- Q-ADM-011 [validation] owner Windows/WSL run of the Local-environment tooling branches, or drop them (added by the reconciliation).
+Also accepted: the former Sitting A directions are already accepted; general approval is NOT requested again. The only remaining need there is the preset matrix as exact artifacts and the separate exact-hash authorizations of section 3.
 
-### Sitting G: activation instructions (only when each gate's evidence is bound to the exact head)
-- Q-CDF-007 [activation] register role-0 sales types; effect types per Q-ACC-001.
-- Q-SEC-009 [activation] 0072 quotas and scanning.
-- Q-BKP-004 (DP-25) [activation] 4.3-ACT, CUTOVER-ACT, REL-ACC (recommended: defer to Beta preparation).
-- Q-CASH-012 [activation] V-37 correction design before 0074 activation (owner sees the design, then the migration).
+## 2a. Still outstanding after these decisions (with milestones; nothing is marked complete)
 
-### Waiting for research, not for an owner answer (the owner arranges sources; see RESEARCH-PLAN.md)
-- Q-TAX-001, Q-TAX-002 [activation] Syrian indirect tax and tax rounding (R-04).
-- Q-PUR-008 (DP-06 item 6) [activation] expected tax source on supplier invoices.
-- Q-CASH-008 [implementation] cheque endorsement law.
-- Q-FX-003 [release] IAS 29 / Syrian pound; Q-FX-006 [validation] exchangeability and multiple rates.
+| Item | Needed at | Notes |
+|---|---|---|
+| Engagement of the qualified accounting specialist and legal/tax counsel; legal applicability confirmation; professional sign-off (D9; V-13/V-48; RP-02, RP-06, RP-07) | before any compliance claim (REL); tax texts before taxed-document activation (ACT) | The research package is prepared; engagement and sign-off are NOT done |
+| Specialist confirmation that IAS 8 restated comparatives apply to the target customers (D1; T-RPT-007 target) and of IAS 29 applicability (D2) | before the restated-comparatives implementation / release statement | No IAS 8, IAS 29 or IFRS compliance claim until then |
+| Authoritative IAS 29 index source and the legal exchange-rate source (D2; Q-FX-002/006) | before the IAS 29 and FX release statement | Evidence under `docs/sources/` |
+| Preset matrix as exact artifacts and the separate exact-hash authorizations (section 3) | ACT, when the artifacts exist | Never requested before |
+| Commercial items of D8 (pricing, procurement, certificates, hosting, Beta customers), at their milestones | RC / Beta; Q-LIC-006 before sales | No spending or commitment is authorized |
+| Independent security review of the print-label default (D7), only if it finds a genuine need for change | before ACT | Default stays until then |
+| Certificate slice record details (D6): owner-visible renewal, revocation and key-protection procedure | before the certificate slice completes | Reconciliation with D-279 recorded in D-634 |
 
-## 2. Blocker view (what waits on what)
+## 3. Exact-artifact authorizations still required (none granted; each requested individually, only when the artifact exists)
 
-| Blocks (field 12) | Owner-needed entries | Where they are | Independent work that continues meanwhile |
-|---|---|---|---|
-| implementation | 47 | mostly Sittings B, C, E (each item above carries its tag) | every slice can be coded fail-closed up to the point the answer decides; the 53 TECH entries need no owner |
-| activation | 35 | Sittings A, C, D, G and Q-ACC-001 | full implementation and testing behind closed gates |
-| validation | 8 | Q-ACC-004, Q-AR-008, Q-FX-006, Q-WIN-005, Q-QA-001, Q-QA-007, Q-UI-005, Q-ADM-011 | implementation and activation |
-| release | 15 | mostly Sitting F, plus Q-ACC-015, Q-ADM-008, Q-FX-003, Q-QA-005 | everything before RC |
-| none (scope confirmations) | 7 | Q-INV-002, Q-INV-012, Q-MIG-005, Q-MIG-008, Q-RPT-002, Q-TAX-004, Q-UI-003 | everything; they only prevent scope creep |
+Never requested now. Each is a future request, made after the lead's final migration-number allocation (Q-ADM-010, `docs/INTEGRATION-STATUS.md`), the generated bytes and an independent review bound to the exact head. Template: "I authorize exact bytes sha256 `<hash>` of `<path>` (`<commit>`)"; any byte change or renumbering voids it. The permission codes themselves are catalogue-only lead decisions (D-048); only preset grants and SQL need authorization.
 
-The exact per-entry value is in the "Blocks" column of [ANSWER-REGISTER.md](ANSWER-REGISTER.md) (filter "Owner decision needed = Y"). Counts are per entry as recorded in field 12 (an entry is counted once). Deferral: every "validation", "release" and "none" item (and Sitting G) can be answered later without delaying Internal Alpha; Sittings A and B and Q-ADM-010 (lead) give the largest unblock and should come first; Sitting F should start now as calendar items because the specialist, signing certificate, hosting and reference environment have lead times of weeks.
+| Artifact (entries) | Future, at milestone |
+|---|---|
+| D-214 staged activation instruction (Q-ACC-001), one format; per gate, with the per-gate review record | ACT, after the T-ACC-008 evidence pack |
+| Guard gap 0055/0058 (Q-ACC-018); year-end foreign-balance guard (Q-FX-011); PA-3/PA-4 guards (Q-CASH-002) | ACT / M-PA |
+| Tax CHECK and S4d-7 migration (Q-TAX-005, Q-TAX-006) | IMPL / ACT |
+| Migration analyze preset, system 0049 M2b seed, M4b-M11 writing slices (Q-MIG-002, Q-MIG-003, Q-MIG-009) | ACT / IMPL |
+| Preset matrix and preset migration, one authorization incl. the matrix (Q-ADM-001, Q-ADM-003; D-254, D-528 ODP-03=C, no auto-grants); preset grants of Q-ACC-008 C, Q-AR-002, Q-RPT-003/004/005 | Sitting-A-equivalent, when the preset migration exists (ACT) |
+| Revoke reason (Q-IDN-001), notice mark-read GRANT (Q-IDN-002, mechanism not yet drafted) | Before the slice / before activation |
+| Licensing L4a/L4b/Trial counter/schema (Q-LIC-003), licensing CI patches (Q-LIC-004) | Before licensing activation (blocker D-569 stays) |
+| Cutover persistence and approval operations (Q-BKP-001/002); Q-BKP-003 lost-tail events | Before the slice / before activation |
+| Installer exemption patch (Q-WIN-001), Q-WIN-002 solutions, C-1/C-3/C-5/C-6 node tests (Q-SEC-002): protected files, `ci-change-approved` label by the owner | Before slice / before activation |
+| Activation instructions: 0072 quotas and scanning (Q-SEC-009); 4.3-ACT, CUTOVER-ACT, REL-ACC (Q-BKP-004) | Before attachment activation; Beta preparation |
+| Q-INV-004 third tracking parent, Q-INV-007 method-conversion guard (or explicit scope deferral by RC), Q-CDF-006 5k guard, Q-CDF-014 recurring template, Q-PUR-007 S6 rev 6 | M-3.8C, M-3.8D Q4, M-3.13 5k, M-3.21, M-3.15 S6 |
+| Cheque migrations (Q-CASH-004/005/006: exact rule-function, CHECK and consistency-trigger changes), cheque catalogue (Q-CASH-007), reconciliation activation (Q-CASH-014), role-0 sales types (Q-CDF-007) | M-3.19, M-3.19/3.20, M-3.16 |
 
-## 3. Confirmations of findings (no new decision; a one-line acknowledgement keeps the trackers consistent)
-The register shows that these items are already decided although some tracker still calls them open: Q-ACC-009 (P11 2026-12-11 governs; confirm), Q-INV-008 (RQ-1..16 by D-255), Q-FX-001/Q-FX-002 (Q-FX-1..3 by 2026-12-11), Q-WIN-002 (D-544 direction), Q-CDF-017 (D-608), Q-IDN-003 (D-080 (7)), Q-PUR-005 (D-258 LQ-8), Q-MIG-004 (topics 1-12). Recommended owner line: "Confirm findings 1-12 of the Batch 0 register; the cited records govern."
+## 4. Outstanding external evidence (not owner decisions)
 
-## 4. DP cross-reference (every DP-01..DP-25 is absorbed)
+Recorded in detail in the Part 4 tables of R1, R2, R3; no professional or legal validation is claimed.
+- Specialist rulings (V-13/V-48; RP-01, RP-03, RP-04, RP-05): Q-PUR-001, Q-PUR-008, Q-PUR-010, Q-CASH-008 (cheque endorsement; Commercial Law arts 362-366 only a LEAD), Q-CDF-004, Q-INV-009/014, Q-ACC-004, Q-ACC-014/015.
+- Syrian law texts never read: Companies Law 29/2011, Law 33/2009, indirect-tax instruments and rate (sana.sy lead UNVERIFIED), Civil Code art. 360 set-off (bunud.ai is a secondary copy), R-06 executive instructions; retention beyond Commercial Law art. 19 (read in L-1, not independently reviewed; governs commercial books only; arab-ency not reachable).
+- Applicability of IFRS to unlisted Syrian entities (F-1 inconsistency; no conclusion); IAS 29 applicability and index source for Syria (iasplus lead UNVERIFIED); IAS 21 legal rate source and exchangeability for Syria.
+- IAS 8, IAS 29, IAS 21, IAS 2 texts read (limits in `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md`); IAS 21 paras 19B/19C and 22, IAS 8 effective dates for supported periods, IAS 2 para 33 reversal sentence, not verified.
+- Windows 10/Server lifecycle (learn.microsoft.com refused by the session proxy), Azure Key Vault, Ubuntu 24.04, PostgreSQL license redistribution: UNVERIFIED.
+- Owner-arranged: screen-reader runs (V-3), native Windows/Tauri acceptance, reference VMs, Arabic terminology reviewer (RP-09), cash-voucher reference artwork (Q-UI-005).
+
+## 5. Conflicts reported by the reconciliation (for owner awareness; none resolved silently)
+
+Source: Part 2 of R1, R2, R3, each reported once.
+- R1: Q-ACC-008 accepted default (restrict back-dating to permission holders) versus register answer "default off" for existing users (the permission code is a lead decision; only its preset grant is in section 3); Q-PRT-005 pre-existing register conflict (decided permission-aware labels versus proposed official names; kept decided default until the security review); Q-ACC-004 option B is new functionality, scope owner-reserved (D1); IFRS-based recommendations versus D-550 (no assumption that IFRS is mandatory: read as design direction only); review sources below the source hierarchy (bunud.ai, IASB project page, Deloitte IAS Plus, SANA) not treated as authority.
+- R2: C1 Q-S9 versus SRS 9.1 and D-256 CQ-4/CQ-5 (scope conflict, D3); C2 Q-CDF-010 versus SRS 12 bullet 2, 19.5, 21.7 and D-024 (D4); C3 Q-CASH-004 premise outdated, 0071 already has a UNIQUE (direction, bank name, cheque number) index, a different identity needs a forward-fix migration; C4 Q-CASH-005/006 need a forward-fix of the 0071 rule function, log CHECK and forward-only trigger (outgoing Returned unreachable today); C5 D-206 wrongly cited for cheque mappings (governing: D-313 P1-A, P11, D-618); C6 Q-CASH-013 covers bank charges only, FX differences stay OPEN pending 3.18; register text fix for D-256 CQ-4/5.
+- R3: Q-SEC-008 versus D-627 (no further AV provider; D5); Q-SEC-005 option A versus D-279 (4) (D6); no migration-number allocation exists, the drafts for system 0049 collide (lead allocation); Q-ADM-003 wording versus D-141 (single independent approval stays; D-212 unaffected); Q-ADM-009 "basic modules" is an interpretation of SRS 15; Q-LIC-005 re-selection limit extends D-595; Q-WIN-005 matrix (Windows 11/Server 2022-2025, Server 2019 conditional) differs from the earlier register proposal, no SRS conflict; D-569 licensing blocker unchanged.
+
+## Appendix A: mapping of the former sittings
+
+The former Sittings A-G (112 entries) map as: A and B (permissions, presets, accounting and business policy) are now accepted directions with conditions (section 1), their preset grants and SQL in section 3; C and D and G (SQL, protected files, activation) are section 3; E (scope and platform) is accepted directions, D5 and D6 remain; F (commercial and external) is D8 and D9 and section 4. The per-entry owner view is the register ("Reconciled" line) and [ANSWER-REGISTER.md](ANSWER-REGISTER.md) (filter Owner decision needed = Y).
+
+## Appendix B: DP cross-reference (every DP-01..DP-25 is absorbed)
 DP-01: Q-RPT-003, Q-AR-002. DP-02: Q-RPT-004, Q-CASH-014, Q-ADM-007, Q-CDF-010, Q-CDF-011, Q-PRT-002, Q-PRT-004, Q-PRT-005, Q-RPT-010, Q-CASH-010, Q-CASH-011, Q-CASH-012, Q-QA-002 (N-items and OD-PERF). DP-03: Q-RPT-005. DP-04: Q-MIG-001. DP-05: Q-MIG-002. DP-06: Q-PUR-001..Q-PUR-006, Q-PUR-008. DP-07: Q-ACC-009. DP-08: Q-INV-001. DP-09: Q-INV-007, Q-INV-008. DP-10: Q-LIC-005. DP-11: Q-ACC-001. DP-12: Q-IDN-001 (and Q-IDN-002 for the D-597 note). DP-13: Q-LIC-003. DP-14: Q-MIG-003. DP-15: Q-PUR-007. DP-16: Q-BKP-001, Q-BKP-002, Q-BKP-003. DP-17: Q-CDF-014, Q-RPT-006. DP-18: Q-WIN-001. DP-19: Q-LIC-004. DP-20: Q-SEC-002. DP-21: Q-LIC-002, Q-UPD-002. DP-22: Q-ACC-017. DP-23: Q-WIN-002. DP-24: Q-LNX-001, Q-QA-001. DP-25: Q-SEC-001, Q-BKP-004, Q-SEC-003, Q-ACC-015.
 
-Migration-number allocation (DP package section 5) is a lead act, recorded as Q-ADM-010 (PO approval N); it must precede every Sitting C hash.
+Migration-number allocation (DP package section 5) is a lead act, recorded as Q-ADM-010 (PO approval N); it must precede every exact-artifact authorization request of section 3.
