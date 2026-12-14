@@ -454,7 +454,10 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
         }
     }
 
-    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused }
+    /// <summary>The companies a refused reactivation would revive a privileged grant in (the set the approval request must name).</summary>
+    public Task<IReadOnlyList<Guid>> PrivilegedReactivationCompaniesAsync(Guid userId, CancellationToken ct = default) => store.PrivilegedReactivationCompaniesAsync(userId, ct);
+
+    public enum SetStateStatus { Changed, NotFound, OwnAccount, LastCompanyAdministrator, LastIdentityAdministrator, ActorNotActive, ApprovalRequired, ApprovalRefused, ReactivationApprovalRequired, ReactivationApprovalRefused }
 
     /// <summary>
     /// Administrative lifecycle change. An administrator cannot change their own state, and no change may leave a company without a usable
@@ -474,6 +477,8 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
                 SetStateOutcome.ActorNotActive => SetStateStatus.ActorNotActive,
                 SetStateOutcome.ApprovalRequired => SetStateStatus.ApprovalRequired,
                 SetStateOutcome.ApprovalRefused => SetStateStatus.ApprovalRefused,
+                SetStateOutcome.ReactivationApprovalRequired => SetStateStatus.ReactivationApprovalRequired,
+                SetStateOutcome.ReactivationApprovalRefused => SetStateStatus.ReactivationApprovalRefused,
                 _ => SetStateStatus.NotFound,
             };
         }

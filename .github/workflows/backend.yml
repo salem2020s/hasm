@@ -640,5 +640,7 @@ jobs:
                 "ReceivableCreditLimitEnforcementTests": 3,
                 # LW-M3 integration (raise-only DP-02 registry bookkeeping): new classes, counts from source ([PostgresFact] 6+5+5) and the owner-run PostgreSQL evidence (docs/evidence/lw-m3/PG-EXECUTION.md, 16 passed in two runs); no theories.
                 "RecurringRunEngineIntegrationTests": 6, "ReconciliationSessionManagerIntegrationTests": 5, "PrintTemplateLifecycleIntegrationTests": 5,
+                # D-596 access policy (audit 5.2 M-1, M-2, M-3, V-59; no migration; DP-02 raise-only): holder race on a role widening, user reactivation approval, MFA coverage removal approval, approval suffix on pre-claim events (24 [PostgresFact] by source, no theories; NOT YET EXECUTED: the lead runs them via cloud-validate.sh --trusted-ref and corrects this line if discovery differs)
+                "AccessPolicyApprovalDatabaseTests": 24,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

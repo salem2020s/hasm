@@ -86,7 +86,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
     /// One lock per company orders policy changes against company selections (review H1 of PR 181): a selection holds it SHARED for its transaction, a policy change holds it EXCLUSIVE. A selection therefore
     /// either commits before the change (the session then belongs to "selected before the policy required MFA" and is refused per request by the company-policy requirement) or sees the committed change.
     /// </summary>
-    private static async Task LockCompanyPolicyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid companyId, bool exclusive, CancellationToken ct)
+    internal static async Task LockCompanyPolicyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid companyId, bool exclusive, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand($"SELECT {(exclusive ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared")}(hashtextextended(@k, 41))", conn, tx);
         cmd.Parameters.AddWithValue("k", "hasm-mfa-policy:" + companyId.ToString("N"));
@@ -117,7 +117,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
         return CompanySelectionOutcome.Selected;
     }
 
-    private static async Task<bool> RequiresAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid companyId, CancellationToken ct)
+    internal static async Task<bool> RequiresAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid companyId, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(
             $"SELECT p.{P.Policy} = 2 OR (p.{P.Policy} = 1 AND EXISTS (SELECT 1 FROM {PR.Table} pr JOIN {RA.Table} a ON a.{RA.RoleId} = pr.{PR.RoleId} AND a.{RA.CompanyId} = pr.{PR.CompanyId} " +
@@ -221,7 +221,7 @@ public sealed class MfaPolicyService(Func<string> connectionStringFactory, TimeP
             await cmd.ExecuteNonQueryAsync(ct);
         }
         var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, AuditCanonical.FromMicros(AuditCanonical.ToMicros(now)),
-            new AuditEventData(MfaAuditEvents.PolicyChanged, actorUserId, null, null, $"company {companyId:N} mfa policy {before.Kind} -> {kind} roles {RoleSetLabel(before.RoleIds)} -> {RoleSetLabel(roles)} r{revision}"), ct);
+            new AuditEventData(MfaAuditEvents.PolicyChanged, actorUserId, null, null, $"company {companyId:N} mfa policy {before.Kind} -> {kind} roles {RoleSetLabel(before.RoleIds)} -> {RoleSetLabel(roles)} r{revision}{(approvalReceipt is null ? "" : $"; approval: {approvalRequestId:D}")}"), ct);   // V-59: a downgrade names the consumed request
         await audit.CommitAsync(tx, approvalReceipt is null ? [receipt] : [approvalReceipt, receipt], ct);
         return AccessResult<CompanyMfaPolicy>.Ok(new CompanyMfaPolicy(companyId, kind, roles.Order().ToList(), now, revision));
     }
