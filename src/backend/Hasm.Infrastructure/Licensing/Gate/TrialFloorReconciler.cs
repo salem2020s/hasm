@@ -148,7 +148,8 @@ public sealed class TrialStartupReconciler(ITrialLineageRegistry registry, ILoca
         {
             var failed = false;
             foreach (var (lineage, value) in result.RegistryRaises) if (!registry.TryRaise(lineage, value)) failed = true;
-            if ((result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) && !local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise)) failed = true;
+            // LW-M2 F5 / CT-4 M3: a NEGATIVE local floor is tamper evidence; the local file is NOT rewritten while it exists (rewriting would erase the evidence after one start and make the next start consistent): the block persists until the file is repaired
+            if (input.LocalFloor is not < 0 && (result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) && !local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise)) failed = true;
             // a monotone raise that could not be persisted must not leave the evidence marked consistent (a later company drop could lose that floor)
             if (failed) return result with { Findings = [.. result.Findings, new(TrialFindings.ReconciliationUnavailable, null, null, true)] };
         }

@@ -228,6 +228,20 @@ public class TrialFloorReconcilerTests
     }
 
     [Fact]
+    public void A_negative_local_floor_stays_a_blocking_finding_and_the_runner_does_not_overwrite_the_local_file()
+    {
+        var loc = new Local(-3, Now.AddDays(-1));
+        var r = new TrialStartupReconciler(new Registry(), loc, new EvidenceSource(), new FixedClock(Now)).Run();
+        Assert.False(r.Consistent);
+        Assert.Contains(r.Findings, f => f.Code == TrialFindings.CounterNegative && f.Blocking);
+        Assert.Null(loc.Raised);   // the evidence is not erased: the next start sees the same negative floor and blocks again
+        // a non-negative local file is still raised as before
+        var ok = new Local(5, Now.AddDays(-1));
+        new TrialStartupReconciler(new Registry(), ok, new EvidenceSource(), new FixedClock(Now)).Run();
+        Assert.NotNull(ok.Raised);
+    }
+
+    [Fact]
     public void A_raise_that_could_not_be_persisted_is_a_blocking_finding_and_the_evidence_is_not_consistent()
     {
         var c = Guid.NewGuid(); var l = Guid.NewGuid();

@@ -5,11 +5,13 @@ using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
+using Hasm.Infrastructure.Reporting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Mp = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy;
 using Br = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
+using Uca = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess;
 using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 
 namespace Hasm.Database.IntegrationTests;
@@ -245,5 +247,87 @@ public class AggregationEndpointTests : JournalTestBase
         var after = await Get(Path + Range, cookie);                                              // still a member of B, no longer allowed to report
         Assert.Equal(Company.Id.ToString(), CompanyIds(after));
         Assert.DoesNotContain(b.Id.ToString(), after.Body);
+    }
+
+    [PostgresFact]
+    public async Task A_member_of_more_than_fifty_companies_who_may_report_on_two_gets_those_two_and_not_a_400()
+    {
+        var (b, adminB) = await Prepare();
+        var user = await UserIn((Company, Admin, true), (b, adminB, true));
+        // 49 further READY companies without a database or any permission for this user: the caller is a member of 51 companies in all, may report on only two (V-26 L2: filter first, then cap)
+        for (var i = 0; i < 49; i++)
+        {
+            var extra = await Registry.RegisterPendingAsync();
+            Assert.True(await Registry.TransitionAsync(extra.Id, ProvisioningState.Provisioning));
+            Assert.True(await Registry.TransitionAsync(extra.Id, ProvisioningState.Ready));
+            await Exec($"INSERT INTO {Uca.Table} ({Uca.UserId}, {Uca.CompanyId}, {Uca.GrantedAtUtc}) VALUES (@u, @c, now())", ("u", user.Id), ("c", extra.Id));
+        }
+        Assert.Equal(51, (await Access.ListAccessibleCompaniesAsync(user.Id)).Count);
+        var r = await Get(Path + Range, await SignIn(user, selectCompany: false));
+        Assert.Equal(HttpStatusCode.OK, r.Status);
+        Assert.Equal(2, r.Json.GetProperty("companies").GetArrayLength());
+        Assert.Equal("140.3750", r.Json.GetProperty("totals").GetProperty("debit").GetString());
+    }
+
+    [PostgresFact]
+    public async Task A_busy_export_gate_refuses_with_429_and_retry_after_before_any_company_is_read()
+    {
+        var (b, adminB) = await Prepare();
+        var user = await UserIn((Company, Admin, true), (b, adminB, true));
+        var cookie = await SignIn(user, selectCompany: false);
+        var gate = factory!.Services.GetRequiredService<ExportGate>();
+        var held = new List<IDisposable>();
+        try
+        {
+            while (true) { var (_, slot, _) = gate.TryEnter(user.Id); if (slot is null) break; held.Add(slot); }
+            Assert.NotEmpty(held);
+            var r = await Get(Path + Range, cookie);
+            Assert.Equal(HttpStatusCode.TooManyRequests, r.Status);
+            Assert.Contains(r.Error, new[] { "export_busy", "export_rate_limited" });
+            Assert.True(r.Headers.TryGetValues("Retry-After", out var ra) && int.Parse(ra.Single(), System.Globalization.CultureInfo.InvariantCulture) >= 1);
+            Assert.DoesNotContain("100.1250", r.Body);
+            Assert.Contains("no-store", r.Headers.CacheControl!.ToString());
+        }
+        finally { foreach (var h in held) h.Dispose(); }
+    }
+
+    [PostgresFact]
+    public async Task A_company_database_that_is_gone_is_a_translated_503_and_nothing_partial_is_returned()
+    {
+        var (b, adminB) = await Prepare();
+        var user = await UserIn((Company, Admin, true), (b, adminB, true));
+        var cookie = await SignIn(user, selectCompany: false);
+        Assert.Equal(HttpStatusCode.OK, (await Get(Path + Range, cookie)).Status);
+        await TestDatabaseDrop.ExecuteAsync(Options.BuildMaintenanceConnectionString(), b.PhysicalDatabaseName);
+        var r = await Get(Path + Range, cookie);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, r.Status);
+        Assert.Equal("company_database_unavailable", r.Error);
+        Assert.DoesNotContain("100.1250", r.Body);                                                  // A's figures are not returned as a partial total
+        Assert.DoesNotContain(b.Id.ToString(), r.Body);
+    }
+
+    [PostgresFact]
+    public async Task Amounts_of_a_hidden_branch_are_excluded_from_a_branch_limited_total_and_the_opening_and_closing_balances_are_exact()
+    {
+        await Prepare();
+        // the debit line of this entry is in the second branch, the credit line in the main branch: a caller limited to the main branch sees only the credit (non-zero opening/closing balances)
+        var b2 = Guid.NewGuid();
+        await Sql($"INSERT INTO {Br.Table} ({Br.Id}, {Br.Code}, {Br.NameEn}, {Br.IsActive}, {Br.IsMain}, {Br.ActivationEpoch}, {Br.Revision}, {Br.CreatedAtUtc}, {Br.UpdatedAtUtc}) VALUES ('{b2}', 'B2', 'Second', true, false, 1, 1, now(), now())");
+        await PostIn(Company.Id, new JournalInput(DateOnly.Parse("2026-05-02"), "cross branch", Main, [Dr(Cash.Id, 100m, null, b2), Cr(Sales.Id, 100m, null, Main)], null));
+        var (limited, _) = await Member([View], ScopeKind.Branch, Main);
+        var lim = await Get(Path + Range, await SignIn(limited, selectCompany: false));
+        Assert.Equal(HttpStatusCode.OK, lim.Status);
+        Assert.True(lim.Json.GetProperty("hasPartialScope").GetBoolean());
+        var lt = lim.Json.GetProperty("totals");
+        Assert.Equal("100.1250", lt.GetProperty("debit").GetString());      // the 100.0000 debit of the hidden branch is NOT in it
+        Assert.Equal("200.1250", lt.GetProperty("credit").GetString());
+        Assert.Equal("-100.0000", lt.GetProperty("closing").GetString());
+        var viewer = await UserIn((Company, Admin, true));
+        var full = await Get(Path + Range, await SignIn(viewer, selectCompany: false));
+        Assert.Equal(("200.1250", "200.1250", "0.0000"), (full.Json.GetProperty("totals").GetProperty("debit").GetString(), full.Json.GetProperty("totals").GetProperty("credit").GetString(), full.Json.GetProperty("totals").GetProperty("closing").GetString()));
+        // a later period: everything before it is the opening balance, exact and non-zero for the limited caller
+        var later = await Get(Path + "?from=2026-07-01&to=2026-12-31", await SignIn(limited, selectCompany: false));
+        var t = later.Json.GetProperty("totals");
+        Assert.Equal(("-100.0000", "0.0000", "0.0000", "-100.0000"), (t.GetProperty("opening").GetString(), t.GetProperty("debit").GetString(), t.GetProperty("credit").GetString(), t.GetProperty("closing").GetString()));
     }
 }

@@ -53,6 +53,7 @@ public static class AggregationEndpoints
         using var _ = slot;
         // the cap of 50 is applied by the service AFTER the per-company permission filter (a member of 51+ companies who may report on fewer is not refused)
         var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
+        if (r.Status == ConfigStatus.Invalid && r.Code == "invalid_selection") return AccessEndpoints.Error(400, "invalid_selection");
         if (r.Status == ConfigStatus.Conflict && r.Code == AggregationReportService.UnavailableCode) return AccessEndpoints.Error(503, AggregationReportService.UnavailableCode);
         return CompanyConfigurationEndpoints.Map(r, v => new
         {
