@@ -98,3 +98,12 @@ Claude Local is IDLE: LW-M14 was delivered and integrated unwired (merged in PRs
 | Main when reconciled | `origin/main` | `a5952f7c4082c922d1cab8924831bfa9f80760cd` |
 | Permalinks | [README.md](README.md) section 9 | stable links on `main` (revision = merge commit of PR #819) |
 | Docs checks | `node tools/verify/check-docs.js`, `scan-secrets`, link check | recorded in the final report of the preparing agent (not claimed here before they were run) |
+
+## 12. Batch 0 consolidation state (2026-12-14, Cloud session)
+
+- Consolidated documentation branch: `origin/docs/batch0-consolidation` (base main `edfe3889`; contains the reconciled register, reviews, plans, design baseline, Local package; docs only, no protected file touched). NOT yet merged to main: merging it needs the documentation PR under the existing rules (independent review, exact-head checks); it is also prerequisite P-24 of the Local package (launch base must contain the package documents). No PR has been opened.
+- Register: 223 entries reconciled: APPROVED 54, RECOMMENDED 79, CONDITIONAL 65, OPEN 25; residual owner decisions D1-D9 in batch0/OWNER-DECISIONS-OUTSTANDING.md; independent Opus reviews recorded in batch0/reconciliation/REVIEW-*.md, design/REVIEW-*.md, local-worker/REVIEW-LW-BATCH1-PACKAGE.md (all findings fixed).
+- Allocation: ALLOCATION-V2.md (Local about 35 percent; owner rejected the UI pilot gate; design baseline = Revision 5 + packages/ui + design/PAGE-PATTERNS.md).
+- Local package: docs/local-worker/ASSIGNMENT-LW-BATCH1.md, LOCAL-STARTUP-PROMPT-BATCH1.md, BATCH1-DEPENDENCY-PREREQUISITES.md. Local NOT started. Batch 1 and Batch 2 implementation start only after the Product Owner approves the final plans.
+- Next: owner approval; documentation PR; Cloud milestone C0 (Sitting-A permissions package, Q-ADM-010 migration-number allocation, shared-package prerequisites SP-1..SP-8).
+- Head when written: ed1b32793.
