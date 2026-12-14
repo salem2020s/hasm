@@ -164,6 +164,11 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
     
   ].map((c) => [c, "installation identity and key store (Licensing/Identity, Phase 4.2): refusal causes of an inert component nothing registers or wires; no Hasm.Api endpoint exists yet; translate when licensing is wired"])),
   ...Object.fromEntries([
+    "control_account_unmapped", "control_balance_abnormal_sign", "control_kind_conflict", "control_mapping_ambiguous", "control_mapping_missing", "control_reference_inactive_only",
+    "customer_control_account_missing", "customer_role_inactive", "customer_role_missing", "party_control_account_mismatch", "subledger_bound_not_migratable_v1",
+    "supplier_control_account_missing", "supplier_role_inactive", "supplier_role_missing",
+  ].map((c) => [c, "data-migration control-account analysis (DataMigration/Analysis, Phase 3.27 M2b, code only): findings of an inert read-only analysis with no Hasm.Api endpoint and no caller; translate AR and EN when the analysis endpoint slice is added"])),
+  ...Object.fromEntries([
     "column_type_unsupported", "cutover_not_period_start", "cutover_period_unknown", "date_invalid", "text_invalid_character", "text_too_long", "whitespace_ambiguous",
   ].map((c) => [c, "data-migration engine (DataMigration/, Phase 3.27 M1, D-578): inert, no Hasm.Api endpoint and no caller exists yet; translate when the migration endpoint is added"])),
   ...Object.fromEntries([
