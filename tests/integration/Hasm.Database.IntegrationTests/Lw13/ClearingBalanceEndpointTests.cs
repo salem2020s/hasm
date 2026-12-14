@@ -161,7 +161,10 @@ public class ClearingBalanceEndpointTests : Lw13JournalHttpTestBase
         Assert.Equal("0.0000", still.GetProperty("total").GetString());
 
         // the range limits by entry date: March only vs. a range without activity (the account is then listed as no activity)
-        Assert.Equal("0.0000", (await Send(HttpMethod.Get, Q("2026-03-01", "2026-03-31", Clr.Id), cookie: cookie)).Json.GetProperty("accounts")[0].GetProperty("total").GetString());
+        // the range is the MOVEMENT by entry date (contract): March holds the 100/100 pair and the 30 leg (12 March), but its reversal is dated 2 April, so March alone shows 30; March to April shows 0
+        Assert.Equal("30.0000", (await Send(HttpMethod.Get, Q("2026-03-01", "2026-03-31", Clr.Id), cookie: cookie)).Json.GetProperty("accounts")[0].GetProperty("total").GetString());
+        Assert.Equal("0.0000", (await Send(HttpMethod.Get, Q("2026-03-01", "2026-04-30", Clr.Id), cookie: cookie)).Json.GetProperty("accounts")[0].GetProperty("total").GetString());
+        Assert.Equal("-30.0000", (await Send(HttpMethod.Get, Q("2026-04-01", "2026-04-30", Clr.Id), cookie: cookie)).Json.GetProperty("accounts")[0].GetProperty("total").GetString());   // the reversal alone
         var empty = await Send(HttpMethod.Get, Q("2026-07-01", "2026-07-31", Clr.Id), cookie: cookie);
         Assert.Equal(0, empty.Json.GetProperty("accounts").GetArrayLength());
         Assert.Equal([Clr.Id], empty.Json.GetProperty("noActivityAccounts").EnumerateArray().Select(x => x.GetGuid()));
