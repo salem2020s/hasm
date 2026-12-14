@@ -125,4 +125,26 @@ public class EmergencyAccountUnitTests
         foreach (var op in new[] { "mfa.dr.reset", "emergency.activate", "emergency.create", "emergency.rotate" })
             Assert.Equal("dr_verifier_unavailable", (await v.VerifyAsync("HDR1.any", new DrTokenExpectation(op, Guid.NewGuid(), null), default)).Code);
     }
+
+    [Fact]
+    public void A_nonce_of_the_format_maximum_is_kept_whole_in_audit_details_without_opening_injection()
+    {
+        var nonce = Convert.ToBase64String(new byte[64]).TrimEnd('=').Replace('+', '-').Replace('/', '_');   // 64 bytes: 86 characters
+        Assert.Equal(86, nonce.Length);
+        Assert.Equal(nonce, EmergencyText.SafeNonce(nonce));
+        Assert.Equal(64, EmergencyText.Safe(nonce)!.Length);                                                  // other fields stay bounded
+        var hostile = EmergencyText.SafeNonce("abc; executor: evil\nx" + new string('a', 200))!;
+        Assert.DoesNotContain(';', hostile); Assert.DoesNotContain(' ', hostile); Assert.DoesNotContain('\n', hostile);
+        Assert.Equal(96, hostile.Length);
+    }
+
+    [Fact]
+    public void Every_login_lookup_that_precedes_a_grant_in_AccessService_excludes_the_emergency_account()
+    {
+        var root = AppContext.BaseDirectory; while (root is not null && !Directory.Exists(Path.Combine(root, "src", "backend"))) root = Path.GetDirectoryName(root);
+        var text = File.ReadAllText(Path.Combine(root!, "src", "backend", "Hasm.Infrastructure", "Access", "AccessService.cs"));
+        var lookups = System.Text.RegularExpressions.Regex.Matches(text, @"SELECT \{U\.Id\}[^\n]*WHERE \{U\.Login\} = @l AND \{U\.State\} = 0[^\n]*").Select(m => m.Value).ToList();
+        Assert.True(lookups.Count >= 3);
+        Assert.All(lookups, l => Assert.Contains("NOT {EF.IsEmergency}", l));
+    }
 }

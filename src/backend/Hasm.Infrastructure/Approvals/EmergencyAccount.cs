@@ -40,7 +40,10 @@ public static class EmergencyAccessPolicy
 /// <summary>Audit-text helpers of the emergency and DR consumers (own copies: the consumers never name the verifier codec, pinned by the wiring scan). Safe: at most 64 characters of [A-Za-z0-9._-], everything else replaced by '?'.</summary>
 internal static class EmergencyText
 {
-    public static string? Safe(string? s) => s is null ? null : new string(s.Take(64).Select(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-' ? c : '?').ToArray());
+    public static string? Safe(string? s) => SafeMax(s, 64);
+    /// <summary>A nonce is base64url of up to 64 bytes (about 86 characters): kept whole, same character allow-list (no ';' or space, so no injection).</summary>
+    public static string? SafeNonce(string? s) => SafeMax(s, 96);
+    private static string? SafeMax(string? s, int max) => s is null ? null : new string(s.Take(max).Select(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-' ? c : '?').ToArray());
     public static string Time(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 }
 
@@ -305,7 +308,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
             return (null, "approval", "");
         }
         var verdict = await verifier.VerifyAsync(auth.DrToken!, new DrTokenExpectation(op, target, null), ct);
-        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe)) + "; nonce: " + EmergencyText.Safe(verdict.Nonce)) : (verdict.Code, "dr-token", "");
+        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe)) + "; nonce: " + EmergencyText.SafeNonce(verdict.Nonce)) : (verdict.Code, "dr-token", "");
     }
 
     private async Task<(UserRow? Row, string? Cause)> LoadAuthenticAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct, bool requireAuthentic = true, bool allowAdministrator = false)
