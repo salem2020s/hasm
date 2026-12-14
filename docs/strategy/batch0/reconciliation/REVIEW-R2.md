@@ -112,3 +112,18 @@ Coverage: the cited decisions of 61 of the 70 rows (87%) were re-read. All 16 IN
 - **Non-authorization:** R2 keeps every non-authorization statement (no exact SQL, no D-214, no activation, no protected file, no sign-off). Its OPEN rows (Q-PUR-001/008/010, Q-CDF-004, Q-CASH-008) are kept open and fail-closed.
 
 No professional or legal validation was obtained or claimed by this review.
+
+## Review disposition
+
+Applied on branch `docs/batch0-fix` (documentation only). Each correction was checked against the cited evidence first (migration 0071 lines 9, 18-21, 48, 50, 55, 74, 80; `InventoryCostingService.cs:168/180`; `StockPosting.cs:344`; `SupplierInvoiceClearing.cs:8`; D-206, D-313, D-530 and SRS lines); all confirmed. No finding is disputed.
+
+- H-1 -> FIXED (Q-CDF-010 ACCEPTED-CONDITIONAL, D-024, SRS 19.5 and 21.7 added, C2 and R-2 rewritten with the two options, recommended (i)).
+- M-1 -> FIXED (Q-SAL-004, C1, R-1: D-530 explicit non-choice of option B, D-256 CQ-10/11, D-488, reserved-stock part unchanged, ODP-07 not needed for sales).
+- M-2 -> FIXED (T-SAL-004 dependencies; code citations corrected).
+- M-3 -> FIXED (C4 and Q-CASH-006: transition-log CHECK, rule function, forward-only trigger; Cancelled mapping note).
+- M-4 -> FIXED (C3 and Q-CASH-004 reworded; bank master or normalized key added; 0071 header PROPOSAL noted).
+- M-5 -> FIXED (Q-CASH-004/005/006 ACCEPTED-CONDITIONAL; Q-CASH-013 counted once as ACCEPTED-CONDITIONAL with the split recorded in the row, C6 and the header because the register has one entry per id).
+- M-6 -> FIXED (C5 and Q-CASH-007: D-313 P1-A, P11, D-618; D-206 to be removed).
+- L-1 to L-8 -> FIXED (reclassification sentence, IAS 2 wording, L-1 article list, SRS 12 bullet 4, D-530 Q-S5, "Cheques" row, D-313 P3-A and code constant, register text note).
+
+Resulting counts: ACCEPTED-APPROVED 23, ACCEPTED-RECOMMENDED 22, ACCEPTED-CONDITIONAL 20, OPEN 5 (total 70).

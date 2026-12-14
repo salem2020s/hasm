@@ -71,3 +71,22 @@ D-214/D-618/D-619 handling of Q-ACC-001 (no blanket activation); D-550 kept for 
 ## Verdict
 
 CHANGES REQUESTED. No Critical finding. One High (H-1) and ten Medium findings must be corrected by the lead before R1 and R3 are folded into the canonical register. The dispositions map faithfully to the accepted review (151 of 153 one-to-one, 2 declared deviations), no OPEN item is closed and no authorization is asserted. The defects are an incorrect permission-gate rule (H-1, M-1), wrong labels or generic conditions on gated rows (M-2, M-3, M-5), accepted directions asked again (M-4), a missing required distinction (M-6), unreported tensions or missed repository evidence (M-7, M-8, M-9) and an incomplete residual list (M-10).
+
+## Review disposition
+
+Applied on branch `docs/batch0-fix` (documentation only). Each correction was checked against the cited evidence (D-554/D-630/D-631, D-279 (4), D-627, `ACCOUNTING-STANDARDS-AND-REFERENCES.md` F-1 and L-1, SRS line 173, register review lines) before applying. No finding is disputed.
+
+- H-1 -> FIXED (Q-ACC-008 rewritten, R-3 withdrawn, Part 2 item 1, Part 5 and R-4 corrected).
+- M-1 -> FIXED (Q-AR-002, Q-RPT-003, Q-RPT-005, Part 5 last bullet; code versus preset grant separated).
+- M-2 -> FIXED (Q-ADM-001, Q-ADM-003, Q-LIC-002 now ACCEPTED-CONDITIONAL; Q-ADM-002 states catalogue-only codes).
+- M-3 -> FIXED (Q-SEC-008 ACCEPTED-CONDITIONAL; R3-2 kept, reworded).
+- M-4 -> FIXED (R3-3 and R3-4 withdrawn; Q-WIN-005, Q-LNX-001/002, Q-ADM-009, Q-LIC-005 rows updated; T-LNX-001 unblocked for implementation).
+- M-5 -> FIXED (ten rows carry their own conditions copied from the register Answer and review line).
+- M-6 -> FIXED as a list (Part 6 of R1 and R3) instead of a table column, because the integration script requires an unchanged column count. R1 24 and R3 27 tailored entries confirmed by script against the register.
+- M-7 -> FIXED (Q-SEC-005 row, new Part 2 item 9, residual R3-7).
+- M-8 -> FIXED (Q-SEC-003 and Part 4: Art. 19 EVIDENCE READ in L-1, not independently reviewed).
+- M-9 -> FIXED (Q-ACC-016 row and Part 4 profile row: F-1 inconsistency, no conclusion for unlisted entities).
+- M-10 -> FIXED (R3-5 and R3-6 extended, R3-7 added).
+- L-1 to L-6 -> FIXED. L-7 -> FIXED (Q-ACC-006, Q-ACC-011 conditions). L-8 -> FIXED (responsible parties set to Lead (D-048) on accepted RECOMMENDED rows; hosting dependency on Q-LIC-002 added to Q-LIC-011 and Q-UPD-003). L-9 -> FIXED (R3-1 withdrawn, folded into R3-5).
+
+Resulting counts: R1 unchanged (APPROVED 18, RECOMMENDED 24, CONDITIONAL 28, OPEN 7). R3: APPROVED 13, RECOMMENDED 33, CONDITIONAL 17, OPEN 13.
