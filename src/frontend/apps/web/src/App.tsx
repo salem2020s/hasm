@@ -382,7 +382,7 @@ function AuthDecor() {
 }
 
 /** Pre-sign-in layout (login, company selection): centred card on the brand backdrop, language switch always reachable. */
-function AuthLayout({ children, language = true }: { children: ReactNode; language?: boolean }) {
+export function AuthLayout({ children, language = true }: { children: ReactNode; language?: boolean }) {
   return (
     <div className="auth-page">
       <AuthDecor />
