@@ -12,7 +12,7 @@ public sealed record SignedAllowListVerdict(bool Valid, string Code, IReadOnlySe
 /// <summary>
 /// Pure verifier of the SIGNED payload-hash allow-list of a compromised entitlement key (D-569 L4; architecture 4.5). INERT: no distribution mechanism, no I/O, no key custody, nothing is wired.
 /// Format: "HSAL1." + base64url(payload) + "." + signerKeyId + ":" + base64url(64-byte low-S P-256 signature over Domain || payload).
-/// Payload (UTF-8, LF lines, no CR): "HSAL1", "key=&lt;compromised key id&gt;", "serial=&lt;n&gt;", then 1..MaxEntries strictly ascending unique lower-case 64-hex SHA-256 payload hashes.
+/// Payload (UTF-8, LF lines, no CR): "HSAL1", "key=&lt;compromised key id&gt;", "serial=&lt;n&gt;", then 0..MaxEntries (an empty list is valid: a higher serial that admits nothing supersedes an older list) strictly ascending unique lower-case 64-hex SHA-256 payload hashes.
 /// Fail closed: the signer must be a key of the trusted set that is NOT marked compromised, is NOT the compromised key it vouches for and is not a reserved-purpose key; the list is bound to exactly one compromised key id that must be marked compromised in the set; a serial below the expected minimum (rollback) is refused.
 /// A refusal returns an EMPTY set, which the entitlement verifier treats as "no payload admitted" for a compromised key. Never trust a caller-supplied unsigned set once this is wired (wiring condition).
 /// </summary>
@@ -20,13 +20,20 @@ public static class SignedAllowList
 {
     public const string Prefix = "HSAL1.";
     public const int MaxEntries = 100_000;
-    public const int MaxFileLength = 8_000_000;
+    /// <summary>Sized so MaxEntries is reachable: 100 000 canonical entries encode to about 8.67 million characters.</summary>
+    public const int MaxFileLength = 9_000_000;
     private static readonly byte[] Domain = Encoding.ASCII.GetBytes("HASM-ENTITLEMENT-ALLOWLIST-V1\0");
 
     public static byte[] SigningInput(byte[] payload) { var b = new byte[Domain.Length + payload.Length]; Domain.CopyTo(b, 0); payload.CopyTo(b, Domain.Length); return b; }
 
+    /// <summary>PRODUCER/TEST helper only (no production producer exists yet, see the D-number of the HSAL1 design decision). Validates its inputs and throws ArgumentException, so it can never emit a list the verifier would refuse for a format reason.</summary>
     public static byte[] EncodePayload(string compromisedKeyId, long serial, IEnumerable<string> hashes)
     {
+        if (!EntitlementCodec.IsKeyId(compromisedKeyId ?? "")) throw new ArgumentException("key id", nameof(compromisedKeyId));
+        if (serial < 0) throw new ArgumentException("serial", nameof(serial));
+        var list = hashes?.ToList() ?? throw new ArgumentNullException(nameof(hashes));
+        if (list.Count > MaxEntries || list.Any(h => h is null || h.Length != 64 || !h.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f')) || list.Distinct(StringComparer.Ordinal).Count() != list.Count) throw new ArgumentException("hashes", nameof(hashes));
+        hashes = list;
         var sb = new StringBuilder("HSAL1\nkey=").Append(compromisedKeyId).Append("\nserial=").Append(serial.ToString(CultureInfo.InvariantCulture));
         foreach (var h in hashes.OrderBy(x => x, StringComparer.Ordinal)) sb.Append('\n').Append(h);
         return Encoding.UTF8.GetBytes(sb.ToString());
@@ -68,7 +75,8 @@ public static class SignedAllowList
             try { text = new UTF8Encoding(false, true).GetString(payload); } catch (ArgumentException) { return SignedAllowListVerdict.Refused("allowlist_malformed"); }
             if (text.Contains('\r')) return SignedAllowListVerdict.Refused("allowlist_malformed");
             var lines = text.Split('\n');
-            if (lines.Length < 4 || lines.Length - 3 > MaxEntries || lines[0] != "HSAL1" || lines[1] != "key=" + compromisedKeyId) return SignedAllowListVerdict.Refused("allowlist_wrong_key");
+            if (lines.Length < 3 || lines.Length - 3 > MaxEntries || lines[0] != "HSAL1" || !lines[1].StartsWith("key=", StringComparison.Ordinal)) return SignedAllowListVerdict.Refused("allowlist_malformed");
+            if (lines[1] != "key=" + compromisedKeyId) return SignedAllowListVerdict.Refused("allowlist_wrong_key");
             if (!lines[2].StartsWith("serial=", StringComparison.Ordinal) || !long.TryParse(lines[2][7..], NumberStyles.None, CultureInfo.InvariantCulture, out var serial) || serial.ToString(CultureInfo.InvariantCulture) != lines[2][7..]) return SignedAllowListVerdict.Refused("allowlist_malformed");
             if (serial < minSerial) return SignedAllowListVerdict.Refused("allowlist_downgraded");
             var set = new HashSet<string>(StringComparer.Ordinal); string? prev = null;
