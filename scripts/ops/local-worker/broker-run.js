@@ -6,6 +6,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const core = require('./broker-core.js');
+const bfs = require('./broker-fs.js');       // bounded retry of transient Windows replace/delete/overwrite failures (EPERM/EACCES/EBUSY/ENOTEMPTY)
 let binaryPolicy = null, binaryPolicyError = null;     // second layer (shared type-aware policy of finish.sh); a missing module fails closed per request
 try { binaryPolicy = require('./binary-policy.js'); } catch (e) { binaryPolicyError = e.message; }
 
@@ -48,7 +49,7 @@ function audit(c, ev) {
   const d = dirs(c);
   fs.appendFileSync(d.audit, JSON.stringify(e) + '\n');
   const tmp = d.anchor + '.tmp';                                // separately stored head anchor: detects truncation/deletion of the log
-  fs.writeFileSync(tmp, JSON.stringify({ seq: e.seq, hash: e.hash }) + '\n'); fs.renameSync(tmp, d.anchor);
+  bfs.writeFileWithRetry(tmp, JSON.stringify({ seq: e.seq, hash: e.hash }) + '\n'); bfs.renameWithRetry(tmp, d.anchor);   // the entry is already appended: a stale anchor (behind the log) still verifies, the next audit() re-anchors; the destination is never deleted
   return e;
 }
 function verifyAudit(c) {
@@ -117,7 +118,7 @@ function receipt(c, ctx, status, extra) {
   const rc = core.redact(Object.assign({ schema: 'hasm-broker-receipt/1', status, task: ctx.task || null, reservation: ctx.reservation || null, request: ctx.name, branch: ctx.branch || null,
     base: ctx.base || null, head: ctx.head || null, bundleSha256: ctx.bundleSha256 || null, briefSha256: ctx.briefSha256 || null, remote: c.remote, ts: new Date().toISOString(), auditSeq: last ? last.seq : null, auditHead: last ? last.hash : null }, extra || {}));
   const f = path.join(dirs(c).receipts, `${ctx.name}.${status}.json`);
-  fs.writeFileSync(f, JSON.stringify(rc, null, 2) + '\n');
+  bfs.writeFileWithRetry(f, JSON.stringify(rc, null, 2) + '\n');
   return rc;
 }
 
@@ -125,16 +126,16 @@ function processRequest(c, name) {
   const ctx = { name };
   const r = processInner(c, name, ctx);
   // delivered/dry-run copies are not kept; rejected ones stay for forensics until pruneQuarantine removes them
-  if (r && (r.status === 'delivered' || r.status === 'dry-run') && ctx.qdir) { try { fs.rmSync(ctx.qdir, { recursive: true, force: true }); } catch (_) {} }
+  if (r && (r.status === 'delivered' || r.status === 'dry-run') && ctx.qdir) { try { bfs.rmWithRetry(ctx.qdir, { recursive: true, force: true }); } catch (_) {} }
   return r;
 }
 function pruneQuarantine(c) {
   const q = dirs(c).quarantine; if (!fs.existsSync(q)) return;
   const limit = Date.now() - c.quarantineDays * 86400000;
   const keep = [];
-  for (const n of fs.readdirSync(q)) { const p = path.join(q, n); try { const m = fs.lstatSync(p).mtimeMs; if (m < limit) fs.rmSync(p, { recursive: true, force: true }); else keep.push({ p, m }); } catch (_) {} }
+  for (const n of fs.readdirSync(q)) { const p = path.join(q, n); try { const m = fs.lstatSync(p).mtimeMs; if (m < limit) bfs.rmWithRetry(p, { recursive: true, force: true }); else keep.push({ p, m }); } catch (_) {} }
   const MAXQ = 200;   // count cap on rejected copies (up to 20 MiB each): the oldest beyond the cap are removed
-  keep.sort((a, b) => b.m - a.m); for (const k of keep.slice(MAXQ)) { try { fs.rmSync(k.p, { recursive: true, force: true }); } catch (_) {} }
+  keep.sort((a, b) => b.m - a.m); for (const k of keep.slice(MAXQ)) { try { bfs.rmWithRetry(k.p, { recursive: true, force: true }); } catch (_) {} }
 }
 function processInner(c, name, ctx) {
   const d = ensure(c);
@@ -267,8 +268,8 @@ function transition(c) {
       next = (q.packages || []).find(p => p && p.status === 'authorized' && SAFE_NAME.test(p.task || '') && !done.has(p.task) && (!p.expires || Date.parse(p.expires) > Date.now())) || null;
     } catch (_) { next = null; }
   }
-  if (next) fs.writeFileSync(out, JSON.stringify(core.redact({ schema: 'hasm-broker-next/1', ts: new Date().toISOString(), package: next }), null, 2) + '\n');
-  else if (fs.existsSync(out)) fs.unlinkSync(out);
+  if (next) bfs.writeFileWithRetry(out, JSON.stringify(core.redact({ schema: 'hasm-broker-next/1', ts: new Date().toISOString(), package: next }), null, 2) + '\n');
+  else if (fs.existsSync(out)) bfs.unlinkWithRetry(out);
   audit(c, { event: 'transition', task: next ? next.task : null, detail: next ? { next: next.task } : { idle: true } });
   return next;
 }
@@ -302,19 +303,19 @@ function acquireLock(d, c) {
     const fresh = o && Number.isFinite(o.ts) && Date.now() - o.ts < c.lockStaleMs;
     if (alive && fresh) break;                                   // a live, recently refreshed owner: never steal
     const take = d.lock + '.take.' + me.nonce;
-    try { fs.renameSync(d.lock, take); } catch (_) { continue; }  // somebody else took it first
+    try { bfs.renameWithRetry(d.lock, take); } catch (_) { continue; }  // somebody else took it first
     let moved = null; try { moved = fs.readFileSync(take, 'utf8'); } catch (_) {}
-    if (moved === raw) { try { fs.unlinkSync(take); } catch (_) {} continue; }   // exactly the stale lock that was judged: gone, retry wx
+    if (moved === raw) { try { bfs.unlinkWithRetry(take); } catch (_) {} continue; }   // exactly the stale lock that was judged: gone, retry wx
     try { fs.linkSync(take, d.lock); } catch (_) {}              // it was a different (newer) lock: give it back
-    try { fs.unlinkSync(take); } catch (_) {}
+    try { bfs.unlinkWithRetry(take); } catch (_) {}
     break;
   }
   throw new Error('another broker instance holds ' + d.lock);
 }
 function heartbeat(d, me) {
-  try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce !== me.nonce) return false; const t = d.lock + '.hb.' + me.nonce; lockWrite(t, Object.assign({}, me, { ts: Date.now() }), 'w'); fs.renameSync(t, d.lock); return true; } catch (_) { return false; }
+  try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce !== me.nonce) return false; const t = d.lock + '.hb.' + me.nonce; bfs.writeFileWithRetry(t, JSON.stringify(Object.assign({}, me, { ts: Date.now() }))); bfs.renameWithRetry(t, d.lock); return true; } catch (_) { return false; }
 }
-function releaseLock(d, me) { try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce === me.nonce) fs.unlinkSync(d.lock); } catch (_) {} }
+function releaseLock(d, me) { try { const o = JSON.parse(fs.readFileSync(d.lock, 'utf8')); if (o.nonce === me.nonce) bfs.unlinkWithRetry(d.lock); } catch (_) {} }
 function runOnce(c) {
   const d = ensure(c);
   const v = verifyAudit(c); if (!v.ok) throw new Error('audit chain broken at ' + v.brokenAt);
@@ -327,9 +328,9 @@ function runOnce(c) {
       let r; try { r = processRequest(c, p.name); } catch (e) { r = { status: 'retry', error: core.redact(String(e.message)) }; try { receipt(c, { name: p.name }, 'retry', { errors: ['unexpected error while processing (retried): ' + r.error] }); } catch (_) {} try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: r.error, transient: true } }); } catch (_) {} }
       if (r.status === 'retry') {                                // transient (origin unreachable, push failed): retried, never marked done until exhausted
         const af = path.join(d.done, p.key + '.attempts'); const n = (fs.existsSync(af) ? Number(fs.readFileSync(af, 'utf8')) || 0 : 0) + 1;
-        fs.writeFileSync(af, String(n));
-        if (n >= c.maxAttempts) { fs.writeFileSync(path.join(d.done, p.key), 'rejected (retries exhausted)\n'); r = { status: 'rejected' }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: 'retries exhausted after ' + n } }); } catch (_) {} }
-      } else fs.writeFileSync(path.join(d.done, p.key), r.status + '\n');
+        bfs.writeFileWithRetry(af, String(n));
+        if (n >= c.maxAttempts) { bfs.writeFileWithRetry(path.join(d.done, p.key), 'rejected (retries exhausted)\n'); r = { status: 'rejected' }; try { audit(c, { event: 'rejected', task: null, detail: { request: p.name, error: 'retries exhausted after ' + n } }); } catch (_) {} }
+      } else bfs.writeFileWithRetry(path.join(d.done, p.key), r.status + '\n');
       results.push({ request: p.name, status: r.status });
     }
   } finally { releaseLock(d, me); }

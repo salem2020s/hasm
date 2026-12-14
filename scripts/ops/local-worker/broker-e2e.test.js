@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const T = require('./broker-testenv.js');
+const bfs = require('./broker-fs.js');
 const iso = T.makeGitIsolation().apply();   // empty real config files (Git for Windows rejects os.devNull); also applies to the git children of the broker itself
 // In-process stand-in for the former PATH shim (a bash script named 'git' cannot be executed by CreateProcess on Windows): broker-run.js destructures spawnSync at load
 // time, so the wrapper must be installed BEFORE it is required. Only `git ... ls-remote ...` calls matching the armed rule are failed; everything else is the real spawnSync.
@@ -355,6 +356,61 @@ test('an unexpected exception while processing is a retry WITH a redacted retry 
   try { expectOnly(run(), d.name, 'retry'); } finally { core.pushRefspec = old; }
   const rc = receipt(d.name, 'retry'); assert.equal(rc.status, 'retry'); assert.ok(/boom/.test(JSON.stringify(rc.errors)) && !/ghp_abc/.test(JSON.stringify(rc)), JSON.stringify(rc));
   expectStatus(run(), d.name, 'delivered');      // and the next attempt delivers it
+});
+// ---- fault injection through the injectable fs layer (Windows EPERM/EBUSY simulation; deterministic, no sleeping) ----
+function faultFs(rules, log) {
+  const mk = (op) => function (...a) {
+    const target = String(a[op === 'renameSync' ? 1 : 0]); if (log) log.push(op + ' ' + path.basename(target));
+    for (const r of rules) if (r.op === op && r.re.test(target.replace(/\\/g, '/')) && (r.fail === Infinity || r.fail-- > 0)) { const e = new Error(r.code + ': operation not permitted, ' + op + ' ' + path.basename(target)); e.code = r.code; throw e; }
+    return fs[op](...a);
+  };
+  return Object.assign({}, fs, { renameSync: mk('renameSync'), unlinkSync: mk('unlinkSync'), rmSync: mk('rmSync'), writeFileSync: mk('writeFileSync') });
+}
+const withFaults = (rules, fn, log) => { const restore = bfs.inject(faultFs(rules, log), () => {}); try { return fn(); } finally { restore(); } };
+const anchorOk = () => { const a = JSON.parse(fs.readFileSync(path.join(state, 'audit.anchor'), 'utf8')); const log = B.readAudit(cfg()); return a.seq === log[log.length - 1].seq && a.hash === log[log.length - 1].hash; };
+const rejectionCount = (name) => B.readAudit(cfg()).filter(e => e.event === 'rejected' && e.detail && e.detail.request === name && !e.detail.transient).length;
+test('FAULT: transient EPERM on the audit-anchor rename (Nth call) is retried: rejection recorded exactly once, chain and anchor consistent, status rejected (not retry)', () => {
+  const d = deliver('t60', { 'docs/x/a.md': 'x\n' }); const before = B.readAudit(cfg()).length;
+  withFaults([{ op: 'renameSync', re: /audit\.anchor$/, fail: 3, code: 'EPERM' }], () => expectOnly(B.runOnce(cfg({ caps: { bundleBytes: 100 } })), d.name, 'rejected'));
+  assert.equal(rejectionCount(d.name), 1); assert.ok(B.verifyAudit(cfg()).ok); assert.ok(anchorOk()); assert.ok(B.readAudit(cfg()).length > before); assert.equal(originRef('refs/heads/local/t60'), null);
+});
+test('FAULT: persistent EPERM on the anchor rename fails closed: original error surfaced, request stays retry, destination anchor intact byte for byte and never deleted, no delivery; recovery on the next run', () => {
+  const d = deliver('t61', { 'docs/x/a.md': 'x\n' }); const ap = path.join(state, 'audit.anchor'); const bytes = fs.readFileSync(ap); const log = [];
+  withFaults([{ op: 'renameSync', re: /audit\.anchor$/, fail: Infinity, code: 'EPERM' }], () => expectOnly(B.runOnce(cfg()), d.name, 'retry'), log);
+  assert.ok(fs.readFileSync(ap).equals(bytes), 'anchor unchanged byte for byte'); assert.ok(!log.some(l => /^(unlinkSync|rmSync) audit\.anchor$/.test(l)), 'never deleted');
+  assert.equal(originRef('refs/heads/local/t61'), null, 'nothing delivered while the audit entry could not be anchored');
+  assert.ok(/EPERM/.test(JSON.stringify(receipt(d.name, 'retry').errors)), 'original error in the retry receipt');
+  assert.ok(B.verifyAudit(cfg()).ok, 'a stale anchor behind the log still verifies');
+  expectOnly(run(), d.name, 'delivered'); assert.equal(originRef('refs/heads/local/t61'), d.head); assert.ok(B.verifyAudit(cfg()).ok); assert.ok(anchorOk());
+});
+test('FAULT: interruption between the audit append and the anchor replace AFTER the push: no second push, no duplicate delivery, chain verifies, recovery is explicit (replay guard refuses the retried request)', () => {
+  const d = deliver('t62', { 'docs/x/a.md': 'x\n' });
+  const rules = [{ op: 'renameSync', re: /audit\.anchor$/, fail: 0, code: 'EPERM' }];
+  afterPush = () => { rules[0].fail = Infinity; };                      // the push has landed; from now on the anchor cannot be replaced
+  try { withFaults(rules, () => expectOnly(B.runOnce(cfg()), d.name, 'retry')); } finally { afterPush = null; }
+  assert.equal(originRef('refs/heads/local/t62'), d.head, 'the push landed once');
+  assert.ok(B.verifyAudit(cfg()).ok);
+  const pushedBefore = B.readAudit(cfg()).filter(e => e.event === 'pushed' && e.task === 't62').length;
+  const r = run(); assert.equal(statusOf(r, d.name), 'rejected', reasonOf(d.name));             // retried request: its (task, fencing) pair was consumed by the durable 'pushed' entry
+  assert.ok(/already consumed|replay/.test(JSON.stringify(lastReject().detail)));
+  assert.equal(B.readAudit(cfg()).filter(e => e.event === 'pushed' && e.task === 't62').length, pushedBefore, 'no second pushed entry');
+  assert.equal(originRef('refs/heads/local/t62'), d.head); assert.ok(B.verifyAudit(cfg()).ok); assert.ok(anchorOk());
+});
+test('FAULT: every other replacement site retries a transient failure (receipt, done marker, lock heartbeat, lock release, continuation state, quarantine prune)', () => {
+  const d = deliver('t63', { 'docs/x/a.md': 'x\n' });
+  withFaults([{ op: 'writeFileSync', re: /receipts\/t63.*delivered\.json$/, fail: 2, code: 'EBUSY' }, { op: 'writeFileSync', re: /done\/t63/, fail: 2, code: 'EPERM' }, { op: 'writeFileSync', re: /audit\.anchor\.tmp$/, fail: 2, code: 'EACCES' }], () => expectOnly(run(), d.name, 'delivered'));
+  assert.ok(fs.existsSync(path.join(state, 'receipts', d.name + '.delivered.json'))); assert.ok(fs.readdirSync(path.join(state, 'done')).some(f => f.startsWith(d.name + '.') && !f.endsWith('.attempts')));
+  const dd = B.dirs(cfg()); fs.rmSync(dd.lock, { force: true });
+  withFaults([{ op: 'renameSync', re: /broker\.lock$/, fail: 2, code: 'EPERM' }, { op: 'unlinkSync', re: /broker\.lock$/, fail: 2, code: 'EBUSY' }], () => {
+    const me = B.acquireLock(dd, cfg()); assert.ok(B.heartbeat(dd, me)); B.releaseLock(dd, me);
+  });
+  assert.ok(!fs.existsSync(dd.lock), 'the lock was released despite transient unlink failures');
+  const nx = path.join(state, 'next-package.json'); fs.writeFileSync(nx, '{}');
+  withFaults([{ op: 'unlinkSync', re: /next-package\.json$/, fail: 2, code: 'EPERM' }], () => B.transition(cfg()));
+  assert.ok(!fs.existsSync(nx), 'continuation state removed after transient failures');
+  const q = path.join(state, 'quarantine', '1-oldprune'); fs.mkdirSync(q, { recursive: true }); const t = new Date(Date.now() - 40 * 86400000); fs.utimesSync(q, t, t);
+  withFaults([{ op: 'rmSync', re: /1-oldprune$/, fail: 2, code: 'ENOTEMPTY' }], () => B.pruneQuarantine(cfg()));
+  assert.ok(!fs.existsSync(q), 'old quarantine copy pruned after transient failures');
 });
 test('cleanup', () => { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); iso.cleanup(); });
 process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} });

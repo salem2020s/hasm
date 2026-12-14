@@ -9,7 +9,7 @@
 param([int]$ExpectedTests = 0)
 $ErrorActionPreference = 'Stop'
 # EXPECTED_TESTS must equal EXPECTED_TESTS in validate-broker.sh (a node test enforces it); -ExpectedTests overrides it
-if ($ExpectedTests -le 0) { $ExpectedTests = 88 }
+if ($ExpectedTests -le 0) { $ExpectedTests = 96 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 foreach ($t in 'git','node') { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Write-Host "FAIL: $t not found"; exit 1 } }
 $nodeExe = (Get-Command node).Source
@@ -34,7 +34,7 @@ try {
 if ($symOk) { Write-Host 'symlink capability: yes' } else { Write-Host 'symlink capability: NO (enable Windows Developer Mode or run elevated; the 2 real-symlink tests will FAIL with that hint, they are never skipped)' }
 
 # node output goes to files (no PowerShell stderr wrapping, UTF-8 as written by node); the reporter is TAP so the counts and failures can be parsed
-$files = @('broker-core.test.js','broker-e2e.test.js','broker-single.test.js','broker-launcher.test.js','broker-testenv.test.js') | ForEach-Object { '"' + (Join-Path $here $_) + '"' }
+$files = @('broker-core.test.js','broker-e2e.test.js','broker-single.test.js','broker-launcher.test.js','broker-testenv.test.js','broker-fs.test.js') | ForEach-Object { '"' + (Join-Path $here $_) + '"' }
 $argList = '--test --test-reporter=tap ' + ($files -join ' ')
 $p = Start-Process -FilePath $nodeExe -ArgumentList $argList -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 $code = $p.ExitCode

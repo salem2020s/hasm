@@ -9,6 +9,7 @@
 // Fail closed: unsupported glob forms, protected paths, a base that differs from the Cloud-given one, an existing reservation (without --renew) are all refused.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const core = require('./broker-core.js');
+const bfs = require('./broker-fs.js');
 
 const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -79,8 +80,8 @@ function issue(o, rf, t, task, base, allowed, exec, hours, derivedFrom, briefSha
   const res = { id: 'R-' + task + '-' + fencing.slice(0, 8), task, base_sha: base, branch: 'local/' + task, allowed, executable: exec, expires: new Date(now + hours * 3600 * 1000).toISOString(), fencing, derived_from: derivedFrom, brief_sha256: briefSha256 || null, created: new Date(now).toISOString() };
   // the fencing token is handed to the worker side through the kit (submit.sh reads <kit>/tasks/<task>.fencing); it is a replay guard, not a secret
   const ff = t + '.fencing';
-  try { fs.rmSync(ff, { force: true }); fs.writeFileSync(ff, fencing + '\n', { mode: 0o444 }); } catch (e) { throw new Error('cannot write the fencing token into the kit (' + e.code + '); nothing reserved'); }
-  const tmp = rf + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(res, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(tmp, rf);
+  try { bfs.rmWithRetry(ff, { force: true }); bfs.writeFileWithRetry(ff, fencing + '\n', { mode: 0o444 }); } catch (e) { throw new Error('cannot write the fencing token into the kit (' + e.code + '); nothing reserved'); }
+  const tmp = rf + '.tmp'; bfs.writeFileWithRetry(tmp, JSON.stringify(res, null, 2) + '\n', { mode: 0o600 }); bfs.renameWithRetry(tmp, rf);
   return res;
 }
 const splitList = v => (Array.isArray(v) ? v : String(v === undefined ? '' : v).split(',')).map(x => String(x).trim()).filter(Boolean);
@@ -112,7 +113,7 @@ function deriveFromParams(o) {
 }
 function revoke(o) {
   if (!TASK.test(o.task || '')) throw new Error('unsafe task id');
-  fs.rmSync(path.join(o.out, o.task + '.json'), { force: true });
+  bfs.rmWithRetry(path.join(o.out, o.task + '.json'), { force: true });
 }
 module.exports = { derive, deriveFromParams, revoke, globToAllowed };
 
