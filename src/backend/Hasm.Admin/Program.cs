@@ -29,6 +29,12 @@ using Npgsql;
 //   Hasm.Admin approval-show <request-id>  (read-only: prints the request in readable form with its payload hash; changes nothing)
 //   Hasm.Admin approval-approve <request-id> --operator <administrator-login> [--confirm-hash <payload hash or prefix of 16+ hex characters>]  (shows the request first and requires the approver to re-type its payload hash, review H-1; approves a request as a DIFFERENT, MFA-enrolled identity administrator; the framework refuses the requester, the target and a non-eligible person; the grant command then consumes it with --approval)
 //   Hasm.Admin grant-first-approver <login> <company-id> --token <file>  (Phase 4.1 S4, D-105: the DR custodian-quorum first grant; REFUSES in every case until the S7 verifier exists; audited; exit 1)
+//   Hasm.Admin emergency-approval-request create <login> --operator <administrator-login> | emergency-approval-request rotate --operator <administrator-login>  (Phase 4.1 S6b: files the emergency.create / emergency.rotate request as the NAMED MFA-verified administrator; a DIFFERENT administrator approves it with approval-approve)
+//   Hasm.Admin emergency-create <login> (--approval <request-id> | --token <file>)  (Phase 4.1 S6b: THE one emergency account: Disabled, never an administrator; the generated password goes to STDOUT and the TOTP secret to STDERR so the two custodians receive them on separate channels, shown ONCE, never stored in plaintext)
+//   Hasm.Admin emergency-activate --minutes <1-120> --reason <text> --token <file>  (Phase 4.1 S6b: Q ONLY, a DR custodian-quorum token; REFUSES (dr_verifier_unavailable, exit 1, audited) until the owner-gated persistent S7 stores exist)
+//   Hasm.Admin emergency-deactivate [--expired]  (Phase 4.1 S6b: the operator on the host removes access: disables the account, revokes every session, rotates the credentials (new material printed once as for create); --expired acts only when the window ended)
+//   Hasm.Admin emergency-rotate (--approval <request-id> | --token <file>)  (Phase 4.1 S6b: re-seals the credentials of the Disabled emergency account, required after use and after any system restore)
+//   Hasm.Admin mfa-dr-reset <login> --token <file>  (Phase 4.1 S7b: DR custodian-quorum reset of ONE user's second factor: the target becomes EnrolmentRequired with a one-time enrolment code (printed once); REFUSES (dr_verifier_unavailable) until the owner-gated persistent S7 stores exist; audited)
 //   Hasm.Admin layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>]  (READ-ONLY, Phase 4.5 E4 S1: validates the installer layout paths and, with a plain-data ACL snapshot, the least-privilege ACL allow-list; no OS ACL call, writes nothing; exit 0 compliant, 1 refused or non-compliant)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
@@ -98,6 +104,7 @@ Guid? approvalRequestId = null;
 string? approvalConfirmHash = null;
 byte[]? confirmedHashBytes = null;
 AccessApprovalRequestSpec? accessRequest = null;
+int emergencyMinutes = 0; string? emergencyReason = null, emergencyTokenFile = null, emergencyKind = null, emergencyOperator = null; var emergencyExpiredOnly = false;
 var keepTrial = false;
 var maxAgeHours = 26;
 string? recoveryKeyFile = null, signingTrustFile = null, signingPublicKeyFile = null, keysExportDir = null;
@@ -152,6 +159,14 @@ var validUsage = command switch
     "grant-company-admin" or "grant-fiscal-approver" or "grant-journal-approver" or "grant-import-approver" or "grant-cash-account-manager" or "grant-cash-account-sensitive-viewer"
         => (args.Length == 3 || (args.Length == 5 && args[3] == "--approval" && Guid.TryParse(args[4], out var approvalGuid) && approvalGuid != Guid.Empty && (approvalRequestId = approvalGuid) is not null))
             && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
+    // Phase 4.1 S6b / S7b: the emergency account and the DR reset. Authorization is exactly one of --approval <id> (N + A) or --token <file> (Q); activate and mfa-dr-reset take the token only.
+    "emergency-approval-request" => (args.Length == 5 && args[1] == "create" && LoginName.TryNormalize(args[2], out _) && args[3] == "--operator" && !string.IsNullOrWhiteSpace(args[4]) && (emergencyKind = "create") is not null && (emergencyOperator = args[4]) is not null)
+        || (args.Length == 4 && args[1] == "rotate" && args[2] == "--operator" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyKind = "rotate") is not null && (emergencyOperator = args[3]) is not null),
+    "emergency-create" => args.Length == 4 && LoginName.TryNormalize(args[1], out _) && ((args[2] == "--approval" && Guid.TryParse(args[3], out var emergencyCreateGuid) && emergencyCreateGuid != Guid.Empty && (approvalRequestId = emergencyCreateGuid) is not null) || (args[2] == "--token" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyTokenFile = args[3]) is not null)),
+    "emergency-activate" => args.Length == 7 && args[1] == "--minutes" && int.TryParse(args[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out emergencyMinutes) && args[3] == "--reason" && !string.IsNullOrWhiteSpace(args[4]) && (emergencyReason = args[4]) is not null && args[5] == "--token" && !string.IsNullOrWhiteSpace(args[6]) && (emergencyTokenFile = args[6]) is not null,
+    "emergency-deactivate" => args.Length == 1 || (args.Length == 2 && args[1] == "--expired" && (emergencyExpiredOnly = true)),
+    "emergency-rotate" => args.Length == 3 && ((args[1] == "--approval" && Guid.TryParse(args[2], out var emergencyRotateGuid) && emergencyRotateGuid != Guid.Empty && (approvalRequestId = emergencyRotateGuid) is not null) || (args[1] == "--token" && !string.IsNullOrWhiteSpace(args[2]) && (emergencyTokenFile = args[2]) is not null)),
+    "mfa-dr-reset" => args.Length == 4 && LoginName.TryNormalize(args[1], out _) && args[2] == "--token" && !string.IsNullOrWhiteSpace(args[3]) && (emergencyTokenFile = args[3]) is not null,
     "grant-first-approver" => args.Length == 5 && args[3] == "--token" && !string.IsNullOrWhiteSpace(args[4]) && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "revoke-fiscal-approver" or "revoke-journal-approver" or "revoke-import-approver"
         or "revoke-cash-account-manager" or "revoke-cash-account-sensitive-viewer" or "grant-commercial-document-closer" or "revoke-commercial-document-closer"
@@ -784,6 +799,102 @@ try
             Console.Error.WriteLine($"The first grant was refused ({outcome.Code}); nothing was changed. The DR token verifier is not available before Phase 4.1 slice S7.");
             return Failed;
         }
+        case "emergency-approval-request":
+        {
+            var opCode = Environment.GetEnvironmentVariable("HASM_OPERATOR_MFA_CODE");
+            if (string.IsNullOrWhiteSpace(opCode))
+            {
+                if (Console.IsInputRedirected) { Console.Error.WriteLine("Set HASM_OPERATOR_MFA_CODE or run interactively to be prompted."); return Usage; }
+                opCode = ReadHidden("Authenticator code of the named administrator: ");
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                await using var identity = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, identityKeys);
+                await using var mfaStore = new MfaStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), keys: identityKeys);
+                var proof = new OperatorMfaProof(options.BuildSystemConnectionString(admin: true), identityKeys, new MfaVerifier(mfaStore, new MfaAttemptLimiter(identity, TimeProvider.System), TimeProvider.System), TimeProvider.System);
+                var (actor, cause) = await proof.ProveAsync(emergencyOperator!, opCode);
+                if (actor is null) { Console.Error.WriteLine($"Refused ({cause}); nothing was changed."); return Failed; }
+                await using var approvals = BuildApprovals(options, configuration, auditOptions, trail);
+                ApprovalPayload payload;
+                ApprovalOperation operation;
+                if (emergencyKind == "create") { payload = EmergencyApprovals.CreatePayload(LoginName.TryNormalize(args[2], out var createLogin) ? createLogin : ""); operation = ApprovalOperation.EmergencyCreate; }
+                else
+                {
+                    var emergencyId = await EmergencyUserIdAsync(options);
+                    if (emergencyId == Guid.Empty) { Console.Error.WriteLine("There is no emergency account to rotate; nothing was changed."); return Failed; }
+                    payload = EmergencyApprovals.RotatePayload(emergencyId); operation = ApprovalOperation.EmergencyRotate;
+                }
+                var filed = await approvals.RequestAsync(actor, operation, payload);
+                if (!filed.IsOk) { Console.Error.WriteLine($"Refused ({filed.Code}); nothing was changed."); return ApprovalRequired; }
+                Console.WriteLine($"Approval request {filed.Value!.Id} filed (emergency {emergencyKind}); a DIFFERENT enrolled identity administrator must approve it (approval-approve), then run emergency-{emergencyKind} with --approval {filed.Value.Id}.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
+        case "emergency-create":
+        case "emergency-activate":
+        case "emergency-deactivate":
+        case "emergency-rotate":
+        case "mfa-dr-reset":
+        {
+            // Phase 4.1 S6b / S7b. The token file is read bounded and never printed; credentials go to separate channels and are never logged; every refusal is audited by the service and nothing else is written.
+            string? token = null;
+            if (emergencyTokenFile is not null)
+            {
+                token = ReadTokenFile(emergencyTokenFile);
+                if (token is null) { Console.Error.WriteLine("The token file is missing, unreadable or has an invalid size; refused."); return Failed; }
+            }
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            var executor = ApprovalClaim.AdminToolExecutor();
+            try
+            {
+                var identityKeys = new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration)));
+                var systemConnection = options.BuildSystemConnectionString(admin: true);
+                if (command == "mfa-dr-reset")
+                {
+                    await using var dr = new DrResetService(systemConnection, TimeProvider.System, trail, identityKeys);
+                    var reset = await dr.ResetAsync(args[1], token!, executor);
+                    if (!reset.IsOk) { Console.Error.WriteLine($"Refused ({reset.Code}); nothing was changed. The refusal was audited. The DR token verifier is not available until the owner-gated S7 stores exist."); return Failed; }
+                    Console.WriteLine("The user's second factor was reset: the user must sign in with the password and enrol a new authenticator; every session was revoked. This tool grants no login.");
+                    Console.WriteLine($"One-time enrolment code (valid {DrResetService.CodeLifetime.TotalHours:0} hours, shown ONLY now; hand it to the verified subject out of band): {reset.EnrolmentCode}");
+                    if (!reset.AlertDelivered) Console.Error.WriteLine("WARNING: the in-app alert could not be written (the audit event is committed). Raise the alert manually.");
+                    return Ok;
+                }
+                await using var approvals = approvalRequestId is not null ? BuildApprovals(options, configuration, auditOptions, trail) : null;
+                await using var emergency = new EmergencyAccountService(systemConnection, TimeProvider.System, trail, identityKeys, new TotpSecretProtector(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))), new PasswordService(), approvals);
+                EmergencyAuthorization Auth() => approvalRequestId is { } id ? EmergencyAuthorization.Approval(new ApprovalClaim(approvals!, id, executor)) : EmergencyAuthorization.Token(token ?? "");
+                EmergencyResult result;
+                switch (command)
+                {
+                    case "emergency-create": result = await emergency.CreateAsync(args[1], Auth(), executor); break;
+                    case "emergency-activate": result = await emergency.ActivateAsync(emergencyMinutes, emergencyReason!, Auth(), executor); break;
+                    case "emergency-rotate": result = await emergency.RotateAsync(Auth(), executor); break;
+                    default:
+                        var expired = emergencyExpiredOnly ? await emergency.ExpireDueAsync(executor) : await emergency.DeactivateAsync(executor);
+                        if (expired is null) { Console.WriteLine("No emergency window is due; nothing was changed."); return Ok; }
+                        result = expired;
+                        break;
+                }
+                if (!result.IsOk)
+                {
+                    Console.Error.WriteLine($"Refused ({result.Cause}); nothing was changed. The refusal was audited.");
+                    return result.Cause is "approval_not_found" or "not_approved" or "operation_not_wired" or "payload_mismatch" or "expired" or "cooling_off" or "epoch_mismatch" or "already_executed" ? ApprovalRequired : Failed;
+                }
+                if (result.Until is { } until) Console.WriteLine($"The emergency account is ACTIVE until {until:u} (no extension; another activation is another audited action).");
+                if (result.Password is not null)
+                {
+                    Console.WriteLine("CUSTODIAN A: the emergency account password (seal it offline; it is shown only now):");
+                    Console.WriteLine(result.Password);
+                    Console.Error.WriteLine("CUSTODIAN B: the emergency account authenticator secret, base32 (seal it offline on a SEPARATE medium; it is shown only now):");
+                    Console.Error.WriteLine(result.TotpSecret);
+                }
+                if (!result.AlertDelivered) Console.Error.WriteLine("WARNING: the in-app alert could not be written (the audit event is committed). Raise the alert manually.");
+                return Ok;
+            }
+            catch (EncryptionUnavailableException) { Console.Error.WriteLine("The encryption key ring is not available (Hasm__Encryption__KeyDirectory and Hasm__Encryption__ActiveKeyId). Nothing was changed."); return BadConfig; }
+        }
         case "grant-fiscal-approver":
         case "revoke-fiscal-approver":
         case "grant-journal-approver":
@@ -1282,6 +1393,24 @@ static async Task<int> UpdateCommandAsync(string[] args, HasmDatabaseOptions opt
 
 static ApprovalService BuildApprovals(HasmDatabaseOptions options, IConfiguration configuration, AuditOptions auditOptions, AuditTrail trail) =>
     new(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new FileAuditKeyRing(auditOptions), new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))));
+
+static string? ReadTokenFile(string path)
+{
+    try
+    {
+        var info = new FileInfo(path);
+        return !info.Exists || info.Length is 0 or > 65536 ? null : File.ReadAllText(path);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+}
+
+static async Task<Guid> EmergencyUserIdAsync(HasmDatabaseOptions options)
+{
+    await using var conn = new Npgsql.NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+    await conn.OpenAsync();
+    await using var cmd = new Npgsql.NpgsqlCommand($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Id} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.User.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.EmergencyFlag.IsEmergency}", conn);
+    return await cmd.ExecuteScalarAsync() is Guid g ? g : Guid.Empty;
+}
 
 static async Task<Guid> UserIdOfAsync(HasmDatabaseOptions options, string normalizedLogin)
 {

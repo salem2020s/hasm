@@ -76,6 +76,17 @@ internal sealed record UserRow(
         return row with { Tag = row.ComputeTag(keys, key) };
     }
 
+    /// <summary>
+    /// The row of THE emergency account (Phase 4.1 S6b, D-575 contract): flag TRUE, lifecycle state Disabled, MFA state Enrolled (its authenticator is sealed offline by a second custodian), never an administrator, revision 0,
+    /// tagged under the active key WITH the flag, so the tag verifies and the flag is trusted only for a row written by a keyed writer. Only the emergency creation command uses it.
+    /// </summary>
+    internal static UserRow ForNewEmergencyUser(IdentityKeys keys, Guid id, string login, string passwordHash)
+    {
+        var key = keys.Active();
+        var row = new UserRow(id, login, passwordHash, (short)UserState.Disabled, false, (short)global::Hasm.Infrastructure.Identity.MfaState.Enrolled, 0, null, null, null, key.Id, null, IsEmergency: true);
+        return row with { Tag = row.ComputeTag(keys, key) };
+    }
+
     public static async Task<UserRow?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, bool forUpdate, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand($"SELECT {Columns("u")} FROM {U.Table} u WHERE u.{U.Id} = @id" + (forUpdate ? " FOR NO KEY UPDATE" : ""), conn, tx);
