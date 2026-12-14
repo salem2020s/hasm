@@ -13,7 +13,7 @@ public class DailyTransactionIsolationTests : Lw14TestBase
     private const string R = "/api/v1/company/document-reports/daily-transactions";
     private static readonly string[] Codes = [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.PurchasingView];
 
-    private Task Start() => StartLw14Async(s => s.AddHasmDailyTransactionReport(), e => e.MapDailyTransactionEndpoints());
+    private new Task Start() => StartLw14Async(s => s.AddHasmDailyTransactionReport(), e => e.MapDailyTransactionEndpoints());
 
     [PostgresFact]
     public async Task A_session_never_reads_another_company_and_a_foreign_company_cannot_be_selected_or_forced()

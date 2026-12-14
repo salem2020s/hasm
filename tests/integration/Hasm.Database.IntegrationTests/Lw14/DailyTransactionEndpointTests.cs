@@ -24,7 +24,7 @@ public class DailyTransactionEndpointTests : Lw14TestBase
     private Guid A, B, C1, C2, Sup, I1, U1, I2, U2, WhA, Approver, Rep;
     private CommercialDocumentView S1 = null!, S2 = null!, R1 = null!, P1 = null!, P2 = null!, Draft = null!, Submitted = null!, Cancelled = null!, Rejected = null!;
 
-    private Task Start() => StartLw14Async(s => s.AddHasmDailyTransactionReport(), e => e.MapDailyTransactionEndpoints());
+    private new Task Start() => StartLw14Async(s => s.AddHasmDailyTransactionReport(), e => e.MapDailyTransactionEndpoints());
 
     private async Task SeedAsync()
     {

@@ -17,7 +17,8 @@ public abstract class AllocationReadTestBase : Lw14TestBase
 {
     protected const string Base = "/api/v1/company/receivables";
     protected static readonly string[] View = [PermissionCatalog.Codes.ReceivablesView];
-    protected Guid Branch1, Branch2, Customer, Item, Unit, Approver, Approver2;
+    protected Guid Branch1, Branch2, Customer, Item, Approver, Approver2;
+    protected new Guid Unit;
     protected AllocationService Alloc = null!;
 
     private static AllocatableDocumentTypes Composition() => new(new Dictionary<string, DocumentTypeClassification>

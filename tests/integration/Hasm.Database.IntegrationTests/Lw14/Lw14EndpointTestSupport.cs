@@ -27,7 +27,7 @@ public abstract class Lw14TestBase : CommercialTestBase
     protected SalesDocumentService SalesSvc = null!;
     protected PurchaseDocumentService PurchSvc = null!;
     protected Guid VatTaxId;
-    private int seq, holders, supplierNo;
+    private int seq, holders;
 
     private sealed class MountFilter(Action<IEndpointRouteBuilder> map) : IStartupFilter
     {

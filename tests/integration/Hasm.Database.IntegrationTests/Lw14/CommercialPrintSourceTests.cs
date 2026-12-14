@@ -17,11 +17,12 @@ namespace Hasm.Database.IntegrationTests;
 public abstract class CommercialPrintTestBase : Lw14TestBase
 {
     protected static readonly string[] PrintAll = [PrintTemplatePermissions.Design, PrintTemplatePermissions.Publish, PrintTemplatePermissions.Retire, PrintTemplatePermissions.Print];
-    protected Guid BranchA, BranchB, Supplier, Item, Unit, WhA, WhB, Approver;
+    protected Guid BranchA, BranchB, Supplier, Item, WhA, WhB, Approver;
+    protected new Guid Unit;
     protected CommercialDocumentView Approved = null!, Draft = null!;
     private int roles;
 
-    protected Task Start() => StartLw14Async(s => { s.AddHasmPrintSources(); s.AddHasmCommercialPrintSource(); }, e => e.MapPrintStandardTemplateEndpoints());
+    protected new Task Start() => StartLw14Async(s => { s.AddHasmPrintSources(); s.AddHasmCommercialPrintSource(); }, e => e.MapPrintStandardTemplateEndpoints());
 
     protected async Task SeedAsync()
     {
