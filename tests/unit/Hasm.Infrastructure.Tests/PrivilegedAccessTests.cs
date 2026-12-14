@@ -71,6 +71,8 @@ public class PrivilegedAccessTests
     [InlineData("company.stockreassignment.create")]
     [InlineData("company.stockreassignment.submit")]
     [InlineData("company.stockreassignment.approve")]
+    [InlineData("company.reconciliation.export")]                   // LW-M14 wiring (D-636): the resource is privileged, so its export code is
+    [InlineData("company.stocktracking.export")]                    // LW-M14 wiring (D-636): Company scope of its privileged resource; a warehouse restriction is not available
     [InlineData("company.stockexpiry.correct")]                     // Phase 3.8C S3b (D-483): correcting an expiry date can make expired stock dispatchable again
     public void Permissions_that_authorize_key_rewrap_or_override_a_control_are_privileged(string code) => Assert.True(PrivilegedAccess.IsPrivilegedPermission(code), code);
 
@@ -78,7 +80,24 @@ public class PrivilegedAccessTests
     [InlineData("company.imports.view")]
     [InlineData("company.attachments.view")]
     [InlineData("company.attachments.upload")]
+    [InlineData("company.documentreports.export")]                  // LW-M14 wiring (D-636)
+    [InlineData("company.numbering.export")]
+    [InlineData("company.allocations.view")]
     public void Their_ordinary_neighbours_stay_ordinary(string code) => Assert.False(PrivilegedAccess.IsPrivilegedPermission(code), code);
+
+    [Fact]
+    public void The_lwm14_catalogue_only_codes_have_the_decided_scope_and_the_resources_are_classified()
+    {
+        var c = PermissionCatalog.Default;
+        foreach (var (code, scope) in new[] { ("company.documentreports.export", ScopeKind.Branch), ("company.allocations.view", ScopeKind.Branch), ("company.numbering.export", ScopeKind.Company), ("company.reconciliation.export", ScopeKind.Company), ("company.stocktracking.export", ScopeKind.Company) })
+        {
+            Assert.True(c.TryGet(code, out var p), code);
+            Assert.Equal(scope, p.Resource.Scope);
+        }
+        Assert.False(c.TryGet("company.commercialdocs.flow", out _));   // not created (D-636)
+        Assert.False(c.TryGet("company.migration.analyze", out _));
+        Assert.DoesNotContain(c.All, p => p.Code.StartsWith("company.reportdesigner.", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Unknown_malformed_and_unclassified_codes_fail_closed()

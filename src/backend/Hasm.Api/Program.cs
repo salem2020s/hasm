@@ -61,11 +61,15 @@ builder.Services.AddHasmWarehouses();
 builder.Services.AddHasmCashAccounts();
 builder.Services.AddHasmChequeRead();
 builder.Services.AddHasmReceivablesRead();
+builder.Services.AddHasmAllocationRead();   // LW-M14 M-F
 builder.Services.AddHasmCashVouchers();
 builder.Services.AddHasmCashTransfers();
 builder.Services.AddHasmTaxes(builder.Configuration);
 builder.Services.AddHasmPricing();
 builder.Services.AddHasmCommercial();
+builder.Services.AddHasmDocumentMovementReport();   // LW-M14 M-A
+builder.Services.AddHasmDailyTransactionReport();   // LW-M14 M-B
+builder.Services.AddHasmDocumentFlow();   // LW-M14 M-I
 builder.Services.AddHasmPartyRoles();
 builder.Services.AddHasmAttachments(builder.Configuration);
 builder.Services.AddAttachmentRetention();
@@ -75,9 +79,13 @@ builder.Services.AddHasmInventoryAccounting();
 builder.Services.AddHasmStockPosting();
 builder.Services.AddHasmStockBalances();
 builder.Services.AddHasmPrintApi();
+builder.Services.AddHasmPrintSources();   // LW-M14 M-C (decorates the print source registered above)
+builder.Services.AddHasmCommercialPrintSource();   // LW-M14 M-D
 builder.Services.AddHasmBankReconciliationApi();
+builder.Services.AddHasmBankReconciliationReport();   // LW-M14 M-E
 builder.Services.AddHasmRecurringApi();
 builder.Services.AddHasmStockTracking();
+builder.Services.AddHasmTrackingReports();   // LW-M14 M-G
 builder.Services.AddHasmMinStock();
 builder.Services.AddHasmFlowModePolicy();
 builder.Services.AddHasmCommercialAccounting();
@@ -87,6 +95,7 @@ builder.Services.AddHasmNegativeStock();
 builder.Services.AddHasmFiscalCalendar();
 builder.Services.AddHasmChartOfAccounts();
 builder.Services.AddHasmLedger();
+builder.Services.AddHasmNumberingRegister();   // LW-M14 M-H (needs the ledger numbering service)
 builder.Services.AddHasmImports(builder.Configuration);
 builder.Services.AddHasmFinancialStatements();
 builder.Services.AddHasmParties(builder.Configuration);
@@ -186,6 +195,15 @@ app.MapCommercialReconciliationEndpoints();
 app.MapMigrationTemplateEndpoints();
 app.MapInterBranchEndpoints();
 app.MapHasmReportEndpoints();
+// LW-M14 read-only route groups (T-ADM-003 step 2; permissions per D-636, catalogue-only, in no preset)
+app.MapDocumentMovementEndpoints();
+app.MapDailyTransactionEndpoints();
+app.MapPrintStandardTemplateEndpoints();
+app.MapBankReconciliationReportEndpoints();
+app.MapAllocationReadEndpoints();
+app.MapTrackingReportEndpoints();
+app.MapNumberingRegisterEndpoints();
+app.MapDocumentFlowEndpoints();
 
 app.Run();
 

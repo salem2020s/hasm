@@ -86,6 +86,8 @@ public static class PrivilegedAccess
         "company.cheques", "company.receivables",
         // LW-M12 intake: the print-template resource is ordinary at resource level; publish and retire are listed in PrivilegedPermissions.
         "company.printtemplates",
+        // LW-M14 wiring (D-636): the document report export (branch) and the allocation read surface (branch) are ordinary.
+        "company.documentreports", "company.allocations",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>
