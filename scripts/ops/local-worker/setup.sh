@@ -27,6 +27,7 @@ if [ "$VENV" = yes ] && [ ! -x "${ROOT}/.venv/bin/python" ]; then
 fi
 mkdir -p "${ROOT}/kit/tasks"
 install -m 0644 "${HERE}/finish.sh" "${ROOT}/kit/finish.sh"
+install -m 0644 "${HERE}/binary-policy.js" "${ROOT}/kit/binary-policy.js"
 install -m 0644 "${HERE}/../local-sdk/console/hasm_console_v07.py" "${ROOT}/kit/hasm_console_v07.py"
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --quiet --no-tags "$ORIGIN" "$DIR"
 cd "$DIR"
