@@ -2,9 +2,9 @@
 
 BASE-SHA: c0f0b6facb042c3aa3a07bd2d130217794754334
 LOCAL-COMMIT: bc94f8855c9ba19fabdcec671d0d7ff828f33d5f (wip(LW-M15/J-impl): error code reference with test and coverage estimate)
-LAST-VALIDATED-HEAD: 4140c0cbfbe675006eafb47a9ba1355d6559e0e2 (LW-M17; LW-M15 earlier at 494f99b2d, see VALIDATION.md)
-DELIVERY-READY: LW-M15, LW-M17 (head after the evidence commit)
-PUSH-REQUEST: local/LW-BATCH1 bc94f8855c9ba19fabdcec671d0d7ff828f33d5f  (WIP checkpoint; the guard refused multi-line commit messages, so the PUSH-REQUEST line is recorded here)
+LAST-VALIDATED-HEAD: 2b79f37e76bfb489a620c44232c4574fed4edfc7 (code state: unit 5970/5970, Api 449/449; later commits are documentation, plus ROUTE-INDEX with ReferenceConformance 5/5)
+DELIVERY-READY: LW-M15, LW-M17, LW-M19, partial LW-M18 and LW-M20 (see milestone table); head = the final evidence commit of branch local/LW-BATCH1
+PUSH-REQUEST: local/LW-BATCH1 at its current head (owner pushes; Local never pushes)
 REMOTE-VERIFIED: none
 FRONTEND-VALIDATION-REQUEST: none
 
@@ -18,7 +18,9 @@ FRONTEND-VALIDATION-REQUEST: none
 | (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
 | LW-M19 | DELIVERED-VALIDATED (inert; partial by blockers N-8) | M-A readers+runner+endpoint, M-B closing-rate confirmation, M-C reservations | see VALIDATION.md; MIGRATION-REQUEST-1/2, WIRING/PERMISSION/PG-REGISTRY requests in lw-m19/ |
 | LW-M20 | PARTIAL (M-A, M-B delivered as evidence; M-C..G blocked, N-9) | lw-m20/TRACEABILITY-REFRESH.md, T-QA-005-SCENARIO-SPEC.md, CLOUD-REQUESTS.md | docs only; no build impact |
-| LW-M21..M29 | NOT-STARTED | - | in order (M21..M25 need Cloud prerequisites: verify in base before starting) |
+| LW-M21..M25 | BLOCKED (N-11) | prerequisites checked in the base: absent | recorded, nothing built |
+| LW-M26, LW-M27 | BLOCKED (N-12) | backend packages not on the base | recorded |
+| LW-M28, LW-M29 | BLOCKED (N-13) | no P-13 / no lead instruction | recorded |
 
 ## Remaining for LW-M15
 - Compile and run (needs N-1): fix compile errors and every failing row in ApiReferenceConformanceTests, AdminCliReferenceConformanceTests, PermissionCatalogReferenceConformanceTests, ErrorCodesReferenceConformanceTests.
