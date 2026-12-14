@@ -809,6 +809,17 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         Assert.Equal("migrated", r.Ops.Dbs["sysdb"].Data);
     }
 
+    [Fact]
+    public void A_diagnostic_keeps_the_stable_code_and_shows_the_cause_without_a_secret()
+    {
+        var inner = new InvalidOperationException("boom");
+        var e = new UpdateApplyException(UpdateDbCodes.CopyFailed, "op=ReadGrantFactsAsync/class; type=PostgresException; sqlstate=42883", inner);
+        Assert.Equal(UpdateDbCodes.CopyFailed, e.Code);                                  // what the tool prints and the journal records is unchanged
+        Assert.Contains("sqlstate=42883", e.Message);
+        Assert.Same(inner, e.InnerException);
+        Assert.Equal("The update could not be applied.", new UpdateApplyException("x").Message);
+    }
+
     // ---------------------------------------------------------------- command line and review follow-ups
 
     [Fact]

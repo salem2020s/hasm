@@ -19,6 +19,25 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_.]*$", RegexOptions.CultureInvariant)] private static partial Regex SettingName();
 
+    /// <summary>
+    /// A failure of a database operation as a stable code PLUS a diagnostic that makes a hosted failure readable: the operation, the exception type and the PostgreSQL SqlState, routine, position and server text (scrubbed of configured secrets, bounded).
+    /// The same line goes to the tool's standard error. Never a connection string, password or file path.
+    /// </summary>
+    private UpdateApplyException Diagnose(string code, string operation, Exception ex)
+    {
+        var diagnostic = $"op={operation}; type={ex.GetType().Name}";
+        if (ex is PostgresException pg)
+        {
+            var text = options.Scrub(pg.MessageText) ?? "";
+            diagnostic += $"; sqlstate={pg.SqlState}; routine={pg.Routine}; position={pg.Position}; text={(text.Length > 200 ? text[..200] : text)}";
+        }
+        else if (ex is BackupException be) diagnostic += $"; backup_code={be.Code}; backup_cause={be.Cause}";
+        else if (ex is NpgsqlException { SqlState: { } state }) diagnostic += $"; sqlstate={state}";
+        else if (ex.InnerException is { } inner) diagnostic += $"; inner={inner.GetType().Name}";
+        Console.Error.WriteLine($"update-db diagnostic: {diagnostic}");
+        return new UpdateApplyException(code, diagnostic, ex);
+    }
+
     private static string Q(string identifier) => new NpgsqlCommandBuilder().QuoteIdentifier(identifier);
     private static string Lit(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
 
@@ -50,7 +69,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             }
             return targets;
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.TargetsUnreadable); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.TargetsUnreadable, "ListTargetsAsync", ex); }
     }
 
     // ------------------------------------------------------------------ roles
@@ -68,7 +87,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             await using var conn = await OpenAsync(options.BuildRoleAdminConnectionString(), ct);
             await ExecAsync(conn, $"ALTER ROLE {Q(role)} {(canLogin ? "LOGIN" : "NOLOGIN")} CONNECTION LIMIT {connectionLimit.ToString(CultureInfo.InvariantCulture)}", ct);
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException("role_change_failed"); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose("role_change_failed", "SetRoleLoginAsync", ex); }
     }
 
     public async Task TerminateRoleSessionsAsync(IReadOnlyList<string> roles, CancellationToken ct)
@@ -145,7 +164,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             }
             finally { await ExecAsync(conn, $"ALTER DATABASE {Q(live.LiveName)} WITH ALLOW_CONNECTIONS true", CancellationToken.None); }
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or BackupException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or BackupException) { throw Diagnose(UpdateDbCodes.CopyFailed, "CreateCopyAsync", ex); }
     }
 
     private static string OwnerMarker(string updateId) => "hasm-update:" + updateId;
@@ -158,7 +177,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
             await ExecAsync(conn, $"COMMENT ON DATABASE {Q(database)} IS {Lit(OwnerMarker(updateId))}", ct);
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.CopyFailed, "MarkOwnedByUpdateAsync", ex); }
     }
 
     public async Task<bool> IsOwnedByUpdateAsync(string database, string updateId, CancellationToken ct)
@@ -184,7 +203,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             }
             var acl = new List<(string Grantee, string Privilege, bool Grantable)>();
             await using (var cmd = new NpgsqlCommand(
-                "SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type, a.is_grantable FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) a WHERE d.datname = @n", conn))
+                "SELECT CASE a.grantee WHEN 0::oid THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type, a.is_grantable FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) a WHERE d.datname = @n", conn))
             {
                 cmd.Parameters.AddWithValue("n", live);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -192,7 +211,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             }
             var settings = new List<(string? Role, string Config)>();
             await using (var cmd = new NpgsqlCommand(
-                "SELECT CASE WHEN s.setrole = 0 THEN NULL ELSE pg_get_userbyid(s.setrole) END, c FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) c WHERE d.datname = @n", conn))
+                "SELECT CASE WHEN s.setrole = 0::oid THEN NULL ELSE pg_get_userbyid(s.setrole) END, c FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) c WHERE d.datname = @n", conn))
             {
                 cmd.Parameters.AddWithValue("n", live);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -215,10 +234,10 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
                 await ExecAsync(conn, sql, ct);
             }
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.CopyFailed, "ApplyDatabasePropertiesAsync", ex); }
     }
 
-    private const string AclText = "(SELECT string_agg(t, ',' ORDER BY t) FROM (SELECT (CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END) || '/' || pg_get_userbyid(a.grantor) || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END) AS t FROM aclexplode({0}) a) q)";
+    private const string AclText = "(SELECT string_agg(t, ',' ORDER BY t) FROM (SELECT (CASE a.grantee WHEN 0::oid THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END) || '/' || pg_get_userbyid(a.grantor) || ':' || a.privilege_type || (CASE WHEN a.is_grantable THEN '*' ELSE '' END) AS t FROM aclexplode({0}) a) q)";
     private static string Acl(string expression) => string.Format(CultureInfo.InvariantCulture, AclText, expression);
 
     public async Task<IReadOnlyList<string>> ReadGrantFactsAsync(string database, CancellationToken ct)
@@ -228,28 +247,32 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
         {
             await using (var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct))
             {
-                await AddAsync(conn, lines, ct, "SELECT 'db.owner=' || pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = @n");
-                await AddAsync(conn, lines, ct, "SELECT 'db.connlimit=' || d.datconnlimit FROM pg_database d WHERE d.datname = @n");
-                await AddAsync(conn, lines, ct, $"SELECT 'db.acl=' || COALESCE({Acl("COALESCE(d.datacl, acldefault('d', d.datdba))")}, '') FROM pg_database d WHERE d.datname = @n");
-                await AddAsync(conn, lines, ct, "SELECT 'db.setting=' || COALESCE(pg_get_userbyid(NULLIF(s.setrole, 0)), '*') || ':' || c FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) c WHERE d.datname = @n");
+                await AddAsync(conn, lines, ct, "db.owner", "SELECT 'db.owner=' || pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = @n");
+                await AddAsync(conn, lines, ct, "db.connlimit", "SELECT 'db.connlimit=' || d.datconnlimit::text FROM pg_database d WHERE d.datname = @n");
+                await AddAsync(conn, lines, ct, "db.acl", $"SELECT 'db.acl=' || COALESCE({Acl("COALESCE(d.datacl, acldefault('d', d.datdba))")}, '') FROM pg_database d WHERE d.datname = @n");
+                await AddAsync(conn, lines, ct, "db.setting", "SELECT 'db.setting=' || COALESCE(pg_get_userbyid(NULLIF(s.setrole, 0::oid)), '*') || ':' || c::text FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) c WHERE d.datname = @n");
             }
             await using var db = await OpenAsync(AdminConnectionFor(database), ct);
             const string userSchema = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'";
-            await AddAsync(db, lines, ct, $"SELECT 'schema.' || n.nspname || '|owner=' || pg_get_userbyid(n.nspowner) || '|acl=' || COALESCE({Acl("COALESCE(n.nspacl, acldefault('n', n.nspowner))")}, '') FROM pg_namespace n WHERE {userSchema}");
-            await AddAsync(db, lines, ct, $"SELECT 'class.' || n.nspname || '.' || c.relname || '|kind=' || c.relkind || '|owner=' || pg_get_userbyid(c.relowner) || '|acl=' || COALESCE({Acl("COALESCE(c.relacl, acldefault(CASE c.relkind WHEN 'S' THEN 's' ELSE 'r' END::\"char\", c.relowner))")}, '') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND {userSchema}");
-            await AddAsync(db, lines, ct, $"SELECT 'proc.' || n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')|owner=' || pg_get_userbyid(p.proowner) || '|acl=' || COALESCE({Acl("COALESCE(p.proacl, acldefault('f', p.proowner))")}, '') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE {userSchema}");
-            await AddAsync(db, lines, ct, $"SELECT 'defacl.' || pg_get_userbyid(d.defaclrole) || '.' || COALESCE(n.nspname, '*') || '|type=' || d.defaclobjtype || '|acl=' || COALESCE({Acl("d.defaclacl")}, '') FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace");
+            await AddAsync(db, lines, ct, "schema", $"SELECT 'schema.' || n.nspname || '|owner=' || pg_get_userbyid(n.nspowner) || '|acl=' || COALESCE({Acl("COALESCE(n.nspacl, acldefault('n', n.nspowner))")}, '') FROM pg_namespace n WHERE {userSchema}");
+            await AddAsync(db, lines, ct, "class", $"SELECT 'class.' || n.nspname || '.' || c.relname || '|kind=' || c.relkind::text || '|owner=' || pg_get_userbyid(c.relowner) || '|acl=' || COALESCE({Acl("COALESCE(c.relacl, acldefault(CASE c.relkind WHEN 'S' THEN 's' ELSE 'r' END::\"char\", c.relowner))")}, '') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND {userSchema}");
+            await AddAsync(db, lines, ct, "proc", $"SELECT 'proc.' || n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')|owner=' || pg_get_userbyid(p.proowner) || '|acl=' || COALESCE({Acl("COALESCE(p.proacl, acldefault('f', p.proowner))")}, '') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE {userSchema}");
+            await AddAsync(db, lines, ct, "defacl", $"SELECT 'defacl.' || pg_get_userbyid(d.defaclrole) || '.' || COALESCE(n.nspname, '*') || '|type=' || d.defaclobjtype::text || '|acl=' || COALESCE({Acl("d.defaclacl")}, '') FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace");
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.CopyFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.CopyFailed, "ReadGrantFactsAsync", ex); }
         lines.Sort(StringComparer.Ordinal);
         return lines;
 
-        async Task AddAsync(NpgsqlConnection conn, List<string> into, CancellationToken token, string sql)
+        async Task AddAsync(NpgsqlConnection conn, List<string> into, CancellationToken token, string label, string sql)
         {
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            if (sql.Contains("@n", StringComparison.Ordinal)) cmd.Parameters.AddWithValue("n", database);
-            await using var r = await cmd.ExecuteReaderAsync(token);
-            while (await r.ReadAsync(token)) into.Add(r.GetString(0));
+            try
+            {
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                if (sql.Contains("@n", StringComparison.Ordinal)) cmd.Parameters.AddWithValue("n", database);
+                await using var r = await cmd.ExecuteReaderAsync(token);
+                while (await r.ReadAsync(token)) into.Add(r.GetString(0));
+            }
+            catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.CopyFailed, "ReadGrantFactsAsync/" + label, ex); }       // which of the eight statements failed
         }
     }
 
@@ -268,7 +291,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
             await ExecAsync(conn, $"ALTER DATABASE {Q(database)} WITH ALLOW_CONNECTIONS {(allow ? "true" : "false")}", ct);
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.RenameFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.RenameFailed, "SetAllowConnectionsAsync", ex); }
     }
 
     public async Task TerminateDatabaseSessionsAsync(string database, CancellationToken ct)
@@ -296,7 +319,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
                 await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
                 await TerminateDatabaseSessionsAsync(from, ct);
             }
-            catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.RenameFailed); }
+            catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.RenameFailed, "RenameDatabaseAsync", ex); }
         }
     }
 
@@ -307,7 +330,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
             await using var conn = await OpenAsync(options.BuildMaintenanceConnectionString(), ct);
             await DatabaseDrop.ExecuteAsync(conn, database, ifExists: true, ct);
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException("drop_failed"); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose("drop_failed", "DropDatabaseAsync", ex); }
     }
 
     public async Task RevokeRuntimePrivilegesAsync(string database, IReadOnlyList<string> roles, CancellationToken ct)
@@ -323,7 +346,7 @@ public sealed partial class NpgsqlUpdateDatabaseOps(HasmDatabaseOptions options,
                 await ExecAsync(conn, $"REVOKE ALL ON DATABASE {Q(database)} FROM {Q(role)}", ct);
             }
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw new UpdateApplyException(UpdateDbCodes.RollbackGrantsFailed); }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException) { throw Diagnose(UpdateDbCodes.RollbackGrantsFailed, "RevokeRuntimePrivilegesAsync", ex); }
     }
 
     public async Task<IReadOnlyList<string>?> ReadMigrationNamesAsync(UpdateDbTarget target, CancellationToken ct)
