@@ -1,0 +1,19 @@
+{
+  "expected_cloud_login": "cloud-lead-login",
+  "issuer_attestation": {
+    "reservation_id": "RSV-20261212T100000Z-ab12",
+    "author_login": "cloud-lead-login",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "local-sdk-coordination",
+    "file_sha256": "17b017f7609955d1e2318ff624a9225fabe3592f2f0d224c7b285d499bf34937",
+    "signature_verified": false
+  },
+  "enforcement": {
+    "mode": "detection_only"
+  },
+  "lock": {
+    "state": "ACTIVE",
+    "owner": "session_EXAMPLE",
+    "lock_seq": 1
+  }
+}

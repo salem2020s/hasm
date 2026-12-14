@@ -106,8 +106,12 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (!result.IsOk) return Denied<T>(result.Code ?? "approval_refused");
         if (approverIsBeneficiary is not null && claim.ApprovedBy is { } approver && await approverIsBeneficiary(approver)) return Denied<T>("approver_is_beneficiary");   // the transaction is never committed: the consumption rolls back
         pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
+        consumedApprovals.AddOrUpdate(tx, requestId);   // review L-1 (5.2 follow-ups): the company-stream events of THIS transaction name the consumed request (additive traceability; the id is no secret)
         return null;
     }
+
+    // The approval request consumed by the transaction being built (set only after a successful claim); read by WriteAuditAsync.
+    private readonly ConditionalWeakTable<NpgsqlTransaction, object> consumedApprovals = new();
 
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
@@ -304,6 +308,16 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         }
     }
 
+    /// <summary>The event detail, followed by <c>approval: &lt;request id&gt;</c> when this transaction consumed an approval (the suffix always survives truncation of the base text).</summary>
+    private string? WithApproval(NpgsqlTransaction tx, string? detail)
+    {
+        if (!consumedApprovals.TryGetValue(tx, out var id)) return detail is null ? null : Truncate(detail);
+        var suffix = $"approval: {(Guid)id:D}";
+        if (string.IsNullOrEmpty(detail)) return suffix;
+        var room = MaxDetailLength - suffix.Length - 2;
+        return (detail.Length <= room ? detail : detail[..(room - 3)] + "...") + "; " + suffix;
+    }
+
     private static string Truncate(string text) => text.Length <= MaxDetailLength ? text : text[..(MaxDetailLength - 3)] + "...";
 
     // Audit receipts of the transaction being built; consumed by CommitAuditedAsync (anchoring happens only after the commit).
@@ -316,7 +330,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     private async Task WriteAuditAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? actor, Guid company, Guid? target, Guid? role, AccessEvent ev, string? detail, CancellationToken ct)
     {
         var now = AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow()));   // PostgreSQL precision, identical in both records
-        var text = detail is null ? null : Truncate(detail);
+        var text = WithApproval(tx, detail);
         long legacyId;
         await using (var cmd = new NpgsqlCommand(
             $"INSERT INTO {Au.Table} ({Au.OccurredAtUtc}, {Au.ActorUserId}, {Au.CompanyId}, {Au.TargetUserId}, {Au.RoleId}, {Au.EventCode}, {Au.Detail}) " +
@@ -1064,6 +1078,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         var result = await claim.Service.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, payload, ct);
         if (!result.IsOk) { claim.RefusalCode = result.Code; return false; }
         pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
+        consumedApprovals.AddOrUpdate(tx, claim.RequestId);   // review L-1: the offline grant's company-stream events name the request too
         return true;
     }
 

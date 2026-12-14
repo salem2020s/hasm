@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { API_HEADERS, E, apiUrl, expect, go, openEnglish, selectCompany, signedInContext, state, test } from "../support";
+import { API_HEADERS, E, apiUrl, expect, go, openEnglish, selectCompany, seedChequesReceivablesViewPermissions, signedInContext, state, test } from "../support";
 
 test("E2E-017 a branch-scoped read grant enables cheque and receivables views", async ({ context, browser }) => {
   await signedInContext(context);
@@ -33,8 +33,10 @@ test("E2E-017 a branch-scoped read grant enables cheque and receivables views", 
       expect((await get(path)).status(), `ungranted ${path}`).toBe(403);
     }
 
+    // The two view permissions are in no preset and the API refuses any role carrying a permission its creator does not hold company-wide, so the role is created and assigned through the real API
+    // with a permission the administrator holds, and the harness (test-only seeding, the disposable-database owner) then adds exactly the two view permissions to that role.
     const role = await admin.post(apiUrl("/api/v1/access/roles"), {
-      headers: API_HEADERS, data: { name: "E2E Cheques and Receivables Reader", permissions: ["company.cheques.view", "company.receivables.view"] },
+      headers: API_HEADERS, data: { name: "E2E Cheques and Receivables Reader", permissions: ["company.branches.view"] },
     });
     expect(role.status()).toBe(201);
     const { id: roleId } = await role.json();
@@ -42,6 +44,7 @@ test("E2E-017 a branch-scoped read grant enables cheque and receivables views", 
       headers: API_HEADERS, data: { userId, roleId, scope: "branch", scopeId: branchId },
     });
     expect(assignment.status()).toBe(201);
+    await seedChequesReceivablesViewPermissions(roleId);
 
     const list = await get("cheques");
     expect(list.status()).toBe(200);

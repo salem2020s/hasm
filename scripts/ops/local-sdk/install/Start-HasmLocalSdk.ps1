@@ -7,10 +7,11 @@ param([string]$Target = 'C:\HASM\AgentSDK', [string]$Distro = '', [ValidateSet(1
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'HasmSdkCommon.ps1')
 $Distro = Resolve-Distro $Distro $Target
-if ((Invoke-SdkNode $Distro 'hasm-broker' 'broker/local-sdk-broker.js' @('--config', '/etc/hasm-sdk/broker.json', 'status') 2>&1) -notmatch '"workers_enabled":true') { Write-Host 'REFUSED: workers are not activated (run Activate-HasmLocalSdk.ps1 -ConfirmActivation after a passing validation).'; exit 17 }
+$st = Invoke-WslCapture $Distro 'hasm-broker' (@($script:NodeArgv) + @("$script:SdkRoot/broker/local-sdk-broker.js", '--config', '/etc/hasm-sdk/broker.json', 'status'))   # no 2>&1 under 'Stop' (audit F-03)
+if ((@($st.Out) + @($st.Err)) -join "`n" -notmatch '"workers_enabled":true') { Write-Host 'REFUSED: workers are not activated (run Activate-HasmLocalSdk.ps1 -ConfirmActivation after a passing validation).'; exit 17 }
 if (-not $NoService) {
   $sa = @('-d', $Distro, '-u', 'root', '--exec', '/usr/bin/env', 'node', "$script:SdkRoot/broker/local-sdk-ctl.js", 'serve')
-  Start-Process -FilePath 'wsl.exe' -ArgumentList $sa -WindowStyle Minimized
+  Start-Process -FilePath 'wsl.exe' -ArgumentList (@($sa | ForEach-Object { ConvertTo-CmdArg ([string]$_) }) -join ' ') -WindowStyle Minimized
   Start-Sleep -Seconds 3
 }
 $py = Join-Path $Target 'hasm_console_v07.py'
