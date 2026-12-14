@@ -49,7 +49,7 @@ public class ExpiryCorrectionApiTests : StockPostingTestBase
         await conn.OpenAsync();
         foreach (var code in permissions)
         {
-            await using var rp = new NpgsqlCommand($"INSERT INTO {SystemSchema.RolePermission.Table} ({SystemSchema.RolePermission.RoleId}, {SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn);
+            await using var rp = new NpgsqlCommand($"INSERT INTO {SystemSchema.RolePermission.Table} ({SystemSchema.RolePermission.RoleId}, {SystemSchema.RolePermission.Permission}) VALUES (@r, @p) ON CONFLICT DO NOTHING", conn);   // the role is created WITH ConfigView, and a case lists it again: the pair is unique (23505 in hosted CI)
             rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", code);
             await rp.ExecuteNonQueryAsync();
         }

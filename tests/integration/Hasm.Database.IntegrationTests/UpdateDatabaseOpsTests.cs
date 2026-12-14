@@ -43,7 +43,13 @@ public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
         await StartCompanies();
         sysRole = "hasm_test_sysrt_" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
         await RoleAdminExec($"CREATE ROLE {sysRole} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 9 PASSWORD '{SysRolePassword}'");
-        await RoleAdminExec($"GRANT CONNECT ON DATABASE {Options.SystemDatabaseName} TO {sysRole}");
+        // GRANT ON DATABASE needs the database OWNER (the database administrator account, which created the system database); the role-administration account has CREATEROLE only and gets 42501 (hosted CI finding)
+        await using (var admin = new NpgsqlConnection(Options.BuildMaintenanceConnectionString()))
+        {
+            await admin.OpenAsync();
+            await using var grant = new NpgsqlCommand($"GRANT CONNECT ON DATABASE {Options.SystemDatabaseName} TO {sysRole}", admin);
+            await grant.ExecuteNonQueryAsync();
+        }
         var c1 = await ReadyCompany(); var c2 = await ReadyCompany();
         foreach (var c in new[] { c1, c2 }) await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(c.Id);
         // a probe table with data and an explicit grant in every database
