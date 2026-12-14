@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
@@ -19,6 +20,9 @@ const DOC = { id: DOC_ID, kind: "receipt", cashAccountId: "ca1", branchId: "b1",
   lines: [{ lineNo: 1, accountId: "a1", amount: 100, description: "Line one" }, { lineNo: 2, accountId: "a2", amount: 50, description: null }],
   events: [{ kind: 1, fromStatus: null, toStatus: "draft", revision: 1, actorUserId: "aaaaaaaa-0000-0000-0000-000000000000", reason: null, atUtc: STAMP }] };
 
+const PAYMENT_ID = "00000008-2222-3333-4444-555555555555";
+const PAYMENT = { ...DOC, id: PAYMENT_ID, kind: "payment", reference: "PAY-2026-17" };
+
 async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[], vouchers = [DOC]) {
   const api = new MockApi("web");
   api.extraPermissions = ["company.cashvouchers.view", "company.cashvouchers.create", "company.cashvouchers.update", "company.cashvouchers.submit", "company.cashvouchers.cancel", "company.cashaccounts.view"];
@@ -29,7 +33,9 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, write
   await page.route((u) => u.pathname.startsWith("/api/v1/company/cash-vouchers"), (route) => {
     const req = route.request();
     if (req.method() !== "GET" && req.method() !== "OPTIONS") writes.push(`${req.method()} ${req.url()}`);
-    return new URL(req.url()).pathname.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { vouchers, total: vouchers.length, offset: 0, limit: 50 });
+    const id = new URL(req.url()).pathname.split("/").at(-1);
+    const voucher = vouchers.find((item) => item.id === id);
+    return voucher ? ok(route, voucher) : ok(route, { vouchers, total: vouchers.length, offset: 0, limit: 50 });
   });
   await page.route((u) => u.pathname === "/api/v1/company/cash-accounts", (route) => ok(route, { accounts: [ACCOUNT], branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true }], can: { create: [], update: [], activate: [], revealNumber: [] } }));
   await page.goto("/");
@@ -57,6 +63,51 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
     const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
     const bar = (page: Page) => page.getByTestId("cv-actions");
     const openSaved = async (page: Page) => { await page.getByTestId(`cv-${DOC_ID}`).getByRole("button").first().click(); await expect(page.getByTestId("cv-header")).toBeVisible(); };
+
+    test("F-4 receipt and payment follow the reference with reachable header, lines, history and list", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes, [DOC, PAYMENT]);
+      const list = page.getByTestId("cv-list-workspace");
+      await expect(list.getByRole("rowheader", { name: PAYMENT.reference })).toBeVisible();
+      await shot(page, api, "f4-list");
+      for (const voucher of [DOC, PAYMENT]) {
+        const open = list.getByTestId(`cv-${voucher.id}`).getByRole("button").first();
+        await open.press("Enter");
+        const header = page.getByTestId("cv-header");
+        await expect(page.getByRole("heading", { name: t(`cashv.form.${voucher.kind}`) })).toBeVisible();
+        await expect(header.getByTestId("cv-status")).toContainText(t("cashd.status.draft"));
+        for (const id of [...REQUIRED, "cv-party"]) await expect(header.locator(`#${id}`)).toBeInViewport();
+        await expectFirstLineAboveBar(page, "cv-line-0", "cv-actions", `F-4 ${locale} ${voucher.kind}`);
+        const metrics = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const rect = document.querySelector(selector)!.getBoundingClientRect();
+            return { top: Math.round(rect.top), bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
+          };
+          return {
+            header: box("[data-testid=cv-header]"), row: box("[data-testid=cv-line-0]"), actions: box("[data-testid=cv-actions]"),
+            fields: ["cv-kind", "cv-account", "cv-date", "cv-party", "cv-reference"].map((id) => [id, box("#" + id).width]),
+            pageOverflow: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        expect(metrics.pageOverflow).toBeLessThanOrEqual(1);
+        console.log("F4", JSON.stringify({ locale, viewport: vp.name, kind: voucher.kind, ...metrics }));
+        await shot(page, api, `f4-${voucher.kind}-lines`);
+        await page.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) }).press(locale === "ar" ? "ArrowLeft" : "ArrowRight");
+        const history = page.getByRole("tab", { name: new RegExp(`^${t("cashd.tab.history")}`) });
+        await expect(history).toBeFocused();
+        await expect(history).toHaveAttribute("aria-selected", "true");
+        await expect(header.getByTestId("cv-total")).toBeVisible();
+        await expect(bar(page).getByRole("button", { name: t("cashd.save"), exact: true })).toBeInViewport();
+        if (vp.height === 600) {
+          const { violations } = await new AxeBuilder({ page }).include(".voucher-editor").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+          expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+        }
+        await shot(page, api, `f4-${voucher.kind}-history`);
+        await page.getByRole("button", { name: t("cashv.back_to_list"), exact: true }).press("Enter");
+        await expect(open).toBeFocused();
+      }
+      expect(writes).toEqual([]);
+    });
 
     test("opening a voucher preserves the list filter, scroll and return focus", async ({ page }) => {
       const writes: string[] = [];

@@ -28,6 +28,25 @@ body {
 .app-menu-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 0; }
 /* The bar's buttons sit closer together than the other header controls (a menu strip): View + Go + Help stay in the same header row as before the bar at 960px and at every documented phone width (360, 390, 412 px; e2e/mobile-header.spec.ts). Height stays the 44 px control height. */
 .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); }
+/* Cash voucher reference: shared field roles, record footer and scroll rail. */
+.voucher-heading, .voucher-identity, .voucher-line-footer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+}
+.voucher-heading { justify-content: space-between; margin-block-end: var(--space-1); }
+.voucher-heading h2 { margin: 0; font-size: var(--text-xl); }
+.voucher-editor .record-head { border-block: 1px solid var(--color-border); padding-block: var(--space-1); }
+.voucher-identity { justify-content: space-between; padding-inline-end: var(--space-6); margin-block-end: var(--space-1); }
+.voucher-identity strong { overflow-wrap: anywhere; }
+.voucher-editor .voucher-fields { padding-inline-end: 0; column-gap: var(--space-2); }
+.voucher-lines .data-table .field { margin-block-end: 0; }
+.voucher-line-footer { margin-block-start: var(--space-1); }
+.voucher-actions { padding-inline: var(--space-2); }
+.voucher-list .data-table tbody th { background: var(--color-card); letter-spacing: normal; text-transform: none; }
+@media (max-height: 42rem) {
+  .voucher-editor .voucher-fields .field[data-field-size] { flex-basis: var(--fs-min); }
+  .voucher-editor .voucher-fields .field { margin-block-end: var(--space-1); }
+}
+
 /* Phone widths: the bar's buttons flow as direct items of the header row (as View and Help did before the bar), so a wider font wraps them one by one instead of moving the whole group to a new row. The toolbar role stays on the element (Chromium keeps the semantics of display: contents). */
 @media (max-width: 48rem) { .app-menu-bar { display: contents; } .app-topbar .header-tools { column-gap: 0; } .app-topbar .header-tools button { padding-inline: var(--space-2); } .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); } }
 

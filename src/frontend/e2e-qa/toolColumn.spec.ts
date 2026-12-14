@@ -254,6 +254,34 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
 }
 
 for (const locale of ["ar", "en"] as const) {
+  test(`F-3 panel uses the height freed when tools close and follows a live resize · ${locale}`, async ({ page }) => {
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[0]);
+    await enter(page, locale, "journal");
+    await toggle(page, "info");
+    const panel = page.getByTestId("workspace-tabsection");
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("tabindex", "0");
+    const solo = await tabState(page);
+    expect(solo.sh).toBeLessThanOrEqual(solo.ch + 1);
+    await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[2]);
+    await expect.poll(async () => (await tabState(page)).ch).toBeLessThan(solo.ch);
+    const short = await tabState(page);
+    if (short.sh > short.ch) {
+      await panel.focus();
+      await panel.press("End");
+      await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThanOrEqual(short.sh - short.ch - 1);
+    }
+    await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toHaveCount(0);
+    await expect.poll(async () => (await tabState(page)).ch).toBeGreaterThan(short.ch);
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[0]);
+    await expect.poll(async () => { const layout = await tabState(page); return layout.sh - layout.ch; }).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const locale of ["ar", "en"] as const) {
   test(`workspace tool column is content-sized and keeps its selected width · ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await enter(page, locale, "journal");
