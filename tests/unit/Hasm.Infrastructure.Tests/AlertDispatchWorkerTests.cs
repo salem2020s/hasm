@@ -37,6 +37,17 @@ public sealed class AlertDispatchWorkerTests
     private static async Task Until(Func<bool> done, int ms = 5000) { var end = Environment.TickCount64 + ms; while (!done() && Environment.TickCount64 < end) await Task.Delay(10); Assert.True(done(), "condition not reached in time"); }
 
     [Fact]
+    public async Task A_stopped_worker_refuses_a_restart_instead_of_silently_dropping_every_alert()   // review L-3 of LW-M12
+    {
+        var (_, _, _, w) = Make();
+        await w.StartAsync();
+        await w.StopAsync();
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => w.StartAsync());
+        Assert.Equal("alert_dispatch_worker_stopped", ex.Message);
+        Assert.False(w.IsRunning);
+    }
+
+    [Fact]
     public async Task An_alert_raised_on_the_channel_is_delivered_through_the_sender()
     {
         var (ch, _, t, w) = Make();

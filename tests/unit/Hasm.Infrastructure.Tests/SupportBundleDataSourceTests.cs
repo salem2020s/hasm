@@ -39,6 +39,16 @@ public sealed class SupportBundleDataSourceTests
     }
 
     [Fact]
+    public async Task A_malformed_scope_connection_string_is_one_failed_scope_and_the_others_still_run()   // review L-4 of LW-M12
+    {
+        var ok = "Host=127.0.0.1;Port=1;Database=x;Username=u;Password=p;Timeout=2;Pooling=false";
+        var data = await new SupportBundleDataSource(new Health(), ok, _ => Task.FromResult<IReadOnlyList<BundleScope>>([new("company:bad", "this is not a connection string;;=="), new("company:next", ok)])).CollectAsync(CancellationToken.None);
+        Assert.Contains(data.Health, h => h.Component == "schema-company-bad" && h.Detail == "journal_unreadable");
+        Assert.Contains(data.Health, h => h.Component == "schema-company-next" && h.Detail == "journal_unreadable");   // the scope after the bad one was still attempted
+        Assert.Contains(data.Health, h => h.Component == "schema-system");
+    }
+
+    [Fact]
     public async Task A_failing_health_snapshot_is_a_health_row_not_an_exception()
     {
         var cs = "Host=127.0.0.1;Port=1;Database=x;Username=u;Password=p;Timeout=2;Pooling=false";

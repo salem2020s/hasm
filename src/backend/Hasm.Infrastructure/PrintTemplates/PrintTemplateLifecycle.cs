@@ -33,6 +33,7 @@ public interface IPrintTemplatePort
     Task<ConfigResult<PrintTemplateSealView>> SealDocumentAsync(Guid actor, Guid companyId, string documentType, Guid documentId, Guid templateId, int? version, CancellationToken ct);
     Task<PrintTemplateSealView?> GetSealAsync(Guid companyId, string documentType, Guid documentId, CancellationToken ct);
     Task<PrintTemplateVersionView?> GetVersionAsync(Guid companyId, Guid templateId, int version, CancellationToken ct);
+    Task AuditPrintAsync(Guid actor, Guid companyId, string documentType, Guid documentId, Guid templateId, int version, bool firstPrint, CancellationToken ct);
 }
 
 public sealed class PrintTemplateServicePort(PrintTemplateService s) : IPrintTemplatePort
@@ -44,6 +45,7 @@ public sealed class PrintTemplateServicePort(PrintTemplateService s) : IPrintTem
     public Task<ConfigResult<PrintTemplateSealView>> SealDocumentAsync(Guid actor, Guid companyId, string documentType, Guid documentId, Guid templateId, int? version, CancellationToken ct) => s.SealDocumentAsync(actor, companyId, documentType, documentId, templateId, version, ct);
     public Task<PrintTemplateSealView?> GetSealAsync(Guid companyId, string documentType, Guid documentId, CancellationToken ct) => s.GetSealAsync(companyId, documentType, documentId, ct);
     public Task<PrintTemplateVersionView?> GetVersionAsync(Guid companyId, Guid templateId, int version, CancellationToken ct) => s.GetVersionAsync(companyId, templateId, version, ct);
+    public Task AuditPrintAsync(Guid actor, Guid companyId, string documentType, Guid documentId, Guid templateId, int version, bool firstPrint, CancellationToken ct) => s.AuditPrintAsync(actor, companyId, documentType, documentId, templateId, version, firstPrint, ct);
 }
 
 /// <summary>

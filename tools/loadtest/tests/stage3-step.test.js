@@ -49,7 +49,7 @@ test("endurance drift: equal windows, first and last window P95 and their ratio 
   const mkS = (at, cor) => ({ s: "x", cls: "screen", v: 0, at, svc: cor, cor, st: 200 });
   const samples = [mkS(0, 9999), ...[1000, 1100].map((t) => mkS(t, 10)), ...[2000, 2100].map((t) => mkS(t, 20)), ...[3000, 3100].map((t) => mkS(t, 40)), ...[4000, 4100].map((t) => mkS(t, 80))];
   const [d] = K.enduranceDrift(samples, { warmupMs: 500, durationMs: 4500, windows: 4 });
-  assert.deepEqual(d.windows.map((w) => w.correctedP95), [10, 20, 40, 80]); assert.equal(d.firstOverLastRatio, 8);
+  assert.deepEqual(d.windows.map((w) => w.correctedP95), [10, 20, 40, 80]); assert.equal(d.lastOverFirstRatio, 8);
 });
 
 test("step command against the stub: one run per step, knee reported not judged, invariants hold, verdict null", async () => {
@@ -93,8 +93,17 @@ test("growth command: only screens and reports run, no write is issued, the repo
   assert.equal(r.report.label.level, "S1"); assert.ok(r.report.label.measuredVolumes && Object.keys(r.report.label.measuredVolumes).length > 0);
   assert.ok(r.report.classes.every((c) => c.cls === "screen" || c.cls === "report"));
   const nonGet = stub.state.requests.slice(before).filter((q) => q.method !== "GET");
-  assert.ok(nonGet.every((q) => /login|session|company/i.test(q.path)), `growth must not write: ${JSON.stringify(nonGet.slice(0, 5).map((q) => q.method + " " + q.path))}`);
+  // review M-1 (MC) of LW-M12: the only non-GET requests allowed are the sign-in calls; every route of the product is under /api/v1/company, so the old allow-list matched everything and proved nothing
+  assert.ok(nonGet.every((q) => q.method === "POST" && /^\/api\/v1\/(auth\/login|session\/company)$/.test(String(q.path).split("?")[0])), `growth must not write: ${JSON.stringify(nonGet.slice(0, 5).map((q) => q.method + " " + q.path))}`);
   await assert.rejects(() => run("growth", stub, { level: "bad level!" }), (e) => e.code === "bad_argument");
+});
+
+test("growth guard can fail: a command WITH a write share does issue non-GET product requests that the growth predicate would reject", async () => {
+  const stub = await seededStub(); const before = stub.state.requests.length;
+  await run("step", stub, { steps: "2", "step-seconds": "1" });
+  const nonGet = stub.state.requests.slice(before).filter((q) => q.method !== "GET");
+  const productWrites = nonGet.filter((q) => !(q.method === "POST" && /^\/api\/v1\/(auth\/login|session\/company)$/.test(String(q.path).split("?")[0])));
+  assert.ok(productWrites.length > 0, "the step command (with writes) must create product rows, otherwise the growth assertion above proves nothing");
 });
 
 test("no secret appears in any step, endurance or growth report (canary)", async () => {

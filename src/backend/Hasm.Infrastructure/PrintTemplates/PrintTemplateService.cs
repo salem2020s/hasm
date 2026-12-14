@@ -25,6 +25,8 @@ public static class PrintTemplateAuditEvents
     public const short VersionAdded = 2721;
     public const short ActiveChanged = 2722;
     public const short DocumentSealed = 2723;
+    /// <summary>LW-M12 intake (review M-2): one event per DELIVERED PDF (first print and every reprint), so exports of issued documents are traceable.</summary>
+    public const short DocumentPrinted = 2724;
 }
 
 /// <summary>
@@ -169,6 +171,17 @@ public sealed class PrintTemplateService(CompanyDatabaseResolver resolver, Compa
             return ConfigResult<PrintTemplateSealView>.Ok((await GetSealAsync(companyId, documentType, documentId, ct))!);
         }
         catch (Abort a) { return Failed<PrintTemplateSealView>(a); }
+    }
+
+    /// <summary>Appends the audit event of a delivered PDF (review M-2 of LW-M12). Audit only: no business row changes.</summary>
+    public async Task AuditPrintAsync(Guid actor, Guid companyId, string documentType, Guid documentId, Guid templateId, int version, bool firstPrint, CancellationToken ct = default)
+    {
+        if (actor == Guid.Empty || documentId == Guid.Empty || templateId == Guid.Empty) throw new ArgumentException("print audit input invalid");
+        await transactions.ExecuteAsync(companyId, async work =>
+        {
+            await work.AppendAuditAsync(new AuditEventData(PrintTemplateAuditEvents.DocumentPrinted, ActorUserId: actor, SubjectId: documentId, Detail: $"print template document printed type={documentType} document={documentId:N} template={templateId:N} version={version} first={(firstPrint ? "yes" : "no")}"), ct);
+            return true;
+        }, ct);
     }
 
     private static readonly string TemplateSelect = $"SELECT t.{T.Id}, t.{T.Code}, t.{T.DocumentType}, t.{T.PaperSize}, t.{T.NameAr}, t.{T.NameEn}, t.{T.IsActive}, t.{T.Revision}, coalesce((SELECT max(v.{V.Version}) FROM {V.Table} v WHERE v.{V.TemplateId} = t.{T.Id}), 0) FROM {T.Table} t";

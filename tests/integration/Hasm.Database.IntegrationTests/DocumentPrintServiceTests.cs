@@ -27,11 +27,11 @@ public class DocumentPrintServiceTests : B6TestBase
     {
         await PrepareB6();
         Svc = new PrintTemplateService(Resolver, Atx, Clock);
-        Who = new Principals { Current = new PrintTemplatePrincipal(Actor, Company.Id, new HashSet<string>(permissions.Length == 0 ? All : permissions)) };
+        Who = new Principals { Current = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string>(permissions.Length == 0 ? All : permissions)) };
         var dicts = new PrintDocumentDictionaries();
         var port = new PrintTemplateServicePort(Svc);
         Life = new PrintTemplateLifecycle(port, Who, dicts);
-        Print = new DocumentPrintService(port, new PrintTemplateServiceCatalog(Svc), new ServicePrintDocumentSource(Journal, new CashVoucherService(Resolver, Atx, Clock)), Life, Who, dicts);
+        Print = new DocumentPrintService(port, new PrintTemplateServiceCatalog(Svc), new ServicePrintDocumentSource(JMg, new CashVoucherManagementService(Rbac, new CashVoucherService(Resolver, Atx, Clock))), Life, Who, dicts);
     }
 
     private static string Q(string s) => System.Text.Json.JsonSerializer.Serialize(s);
@@ -71,6 +71,21 @@ public class DocumentPrintServiceTests : B6TestBase
         var seal = (await Svc.GetSealAsync(Company.Id, PrintDocumentTypes.JournalEntry, entry))!;
         Assert.Equal((1, PrintTemplateService.BodyHash(JournalBody("Journal"))), (seal.Version, seal.BodySha256));
         Assert.Equal(1L, await Events(PrintTemplateAuditEvents.DocumentSealed));
+    }
+
+    [PostgresFact]
+    public async Task A_user_without_the_document_view_permission_gets_not_found_and_nothing_is_sealed_and_a_delivered_print_is_audited()   // review H-1 and M-2 of LW-M12
+    {
+        await Prep();
+        var (_, entry) = await Ready();
+        Who.Current = new PrintTemplatePrincipal(Guid.NewGuid(), Company.Id, new HashSet<string>(All));          // holds the print permission, is nobody in the company: no journal.view anywhere
+        var denied = await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, PaperSize.A4, "en");
+        Assert.Equal((ConfigStatus.NotFound, "print_document_not_found"), (denied.Status, denied.Code));          // answered like a missing document: no existence leak
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));                                    // and no permanent seal written on a document the user may not see
+        Assert.Equal(0L, await Events(PrintTemplateAuditEvents.DocumentPrinted));
+        Who.Current = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string>(All));                 // the company administrator holds journal.view
+        Ok(await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, PaperSize.A4, "en"));
+        Assert.Equal(1L, await Events(PrintTemplateAuditEvents.DocumentPrinted));
     }
 
     [PostgresFact]

@@ -26,7 +26,7 @@ public sealed class DocumentPrintService(IPrintTemplatePort port, IPrintTemplate
         if (dictionaries.For(documentType) is not { } dict) return Fail(ConfigStatus.Invalid, "document_type_not_registered");
         var arabic = language == "ar";
 
-        var doc = await source.LoadAsync(p.CompanyId, documentType, documentId, arabic, ct);
+        var doc = await source.LoadAsync(p.CompanyId, p.UserId, documentType, documentId, arabic, ct);
         if (doc is null) return Fail(ConfigStatus.NotFound, "print_document_not_found");
 
         var firstPrint = false;
@@ -38,6 +38,11 @@ public sealed class DocumentPrintService(IPrintTemplatePort port, IPrintTemplate
             var candidates = (await catalog.ListAsync(p.CompanyId, documentType, ct)).Where(t => t.IsActive && t.Paper == wanted && t.DocumentType == documentType).ToList();
             if (candidates.Count == 0) return Fail(ConfigStatus.NotFound, "print_template_not_found");
             if (candidates.Count > 1) return Fail(ConfigStatus.Conflict, "print_template_ambiguous");
+            // review M-1 of LW-M12: lay the candidate version out BEFORE sealing; a layout failure must never leave a permanent seal on a document that then cannot be printed
+            var candidate = await port.GetVersionAsync(p.CompanyId, candidates[0].Id, candidates[0].LatestVersion, ct);
+            if (candidate is null) return Fail(ConfigStatus.NotFound, "print_template_version_not_found");
+            var dry = PrintPdfRenderer.Render(candidate.Body, dict, doc.Render, new PrintLayoutOptions(candidates[0].Paper, arabic, thermalWidthMm, MaxPages: 200), _limits);
+            if (!dry.IsOk) return Fail(ConfigStatus.Invalid, "print_layout_failed:" + dry.Error);
             var sealed1 = await lifecycle.SealAsync(documentType, documentId, candidates[0].Id, null, ct);
             if (sealed1.IsOk) { seal = sealed1.Value; firstPrint = true; }
             else if (sealed1.Code == "document_already_sealed") seal = await port.GetSealAsync(p.CompanyId, documentType, documentId, ct);   // a concurrent first print won: use ITS version
@@ -53,7 +58,10 @@ public sealed class DocumentPrintService(IPrintTemplatePort port, IPrintTemplate
         if (version is null || template is null) return Fail(ConfigStatus.NotFound, "print_template_version_not_found");
         var rendered = PrintPdfRenderer.Render(version.Body, dict, doc.Render, new PrintLayoutOptions(template.Paper, arabic, thermalWidthMm, MaxPages: 200), _limits);
         if (!rendered.IsOk) return Fail(ConfigStatus.Invalid, "print_layout_failed:" + rendered.Error);
-        return ConfigResult<PrintedDocument>.Ok(new PrintedDocument(rendered.Pdf!, FileName(documentType, doc.Number, documentId), seal.TemplateId, seal.Version, firstPrint));
+        // review M-2 of LW-M12: one audit event per delivered PDF; a failed audit refuses delivery (fail closed)
+        try { await port.AuditPrintAsync(p.UserId, p.CompanyId, documentType, documentId, seal.TemplateId, seal.Version, firstPrint, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return Fail(ConfigStatus.Conflict, "print_audit_failed"); }
+        return ConfigResult<PrintedDocument>.Ok(new PrintedDocument(rendered.Pdf!, FileName(documentType, doc.Number, documentId), seal.TemplateId, seal.Version, firstPrint, doc.Status));
     }
 
     private static string FileName(string type, string? number, Guid id)

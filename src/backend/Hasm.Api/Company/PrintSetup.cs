@@ -28,7 +28,7 @@ public static class PrintSetup
         services.AddSingleton<IPrintDataDictionaryProvider>(new PrintDocumentDictionaries());
         services.AddSingleton<IPrintTemplatePort>(sp => new PrintTemplateServicePort(sp.GetRequiredService<PrintTemplateService>()));
         services.AddSingleton<IPrintTemplateCatalog>(sp => new PrintTemplateServiceCatalog(sp.GetRequiredService<PrintTemplateService>()));
-        services.AddSingleton<IPrintDocumentSource>(sp => new ServicePrintDocumentSource(sp.GetRequiredService<JournalService>(), sp.GetRequiredService<CashVoucherService>()));
+        services.AddSingleton<IPrintDocumentSource>(sp => new ServicePrintDocumentSource(sp.GetRequiredService<JournalManagementService>(), sp.GetRequiredService<CashVoucherManagementService>()));
         services.AddSingleton<IPrintAccess>(sp => new SessionPrintAccess(sp.GetRequiredService<AccessService>()));
         services.AddScoped<HttpPrintPrincipalSource>();
         services.AddScoped<IPrintTemplatePrincipalSource>(sp => sp.GetRequiredService<HttpPrintPrincipalSource>());

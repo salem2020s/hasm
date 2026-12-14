@@ -99,10 +99,12 @@ function mixedOptions(a) {
 async function mixedOnce({ a, first, measured, clientFactory, approverFactory, now, seed, year, signal, clock, onLog, optsOverride = {}, ratioOverride = null, tagSalt = "" }) {
   const { opts: base, ratio: baseRatio, bucketMs } = mixedOptions(a);
   const opts = { ...base, ...optsOverride }; const ratio = ratioOverride || baseRatio;
-  const approver = approverFactory ? await approverFactory() : null;
-  const writeCtx = await buildWriteContext({ first, approver, seed, year, runTag: runTagOf(`${seed}${opts.vus}${opts.durationMs}${tagSalt}`, now) });
+  // review M-1 (MC) of LW-M12: a ratio without a write share (growth) must not run ANY write, not even the setup writes of the write context (units, groups, items): that would change the volume being measured
+  const needsWrites = ratio.write > 0;
+  const approver = needsWrites && approverFactory ? await approverFactory() : null;
+  const writeCtx = needsWrites ? await buildWriteContext({ first, approver, seed, year, runTag: runTagOf(`${seed}${opts.vus}${opts.durationMs}${tagSalt}`, now) }) : null;
   const readCtx = await M.buildReadContext({ first, year, measured });
-  const run = await M.runMixed({ clientFactory, readCtx, writeCtx, writeScenarios: selectWrites(null), readMembers: [...M.SEARCH, ...M.SCREEN, ...M.REPORT], opts, ratio, seed, signal, clock,
+  const run = await M.runMixed({ clientFactory, readCtx, writeCtx, writeScenarios: needsWrites ? selectWrites(null) : [], readMembers: [...M.SEARCH, ...M.SCREEN, ...M.REPORT], opts, ratio, seed, signal, clock,
     onProgress: ({ elapsedMs, samples }) => onLog && onLog(`progress: ${Math.round(elapsedMs / 1000)}s, ${samples} operations`) });
   const sum = M.summarizeMixed(run.samples, { warmupMs: opts.warmupMs, bucketMs, durationMs: Math.min(run.elapsedMs, opts.durationMs) });
   return { opts, ratio, bucketMs, run, sum, writeCtx };
@@ -128,7 +130,7 @@ COMMANDS.mixed = {
       notVerified: [...(opts.durationMs < 3600 * 1000 ? [`NOT VERIFIED: the 60-minute acceptance run (planned duration of this run: ${opts.durationMs / 1000} s)`] : []), ...(run.stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${run.stopReason})`] : []),
         ...NOT_IMPLEMENTED.map((n) => `NOT VERIFIED: scenario ${n.id} did not run (${n.reason})`)],
       extra: { planDigest: run.plan.digest, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, rampUpSeconds: opts.rampUpMs / 1000, warmupSeconds: opts.warmupMs / 1000, thinkMs: opts.thinkMs, thinkDistribution: opts.thinkDistribution, ratio, readSplit: M.READ_SPLIT, bucketSeconds: bucketMs / 1000, ratioIsProposal: true },
-        run: { stopReason: run.stopReason, elapsedSeconds: Math.round(run.elapsedMs) / 1000 }, classes: sum.perClass, scenarios: sum.aggregate.perScenario, overall: sum.aggregate.overall, throughput: sum.aggregate.throughput, members: run.members, invariants, writeRunTag: writeCtx.runTag } });
+        run: { stopReason: run.stopReason, elapsedSeconds: Math.round(run.elapsedMs) / 1000 }, classes: sum.perClass, scenarios: sum.aggregate.perScenario, overall: sum.aggregate.overall, throughput: sum.aggregate.throughput, members: run.members, invariants, writeRunTag: writeCtx?.runTag } });
     return { report, sections: classSection(sum.perClass) };
   },
 };
@@ -216,8 +218,8 @@ COMMANDS.endurance = {
     const validity = validityFlags({ measured: flatten(volumes), elapsedMs: run.elapsedMs, plannedDurationMs: opts.durationMs, stopReason: run.stopReason, invariants });
     const report = baseReport({ command: "endurance", commit: ctx.commit, seed: ctx.seed, startedAtUtc, finishedAtUtc: ctx.now().toISOString(), environment: hostFacts(), volumes, validity,
       notVerified: [...(opts.durationMs < 4 * 3600 * 1000 ? [`NOT VERIFIED: the 4-hour endurance run (planned duration of this run: ${opts.durationMs / 1000} s)`] : []), ...(run.stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${run.stopReason})`] : []), "NOT VERIFIED: server-side memory, connection and bloat growth (needs operator sampling)"],
-      extra: { planDigest: run.plan.digest, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, warmupSeconds: opts.warmupMs / 1000, ratio, windows, hardMaximumSeconds: soak.HARD_MAX_DURATION_MS / 1000 }, classes: sum.perClass, drift, overall: sum.aggregate.overall, invariants, writeRunTag: writeCtx.runTag } });
-    const sec = [...classSection(sum.perClass), "## Drift (corrected P95 per window, milliseconds)", "", ...drift.map((d) => `- ${d.cls}: ${d.windows.map((w) => f3(w.correctedP95)).join(" / ")} (last over first ${f3(d.firstOverLastRatio)})`), ""];
+      extra: { planDigest: run.plan.digest, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, warmupSeconds: opts.warmupMs / 1000, ratio, windows, hardMaximumSeconds: soak.HARD_MAX_DURATION_MS / 1000 }, classes: sum.perClass, drift, overall: sum.aggregate.overall, invariants, writeRunTag: writeCtx?.runTag } });
+    const sec = [...classSection(sum.perClass), "## Drift (corrected P95 per window, milliseconds)", "", ...drift.map((d) => `- ${d.cls}: ${d.windows.map((w) => f3(w.correctedP95)).join(" / ")} (last over first ${f3(d.lastOverFirstRatio)})`), ""];
     return { report, sections: sec };
   },
 };

@@ -75,6 +75,6 @@ public sealed class SupportBundleDataSource(IBundleHealthSnapshot health, string
             await tx.RollbackAsync(ct);
             return new SchemaLevelInput(scope.Name, versions, versions.Count);
         }
-        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException or System.Net.Sockets.SocketException or InvalidCastException) { return null; }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException or System.Net.Sockets.SocketException or InvalidCastException or ArgumentException) { return null; }   // ArgumentException: a malformed scope connection string must not abort the other scopes (review L-4 of LW-M12)
     }
 }

@@ -332,6 +332,7 @@ public class PrintTemplateRenderingTests
         public Task<ConfigResult<PrintTemplateView>> ReactivateAsync(Guid a, Guid c, Guid t, long rev, CancellationToken ct) { Calls.Add("Reactivate"); return Task.FromResult(ConfigResult<PrintTemplateView>.Ok(Template!)); }
         public Task<ConfigResult<PrintTemplateSealView>> SealDocumentAsync(Guid a, Guid c, string dt, Guid d, Guid t, int? version, CancellationToken ct) { Calls.Add("Seal:" + version); Seal = new PrintTemplateSealView(dt, d, t, version!.Value, Versions[version.Value].BodySha256, a, DateTimeOffset.UnixEpoch); return Task.FromResult(ConfigResult<PrintTemplateSealView>.Ok(Seal)); }
         public Task<PrintTemplateSealView?> GetSealAsync(Guid c, string dt, Guid d, CancellationToken ct) { Calls.Add("GetSeal"); return Task.FromResult(Seal); }
+        public Task AuditPrintAsync(Guid actor, Guid c, string dt, Guid d, Guid t, int v, bool first, CancellationToken ct) { Calls.Add("AuditPrint"); return Task.CompletedTask; }
         public Task<PrintTemplateVersionView?> GetVersionAsync(Guid c, Guid t, int v, CancellationToken ct) { Calls.Add("GetVersion"); return Task.FromResult(Versions.TryGetValue(v, out var x) ? x : null); }
     }
 

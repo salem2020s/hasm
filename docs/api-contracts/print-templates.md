@@ -1,9 +1,9 @@
 # API contract: print templates and document printing (phase 3.26)
 
-Status: DELIVERED INERT by LW-M12 M-A. Not reachable until Cloud registers the four permissions and wires `AddHasmPrintApi` / `MapHasmPrintApi` (see `docs/evidence/lw-m12/M-A/WIRING-REQUEST.md`). Until then every route answers `501 {"error":"print_not_enabled"}`.
+Status: DELIVERED by LW-M12 M-A, WIRED by the Cloud intake (permissions registered in no preset role, so nobody can use it until a role is granted; see `docs/evidence/lw-m12/INTAKE.md`). Originally INERT: Not reachable until Cloud registers the four permissions and wires `AddHasmPrintApi` / `MapHasmPrintApi` (see `docs/evidence/lw-m12/M-A/WIRING-REQUEST.md`). Until then every route answers `501 {"error":"print_not_enabled"}`.
 
 Common rules: base `/api/v1/company/print`; the company and the acting user come ONLY from the server session (never from the path, query or body: a `companyId`/`userId` property is refused); responses are `Cache-Control: no-store` with `X-Content-Type-Options: nosniff`; unknown query parameters or body properties, duplicate properties, malformed JSON are `400 {"error":"invalid_request","fields":[{"field":..,"code":..}]}`; permission failures are `403 {"error":"forbidden"}`; request header `X-Hasm-Request` and the cookie rules of the other company endpoints apply (global middleware).
-Permissions (registered in no preset): `company.printtemplates.design`, `.publish`, `.retire`, `.print`. Reading templates needs any one of the four.
+Permissions (registered in no preset; `publish` and `retire` are privileged): `company.printtemplates.design`, `.publish`, `.retire`, `.print`. Reading templates needs any one of the four.
 
 ## Templates
 | Method and path | Permission | Notes |
@@ -25,6 +25,12 @@ Template: `{id, code, documentType, paper, nameAr, nameEn, isActive, revision, l
 - First print: exactly one ACTIVE template of that document type and paper (default `a4`) must exist (`404 print_template_not_found`, `409 print_template_ambiguous`); its latest version is SEALED to the document once. Every later print uses the sealed version (the requested `paper` is then ignored: the sealed template's paper is used), after the stored body hash is re-verified (`409 sealed_body_integrity_failed`); the template may be retired in between.
 - Answer `200 application/pdf` as an ATTACHMENT (`Content-Disposition: attachment; filename="journal_entry-<number>.pdf"`), headers `X-Print-Template-Id`, `X-Print-Template-Version`, `X-Print-First: true|false`. The PDF is deterministic: same sealed version and same data = identical bytes.
 - Other refusals: `400 print_language_invalid`, `400 print_request_invalid`, `404 print_document_not_found`, `400 print_layout_failed:<code>` (for example `print_too_many_pages`, `print_row_too_tall`, `barcode_too_wide`, `placeholder_value_missing`).
+
+### Intake corrections (Cloud review of LW-M12, binding)
+- **Document authorization (H-1):** printing loads the document THROUGH THE USER'S OWN VIEW PERMISSION: `company.journal.view` for a journal entry (branch coverage as the journal read path) and `company.cashvouchers.view` WITH the voucher's branch scope for a cash voucher, in addition to `company.printtemplates.print`. A user who may not view the document gets `404 print_document_not_found` (no existence leak) and nothing is sealed.
+- **Seal only after a successful layout (M-1):** the candidate version is laid out BEFORE it is sealed; a layout refusal (`print_layout_failed:<code>`) leaves no seal, so a corrected template can still be used for that document.
+- **Export admission and audit (M-2):** the print route takes an `ExportGate` slot like every report export (`429 export_busy` / `export_rate_limited`, `Retry-After`), and every DELIVERED PDF (first print and reprint) appends audit event 2724 (`DocumentPrinted`); a failed audit refuses delivery (`409 print_audit_failed`).
+- **Status in the dictionaries (M-4):** both dictionaries expose `doc.status` (journal: `Posted`/`REVERSED`; voucher: `Approved`/`VOID`/`REVERSED`, localized) so a template can mark a reversed or voided document; the response carries `X-Print-Document-Status`. A template that does not print `doc.status` prints a reversed document like a valid one: template authors should include it.
 
 ## Template body format (N-326-1: the vocabulary is the existing closed one)
 `{"v":1,"nodes":[ node, ... ]}` with nodes

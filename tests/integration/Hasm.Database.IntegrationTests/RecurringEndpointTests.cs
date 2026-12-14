@@ -149,25 +149,22 @@ public class RecurringEndpointTests : B6TestBase
     }
 
     [PostgresFact]
-    public async Task Retry_moves_a_failed_run_back_to_claimed_with_the_session_actor_and_an_audit_event_and_refuses_everything_else()
+    public async Task Retry_is_disabled_fail_closed_answers_501_and_writes_nothing_while_the_request_shape_is_still_validated()
     {
         await Host();
         var t = Guid.NewGuid();
         var failed = await Failed(t, 0, Today.AddDays(-1));
         var other = Guid.NewGuid();
+        var before = (await Ledger.GetAsync(Company.Id, failed.Id))!;
         Access_.Principal = new RecurringApiPrincipal(other, Company.Id, new HashSet<string>(All));          // a different session user retries
-        Assert.Equal(HttpStatusCode.PreconditionRequired, (await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", new { reason = "x", userId = Guid.NewGuid() }, ifMatch: $"\"{failed.Revision}\"")).Status);   // no body, no forged actor
-        Assert.Equal(HttpStatusCode.PreconditionFailed, (await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: "\"999\"")).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: "abc")).Status);
-        var ok = await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: $"\"{failed.Revision}\"");
-        Assert.Equal(HttpStatusCode.OK, ok.Status);
-        Assert.Equal(("claimed", 2, other), (ok.Json.GetProperty("status").GetString(), ok.Json.GetProperty("attempt").GetInt32(), ok.Json.GetProperty("claimedBy").GetGuid()));
-        Assert.Equal(1L, await Events(RecurringAuditEvents.RunRetried));
-        var again = await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: "\"" + ok.Json.GetProperty("revision").GetInt64() + "\"");
-        Assert.Equal((HttpStatusCode.Conflict, "recurring_run_state_conflict"), (again.Status, Err(again.Json)));    // only a Failed run can be retried
-        Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, $"{B}/runs/{Guid.NewGuid()}/retry", ifMatch: "\"1\"")).Status);
-        Assert.Equal(1L, await Events(RecurringAuditEvents.RunRetried));
+        var off = await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: $"\"{failed.Revision}\"");
+        Assert.Equal((HttpStatusCode.NotImplemented, "recurring_retry_not_available"), (off.Status, Err(off.Json)));
+        Access_.Principal = new RecurringApiPrincipal(other, Company.Id, new HashSet<string> { RecurringApiPermissions.View });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, $"{B}/runs/{failed.Id}/retry", ifMatch: $"\"{failed.Revision}\"")).Status);
+        var row = (await Ledger.GetAsync(Company.Id, failed.Id))!;
+        Assert.Equal((before.Status, before.Attempt, before.Revision), (row.Status, row.Attempt, row.Revision));                                                               // still Failed, same attempt: the disabled route wrote nothing
+        Assert.Equal(0L, await Events(RecurringAuditEvents.RunRetried));
     }
 
     [PostgresFact]

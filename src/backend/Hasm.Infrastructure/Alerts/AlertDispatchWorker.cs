@@ -26,6 +26,7 @@ public sealed class AlertDispatchWorker : IAlertSubscriber, IAsyncDisposable
     private IDisposable? subscription;
     private CancellationTokenSource? cts;
     private Task? loop;
+    private bool stopped;   // the queue writer is completed by StopAsync for good: a restart would silently drop every alert, so it is refused (review L-3 of LW-M12)
     private readonly object gate = new();
 
     public AlertDispatchWorker(AlertChannel channel, SmtpAlertSender sender, AlertDispatchOptions? options = null)
@@ -53,6 +54,7 @@ public sealed class AlertDispatchWorker : IAlertSubscriber, IAsyncDisposable
     {
         lock (gate)
         {
+            if (stopped) throw new InvalidOperationException("alert_dispatch_worker_stopped");   // create a new worker instead
             if (loop is not null) return Task.CompletedTask;   // idempotent
             cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             subscription = channel.Subscribe(this);
@@ -90,7 +92,7 @@ public sealed class AlertDispatchWorker : IAlertSubscriber, IAsyncDisposable
     public async Task StopAsync(CancellationToken ct = default)
     {
         Task? running; CancellationTokenSource? source; IDisposable? sub;
-        lock (gate) { running = loop; source = cts; sub = subscription; subscription = null; }
+        lock (gate) { running = loop; source = cts; sub = subscription; subscription = null; stopped = true; }
         sub?.Dispose();
         queue.Writer.TryComplete();
         source?.Cancel();

@@ -48,7 +48,7 @@ public class PrintEndpointTests : B6TestBase
     private async Task Host(params string[] permissions)
     {
         await PrepareB6();
-        Access_ = new FakeAccess { Principal = new PrintTemplatePrincipal(Actor, Company.Id, new HashSet<string>(permissions.Length == 0 ? All : permissions)) };
+        Access_ = new FakeAccess { Principal = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string>(permissions.Length == 0 ? All : permissions)) };
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddAuthentication("T").AddScheme<AuthenticationSchemeOptions, AllowAll>("T", _ => { });
@@ -57,7 +57,9 @@ public class PrintEndpointTests : B6TestBase
         builder.Services.AddSingleton(Atx);
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton(Journal);
-        builder.Services.AddSingleton(new CashVoucherService(Resolver, Atx, Clock));
+        builder.Services.AddSingleton(JMg);
+        builder.Services.AddSingleton(new CashVoucherManagementService(Rbac, new CashVoucherService(Resolver, Atx, Clock)));
+        builder.Services.AddSingleton(new Hasm.Infrastructure.Reporting.ExportGate(new Hasm.Infrastructure.Reporting.ReportOptions(), Clock));
         builder.Services.AddHasmPrintApi();
         builder.Services.AddSingleton<IPrintAccess>(Access_);               // the last registration wins
         App = builder.Build();
@@ -191,10 +193,10 @@ public class PrintEndpointTests : B6TestBase
         };
         foreach (var (perm, run) in cases)
         {
-            Access_.Principal = new PrintTemplatePrincipal(Actor, Company.Id, All.Where(p => p != perm).ToHashSet());   // everything EXCEPT the one needed
+            Access_.Principal = new PrintTemplatePrincipal(Admin.Id, Company.Id, All.Where(p => p != perm).ToHashSet());   // everything EXCEPT the one needed
             Assert.Equal(HttpStatusCode.Forbidden, await run());
         }
-        Access_.Principal = new PrintTemplatePrincipal(Actor, Company.Id, new HashSet<string>());                       // holds none: not even a read
+        Access_.Principal = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string>());                       // holds none: not even a read
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, T)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, $"{T}/{id}")).Status);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Pv.Table}"));                                          // nothing was written by the refused calls

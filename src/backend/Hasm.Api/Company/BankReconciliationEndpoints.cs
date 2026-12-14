@@ -12,6 +12,8 @@ namespace Hasm.Api.Company;
 public static class BankReconciliationEndpoints
 {
     private const string Base = "/api/v1/company/bank-reconciliation";
+    private sealed class JsonBodyLimit : Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata { public long? MaxRequestBodySize => ReconGate.MaxJsonBytes; }
+    private sealed class StatementBodyLimit : Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata { public long? MaxRequestBodySize => Hasm.Infrastructure.BankReconciliation.ReconciliationSessionManager.MaxSourceBytes; }
     private static readonly string[] NoQuery = [];
     private static readonly string[] SuggestQuery = ["dateWindowDays", "maxGroupSize", "allowPartial"];
     private static readonly string[] PageQuery = ["limit", "offset"];
@@ -21,17 +23,17 @@ public static class BankReconciliationEndpoints
     public static void MapBankReconciliationEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup(Base).RequireAuthorization();
-        g.MapPost("/accounts/{bankAccountId:guid}/sessions", OpenSession);
+        g.MapPost("/accounts/{bankAccountId:guid}/sessions", OpenSession).WithMetadata(new JsonBodyLimit());
         g.MapGet("/sessions/{sessionId:guid}", GetSession);
-        g.MapPost("/accounts/{bankAccountId:guid}/statements", ImportStatement);
+        g.MapPost("/accounts/{bankAccountId:guid}/statements", ImportStatement).WithMetadata(new StatementBodyLimit());
         g.MapGet("/accounts/{bankAccountId:guid}/statement-lines/unmatched", UnmatchedLines);
         g.MapGet("/accounts/{bankAccountId:guid}/suggestions", Suggestions);
         g.MapGet("/accounts/{bankAccountId:guid}/difference", Difference);
-        g.MapPost("/sessions/{sessionId:guid}/matches", Match);
-        g.MapPost("/matches/{matchId:guid}/void", VoidMatch);
-        g.MapPost("/sessions/{sessionId:guid}/review", Review);
+        g.MapPost("/sessions/{sessionId:guid}/matches", Match).WithMetadata(new JsonBodyLimit());
+        g.MapPost("/matches/{matchId:guid}/void", VoidMatch).WithMetadata(new JsonBodyLimit());
+        g.MapPost("/sessions/{sessionId:guid}/review", Review).WithMetadata(new JsonBodyLimit());
         g.MapGet("/flags", Flags);
-        g.MapPost("/flags/{flagId:guid}/acknowledge", Acknowledge);
+        g.MapPost("/flags/{flagId:guid}/acknowledge", Acknowledge).WithMetadata(new JsonBodyLimit());
     }
 
     private static async Task<IResult?> Prologue(HttpContext http, IReconciliationAccess access, HttpReconciliationPrincipalSource principals, string permission, string[] allowedQuery, bool noBody)

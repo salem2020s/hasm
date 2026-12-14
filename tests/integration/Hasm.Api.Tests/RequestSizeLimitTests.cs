@@ -20,6 +20,9 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
     /// <summary>Routes whose documented limit is above 1 MiB although they are neither uploads nor imports.</summary>
     private static readonly Dictionary<string, string> LargeLimits = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["POST /api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements"] = "LW-M12 intake: the bank statement source file (ReconciliationSessionManager.MaxSourceBytes, 10 MiB), read with a bounded reader; an import of content whose path has no /import segment",
+        ["POST /api/v1/company/print/templates/{id:guid}/check"] = "LW-M12 intake: a print template body is a document (PrintTemplateService.MaxBodyChars, 1 MiB) plus the JSON envelope",
+        ["POST /api/v1/company/print/templates/{id:guid}/versions"] = "LW-M12 intake: a print template body is a document (PrintTemplateService.MaxBodyChars, 1 MiB) plus the JSON envelope",
         ["PUT /api/v1/company/statements/mapping"] = "FinancialStatementEndpoints: the documented limit of the statement mapping (2 MiB), unchanged by this test",
     };
 
@@ -61,6 +64,7 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
     /// <summary>The ceiling of a route listed in <see cref="LargerScalarBodies"/>: the master-data class limit. A body without any collection is never document-sized.</summary>
     private const long ScalarBodyCeiling = 64 * 1024;
 
+    private const string BankJson = "LW-M12 intake: bank reconciliation command read by a bounded JSON reader (ReconGate.MaxJsonBytes, 64 KiB): keeps the 64 KiB ceiling of its class";
     private const string MasterData = "master-data create with several free-text fields (codes, Arabic and English names, notes): keeps the 64 KiB limit of its class, the same as its PUT; not a state transition";
 
     /// <summary>
@@ -87,6 +91,11 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
         ["POST /api/v1/me/notes/"] = "personal note create (title of 200 characters and a text of up to 15000 characters, 4 bytes each at most): keeps the 64 KiB limit of its class, the same as its PUT; not a state transition",
         ["POST /api/v1/company/taxes/classes"] = MasterData,
         ["POST /api/v1/company/taxes/policy"] = "tax policy version (configuration create): keeps the 64 KiB limit of its class",
+        ["POST /api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/sessions"] = BankJson,
+        ["POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches"] = BankJson,
+        ["POST /api/v1/company/bank-reconciliation/matches/{matchId:guid}/void"] = BankJson,
+        ["POST /api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review"] = BankJson,
+        ["POST /api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge"] = BankJson,
         ["POST /api/v1/company/taxes/{id:guid}/rates"] = "sub-record create of the tax master data: keeps the 64 KiB limit of its class",
     };
 
@@ -141,7 +150,7 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
         Assert.True(small.Count > 110, $"Only {small.Count} small-body routes found; the rule is not applied to the real set.");
         Assert.Contains(small, r => r.Endpoint.Metadata.GetMetadata<IAcceptsMetadata>() is null);
         Assert.Contains(small, r => r.Endpoint.Metadata.GetMetadata<IAcceptsMetadata>() is not null);
-        var tooLarge = small.Where(r => Limit(r.Endpoint) is { } l && l > (LargerScalarBodies.ContainsKey($"{r.Method} {r.Pattern}") ? ScalarBodyCeiling : SmallLimit(r.Pattern)))
+        var tooLarge = small.Where(r => Limit(r.Endpoint) is { } l && l > (r.Pattern.Contains("/print/templates/") && r.Pattern.EndsWith("/check") || r.Pattern.Contains("/print/templates/") && r.Pattern.EndsWith("/versions") ? 1_300_000 : r.Pattern.EndsWith("/statements") && r.Pattern.Contains("bank-reconciliation") ? 10L * 1024 * 1024 : LargerScalarBodies.ContainsKey($"{r.Method} {r.Pattern}") ? ScalarBodyCeiling : SmallLimit(r.Pattern)))
             .Select(r => $"{r.Method} {r.Pattern} = {Limit(r.Endpoint)}").ToList();
         Assert.True(tooLarge.Count == 0, $"{tooLarge.Count} routes without a document payload carry a limit above {ActionLimit} bytes ({ImportActionLimit} under the imports; {ScalarBodyCeiling} when listed in LargerScalarBodies). " +
             "Use .WithMetadata(RequestLimits.Action):\n" + string.Join("\n", tooLarge));

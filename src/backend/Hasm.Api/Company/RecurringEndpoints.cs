@@ -1,3 +1,4 @@
+using Hasm.Api.Hosting;
 using System.Globalization;
 using System.Text.Json;
 using Hasm.Infrastructure.Recurring;
@@ -22,8 +23,8 @@ public static class RecurringEndpoints
         var g = app.MapGroup(Base).RequireAuthorization();
         g.MapGet("/templates/{templateId:guid}/runs", ListRuns);
         g.MapGet("/runs/{runId:guid}", GetRun);
-        g.MapPost("/runs/{runId:guid}/retry", Retry);
-        g.MapPost("/templates/{templateId:guid}/preview", Preview);
+        g.MapPost("/runs/{runId:guid}/retry", Retry).WithMetadata(RequestLimits.Action);
+        g.MapPost("/templates/{templateId:guid}/preview", Preview).WithMetadata(RequestLimits.Action);
     }
 
     private static async Task<IResult> ListRuns(Guid templateId, HttpContext http, IRecurringAccess access, HttpRecurringPrincipalSource principals, RecurringRunLedgerService ledger)
@@ -55,17 +56,17 @@ public static class RecurringEndpoints
         return new CompanyConfigurationEndpoints.EtagResult(run.Revision, RecurringApiBodies.Run(run));
     }
 
-    /// <summary>Retries a Failed run: moves it back to Claimed for another attempt (the service's only retry operation; it records no free-text reason, so the request takes none). Needs If-Match with the run revision.</summary>
+    /// <summary>DISABLED (fail closed): answers 501 <c>recurring_retry_not_available</c> after the permission and request-shape checks, writes nothing (review M-3 of LW-M12).</summary>
     private static async Task<IResult> Retry(Guid runId, HttpContext http, IRecurringAccess access, HttpRecurringPrincipalSource principals, RecurringRunLedgerService ledger)
     {
         var (p, failure) = await RecurringGate.Begin(http, access, principals, RecurringApiPermissions.Retry);
         if (failure is not null) return failure;
         if (RecurringGate.Unknown(http.Request, NoQuery) is { } u) return RecurringGate.Invalid(u);
         if (await RecurringGate.HasBody(http)) return RecurringGate.Invalid("body", "not_allowed");
-        if (!CompanyConfigurationEndpoints.TryReadIfMatch(http, out var revision)) return RecurringGate.Invalid("If-Match");
-        if (revision is null) return RecurringGate.Error(428, "precondition_required");
-        var r = await ledger.RetryAsync(p!.UserId, p.CompanyId, runId, revision.Value, http.RequestAborted);
-        return Hasm.Api.Company.CompanyConfigurationEndpoints.Map(r, RecurringApiBodies.Run, v => v.Revision);
+        // review M-3 of LW-M12: FAIL CLOSED. The ledger's RetryAsync moves a Failed run to Claimed, but nothing in the engine produces a document for a manually re-claimed run: it would sit in flight for the claim window, be failed
+        // again as claim_expired (the real failure reason lost) and burn an attempt. A truthful retry needs an engine-side requeue, which is a separate slice (owner decision N-321-1/2); until then the route authorizes, validates and answers 501.
+        _ = (ledger, p, runId);
+        return RecurringGate.Error(501, "recurring_retry_not_available");
     }
 
     private static bool TryDate(JsonElement o, string name, out DateOnly d)

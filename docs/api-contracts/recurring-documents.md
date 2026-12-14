@@ -8,7 +8,7 @@ There is NO template or schedule table (migration 0073 holds only `recurring_run
 |---|---|---|
 | GET `/templates/{templateId}/runs?status&limit&offset` | view | status claimed/produced/failed; limit 1..500 (default 50); oldest cycle first |
 | GET `/runs/{runId}` | view | `ETag` = revision; 404 `recurring_run_not_found` |
-| POST `/runs/{runId}/retry` | retry | no body; `If-Match: "<revision>"` required (428/412); only a `failed` run (409 `recurring_run_state_conflict`); the ledger service offers no free-text reason, so none is accepted; attempt counter advances; audit event 2703 |
+| POST `/runs/{runId}/retry` | retry | **DISABLED (fail closed, review M-3 of LW-M12):** after the permission and request-shape checks (no body, no unknown query) the route answers `501 recurring_retry_not_available` and writes nothing. The ledger operation moves a Failed run to Claimed, but no engine path produces a document for a manually re-claimed run (it would be failed again as `claim_expired`, losing the real failure reason and burning an attempt). A truthful retry needs an engine-side requeue honouring `MaxAttempts`, a separate slice (owner decisions N-321-1/2). |
 | POST `/templates/{templateId}/preview` | view | dry run, writes nothing |
 
 Preview body: `{ "rule": { "unit": "day|week|month|year", "every": 1..366, "start": "yyyy-MM-dd", "end": "yyyy-MM-dd"? }, "timeZoneId": "Asia/Amman", "catchUpWindowDays": 0..3660 (default 0), "maxCycles": 1..1000 (default 31) }`.

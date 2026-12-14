@@ -62,7 +62,7 @@ function enduranceDrift(samples, { warmupMs, durationMs, windows = 4 }) {
     const perWindow = Array.from({ length: windows }, (_, i) => summarizeSamples(kept.filter((x) => x.cls === cls && x.at >= warmupMs + i * w && x.at < warmupMs + (i + 1) * w)));
     const p95 = perWindow.map((s) => s.corrected.p95);
     const first = p95[0], last = p95[windows - 1];
-    return { cls, windows: perWindow.map((s, i) => ({ window: i + 1, requests: s.requests, ok: s.ok, errors: s.errors, correctedP95: p95[i] })), firstOverLastRatio: first && last ? Math.round((last / first) * 1000) / 1000 : null,
+    return { cls, windows: perWindow.map((s, i) => ({ window: i + 1, requests: s.requests, ok: s.ok, errors: s.errors, correctedP95: p95[i] })), lastOverFirstRatio: first && last ? Math.round((last / first) * 1000) / 1000 : null,
       note: "client-side latency drift only; memory, connection growth and bloat need the operator's server-side sampling (NOT VERIFIED here)" };
   });
 }

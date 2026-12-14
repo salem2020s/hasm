@@ -36,6 +36,9 @@ public class PrintDocumentServiceTests
         }
         public Task<PrintTemplateSealView?> GetSealAsync(Guid c, string type, Guid doc, CancellationToken ct) => Task.FromResult(Seals.GetValueOrDefault((type, doc)));
         public Task<PrintTemplateVersionView?> GetVersionAsync(Guid c, Guid tid, int version, CancellationToken ct) => Task.FromResult(Versions.GetValueOrDefault((tid, version)));
+        public readonly List<(string Type, Guid Doc, Guid Tpl, int Version, bool First)> Audited = [];
+        public bool AuditFails;
+        public Task AuditPrintAsync(Guid actor, Guid c, string type, Guid doc, Guid tid, int version, bool first, CancellationToken ct) { if (AuditFails) throw new InvalidOperationException("audit down"); Audited.Add((type, doc, tid, version, first)); return Task.CompletedTask; }
 
         public PrintTemplateView AddTemplate(PaperSize paper = PaperSize.A4, bool active = true, string type = PrintDocumentTypes.JournalEntry)
         {
@@ -54,7 +57,7 @@ public class PrintDocumentServiceTests
 
     private sealed class Source(Func<bool, PrintDocumentData?> load) : IPrintDocumentSource
     {
-        public Task<PrintDocumentData?> LoadAsync(Guid c, string type, Guid id, bool ar, CancellationToken ct) => Task.FromResult(load(ar));
+        public Task<PrintDocumentData?> LoadAsync(Guid c, Guid user, string type, Guid id, bool ar, CancellationToken ct) => Task.FromResult(load(ar));
     }
 
     private static string Body(string text) => PrintLayoutEngineTests.Body(PrintLayoutEngineTests.El("p", PrintLayoutEngineTests.Text(text)));
@@ -89,6 +92,56 @@ public class PrintDocumentServiceTests
         Assert.Equal(first.Value.Pdf, second.Value.Pdf);                                 // historic reproduction: identical bytes
         Assert.Equal(1, port.SealCalls);                                                 // sealed exactly once
         Assert.Equal("journal_entry-JV-1.pdf", first.Value.FileName);
+    }
+
+    [Fact]
+    public async Task ALayoutFailureNeverLeavesASealOnTheDocument()   // review M-1 of LW-M12
+    {
+        var id = Guid.NewGuid();
+        var (svc, port, _) = Build(_ => Doc(id, number: "€€"));                      // a character Code 128 cannot encode: the layout fails
+        var t = port.AddTemplate(); port.AddVersion(t, Body("{{barcode_code128.number}}"));
+        var r = await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, PaperSize.A4, "en");
+        Assert.False(r.IsOk);
+        Assert.StartsWith("print_layout_failed:", r.Code);
+        Assert.Equal(0, port.SealCalls);                                             // nothing was sealed
+        Assert.Empty(port.Seals);
+        Assert.Empty(port.Audited);                                                  // nothing was delivered
+        port.AddVersion(t, Body("{{doc.number}}"));                                  // the template is corrected: the same document now prints and seals the fixed version
+        var ok = await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, PaperSize.A4, "en");
+        Assert.True(ok.IsOk, ok.Code);
+        Assert.Equal(2, ok.Value!.Version);
+    }
+
+    [Fact]
+    public async Task EveryDeliveredPdfIsAuditedAndAFailedAuditRefusesDelivery()   // review M-2 of LW-M12
+    {
+        var id = Guid.NewGuid();
+        var (svc, port, _) = Build(_ => Doc(id));
+        var t = port.AddTemplate(); port.AddVersion(t, Body("{{doc.number}}"));
+        Assert.True((await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, null, "en")).IsOk);
+        Assert.True((await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, null, "en")).IsOk);
+        Assert.Equal([(PrintDocumentTypes.JournalEntry, id, t.Id, 1, true), (PrintDocumentTypes.JournalEntry, id, t.Id, 1, false)], port.Audited.ToArray());
+        port.AuditFails = true;
+        var r = await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, null, "en");
+        Assert.Equal((ConfigStatus.Conflict, "print_audit_failed"), (r.Status, r.Code));
+        Assert.Null(r.Value);
+    }
+
+    [Fact]
+    public async Task ADocumentTheUserMayNotSeeIsAnsweredAsMissingAndNeverSealed()   // review H-1 of LW-M12 (the source answers null for a user without the view permission)
+    {
+        var (svc, port, _) = Build(_ => null);
+        var t = port.AddTemplate(); port.AddVersion(t, Body("{{doc.number}}"));
+        var r = await svc.PrintAsync(PrintDocumentTypes.JournalEntry, Guid.NewGuid(), null, "en");
+        Assert.Equal((ConfigStatus.NotFound, "print_document_not_found"), (r.Status, r.Code));
+        Assert.Equal(0, port.SealCalls);
+    }
+
+    [Fact]
+    public void BothDictionariesCarryTheDocumentStatusSoReversedAndVoidedDocumentsCanBeMarked()   // review M-4 of LW-M12
+    {
+        Assert.Contains("doc.status", PrintDocumentDictionaries.Journal.Scalars);
+        Assert.Contains("doc.status", PrintDocumentDictionaries.Voucher.Scalars);
     }
 
     [Fact]
