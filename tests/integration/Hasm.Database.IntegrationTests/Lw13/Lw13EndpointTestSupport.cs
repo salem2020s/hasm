@@ -23,6 +23,30 @@ internal sealed class Lw13MountFilter(Action<IEndpointRouteBuilder> map) : IStar
     };
 }
 
+/// <summary>A host WITHOUT any database for the plain route tests: anonymous calls are refused before any database access, so routing, method and authentication behaviour is testable with `dotnet test`.</summary>
+internal static class Lw13NoDb
+{
+    public static Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory(Action<IServiceCollection> services, Action<IEndpointRouteBuilder> map) =>
+        new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Hasm:Database:Password", "x-not-a-real-password");
+            b.UseSetting("Hasm:Database:Host", "no-such-host.invalid");
+            b.ConfigureServices(s => { services(s); s.AddTransient<IStartupFilter>(_ => new Lw13MountFilter(map)); });
+        });
+
+    public static HttpClient Client(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f) =>
+        f.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+    public static HttpRequestMessage Request(HttpMethod method, string path, string? body = null, string contentType = "application/json", string? cookie = null, bool header = true)
+    {
+        var r = new HttpRequestMessage(method, path);
+        if (body is not null) { r.Content = new StringContent(body, System.Text.Encoding.UTF8); r.Content.Headers.Remove("Content-Type"); r.Content.Headers.TryAddWithoutValidation("Content-Type", contentType); }
+        if (header) r.Headers.Add("X-Hasm-Request", "1");
+        if (cookie is not null) r.Headers.Add("Cookie", "__Host-hasm_session=" + cookie);
+        return r;
+    }
+}
+
 /// <summary>A response with the content headers and the raw bytes (the shared ApiResponse keeps only text and the response headers).</summary>
 public sealed record RawResponse(HttpStatusCode Status, System.Net.Http.Headers.HttpResponseHeaders Headers, System.Net.Http.Headers.HttpContentHeaders ContentHeaders, byte[] Bytes)
 {

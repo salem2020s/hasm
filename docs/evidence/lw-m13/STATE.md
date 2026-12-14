@@ -1,12 +1,14 @@
 # LW-M13 STATE
 
-- Base: `origin/main` = 245635ed9534186f1eb20d96dc5d00d7977f9def at setup (the audit stamp 854c980d is older; main moved; statements about main NOT VERIFIED beyond the files read).
+- Base: `origin/main` = 245635ed9534186f1eb20d96dc5d00d7977f9def at setup (the audit stamp 854c980d is older; main moved).
 - Branch: `local/LW-M13`.
-- Environment notes: Bash allows only simple commands (no `;`, `&&`, `$`), no network (`git fetch` refused). `dotnet build --no-restore -v q` works (warnings only).
-- Unit-test project does not reference `Hasm.Api`: pure tests of Api mapping classes live in the integration project (`Lw13/`), plain `[Fact]`.
-- Test host: routes are mounted in the test host by an `IStartupFilter` (UseRouting + `Map...` on the global route builder) so no `Program.cs` change is needed; Map methods take `IEndpointRouteBuilder` (a `WebApplication` is one, Cloud calls `app.MapX()` unchanged).
+- Environment notes: Bash allows only simple commands (no `;`, `&&`, `$`, heredocs; pipes to grep/tail work), no network. `dotnet build --no-restore -v q` works. `git commit` needs one-line `-m` args.
+- Unit-test project does not reference `Hasm.Api`: pure tests of Api mapping classes live in the integration project (`Lw13/`), plain `[Fact]`, run with `dotnet test --no-build --filter FullyQualifiedName~<Class>`.
+- Test host: routes are mounted in the test host by an `IStartupFilter` (UseRouting + `Map...` on the global route builder); Map methods take `IEndpointRouteBuilder`.
+- BLOCKER N-1 (NEEDS.md): the local PG gate does not discover classes under `Lw13/`; all PG classes are authored, compiled, NOT executed.
+
+## Done
+- M-A: commit 8001cbe7. M-B: committed (see git log).
 
 ## Current
-- Milestone: M-A, phase P1 (endpoint)
-- Last commit: (none yet)
-- Next: write M-A endpoint, test support, tests, contract.
+- Milestone: M-C (clearing balance report)
