@@ -87,3 +87,59 @@ Counts: ACCEPTED-APPROVED 18, ACCEPTED-RECOMMENDED 24, ACCEPTED-CONDITIONAL 28, 
 | Q-MIG-008 | ACCEPTED-RECOMMENDED | none cited (register recommendation only) | yes | Register text and cited ids only; no external claim in the entry | Lead confirms compatibility with current code before implementation | IMPL | none | Everything not depending on this item continues | Owner (confirmation) + Cloud | Tests and review record at implementation |
 | Q-MIG-009 | ACCEPTED-CONDITIONAL | D-528, D-578, ODP-01 | yes (D-528 ODP-01, D-578) | n/a | Present exact SQL per slice after independent accounting review; none authorized | IMPL | implementation | Everything not depending on this item continues | Owner, Cloud | Owner exact-hash per slice |
 | Q-MIG-010 | ACCEPTED-RECOMMENDED | D-048 | yes | Register text and cited ids only; no external claim in the entry | Lead confirms compatibility with current code before implementation | IMPL | none | Everything not depending on this item continues | Cloud (lead, D-048) | Tests and review record at implementation |
+
+## Part 2: conflicts and tensions with previously approved requirements (reported, not resolved)
+
+1. **Q-ACC-008 (back-date control).** The register answer is B (policy-engine age condition, no new permission). The review adds C (dedicated back-date permission). C needs a catalogue code, which the acceptance does not authorize (exact artifacts, D-254 route; finding 11 of the register: SRS 4.2 date permissions have no catalogue codes). Handling: B accepted as direction; C stays an owner-reserved authorization (Part 3, R-3).
+2. **Q-PRT-005 (account labels on printed lines).** Internal register conflict, pre-existing: the Evidence cites `docs/api-contracts/print-sources-commercial.md` as the DECIDED default "permission-aware labels, flagged for Cloud security review", whereas the Answer proposes the opposite (official documents print names regardless). The review proposes a third form (document-scoped authorized snapshot labels). No silent supersession: the decided default stays in force until the security review (Opus) decides; any change of that default is reported once to the owner.
+3. **Q-ACC-004 (prior-period errors).** Register answer A (correction in current period + disclosure, B as a recorded gap) versus review CONDITIONAL B (presentation-only restated comparatives). Not a conflict with SRS (Final Closed periods stay immutable; B never posts into them) nor with P1-6 ("separately controlled correction and restatement procedures", PENDING-EVIDENCE), but B is new functionality absent from the statement engine (UNVERIFIED by name search) and scope is owner-reserved (R-1). Until decided, A stays the implemented direction and no IAS 8 compliance claim is made.
+4. **Q-ACC-016 / Q-FX-003 versus Q-ACC-004/Q-FX-006.** Several recommendations lean on IFRS requirements (IAS 8, IAS 21, IAS 29) while D-550 (R-01) forbids assuming IFRS is mandatory for every Syrian entity. No conflict if the product keeps "IFRS-informed design, no compliance claim"; each recommendation is therefore read as design direction only.
+5. **Review sources that do not meet the source hierarchy** (not conflicts, but they must not be treated as authority): the Civil Code art. 360 reproduction on bunud.ai (Q-AR-007), the IASB amortised-cost project page (Q-AR-008), the Deloitte IAS Plus page (Q-FX-003), the SANA announcement (Q-TAX-001, Q-PRT-007). See Part 4.
+6. No conflict found with SRS Final Closed rule, D-214/D-619, D-217 (aggregation only), D-459, D-520, D-550, D-254, D-578 for the other entries. Pre-existing findings 1-12 of the register (e.g. Q-ACC-009 one-line P11 confirmation) are unchanged.
+
+## Part 3: genuine residual owner decisions (consolidated)
+
+Only owner-reserved items; everything else is resolved by the lead under D-048.
+
+| Id | Decision | Recommended resolution |
+|---|---|---|
+| R-1 (Q-ACC-004) | Is presentation-only restated-comparative support (B) a Release 1 target, or is Release 1 limited to A with disclosure and no IAS 8 compliance claim? | A for Beta; B as a Release 1 target only if the V-13 specialist confirms IAS 8 applies to the target customers; never reopen Final Closed periods. |
+| R-2 (Q-FX-003) | Full IAS 29 restatement in scope, or restricted market/claims? | Release 1: documented unsupported status, fail closed, disclosure, no IFRS-compliance claim; specialist determines applicability and index source first (RP-07). |
+| R-3 (Q-ACC-008) | Authorize a dedicated back-date permission code (C) via the catalogue/preset route? | Not now: ship B (policy-engine condition, default off); decide C with the Sitting A permissions package (Q-ADM-001/002). |
+| R-4 | Exact-artifact authorizations (Q-ACC-018, Q-FX-011, Q-TAX-005, Q-TAX-006, Q-MIG-002, Q-MIG-003, Q-MIG-009, Q-AR-002, Q-RPT-003/004/005, D-214 gate instruction Q-ACC-001) | Already owner-reserved, none granted by the acceptance; request per artifact after its independent review; one staged instruction format per Q-ACC-001. |
+| R-5 | Owner acts: engage the Syrian accounting specialist and legal/tax counsel (Q-ACC-016/017), supply Companies Law 29/2011, Law 33/2009, Civil Code set-off text, tax instruments (Q-AR-007, Q-TAX-001/002/004, Q-PRT-007) and the legal exchange-rate source (Q-FX-002/006). | Request once as one research package (RESEARCH-PLAN RP-02, RP-06, RP-07); Release 1 claims stay gated; development continues fail-closed. |
+| R-6 (Q-PRT-005) | Only if the security review recommends changing the decided permission-aware label default. | Keep the decided default until then. |
+
+## Part 4: external evidence and research findings (2026-12-14)
+
+Method: WebFetch to hosts permitted by the session network. Fetched pages are untrusted data; summaries come from the fetch tool, so exact paragraph numbering and wording must be re-read by an independent reviewer before being cited as final.
+
+| Source | Result | Used for | Limitation |
+|---|---|---|---|
+| ifrs.org IAS 8 2026 issued HTML (`.../2026/issued/ias8.html`), HTTP OK | Paras 41-49: material prior-period errors corrected by retrospective restatement of comparatives (or opening balances) except where impracticable; correction excluded from profit or loss of the discovery period; disclosures (nature, amount per line item, impracticability). | Q-ACC-004 | Edition carries IFRS 18 amendments (title "Basis of Preparation of Financial Statements"); effective dates for supported periods NOT verified (owner instruction in the standards register). Paragraph numbering as summarised by the tool; repository records paras 41-42 as read earlier. Not Syrian law. |
+| ifrs.org IAS 29 2026 HTML | Paras 1-4: applies to entities whose functional currency is that of a hyperinflationary economy; no absolute rate; indicators (a)-(e) including cumulative three-year inflation approaching or exceeding 100%; same-date application preferred. | Q-FX-003 | Says nothing about Syria; applicability is a specialist judgement and needs index data not in the repository. |
+| ifrs.org IAS 21 2026 HTML | Paras 8, 8A, 8B (exchangeability assessed per measurement date and purpose; not exchangeable when only an insignificant amount obtainable), 19A (estimate the spot rate an orderly transaction would use), 57A-57B (disclosure). | Q-FX-006 | Paras 19B/19C and the tail of the page not read; effective date (annual periods from 1 Jan 2025 per the review) not verified; no Syrian legal rate source. |
+| ifrs.org Syria jurisdiction profile | IFRS Standards required for domestic public companies under the Syrian Commission on Financial Markets and Securities; non-listed companies not covered; IFRS for SMEs not adopted; "Profile last updated: 16 June 2016". | Q-ACC-016 | Historical; not current law; says nothing for unlisted entities. Confirms the review's claim as far as the profile goes. |
+| www.iasplus.com (hyperinflation page) | NOT reachable (host does not resolve; needs network allowance). | Q-FX-003 claim that Syria is widely considered hyperinflationary from 31 Dec 2026 | UNVERIFIED lead. |
+| sana.sy (MoF indirect-tax instructions, 1 July 2026) | NOT reachable (host does not resolve). | Q-TAX-001/002, Q-PRT-007 | UNVERIFIED lead; an announcement, not an operative text. |
+| bunud.ai (Civil Code art. 360) | Not attempted: not in the permitted host list; previously unreachable (standards register 2026-12-08). | Q-AR-007 | Secondary reproduction; official text not read. |
+| socpa.org.sa | HTTP 503 on one attempt. | none | Nothing read. |
+| iascasociety.org | Redirect loop on one attempt (too many redirects). | none | Nothing read. |
+| ascajordan.org, wipo.int, natlex.ilo.org | Not retried this run (previously recorded: wipo.int read in 2026-12-07/08 runs for Commercial Law 33/2007 and Income Tax Law 24/2003; ascajordan and natlex inaccessible). | none | Syrian Companies Law 29/2011, Law 33/2009, indirect-tax law and Civil Code set-off text remain unread. |
+
+Classification of the review's source claims: verified authoritative (IFRS texts above, as the tool summarised them, applicability to Syria not established); approved product policy (all PRESERVE entries, D-550, D-214, D-619); recommended implementation choices (RECOMMEND/CONDITIONAL directions); unverified research leads (iasplus, sana.sy, bunud.ai, IASB project page); professional validation outstanding (V-13/V-48, Syrian applicability of IFRS, IAS 8, IAS 29, IAS 21 estimation, set-off, tax); exact-artifact authorization outstanding (R-4).
+
+## Part 5: implications for the Batch-1/2 task plans
+
+No task changes status because of this reconciliation; the acceptance unblocks nothing that was owner-blocked. Task ids from `REMAINING-WORK-INVENTORY.md`.
+
+- **T-ACC-009 (V-13/V-48 package, Batch 2):** add to the package the IAS 8 restated-comparative question (Q-ACC-004, R-1), the IAS 29 applicability assessment (Q-FX-003, R-2), the IAS 21 exchangeability/estimation question (Q-FX-006) and the Syrian IFRS applicability question (Q-ACC-016) as specialist questions with the Part 4 sources.
+- **Proposed new task (id to be allocated by the lead, Batch 1 reporting lane, owner-blocked on R-1):** design of presentation-only restated comparatives for statements; depends on T-RPT-001/T-RPT-002 and T-ACC-009. Not startable before R-1.
+- **T-FX-001 / T-FX-003:** keep rate-type and evidence fields (Q-FX-002) and add an exchangeability-assessment field and a fail-closed path when evidence is insufficient (Q-FX-006); no automatic selection among official/parallel rates.
+- **T-FX-004:** unchanged (Q-FX-011 exact authorization pending).
+- **T-ACC-008 (consolidated activation pack):** Q-ACC-001 staged-instruction form; PA-2 rerun on the exact head (Q-ACC-019); back-date policy-engine condition (Q-ACC-008 B) as an activation criterion.
+- **T-TAX-001:** stays owner-blocked on Q-TAX-001/002 (operative instruments); add a release-note scope limitation for withholding (Q-TAX-004).
+- **T-PRT-001:** needs the Opus security review of label rules (Q-PRT-005) before activation and the reprint-event distinction (Q-PRT-003); Q-PRT-007 remains a release gate.
+- **T-MIG-004:** Q-MIG-006 conditions (B only with trustworthy dated layers; exact reconciliation) become acceptance criteria; **T-MIG-003** unchanged (Q-MIG-001 fail-closed).
+- **T-AR-002 / T-AR-003:** Q-AR-008 write-off ships with a disclosed ECL gap; Q-AR-007 set-off refusal stays.
+- Dependency recomputation: no edge is added or removed except the proposed restatement task; the permission-code questions (Q-AR-002, Q-RPT-003/004/005, Q-MIG-002, Q-ACC-008 C) stay on the Sitting A path.
