@@ -195,7 +195,8 @@ export function StockBalancesPage() {
       id: "balances", label: t("stockbal.tab.balances"),
       content: (
         <div>
-          <CollapsibleFilters persistId="stock.balances" summary={filterSummary}>
+          <CollapsibleFilters persistId="stock.balances" summary={filterSummary}
+            defaultCollapsed={!!window.matchMedia?.("(max-height: 42rem)").matches}>
             <div className="field-row">
               <Field id="sb-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
               <Field id="sb-wh" size="L" label={t("stock.warehouse")}>

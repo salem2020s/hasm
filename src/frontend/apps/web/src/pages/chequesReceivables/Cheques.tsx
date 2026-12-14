@@ -110,7 +110,7 @@ function ChequeList({ kind, active, lookups, onOpen, onForbidden }: {
   const label = t(`cr.${kind}`);
   const date = lookups.date;
   return <div>
-    <ReadFilters label={`${label} · ${t("cr.filters")}`} onSubmit={() => apply(draft)} onClear={() => { setDraft(emptyFilters); apply(emptyFilters); }}>
+    <ReadFilters compact={!due} label={`${label} · ${t("cr.filters")}`} onSubmit={() => apply(draft)} onClear={() => { setDraft(emptyFilters); apply(emptyFilters); }}>
       <EntityFields id={kind} value={draft} lookups={lookups} withParty={!due} errors={errors}
         onChange={(entities) => setDraft((value) => ({ ...value, ...entities }))} />
       <Field id={`${kind}-direction`} size="M" label={t("cr.direction")} error={errors.direction}>
