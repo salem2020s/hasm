@@ -72,6 +72,8 @@ public static class ApprovalDescriber
         if (G("executor") is { } executor) lines.Add($"Executor:          {await LoginAsync(conn, executor, ct)} (the only person who can perform this change through the API)");
         if (G("user") is { } user) lines.Add($"User (target):     {await LoginAsync(conn, user, ct)}");
         if (kind == "update-apply") lines.Add($"Effect:            applies the signed update package with SHA-256 {S("package")} for platform {S("platform")}: the runtime roles are blocked, the databases are copied and migrated, and the installation switches version (single use)");
+        if (kind == "emergency-create") lines.Add($"Effect:            creates THE one emergency account with login {S("login")}: state Disabled, never an administrator, credentials generated and shown once to the operator for offline split custody (single use)");
+        if (kind == "emergency-rotate") lines.Add("Effect:            replaces the emergency account's password and authenticator secret (the account stays Disabled; the new material is sealed offline, single use)");
         if (kind == "administrator-reactivation") lines.Add("Effect:            re-activates the identity administrator above (restores central privilege)");
         if (kind == AccessChangeApprovals.KindUserReactivation)
         {

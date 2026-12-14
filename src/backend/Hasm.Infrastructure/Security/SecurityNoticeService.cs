@@ -16,7 +16,9 @@ namespace Hasm.Infrastructure.Security;
 /// </summary>
 public static class SecurityNoticeCatalog
 {
-    public const short RecoveryRequested = 1, RecoveryApproved = 2, RecoveryExecuted = 3, EnrolmentCodeUsed = 4, LockoutOccurred = 5, EmergencyActivated = 6, DisasterRecoveryUsed = 7;
+    public const short RecoveryRequested = 1, RecoveryApproved = 2, RecoveryExecuted = 3, EnrolmentCodeUsed = 4, LockoutOccurred = 5, EmergencyActivated = 6, DisasterRecoveryUsed = 7,
+        /// <summary>Phase 4.1 S6b: the emergency account was created / deactivated (credentials rotated) / re-sealed. Appended after the original seven; never renumbered.</summary>
+        EmergencyCreated = 8, EmergencyDeactivated = 9, EmergencyRotated = 10;
 
     private static readonly IReadOnlyDictionary<short, (string Ar, string En)> Texts = new Dictionary<short, (string, string)>
     {
@@ -27,6 +29,9 @@ public static class SecurityNoticeCatalog
         [LockoutOccurred] = ("تم قفل حساب بعد محاولات دخول فاشلة.", "An account was locked after failed sign-in attempts."),
         [EmergencyActivated] = ("تم تفعيل حساب الطوارئ.", "The emergency account was activated."),
         [DisasterRecoveryUsed] = ("تم استخدام رمز استعادة الكوارث.", "A disaster-recovery token was used."),
+        [EmergencyCreated] = ("تم إنشاء حساب الطوارئ.", "The emergency account was created."),
+        [EmergencyDeactivated] = ("تم إنهاء حساب الطوارئ وتدوير بيانات اعتماده.", "The emergency account was deactivated and its credentials were rotated."),
+        [EmergencyRotated] = ("تم تدوير بيانات اعتماد حساب الطوارئ.", "The emergency account credentials were rotated."),
     };
 
     /// <summary>A code outside the catalog still shows (a notice is never hidden because the client is older than the writer) with a neutral text that points to the audit trail.</summary>

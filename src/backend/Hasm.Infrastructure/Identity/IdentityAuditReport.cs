@@ -35,7 +35,7 @@ public static class IdentityAuditReport
         MismatchState = "MISMATCH_STATE", MismatchMfa = "MISMATCH_MFA", MismatchCode = "MISMATCH_ENROLMENT_CODE",
         MismatchEmergency = "MISMATCH_EMERGENCY";   // D-575: no audit event supports an emergency flag yet (the S6 creation event does not exist), so a row that carries it is never eligible for tagging
 
-    private sealed class Net { public bool Created; public bool Administrator; public short State; public short Mfa; public bool Unparsed; public int Issues; public long LastIssueSeq; public long LastActivationSeq; }
+    private sealed class Net { public bool Created; public bool Administrator; public short State; public short Mfa; public bool Unparsed; public int Issues; public long LastIssueSeq; public long LastActivationSeq; public bool Emergency; }
 
     public static Task<IdentityAuditReportResult> BuildAsync(string readConnectionString, AuditVerifier verifier, IdentityKeys? keys, CancellationToken ct = default) => BuildAsync(readConnectionString, verifier, keys, null, ct);
 
@@ -70,6 +70,15 @@ public static class IdentityAuditReport
                 {
                     case AuditEventTypes.UserCreated:
                         net[user] = new Net { Created = true, Administrator = e.Detail == "administrator: yes", Unparsed = e.Detail is not ("administrator: yes" or "administrator: no") };
+                        break;
+                    case Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Created:                      // Phase 4.1 S6b: the keyed creation of THE emergency account (Disabled, MFA Enrolled, never an administrator)
+                        net[user] = new Net { Created = true, Administrator = false, State = (short)UserState.Disabled, Mfa = (short)MfaState.Enrolled, Emergency = true };
+                        break;
+                    case Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Activated when net.TryGetValue(user, out var ea) && ea.Emergency:
+                        ea.State = (short)UserState.Active;
+                        break;
+                    case Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Deactivated when net.TryGetValue(user, out var ed) && ed.Emergency:
+                        ed.State = (short)UserState.Disabled;
                         break;
                     case AuditEventTypes.InitialAdministratorCreated:
                         net[user] = new Net { Created = true, Administrator = true };
@@ -109,7 +118,7 @@ public static class IdentityAuditReport
                 var emergency = row.IsEmergency ? " emergency=True" : "";                                                // printed only when set, so the report of every other row is unchanged
                 if (!net.TryGetValue(row.Id, out var n) || !n.Created) { entries.Add(new(row.Id, row.Login, OrphanNoCreationEvent, tag, $"administrator={row.IsAdministrator}{emergency}")); continue; }
                 string disposition = Matched; string detail = $"administrator={row.IsAdministrator} state={row.State} mfa={row.MfaState}{emergency}";
-                if (row.IsEmergency) { disposition = MismatchEmergency; detail += " no audit event supports the emergency flag"; }
+                if (row.IsEmergency != n.Emergency) { disposition = MismatchEmergency; detail += row.IsEmergency ? " no audit event supports the emergency flag" : " the emergency flag was cleared without an audit event"; }
                 else if (n.Administrator != row.IsAdministrator) { disposition = MismatchAdministrator; detail += $" events say administrator={n.Administrator}"; }
                 else if (n.Unparsed) { disposition = MismatchState; detail += " an audit event of this user could not be interpreted"; }
                 else if (n.State != row.State) { disposition = MismatchState; detail += $" events say state={n.State}"; }

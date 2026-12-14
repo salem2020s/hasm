@@ -233,7 +233,7 @@ public sealed class DrTokenVerifier : IDrTokenVerifier
             if (p.IssuedAt < set.LatestRestoreEpoch) return Refuse("dr_token_before_restore_epoch");
 
             if (!await nonces.TryConsumeAsync(p.Nonce, p.ExpiresAt, ct)) return Refuse("dr_token_replayed");
-            return Done(new DrTokenVerdict(true, "dr_token_accepted", signers));
+            return Done(new DrTokenVerdict(true, "dr_token_accepted", signers, p.Nonce));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return Refuse("dr_token_verification_error"); } // fail closed; the exception text is never surfaced (could echo key material)

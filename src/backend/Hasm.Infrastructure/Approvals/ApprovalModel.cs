@@ -35,8 +35,8 @@ public sealed record ApprovalOperationPolicy(string Code, bool TargetIsUser, boo
         ApprovalOperation.MfaRecovery => new("mfa.recovery", true, true, TimeSpan.FromHours(4), TimeSpan.FromHours(72), false),
         ApprovalOperation.EncryptionKeyRetire => new("encryption.key.retire", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
         ApprovalOperation.RestoreExecute => new("restore.execute", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
-        ApprovalOperation.EmergencyCreate => new("emergency.create", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
-        ApprovalOperation.EmergencyRotate => new("emergency.rotate", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
+        ApprovalOperation.EmergencyCreate => new("emergency.create", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), true),
+        ApprovalOperation.EmergencyRotate => new("emergency.rotate", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), true),
         ApprovalOperation.DrKeysChange => new("dr.keys.change", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
         ApprovalOperation.UpdateApply => new("update.apply", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), true),   // Phase 4.4 CT-1 (D-232): consumed by ApprovalServiceUpdateGate at the start of update-apply
         _ => throw new ArgumentOutOfRangeException(nameof(operation)),
