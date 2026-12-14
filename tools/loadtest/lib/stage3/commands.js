@@ -239,4 +239,47 @@ COMMANDS.growth = {
   },
 };
 
+const B = require("./bulkseed");
+
+function bulkOptions(a) {
+  const counts = { items: intArg(a, "items", 0, 0, 5_000_000), parties: intArg(a, "parties", 0, 0, 5_000_000), journals: intArg(a, "journals", 0, 0, 5_000_000), stockDocs: intArg(a, "stock-docs", 0, 0, 5_000_000) };
+  if (!Object.values(counts).some((n) => n > 0)) { const e = new Error("give at least one target total: --items, --parties, --journals or --stock-docs"); e.code = "bad_argument"; throw e; }
+  return { counts, concurrency: intArg(a, "concurrency", 8, 1, 32), overlap: intArg(a, "overlap", 16, 0, 1000), maxErrors: intArg(a, "max-errors", 50, 0, 100000), dryRun: a["dry-run"] === true || a["dry-run"] === "true", year: intArg(a, "year", 2026, 1990, 2100) };
+}
+
+/** bulkseed: resumable seeding through the real API to TARGET TOTALS (--items N --parties N --journals N --stock-docs N); --dry-run measures and plans only. */
+COMMANDS.bulkseed = {
+  validate(a) { bulkOptions(a); },
+  async run({ a, first, approverFactory, now, seed, year, commit, signal, onLog }) {
+    const startedAtUtc = now().toISOString(); const o = bulkOptions(a); const t0 = Date.now();
+    const approver = approverFactory ? await approverFactory() : null;
+    const r = await B.bulkSeed({ maker: first, approver, counts: o.counts, seed, year, concurrency: o.concurrency, overlap: o.overlap, maxErrors: o.maxErrors, dryRun: o.dryRun, signal, onProgress: (m) => onLog && onLog(`progress: ${m}`) });
+    const volumes = await measureVolumes(first);
+    const invariants = o.dryRun ? [] : await endInvariants(first, year);
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs: Date.now() - t0, plannedDurationMs: Date.now() - t0, stopReason: r.stopReason === "completed" || r.stopReason === "completed_with_failures" || r.stopReason === "dry_run" ? "duration_elapsed" : r.stopReason, invariants });
+    const report = baseReport({ command: "bulkseed", commit, seed, startedAtUtc, finishedAtUtc: now().toISOString(), volumes, validity,
+      notVerified: [...r.notImplemented.map((n) => `NOT VERIFIED: ${n.id} were not seeded (${n.reason})`), ...(r.failures.length ? [`NOT VERIFIED: ${r.failures.length} record(s) failed; re-run to resume`] : []), ...(r.stopReason !== "completed" && r.stopReason !== "dry_run" && r.stopReason !== "completed_with_failures" ? [`NOT VERIFIED: stopped early (${r.stopReason})`] : []), "NOT VERIFIED: throughput of this seeding says nothing about production performance"],
+      extra: { configuration: { targets: o.counts, concurrency: o.concurrency, overlap: o.overlap, maxErrors: o.maxErrors, dryRun: o.dryRun }, seeding: { stopReason: r.stopReason, before: r.before, planned: r.planned, after: r.after, stats: r.stats, failures: r.failures.slice(0, 100), failureCount: r.failures.length }, notRun: r.notImplemented, invariants } });
+    const sec = ["## Bulk seeding (through the API)", "", `- stop reason: ${r.stopReason}`, `- before: ${JSON.stringify(r.before)}`, `- to create: ${JSON.stringify(r.planned)}`, `- after: ${JSON.stringify(r.after)}`, `- stats: ${JSON.stringify(r.stats)}`, `- failures: ${r.failures.length}`, "",
+      "Resume: re-run the same command; the records present are measured first and only the missing ones are created. For repeatable large volumes take a database snapshot at each level (operator procedure in docs/PERF-LOAD-STAGE3.md).", ""];
+    return { report, sections: sec };
+  },
+};
+
+const MARKERS = { O1: "backup started or finished", O2: "service restart", O3: "audit verification run" };
+
+/** marker: records a timestamp for an operator action (O1 backup, O2 restart, O3 audit verification). The harness performs NO such action; the timestamp lets the operator line it up with a run. */
+COMMANDS.marker = {
+  validate(a) {
+    if (!MARKERS[String(a.kind)]) { const e = new Error(`--kind must be one of ${Object.keys(MARKERS).join(", ")}`); e.code = "bad_argument"; throw e; }
+    if (a.note !== undefined && !/^[\x20-\x7e]{0,120}$/.test(String(a.note))) { const e = new Error("--note must be 0 to 120 printable ASCII characters (no secrets)"); e.code = "bad_argument"; throw e; }
+  },
+  async run({ a, now, seed, commit }) {
+    const at = now().toISOString();
+    const report = baseReport({ command: "marker", commit, seed, startedAtUtc: at, finishedAtUtc: at, notVerified: ["NOT VERIFIED: the operator action itself; this tool only recorded the time and performed nothing"],
+      extra: { marker: { kind: String(a.kind), meaning: MARKERS[String(a.kind)], atUtc: at, note: a.note === undefined ? null : String(a.note) }, notRun: [{ id: "O4", reason: "attachments need phase 3.12 activation" }] } });
+    return { report, sections: ["## Marker", "", `- ${a.kind} (${MARKERS[String(a.kind)]}) at ${at}`, ""] };
+  },
+};
+
 module.exports = { COMMANDS, endInvariants, runTagOf, listArg, mixedOnce, mixedOptions, classSection, MIXED_IDS, contentionOptions };
