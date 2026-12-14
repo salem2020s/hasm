@@ -120,6 +120,32 @@ public abstract class Lw13JournalHttpTestBase : JournalTestBase
     protected static void NoLeak(string body) => Lw13Http.NoLeak(body);
 }
 
+/// <summary>The purchase fixtures (PurchaseTestBase: supplier, branch, item, purchase documents, permission holders by direct role rows) on a started API host with the routes mounted.</summary>
+public abstract class Lw13PurchaseHttpTestBase : PurchaseTestBase
+{
+    protected async Task StartPurchaseApi(Action<IServiceCollection> services, Action<IEndpointRouteBuilder> map)
+    {
+        await StartApi(configure: b => b.ConfigureServices(s => { services(s); s.AddTransient<IStartupFilter>(_ => new Lw13MountFilter(map)); }));
+        await ComposeAsync();
+        var tx = new Hasm.Infrastructure.CompanyDatabase.CompanyAuditedTransactions(Resolver, Audit, Clock);
+        var registry = new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([.. Hasm.Infrastructure.Purchasing.PurchaseDocumentTypes.All]);   // the TEST side may create any purchase type; the HTTP host keeps the production registry (purchase_order only)
+        PDocs = new Hasm.Infrastructure.Commercial.CommercialDocumentService(Resolver, tx, Clock, registry, Pricing, Tax);
+        Purchases = new Hasm.Infrastructure.Purchasing.PurchaseDocumentService(Resolver, tx, Clock, registry, Pricing);
+        PurchaseMgmt = new Hasm.Infrastructure.Purchasing.PurchaseDocumentManagementService(Rbac, Purchases);
+        Branch = await NewBranchId("PB1");
+        Supplier = await NewSupplierId("S1");
+        (Item, Unit) = await NewItemAndUnit("PU1");
+    }
+
+    protected async Task<string> CookieOfHolder(string[] permissions, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null) => await SignIn(await PHolder(permissions, scope, scopeId));
+
+    protected Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true) =>
+        Lw13Http.SendRaw(client, method, path, raw, contentType, cookie, ifMatch, header);
+
+    protected Task<string> Footprint() => Sql<string>(Lw13Http.FootprintSql);
+    protected static void NoLeak(string body) => Lw13Http.NoLeak(body);
+}
+
 /// <summary>Shared fixtures of the LW-M13 endpoint tests (no tests here): the production composition plus the routes of the package, holders of permissions that are in no preset, raw requests and a table footprint.</summary>
 public abstract class Lw13HttpTestBase : CommercialTestBase
 {
