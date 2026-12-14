@@ -1056,7 +1056,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
 
     // ------------------------------------------------------------------ fiscal approver delegation (offline only)
 
-    public enum FiscalApproverStatus { Granted, AlreadyApprover, Revoked, NotApprover, UserNotFound, NotMember, CompanyUnavailable, ApprovalRefused }
+    public enum FiscalApproverStatus { Granted, AlreadyApprover, Revoked, NotApprover, UserNotFound, NotMember, CompanyUnavailable, ApprovalRefused, ApprovalRequired }
 
     /// <summary>
     /// Offline delegation of the preset Fiscal Approver role (company-wide). It is the ONLY way to create the first approver of a company and the recovery
@@ -1086,8 +1086,14 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         return inserted ? FiscalApproverStatus.Granted : FiscalApproverStatus.AlreadyApprover;
     }
 
-    /// <summary>Offline removal of the Fiscal Approver role (revoked, never deleted; audited with no actor user). Safe to repeat.</summary>
-    private async Task<FiscalApproverStatus> RevokePresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct)
+    /// <summary>
+    /// Offline removal of a preset approver role (revoked, never deleted; audited with no actor user). Safe to repeat.
+    /// D-596 M-3 (review 2, G-1): the offline path obeys the same coverage rule as the API. Coverage is compared before and after the revocation under the shared company policy lock (lock order: administration, then policy);
+    /// when the user is covered by the company MFA policy before and not after, the revocation needs an Approved <c>mfa-coverage-offline-removal</c> request (bound to company, role and user; the administrative tool is the
+    /// executor, so no executor member) consumed in this transaction before the audit event. Without a claim the result is <see cref="FiscalApproverStatus.ApprovalRequired"/>, a refused claim <see cref="FiscalApproverStatus.ApprovalRefused"/>;
+    /// both leave nothing written (the transaction is never committed). A revocation that keeps or never had coverage stays direct.
+    /// </summary>
+    private async Task<FiscalApproverStatus> RevokePresetApproverOfflineAsync(string login, Guid companyId, Guid roleId, string label, CancellationToken ct, ApprovalClaim? approval = null)
     {
         if (!LoginName.TryNormalize(login, out var normalized)) return FiscalApproverStatus.UserNotFound;
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
@@ -1100,39 +1106,46 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             userId = await find.ExecuteScalarAsync(ct) as Guid?;
         }
         if (userId is null) return FiscalApproverStatus.UserNotFound;
+        await MfaPolicyService.LockCompanyPolicyAsync(conn, tx, companyId, exclusive: false, ct);
+        var coveredBefore = await MfaPolicyService.RequiresAsync(conn, tx, userId.Value, companyId, ct);
         await using var rev = new NpgsqlCommand(
             $"UPDATE {A.Table} SET {A.RevokedAtUtc} = @t WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL", conn, tx);
         rev.Parameters.AddWithValue("t", clock.GetUtcNow()); rev.Parameters.AddWithValue("u", userId.Value);
         rev.Parameters.AddWithValue("c", companyId); rev.Parameters.AddWithValue("r", roleId);
         var revoked = await rev.ExecuteNonQueryAsync(ct) > 0;
+        if (revoked && coveredBefore && !await MfaPolicyService.RequiresAsync(conn, tx, userId.Value, companyId, ct))
+        {
+            if (approval is null) return FiscalApproverStatus.ApprovalRequired;   // nothing committed: the revocation rolls back
+            if (!await ClaimApprovalAsync(conn, tx, approval, AccessChangeApprovals.MfaCoverageOfflineRemoval(companyId, userId.Value, roleId), ct)) return FiscalApproverStatus.ApprovalRefused;
+        }
         if (revoked) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, Security.OfflineOperator.Append($"scope: company; offline {label} removal", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return revoked ? FiscalApproverStatus.Revoked : FiscalApproverStatus.NotApprover;
     }
 
     public Task<FiscalApproverStatus> GrantFiscalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.FiscalApproverId, "fiscal approver", ct, approval);
-    public Task<FiscalApproverStatus> RevokeFiscalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.FiscalApproverId, "fiscal approver", ct);
+    public Task<FiscalApproverStatus> RevokeFiscalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.FiscalApproverId, "fiscal approver", ct, approval);
 
     /// <summary>Offline delegation of the preset Journal Approver role (company-wide), exactly like the Fiscal Approver: no company user can grant journal approval (the administrator lacks it), so the first approver comes from the administrative tool. Per-entry separation of duties still applies.</summary>
     public Task<FiscalApproverStatus> GrantJournalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.JournalApproverId, "journal approver", ct, approval);
     public Task<FiscalApproverStatus> GrantImportApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.ImportApproverId, "import approver", ct, approval);
-    public Task<FiscalApproverStatus> RevokeImportApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.ImportApproverId, "import approver", ct);
+    public Task<FiscalApproverStatus> RevokeImportApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.ImportApproverId, "import approver", ct, approval);
     /// <summary>Offline delegation of the preset Commercial Approver role (company-wide), like the journal and import approvers: no company user can grant commercial approval (the administrator lacks it).</summary>
     public Task<FiscalApproverStatus> GrantCommercialApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialApproverId, "commercial approver", ct, approval);
     /// <summary>Offline delegation of the preset Retention Approver role (company-wide; a SENSITIVE grant, D-080 item 6): no company user can grant it (the administrator lacks the permission), so it comes from the administrative tool.</summary>
     public Task<FiscalApproverStatus> GrantRetentionApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.RetentionApproverId, "retention approver", ct, approval);
-    public Task<FiscalApproverStatus> RevokeRetentionApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.RetentionApproverId, "retention approver", ct);
+    public Task<FiscalApproverStatus> RevokeRetentionApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.RetentionApproverId, "retention approver", ct, approval);
     /// <summary>Offline delegation of the dedicated preset Cash Account Manager (company-wide; PRIVILEGED, D-158). No company user can grant it (the administrator lacks the cash permissions), so it comes from the administrative tool, audited with no actor user.</summary>
     public Task<FiscalApproverStatus> GrantCashAccountManagerOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountManagerId, "cash account manager", ct, approval);
-    public Task<FiscalApproverStatus> RevokeCashAccountManagerOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountManagerId, "cash account manager", ct);
+    public Task<FiscalApproverStatus> RevokeCashAccountManagerOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountManagerId, "cash account manager", ct, approval);
     /// <summary>Offline delegation of the dedicated preset Cash Account Sensitive Viewer (company-wide; PRIVILEGED; may read a FULL bank account number, D-155). Same rules as the other offline delegations.</summary>
     public Task<FiscalApproverStatus> GrantCashAccountSensitiveViewerOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountSensitiveViewerId, "cash account sensitive viewer", ct, approval);
-    public Task<FiscalApproverStatus> RevokeCashAccountSensitiveViewerOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountSensitiveViewerId, "cash account sensitive viewer", ct);
+    public Task<FiscalApproverStatus> RevokeCashAccountSensitiveViewerOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CashAccountSensitiveViewerId, "cash account sensitive viewer", ct, approval);
     /// <summary>Offline delegation of the dedicated preset Commercial Document Closer (company-wide; NOT privileged; the short close of D-201). No company user can grant it (the administrator lacks the close permission), so it comes from the administrative tool, audited with no actor user.</summary>
     public Task<FiscalApproverStatus> GrantCommercialDocumentCloserOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => GrantPresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialDocumentCloserId, "commercial document closer", ct, approval);
-    public Task<FiscalApproverStatus> RevokeCommercialDocumentCloserOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialDocumentCloserId, "commercial document closer", ct);
-    public Task<FiscalApproverStatus> RevokeCommercialApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialApproverId, "commercial approver", ct);
-    public Task<FiscalApproverStatus> RevokeJournalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.JournalApproverId, "journal approver", ct);
+    public Task<FiscalApproverStatus> RevokeCommercialDocumentCloserOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialDocumentCloserId, "commercial document closer", ct, approval);
+    public Task<FiscalApproverStatus> RevokeCommercialApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.CommercialApproverId, "commercial approver", ct, approval);
+    public Task<FiscalApproverStatus> RevokeJournalApproverOfflineAsync(string login, Guid companyId, CancellationToken ct = default, ApprovalClaim? approval = null) => RevokePresetApproverOfflineAsync(login, companyId, PresetRoles.JournalApproverId, "journal approver", ct, approval);
 
     /// <summary>Consumes the Approved request of a privileged grant in the grant's own transaction (plan section 5); the receipt of its Executed event is committed with the grant's. A refusal leaves the code on the claim.</summary>
     private async Task<bool> ClaimApprovalAsync(NpgsqlConnection conn, NpgsqlTransaction tx, ApprovalClaim claim, ApprovalPayload payload, CancellationToken ct)

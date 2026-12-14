@@ -95,7 +95,13 @@ public class ApprovalAdminToolTests : ApprovalToolTestBase
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ra.Table} WHERE {Ra.UserId} = @u", ("u", member.Id)));
         Assert.Equal(2, (await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", member.Login, company.ToString(), "--approval", "not-a-guid")).Exit);                // usage
         Assert.Equal(2, (await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", member.Login, company.ToString(), "--approval")).Exit);
-        Assert.Equal(2, (await AdminTool.RunWith(Options, ToolEnv(), "revoke-fiscal-approver", member.Login, company.ToString(), "--approval", Guid.NewGuid().ToString())).Exit);   // a revocation takes no approval
+        // D-596 M-3 (review 2, G-1): a revocation takes an OPTIONAL --approval (needed only when it would remove the user's MFA-policy coverage); a malformed id stays a usage error
+        Assert.Equal(2, (await AdminTool.RunWith(Options, ToolEnv(), "revoke-fiscal-approver", member.Login, company.ToString(), "--approval", "not-a-guid")).Exit);
+        var unneededRequest = await ApprovedGrantAsync(company, PresetRoles.FiscalApproverId, member.Id);
+        var notApprover = await AdminTool.RunWith(Options, ToolEnv(), "revoke-fiscal-approver", member.Login, company.ToString(), "--approval", unneededRequest.ToString());   // a plain member is no approver: nothing to revoke
+        Assert.True(notApprover.Exit == 0, notApprover.All);
+        Assert.Contains("nothing changed", notApprover.Out);
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(unneededRequest));                               // never consumed
     }
 
     [PostgresFact]
@@ -132,6 +138,72 @@ public class ApprovalAdminToolTests : ApprovalToolTestBase
         var unknown = await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", member.Login, company.ToString(), "--approval", Guid.NewGuid().ToString());
         Assert.Equal(9, unknown.Exit);
         Assert.Contains("approval_not_found", unknown.Err);
+    }
+
+    /// <summary>Covers the preset Journal Approver (and optionally the Fiscal Approver) by the company MFA policy, written as the service would (revision 1).</summary>
+    private async Task CoverAsync(Guid company, UserRecord updatedBy, params Guid[] roles)
+    {
+        await Exec($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.CompanyId},{Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.Policy},{Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.Revision},{Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.UpdatedAtUtc},{Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy.UpdatedBy}) VALUES (@c,1,1,now(),@u)", ("c", company), ("u", updatedBy.Id));
+        foreach (var role in roles)
+            await Exec($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole.CompanyId},{Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole.RoleId}) VALUES (@c,@r)", ("c", company), ("r", role));
+    }
+
+    private async Task<Guid> ApprovedOfflineRemovalAsync(Guid company, Guid user, Guid role)
+    {
+        var (_, requester) = await EligibleAdminAsync();
+        var (_, approver) = await EligibleAdminAsync();
+        var filed = await FileApprovals.RequestAsync(requester, ApprovalOperation.RoleGrantSensitive, AccessChangeApprovals.MfaCoverageOfflineRemoval(company, user, role));
+        Assert.True(filed.IsOk, filed.Code);
+        Assert.True((await FileApprovals.ApproveAsync(approver, filed.Value!.Id, null)).IsOk);
+        return filed.Value.Id;
+    }
+
+    [PostgresFact]
+    public async Task A_revocation_that_removes_the_mfa_coverage_exits_9_without_an_approval_and_runs_with_the_approved_request_exactly_once()
+    {
+        var company = await PrepareAsync();
+        var member = await MemberAsync(company, "coveredapprover");
+        var (policyAdmin, _) = await EligibleAdminAsync();
+        var grant = await ApprovedGrantAsync(company, PresetRoles.JournalApproverId, member.Id);
+        var granted = await AdminTool.RunWith(Options, ToolEnv(), "grant-journal-approver", member.Login, company.ToString(), "--approval", grant.ToString());
+        Assert.True(granted.Exit == 0, granted.All);
+        await CoverAsync(company, policyAdmin, PresetRoles.JournalApproverId);
+
+        var refused = await AdminTool.RunWith(Options, ToolEnv(), "revoke-journal-approver", member.Login, company.ToString());
+        Assert.Equal(9, refused.Exit);
+        Assert.Contains("mfa-coverage-offline-removal", refused.Err);
+        Assert.Contains("nothing was changed", refused.Err);
+        Assert.Equal(1L, await RoleCount(member.Id, company, PresetRoles.JournalApproverId));                               // nothing changed
+
+        var wrong = await ApprovedOfflineRemovalAsync(company, member.Id, PresetRoles.FiscalApproverId);                    // another role
+        var mismatch = await AdminTool.RunWith(Options, ToolEnv(), "revoke-journal-approver", member.Login, company.ToString(), "--approval", wrong.ToString());
+        Assert.Equal(9, mismatch.Exit);
+        Assert.Contains("payload_mismatch", mismatch.Err);
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(wrong));
+        Assert.Equal(1L, await RoleCount(member.Id, company, PresetRoles.JournalApproverId));
+
+        var good = await ApprovedOfflineRemovalAsync(company, member.Id, PresetRoles.JournalApproverId);
+        var run = await AdminTool.RunWith(Options, ToolEnv(), "revoke-journal-approver", member.Login, company.ToString(), "--approval", good.ToString());
+        Assert.True(run.Exit == 0, run.All);
+        Assert.Contains("The Journal Approver role was removed.", run.Out);
+        Assert.Equal(0L, await RoleCount(member.Id, company, PresetRoles.JournalApproverId));
+        Assert.Equal((short)ApprovalStatus.Executed, await StatusOfRequest(good));
+    }
+
+    [PostgresFact]
+    public async Task An_approval_that_a_revocation_did_not_need_is_reported_and_left_unconsumed()
+    {
+        var company = await PrepareAsync();
+        var member = await MemberAsync(company, "uncoveredapprover");
+        var grant = await ApprovedGrantAsync(company, PresetRoles.FiscalApproverId, member.Id);
+        Assert.True((await AdminTool.RunWith(Options, ToolEnv(), "grant-fiscal-approver", member.Login, company.ToString(), "--approval", grant.ToString())).Exit == 0);
+        var unneeded = await ApprovedOfflineRemovalAsync(company, member.Id, PresetRoles.FiscalApproverId);
+        var run = await AdminTool.RunWith(Options, ToolEnv(), "revoke-fiscal-approver", member.Login, company.ToString(), "--approval", unneeded.ToString());   // no MFA policy: coverage is not removed
+        Assert.True(run.Exit == 0, run.All);
+        Assert.Contains("The Fiscal Approver role was removed.", run.Out);
+        Assert.Contains("did not need the approval", run.Out);
+        Assert.Equal(0L, await RoleCount(member.Id, company, PresetRoles.FiscalApproverId));
+        Assert.Equal((short)ApprovalStatus.Approved, await StatusOfRequest(unneeded));
     }
 
     [PostgresFact]
