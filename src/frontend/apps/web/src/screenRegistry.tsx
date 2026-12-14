@@ -1,0 +1,93 @@
+import type { ReactNode } from "react";
+import type { MenuItem, WidthPolicy } from "@hasm/ui";
+import type { CommandAccess, CommandDefinition } from "./commands/types";
+
+/**
+ * Shared screen registration (SP-3). ONE Cloud-owned place where a new screen is wired into the shell: the route table (path, access rule, width policy), the sidebar group, the Go
+ * navigation command (palette) and, for a report, the Report Center launcher. Local packages build the page and hand over exactly one entry in their request; Cloud adds it to
+ * `REGISTERED_SCREENS`. Every derivation is pure and tested; the route gate of App.tsx is unchanged and still pinned, and the server enforces every rule again. Shell tool-column regions
+ * are NOT registered here: a business screen never registers into them (pattern PP-9b).
+ */
+export type MenuGroup = "company" | "accounting" | "inventory" | "commercial";
+export interface RegisteredScreen {
+  /** Route path under one of the shell sections; plain characters only (the command registry refuses anything else). */
+  readonly path: string;
+  /** Exactly one access rule, the same meaning as a route of App.tsx. */
+  readonly access: CommandAccess;
+  /** Workspace width policy (D-449); omitted = bounded. */
+  readonly width?: WidthPolicy;
+  readonly element: ReactNode;
+  /** Message-catalog key of the sidebar label, the palette label and the Go entry (exists in Arabic and English). */
+  readonly labelKey: string;
+  readonly menu: MenuGroup;
+  /** Position of the Go navigation command (>= 1000, unique, ascending). */
+  readonly commandOrder: number;
+  /** A report launched from the Report Center by its server report id. */
+  readonly launcher?: { readonly reportId: string };
+}
+
+export interface RegisteredRoute { path: string; centralAdmin?: boolean; permission?: string; anyOf?: string[]; anyScope?: string; width?: WidthPolicy; element: ReactNode }
+export interface AccessProbe { can: (permission: string) => boolean; canAny: (permission: string) => boolean; user?: { isIdentityAdministrator?: boolean } | null }
+
+/** The screens registered so far (none yet: entries arrive with the T-UI slices). */
+export const REGISTERED_SCREENS: readonly RegisteredScreen[] = [];
+
+export const SECTION_PREFIXES = ["/company/", "/accounting/", "/inventory/", "/commercial/", "/reports/"] as const;
+const COMMAND_ORDER_MIN = 1000;
+const slug = (path: string) => path.slice(1).replace(/\//g, "-");
+
+export class ScreenRegistrationError extends Error {
+  constructor(message: string) { super(message); this.name = "ScreenRegistrationError"; }
+}
+
+/** Validates a set of entries against the paths already in the route table and the catalogs; throws on the first mistake so a bad registration can never ship. */
+export function validateScreens(screens: readonly RegisteredScreen[], existingPaths: ReadonlySet<string>, catalogs: { ar: Readonly<Record<string, string>>; en: Readonly<Record<string, string>> }): void {
+  const paths = new Set<string>(); const orders = new Set<number>(); const reports = new Set<string>();
+  for (const s of screens) {
+    const bad = (m: string) => new ScreenRegistrationError(`${s.path}: ${m}`);
+    if (!/^\/[a-z0-9/-]+$/.test(s.path) || s.path.includes("//") || s.path.endsWith("/") || !SECTION_PREFIXES.some((p) => s.path.startsWith(p))) throw bad("path must be a plain route under a shell section");
+    if (paths.has(s.path) || existingPaths.has(s.path)) throw bad("path is already registered");
+    paths.add(s.path);
+    const a = s.access;
+    const rules = [a.permission !== undefined, a.anyOf !== undefined, a.anyScope !== undefined, a.centralAdmin === true].filter(Boolean).length;
+    if (rules !== 1) throw bad("exactly one access rule is required");
+    if (!Number.isInteger(s.commandOrder) || s.commandOrder < COMMAND_ORDER_MIN) throw bad(`commandOrder must be an integer >= ${COMMAND_ORDER_MIN}`);
+    if (orders.has(s.commandOrder)) throw bad("commandOrder is already used");
+    orders.add(s.commandOrder);
+    for (const lang of ["ar", "en"] as const) if (!catalogs[lang][s.labelKey]?.trim()) throw bad(`label key "${s.labelKey}" is missing in ${lang}`);
+    if (s.launcher) {
+      if (!/^[a-z0-9-]+$/.test(s.launcher.reportId) || reports.has(s.launcher.reportId)) throw bad("launcher report id is invalid or duplicated");
+      reports.add(s.launcher.reportId);
+    }
+  }
+}
+
+export function registeredRoutes(screens: readonly RegisteredScreen[] = REGISTERED_SCREENS): RegisteredRoute[] {
+  return screens.map((s) => ({
+    path: s.path, element: s.element,
+    ...(s.width ? { width: s.width } : {}), ...(s.access.permission ? { permission: s.access.permission } : {}),
+    ...(s.access.anyOf ? { anyOf: [...s.access.anyOf] } : {}), ...(s.access.anyScope ? { anyScope: s.access.anyScope } : {}),
+    ...(s.access.centralAdmin ? { centralAdmin: true } : {}),
+  }));
+}
+
+/** The same gate as the route gate of App.tsx: every present condition must hold. */
+export function screenAllowed(access: CommandAccess, auth: AccessProbe): boolean {
+  if (access.permission && !auth.can(access.permission)) return false;
+  if (access.anyOf && !access.anyOf.some((p) => auth.can(p))) return false;
+  if (access.anyScope && !auth.canAny(access.anyScope)) return false;
+  if (access.centralAdmin && !auth.user?.isIdentityAdministrator) return false;
+  return true;
+}
+
+export function registeredMenuItems(group: MenuGroup, auth: AccessProbe, t: (key: string) => string, screens: readonly RegisteredScreen[] = REGISTERED_SCREENS): MenuItem[] {
+  return screens.filter((s) => s.menu === group && screenAllowed(s.access, auth)).map((s) => ({ id: s.path, label: t(s.labelKey) }));
+}
+
+export function registeredCommands(screens: readonly RegisteredScreen[] = REGISTERED_SCREENS): CommandDefinition[] {
+  return screens.map((s) => ({ id: `go.${slug(s.path)}`, menu: "go", order: s.commandOrder, labelKey: s.labelKey, access: s.access, effect: { type: "navigate", path: s.path } }));
+}
+
+export function registeredLauncherMap(screens: readonly RegisteredScreen[] = REGISTERED_SCREENS): Record<string, string> {
+  return Object.fromEntries(screens.filter((s) => s.launcher).map((s) => [s.launcher!.reportId, s.path]));
+}
