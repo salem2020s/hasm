@@ -1,6 +1,6 @@
 # Owner UI directions F-1 through F-6
 
-The continuation uses the frozen Wave 3 review commit as its base. Independent design acceptance and protected geometry decisions remain with the owner and technical lead. [Assignment](https://github.com/salem2020s/hasm/issues/741#issuecomment-7671598808)
+The review candidate normally merges Wave 3 main `854c980d` into the existing F1–F6 history and includes the compatible [RM-8 frontend batch](../rm-8-dec14/). The owner approved DF-03, the F-4 bilingual reference and F-3 dynamic height. Claude retains independent review, hosted CI and merge authority. [Assignment](https://github.com/salem2020s/hasm/issues/741#issuecomment-7671598808)
 
 ## F-2 · Document History
 
@@ -15,15 +15,15 @@ The tab flags a newer authorized revision observed while the editor is open. A c
 
 ## F-3 · Responsive Information Panel height
 
-The proposed replacement for R3 RG-4 uses the visible workspace height below the top bar and above the footer. The shared frame observes the column header and intrinsic tool-bay heights. The Information Panel uses its full content height whenever it fits in the remaining space. A compact 8 rem scroll area remains where space allows. If the panel and Calculator cannot fit together, the containing column scrolls instead of obscuring controls. The desktop editor keeps its own width, action bar and scroll ownership. The keyboard can reach the Information Panel and use Home and End to reveal the full last row.
+The approved replacement for R3 RG-4 uses the visible workspace height below the top bar and above the footer. The shared frame observes the column header and intrinsic tool-bay heights. The Information Panel uses its full content height whenever it fits in the remaining space. A compact 8 rem scroll area remains where space allows. If the panel and Calculator cannot fit together, the containing column scrolls instead of obscuring controls. The desktop editor keeps its own width, action bar and scroll ownership. The keyboard can reach the Information Panel and use Home and End to reveal the full last row.
 
-The previous visual reference kept a fixed 28% height budget. The full Journal and Accounts panels fit at 1920×1080 beside the Calculator in both locales. At 1366×768 and 960×600 the panel adjusts to the available space and scrolls when the content is taller. The fourth row can still be partial at rest. The bounded scroll region exposes the final row with End in both languages. Short-height visual fidelity is partial and tracked under RM-5-F3. [R3 reference and prior production comparisons](../ui-mod-wave3/README.md#t2--workspace-tool-column) · [Before and after measurements](information-panel-geometry.json)
+The previous visual reference used a fixed 28% height budget. The same measured layout now works with the Information Panel alone or alongside Calculator and Learning Mode. The full Journal and Accounts panels fit at 1920×1080 beside Calculator in both locales. At 1366×768 and 960×600, a named scroll region makes overflow reachable with Home and End. The resize regression also closes Calculator and checks that the panel can use the space it frees. Native-window and independent visual acceptance remain open. [R3 reference and prior production comparisons](../ui-mod-wave3/README.md#t2--workspace-tool-column) · [Before and after measurements](information-panel-geometry.json)
 
-| Window | Arabic RTL | English LTR |
+| Window | Prior R3 comparison | Fresh bilingual production |
 |---|---|---|
-| 1920×1080 | [R3 and production](information-panel-ar-1920x1080.jpg) | [R3 and production](information-panel-en-1920x1080.jpg) |
-| 1366×768 | [R3 and production](information-panel-ar-1366x768.jpg) | [R3 and production](information-panel-en-1366x768.jpg) |
-| 960×600 | [R3 and production](information-panel-ar-960x600.jpg) | [R3 and production](information-panel-en-960x600.jpg) |
+| 1920×1080 | [R3 and previous production](information-panel-ar-1920x1080.jpg) | [Fresh bilingual production](approved-panel-1920x1080.jpg) |
+| 1366×768 | [R3 and previous production](information-panel-ar-1366x768.jpg) | [Fresh bilingual production](approved-panel-1366x768.jpg) |
+| 960×600 | [R3 and previous production](information-panel-ar-960x600.jpg) | [Fresh bilingual production](approved-panel-960x600.jpg) |
 
 ## F-1 · Navigation and tools
 
@@ -35,23 +35,23 @@ The owner resolved the R3/R5 width conflict in favor of a 182 px expanded naviga
 | 1366×768 | 182 / 320 / 858 | [R3 and production](navigation-ar-1366x768.jpg) | [R3 and production](navigation-en-1366x768.jpg) |
 | 960×600 | 56 / 320 / 578 | [R3 and production](navigation-ar-960x600.jpg) | [R3 and production](navigation-en-960x600.jpg) |
 
-At 1920×1080 without tools, content fills the 1738 px operational editor. The protected DF-03 assertions still require both 1680 px and 100% editor coverage. A 1680 px content cap reduced coverage to 96.7% and failed the coverage gate. The approved shell uses the available width while the exact pin decision remains with the owner.
+At 1920×1080 without tools, content fills the 1738 px operational editor. The authorized DF-03 width is 1738 CSS px with ±2 px tolerance and 100% content coverage. Pin commit `d1dec44d` and mirror/checksum commit `d0738be6` are isolated from the application changes. The owner-controlled label still governs the protected-file merge.
 
-The local geometry expectations reflect the approved shell widths. Docked editor width changes from 1354 to 1412 px at 1920 and from 800 to 858 px at 1366 in `toolColumn.spec.ts` and `calculator.spec.ts`. No-tools editor width in `toolColumn.spec.ts` moves from 1680 to 1738, 1126 to 1184 and 720 to 778 px. At 1366 the Journal description grows from 612 to 670 px in `fieldSizing.spec.ts` and `journalEditor.spec.ts`. The adaptation tests use a 182 px expanded navigation and exercise compact mode at 741 px. `e2e-geometry/known-gaps.json` retains its existing values.
+The local geometry expectations reflect the approved shell widths. Docked editor width changes from 1354 to 1412 px at 1920 and from 800 to 858 px at 1366 in `toolColumn.spec.ts` and `calculator.spec.ts`. No-tools editor width in `toolColumn.spec.ts` moves from 1680 to 1738, 1126 to 1184 and 720 to 778 px. At 1366 the Journal description grows from 612 to 670 px in `fieldSizing.spec.ts` and `journalEditor.spec.ts`. The adaptation tests use a 182 px expanded navigation and exercise compact mode at 741 px. The DF-03 content width is the sole changed pin.
 
 At 960×600 the complete editor document is taller than the viewport and scrolls vertically. The journal QA checks keyboard focus, usable editable rows and the sticky Save bar while preserving zero page-level horizontal overflow. [Measurements](navigation-measurements.jsonl) · [Earlier R3 and production comparison](../ui-mod-wave3/README.md#t2--workspace-tool-column)
 
 ## F-4 · Cash voucher editor design reference
 
-The bilingual draft follows the approved R5 shell and the shared workbook editor. It places kind, account, date, party, reference, status and total above Lines and History. Close, Save, Submit and Cancel remain outside the tab panels. Counter lines use the production column order and the list sits below the editor. History contains a discoverable Activity disclosure and the source event order. Amounts, dates and voucher numbers use direction isolation. The 960×600 version folds the navigation and keeps a horizontally scrollable Lines table when needed. The draft illustrates layout and keyboard tab behavior with sample data. The calculator in the reference illustrates tool placement. The production comparison uses the functional calculator. The production fixture uses its existing labels, validation, actions and Calculator component.
+The approved [bilingual reference](cash-voucher-reference.html) shows the receipt layout. The payment editor uses the same layout with its own heading and kind. Saved editors show the reference and status in the record identity, with fields, total and Note above Lines and History. Close, Save, Submit and Cancel remain outside the tab panels. Counter lines use the existing editable controls and shared scroll rail. The voucher list starts with reference, kind, date, total and status, followed by the existing account and action columns. The API has a reference field and does not issue an official voucher number. The Information Panel displays the current voucher status and currency from the editor data.
 
 | Window | Arabic RTL | English LTR |
 |---|---|---|
-| 1920×1080 | [Reference and app](cash-voucher-ar-1920x1080.jpg) | [Reference and app](cash-voucher-en-1920x1080.jpg) |
-| 1366×768 | [Reference and app](cash-voucher-ar-1366x768.jpg) | [Reference and app](cash-voucher-en-1366x768.jpg) |
-| 960×600 | [Reference and app](cash-voucher-ar-960x600.jpg) | [Reference and app](cash-voucher-en-960x600.jpg) |
+| 1920×1080 | [Reference and app](approved-voucher-ar-1920x1080.jpg) | [Reference and app](approved-voucher-en-1920x1080.jpg) |
+| 1366×768 | [Reference and app](approved-voucher-ar-1366x768.jpg) | [Reference and app](approved-voucher-en-1366x768.jpg) |
+| 960×600 | [Reference and app](approved-voucher-ar-960x600.jpg) | [Reference and app](approved-voucher-en-960x600.jpg) |
 
-The six production workbook journeys cover the editor header, complete first line, and Save/Close with all workspace tools docked. The draft is submitted for design acceptance. [Bilingual reference](cash-voucher-reference.html) · [Owner direction D-613](../../../../OWNER-DIRECTIVE-RECORD-2026-12-13.md#f-4-d-613-odr-2026-12-13-f-4-cash-voucher-editor-reference-cv-ref)
+The automated journeys verify the list, open both receipt and payment fixtures, check five header fields, the first row and actions, open History with the locale-appropriate arrow key and return focus to the list. The existing workbook journeys also exercise the three docked tools, validation focus, Note disclosure and draft preservation. [Measured geometry](approved-geometry.json)
 
 ## F-5 · Commercial quantity readability
 
@@ -71,8 +71,8 @@ Text size, density and the last tab for the cheque and receivables read screens 
 |---|---|
 | M-1 | Own revision is acknowledged on the authorized mutation response. Inbox links focus History without loading Activity until the disclosure opens. First-open historical activity is reached through the deep link. A normal list visit has no server unread state for document history. |
 | M-2 | Partial at short heights. Start/End measurements confirm access to the full final Information row. Short-height compaction is tracked as RM-5-F3. |
-| M-3 | Revised bilingual cash voucher draft and six comparisons above. Design acceptance is pending. |
-| M-4 and M-5 | R3/R5 conflicts and the F-5 exception are in the design specifications. The updated local expectations and the unresolved DF-03 pin decision are listed above. |
+| M-3 | Implemented the owner-approved bilingual voucher reference. Independent design-fidelity review remains pending. |
+| M-4 and M-5 | R3/R5 conflicts and the F-5 exception are in the design specifications. The updated local expectations and the authorized DF-03 pin are listed above. |
 | M-6 and L-1 | Device-local profile settings remain available. The read views own the report-tab registry. Cross-device support is blocked at RM-8f-F6. |
 | L-2 and L-3 | Quantity sizing uses named limits. The Journal and Cash Transfer Editor tabs indicate unsaved edits. The transfer fields stay mounted on first save. |
 | L-4 | R3 and production are paired at each size and in each language. Reduced-height vertical scrolling and sticky action access are covered by journal QA. |
@@ -81,7 +81,7 @@ Text size, density and the last tab for the cheque and receivables read screens 
 
 | Review item | Continuation |
 |---|---|
-| M1 · Information Panel cut with Calculator docked | Included in F-3. The full panel fits at 1920×1080. Short-height compaction remains tracked as RM-5-F3, with bounded keyboard scrolling available. |
+| M1 · Information Panel cut with Calculator docked | Covered by F-3. The full panel fits when space permits, with bounded keyboard scrolling at shorter heights. Independent review remains pending. |
 | M2 · Cheque History columns extend past the detail pane at 1366 | Open. Compare fitting or reflow against the current keyboard-accessible rail. |
 | M3 · Arabic notification preferences disclosure partly out of view at 960×600 | Open. Verify that focus and internal scrolling expose the whole disclosure. |
 | Low · Party filter appearance | Open for design confirmation. The live filter is the shared SearchPicker. |
