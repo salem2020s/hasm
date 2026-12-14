@@ -48,6 +48,7 @@ import { commandsAr, commandsEn } from "./messages.commands";
 import { quickAccessAr, quickAccessEn } from "./messages.quickaccess";
 import { importMapAr, importMapEn } from "./messages.importmap";
 import { notificationsAr, notificationsEn } from "./messages.notifications";
+import { backendAr, backendEn } from "./messages.backend";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -151,3 +152,5 @@ Object.assign(catalog.ar, cashMovementAr);
 Object.assign(catalog.en, cashMovementEn);
 Object.assign(catalog.ar, notificationsAr);
 Object.assign(catalog.en, notificationsEn);
+Object.assign(catalog.ar, backendAr);
+Object.assign(catalog.en, backendEn);
