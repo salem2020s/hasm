@@ -2,8 +2,8 @@
 
 BASE-SHA: c0f0b6facb042c3aa3a07bd2d130217794754334
 LOCAL-COMMIT: bc94f8855c9ba19fabdcec671d0d7ff828f33d5f (wip(LW-M15/J-impl): error code reference with test and coverage estimate)
-LAST-VALIDATED-HEAD: 494f99b2d9f819d9c7b737507f42b61b4044dd09 (LW-M15, see VALIDATION.md)
-DELIVERY-READY: LW-M15 (validated head 494f99b2d9f819d9c7b737507f42b61b4044dd09 plus evidence commit)
+LAST-VALIDATED-HEAD: 4140c0cbfbe675006eafb47a9ba1355d6559e0e2 (LW-M17; LW-M15 earlier at 494f99b2d, see VALIDATION.md)
+DELIVERY-READY: LW-M15, LW-M17 (head after the evidence commit)
 PUSH-REQUEST: local/LW-BATCH1 bc94f8855c9ba19fabdcec671d0d7ff828f33d5f  (WIP checkpoint; the guard refused multi-line commit messages, so the PUSH-REQUEST line is recorded here)
 REMOTE-VERIFIED: none
 FRONTEND-VALIDATION-REQUEST: none
@@ -13,8 +13,10 @@ FRONTEND-VALIDATION-REQUEST: none
 |---|---|---|---|
 | LW-M15 | DELIVERED-VALIDATED (solution build clean, unit 5933 and api 449 passed; reserves R-1..R-3 optional and not done; the 89 undocumented routes belong to groups with existing contracts or out of scope such as Purchase*, see COVERAGE.md) | consolidation | All route groups M-A to M-H are written (ledger, cash, inventory, parties, pricing, tax, commercial, imports, attachments, retention, inbox, branches, cost centres, policies, company configuration, access, auth, preferences, notes, security notices). M-I CLI reference + test, M-J permissions.md (per resource and per code) + error-codes.md + three tests written. COVERAGE.md and CLOUD-REQUESTS.md written. Text-scan estimate: 486 routes found, 397 documented, 89 not documented (see COVERAGE.md); every one of the 397 documented rows matched a route in source by the scan. |
 | LW-M16 | BLOCKED-PARTIAL | M-A done (docs/evidence/lw-batch1/lw-m16/M-A/AUDIT.md) | M-B..: no LEAD-UNLOCK naming a screen; recorded in lw-m16/CLOUD-REQUESTS.md C-5 |
-| LW-M17 | IN-PROGRESS | M-A done (enumeration; profitability BLOCKED N-2), M-B open-items export done (inert, 5 unit tests, no PG class yet), next M-C diagnostics (read lw-47 S2-AUDIT, S8-EVIDENCE, PHASE-4.6 first) then M-D notification settings | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
-| LW-M18..M29 | NOT-STARTED | - | in order |
+| LW-M17 | DELIVERED-VALIDATED (partial by blockers N-2, N-4, N-5; PG gap noted) | M-A, M-B, M-C (analysis), M-D done | open-items export and negative-stock alert source, inert; see VALIDATION.md |
+| LW-M18 | IN-PROGRESS | next: M-A CDF enumeration (docs/roadmap-evidence.json, 28 3.13 sub-slices), M-C key-rotation drill; M-B needs LEAD-UNLOCK Q-QA-004 | |
+| (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
+| LW-M19..M29 | NOT-STARTED | - | in order (M21..M25 need Cloud prerequisites: verify in base before starting) |
 
 ## Remaining for LW-M15
 - Compile and run (needs N-1): fix compile errors and every failing row in ApiReferenceConformanceTests, AdminCliReferenceConformanceTests, PermissionCatalogReferenceConformanceTests, ErrorCodesReferenceConformanceTests.
