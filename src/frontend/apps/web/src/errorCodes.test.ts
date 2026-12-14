@@ -394,9 +394,11 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     const named = (f: string) => /\bApprovalService\b/.test(readFileSync(f, "utf8"));
     expect(sources(apiDir).filter(named).map((f) => rel(apiDir, f))).toEqual(["Access/AccessEndpoints.cs"]);
     expect(sources(infraDir).filter((f) => !/^Approvals\//.test(rel(infraDir, f)) && named(f)).map((f) => rel(infraDir, f)).sort())
-      .toEqual(["Access/AccessService.cs", "Identity/MfaPolicyService.cs", "SystemDatabase/SystemRuntimePrivileges.cs"]);
+      // Updates/UpdateApproval.cs (Phase 4.4 CT-1, D-232): the update-apply gate of the administrative tool. Its refusal codes (approval_not_found, not_approved, payload_mismatch, expired, ...) are printed ONLY by Hasm.Admin on the command
+      // line, never returned by an endpoint, so they need no Arabic or English text; no API route or client can reach it. The pin is extended, not weakened: the API list above is unchanged.
+      .toEqual(["Access/AccessService.cs", "Identity/MfaPolicyService.cs", "SystemDatabase/SystemRuntimePrivileges.cs", "Updates/UpdateApproval.cs"]);
     // every code ClaimAsync can relay through those routes has an Arabic and English text
-    for (const c of ["approval_required", "approval_unavailable", "approval_refused", "approval_payload_too_large", "approver_is_beneficiary", "approval_not_found", "not_approved", "expired", "already_executed", "payload_mismatch", "operation_mismatch", "epoch_mismatch", "approver_no_longer_eligible", "requester_no_longer_eligible", "approval_integrity_failed", "approval_key_unavailable", "cooling_off", "conflict", "executor_is_approver", "executor_is_target"])
+    for (const c of ["approval_required", "approval_unavailable", "approval_refused", "approval_payload_too_large", "approver_is_beneficiary", "approval_not_found", "not_approved", "expired", "already_executed", "payload_mismatch", "operation_mismatch", "epoch_mismatch", "approver_no_longer_eligible", "requester_no_longer_eligible", "approval_integrity_failed", "approval_key_unavailable", "cooling_off", "conflict", "executor_is_approver", "executor_is_target", "role_holders_changed_since_request", "reactivation_approval_required", "executor_required"])
       expect(covered(c), c).toBe(true);
     // the MFA-policy screen (own key prefix) shows the approval text for a refused downgrade, never "you do not have permission" (review M-1)
     for (const lang of ["ar", "en"] as const) {

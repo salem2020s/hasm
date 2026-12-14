@@ -1,0 +1,18 @@
+{"package":"CLOUD-NEXT-TASKS-2026-12-13","slices":[
+{"id":"CT1-M1","title":"5.2 M-1 refuse role-widening execution when assignments appeared after filing","symbols":["role_widening_holders_changed","AssignmentsCreatedAfter","assignment_created_after_request"],"tests":["RoleWideningHolderSetTests"],"paths":["src/backend/Hasm.Infrastructure/Access/*Widen*"]},
+{"id":"CT1-M2","title":"5.2 M-2 independent approval before reactivating a user whose privileged grants revive","symbols":["KindUserReactivation","user-reactivation","UserReactivation(","reactivation_requires_approval"],"tests":["UserReactivationApprovalTests"]},
+{"id":"CT1-M3","title":"5.2 M-3 MFA coverage removal by role substitution is a downgrade","symbols":["MfaCoverageLost","mfa_coverage_downgrade","RoleSubstitution"],"tests":["MfaRoleSubstitutionDowngradeTests"]},
+{"id":"CT1-V59","title":"V-59 approval id suffix on bootstrap membership, MFA downgrade and admin reactivation events","symbols":["approval: "],"tests":["ApprovalSuffixCoverageTests"]},
+{"id":"CT2-DB","title":"4.4 database steps of update-apply (quiesce, copies, trial migration, swap, reopen)","symbols":["UpdateQuiesceStep","UpdateDatabaseCopyStep","TrialMigrationOnCopies","UpdateRoleSnapshotCheck"],"tests":["UpdateDatabaseStepsIntegrationTests"],"paths":["src/backend/Hasm.Infrastructure/Updates/*Quiesce*","src/backend/Hasm.Infrastructure/Updates/*Database*"]},
+{"id":"CT2-APPR","title":"4.4 D-232 named admin + independent approval for update-apply, audit events","symbols":["ApprovalOperation.UpdateApply","UpdateStarted","UpdateApplied","update_apply_not_wired"],"tests":["UpdateApplyApprovalTests"]},
+{"id":"CT3-V26","title":"V-26 aggregation endpoint follow-ups","symbols":["aggregation_company_unavailable","AggregationAdmissionGate"],"tests":["AggregationHiddenBranchEndpointTests"]},
+{"id":"CT3-F","title":"LW-M2 F5/F6/F7 licence gate lows","symbols":["trial_trial_","local_floor_negative","localfloor_invalid"],"tests":["TrackingOptInMultilineScanTests"]},
+{"id":"CT3-V25","title":"V-25 key id anchor","symbols":["\\\\z"],"tests":["KeyIdTrailingNewline"],"paths":["src/backend/Hasm.Infrastructure/Audit/AuditKeyRing.cs"]},
+{"id":"CT3-V20","title":"V-20 TOTP flake diagnosis","symbols":["TotpStepProbe"],"tests":["SecondAdministratorBootstrapTests"]},
+{"id":"CT4-EX","title":"4.5 install/upgrade transaction executor over ports","symbols":["InstallExecutor","IInstallFileSystem","IAclApplier","InstallTransaction"],"tests":["InstallExecutorTests"],"paths":["src/backend/Hasm.Infrastructure/Installer/*Executor*"]},
+{"id":"CT4-SW","title":"4.5 program directory switch adapter for update apply","symbols":["ProgramDirectorySwitch","IProgramDirectorySwitch"],"tests":["ProgramDirectorySwitchTests"]},
+{"id":"NC-S7","title":"NC S7 cheque due alert source","symbols":["ChequeDueAlertSource","cheque_due"],"tests":["NotificationCenterChequeTests"]},
+{"id":"SL7","title":"4.3 slice 7 cutover","symbols":["restore_cutover","RestoreCutover","restore.execute"],"tests":["RestoreCutoverTests"]},
+{"id":"Q3B","title":"3.12 Q3=B legacy unscanned refusal","symbols":["StoredUnderScanPolicyAsync","IsStoredUnderScanPolicy"],"tests":["AttachmentQuotaScanTests"]},
+{"id":"V54","title":"V-54 clean upload scan evidence","symbols":["scan=clean"],"tests":["UploadCleanScanEvidenceTests"]}
+]}

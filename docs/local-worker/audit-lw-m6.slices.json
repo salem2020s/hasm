@@ -1,0 +1,9 @@
+{"package":"LW-M6","slices":[
+{"id":"P1a","title":"3.23 branch/cost-centre summary","symbols":["BranchSummaryAsync","CostCenterSummaryAsync","OperationalReportDocuments"],"endpoints":["branch-summary","cost-centre-summary"],"tests":["OperationalReportEndpointTests"]},
+{"id":"P1b","title":"3.23 tax report","symbols":["TaxReportManagementService"],"endpoints":["tax-report"],"tests":["OperationalReportEndpointTests"]},
+{"id":"P2","title":"3.8E stock valuation","symbols":["StockValuationReportService"],"endpoints":["stock-valuation","StockValuationEndpoints"],"tests":["StockValuationEndpointTests"]},
+{"id":"P3","title":"3.17 statement/ageing export","symbols":["StatementBuilder","AgeingReport","ReceivablesReportDocuments"],"endpoints":["receivables/statement","ReceivablesStatementEndpoints"],"tests":["ReceivablesStatementEndpointTests"]},
+{"id":"P4","title":"3.19 cheque report","symbols":["ChequeReadService","ChequeReportDocuments"],"endpoints":["ChequeReportEndpoints","cheques/report"],"tests":["ChequeReportEndpointTests"]},
+{"id":"P5","title":"3.25 designer backend","symbols":["ReportDesign","ReportDesignRunner","ReportDesignValidator","IReportDesignStore","ReportDesignerPermissions"],"paths":["src/backend/**/Reporting/Designer/**"],"endpoints":["ReportDesignerEndpoints","report_designer_not_enabled"],"tests":["ReportDesignerRunTests","ReportDesignerIsolationTests"]},
+{"id":"P6","title":"V-7 preferences/company selection e2e","paths":["src/frontend/e2e-fullstack/specs/*preferences*","src/frontend/e2e-fullstack/specs/*company-selection*"]}
+]}

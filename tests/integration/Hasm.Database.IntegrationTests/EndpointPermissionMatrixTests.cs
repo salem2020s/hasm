@@ -138,6 +138,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         U("/api/v1/company/negative-stock/settings"), U("/api/v1/company/negative-stock/items/{itemId:guid}"), P("/api/v1/company/stock-documents/{id:guid}/negative-exception/approvals"),
         // stock tracking (Phase 3.8C S5): the tracking settings window; the privileged company.stocktracking.configure permission is in no preset, pinned by StockTrackingApiTests
         U("/api/v1/company/stock-tracking/settings"),
+        // stock tracking, expiry correction (Phase 3.8C S3b wiring): the privileged company.stockexpiry.correct permission is in no preset, pinned by ExpiryCorrectionApiTests
+        P("/api/v1/company/stock-tracking/expiry-corrections/"),
         // numbering
         U("/api/v1/company/numbering/{docType}"),
         // parties, party roles, sales representatives
