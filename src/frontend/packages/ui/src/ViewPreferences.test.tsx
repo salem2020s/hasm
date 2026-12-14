@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { useMemo, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  CollapsibleFilters, ColumnChooser, I18nProvider, PreferenceStoreProvider, VIEW_COLUMN_IDS, VIEW_FILTER_IDS, clearWorkspacePreferences, createLocalPreferenceStore, createMemoryPreferenceStore,
+  CollapsibleFilters, ColumnChooser, I18nProvider, PreferenceStoreProvider, TASK_VIEW_IDS, VIEW_COLUMN_IDS, VIEW_FILTER_IDS, clearWorkspacePreferences, createLocalPreferenceStore, createMemoryPreferenceStore,
   useColumnVisibility, viewColumnKey, viewFilterKey, type ColumnDef, type PreferenceStore,
 } from "./index";
+import { serverPreferenceFor } from "./ServerPreferenceStore";
 
 const catalog = {
   ar: { "view.columns": "الأعمدة", "view.columns_hidden": "{n} مخفية", "view.columns_required": "مطلوب دائماً", "view.columns_reset": "إظهار كل الأعمدة", "rd.filters": "المرشحات", "rd.filters_hide": "إخفاء المرشحات", "rd.filters_show": "إظهار المرشحات" },
@@ -126,6 +127,20 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
   it("renders for Arabic RTL and English LTR with the same structure and translated labels", () => {
     render(<Grid locale="ar" />);
     expect(screen.getByTestId("cc-toggle")).toHaveTextContent("الأعمدة");
+  });
+
+  it("registers the T-UI-002..007 ids (SP-1): unique, server-valid, mapped to server slots, cleared on sign-out", () => {
+    expect(new Set(TASK_VIEW_IDS).size).toBe(TASK_VIEW_IDS.length);
+    const s = createMemoryPreferenceStore({});
+    for (const id of TASK_VIEW_IDS) {
+      expect(id).toMatch(/^[a-z][a-z0-9._-]{0,63}$/);
+      expect(VIEW_COLUMN_IDS).toContain(id); expect(VIEW_FILTER_IDS).toContain(id);
+      expect(serverPreferenceFor(`view.columns.${id}`)).toEqual(["columns", id]);
+      expect(serverPreferenceFor(`view.filters.${id}`)).toEqual(["filters", id]);
+      s.set(`view.columns.${id}`, ["x"]); s.set(`view.filters.${id}`, true);
+    }
+    clearWorkspacePreferences(s);
+    for (const id of TASK_VIEW_IDS) { expect(s.get(`view.columns.${id}`)).toBeUndefined(); expect(s.get(`view.filters.${id}`)).toBeUndefined(); }
   });
 
   it("registers every W1-S4 screen so that sign-out clears its keys", () => {

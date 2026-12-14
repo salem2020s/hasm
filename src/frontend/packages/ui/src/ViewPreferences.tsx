@@ -8,10 +8,17 @@ import type { PreferenceStore } from "./PreferenceStore";
  * or any authorization; required columns can never be hidden; values are read from the (untrusted) PreferenceStore and validated on every read.
  */
 
+/** Ids registered for the T-UI-002..007 screens (SP-1, docs/strategy/design/SP-1-3-DESIGN.md); registered both as filter and column ids so a screen may persist either. */
+export const TASK_VIEW_IDS = [
+  "report.branch-summary", "report.tax", "report.ageing", "report.receivable-statement", "report.cheque-register", "report.aggregation-tb", "report.document-movement",
+  "report.daily", "report.bank-rec", "report.tracking", "report.numbering", "report.document-flow", "report.commercial-recon", "report.interbranch",
+  "designer.report-library", "designer.print-library", "bankrec.sessions", "bankrec.lines", "recurring.runs", "purchase.documents", "sales.documents",
+  "cheques", "receivables", "notifications.security", "licence.seats", "update.history",
+] as const;
 /** Screens that persist a collapsed-filters flag (`view.filters.<id>`). Registered so that sign-out can clear every key (the store has no key listing). */
-export const VIEW_FILTER_IDS = ["journal.list", "ledger", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs"] as const;
+export const VIEW_FILTER_IDS = ["journal.list", "ledger", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs", ...TASK_VIEW_IDS] as const;
 /** Screens that persist hidden optional columns (`view.columns.<id>`, an array of column keys). */
-export const VIEW_COLUMN_IDS = ["journal.list", "ledger.tb", "ledger.gl", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs"] as const;
+export const VIEW_COLUMN_IDS = ["journal.list", "ledger.tb", "ledger.gl", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs", ...TASK_VIEW_IDS] as const;
 export type ViewFilterId = (typeof VIEW_FILTER_IDS)[number];
 export type ViewColumnId = (typeof VIEW_COLUMN_IDS)[number];
 
