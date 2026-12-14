@@ -1,6 +1,6 @@
 # DS-03 Sales documents and tracked-item (lot/serial/expiry) line entry
 
-Label: CONTRACT-DERIVED (`sales-documents.md`, `docs/PHASE-3.8C-DESIGN.md`, `tracking-reassignment.md`, `expiry-correction.md`), BASELINE-DERIVED (commercial documents editor and stock tracking editors already built), NEEDS FIDELITY REVIEW. Task: T-UI-005. Sales types are INERT in production (404 `sales_d...` until activated): the screen exists in code behind the gated state.
+Label: CONTRACT-DERIVED (`sales-documents.md`, `docs/PHASE-3.8C-DESIGN.md`, `tracking-reassignment.md`, `expiry-correction.md`), BASELINE-DERIVED (commercial documents editor and stock tracking editors already built), derived, needs fidelity review. Nearest approved analogue: Revision 4 commercial pages (`current/commercial.html`, `evidence/current-*-commercial-after.png`) and the built stock tracking editors; the tracked-line disclosure has none (G1 OPEN there). Task: T-UI-005. Sales types are INERT in production (`404 sales_document_not_found` on GET and `409 sales_type_not_registered` on PUT until activated; `sales-documents.md`): the screen exists in code behind the gated state.
 
 ## 1. Reuse
 Sales quotation/order/delivery note/invoice/return use the EXISTING commercial documents list and editor (`CommercialDocuments.tsx`, tabs Document, Lines, History) and `Pagination` slice 8a. New: Tab "Sales" (header route) and tracked-line entry.
@@ -11,7 +11,7 @@ Fields: reference `M`, customer reference `M`, representative `Combobox` L (`rep
 ## 3. Tracked-item line entry (inside the Lines tab, line row detail)
 For an item flagged lot, serial and/or expiry the line shows a "Tracking" disclosure: quantity must be distributed over existing lots/serials:
 - Lot-tracked: rows (lot picker `SearchPicker` over valid lots of the item and source warehouse, quantity `S`); shows lot expiry and state badge (valid / expiring soon / expired) from the server.
-- Serial-tracked: serial picker multi-select (chips) with count = line quantity shown beside the required count (information only; server verifies).
+- Serial-tracked: serial multi-select (= NEW SHARED COMPONENT REQUEST (Cloud-owned, packages/ui): MultiSelectPicker; fallback = `SearchPicker` adding to a removable `DataTable` list) with count = line quantity shown beside the required count (information only; server verifies).
 - Expired stock: expired lots are listed but disabled with the reason; there is no override control (CQ-4/CQ-5; disposal is a privileged separate flow, not here).
 - Quantity field uses the F-5 adaptive quantity exception (v1.0 section "Adaptive quantity field exception").
 Server decides availability and picks nothing silently (no automatic FEFO unless the server later offers it: not designed here).
