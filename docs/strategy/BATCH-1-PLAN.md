@@ -17,7 +17,7 @@ BATCH-1 contains everything that produces, posts, costs, reconciles, reports and
 | Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 620 h |
 | Tasks needing a migration or exact-SQL authorization (Y) | 13 |
 | Tasks with an owner decision, hash, activation or owner-run item | see the table |
-| Startable at once (no owner answer, no unfinished prerequisite) | 45 tasks, 700 h |
+| Startable at once (no owner answer, no unfinished prerequisite) | 27 tasks, 444 h |
 | Calendar (ESTIMATE, see section 12) | Local lane about 3 to 9 working days of Local runtime for its share (505 h divided by 7 to 24, the ratio of audit-rate hours to measured commit-window hours for LW-M13 and LW-M14); Cloud-owned share about 39 calendar days on two to three Cloud agents |
 
 Hours are scaled from the audit's slice rates and from my per-task judgement (inventory section 8); they exceed the audit's total for the same scope by about 50 percent because the enumeration is finer.
@@ -110,21 +110,80 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-FX-004 | 3.18 f year end and carry-forward (replace foreign-balance check) | 7 | C | L5 AFTER: FX-003 | Q-FX-TBD | 10 (5/23) | N | N | Y |
 | T-MIG-008 | 3.27 M10 apply orchestration | 8 | M | L5 BLOCKED: Batch-0/owner | DP-11; Q-MIG-TBD | 12 (6/27) | N | N | Y |
 
+### 4.1 What can proceed immediately and what is blocked
+
+**Startable at once** (27 tasks, 444 h; can begin design, code or tests with fail-closed defaults, in-memory ports and contracts; merge or activation may still wait for the gate named in section 4): CDF-001, CDF-002, CDF-004, CDF-005, INV-002, INV-003, PUR-001, SAL-001, SAL-002, SAL-003, AR-003, AR-004, FX-001, CASH-001, CASH-002, CASH-003, CASH-005, MIG-001, ACC-010, ADM-007, ADM-008, ADM-004, ADM-005, RPT-001, RPT-002, QA-002, QA-003.
+
+**Blocked, and until what** (a task is blocked when its state is owner-blocked or a technical prerequisite is itself blocked; the unblocking item is the first gate on its chain):
+
+| Task | Blocked until |
+|---|---|
+| CDF-003 | answer or evidence: Q-CDF-TBD V-12 mechanism (D-471, P1-3); Q-ACC-TBD rounding policy |
+| CDF-006 | prerequisite task(s) PUR-002 |
+| ACC-001 | prerequisite chain |
+| ACC-002 | prerequisite task(s) ACC-001 |
+| ACC-003 | prerequisite task(s) PUR-002, ACC-002 |
+| ACC-004 | prerequisite task(s) ACC-002 |
+| ACC-005 | prerequisite task(s) AR-002, ACC-001 |
+| ACC-006 | prerequisite task(s) CASH-004 |
+| ACC-007 | prerequisite task(s) AR-006 |
+| ACC-008 | prerequisite task(s) ACC-001, ACC-007 |
+| INV-001 | answer or evidence: DP-08; Q-INV-TBD OQ-1 mapping shape |
+| INV-004 | prerequisite task(s) ACC-002 |
+| INV-005 | answer or evidence: DP-09; Q-INV-TBD journal writer contract (D-214) |
+| INV-006 | prerequisite task(s) INV-005 |
+| INV-007 | prerequisite task(s) INV-005, INV-006 |
+| INV-008 | answer or evidence: DP-09; Q-INV-TBD RQ-1..16; prerequisite task(s) INV-007 |
+| INV-009 | answer or evidence: DP-09; DP-20; prerequisite task(s) INV-007, SEC-001 |
+| INV-010 | prerequisite task(s) ACC-002 |
+| PUR-002 | prerequisite task(s) TAX-001 |
+| TAX-001 | answer or evidence: DP-06 Q-CP4a-6; DP-22; Q-TAX-TBD |
+| AR-001 | prerequisite task(s) ADM-001 |
+| AR-002 | prerequisite task(s) AR-001 |
+| AR-005 | answer or evidence: DP-07; Q-AR-TBD P11 status |
+| AR-006 | prerequisite task(s) AR-005 |
+| AR-007 | prerequisite task(s) AR-005 |
+| FX-002 | prerequisite task(s) AR-002 |
+| FX-003 | prerequisite task(s) FX-002 |
+| FX-004 | prerequisite task(s) FX-003 |
+| CASH-004 | answer or evidence: DP-22; Q-CASH-TBD R-01 |
+| CASH-006 | prerequisite task(s) CASH-007 |
+| CASH-007 | prerequisite task(s) ADM-001 |
+| MIG-002 | answer or evidence: DP-05 |
+| MIG-003 | answer or evidence: DP-04; Q-MIG-TBD D-578; prerequisite task(s) MIG-002, AR-002 |
+| MIG-004 | answer or evidence: Q-MIG-TBD D-578; prerequisite task(s) MIG-002 |
+| MIG-005 | prerequisite task(s) MIG-002 |
+| MIG-006 | prerequisite task(s) MIG-002 |
+| MIG-007 | prerequisite task(s) LIC-003 |
+| MIG-008 | answer or evidence: DP-11; Q-MIG-TBD; prerequisite task(s) MIG-003, MIG-004, MIG-005, MIG-006, MIG-007 |
+| MIG-009 | prerequisite task(s) MIG-002 |
+| ADM-001 | answer or evidence: DP-01; DP-02; DP-03 |
+| ADM-003 | prerequisite task(s) ADM-001 |
+| ADM-006 | prerequisite task(s) WIN-002 |
+| RPT-003 | prerequisite task(s) ADM-001 |
+| RPT-004 | answer or evidence: DP-01; prerequisite task(s) ADM-001 |
+| RPT-005 | answer or evidence: Q-FX-TBD; Q-RPT-TBD |
+| RPT-006 | prerequisite task(s) ADM-001, ADM-002 |
+| PRT-001 | prerequisite task(s) ADM-001 |
+| PRT-002 | prerequisite task(s) ADM-002 |
+| PRT-003 | prerequisite task(s) PRT-001 |
+| QA-001 | prerequisite task(s) RPT-004 |
+
 ## 5. Required implementation order (internal milestones)
 
 The order follows the layers of the dependency map and puts the owner-answer-independent work first so that Local and the Cloud lanes never wait. Each milestone ends in a locally validated, internally reviewed state; there is no hosted CI and no PR until the whole program is integrated (`CI-AND-PUSH-ASSESSMENT.md`).
 
 | Milestone | Content (tasks) | Entry condition | Exit condition |
 |---|---|---|---|
-| M1 Read side and reference (immediately startable, mostly Local) | T-ADM-004 LW-M15 API/CLI reference; T-RPT-001, T-RPT-002 remaining reports; T-PRT-001, T-PRT-003 print sources and contracts; T-ADM-005 4.6 S2/S8; T-QA-001 LW-M16 tests; T-QA-003 invariant matrix; T-CDF-004, T-CDF-005 (enumerate the 28 un-enumerated 3.13 sub-slices first); T-INV-010; T-AR-004 | none | new files merged on the batch branch, local suites green (non-PostgreSQL), PostgreSQL facts green through `scripts/test-pg/local-pg-test.sh` (LOCAL EVIDENCE), Cloud review record |
-| M2 Open the gates (Cloud lead with the owner) | T-ADM-001 permission/preset/export-code package (DP-01..03, DP-05); T-ADM-007 PR #818 (last legacy PR); T-ADM-003 integration lanes (wiring, matrix rows, registry, error codes) start with the LW-M14 WIRING-REQUEST; T-RPT-004, T-RPT-003 wiring after DP-01..03 | owner sitting A (about 20 minutes, answers only, no hashes) | codes in catalog with pin tests and AR/EN labels; eight LW-M14 route groups and delivered LW-M6/M12/M13 routes usable by a named preset; 53 LW-M14 PostgreSQL facts in the registry |
+| M1 Read side and reference (immediately startable, mostly Local) | T-ADM-004 LW-M15 API/CLI reference; T-RPT-001 and T-RPT-002 remaining reports; T-ADM-005 4.6 S2/S8; T-QA-003 invariant matrix and the design of T-QA-002; T-CDF-004 and T-CDF-005 (enumerate the 28 un-enumerated 3.13 sub-slices first); T-AR-004; T-INV-002 and T-INV-003 designs; T-ADM-007 PR #818 | none | new files merged on the batch branch, local suites green (non-PostgreSQL), PostgreSQL facts green through `scripts/test-pg/local-pg-test.sh` (LOCAL EVIDENCE), Cloud review record |
+| M2 Open the gates (Cloud lead with the owner) | T-ADM-001 permission/preset/export-code package (DP-01..03, DP-05); T-ADM-003 integration lanes (wiring, matrix rows, registry, error codes; start with the LW-M14 WIRING-REQUEST); T-RPT-004 and T-RPT-003 wiring after DP-01..03; then T-PRT-001, T-PRT-003, T-QA-001 and T-INV-010 become startable | owner sitting A (about 20 minutes, answers only, no hashes) | codes in catalog with pin tests and AR/EN labels; eight LW-M14 route groups and delivered LW-M6/M12/M13 routes usable by a named preset; 53 LW-M14 PostgreSQL facts in the registry |
 | M3 Purchasing, sales, receivables modules, inert (Local-heavy) | T-PUR-001 (after DP-06, DP-15 design approval), T-PUR-002, T-SAL-001..003, T-AR-001..003, T-CASH-002/003/005, T-INV-002/003, T-TAX-001 (fail-closed), T-CDF-003/006 designs | DP-06 answers; migration register entries (company 0077 and following) from `T-ADM-002` | modules merged inert behind the `Foundation` pins; activation composition tests; UI contracts current |
 | M4 Framework, costing and FX (Cloud/Opus-heavy) | T-CDF-001, T-CDF-002, T-INV-001, T-INV-004..009, T-FX-001..004, T-CASH-001, T-CASH-004, T-CASH-006/007, T-AR-005..007, T-ACC-010 | DP-08, DP-09, DP-07, Q-FX evidence, exact-SQL hashes (DP-15, FX rate source, PA-3) | Opus review records bound to heads; executors reachable only behind their gates |
 | M5 Data migration chain | T-MIG-001 (reader and fail-closed endpoint can start at once), T-MIG-002..008, T-MIG-009 wiring | DP-04, DP-05, DP-14 for the SQL; M3 for allocation (`T-AR-002`) | M2b to M10 merged, third independent accounting review of revision 3 recorded |
 | M6 Reporting designers and operations back ends | T-RPT-005, T-RPT-006, T-PRT-002 | DP-17 migrations (company 0078, 0079), DP-02 N-321/AR-34 answers, Q-FX | designer and recurring persistence merged; 3.24 mixed currency |
 | M7 Activation program and scenario evidence | T-ACC-001..008, T-QA-002 scenarios 21.1 to 21.7 | one consolidated owner instruction (DP-11), independent accounting+security review per gate on its exact head | gates open one at a time in a test composition; evidence pack; production gates stay as the owner decides |
 
-Why this order: M1 has no prerequisite and no owner gate (45 tasks are startable, 700 h); M2 converts the owner's answers into code at the earliest possible point; M3/M4 contain the long chains (`T-PUR-001` to `T-ACC-006`, `T-ADM-001` to `T-FX-004`); M5 and M6 wait for the owner's SQL cycles; M7 needs everything. M3 and M4 run in parallel on different Cloud agents when the answers arrive.
+Why this order: M1 has no prerequisite and no owner gate (the startable set of section 4.1 is 27 tasks, 444 h, counted strictly: owner-blocked tasks and every task behind an unfinished predecessor or the code decisions of `T-ADM-001` are excluded); M2 converts the owner's answers into code at the earliest possible point; M3/M4 contain the long chains (`T-PUR-001` to `T-ACC-006`, `T-ADM-001` to `T-FX-004`); M5 and M6 wait for the owner's SQL cycles; M7 needs everything. M3 and M4 run in parallel on different Cloud agents when the answers arrive.
 
 ## 6. Internal dependencies (summary; full edges in the map)
 
@@ -184,4 +243,4 @@ Agent-hours: 1,125 realistic, 598 optimistic, 2,553 conservative. Lane model (pa
 
 ## 15. Idle check: what each environment can do on day 0
 
-Local (about 505 h of executable scope, of which about 313 h can start on day 0 with fail-closed defaults, M1 and parts of M3 and M4: T-ADM-004, T-RPT-001/002, T-PRT-001/003, T-ADM-005, T-QA-001/003, T-CDF-004/005, T-INV-010, T-AR-004, T-QA-002 design). Cloud lanes of this batch on day 0: T-ADM-007, T-ADM-003 (LW-M14 wiring request packages), T-ADM-001 preparation (sitting A material), T-CDF-001/002 designs, T-PUR-001 design review, T-INV-002/003 designs, T-MIG-001 reader. Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.
+Local (about 505 h of executable scope, of which about 270 h can start on day 0 with fail-closed defaults, M1 and parts of M3 and M4: T-ADM-004, T-RPT-001/002, T-ADM-005, T-QA-002 design and T-QA-003, T-CDF-004/005, T-AR-003/004, T-SAL-001..003, T-CASH-002/003/005, T-INV-002/003, T-MIG-001, T-ACC-010). Cloud lanes of this batch on day 0: T-ADM-007 (PR #818), T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-CDF-001/002 designs, T-PUR-001 design review, T-FX-001 and T-CASH-001 drafts. Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.

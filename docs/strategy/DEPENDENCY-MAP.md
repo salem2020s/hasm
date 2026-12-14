@@ -40,7 +40,7 @@ Number of edges between clusters (row depends on column; VERIFIED count from the
 | UI | 10 | 4 | 3 | 0 | 0 |
 | REL | 2 | 4 | 8 | 1 | 11 |
 
-Reading: CORE depends on itself 64 times and almost never on anything else (2 edges to PLAT); SURF depends on CORE 9 times (wiring, permission codes, migrations) and on itself once; PLAT depends on itself 30 times and on CORE 8 times (Trial counter and 4.7 offline drafts need posted data and allocation; migration numbers); UI depends on CORE 10, SURF 4, PLAT 3 times (contracts); REL depends on PLAT 8 times, SURF 4, CORE 2 and UI 1 (validation edges). This is why `ASSIGNMENT-RECOMMENDATION.md` proposes the cut {CORE, SURF} versus {PLAT, UI, REL}.
+Layer 0 and startability are computed strictly in the plans (Q and ACT edges block a start). Reading: CORE depends on itself 64 times and almost never on anything else (2 edges to PLAT); SURF depends on CORE 9 times (wiring, permission codes, migrations) and on itself once; PLAT depends on itself 30 times and on CORE 8 times (Trial counter and 4.7 offline drafts need posted data and allocation; migration numbers); UI depends on CORE 10, SURF 4, PLAT 3 times (contracts); REL depends on PLAT 8 times, SURF 4, CORE 2 and UI 1 (validation edges). This is why `ASSIGNMENT-RECOMMENDATION.md` proposes the cut {CORE, SURF} versus {PLAT, UI, REL}.
 
 ```mermaid
 flowchart LR

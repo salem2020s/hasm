@@ -31,11 +31,11 @@ Status: documentation only, a PROPOSAL for the lead; it changes neither environm
 | Cut | BATCH-1 content | Cross edges (of 158) | BATCH-1 hours | Of which Local-capable | BATCH-2 hours | Verdict |
 |---|---|---|---|---|---|---|
 | A (recommended) | CORE + SURF (financial core, reporting/documents/operations surface, LW-M14/15/16) | 28 | 1,125 | 505 | 1,142 | balanced hours, natural domain boundary, Local-capable work concentrated in one batch |
-| B | SURF only (what Local has been given so far) | 18 | 261 | 194 | 1,986 | fewest edges but leaves Local with about 3 working days of content; fails "enough dependency-ready work to run continuously"; the audit's remark that the Local-eligible backlog is nearly exhausted without new scope (section 9.3) applies |
-| C | CORE + SURF + PLAT (all back end) versus UI + REL | 31 | 1,613 | 609 | 634 | puts security, licensing, installer and Windows validation into the batch whose executor may not touch them; 17 UI edges and 11 validation edges cross |
-| D | CORE + SURF + REL (validation) versus PLAT + UI | 34 | 1,461 | 550 | 786 | splits validation from the platform it validates |
+| B | SURF only (what Local has been given so far) | 18 | 261 | 194 | 2,006 | fewest edges but leaves Local with about 3 working days of content; fails "enough dependency-ready work to run continuously"; the audit's remark that the Local-eligible backlog is nearly exhausted without new scope (section 9.3) applies |
+| C | CORE + SURF + PLAT (all back end) versus UI + REL | 31 | 1,633 | 612 | 634 | puts security, licensing, installer and Windows validation into the batch whose executor may not touch them; 17 UI edges and 11 validation edges cross |
+| D | CORE + SURF + REL (validation) versus PLAT + UI | 31 | 1,447 | 550 | 820 | splits validation from the platform it validates |
 
-By the primary criterion (dependency relationships) cuts A and C tie on crossing edges and B is lowest; A is chosen over B because B cannot keep Local busy and over C because C is capability-infeasible. This is stated openly: the minimum-edge cut and the capability-feasible, continuously-busy cut differ, and the difference is 10 edges that are all UI contract edges which start against existing contracts.
+By the primary criterion (dependency relationships) cuts C and D (31 each) are slightly above A (28) and B (18) is lowest; A is chosen over B because B cannot keep Local busy and over C because C is capability-infeasible and over D because D separates validation from what it validates (8 validation edges cross). This is stated openly: the minimum-edge cut and the capability-feasible, continuously-busy cut differ, and the 10 extra crossing edges of A over B are mostly UI contract edges (14 versus 4 frontend-to-backend edges, which start against existing contracts) and two validation edges, and the price of B is a Local batch that could not keep Local busy.
 
 ## 4. Why BATCH-1 fits Claude Local (despite Cloud-only parts)
 
@@ -64,14 +64,14 @@ Where the dependency structure forces Cloud-only items into the Local-assigned b
 | Package | Content | Tasks | Gate |
 |---|---|---|---|
 | LW-M15 (prepared, NOT launched) | API reference, CLI reference, permission/error catalogs, conformance tests | T-ADM-004 | none: startable now |
-| LW-M16 | E2E scenarios for newly wired routes, completion of failing PostgreSQL facts, exports, invariant matrix (needs a revised brief: audit LP-16) | T-QA-001, T-QA-003, T-ADM-005 | after Cloud integrates LW-M14 wiring (DP-01) for the real-route parts; PostgreSQL facts now |
-| LW-M17 | remaining reports, print sources, labels, standard templates, 3.23 dependent reports, 3.8E cost-of-sales design, AR ageing/exports | T-RPT-001/002, T-PRT-001/003, T-INV-010, T-AR-004 | none for the engines; wiring after DP-01..03 |
+| LW-M16 | E2E scenarios for newly wired routes, completion of failing PostgreSQL facts, exports, invariant matrix (needs a revised brief: audit LP-16) | T-QA-001, T-QA-003, T-ADM-005 | T-QA-003 and T-ADM-005 now; T-QA-001 after Cloud integrates the LW-M14 wiring (DP-01) |
+| LW-M17 | remaining reports, print sources, labels, standard templates, 3.23 dependent reports, AR ageing/exports; 3.8E cost-of-sales later | T-RPT-001/002, T-AR-004 now; T-PRT-001/003 after the codes of T-ADM-001; T-INV-010 after T-ACC-002 | none for the first three; the others after DP-01..03 and the posting gate |
 | LW-M18 | 3.13 enumeration and remainder, NC remainder, sealed-document tests, 3.12 drills | T-CDF-004, T-CDF-005, T-ACC-010 | enumeration first |
 | LW-M19 | purchasing S7 to S12, sales documents, allocation, credit limit, cheque links and routes (inert) | T-PUR-002, T-SAL-001..003, T-AR-001..003, T-CASH-003/005 | DP-06 (Q-CP4a), DP-15 design approval, DP-01 |
 | LW-M20 | 3.27 chain M2b to M10 on the authorized schema | T-MIG-001..009 | DP-04, DP-05, DP-14, M3 allocation |
 | LW-M21 | FX, bank-reconciliation close, recurring scheduler, designer persistence code, mixed-currency aggregation | T-FX-001/002, T-CASH-006, T-PRT-002, T-RPT-005/006 | exact-SQL authorizations (DP-17) |
 
-Each package is delivered to a `local/LW-M<n>` branch, pushed by the owner's direct-push procedure (`claude/local-direct-push`, not yet merged: T-ADM-008), reviewed independently and integrated by Cloud. The first three have no owner gate.
+Each package is delivered to a `local/LW-M<n>` branch, pushed by the owner's direct-push procedure (`claude/local-direct-push`, not yet merged: T-ADM-008), reviewed independently and integrated by Cloud. LW-M15 and the first part of LW-M16/LW-M17 have no owner gate.
 
 ## 7. Capacity and duration (ESTIMATE)
 

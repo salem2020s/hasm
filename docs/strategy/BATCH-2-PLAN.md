@@ -17,7 +17,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | Agent-hours realistic (optimistic / conservative) | 1,142 (613 / 2,584) |
 | Of which Local-capable in principle (ESTIMATE; not assigned to Local) | about 151 h |
 | Tasks needing a migration or exact-SQL authorization (Y) | 7 |
-| Startable at once | 31 tasks, 642 h |
+| Startable at once | 25 tasks, 564 h |
 | Of the hours: agent preparation of owner-run or human evidence (Windows VM runs, sign-offs, specialist package) | about 180 h; the owner's and specialists' own time is NOT counted |
 
 ## 3. Roadmap phases covered
@@ -90,11 +90,56 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | T-UI-007 | UI licensing (2), update, security-notice/approval inbox (CT-2-F6), File>Migrate wizard (M11... | 7 | C | L7 AFTER: LIC-003,UPD-003,IDN-006,MIG-008 | Q-UI-TBD | 48 (26/108) | N | Y | N |
 | T-QA-009 | Final regression, release-candidate checklist and acceptance record (A-J) | 7 | C | L8 AFTER: QA-007,SEC-002,ACC-008,QA-001,QA-002,QA-003,QA-006,QA-004,QA-008,WIN-009,LNX-006,ACC-009,BKP-003,QA-011 | DP-22; DP-25 | 20 (11/45) | N | N | Y: final acceptance |
 
+### 4.1 What can proceed immediately and what is blocked
+
+**Startable at once** (25 tasks, 564 h; can begin design, code or tests with fail-closed defaults, in-memory ports and contracts; merge or activation may still wait for the gate named in section 4): IDN-002, IDN-003, IDN-004, IDN-005, SEC-005, LIC-001, LIC-006, BKP-003, WIN-007, LNX-001, LNX-002, LNX-003, LNX-004, QA-004, QA-005, QA-006, QA-008, QA-010, UI-001, UI-002, UI-003, UI-004, UI-005, UI-006, UI-007.
+
+**Blocked, and until what** (a task is blocked when its state is owner-blocked or a technical prerequisite is itself blocked; the unblocking item is the first gate on its chain):
+
+| Task | Blocked until |
+|---|---|
+| ACC-009 | answer or evidence: DP-22; Q-ACC-TBD specialist and sources |
+| ADM-002 | answer or evidence: DP-12; DP-13; DP-14 |
+| IDN-001 | answer or evidence: DP-12; Q-IDN-TBD S5 option; prerequisite task(s) ADM-002, SEC-001 |
+| IDN-006 | prerequisite task(s) ADM-002 |
+| SEC-001 | answer or evidence: DP-20 |
+| SEC-002 | prerequisite task(s) IDN-001, ACC-008 |
+| SEC-003 | prerequisite task(s) WIN-006 |
+| SEC-004 | answer or evidence: DP-25 |
+| LIC-002 | answer or evidence: DP-13; prerequisite task(s) ADM-002 |
+| LIC-003 | prerequisite task(s) LIC-002, ACC-001 |
+| LIC-004 | answer or evidence: DP-21 |
+| LIC-005 | prerequisite task(s) LIC-003 |
+| BKP-001 | prerequisite task(s) ADM-002 |
+| BKP-002 | prerequisite task(s) IDN-001 |
+| UPD-001 | answer or evidence: DP-21 |
+| UPD-002 | prerequisite task(s) WIN-005 |
+| UPD-003 | prerequisite task(s) UPD-002 |
+| WIN-001 | prerequisite task(s) WIN-010 |
+| WIN-002 | prerequisite task(s) WIN-001 |
+| WIN-003 | prerequisite task(s) WIN-002 |
+| WIN-004 | prerequisite task(s) WIN-002, LIC-003 |
+| WIN-005 | prerequisite task(s) UPD-001, WIN-003 |
+| WIN-006 | prerequisite task(s) WIN-002 |
+| WIN-008 | prerequisite task(s) SEC-006 |
+| WIN-009 | answer or evidence: DP-24; Q-WIN-TBD; prerequisite task(s) WIN-005, WIN-008 |
+| WIN-011 | prerequisite task(s) WIN-003, WIN-006 |
+| WIN-010 | answer or evidence: DP-23 |
+| SEC-006 | answer or evidence: DP-18 |
+| LNX-005 | prerequisite task(s) UPD-002 |
+| LNX-006 | answer or evidence: DP-24; prerequisite task(s) LNX-005 |
+| DSK-001 | prerequisite task(s) AR-002, ADM-002 |
+| DSK-002 | prerequisite task(s) DSK-001 |
+| DSK-003 | prerequisite task(s) DSK-002 |
+| QA-007 | prerequisite task(s) WIN-005, LIC-003 |
+| QA-009 | prerequisite task(s) QA-007, SEC-002, ACC-008, QA-001, WIN-009, LNX-006, ACC-009, QA-011 |
+| QA-011 | answer or evidence: Q-UI-TBD |
+
 ## 5. Required implementation order (internal milestones)
 
 | Milestone | Content (tasks) | Entry condition | Exit condition |
 |---|---|---|---|
-| P1 Foundations startable now | `T-LIC-001` (D-569 remediation B1 to B9 and the independent exact-head re-review), `T-UI-001` (fidelity closure), `T-IDN-002/003/004`, `T-SEC-005`, `T-LNX-001..004`, `T-WIN-001` code, `T-QA-005/006/008/010`, `T-QA-004` tooling | none (Linux: ARCHITECTURE.md line 39; owner confirmation DP-24 requested) | re-review record with no High/Medium; fidelity rows verified with AR/EN evidence; Linux package builds |
+| P1 Foundations startable now | `T-LIC-001` (D-569 remediation B1 to B9 and the independent exact-head re-review), `T-UI-001` (fidelity closure), `T-UI-002..007` against existing contracts, `T-IDN-002/003/004`, `T-SEC-005`, `T-LNX-001..004`, `T-WIN-007`, `T-QA-005/006/008/010`, `T-QA-004` tooling | none (Linux: ARCHITECTURE.md line 39; owner confirmation DP-24 requested) | re-review record with no High/Medium; fidelity rows verified with AR/EN evidence; Linux package builds |
 | P2 Owner sitting items | `T-SEC-001` (DP-20 protected diffs), `T-WIN-010` and `T-SEC-006` (DP-23, DP-18), `T-LIC-004` (DP-21), `T-UPD-001`, `T-ADM-002` (allocation and generators, DP-12..17), `T-IDN-001` option (DP-12) | owner sittings C, D, E | hashes authorized exactly; label applied by the owner only |
 | P3 Installer and licensing build | `T-WIN-002/003/004/006/007/011`, `T-LIC-002/003/005/006`, `T-IDN-001/005/006`, `T-BKP-001/002`, `T-UPD-002/003`, `T-DSK-001..003` | P1/P2 answers; `T-ACC-001` for the Trial counter (BATCH-1, E7) | installer builds on the target; licensing gate wired behind its switch |
 | P4 UI against contracts | `T-UI-002..007` | contracts (exist), BATCH-1 route availability for real-backend E2E | screens with mock-API tests AR RTL and EN LTR, three sizes, geometry gate; real-backend E2E after BATCH-1 wiring |
@@ -154,4 +199,4 @@ Agent-hours 1,142 realistic (613 / 2,584). Lane model: Cloud-executed non-UI sha
 
 ## 15. Idle check: what can start on day 0
 
-The environment that executes BATCH-2 can start 31 tasks (642 h) without any owner answer: `T-LIC-001`, `T-UI-001`, `T-IDN-002/003/004`, `T-SEC-005`, `T-LNX-001..004`, `T-WIN-001` code, `T-QA-005/006/008/010`, `T-UI-002..007` against existing contracts, `T-QA-004` tooling. The first owner-gated items are `T-WIN-010/SEC-006` (sitting E/D), `T-SEC-001` (D) and `T-ADM-002` (C).
+The environment that executes BATCH-2 can start 25 tasks (564 h) without any owner answer: `T-LIC-001`, `T-UI-001..007`, `T-IDN-002/003/004/005`, `T-SEC-005`, `T-LIC-006` preparation, `T-LNX-001..004`, `T-WIN-007`, `T-BKP-003` preparation, `T-QA-004/005/006/008/010`. The first owner-gated items are `T-WIN-010/SEC-006` (sitting E/D), `T-SEC-001` (D) and `T-ADM-002` (C).
