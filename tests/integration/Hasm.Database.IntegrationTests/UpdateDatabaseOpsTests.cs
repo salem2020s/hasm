@@ -14,6 +14,7 @@ namespace Hasm.Database.IntegrationTests;
 /// by catalog comparison, data intact, runtime logins work again, retained databases sealed), no audit write between the copies and the outcome (the system audit stream still verifies), and a successful update with sealed copies. The migration is a
 /// test double that creates a marker table: the real migrator is a process of the NEW tool (unit-tested separately). Copies and retained databases are dropped by the test itself (their names carry the update id, not the disposable prefix).
 /// </summary>
+[Collection(NonPrefixedDatabaseCollection.Name)]
 public class UpdateDatabaseOpsTests : CompanyRuntimeTestBase
 {
     protected override bool RolesRequired => true;
