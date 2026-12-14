@@ -532,6 +532,7 @@ class KitScope(SupBase):   # PR-779 review M2: the scope comes only from the kit
 
 class FinishScript(unittest.TestCase):   # PR-779 review M2, M3, L1 and TRANSFER: real setup.sh + finish.sh in scratch repositories (no network)
     KIT = LS.parent / 'local-worker'
+    FINISH = 'finish-v2.sh'   # the name setup.sh installs for new workspaces
     def setUp(self):
         self.t = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, str(self.t), True)
         o = self.t / 'origin'; o.mkdir(); _git(o, 'init', '-q', '-b', 'main'); _git(o, 'config', 'user.email', 'o@example.invalid'); _git(o, 'config', 'user.name', 'o')
@@ -541,13 +542,16 @@ class FinishScript(unittest.TestCase):   # PR-779 review M2, M3, L1 and TRANSFER
         r = subprocess.run(['bash', str(self.KIT / 'setup.sh'), '--task', 'T1', '--origin', str(o), '--root', str(self.root), '--allowed', 'tests/ops/*', '--allowed', 'src/*.cs',
                             '--executable', 'tests/ops/run.sh', '--no-venv'], capture_output=True, text=True, env={**os.environ, 'HOME': str(self.t)})
         self.assertEqual(r.returncode, 0, r.stderr); self.d = self.root / 'T1'
+        self.install_finish()
         for k, v in (('user.name', 'Claude Local'), ('user.email', 'claude-local@hasm.invalid')): _git(self.d, 'config', k, v)
+    def install_finish(self):
+        self.assertTrue((self.root / 'kit' / self.FINISH).is_file(), 'setup.sh must install kit/' + self.FINISH)
     def commit(self, rel, content=b'ok\n', mode=None):
         f = self.d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(content)
         if mode: os.chmod(f, mode)
         _git(self.d, 'add', '--', rel); _git(self.d, 'commit', '-q', '-m', 'w')
     def finish(self, *extra, env=None):
-        return subprocess.run(['bash', str(self.root / 'kit/finish.sh'), '--dir', str(self.d), *extra], capture_output=True, text=True, env={**os.environ, **(env or {})})
+        return subprocess.run(['bash', str(self.root / 'kit' / self.FINISH), '--dir', str(self.d), *extra], capture_output=True, text=True, env={**os.environ, **(env or {})})
     def refused(self, r, pat):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertRegex(r.stderr, pat); self.assertNotIn('EXPORTED', r.stdout)
     def test_kit_copy_written_outside_the_clone_and_in_scope_export_works(self):
@@ -594,6 +598,12 @@ class FinishScript(unittest.TestCase):   # PR-779 review M2, M3, L1 and TRANSFER
         self.refused(self.finish('--transfer', str(self.transfer)), 'mode 100755 is not allowed')
         _git(self.d, 'reset', '-q', '--hard', base); _git(self.d, 'update-index', '--add', '--cacheinfo', '160000,' + base + ',tests/ops/sub'); _git(self.d, 'commit', '-q', '-m', 'g'); (self.d / 'tests/ops/sub').mkdir()   # an empty directory: an uninitialized submodule is a clean tree
         self.refused(self.finish('--transfer', str(self.transfer)), 'gitlink')
+
+
+class FinishScriptLegacyName(FinishScript):   # running legacy workspaces still call kit/finish.sh: every FinishScript case again under that name
+    FINISH = 'finish.sh'
+    def install_finish(self):
+        shutil.copy(str(self.KIT / 'finish.sh'), str(self.root / 'kit' / 'finish.sh'))
 
 
 class Static(unittest.TestCase):
