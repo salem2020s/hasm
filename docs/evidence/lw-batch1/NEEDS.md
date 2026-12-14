@@ -5,6 +5,8 @@
 | N-1 | all code milestones | RESOLVED: NuGet packages restored by the owner | build and tests ran offline with --no-restore (see VALIDATION.md) | - |
 | N-2 | LW-M17 M-A | profitability report (REPORTING-REQUIREMENTS item 7) | posted COGS and registered sales documents absent, D-214 closed, BATCH-1-PLAN 4.1 AFTER label (PHASE-3.23.md slice f) | enumerated in lw-m17/M-A/RESULTS.md, no code |
 | N-3 | LW-M16 M-B.. | no LEAD-UNLOCK naming a report screen | see lw-m16/CLOUD-REQUESTS.md C-5 | M-A audit only |
+| N-4 | LW-M17 M-C | every open 4.6 row needs 4.5 wiring, an owner decision or a file outside the allowed paths | see lw-m17/M-C/RESULTS.md | analysis only |
+| N-5 | LW-M17 M-D | S8 part waits for the owner's Notification Center scope; tracking-reassignment source needs an existing-service change | see lw-m17/M-D/RESULTS.md | negative-stock obligation alert source |
 
 Frontend packages (`npm ci --offline`) are not verified yet; needed only for LW-M16/26/27 (FRONTEND-VALIDATION-REQUEST rules apply).
 
