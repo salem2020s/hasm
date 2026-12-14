@@ -2,8 +2,23 @@
 
 Scope: pre-assignment audit of `src/backend/Hasm.Infrastructure/Licensing/*`, `src/licensing/*` and their tests at `origin/main` 8a7f5373, against D-569 (design correction: payload-hash allow-list; activation blocker until every High and Medium finding of the L1, L2, L3a reviews is resolved and an independent exact-head security re-review of the integrated licensing code is recorded). INERT: nothing here activates, issues or generates anything. Findings come from the review records (`docs/review-records/4.2-S1-licence-verifier-review.md`, `4.2-L3A-licensing-service-review.md`; on branches `docs/review-4.2-hsts2-2` and `docs/review-42-l4a`: `4.2-L1-HSTS2-L6-review(-2).md`, `4.2-L4A-security-review.md`) and were re-checked in source and tests.
 
-## Result
-No High or Medium finding is open in code. Every remaining item is a Low, an activation condition, or owner-reserved (migration SQL, protected CI, key custody, commercial answers). Implementing further code milestones would invent scope, so this package stops after the audit (as the assignment directs when most milestones are owner-reserved).
+## CORRECTION (2026-12-14, after the Opus exact-head re-review at main 8a7f5373, `docs/review-records/licensing-exact-head-review.md` on `origin/docs/review-licensing-eh`)
+The first version of this audit claimed that no High or Medium finding was open in code. That was WRONG: the review found two Mediums, N1 (a stored parsed HSTS2 token was not re-verified, so a hand-edited licence-state row could turn an expired subscription back to Full) and N2 (D-595 option A was enforced only for counted postings, not for every write class), plus Lows L1 to L6. D-569 stays an activation blocker. Fixes on branch `claude/pkg-lic`:
+
+| Finding | Status | Where |
+|---|---|---|
+| N1 Medium | FIXED in code (inert): the persisted state holds the exact signed string (`PersistedLicenceState.SignedStatusToken`), `LicenceStateService` re-verifies it on every evaluation and import (`StoredToken`, `EvaluateWithStoredToken`); a failing token is absent; regression tests `A_hand_edited_stored_token_cannot_turn_an_expired_subscription_back_to_full` (ReadOnly before and after the edit, genuine signed token still honoured) and the compromised-key case; L4A notes and the authorization package claims corrected. The persistence COLUMN needs the owner's exact-SQL authorization (owner request note in the package, no SQL written) | `State/LicenceStateModel.cs`, `State/LicenceStateService.cs` |
+| N2 Medium | FIXED in code (inert, unwired): `WriteScope`, `WriteRequest`, `IWriteScopeGate`, `LicenceWriteScopeGate` apply company selection and seat to every write class; nothing selected stays fail closed (owner question B8 unchanged); counted gate reuses the same rule | `Gate/OverLimitSelection.cs`, `Gate/CountedActionGate.cs` |
+| L1 Low (M7) | FIXED: null snapshot refuses every counted action | `LicenceCountedActionGateTests` |
+| L2 Low (M15) | NOT CHANGED here: already implemented as F5 on the open branches `claude/ct4-batchd-lows` / `claude/batch-int-1` (same files `Gate/TrialFloorReconciler.cs`); editing them here would conflict; close with those PRs | |
+| L3 Low | FIXED (seam design): `CountedActionDecision.TrialLimit` is taken from the snapshot the decision used; a state that turned read-only between the two reads is refused; the call site must pass `TrialLimit` to the counter and never its own limit (wiring condition) | `Gate/CountedActionGate.cs` |
+| L4 Low | BACKLOG, activation condition: the compromised-key allow-list and reserved fingerprints are caller-supplied sets; the SIGNED allow-list (architecture 4.5) must be compiled into the trusted build or verified before use; no distribution mechanism exists (owner/key-custody dependent, OD-7) | |
+| L5 Low | BACKLOG (= B6): int32 serial, a 64-bit change needs SQL | |
+| L6 Low | DOCUMENTED: a forward clock fault (local or issuer) raises the persisted high-water permanently; availability only; support procedure = re-issue with timers beyond the raised t_eff | |
+| Two-person approvers | BACKLOG (= B6): approvers are caller-supplied strings until verified principals exist | |
+
+## Result (original text, superseded by the correction above)
+~~No High or Medium finding is open in code.~~ The remaining items below are Lows, activation conditions, or owner-reserved (migration SQL, protected CI, key custody, commercial answers).
 
 ## Finding status
 | Review | Finding | Status | Evidence (source / test) |
