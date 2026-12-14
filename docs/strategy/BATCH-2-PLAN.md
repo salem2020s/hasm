@@ -14,7 +14,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 |---|---|
 | Tasks | 61 (of 138) |
 | Open slices consumed / slices to wire or activate | 33 of 129 / 35 of 185 |
-| Agent-hours realistic (optimistic / conservative) | 1,142 (613 / 2,584) |
+| Agent-hours realistic (optimistic / conservative) | 1,142 (613 / 2,584); includes 12 h of T-IDN-005, which is outside Release 1 (D-080 (7), do not start) |
 | Of which Local-capable in principle (ESTIMATE; not assigned to Local) | about 151 h |
 | Tasks needing a migration or exact-SQL authorization (Y) | 7 |
 | Startable at once (rows labelled `L0 READY-NOW`, excluding T-IDN-005 and T-LNX-001, see sections 4 and 4.1) | 9 tasks, 160 h |
@@ -191,7 +191,7 @@ Local (per milestone and once per batch): `scripts/ops/local-ci.sh` for what it 
 
 ## 13. Effort and duration (ESTIMATE)
 
-Agent-hours 1,142 realistic (613 / 2,584). Lane model: Cloud-executed non-UI share about 830 h on three agents (24 h per day) is about 35 calendar days; UI 312 h in the UI lane (Codex from 2026-12-19 at 9 h per day; 75 percent per the audit's lane assumption, the rest by Cloud before) is about 26 calendar days from 12-19; external allowances not in agent hours (audit section 12.1): owner VM and signing certificate 5 / 14 / 35 days, RC allowance (5.1 run, security review, V-3, V-5/V-6) 14 / 28 / 60 days, final soak 7 / 14 / 30 days. The realistic path to "feature complete and merged" is bound by the Cloud lane, about 4 to 5 weeks after the owner's sittings; the release tail is external.
+Agent-hours 1,142 realistic (613 / 2,584), of which 12 h (T-IDN-005) are outside Release 1. Lane model: Cloud-executed non-UI share about 830 h on three agents (24 h per day) is about 35 calendar days; UI 312 h in the UI lane (Codex from 2026-12-19 at 9 h per day; 75 percent per the audit's lane assumption, the rest by Cloud before) is about 26 calendar days from 12-19; external allowances not in agent hours (audit section 12.1): owner VM and signing certificate 5 / 14 / 35 days, RC allowance (5.1 run, security review, V-3, V-5/V-6) 14 / 28 / 60 days, final soak 7 / 14 / 30 days. The realistic path to "feature complete and merged" is bound by the Cloud lane, about 4 to 5 weeks after the owner's sittings; the release tail is external.
 
 ## 14. Definition of completion
 
