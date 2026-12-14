@@ -124,12 +124,22 @@ public sealed class DataMigrationM2bAnalysisTests
     [Fact]
     public void Cash_bank_bound_and_inventory_counter_variance_and_issue_counter_accounts_stay_ordinary_GL()
     {
-        var cfg = Config(inv: [Inventory(issue: "1400", adjustment: "2200", variance: "2300", kc: "1250")]);
+        var cfg = Config(inv: [Inventory(issue: "1400", adjustment: "2200", variance: "2300")]);
         var c = Classify(cfg);
-        Assert.All(new[] { "1400", "2200", "2300", "1250", "1100" }, a => Assert.Equal(ControlAccountStatus.Ordinary, c.Get(a).Status));
+        Assert.All(new[] { "1400", "2200", "2300", "1100" }, a => Assert.Equal(ControlAccountStatus.Ordinary, c.Get(a).Status));
         var tb = Tb(Hdr + "T1,1100,,SYP,debit,10,10\nT2,1400,,SYP,debit,10,10\nT3,2200,,SYP,credit,10,10\nT4,2300,,SYP,credit,10,10\n");
         var r = Run(cfg, tb);
         Assert.True(r.Passed, string.Join(",", Codes(r)));
+    }
+
+    [Fact]
+    public void A_commercial_issue_counter_account_value_fails_closed_until_re_reviewed()
+    {
+        var cfg = Config(inv: [Inventory(kc: "1250")]);
+        Assert.Equal(ControlAccountStatus.Ordinary, Classify(cfg).Get("1250").Status); // not a register: the refusal is the specific finding
+        var r = Run(cfg, Tb(), Ar(), Ap(), St());
+        Assert.Single(Codes(r), "commercial_issue_counter_not_reviewed");
+        Assert.False(r.Passed); Assert.Null(r.PlanHash); Assert.Null(r.EvidenceDigest);
     }
 
     [Fact]

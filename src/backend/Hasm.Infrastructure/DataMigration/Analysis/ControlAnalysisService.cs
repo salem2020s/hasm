@@ -8,7 +8,11 @@ public sealed record PartyAccountTotal(ControlKind Kind, string AccountCode, str
 
 /// <summary>Outcome of the M2b analysis. Read-only evidence: nothing was written, applied or authorized. <c>PlanHash</c> and <c>EvidenceDigest</c> exist ONLY when no finding of any kind exists (design 3).</summary>
 public sealed record ControlAnalysisResult(bool Passed, IReadOnlyList<(string? Template, MigrationIssue Issue)> Issues, MigrationReconciliationReport? Report, string? PlanHash, string? EvidenceDigest,
-    IReadOnlyList<(string Template, string FileSha256)> Files, IReadOnlyList<AccountClassification> Classifications, IReadOnlyList<PartyAccountTotal> PartyTotals, bool ApplyAuthorized = false);
+    IReadOnlyList<(string Template, string FileSha256)> Files, IReadOnlyList<AccountClassification> Classifications, IReadOnlyList<PartyAccountTotal> PartyTotals)
+{
+    /// <summary>Constant false: the analysis never authorizes an apply (the gate is <c>MigrationPolicy.ApplyAuthorized</c>, D-214).</summary>
+    public bool ApplyAuthorized => false;
+}
 
 /// <summary>
 /// Phase 3.27 slice M2b (code only, unwired): derives the control-account classification from an explicit configuration snapshot, runs the existing M2a <see cref="MigrationAnalyzer"/> with it and adds the
@@ -64,6 +68,10 @@ public static class ControlAnalysisService
 
         foreach (var i in PartyControlBinding.BindReceivables(ar, config)) extras.Add(("opening_receivables", i));
         foreach (var i in PartyControlBinding.BindPayables(ap, config)) extras.Add(("opening_payables", i));
+
+        // KC (commercial issue counter) cannot be set while COGS clearing is refused; a value means clearing was activated and its register status needs the design re-review before ordinary GL (design 2): fail closed
+        foreach (var v in config.InventoryVersions.Where(v => !string.IsNullOrEmpty(v.CommercialIssueCounterAccountCode)).OrderBy(v => v.Version))
+            extras.Add((null, new MigrationIssue("commercial_issue_counter_not_reviewed", Detail: v.CommercialIssueCounterAccountCode)));
 
         foreach (var a in used)
         {
