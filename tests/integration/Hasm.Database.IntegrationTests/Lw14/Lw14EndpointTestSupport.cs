@@ -79,11 +79,23 @@ public abstract class Lw14TestBase : CommercialTestBase
     }
 
     /// <summary>An APPROVED sales document (priced from the general list at 10 per unit, 16 percent VAT for invoices and returns).</summary>
-    protected async Task<CommercialDocumentView> ApprovedSale(string type, Guid branch, Guid customer, Guid approver, DateOnly? date = null, Guid? warehouse = null, params (Guid Item, Guid Unit, decimal Qty)[] lines)
+    protected async Task<CommercialDocumentView> ApprovedSale(string type, Guid branch, Guid customer, Guid approver, DateOnly? date = null, Guid? warehouse = null, params (Guid Item, Guid Unit, decimal Qty)[] lines) =>
+        await ApproveDraft(await DraftSale(type, branch, customer, date, warehouse, null, lines), approver);
+
+    /// <summary>A DRAFT sales document; with a representative the sales header is saved first (it is frozen once the document leaves draft).</summary>
+    protected async Task<CommercialDocumentView> DraftSale(string type, Guid branch, Guid customer, DateOnly? date, Guid? warehouse, Guid? representative, params (Guid Item, Guid Unit, decimal Qty)[] lines)
     {
         var input = new CommercialDocumentInput(type, branch, customer, "jod", date ?? Day, 1, null, $"l14-s-{Interlocked.Increment(ref seq):00000}", [.. lines.Select(l => new CommercialLineInput(l.Item, l.Unit, l.Qty, warehouse))]);
         var d = Ok(await FDocs.CreateAsync(Admin.Id, Company.Id, input));
-        var s = Ok(await FDocs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
+        if (representative is { } rep) Ok(await SalesSvc.SaveHeaderAsync(Admin.Id, Company.Id, d.Id, 0, new SalesHeaderInput(null, null, rep)));
+        return (await FDocs.GetAsync(Company.Id, d.Id))!;
+    }
+
+    protected async Task<CommercialDocumentView> SubmitDraft(CommercialDocumentView draft) => Ok(await FDocs.SubmitAsync(Admin.Id, Company.Id, draft.Id, draft.Revision));
+
+    protected async Task<CommercialDocumentView> ApproveDraft(CommercialDocumentView draft, Guid approver)
+    {
+        var s = await SubmitDraft(draft);
         return Ok(await FDocs.ApproveAsync(approver, Company.Id, s.Id, s.Revision));
     }
 
