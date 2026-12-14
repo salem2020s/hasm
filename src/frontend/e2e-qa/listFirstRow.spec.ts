@@ -17,7 +17,7 @@ const fixtures: Record<string, unknown> = {
 const screens = [
   ["parties", "/company/parties", "[data-testid=pty-p1]"],
   ["stock-balances", "/inventory/stock-balances", "[data-testid=bal-I1-W1]"],
-  ["cheques", "/accounting/cheques", "[data-testid=cheques-register] tbody tr"],
+  ["cheques", "/accounting/cheques", '[data-testid=cheques-register] tbody tr:has-text("CH-0001")'],
   ["imports", "/company/imports", "[data-testid=imp-row-i1]"],
 ] as const;
 
@@ -45,6 +45,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) for (c
     await page.evaluate((route) => { location.hash = route; }, path);
     const row = page.locator(selector).first();
     await expect(row).toBeVisible();
+    await expect(row).toBeInViewport();
     const shot = recorder(page, api, locale, viewport);
     for (const state of ["S0", "S2"]) {
       if (state === "S2") {
@@ -62,6 +63,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) for (c
       console.log("RM8B_LIST", JSON.stringify({ screen, locale, viewport: viewport.name, state, ...result }));
       expect.soft(result.scroll).toBe(0);
       expect.soft(result.top).toBeGreaterThanOrEqual(0);
+      expect.soft(result.bottom).toBeGreaterThan(result.top);
       expect.soft(result.bottom, `${state} first row fully visible`).toBeLessThanOrEqual(viewport.height + 1);
       expect.soft(result.overflow).toBeLessThanOrEqual(1);
       await shot(`rm8b-${screen}`, state.toLowerCase(), { evidence: [row] });
