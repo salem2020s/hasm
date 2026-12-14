@@ -1,0 +1,9 @@
+# LW-M13 standalone (supervised, automatic push DISABLED) launch: interim until the Broker is operational
+
+Owner decision 2026-12-14: local development must not idle while the Broker (P0-3) is reviewed, merged and activated. This uses the already validated standalone supervised worker workflow (launcher of the LW-M12 run): the workspace clone has NO push path, NO credential helper; delivery is the existing manual bundle (`/finish`, export, import, push) or, once the Broker is operational, the Broker.
+
+Pins: base `245635ed9534186f1eb20d96dc5d00d7977f9def` (passed to `setup.sh --base`); brief `docs/local-worker/ASSIGNMENT-LW-M13.md` sha256 `05b7c1497167a2162d7c4b20b5905c0cc026636cfada43601532de04178043d4` (read at the `-BriefRef` commit); allowed scope = the 16 exact files and `dir/*` entries of `docs/local-worker/LW-M13-LAUNCH.md`, all accepted by the Broker reservation parser (`broker-reserve.js globToAllowed`), so the existing work can later be reserved and delivered through the Broker without changing the scope.
+
+Later Broker delivery of the existing work (no restart, no repeated development): after the Broker is operational and the owner authorizes push, Cloud gives the pinned reservation command for package LW-M13 with the SAME `-BaseSha`, `-Allowed` and brief hash; the Broker validates the whole range base..HEAD (every commit, binary policy, scope, protected paths) and delivers `local/LW-M13`. Commits created before the reservation are delivered as they are; the worker only runs `/finish` again (submit.sh) once `setup.sh --auto-delivery` state exists for the workspace (Cloud prepares that step; if it cannot be done in place, the manual bundle remains the fallback).
+
+Not verified: PowerShell execution of the launcher variant on Windows (the only change from the validated LW-M12 launcher: the LW-M13 entry with the new allowed list, and `--base` pinned in the `setup.sh` call).
