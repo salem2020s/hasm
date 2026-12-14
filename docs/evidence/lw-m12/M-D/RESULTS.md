@@ -1,0 +1,7 @@
+# M-D results (LW-M11: installer executors, support bundle data source, alert dispatch worker)
+
+Delivered vs planned: P1 install executor (fresh/upgrade/repair, table-driven fail injection), P2 preservation-first uninstall, P3 support bundle data source + PG class + Admin patch request, P4 alert dispatch worker, P5 evidence. Commits: see `git log` (`local(LW-M12/M-D/P1..P5)`).
+Tests (all seen): InstallExecutionTests 22, InstallFailureInjectionTests 7, UninstallExecutionTests 10, UninstallPreservationTests 4, SupportBundleDataSourceTests 4, AlertDispatchWorkerTests 11 = 58 new unit tests; PG `SupportBundleDataSourceDatabaseTests` 5/5 (skipped 0).
+Final regression (after M-D): `Hasm.Infrastructure.Tests` 5377 passed, 0 failed; `Hasm.Api.Tests` 441 passed; node (perf, smoke, soak, stage3-*) 96 passed; PG classes executed == expected, skipped 0, failed 0: SupportBundleDataSourceDatabaseTests 5, DocumentPrintServiceTests 9, PrintEndpointTests 7, BankReconciliationEndpointTests 9, RecurringEndpointTests 6, ReconciliationIsolationTests 4, RecurringIsolationTests 3.
+Defects found and fixed in own files: wrong lower bound in a test (24 steps, not 25); a test banned a word its own comment contained; a burst test hit the channel's own per-code limit. No production defect found by the tests.
+NOT VERIFIED: everything Windows-specific; Admin wiring patch (hand-written, not applied); runtime-role least-privilege for the bundle reader; behaviour under a real host/SMTP.

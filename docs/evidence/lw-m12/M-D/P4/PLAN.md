@@ -1,0 +1,3 @@
+# M-D / P4 plan: alert dispatch worker
+
+`Alerts/AlertDispatchWorker.cs` (subscriber with bounded queue, one consumer loop into `SmtpAlertSender.SendAsync`, counters only, Start/Stop shaped like a hosted service because no Hosting package is referenced and none may be added) and `Alerts/AlertDispatchRegistration.cs` (`AddHasmAlertDispatch`, not called anywhere). Tests `AlertDispatchWorkerTests.cs`: delivery, non-blocking callback with a stuck transport, bounded burst, failing transport, contained exception, disabled sender, hourly cap honoured, cancellation, idempotent start, options/registration, source and wiring scans.
