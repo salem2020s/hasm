@@ -6,6 +6,8 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const core = require('./broker-core.js');
+let binaryPolicy = null, binaryPolicyError = null;     // second layer (shared type-aware policy of finish.sh); a missing module fails closed per request
+try { binaryPolicy = require('./binary-policy.js'); } catch (e) { binaryPolicyError = e.message; }
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -25,6 +27,7 @@ function loadConfig(p) {
   c.lockStaleMs = Number.isFinite(c.lockStaleMs) ? c.lockStaleMs : 2 * 3600 * 1000;
   c.quarantineDays = Number.isFinite(c.quarantineDays) ? c.quarantineDays : 14;
   c.queuePath = c.queuePath || 'docs/local-worker/QUEUE.json';
+  if (c.credentialHelper !== undefined && (typeof c.credentialHelper !== 'string' || !c.credentialHelper || /[\r\n]/.test(c.credentialHelper) || /(gh[pousr]_|github_pat_|:\/\/[^\s\/@]+@)/.test(c.credentialHelper))) throw new Error('config.credentialHelper must be a git credential-helper command without an embedded secret');
   return c;
 }
 const dirs = c => ({ quarantine: path.join(c.state, 'quarantine'), receipts: path.join(c.state, 'receipts'), done: path.join(c.state, 'done'), audit: path.join(c.state, 'audit.jsonl'), anchor: path.join(c.state, 'audit.anchor'), lock: path.join(c.state, 'broker.lock') });
@@ -74,6 +77,11 @@ function ensureRepo(c) {
   git(c, ['remote', 'remove', 'origin']);
   const r = git(c, ['remote', 'add', 'origin', c.remote]);
   if (r.code) throw new Error('git remote add failed: ' + r.err);
+  if (c.credentialHelper) {                                      // the broker's own helper only (dedicated Credential Manager target or the App-token helper); the secret never lives in this config
+    git(c, ['config', '--unset-all', 'credential.helper']);
+    for (const v of ['', c.credentialHelper]) { const h = git(c, ['config', '--add', 'credential.helper', v]); if (h.code) throw new Error('git config credential.helper failed: ' + h.err); }   // '' resets helpers inherited from system/global config
+    git(c, ['config', 'credential.useHttpPath', 'false']);
+  }
 }
 const lsRemote = (c, ref) => { const r = git(c, ['ls-remote', 'origin', ref]); if (r.code) return { error: r.err }; const m = r.out.split('\n').filter(Boolean).map(l => l.split(/\s+/)).filter(x => x[1] === ref && SHA.test(x[0])); return { sha: m.length ? m[0][0] : null }; };
 
@@ -193,6 +201,11 @@ function processInner(c, name, ctx) {
   const delivery = Object.assign(desc, { branch: ctx.branch, fencing: req.fencing, bundleBytes, refs: [refs[0][1]] });
   const vr = core.validateDelivery(res, Object.assign(delivery, { base: res.base_sha }), { caps: c.caps });
   if (!vr.ok) return reject(c, ctx, vr.errors);
+  // second layer (owner decision OWNER-2026-12-14-BINARY-POLICY, review M4): the shared type-aware policy runs IN ADDITION to the per-commit NUL check above, never instead of it
+  if (!binaryPolicy) return reject(c, ctx, ['binary policy module unavailable (fail closed): ' + binaryPolicyError]);
+  let bp;
+  try { bp = binaryPolicy.checkRange({ repo: c.repo, base: res.base_sha, head: req.head, allowed: res.allowed.map(a => a.endsWith('/') ? a + '*' : a), protectedRe: core.PROTECTED.source }); } catch (e) { return reject(c, ctx, ['binary policy check failed (fail closed): ' + e.message]); }
+  if (!bp.ok) return reject(c, ctx, ['binary policy: ' + bp.reason]);
   audit(c, { event: 'validated', task: req.task, reservation: res.id, detail: { head: req.head, files: desc.changes.map(x => x.path), commits: desc.commits } });
   const files = desc.changes.map(x => x.path);
 

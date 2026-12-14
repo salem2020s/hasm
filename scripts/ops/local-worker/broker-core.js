@@ -150,4 +150,4 @@ function verifyChain(entries) {
   return { ok: true, head: prev };
 }
 
-module.exports = { validateDelivery, pushRefspec, describeRange, appendEntry, verifyChain, redact, PROTECTED, DEFAULT_CAPS, IDENTITY };
+module.exports = { validateDelivery, pushRefspec, describeRange, appendEntry, verifyChain, redact, pathProblem, PROTECTED, DEFAULT_CAPS, IDENTITY };

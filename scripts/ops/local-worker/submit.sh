@@ -5,9 +5,12 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ARGS=(); OUTBOX=""; KIT=""; DIR="$(pwd)"
 while [ $# -gt 0 ]; do case "$1" in --dir) DIR="$2"; shift 2;; --outbox) OUTBOX="$2"; shift 2;; --kit) KIT="$2"; shift 2;; *) echo "unknown argument: $1" >&2; exit 2;; esac; done
-[ -n "$OUTBOX" ] || { echo "--outbox is required" >&2; exit 2; }
 cd "$DIR"; ROOT="$(dirname "$(pwd -P)")"; [ -n "$KIT" ] || KIT="${ROOT}/kit"
-OUT="$("$HERE/finish.sh" --dir "$DIR" --transfer "$OUTBOX" --kit "$KIT" | grep '^EXPORTED ')" || exit 1
+[ -n "$OUTBOX" ] || OUTBOX="${ROOT}/outbox"   # inside the worker distro; the Windows-side Broker polls it (\\wsl.localhost\<distro>\...), the worker never reaches Windows
+mkdir -p "$OUTBOX"
+FOUT="$("$HERE/finish.sh" --dir "$DIR" --transfer "$OUTBOX" --kit "$KIT")" || exit 1
+printf '%s\n' "$FOUT" | grep -v '^OWNER (PowerShell\|^  ' || true   # scope-check output; the manual import commands are not needed with the Broker
+OUT="$(printf '%s\n' "$FOUT" | grep '^EXPORTED ')" || exit 1
 B="$(sed -E 's/.*bundle=([^ ]+).*/\1/' <<<"$OUT")"; H="$(sed -E 's/.*head=([0-9a-f]{40}).*/\1/' <<<"$OUT")"; BASE="$(sed -E 's/.*base=([0-9a-f]{40}).*/\1/' <<<"$OUT")"
 BR="$(sed -E 's/.*branch=(\S+).*/\1/' <<<"$OUT")"; TASK="${BR#local/}"
 FENC=""; [ -f "$KIT/tasks/$TASK.fencing" ] && FENC="$(tr -d '\r\n' <"$KIT/tasks/$TASK.fencing")"

@@ -1,0 +1,86 @@
+'use strict';
+// Owner-side (Windows host) derivation of the TRUSTED single-worker reservation the Broker validates against (docs/LOCAL-WORKER-P0-BROKER.md).
+// The reservation is derived ONCE, right after setup.sh and BEFORE the model runs, from the kit scope files the launcher already creates
+// (<kit>/tasks/<task>.base, .allowed, .executable) and written to the broker-side reservations folder, which the worker cannot reach
+// (dedicated HASM-Worker distro: automount and interop disabled). Later edits of the kit copy by the worker do not widen the scope.
+//   node broker-reserve.js derive --kit <kit dir (UNC ok)> --task <id> --expect-base <40-hex from Cloud> --out <reservations dir> [--hours 72] [--renew]
+//   node broker-reserve.js revoke --task <id> --out <reservations dir>
+// Fail closed: unsupported glob forms, protected paths, a base that differs from the Cloud-given one, an existing reservation (without --renew) are all refused.
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const core = require('./broker-core.js');
+
+const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,48}$/;
+const SHA = /^[0-9a-f]{40}$/;
+const GLOBCHARS = /^[A-Za-z0-9._@+\-\/*]+$/;
+
+// Kit globs are bash `case` patterns ('*' also crosses '/'). The broker knows exact files and `dir/` prefixes only: the two forms with the SAME meaning convert,
+// everything else is refused (the owner lists exact files or `dir/*`).
+function globToAllowed(g) {
+  if (typeof g !== 'string' || !GLOBCHARS.test(g)) throw new Error('unsupported characters in allowed glob: ' + JSON.stringify(g));
+  let out;
+  if (!g.includes('*')) {
+    if (g.endsWith('/')) throw new Error('allowed entry ending with "/" matches nothing in finish.sh; use "dir/*": ' + g);
+    out = g;
+  } else {
+    const m = /^(.+)\/\*{1,2}$/.exec(g);
+    if (!m || m[1].includes('*')) throw new Error('allowed glob form not supported by the broker (only exact files and "dir/*" or "dir/**"): ' + g);
+    out = m[1] + '/';
+  }
+  const probe = out.endsWith('/') ? out + 'x' : out;
+  const pp = core.pathProblem ? core.pathProblem(probe) : null;
+  if (pp) throw new Error(pp + ': ' + g);
+  if (core.PROTECTED.test(probe) || core.PROTECTED.test(out)) throw new Error('protected path cannot be reserved: ' + g);
+  return out;
+}
+function readKitFile(file) {
+  const st = fs.lstatSync(file);
+  if (!st.isFile() || st.isSymbolicLink()) throw new Error('kit file is not a regular file: ' + file);
+  if (st.size > 64 * 1024) throw new Error('kit file too large: ' + file);
+  return fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+}
+const lines = t => t.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+
+function derive(o) {
+  const { kit, task, expectBase, out } = o;
+  const hours = o.hours === undefined ? 72 : o.hours;
+  if (!TASK.test(task || '')) throw new Error('unsafe task id');
+  if (!SHA.test(expectBase || '')) throw new Error('--expect-base must be the 40-hex base commit Cloud assigned');
+  if (!(hours > 0 && hours <= 24 * 14)) throw new Error('--hours out of range (1..336)');
+  const t = path.join(kit, 'tasks', task);
+  const base = readKitFile(t + '.base').trim();
+  if (!SHA.test(base)) throw new Error('kit base is not a commit id');
+  if (base !== expectBase) throw new Error('kit base ' + base + ' differs from the Cloud-assigned base ' + expectBase + ' (nothing written)');
+  const allowedRaw = lines(readKitFile(t + '.allowed'));
+  if (allowedRaw.length === 0) throw new Error('empty allow-list');
+  const allowed = [...new Set(allowedRaw.map(globToAllowed))];
+  let execRaw = []; try { execRaw = lines(readKitFile(t + '.executable')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const exec = [...new Set(execRaw)];
+  for (const e of exec) { if (!GLOBCHARS.test(e) || e.includes('*') || core.pathProblem(e) || !allowed.some(a => a.endsWith('/') ? e.startsWith(a) : e === a)) throw new Error('executable path not inside the allow-list: ' + e); }
+  fs.mkdirSync(out, { recursive: true });
+  const rf = path.join(out, task + '.json');
+  if (fs.existsSync(rf) && !o.renew) throw new Error('a reservation for ' + task + ' already exists (use --renew for a follow-up delivery; the previous one is replaced)');
+  const fencing = crypto.randomBytes(16).toString('hex');
+  const now = o.now === undefined ? Date.now() : o.now;
+  const res = { id: 'R-' + task + '-' + fencing.slice(0, 8), task, base_sha: base, branch: 'local/' + task, allowed, executable: exec, expires: new Date(now + hours * 3600 * 1000).toISOString(), fencing, derived_from: 'kit', created: new Date(now).toISOString() };
+  // the fencing token is handed to the worker side through the kit (submit.sh reads <kit>/tasks/<task>.fencing); it is a replay guard, not a secret
+  const ff = t + '.fencing';
+  try { fs.rmSync(ff, { force: true }); fs.writeFileSync(ff, fencing + '\n', { mode: 0o444 }); } catch (e) { throw new Error('cannot write the fencing token into the kit (' + e.code + '); nothing reserved'); }
+  const tmp = rf + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(res, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(tmp, rf);
+  return res;
+}
+function revoke(o) {
+  if (!TASK.test(o.task || '')) throw new Error('unsafe task id');
+  fs.rmSync(path.join(o.out, o.task + '.json'), { force: true });
+}
+module.exports = { derive, revoke, globToAllowed };
+
+if (require.main === module) {
+  const a = process.argv.slice(2), cmd = a[0], o = {};
+  for (let i = 1; i < a.length; i++) { if (a[i] === '--renew') o.renew = true; else if (a[i].startsWith('--')) o[a[i].slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = a[++i]; }
+  try {
+    if (o.hours !== undefined) o.hours = Number(o.hours);
+    if (cmd === 'derive') { const r = derive(o); console.log(JSON.stringify({ ok: true, reservation: r.id, task: r.task, branch: r.branch, base: r.base_sha, allowed: r.allowed, executable: r.executable, expires: r.expires }, null, 2)); }
+    else if (cmd === 'revoke') { revoke(o); console.log('revoked'); }
+    else { console.error('usage: broker-reserve.js derive|revoke ...'); process.exit(2); }
+  } catch (e) { console.error('REFUSED: ' + e.message); process.exit(1); }
+}
