@@ -330,7 +330,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3397 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3402 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -588,7 +588,7 @@ jobs:
                 "NotificationCenterCommercialTests": 1, "NotificationCenterStocktakeTests": 1, "NotificationCenterCashVoucherTests": 1, "NotificationCenterCashTransferTests": 1, "NotificationCenterFiscalReopenTests": 1,
                 "NotificationCenterImportTests": 1, "NotificationCenterFlowModeTests": 1, "NotificationCenterCommercialAccountingTests": 1, "NotificationCenterRetentionTests": 1,
                 # Phase 4.1 S4a (system migration 0045, D-536; registry-only edit authorized by the owner): the independent-approval framework, the real tool process, the restricted runtime role, the initial-provisioning bootstrap
-                "ApprovalFrameworkTests": 41, "ApprovalAdminToolTests": 5, "ApprovalRuntimeRoleTests": 2, "CompanyBootstrapTests": 7, "SecondAdministratorBootstrapTests": 14,
+                "ApprovalFrameworkTests": 41, "ApprovalAdminToolTests": 7, "ApprovalRuntimeRoleTests": 2, "CompanyBootstrapTests": 7, "SecondAdministratorBootstrapTests": 14,
                 # Phase 4.1 S6 prerequisite (D-575, system migration 0048; registry bookkeeping under DP-02): the user-row MAC covers the emergency flag; the admin-tool emergency exclusion
                 "EmergencyFlagIntegrityTests": 5, "EmergencyExclusionAdminToolTests": 3,
                 # Batch 3 (owner-authorized migrations, system 0047/0048 and company 0067-0071; DP-02 registry-only raise, counts verified against the actual execution of an isolated run on 2026-12-11): the security notice and emergency flag drafts, receipt valuation, sales foundation and gate, due-date seal, allocation records, cheque register
@@ -642,8 +642,8 @@ jobs:
                 "ReceivableCreditLimitEnforcementTests": 3,
                 # LW-M3 integration (raise-only DP-02 registry bookkeeping): new classes, counts from source ([PostgresFact] 6+5+5) and the owner-run PostgreSQL evidence (docs/evidence/lw-m3/PG-EXECUTION.md, 16 passed in two runs); no theories.
                 "RecurringRunEngineIntegrationTests": 6, "ReconciliationSessionManagerIntegrationTests": 5, "PrintTemplateLifecycleIntegrationTests": 5,
-                # D-596 access policy (audit 5.2 M-1, M-2, M-3, V-59; no migration; DP-02 raise-only): holder race on a role widening, user reactivation approval, MFA coverage removal approval, approval suffix on pre-claim events (24 [PostgresFact] by source, no theories; NOT YET EXECUTED: the lead runs them via cloud-validate.sh --trusted-ref and corrects this line if discovery differs)
-                "AccessPolicyApprovalDatabaseTests": 24,
+                # D-596 access policy (audit 5.2 M-1, M-2, M-3, V-59; no migration; DP-02 raise-only): holder race on a role widening, user reactivation approval, MFA coverage removal approval, approval suffix on pre-claim events (27 [PostgresFact] by source, no theories; NOT YET EXECUTED: the lead runs them via cloud-validate.sh --trusted-ref and corrects this line if discovery differs)
+                "AccessPolicyApprovalDatabaseTests": 27,
                 # LW-M12 intake (raise-only DP-02 registry bookkeeping): new PostgreSQL classes of the Local delivery LW-M12, counts from source ([PostgresFact], no theories): DocumentPrintServiceTests 9+1 (review H-1 test), PrintEndpointTests 7, BankReconciliationEndpointTests 9, RecurringEndpointTests 6, ReconciliationIsolationTests 4, RecurringIsolationTests 3, SupportBundleDataSourceDatabaseTests 5. NOT YET EXECUTED by Cloud (Local evidence only).
                 # Review L-2 of the LW-M12 integration review (raise-only DP-02): PrintVoucherBranchAuthorizationTests 1 (cross-branch cash voucher print denial; counts from source, [PostgresFact]; NOT YET EXECUTED).
                 "DocumentPrintServiceTests": 10, "PrintEndpointTests": 7, "BankReconciliationEndpointTests": 9, "RecurringEndpointTests": 6, "ReconciliationIsolationTests": 4, "RecurringIsolationTests": 3, "SupportBundleDataSourceDatabaseTests": 5, "PrintVoucherBranchAuthorizationTests": 1,
