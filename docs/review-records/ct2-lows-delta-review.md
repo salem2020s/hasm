@@ -1,0 +1,19 @@
+# Independent review record
+
+* **Pull request:** none opened yet (branch claude/ct2-lows, delta review of CT-2 Lows / D-596 against origin/main 124677b7)
+* **Head SHA reviewed (full 40 characters):** 7dd12ecf5405ccbbeadca40122e1a85ed7d07386
+* **Reviewer context:** separate Sonnet 5.5 subagent session (model family Claude Sonnet), not the author's context; prompt: independent delta review of claude/ct2-lows, confirm prior Opus finding H-1 fixed, full diff against origin/main, no accounting or security regression, registry bookkeeping, merge-ability. Delta confirmation plus full-diff read; the earlier Opus record is not replaced.
+* **Scope read:** full diff origin/main...7dd12ecf (26 files, 1328 insertions): AccessService.cs (M-1 holder guard, M-3 membership/assignment/offline revoke coverage, V-59 claim ordering), ApprovalRouting.cs, Hasm.Admin/Program.cs, AccessChangeApprovals/AccessApprovalRequestSpec, backend.yml registry hunks, ApprovalAdminToolTests, AccessPolicyD596Tests, docs and decision rows; the last two commits (b7cd8471, 7dd12ecf) read line by line.
+* **Checks run (commands and results):** git merge-tree --write-tree origin/main HEAD: clean (no conflicts). dotnet test tests/unit/Hasm.Infrastructure.Tests --filter AccessPolicyD596Tests|PrivilegeRoutingTests: 31 passed, 0 failed. Source count by grep: AccessPolicyApprovalDatabaseTests 27 PostgresFact, ApprovalAdminToolTests 7 PostgresFact; registry arithmetic 3316 + 22 + 5 + 2 = 3345 equals the new header. No PostgreSQL test was run by me.
+* **Findings:** (1) H-1 CLOSED: the stale assertion that expected exit 2 for `revoke-fiscal-approver --approval <guid>` was replaced in ApprovalAdminToolTests by a malformed-id usage check (exit 2) plus a well-formed unneeded approval (exit 0, "nothing changed", request stays Approved); no other test still asserts the old exit (grep). (2) Low, Program.cs/AccessService: offline revoke relies on rollback by disposal for ApprovalRequired/ApprovalRefused; correct (no commit, audit event written after the claim) and covered by the new CLI test, accepted. (3) Low, backend.yml: the registry comment says the 27 are "NOT YET EXECUTED"; the lead must run cloud-validate.sh with --trusted-ref and correct the line if discovery differs (raise-only, DP-02; no lowering, no filter change). (4) Low: the 2-minute clock-skew allowance is documented as a fail-closed assumption; accepted. No accounting posting code touched; security effect only tightens (more approvals required, fail closed on unreadable filing time).
+* **Blocker or High findings open:** none (registry note: bookkeeping is needed only after the lead cloud-validate confirms 27 and 7; backend.yml already carries 3345, merges cleanly with main which is still 3316 and 5)
+* **NOT VERIFIED:** PostgreSQL execution of the 27 + 7 tests (not run; the registry counts match source discovery only); frontend errorCodes test and the web build; hosted CI on this head; behaviour against a real policy-covered company beyond the tests' reading.
+* **Verdict:** approve
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect (backend, admin tool and error-message text only; the only frontend files are an error-code map and its test)
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source only; nothing else NOT VERIFIED beyond the above
+* **Design verdict:** functional-only (no visible screen changed; the Codex follow-up row CT-2-UI tracks the screens)
