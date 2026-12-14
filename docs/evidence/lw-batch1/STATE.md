@@ -1,27 +1,34 @@
 # LW-BATCH1 STATE
 
 BASE-SHA: c0f0b6facb042c3aa3a07bd2d130217794754334
-LOCAL-COMMIT: 935bf50bf (wip(LW-M15/D-impl): inventory reference stock posting and adjustments)
+LOCAL-COMMIT: bc94f8855c9ba19fabdcec671d0d7ff828f33d5f (wip(LW-M15/J-impl): error code reference with test and coverage estimate)
 LAST-VALIDATED-HEAD: none (nothing compiled or run: NuGet packages not restored, see NEEDS N-1)
 DELIVERY-READY: none
-PUSH-REQUEST: local/LW-BATCH1 935bf50bf  (WIP checkpoint; the guard refused multi-line commit messages, so the PUSH-REQUEST line is recorded here)
+PUSH-REQUEST: local/LW-BATCH1 bc94f8855c9ba19fabdcec671d0d7ff828f33d5f  (WIP checkpoint; the guard refused multi-line commit messages, so the PUSH-REQUEST line is recorded here)
 REMOTE-VERIFIED: none
 FRONTEND-VALIDATION-REQUEST: none
 
 ## Milestones
 | id | status | current step | notes |
 |---|---|---|---|
-| LW-M15 | IN-PROGRESS | M-D partly done | M-A harness + conventions written (uncompiled). M-B ledger DONE in source (accounts, journal, fiscal, reports, statements, rates-and-numbering). M-C cash DONE in source (accounts, vouchers, transfers). M-D done: warehouses-and-min-stock, stock-posting-and-adjustments. |
-| LW-M16..M29 | NOT-STARTED | - | M16 M-A audit and M17 are Wave A, next after M15 |
+| LW-M15 | IN-PROGRESS (source complete, NOT compiled) | consolidation | All route groups M-A to M-H are written (ledger, cash, inventory, parties, pricing, tax, commercial, imports, attachments, retention, inbox, branches, cost centres, policies, company configuration, access, auth, preferences, notes, security notices). M-I CLI reference + test, M-J permissions.md (per resource and per code) + error-codes.md + three tests written. COVERAGE.md and CLOUD-REQUESTS.md written. Text-scan estimate: 486 routes found, 397 documented, 89 not documented (see COVERAGE.md); every one of the 397 documented rows matched a route in source by the scan. |
+| LW-M16..M29 | NOT-STARTED | - | M16 M-A audit and M17 are Wave A, next |
 
-## M-D remaining groups (inventory): InventoryEndpoints (25), InventoryAccountingEndpoints (3), NegativeStockEndpoints (8), StockBalanceEndpoints (6), StockDocumentEndpoints (12), StocktakeEndpoints (13), StockTrackingEndpoints (6). The file stock-posting-and-adjustments.md links to a not-yet-written stock-documents-and-stocktake.md (write it or fix the link).
-Then M-E (parties, pricing, tax), M-F, M-G, M-H, M-I (CLI), M-J (permissions.md, error-codes.md, COVERAGE, FINAL), reserves R-1/R-3/R-2.
+## Remaining for LW-M15
+- Compile and run (needs N-1): fix compile errors and every failing row in ApiReferenceConformanceTests, AdminCliReferenceConformanceTests, PermissionCatalogReferenceConformanceTests, ErrorCodesReferenceConformanceTests.
+- Reserves: R-1 ROUTE-INDEX.md, R-3 request field tables, R-2 glossary (skip if none exists).
+- Per-step PLAN/RESULTS/DONE files under docs/evidence/lw-batch1/lw-m15/ and the batch-level VALIDATION.md, METRICS.md, FIXES.md (VALIDATION stays "not run" until N-1 is resolved).
 
 ## UNLOCKS
 (none)
 
+## Tools (run from the repository root with node)
+- docs/evidence/lw-batch1/lw-m15/tools/gen-permissions.js (per-code table of permissions.md)
+- docs/evidence/lw-batch1/lw-m15/tools/gen-error-codes.js (error-codes.md)
+- docs/evidence/lw-batch1/lw-m15/tools/gen-coverage.js (COVERAGE.md)
+
 ## Continuation
-1. Owner: `/run dotnet restore src/backend/Hasm.slnx` (NEEDS N-1). Then Local: `dotnet build tests/integration/Hasm.Api.Tests --no-restore -c Release`, `dotnet build tests/unit/Hasm.Infrastructure.Tests --no-restore -c Release`, run the Lw15 filters, fix compile errors and every failing doc row (machine-checked rows: exactly 6 cells, upper-case method, permission codes in backticks must exist in PermissionCatalog.Default).
-2. Continue M-D remaining groups, one file per group under docs/api-reference/<module>/, reading the endpoint file and the service permission lines for each route; commit after each file as wip(LW-M15/<step>-impl).
-3. Known doc weaknesses to re-check once tests run: status codes marked 404/409 per route are derived from the shared ConfigResult mapping, not from per-route reading.
-Environment notes: guard refuses `;`, `$`, backticks in Bash, multi-line commit messages, Grep with `{}` globs or a directory plus glob (use a file path); `git add` needs explicit file paths.
+1. Owner: `/run dotnet restore src/backend/Hasm.slnx` (NEEDS N-1). Then Local: `dotnet build src/backend/Hasm.slnx --no-restore -c Release`, build the two test projects, run the Lw15 filters, fix compile errors and failing doc rows (machine-checked rows: exactly 6 cells, upper-case method, permission codes in backticks must exist in PermissionCatalog.Default).
+2. While blocked: continue with milestones whose work needs no compilation to be authored (M16 M-A audit table, contracts, evidence), keep checkpoints.
+3. Known doc weaknesses to re-check once tests run: per-route 404/409 statuses derived from the shared ConfigResult mapping; parties/sync permission; lookup routes of stock documents and stocktakes; inventory-accounting method mapping; taxes resolve query names; cost-centre policies service permission mapping.
+Environment notes: guard refuses `;`, `$`, backticks in Bash, multi-line commit messages, Grep with brace globs or a directory plus glob (use a file path); `git add` needs explicit file paths. `node` scripts run fine.
