@@ -290,8 +290,7 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
                 // D-596 M-2 (option A): re-activating any OTHER user revives their unrevoked assignments, so when that would hand them a privileged effective grant in any company it needs an Approved request bound to the executor, the user
                 // and the exact company set, consumed in THIS transaction before any audit event of it. A disabled user cannot receive new grants (assignment and membership grants require an Active user), so the set cannot grow between the
                 // read and the commit; if it shrinks the payload no longer matches and the claim refuses (fail closed).
-                // review F-3: the company administration locks of every company the user is a member of are taken first (sorted: the same order any multi-company holder uses, and they are taken after, never before, the identity-administrator
-                // lock), so a role widening or another access change of those companies is serialized with this decision instead of racing it.
+                // review F-3: the company administration locks of every company the user is a member of are taken first (sorted: the same order any multi-company holder uses, and this path takes NO identity-administrator lock (only the disable path does, which takes it before the sorted company locks), so no lock cycle exists), so a role widening or another access change of those companies is serialized with this decision instead of racing it.
                 if (!UnapprovedReactivationsForTests)
                     foreach (var memberCompany in await PrivilegedGrantScan.MemberCompaniesAsync(conn, tx, userId, ct)) await AdministratorContinuity.LockCompanyAsync(conn, tx, memberCompany, ct);
                 var companies = UnapprovedReactivationsForTests ? Array.Empty<Guid>() : await PrivilegedGrantScan.CompaniesAsync(conn, tx, userId, ct);
