@@ -36,8 +36,8 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-ADM-001 | Permission, preset and export-code package (LW-M6, M12, M13, M14, allocations, migration.ana... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-01; DP-02; DP-03; DP-05 | 16 (9/36) | Y | N | Y: per-code decisions + preset hash |
 | T-ADM-004 | LW-M15 API reference (about 400 routes), Hasm.Admin CLI reference, permission/error catalogs... | 6 | L | L0 READY-NOW | DP-24 n/a | 40 (22/90) | N | N | N |
 | T-ADM-005 | 4.6 S2 and S8 (diagnostics, operations) | 6 | L | L0 READY-NOW | Q-ADM-006, Q-ADM-007 | 10 (5/23) | N | N | N |
-| T-ADM-007 | Close pending Lows of merged Batch-1/Batch-2 (open PR #818, head e64bb245, 31 files, no feat... | 4 | C | L0 activation-gated | none | 2 (1/5) | N | N | N |
-| T-ADM-008 | Local-environment tooling branches: console interactive launch (PR #806, 4a51c1c2) and direc... | 4 | C | L0 BLOCKED: Batch-0/owner | Q-ADM-011 | 4 (2/9) | N | N | Y: owner Windows/WSL run |
+| T-ADM-007 | Close pending Lows of merged Batch-1/Batch-2 (PR #818 MERGED 2026-12-14 as a5952f7c, head e64bb245, 31 files, no feat... | 4 | C | L0 activation-gated | none | 2 (1/5) | N | N | N |
+| T-ADM-008 | Local-environment tooling branches: console interactive launch (PR #806 closed unmerged, branch kept, 4a51c1c2) and direc... | 4 | C | L0 BLOCKED: Batch-0/owner | Q-ADM-011 | 4 (2/9) | N | N | Y: owner Windows/WSL run |
 | T-AR-004 | 3.17 ageing/statement exports remainder and payables views | 6 | L | L0 READY-NOW | Q-AR-005, Q-AR-006 | 8 (4/18) | N | N | N |
 | T-AR-005 | 3.22 clearing account mapping and approval rule (AR-35/P11) incl. M-E mapping drafts | 8 | M | L0 BLOCKED: Batch-0/owner | DP-07; Q-ACC-009 (P11 status) | 8 (4/18) | U | N | Y |
 | T-CASH-001 | 3.14 PA-3 reversal-line guard migration (draft docs/drafts/company-0067-reversal-dimension-g... | 6 | C | L0 READY-NOW | Q-CASH-002 (PA-3 authorization) | 6 (3/14) | Y | N | Y: exact SQL |
