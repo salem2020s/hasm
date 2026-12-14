@@ -49,7 +49,7 @@ test('CLI derive-params works end to end', () => {
   assert.equal(bad.status, 1); assert.match(bad.stderr, /REFUSED/);
 });
 test('launcher template (static): reservation from its own parameters before the model, --auto-delivery, pinned broker worktree, validated parameters, no kit scope read, no per-package table', () => {
-  const t = fs.readFileSync(path.join(__dirname, 'Setup-HasmWorker.template.ps1'), 'utf8');
+  const t = fs.readFileSync(path.join(__dirname, 'Setup-HasmWorker.template.ps1'), 'utf8').replace(/\r\n/g, '\n');   // CRLF-normalized: a Windows checkout with autocrlf must not change the static assertions
   for (const m of ['[Parameter(Mandatory)][string]$BaseSha', '[Parameter(Mandatory)][string[]]$Allowed', '[Parameter(Mandatory)][string]$BrokerSha', '[Parameter(Mandatory)][string]$BriefSha256', "'derive-params'", "'--ensure'", '--auto-delivery', "'--base ' + $BaseSha", 'BRIEF_HASH_MISMATCH', 'BASE_MISMATCH', 'status --porcelain', 'rev-parse HEAD']) assert.ok(t.includes(m), m);
   assert.ok(t.indexOf('  Ensure-Reservation\n') < t.indexOf('$run = $py'), 'reservation must precede the model start');
   assert.ok(t.indexOf('  Prepare-Package\n  Ensure-Reservation') > 0);

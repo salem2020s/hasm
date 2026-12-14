@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync } = require('child_process');
 const B = require('./broker-core.js');
+const iso = require('./broker-testenv.js').makeGitIsolation().apply();   // empty real git config files: no user/system config (autocrlf etc.) can leak into the real-repo tests
 
 const base = 'a'.repeat(40), head = 'b'.repeat(40);
 const res = { base_sha: base, branch: 'local/t1', allowed: ['docs/x/', 'src/a.js'], executable: ['docs/x/run.sh'], expires: '2099-01-01T00:00:00Z', fencing: 'f1' };

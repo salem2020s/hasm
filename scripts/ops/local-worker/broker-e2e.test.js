@@ -4,11 +4,21 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const T = require('./broker-testenv.js');
+const iso = T.makeGitIsolation().apply();   // empty real config files (Git for Windows rejects os.devNull); also applies to the git children of the broker itself
+// In-process stand-in for the former PATH shim (a bash script named 'git' cannot be executed by CreateProcess on Windows): broker-run.js destructures spawnSync at load
+// time, so the wrapper must be installed BEFORE it is required. Only `git ... ls-remote ...` calls matching the armed rule are failed; everything else is the real spawnSync.
+const cp = require('child_process'); const realSpawnSync = cp.spawnSync;
+let lsFail = null;     // { re, count, from } while armed
+cp.spawnSync = function (cmd, args, opts) {
+  if (lsFail && cmd === 'git' && Array.isArray(args)) { const a = args.join(' '); if (a.includes('ls-remote') && lsFail.re.test(a)) { lsFail.count++; if (lsFail.count >= lsFail.from) return { status: 128, signal: null, stdout: '', stderr: 'fatal: simulated\n', output: [null, '', 'fatal: simulated\n'], pid: 0 }; } }
+  return realSpawnSync.apply(this, arguments);
+};
 const B = require('./broker-run.js');
 const core = require('./broker-core.js');
 
 const ID = 'Claude Local <claude-local@hasm.invalid>';
-const env = Object.assign({}, process.env, { GIT_AUTHOR_NAME: 'Claude Local', GIT_AUTHOR_EMAIL: 'claude-local@hasm.invalid', GIT_COMMITTER_NAME: 'Claude Local', GIT_COMMITTER_EMAIL: 'claude-local@hasm.invalid', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull });
+const env = Object.assign({}, process.env, { GIT_AUTHOR_NAME: 'Claude Local', GIT_AUTHOR_EMAIL: 'claude-local@hasm.invalid', GIT_COMMITTER_NAME: 'Claude Local', GIT_COMMITTER_EMAIL: 'claude-local@hasm.invalid', GIT_CONFIG_GLOBAL: iso.global, GIT_CONFIG_SYSTEM: iso.system, GIT_CONFIG_NOSYSTEM: '1' });
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, env, encoding: 'utf8' }).trim();
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'broker-e2e-'));
 const origin = path.join(root, 'origin.git'), work = path.join(root, 'work');
@@ -30,10 +40,15 @@ let n = 0;
 function deliver(task, files, o = {}) {
   n++;
   g(work, 'checkout', '-q', '-B', 'local/' + task, BASE);
+  const links = [];
   for (const [rel, txt] of Object.entries(files)) {
-    if (txt && txt.symlink) { const f = path.join(work, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.symlinkSync(txt.symlink, f); } else put(rel, txt);
+    if (txt && txt.symlink) links.push([rel, txt.symlink]); else put(rel, txt);
   }
-  g(work, 'add', '-A'); g(work, 'commit', '-qm', 'work ' + task);
+  g(work, 'add', '-A');
+  // a symlink entry (mode 120000) is created with git plumbing: independent of core.symlinks and of the Windows symlink privilege
+  for (const [rel, target] of links) { const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, env, input: target, encoding: 'utf8' }).trim(); g(work, 'update-index', '--add', '--cacheinfo', '120000,' + blob + ',' + rel); }
+  for (const [rel] of links) g(work, 'checkout-index', '-f', '--', rel);   // working tree = index (a real symlink where permitted, else the plain file git keeps for mode 120000)
+  g(work, 'commit', '-qm', 'work ' + task);
   for (const step of (o.steps || [])) {                      // further commits; a null value removes the file
     for (const [rel, txt] of Object.entries(step)) { if (txt === null) fs.rmSync(path.join(work, rel)); else put(rel, txt); }
     g(work, 'add', '-A'); g(work, 'commit', '-qm', 'step ' + task);
@@ -162,7 +177,7 @@ test('ls-remote matches the exact ref only (foreign tail-matching ref ignored)',
 test('bundle replaced by a symlink is refused (O_NOFOLLOW)', () => {
   const d = deliver('t30', { 'docs/x/a.md': 'x\n' });
   const req = JSON.parse(fs.readFileSync(path.join(outbox, d.name + '.request.json'), 'utf8'));
-  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep); fs.symlinkSync(keep, bp);
+  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep); T.symlinkOrFail(keep, bp);
   try { expectReject(d, /bundle refused|symlink/); } finally { fs.unlinkSync(bp); fs.renameSync(keep, bp); }
 });
 test('oversize bundle refused by the cap (checked on the copy)', () => {
@@ -219,22 +234,20 @@ test('idempotent path (head already on origin) records the reservation as consum
   assert.ok(B.readAudit(cfg()).some(e => e.event === 'pushed' && e.task === 't40' && e.detail.consumed && e.detail.consumed.fencing === 'F-t40'));
   expectReject(deliver('t40', { 'docs/x/a.md': 'x\n' }), /already consumed/);
 });
-function shim(failRe, failCountFile) {
-  const dir = fs.mkdtempSync(path.join(root, 'shim-')); const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/bash\nargs="$*"\nif [[ "$args" == *ls-remote* && "$args" =~ ${failRe} ]]; then echo x >> "${failCountFile}"; if [ "$(wc -l < "${failCountFile}")" -ge ${'$'}{FAIL_FROM:-1} ]; then echo "fatal: simulated" >&2; exit 128; fi; fi\nexec ${real} "$@"\n`, { mode: 0o755 });
-  return dir;
-}
+// arm/disarm the in-process ls-remote failure (see the spawnSync wrapper above); from = the call number (per armed rule) from which the failure starts
+const arm = (re, from) => { lsFail = { re: new RegExp(re), count: 0, from: from || 1 }; };
+const disarm = () => { lsFail = null; };
 test('ls-remote failure around main: delivered but mainUnchanged is null (unknown), never true', () => {
-  const d = deliver('t41', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt41'); fs.writeFileSync(cf, '');
-  const dir = shim('refs/heads/main', cf), old = process.env.PATH; process.env.PATH = dir + path.delimiter + old;
-  try { assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]); } finally { process.env.PATH = old; }
+  const d = deliver('t41', { 'docs/x/a.md': 'x\n' });
+  arm('refs/heads/main', 1);
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]); } finally { disarm(); }
   const rc = receipt(d.name, 'delivered'); assert.strictEqual(rc.mainUnchanged, null);
   assert.ok(B.readAudit(cfg()).some(e => e.event === 'rejected' && e.detail && /unknown/.test(e.detail.alarm || '')));
 });
 test('failed confirmation after a successful push is a retry, then confirmed idempotently (never a permanent rejection)', () => {
-  const d = deliver('t42', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt42'); fs.writeFileSync(cf, '');
-  const dir = shim('refs/heads/local/t42', cf), old = process.env.PATH, oldF = process.env.FAIL_FROM; process.env.PATH = dir + path.delimiter + old; process.env.FAIL_FROM = '2';
-  try { assert.deepEqual(run(), [{ request: d.name, status: 'retry' }]); } finally { process.env.PATH = old; delete process.env.FAIL_FROM; }
+  const d = deliver('t42', { 'docs/x/a.md': 'x\n' });
+  arm('refs/heads/local/t42', 2);
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'retry' }]); } finally { disarm(); }
   assert.equal(originRef('refs/heads/local/t42'), d.head);               // the push did land
   assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);   // retried: head found on origin
 });
@@ -279,4 +292,5 @@ test('main never changed during the whole run; only local/* refs exist beyond ma
   const refs = g(origin, 'for-each-ref', '--format=%(refname)').split('\n');
   assert.ok(refs.every(r => r === 'refs/heads/main' || r.startsWith('refs/heads/local/')), refs.join(','));
 });
-test('cleanup', () => fs.rmSync(root, { recursive: true, force: true }));
+test('cleanup', () => { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); iso.cleanup(); });
+process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} });

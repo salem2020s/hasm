@@ -8,12 +8,15 @@ const { execFileSync, spawnSync } = require('child_process');
 const B = require('./broker-run.js');
 const R = require('./broker-reserve.js');
 const A = require('./broker-app-credential.js');
+const T = require('./broker-testenv.js');
+const iso = T.makeGitIsolation().apply();   // empty real config files (Git for Windows rejects os.devNull); also isolates the git children of the broker
+const BASH = T.findBash();                  // Git for Windows bash on Windows (fails loudly when absent), 'bash' elsewhere
 
-const ID = { GIT_AUTHOR_NAME: 'Claude Local', GIT_AUTHOR_EMAIL: 'claude-local@hasm.invalid', GIT_COMMITTER_NAME: 'Claude Local', GIT_COMMITTER_EMAIL: 'claude-local@hasm.invalid', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull };
+const ID = { GIT_AUTHOR_NAME: 'Claude Local', GIT_AUTHOR_EMAIL: 'claude-local@hasm.invalid', GIT_COMMITTER_NAME: 'Claude Local', GIT_COMMITTER_EMAIL: 'claude-local@hasm.invalid', GIT_CONFIG_GLOBAL: iso.global, GIT_CONFIG_SYSTEM: iso.system, GIT_CONFIG_NOSYSTEM: '1' };
 const env = Object.assign({}, process.env, ID);
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, env, encoding: 'utf8' }).trim();
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'broker-single-'));
-process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {} iso.cleanup(); });
 const origin = path.join(root, 'origin.git'), seed = path.join(root, 'seed');
 fs.mkdirSync(origin); g(origin, 'init', '--bare', '-q', '-b', 'main');
 fs.mkdirSync(seed); g(seed, 'init', '-q', '-b', 'main');
@@ -37,7 +40,7 @@ function prepare(task, allowed, exec) {
   return dir;
 }
 const commit = (dir, files, msg) => { for (const [rel, txt] of Object.entries(files)) { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); } g(dir, 'add', '-A'); g(dir, 'commit', '-qm', msg || 'work'); return g(dir, 'rev-parse', 'HEAD'); };
-const submit = (dir) => spawnSync('bash', [path.join(kit, 'submit.sh'), '--dir', dir], { env, encoding: 'utf8' });
+const submit = (dir) => spawnSync(BASH, [T.toBashPath(path.join(kit, 'submit.sh')), '--dir', T.toBashPath(dir)], { env, encoding: 'utf8' });
 
 const resDir = path.join(root, 'broker', 'reservations'), state = path.join(root, 'broker', 'state');
 const cfgFile = path.join(root, 'broker', 'config.json');
