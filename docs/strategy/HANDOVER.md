@@ -2,6 +2,14 @@
 
 Status: documentation only. Filled from repository and GitHub facts read on 2026-12-14 (`git`, `gh api repos/salem2020s/hasm/...`); the final state was recorded at ~20:12Z after the merge of PR #819. Any remaining **LEAD TO FILL** marker is unknown. Nothing here is an owner decision or a verification of anything not named.
 
+## Update 2026-12-14 (after the Batch 0 reconciliation; docs-only branch `docs/batch0-docsB`)
+
+- Main: `origin/main` = `edfe38896` (PR #821). Sections 1 to 5 and 7 below record the earlier state (main `7df6acaa`) and are DONE as history; sections 6, 8, 9 and 10 are superseded by this block where they differ. Open branches of this work (none merged, no PR, no hosted CI by design): `docs/batch0-consolidation` (`5cef02d6c`), `docs/batch0-fix`, `-recon1/2/3`, `-review2/-review13/-reviewdesign`, `-design1`, `-designfix`, `-docsA`, `-docsB`, `-localpkg`.
+- Remaining tasks (inventory, recomputed by script): 143 tasks. BATCH-1 80 tasks, 1,165 h: startable 17, tech-blocked 29, owner-blocked 18, inert/unwired 7, wired-gated 6, in progress 1, complete-unmerged 2 (the state counts of the earlier line used a different partition). BATCH-2 63 tasks, 1,182 h: startable 16, tech-blocked 25, owner-blocked 13, inert/unwired 4, wired-gated 3, complete-unmerged 1, out of Release 1 1 (T-IDN-005). Total about 2,347 h human-equivalent (ESTIMATE; 1,254 optimistic, 5,317 conservative).
+- Decisions needing the owner are unchanged in kind: 112 questions (sittings A to G), plus the residuals R1 R-1/R-2/R-4..R-6, R2 R-1 (tracked-item sales) and R-2 (automatic posting of recurring documents, SRS/D-024 compliant option recommended), R3-2, R3-5..R3-7. Reconciliation corrections (permission code versus preset grant, D-279 (4), D-627, Q-CDF-010) are recorded in the REVIEW files.
+- Not done and NOT claimed: implementation of any task, wiring or activation, hosted CI for the combined program, Windows/Linux native validation, professional accounting/legal/tax validation, commercial readiness (signing, hosting, licensing blocker D-569), screen-reader and Arabic terminology evidence.
+- Next executable work: the `L0 READY-NOW` rows of both plans (BATCH-1 11 tasks 190 h; BATCH-2 11 tasks 196 h incl. T-LNX-001 and T-UI-009); Local queue per the Local package sequence prepared by the lead on branch `docs/batch0-localpkg` (not on this base); Cloud: C0 package (permission/preset after Sitting A, Q-ADM-010 allocation, shared contracts, T-UI-009).
+
 ## 1. Final main SHA
 
 **Final state (read 2026-12-14 ~20:12Z):** `origin/main` = `7df6acaa4da9b687b9e0d37c09701e74f8098fc5` (merge of PR #819, the strategy set and state records; its parent chain: #819 head `cbf33c66`, PR #818 merge `a5952f7c4082c922d1cab8924831bfa9f80760cd` at 19:18Z, #817 merge `bdaf9a99`, #816 merge `e8f3a807`). No pull request is open. The preparation documents are on main in `docs/strategy/` at revision `7df6acaa`.

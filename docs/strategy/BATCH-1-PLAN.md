@@ -10,12 +10,12 @@ BATCH-1 contains everything that produces, posts, costs, reconciles, reports and
 
 | Measure | BATCH-1 |
 |---|---|
-| Tasks | 77 (of 138) |
+| Tasks | 80 (of 143; +T-SAL-004, T-RPT-007, T-CASH-008) |
 | Open slices consumed / slices to wire or activate | 96 of 129 / 150 of 185 |
-| Agent-hours realistic (optimistic / conservative) | 1,125 (598 / 2,553) |
-| Of which executable by Claude Local inside its boundaries (ESTIMATE, Local-share factor) | about 505 h (45 percent) |
-| Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 620 h |
-| Tasks needing a migration or exact-SQL authorization (Y) | 13 |
+| Agent-hours realistic (optimistic / conservative) | 1,165 (619 / 2,643) |
+| Of which executable by Claude Local inside its boundaries (ESTIMATE, Local-share factor) | about 521 h (505 h of the first draft plus T-SAL-004 16 h; ALLOCATION-V2 moves no further BATCH-1 work) |
+| Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 644 h |
+| Tasks needing a migration or exact-SQL authorization (Y or U) | 14 (T-CASH-008 added) |
 | Tasks with an owner decision, hash, activation or owner-run item | see the table |
 | Startable at once (rows labelled `L0 READY-NOW`: no owner answer, no unfinished prerequisite) | 11 tasks, 190 h |
 | Calendar (ESTIMATE, see section 12) | Local lane about 3 to 9 working days of Local runtime for its share (505 h divided by 7 to 24, the ratio of audit-rate hours to measured commit-window hours for LW-M13 and LW-M14); Cloud-owned share about 39 calendar days on two to three Cloud agents |
@@ -59,6 +59,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-AR-007 | 3.22 branch reports and screens (backend part) | 7 | L | L1 AFTER: AR-005 | Q-ACC-010, Q-ACC-011 | 6 (3/14) | N | N | N |
 | T-CASH-002 | 3.14 S6 completeness pass and PA-1, PA-4, PA-8 offline two-review command | 6 | M | L1 AFTER: CASH-001 | Q-CASH-001 (PA-1/4/8) | 18 (10/41) | N | N | Y: PA owner items |
 | T-CASH-007 | 3.20 wiring/activation (0074 activation, presets, statement import 501 removal) | 2 | C | L1 AFTER: ADM-001 | DP-02 | 6 (3/14) | Y | N | Y |
+| T-CASH-008 | 3.19 forward-fix migration REQUESTS for the cheque register: identity key (Q-CASH-004), re-presentation (Q-CASH-005), outgoing Returned/Stopped (Q-CASH-006) (NEW, R2) | 8 | C | L1 AFTER: ADM-002 | Q-CASH-004/005/006 (conditions in R2), Q-ADM-010 numbers | 12 (6/27) | Y | N | Y: exact hashes |
 | T-CDF-002 | 3.13 S4d-8 activation criteria R3-R7 and effects registration design and tests | 7 | M | L1 AFTER: CDF-001 | Q-CDF-008 (activation criteria) | 24 (13/54) | N | N | Y: activation instruction |
 | T-CDF-003 | V-12 rounding reconciliation and recovery mechanism for partial-delivery discrepancies | 8 | M | L1 BLOCKED: Batch-0/owner | Q-ACC-015 - V-12 mechanism (D-471, P1-3); Q-TAX-002 (rounding policy) | 16 (9/36) | U | N | Y: mechanism choice |
 | T-INV-006 | 3.8D P close-probe, compensation repair, audit-verification block | 7 | C | L1 AFTER: INV-005 | DP-09 | 10 (5/23) | N | N | N |
@@ -70,6 +71,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-RPT-004 | LW-M14 integration: wire 8 route groups (V-85), 14 matrix rows, 53 PG facts registry, error ... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-01 | 20 (11/45) | N | N | Y: DP-01 codes |
 | T-RPT-005 | 3.24 mixed-currency aggregation and three further reports | 8 | M | L1 BLOCKED: Batch-0/owner | Q-FX-008; Q-RPT-009 | 14 (8/32) | N | N | Y |
 | T-RPT-006 | 3.25 report designer: persistence migration, catalog codes, remaining backend slices | 7 | M | L1 AFTER: ADM-001,ADM-002 | DP-03; DP-17 | 24 (13/54) | Y | N | Y: exact SQL |
+| T-RPT-007 | Presentation-only restated comparatives for statements (NEW, R1; never posts into Final Closed periods) | 8 | M | L3 AFTER: RPT-001,RPT-002; owner R-1 of R1 | Q-ACC-004 (R-1), V-13 specialist | 12 (6/27) | N | N | Y: R-1 |
 | T-SAL-001 | 3.16 sales delivery and invoice slices (S5+, price/tax snapshot, credit-limit seam) | 7 | M | L1 AFTER: PUR-001,CDF-005 | Q-SAL-001 (Q-S11/S13/S14); Q-SAL-009 (Q-PT-1..5) | 20 (11/45) | U | N | Y: decisions |
 | T-ACC-001 | D-214 gate: 3.14 cash voucher and transfer posting activation | 2 | C | L2 AFTER: CASH-002 | DP-11; Q-ACC-001 (staged activation order) | 14 (8/32) | N | N | Y: explicit activation instruction |
 | T-ACC-007 | D-214 gate: inter-branch clearing posting activation | 3 | C | L2 AFTER: AR-006 | DP-11; DP-07 | 8 (4/18) | N | N | Y |
@@ -86,6 +88,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-RPT-001 | 3.23 reports depending on 3.16/3.17 (customer/supplier invoice movement, statements, ledgers) | 7 | L | L2 AFTER: AR-004,SAL-001 | Q-RPT-001 | 14 (8/32) | N | N | N |
 | T-SAL-002 | 3.16 sales returns and credit notes | 7 | M | L2 AFTER: SAL-001 | Q-SAL-007, Q-SAL-008 | 10 (5/23) | U | N | N |
 | T-SAL-003 | 3.16 type registration, activation test composition and review package | 7 | M | L2 AFTER: SAL-001 | Q-SAL-001 (Q-S11) | 10 (5/23) | N | N | Y |
+| T-SAL-004 | 3.16 tracked-item (lot/serial) sales and delivery lines into the merged 3.8C S2d issue path (NEW, R2) | 8 | L | L2 AFTER: SAL-001; owner R-1 | Q-SAL-004 (R-1, owner-reserved reversal of D-530 Q-S9) | 16 (9/36) | N | N | Y: R-1 |
 | T-ACC-002 | D-214 gate: 3.13 revenue/COGS effects activation | 2 | C | L3 AFTER: CDF-002,ACC-001 | DP-11 | 28 (15/63) | N | N | Y |
 | T-ACC-005 | D-214 gate: receipts, payments and allocation posting activation | 3 | C | L3 AFTER: AR-002,ACC-001 | DP-11 | 14 (8/32) | N | N | Y |
 | T-ACC-008 | Consolidated activation instruction pack: drills, evidence, per-gate review bindings | 7 | C | L3 AFTER: ACC-001,ACC-007 | DP-11 | 10 (5/23) | N | N | Y |
@@ -100,7 +103,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-ACC-003 | D-214 gate: purchase posting (3.15) activation incl. LW-M13 M-D/M-E wiring | 3 | C | L4 AFTER: PUR-002,ACC-002 | DP-11; DP-07 | 18 (10/41) | N | N | Y |
 | T-ACC-004 | D-214 gate: sales posting (3.16) activation incl. M-F wiring | 3 | C | L4 AFTER: SAL-003,ACC-002 | DP-11 | 12 (6/27) | N | N | Y |
 | T-CASH-004 | 3.19 e cheque entries (posting) and policy | 8 | M | L4 BLOCKED: Batch-0/owner | DP-22; Q-CASH-009, Q-ACC-016 (R-01) | 10 (5/23) | N | N | Y: evidence |
-| T-CASH-005 | 3.19 register create/transition routes, policy routes (inert) and activation wiring | 3 | M | L4 AFTER: CASH-003 | Q-CASH-004, Q-CASH-005, Q-CASH-006, Q-CASH-007 | 14 (8/32) | N | N | Y |
+| T-CASH-005 | 3.19 register create/transition routes, policy routes (inert) and activation wiring | 3 | M | L4 AFTER: CASH-003 (write routes complete after CASH-008) | Q-CASH-004, Q-CASH-005, Q-CASH-006, Q-CASH-007 | 14 (8/32) | N | N | Y |
 | T-FX-003 | 3.18 e period-end remeasurement | 7 | C | L4 AFTER: FX-002 | Q-FX-004, Q-FX-005 | 12 (6/27) | N | N | Y |
 | T-INV-004 | 3.8C tracked posting activation per company (gate default OFF; S2a-e, S3a, S4a) | 2 | C | L4 AFTER: ACC-002 | DP-11 | 8 (4/18) | N | N | Y: activation |
 | T-INV-010 | 3.8E cost-of-sales statement | 7 | L | L4 AFTER: ACC-002 | Q-INV-015 | 6 (3/14) | N | N | N |
@@ -191,7 +194,7 @@ Critical internal chains: `T-PUR-001` > `T-SAL-001` > `T-AR-003` > `T-CASH-003` 
 
 ## 7. Cross-batch dependencies (details and earliest points in `CROSS-BATCH-DEPENDENCIES.md`)
 
-BATCH-1 waits for BATCH-2 in five places only: E1 `T-INV-009` needs the owner's protected diff package `T-SEC-001`; E2 `T-MIG-007` needs the Trial counter `T-LIC-003`; E3 `T-ADM-006` needs the installer service paths `T-WIN-002`; E4/E5 `T-RPT-006` and `T-PRT-002` need the migration register `T-ADM-002`. BATCH-2 waits for BATCH-1 in 23 places, of which 14 are UI contract edges (UI starts against contracts, `docs/api-contracts/*` has 32 files today) and 6 are late validation edges.
+BATCH-1 waits for BATCH-2 in seven places (E1 to E5 plus E29 `T-RPT-007` needing `T-ACC-009` and E30 `T-CASH-008` needing `T-ADM-002`); the five first ones are: E1 `T-INV-009` needs the owner's protected diff package `T-SEC-001`; E2 `T-MIG-007` needs the Trial counter `T-LIC-003`; E3 `T-ADM-006` needs the installer service paths `T-WIN-002`; E4/E5 `T-RPT-006` and `T-PRT-002` need the migration register `T-ADM-002`. BATCH-2 waits for BATCH-1 in 25 places, of which 16 are UI contract edges (UI starts against contracts, `docs/api-contracts/*` has 32 files today) and 6 are late validation edges.
 
 ## 8. Existing approved contracts to respect (do not re-decide)
 
@@ -223,11 +226,11 @@ Immediately answerable without hashes: DP-01, DP-02, DP-03 (sitting A) and DP-04
 
 ## 10. Database changes (exact-SQL authorization required; Local never authors migrations)
 
-PROPOSED numbers (inventory/map section 7): system 0049 `T-MIG-001`; company 0077 `T-PUR-001`, 0078 `T-PRT-002`, 0079 `T-RPT-006`; unallocated and unverified: `T-CASH-001` (PA-3), `T-FX-001`, `T-MIG-002`, `T-MIG-006`, `T-INV-001/003/007/008/009`, `T-CASH-006/007`, `T-SAL-001/002`, `T-AR-005`, `T-CDF-003`. Count: 13 tasks flagged Y or U. Procedure that already exists and is reused unchanged: Local writes a precise MIGRATION-REQUEST (purpose, tables, constraints, grants, invariants, rollback story, test list; `docs/evidence/lw-m6/` and `docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md` are the models); Cloud drafts the generator and SQL, obtains the independent review and the owner's exact-hash authorization.
+PROPOSED numbers (inventory/map section 7): system 0049 `T-MIG-001`; company 0077 `T-PUR-001`, 0078 `T-PRT-002`, 0079 `T-RPT-006`; unallocated and unverified: `T-CASH-001` (PA-3), `T-FX-001`, `T-MIG-002`, `T-MIG-006`, `T-INV-001/003/007/008/009`, `T-CASH-006/007`, `T-SAL-001/002`, `T-AR-005`, `T-CDF-003`. Count: 14 tasks flagged Y or U (T-CASH-008 added: three requests, numbers to be allocated by Q-ADM-010 before M4). Procedure that already exists and is reused unchanged: Local writes a precise MIGRATION-REQUEST (purpose, tables, constraints, grants, invariants, rollback story, test list; `docs/evidence/lw-m6/` and `docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md` are the models); Cloud drafts the generator and SQL, obtains the independent review and the owner's exact-hash authorization.
 
 ## 11. Backend, frontend, integration and activation
 
-Backend: all 96 open slices of the batch (services, ports with in-memory doubles, endpoints that stay unmapped, PostgreSQL facts). Frontend: none in this batch (messages and error codes are added with the route groups; every screen is BATCH-2's `T-UI-002..007`, which start against the contracts of this batch). Integration and activation (150 slices): wiring of LW-M6/M12/M13/M14 routes behind owner-decided codes; Program.cs and pin updates only at activation; endpoint-matrix rows; PostgreSQL registry raise-only lines recomputed once per integration; the eight posting gates opened one at a time (T-ACC-001..008) only after DP-11, each bound to its exact head.
+Backend: all 96 open slices of the batch (services, ports with in-memory doubles, endpoints that stay unmapped, PostgreSQL facts). Frontend: none in this batch (messages and error codes are added with the route groups; every screen is BATCH-2's `T-UI-002..008`, which start against the contracts of this batch; T-UI-002..006 are executed by Local). Integration and activation (150 slices): wiring of LW-M6/M12/M13/M14 routes behind owner-decided codes; Program.cs and pin updates only at activation; endpoint-matrix rows; PostgreSQL registry raise-only lines recomputed once per integration; the eight posting gates opened one at a time (T-ACC-001..008) only after DP-11, each bound to its exact head.
 
 ## 12. Validation required
 
@@ -235,7 +238,7 @@ Per milestone (local, Local environment): targeted unit and integration tests, P
 
 ## 13. Effort and duration (ESTIMATE)
 
-Agent-hours: 1,125 realistic, 598 optimistic, 2,553 conservative. Lane model (parameters are assumptions in the audit section 12.1): Cloud agents deliver 8 productive hours per agent per day (50 percent utilization of 16); BATCH-1's Cloud-owned share (about 620 h) on two agents is about 39 calendar days; the Local share (about 505 h Cloud-equivalent) is paced by Local's own measured throughput (LW-M14: nine milestones in 1 h 42 min of commit time; LW-M13: seven in 3 h 18 min) and by Cloud review, so it is not binding provided one Local package is always reviewable; owner SQL cycles are assumed at 1 to 2 days each.
+Agent-hours: 1,165 realistic, 619 optimistic, 2,643 conservative (human-equivalent ESTIMATE, not execution time). Lane model (parameters are assumptions in the audit section 12.1): Cloud agents deliver 8 productive hours per agent per day (50 percent utilization of 16); BATCH-1's Cloud-owned share (about 644 h) on two agents is about 40 calendar days; the Local share (about 521 h Cloud-equivalent) is paced by Local's own measured throughput (LW-M14: nine milestones in 1 h 42 min of commit time; LW-M13: seven in 3 h 18 min) and by Cloud review, so it is not binding provided one Local package is always reviewable; owner SQL cycles are assumed at 1 to 2 days each.
 
 ## 14. Definition of completion
 
@@ -244,3 +247,28 @@ Agent-hours: 1,125 realistic, 598 optimistic, 2,553 conservative. Lane model (pa
 ## 15. Idle check: what each environment can do on day 0
 
 Local (about 505 h of executable scope in the whole batch; on day 0 only the `L0 READY-NOW` rows can start, of which 5 are Local-capable (T-ADM-004, T-ADM-005, T-AR-004, T-CDF-004, T-RPT-002: 90 h) and 5 are mixed Local/Cloud (T-ACC-010, T-CDF-005, T-FX-001, T-INV-003, T-MIG-001); everything else waits for its gate in section 4). Cloud lanes of this batch on day 0: T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-FX-001 and T-CASH-001 drafts (T-CDF-001/002 and T-PUR-001 designs wait for their owner/predecessor gate). Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.
+
+## 16. Update after the Batch 0 reconciliation and ALLOCATION-V2 (2026-12-14; ESTIMATE, no commitment)
+
+Documentation only. Codex is not a dependency of any task in this batch; nothing here is an owner approval.
+
+**16.1 New tasks and where they sit.** `T-SAL-004` (milestone M3, after `T-SAL-001`; Local; owner-gated by R2 R-1: reverses the D-530 refusal of tracked items in sales; T-SAL-001 must not freeze Q-S9 in code before R-1); `T-RPT-007` (M6; design only until R1 R-1 is answered; recommended default A: correction in the current period with disclosure and no IAS 8 claim); `T-CASH-008` (M4; Cloud drafts three forward-fix requests against merged migration 0071; the write routes of `T-CASH-005` can be coded against in-memory ports meanwhile). Sections 5 and 9 apply otherwise unchanged.
+
+**16.2 Shared contracts this batch must keep stable for the UI (Local-executed T-UI-002..006 consume them without Cloud mediation):** `docs/api-contracts/*` (32 files) are the interface; every field, filter, refusal code and permission code a design spec DS-01..DS-08 cites must exist in the contract and in both message catalogs before the screen starts; a gap is filed as a contract request (not edited in the spec); new permission codes are catalogue-only lead work (D-048) and preset placement only through D-254 exact-hash.
+
+**16.3 Required decisions and the milestone where each becomes necessary.**
+
+| Milestone | Decision or authorization (Batch 0 id) | Needed for |
+|---|---|---|
+| M2 | Sitting A: DP-01..03, DP-05; preset placements of Q-AR-002, Q-RPT-003/004/005, Q-ACC-008 C (D-254, exact hash); Q-ADM-010 number allocation | T-ADM-001/003, wiring, every migration task |
+| M3 | R2 R-1 (Q-SAL-004); DP-06; Q-AR-009 (credit enforcement) and D-214 gates for cash/mixed sales | T-SAL-001/004, T-PUR, T-AR |
+| M4 | Q-CASH-004/005/006 exact authorizations; Q-INV-004, Q-INV-007; Q-FX-002/006 design fields; Q-FX-011 exact authorization; DP-22 specialist | T-CASH-005/008, T-INV, T-FX |
+| M5 | Q-MIG-001..006 conditions (acceptance criteria); DP-04, DP-05, DP-14 | T-MIG-001..009 |
+| M6 | R2 R-2 (Q-CDF-010: SRS-compliant automatic posting versus B only; before any 3.21 posting design is frozen; scheduler design may start now); R1 R-1 (Q-ACC-004); Q-PRT-005 Opus security review and Q-PRT-003 before activation; DP-17 | T-PRT-001/002, T-RPT-006/007 |
+| M7 | D-214 staged instruction (Q-ACC-001); PA-2 rerun on the exact head (Q-ACC-019); back-date control (Q-ACC-008) as activation criterion; R1 R-2 (IAS 29) affects release claims only | T-ACC-001..008 |
+
+**16.4 Required authorizations (none granted by this plan):** exact-hash SQL per migration (including the three T-CASH-008 requests), protected-file diffs (owner sitting D), preset placement (D-254), D-214 activation per gate, independent accounting/security reviews bound to exact heads.
+
+**16.5 Design references.** BATCH-1 has no screens; the consuming specs are DS-01 (reports), DS-02 (purchasing), DS-03 (sales and tracked lines), DS-04 (cheques), DS-05 (bank reconciliation), DS-06 (recurring), DS-07 (allocation, inter-branch), DS-08 (FX). Design continuity is Cloud-owned on reusable page patterns; the specs are derived and carry `NEEDS FIDELITY REVIEW`.
+
+**16.6 Critical path and effort (ESTIMATE).** Accounting chain unchanged (`T-PUR-001` to `T-ACC-008` to `T-QA-002`, 138 h of agent work); the new tasks add no edge to it. Human-equivalent 1,165 h; expected AI execution of the Local share (521 h) about 3 to 9 working days of Local runtime (measured ratio 1/7 to 1/24); the Cloud-owned 644 h is the binding lane, about 40 calendar days on two agents; owner cycles (sittings A to E, exact hashes) are the calendar constraint, not agent time. Definition of completion: section 14 plus the three new tasks merged on the integration branch (T-SAL-004 and T-RPT-007 only when the owner decisions R-1 allow them; otherwise recorded fail-closed and not blocking the batch).
