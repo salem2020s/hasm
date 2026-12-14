@@ -1,33 +1,38 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-13",
+  "updatedAt": "2026-12-14",
   "main": {
-    "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 VERIFIED after one re-run (Backend run 49078301379 attempt 1 failed on the timing-flaky unit test NC_T_12, tracked as V-24; attempt 2 and every other run success or skipped); 8c461e4a NOT VERIFIED (runs in progress when read)",
-    "head": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
-    "note": "Register sync 3 (2026-12-13): see docs/RESTART-HANDOFF.md top section.",
+    "verifiedHead": "NOT VERIFIED (post-merge Main CI of c367d00c not checked by this record)",
+    "head": "c367d00c8da9b385baac220eddb3b9b182b16605",
+    "note": "State sync 2026-12-14 (docs/state-2026-12-14-merges): merge SHAs and heads from gh api pulls/N; see docs/AUTONOMOUS-PROGRESS.md.",
     "previous": {
-      "verifiedHead": "8afdad7a (all push workflow runs completed success or skipped, verified via gh api actions/runs); 7d159597 NOT VERIFIED at that read (since verified, see above)",
-      "head": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
-      "note": "Register sync 2026-12-13: see docs/RESTART-HANDOFF.md history.",
+      "verifiedHead": "702d27de (all push workflow runs completed success or skipped) and 7d159597 (all success or skipped) VERIFIED via gh api actions/runs; b6c3e9d9 VERIFIED after one re-run (Backend run 49078301379 attempt 1 failed on the timing-flaky unit test NC_T_12, tracked as V-24; attempt 2 and every other run success or skipped); 8c461e4a NOT VERIFIED (runs in progress when read)",
+      "head": "8c461e4a80d4b38cc357c37dea60069149f2b8a0",
+      "note": "Register sync 3 (2026-12-13): see docs/RESTART-HANDOFF.md top section.",
       "previous": {
-      "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
-      "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
-      "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
-      "previous": {
-        "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
-        "head": "5cb22548",
-        "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
-        "latestVerifiedGreenBackend": "NOT VERIFIED",
+        "verifiedHead": "8afdad7a (all push workflow runs completed success or skipped, verified via gh api actions/runs); 7d159597 NOT VERIFIED at that read (since verified, see above)",
+        "head": "7d159597b61d332a3bcaaf9fce938a4b9ba9f01a",
+        "note": "Register sync 2026-12-13: see docs/RESTART-HANDOFF.md history.",
         "previous": {
-          "updatedAt": "2026-12-09",
-          "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
-          "head": "c9cfdc37",
-          "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+          "verifiedHead": "NOT VERIFIED (post-merge Main CI of 69d71623 not checked)",
+          "head": "69d716232b4d8b9a82d83931b030fe759ff4cf18",
+          "note": "Cloud lead session 2026-12-13: see docs/RESTART-HANDOFF.md top section.",
+          "previous": {
+            "verifiedHead": "NOT VERIFIED (post-merge Main CI of 5cb22548 not checked by batch 2)",
+            "head": "5cb22548",
+            "note": "Session 6c46f296 (2026-12-10/11): see docs/RESTART-HANDOFF.md top section. Batch 2 docs/tooling branch batch/docs-tooling-2 (no PR).",
+            "latestVerifiedGreenBackend": "NOT VERIFIED",
+            "previous": {
+              "updatedAt": "2026-12-09",
+              "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+              "head": "c9cfdc37",
+              "note": "Session 2ea67414 (2026-12-09) ended: see docs/archive and docs/RESTART-HANDOFF.md history. Open Drafts then: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh)."
+            }
+          }
         }
       }
     }
-    }
-},
+  },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
     "traceability": "docs/RELEASE1-TRACEABILITY.md",
@@ -36,6 +41,83 @@
     "generator": "tools/roadmap (node tools/roadmap/generate.js --check)"
   },
   "mergedRecently": [
+    {
+      "pr": 802,
+      "phase": "Merged 2026-12-14 session: LW-M12 Cloud integration (installer split out)",
+      "mergeCommit": "c367d00c8da9b385baac220eddb3b9b182b16605",
+      "headMerged": "cbe11595fabe559898440e35cf2e93a4ac9d3d08",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 805,
+      "phase": "Merged 2026-12-14 session: CI: serialize the class creating non-prefixed update databases",
+      "mergeCommit": "0042b46ec1a3430ae250c5023642a409d805f7e4",
+      "headMerged": "e4f846d458bcf4ff0ab31ef5a6d73ece7f5dd729",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 803,
+      "phase": "Merged 2026-12-14 session: permanent pre-merge target-platform validation rule (owner-authorized CLAUDE.md patch f11f561d)",
+      "mergeCommit": "245635ed9534186f1eb20d96dc5d00d7977f9def",
+      "headMerged": "718373a973994fa0ae40a6adeaf322d1bc988a58",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 801,
+      "phase": "Merged 2026-12-14 session: P0-3 single-worker Broker delivery + staged binary policy",
+      "mergeCommit": "db52ca42d3cd9cb01f55be931292dbbdd3c2d810",
+      "headMerged": "f2a58e14bc893503134bbadcd0974afa9a59405a",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 800,
+      "phase": "Merged 2026-12-14 session: supervised console terminal-input flood fix",
+      "mergeCommit": "124677b730906202dc2ccd7641120930351a69b5",
+      "headMerged": "b1d3b487c3b63776c2298146366c18c784ee0dc0",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 798,
+      "phase": "Merged 2026-12-14 session: Batch E: update-apply DB steps (inert), access policy D-596, expiry-correction, security notices",
+      "mergeCommit": "f8a759a91ddde730a7cf17671822f01e6088dd9e",
+      "headMerged": "7c6248f6784887a8ce57632c029b7ebed0c90f82",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 775,
+      "phase": "Merged 2026-12-14 session: UI Wave 3: cheques/receivables, mixed alerts, V-16 keyboard",
+      "mergeCommit": "854c980db58745731275a1da000f3a412d528231",
+      "headMerged": "0f3eb65661e8c7e23d94549f2b349d145f8ceb8d",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 796,
+      "phase": "Merged 2026-12-14 session: Batch D: LW-M2, 324 aggregation, LW-M3",
+      "mergeCommit": "152851e291d928339b6b266df165611b3027cbb4",
+      "headMerged": "a40adf273330c98e3aa5f44bac9c7d86a3edc784",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 795,
+      "phase": "Merged 2026-12-14 session: autonomous local PostgreSQL testing for Claude Local (supervised)",
+      "mergeCommit": "1ecefbaabbb1f54b8cfb86bb6c4c6c86b56180c1",
+      "headMerged": "fcc3cbb0764e03a2a3cd99916ac4a748bd3ec65a",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 791,
+      "phase": "Merged 2026-12-14 session: LW-M1 integration: stock valuation report + update apply engine",
+      "mergeCommit": "17273f7e4862bd58229e93307d0ee6e1e2d20f63",
+      "headMerged": "e87bf903aac2cda410a83a5f6320846a229b61f6",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
+    {
+      "pr": 790,
+      "phase": "Merged 2026-12-14 session: C-5 migration guard hardening + carried Low fixes",
+      "mergeCommit": "65bcf3e65f4e05f0dd6e728644b40e32f2e13f89",
+      "headMerged": "efcee52c6d27e8309e840ea36f91cde07f36f2e9",
+      "postMergeMainCI": "NOT VERIFIED (post-merge Main CI not checked by this record)"
+    },
     {
       "pr": 764,
       "phase": "V-19/V-21 cheque read fixes",
@@ -1193,6 +1275,21 @@
   },
   "openPullRequests": [
     {
+      "pr": 806,
+      "phase": "console interactive launch fix (draft, head 4a51c1c2)",
+      "state": "open draft; awaits owner Windows validation after the LW-M13 checkpoint (pre-merge target-platform rule, #803); NOT merged"
+    },
+    {
+      "pr": 799,
+      "phase": "DF-03 geometry pin (protected, head 53443fa1)",
+      "state": "open; cannot pass alone; to be folded into claude/ui-f1-f6-integration; needs ci-change-approved label applied by the owner; NOT merged"
+    },
+    {
+      "pr": 797,
+      "phase": "Batch F: Windows Broker and four-agent launcher core (head 3205c419)",
+      "state": "open FROZEN draft (OWNER-2026-12-14-FREEZE-MULTI-AGENT; Broker discontinued OWNER-2026-12-14-BROKER-DISCONTINUED); NOT merged"
+    },
+    {
       "pr": 754,
       "phase": "protected Local SDK docs PR",
       "state": "open; owner merge instruction required; NOT merged; verifier, broker and kit packages not yet folded in"
@@ -1281,6 +1378,16 @@
       "branch": "ci/dependency-caching",
       "head": "4a2a0d82a687d74c0dbaac9ed52477c793853ba2",
       "state": "CI caching experiment, no cache beat noise; closed without merging as superseded (docs/CI-CACHING.md preserved by #267)"
+    },
+    {
+      "pr": 804,
+      "phase": "Broker Windows compatibility (head bec3ad81)",
+      "state": "closed unmerged 2026-12-14: Local Worker Broker project DISCONTINUED by owner decision; work preserved on branch claude/broker-windows-compat"
+    },
+    {
+      "pr": 776,
+      "phase": "VALIDATION ONLY Wave 3 + E2E-017 fixture (head f772ad54)",
+      "state": "validation-only, must not be merged; REST shows state closed with the merged flag true and merge_commit_sha equal to PR 775 (854c980d): interpretation NOT VERIFIED, to be checked by the lead"
     }
   ],
   "decidedByConsolidatedPackage2026-11-21": {

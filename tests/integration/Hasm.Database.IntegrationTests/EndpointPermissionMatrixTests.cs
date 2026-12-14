@@ -169,6 +169,12 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/cash-vouchers/"), U("/api/v1/company/cash-vouchers/{id:guid}"), P("/api/v1/company/cash-vouchers/{id:guid}/submit"), P("/api/v1/company/cash-vouchers/{id:guid}/cancel"), P("/api/v1/company/cash-vouchers/{id:guid}/approve"), P("/api/v1/company/cash-vouchers/{id:guid}/reverse"),
         // cash transfers without posting (Phase 3.14 S3a): branch-scoped through the branch of both cash accounts; the branch scope and the separate permissions are pinned by CashTransferAccessTests
         P("/api/v1/company/cash-transfers/"), U("/api/v1/company/cash-transfers/{id:guid}"), P("/api/v1/company/cash-transfers/{id:guid}/submit"), P("/api/v1/company/cash-transfers/{id:guid}/cancel"), P("/api/v1/company/cash-transfers/{id:guid}/approve"), P("/api/v1/company/cash-transfers/{id:guid}/reverse"),
+        // LW-M12 intake: print templates and document printing, bank reconciliation, recurring documents (company scope; the permission check precedes every body, query and load; the codes are in no preset role)
+        P("/api/v1/company/print/templates/"), P("/api/v1/company/print/templates/{id:guid}/check"), P("/api/v1/company/print/templates/{id:guid}/versions"), P("/api/v1/company/print/templates/{id:guid}/retire"), P("/api/v1/company/print/templates/{id:guid}/reactivate"),
+        P("/api/v1/company/print/documents/{documentType}/{documentId:guid}/print"),
+        P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/sessions"), P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches"),
+        P("/api/v1/company/bank-reconciliation/matches/{matchId:guid}/void"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review"), P("/api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge"),
+        P("/api/v1/company/recurring/runs/{runId:guid}/retry"), P("/api/v1/company/recurring/templates/{templateId:guid}/preview"),
     ];
 
     /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Empty: every mutating route is covered (the two stock posting routes joined the matrix).</summary>
