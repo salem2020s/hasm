@@ -1,0 +1,9 @@
+# C1b state (LW-M14 wiring, branch claude/c1b-lwm14-wiring)
+DONE (decision D-638 in docs/DECISIONS.md):
+- Catalogue-only codes: company.documentreports.export (Branch, ordinary), company.numbering.export (Company, ordinary), company.allocations.view (Branch, ordinary), company.reconciliation.export (privileged), company.stocktracking.export (privileged, Company scope). In no preset.
+- Program.cs: 9 services + 8 maps (14 GET routes). Routes keep their temporary view permissions.
+- EndpointReadPermissionMatrixTests: Query rows for movement and daily-transactions (they validate before authorizing), plus a discovery assertion for the 14 routes. The permission and constraint matrices cover mutating routes only: no row needed (all 14 are GET).
+- Tests run: dotnet build Hasm.slnx Release 0 errors; Hasm.Infrastructure.Tests 5908 passed 0 failed 0 skipped; Hasm.Api.Tests 444 passed 0 failed 0 skipped; vitest errorCodes.test.ts 22/22.
+NOT RUN: 53 LW-M14 PostgreSQL facts, EndpointReadPermissionMatrixTests and other Hasm.Database.IntegrationTests (PostgreSQL; later lead step via scripts/test-pg/cloud-validate.sh). Hosted CI NOT VERIFIED.
+
+REVIEW FIXES (6187dbfe request-changes): M-1 company.allocations privileged (PrivilegedResources, pins). M-2 export enforcement: documentreports.export (movement, daily-transactions), numbering.export (register list and summary), reconciliation.export (bank report) on csv/xlsx/pdf only; stock tracking and allocations.view not enforced (tracker rows in D-638 and V-86). L-2 read matrix bad-query list extended (allocation-suggestion, allocation record routes without bogus key, numbering-register, summary, tracking balances/trace, flow). L-3: AddHasmPrintSources/AddHasmCommercialPrintSource also extend the existing /print/documents route (stock documents, stocktakes, cash transfers, purchase_order, label resolver).

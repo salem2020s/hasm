@@ -21,7 +21,7 @@ public class PrivilegedAccessTests
     {
         // review L1 of PR #172: an explicit expected list, not a rule derived from the table under test. Changing the classification is a deliberate, reviewed change to THIS list.
         Assert.Equal(
-            ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive",
+            ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.allocations", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive",
              "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.recurring", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
@@ -71,6 +71,9 @@ public class PrivilegedAccessTests
     [InlineData("company.stockreassignment.create")]
     [InlineData("company.stockreassignment.submit")]
     [InlineData("company.stockreassignment.approve")]
+    [InlineData("company.allocations.view")]                        // LW-M14 wiring (D-638, review M-1): Q-AR-002 Reconciled line says privileged
+    [InlineData("company.reconciliation.export")]                   // LW-M14 wiring (D-638): the resource is privileged, so its export code is
+    [InlineData("company.stocktracking.export")]                    // LW-M14 wiring (D-638): Company scope of its privileged resource; a warehouse restriction is not available
     [InlineData("company.stockexpiry.correct")]                     // Phase 3.8C S3b (D-483): correcting an expiry date can make expired stock dispatchable again
     public void Permissions_that_authorize_key_rewrap_or_override_a_control_are_privileged(string code) => Assert.True(PrivilegedAccess.IsPrivilegedPermission(code), code);
 
@@ -78,7 +81,23 @@ public class PrivilegedAccessTests
     [InlineData("company.imports.view")]
     [InlineData("company.attachments.view")]
     [InlineData("company.attachments.upload")]
+    [InlineData("company.documentreports.export")]                  // LW-M14 wiring (D-638)
+    [InlineData("company.numbering.export")]
     public void Their_ordinary_neighbours_stay_ordinary(string code) => Assert.False(PrivilegedAccess.IsPrivilegedPermission(code), code);
+
+    [Fact]
+    public void The_lwm14_catalogue_only_codes_have_the_decided_scope_and_the_resources_are_classified()
+    {
+        var c = PermissionCatalog.Default;
+        foreach (var (code, scope) in new[] { ("company.documentreports.export", ScopeKind.Branch), ("company.allocations.view", ScopeKind.Branch), ("company.numbering.export", ScopeKind.Company), ("company.reconciliation.export", ScopeKind.Company), ("company.stocktracking.export", ScopeKind.Company) })
+        {
+            Assert.True(c.TryGet(code, out var p), code);
+            Assert.Equal(scope, p.Resource.Scope);
+        }
+        Assert.False(c.TryGet("company.commercialdocs.flow", out _));   // not created (D-638)
+        Assert.False(c.TryGet("company.migration.analyze", out _));
+        Assert.DoesNotContain(c.All, p => p.Code.StartsWith("company.reportdesigner.", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Unknown_malformed_and_unclassified_codes_fail_closed()

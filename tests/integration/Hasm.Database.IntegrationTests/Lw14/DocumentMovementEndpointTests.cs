@@ -204,7 +204,11 @@ public class DocumentMovementEndpointTests : Lw14TestBase
     public async Task Exports_are_complete_audited_and_nothing_else_is_written_and_two_runs_are_identical()
     {
         await Start(); await SeedAsync();
-        var cookie = await CookieOf(AllCodes, ScopeKind.Company, null);
+        // C1b (D-638): csv/xlsx/pdf need company.documentreports.export in addition to the view permissions; json does not.
+        var viewOnly = await CookieOf(AllCodes, ScopeKind.Company, null);
+        Assert.Equal(HttpStatusCode.OK, (await Get(Q("sales"), viewOnly)).Status);
+        foreach (var f in new[] { "csv", "xlsx", "pdf" }) Assert.Equal(HttpStatusCode.Forbidden, (await Get(Q("sales", $"&format={f}"), viewOnly)).Status);
+        var cookie = await CookieOf([.. AllCodes, "company.documentreports.export"], ScopeKind.Company, null);
         var docs = await DocCount(); var auditBefore = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
         var first = await Get(Q("sales", "&limit=1000"), cookie); var second = await Get(Q("sales", "&limit=1000"), cookie);
         Assert.Equal(first.Body, second.Body);   // deterministic

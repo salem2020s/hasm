@@ -211,6 +211,10 @@ public class ReconciliationReportEndpointTests : ReconciliationReportTestBase
         var statement40 = (await Bank.UnmatchedStatementLinesAsync(Company.Id, account)).Single(l => l.Amount == 40m).Id;
         var matches0 = await Sql<long>($"SELECT count(*) FROM {Bm.Table}");
         var audit0 = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        // C1b (D-638): csv/xlsx/pdf need company.reconciliation.export in addition to the view code; json does not.
+        Assert.Equal(HttpStatusCode.OK, (await Get($"{R}/accounts/{account}/report")).Status);
+        foreach (var f in new[] { "csv", "xlsx", "pdf" }) Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{R}/accounts/{account}/report?format={f}")).Status);
+        Access_.Principal = new ReconciliationPrincipal(Actor, Company.Id, new HashSet<string>([.. Served, "company.reconciliation.export"]));
         var csv = await Get($"{R}/accounts/{account}/report?format=csv");
         Assert.Equal(HttpStatusCode.OK, csv.Status);
         var text = Encoding.UTF8.GetString(csv.Bytes);
