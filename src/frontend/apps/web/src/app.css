@@ -1050,16 +1050,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 
 /* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
    The tab section uses the space left by the measured column header and tools. At short heights a compact scroll area remains usable and the containing column can scroll to the tools. ---- */
-.workspace-secondary.has-bay {
+.workspace-secondary {
   --workspace-column-room: calc(100dvh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px));
-  max-block-size: var(--workspace-column-room);
 }
-.workspace-secondary.has-bay.is-drawer { --workspace-column-room: 100dvh; }
-.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-secondary:not(.is-drawer) { max-block-size: var(--workspace-column-room); }
+.workspace-secondary.is-drawer { --workspace-column-room: 100dvh; }
+.workspace-secondary .workspace-region-body:has(> .workspace-tabsection) { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-secondary .workspace-region-body[hidden] { display: none; }
 .workspace-tabsection {
   flex: 0 0 auto;
   box-sizing: border-box;
-  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 24rem)), var(--workspace-column-room));
+  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 0px)), var(--workspace-column-room));
   overflow: auto;
   padding: var(--space-3);
 }

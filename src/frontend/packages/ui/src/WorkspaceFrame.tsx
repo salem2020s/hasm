@@ -205,15 +205,15 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
     const body = secondaryBodyEl.current;
     const bay = toolBayEl.current;
     const header = body?.previousElementSibling;
-    if (!showSecondary || secondaryFolded || !secVisible || !body || !bay || !header) return;
+    if (!showSecondary || secondaryFolded || !secVisible || !body || !header) return;
     const measure = () => {
-      const reserved = Math.ceil(header.getBoundingClientRect().height + bay.getBoundingClientRect().height + 2);
+      const reserved = Math.ceil(header.getBoundingClientRect().height + (bay?.getBoundingClientRect().height ?? 0) + 2);
       body.style.setProperty("--workspace-column-reserved", `${reserved}px`);
     };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(header);
-    observer?.observe(bay);
+    if (bay) observer?.observe(bay);
     return () => { observer?.disconnect(); body.style.removeProperty("--workspace-column-reserved"); };
   }, [showSecondary, secondaryFolded, secVisible, bayOn, wideDrawer]);
 
@@ -299,8 +299,8 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
           {header(name)}
           {name === "secondary" ? (
             <div ref={secondaryBodyEl} id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
-              {secVisible && <div className={bayOn ? "workspace-tabsection" : undefined} data-testid="workspace-tabsection"
-                tabIndex={bayOn ? 0 : undefined} role={bayOn ? "region" : undefined} aria-label={bayOn ? specs.secondary?.title : undefined}>{specs.secondary?.content}</div>}
+              {secVisible && <div className="workspace-tabsection" data-testid="workspace-tabsection"
+                tabIndex={0} role="region" aria-label={specs.secondary?.title}>{specs.secondary?.content}</div>}
               {bayOn && !collapsed && (
                 <div ref={toolBayEl} className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
                   {tools && !focus && bayHead(tools.title, tools.onClose, "tool", tools.content)}
