@@ -128,6 +128,30 @@ public class EndpointConstraintMatrixPart2StockTests : NegativeStockTestBase
         races.AssertRan(EndpointConstraintMatrixPart2Tests.Shares[nameof(Stocktakes_and_stock_adjustments_end_in_a_mapped_4xx_never_a_5xx)]);
     }
 
+    private int holders;
+
+    /// <summary>A member holding ONLY the privileged company.stockexpiry.correct. No ordinary route can grant it (the grant rule <c>cannot_grant_permission</c> stays as it is), so the role rows are written by direct SQL on the disposable system database, as the other tests of this permission do.</summary>
+    private async Task<Hasm.Infrastructure.Identity.UserRecord> CorrectionHolder()
+    {
+        var n = Interlocked.Increment(ref holders);
+        var user = await NewUser($"expmatrix{n}");
+        Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
+        var role = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, $"expmatrixrole{n}", [PermissionCatalog.Codes.ConfigView]);
+        Assert.True(role.IsOk, role.Code);
+        await using var conn = new Npgsql.NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using (var rp = new Npgsql.NpgsqlCommand($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn))
+        {
+            rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", PermissionCatalog.Codes.StockExpiryCorrect);
+            await rp.ExecuteNonQueryAsync();
+        }
+        await using var ins = new Npgsql.NpgsqlCommand(
+            $"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Id}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.UserId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.CompanyId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeKind}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeEpoch}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedAtUtc}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, 0, NULL, NULL, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", user.Id); ins.Parameters.AddWithValue("c", Company.Id); ins.Parameters.AddWithValue("r", role.Value!.Id); ins.Parameters.AddWithValue("g", Admin.Id);
+        await ins.ExecuteNonQueryAsync();
+        return user;
+    }
+
     [PostgresFact]
     public async Task Expiry_corrections_end_in_a_mapped_4xx_never_a_5xx()
     {
@@ -135,7 +159,7 @@ public class EndpointConstraintMatrixPart2StockTests : NegativeStockTestBase
         await TrackingGateTestSupport.SetAsync(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName), true);
         var lot = Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput("XCLOT", null, "XCLOT", 1, Fifo.GroupId, Pcs.Id, null, null, true, false, true, null, [])));
         Ok(await Post(await Approved(Receipt(W1, "2026-03-01", new StockLineInput(lot.Id, Pcs.Id, 3m, null, [new StockTrackingInput("X1", 3m, "2026-11-10", null, null)]))), Amounts(30m)));
-        var corrector = await SignIn((await Member([PermissionCatalog.Codes.StockExpiryCorrect], ScopeKind.Company, null)).User);
+        var corrector = await SignIn(await CorrectionHolder());
 
         // a correction names the effective date it saw: of several identical requests exactly one wins and every other sees a changed date (stale) or, once committed, the new date as unchanged
         const string Url = "/api/v1/company/stock-tracking/expiry-corrections";

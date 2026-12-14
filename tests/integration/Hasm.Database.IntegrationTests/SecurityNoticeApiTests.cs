@@ -178,7 +178,20 @@ public class SecurityNoticeApiTests : AuditTestBase
 
         // a row whose covered flag was changed WITHOUT the key does not verify: the service gives it nothing (service level: the session lookup already refuses such a row)
         var forged = await NewPerson();
-        await Exec($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", ("i", forged.Id));
+        // NOT Exec: the identity suites re-tag users after every Exec on the user table (AfterExecAsync), which would bless the forged row; a direct owner connection is a write without the key
+        await using (var owner = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true)))
+        {
+            await owner.OpenAsync();
+            await using var up = new NpgsqlCommand($"UPDATE {U.Table} SET {U.IsIdentityAdministrator} = true WHERE {U.Id} = @i", owner);
+            up.Parameters.AddWithValue("i", forged.Id);
+            Assert.Equal(1, await up.ExecuteNonQueryAsync());
+        }
+        await using (var check = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true)))
+        {
+            await check.OpenAsync();
+            await using var tx = await check.BeginTransactionAsync();
+            Assert.False((await UserRow.LoadAsync(check, tx, forged.Id, false, default))!.IsValid(SessionKeys));   // the arrangement itself: the forged row does not verify
+        }
         await Notice(forged.Id, false, 2, subject: forged.Id);
         await using var svc = new SecurityNoticeService(Options.BuildSystemConnectionString(admin: true), SessionKeys);
         Assert.Empty((await svc.ListAsync(forged.Id)).Value!);
