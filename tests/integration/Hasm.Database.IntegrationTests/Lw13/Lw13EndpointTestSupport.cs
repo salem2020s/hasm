@@ -168,6 +168,36 @@ public abstract class Lw13HttpTestBase : CommercialTestBase
         return await SignIn(user);
     }
 
+    private int directHolders;
+
+    /// <summary>A holder of permissions that sit in no preset role: a minimal role plus the permission rows inserted directly (the pattern of PHolder and SHolder), any scope.</summary>
+    protected async Task<Hasm.Infrastructure.Identity.UserRecord> DirectHolder(string[] permissions, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null)
+    {
+        var n = Interlocked.Increment(ref directHolders);
+        var user = await NewUser($"lw13holder{n}");
+        Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
+        var role = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, $"lw13role{n}", [PermissionCatalog.Codes.ConfigView]);
+        Assert.True(role.IsOk, role.Code);
+        await using var conn = new Npgsql.NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        foreach (var code in permissions)
+        {
+            await using var rp = new Npgsql.NpgsqlCommand($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn);
+            rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", code);
+            await rp.ExecuteNonQueryAsync();
+        }
+        var A = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Table;
+        await using var ins = new Npgsql.NpgsqlCommand(
+            $"INSERT INTO {A} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Id}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.UserId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.CompanyId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeKind}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeId}, " +
+            $"{Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeEpoch}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedAtUtc}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, @k, @s, @e, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", user.Id); ins.Parameters.AddWithValue("c", Company.Id); ins.Parameters.AddWithValue("r", role.Value!.Id);
+        ins.Parameters.AddWithValue("k", (short)scope); ins.Parameters.AddWithValue("s", (object?)scopeId ?? DBNull.Value); ins.Parameters.AddWithValue("e", scope == ScopeKind.Branch ? 1L : DBNull.Value); ins.Parameters.AddWithValue("g", Admin.Id);
+        await ins.ExecuteNonQueryAsync();
+        return user;
+    }
+
+    protected async Task<string> CookieOfDirect(string[] permissions, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null) => await SignIn(await DirectHolder(permissions, scope, scopeId));
+
     /// <summary>Sends any method with a raw body and content type (hostile-input tests).</summary>
     protected Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true) =>
         Lw13Http.SendRaw(client, method, path, raw, contentType, cookie, ifMatch, header);

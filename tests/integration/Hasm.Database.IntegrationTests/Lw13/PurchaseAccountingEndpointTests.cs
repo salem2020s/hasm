@@ -156,7 +156,7 @@ public class PurchaseAccountingEndpointTests : Lw13MappingHttpTestBase
     public async Task Each_route_needs_its_own_permission_and_a_view_only_user_cannot_configure_nor_a_configure_only_user_approve()
     {
         await StartMap();
-        var viewer = await CookieOf(ViewCodes); var configurer = await CookieOf(ConfigureCodes); var approver = await CookieOf(ApproveCodes);
+        var viewer = await CookieOfDirect(ViewCodes); var configurer = await CookieOfDirect(ConfigureCodes); var approver = await CookieOfDirect(ApproveCodes);
         var admin = await SignIn(Admin);                                                                                   // no preset holds a mapping code
         var d = await SendRaw(HttpMethod.Post, P("/drafts"), FullBody(), cookie: configurer);
         Assert.Equal(HttpStatusCode.Created, d.Status);
@@ -193,7 +193,7 @@ public class PurchaseAccountingEndpointTests : Lw13MappingHttpTestBase
     {
         await StartMap();
         var journals = await Count(JE.Table);
-        var maker = await CookieOf([.. ConfigureCodes, .. ViewCodes]); var checker = await CookieOf([.. ApproveCodes, .. ViewCodes]);
+        var maker = await CookieOfDirect([.. ConfigureCodes, .. ViewCodes]); var checker = await CookieOfDirect([.. ApproveCodes, .. ViewCodes]);
         var c = await SendRaw(HttpMethod.Post, P("/drafts"), FullBody(), cookie: maker);
         Assert.True(c.Status == HttpStatusCode.Created, c.Body);
         Assert.Equal("\"1\"", c.Headers.ETag!.Tag); Assert.EndsWith("/drafts/" + c.Json.GetProperty("id").GetGuid(), c.Headers.Location!.ToString());
@@ -231,8 +231,8 @@ public class PurchaseAccountingEndpointTests : Lw13MappingHttpTestBase
     public async Task The_creator_editor_or_submitter_cannot_approve_over_HTTP_and_reject_and_cancel_keep_the_history()
     {
         await StartMap();
-        var both = await CookieOf([.. ConfigureCodes, .. ApproveCodes, .. ViewCodes]);                                        // one person holding both: still not independent
-        var other = await CookieOf([.. ApproveCodes, .. ViewCodes]);
+        var both = await CookieOfDirect([.. ConfigureCodes, .. ApproveCodes, .. ViewCodes]);                                        // one person holding both: still not independent
+        var other = await CookieOfDirect([.. ApproveCodes, .. ViewCodes]);
         var c = await SendRaw(HttpMethod.Post, P("/drafts"), FullBody(), cookie: both);
         var id = c.Json.GetProperty("id").GetGuid();
         var s = await SendRaw(HttpMethod.Post, P($"/drafts/{id}/submit"), null, cookie: both, ifMatch: "\"1\"");
@@ -258,7 +258,7 @@ public class PurchaseAccountingEndpointTests : Lw13MappingHttpTestBase
     public async Task Structure_and_account_rule_refusals_surface_with_stable_codes_and_write_nothing()
     {
         await StartMap();
-        var maker = await CookieOf(ConfigureCodes);
+        var maker = await CookieOfDirect(ConfigureCodes);
         var before = await Footprint();
         async Task<(HttpStatusCode, string)> Post(string body) { var r = await SendRaw(HttpMethod.Post, P("/drafts"), body, cookie: maker); NoLeak(r.Body); return (r.Status, r.Body); }
         var (st, text) = await Post("{}");
@@ -284,7 +284,7 @@ public class PurchaseAccountingIsolationTests : Lw13MappingHttpTestBase
     public async Task A_foreign_company_draft_id_is_404_and_hostile_bodies_oversized_bodies_and_content_types_are_refused_without_writing()
     {
         await StartMap();
-        var maker = await CookieOf([.. ConfigureCodes, .. ViewCodes]);
+        var maker = await CookieOfDirect([.. ConfigureCodes, .. ViewCodes]);
         // a second company exists in the system database: its ids can never be reached through this session (the company comes only from the session)
         var foreign = Guid.NewGuid();
         Assert.Equal("mapping_draft_not_found", (await SendRaw(HttpMethod.Get, P($"/drafts/{foreign}"), null, cookie: maker)).Error);
