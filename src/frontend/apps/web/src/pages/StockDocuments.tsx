@@ -4,7 +4,7 @@ import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } fr
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
@@ -99,6 +99,8 @@ export function StockDocumentsPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!caps && !!warehouses && !!docs && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadDocs()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = (docType: StockDocType) => guard(() => { setNotice(null); setEditor({ mode: "new", docType }); });
+  useScreenCreate(() => openNew(1), !!(!editor && !shownError && caps?.create.length && warehouses && docs));
   if (shownError) return <ErrorState title={t("stock.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !docs) return <Loading />;
 
@@ -116,7 +118,7 @@ export function StockDocumentsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stock.title")} description={t("stock.subtitle")}
-        actions={canCreate && <>{TYPES.map((x) => <button key={x} type="button" className={x === 1 ? "primary" : undefined} disabled={x === 3 && caps.create.length < 2} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new", docType: x }); })}>{t(`stock.new.${x}`)}</button>)}</>} />
+        actions={canCreate && <>{TYPES.map((x) => <button key={x} type="button" className={x === 1 ? "primary" : undefined} disabled={x === 3 && caps.create.length < 2} onClick={() => openNew(x)}>{t(`stock.new.${x}`)}</button>)}</>} />
       <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}

@@ -1,7 +1,7 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
@@ -109,6 +109,8 @@ export function StocktakesPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadList()]), !!caps && !!warehouses && !!rows && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadList()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !shownError && caps?.create.length && warehouses && rows));
   if (shownError) return <ErrorState title={t("stk.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !rows) return <Loading />;
 
@@ -122,7 +124,7 @@ export function StocktakesPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stk.title")} description={t("stk.subtitle")}
-        actions={canCreate && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("stk.new")}</button>} />
+        actions={canCreate && <button type="button" className="primary" onClick={openNew}>{t("stk.new")}</button>} />
       <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}

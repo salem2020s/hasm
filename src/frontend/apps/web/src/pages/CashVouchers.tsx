@@ -1,10 +1,10 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
@@ -71,7 +71,7 @@ export function CashVouchersPage() {
 
   const listHeading = useRef<HTMLDivElement>(null);
   const editorRegion = useRef<HTMLElement>(null);
-  const listReturn = useRef<{ trigger: HTMLButtonElement; scrollTop: number } | null>(null);
+  const listReturn = useRef<{ trigger?: HTMLButtonElement; scrollTop: number } | null>(null);
   const editing = editor !== null;
   const editorKey = editor?.mode === "open" ? editor.voucher.id : editor?.mode;
 
@@ -82,7 +82,7 @@ export function CashVouchersPage() {
     } else if (listReturn.current) {
       const { trigger, scrollTop } = listReturn.current;
       listReturn.current = null;
-      const focusTarget = trigger.isConnected ? trigger : listHeading.current;
+      const focusTarget = trigger?.isConnected ? trigger : listHeading.current;
       focusTarget?.focus({ preventScroll: true });
       if (window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop });
     }
@@ -107,6 +107,8 @@ export function CashVouchersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  const openNew = (event?: MouseEvent<HTMLButtonElement>) => openEditor({ mode: "new" }, event?.currentTarget);
+  useScreenCreate(openNew, !!(!editor && !linked && items && lookups && auth.canAny(`${P}.create`) && creatableAccounts(lookups, auth.canOnBranch).length > 0));
   if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
   if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
   if (linked && !linkLoaded) return <Loading />;
@@ -116,7 +118,7 @@ export function CashVouchersPage() {
   const creatable = creatableAccounts(lookups, auth.canOnBranch);
   const canNew = auth.canAny(`${P}.create`);
 
-  function openEditor(next: Editor, trigger: HTMLButtonElement) {
+  function openEditor(next: Editor, trigger?: HTMLButtonElement) {
     guard(() => {
       listReturn.current = { trigger, scrollTop: window.scrollY };
       setNotice(null);
@@ -152,7 +154,7 @@ export function CashVouchersPage() {
           <PageHeader
             title={t("cashv.title")}
             description={t("cashv.subtitle")}
-            actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={(event) => openEditor({ mode: "new" }, event.currentTarget)}>{t("cashv.new")}</button>}
+            actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={openNew}>{t("cashv.new")}</button>}
           />
         </div>
         {!editing && feedback}

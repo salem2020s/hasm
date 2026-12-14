@@ -188,7 +188,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   useEffect(() => { setCommandRefused(null); }, [route]);
   const latest = useRef({ auth, route });
   latest.current = { auth, route };
-  const commandPorts = useMemo(() => ({ navigate, guard, view: { refresh: () => screenViewPorts().refresh?.() } }), [guard]);
+  const commandPorts = useMemo(() => ({ navigate, guard, view: { refresh: () => screenViewPorts().refresh?.(), create: () => screenViewPorts().create?.() } }), [guard]);
   const commandContext = () => commandContextFromAuth(readAuth(), { route: latest.current.route });
   const handleCommandResult = (r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null);
 
