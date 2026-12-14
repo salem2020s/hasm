@@ -929,6 +929,17 @@ def write_lw_file(s, name, text):
         return False
 
 
+def append_lw_file(s, name, text):
+    """Appends to <workdir>/.local-worker/<name> through write_lw_file (same symlink/FIFO/hard-link refusals); an unreadable or oversized existing file is not appended to (False)."""
+    try:
+        f = os.path.join(s['cwd'], '.local-worker', name); old = ''
+        if os.path.lexists(f):
+            if os.path.islink(f) or os.path.getsize(f) > 1024 * 1024: return False
+            with open(f, 'rb') as h: old = h.read().decode('utf-8', 'replace')
+        return write_lw_file(s, name, old + text)
+    except OSError: return False
+
+
 def record_stop(s, reason):
     """Writes the stop reason to <workdir>/.local-worker/STOP_REASON (console-side, never a model tool)."""
     return write_lw_file(s, 'STOP_REASON', f'{time.strftime("%Y-%m-%dT%H:%M:%S%z")} {reason}\n')
@@ -1135,6 +1146,7 @@ async def pilot(args):
     session = cost = started = None
     paused = False; tokens = 0; last_ckpt = None
     auto_left = getattr(args, 'autocontinue', 0) or 0; idle_turns = 0; turn_text = []; turn_tools = 0; marker_rejects = 0
+    running_deferred = False
     deferred_runs = deque()   # owner-approved /run commands typed while the model works: executed at the next turn boundary
     np_on = auto_on = sctx is not None and bool(auto_left); np_prev = progress_marker(sctx) if np_on else None; np_stalled = 0; t_run = time.monotonic()   # review L7: git-visible progress guard
     last = 'READY'
@@ -1160,14 +1172,22 @@ async def pilot(args):
 
     def drop_pending_on_fault():
         """A fatal stop never loses owner instructions: the not-yet-processed owner messages are written to .local-worker/PENDING_OWNER_MESSAGES.txt and shown; automatic prompts are discarded."""
-        owner = [p for p in pending if not is_auto_prompt(p)]
-        if owner and sctx is not None:
-            ok = write_lw_file(sctx, 'PENDING_OWNER_MESSAGES.txt', '\n\n---\n\n'.join(owner) + '\n')
-            print(f'[{len(owner)} queued owner message(s) were NOT processed; {"saved to .local-worker/PENDING_OWNER_MESSAGES.txt" if ok else "could not be saved"}; paste them again after the restart]')
+        owner = [p for p in pending if not is_auto_prompt(p)]; runs = list(deferred_runs)
+        if (owner or runs) and sctx is not None:
+            body = f'=== {time.strftime("%Y-%m-%dT%H:%M:%S%z")} unprocessed at a fatal stop ===\n' + '\n\n---\n\n'.join(owner + [f'(approved /run, not executed) /run {c}' for c in runs]) + '\n\n'
+            ok = append_lw_file(sctx, 'PENDING_OWNER_MESSAGES.txt', body)
+            print(f'[{len(owner)} queued owner message(s) and {len(runs)} approved /run command(s) were NOT processed; {"appended to .local-worker/PENDING_OWNER_MESSAGES.txt" if ok else "could not be saved"}; paste/re-issue them after the restart]')
             for p in owner: print('  > ' + _one_line(p, 200))
-        pending.clear()
+            for c in runs: print('  > /run ' + _one_line(c, 200))
+        pending.clear(); deferred_runs.clear()
 
     async def run_deferred():
+        nonlocal running_deferred
+        running_deferred = True
+        try: await _run_deferred()
+        finally: running_deferred = False
+
+    async def _run_deferred():
         while deferred_runs and not fault.is_set() and not closing.is_set():
             cmd = deferred_runs.popleft()
             try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_owner, sctx, cmd)
@@ -1318,11 +1338,13 @@ async def pilot(args):
                         continue
                     if line == '/cost': print(f'Last SDK reported cost: {cost}; cap: {budget_label}; not a guaranteed spend limit'); continue
                     if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue
-                    if line == '/clear': deferred_runs.clear()
+                    if line == '/clear' and deferred_runs: print('[Dropped queued /run command(s), re-issue if needed: ' + '; '.join(_one_line(c, 80) for c in deferred_runs) + ']'); deferred_runs.clear()
                     if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue
                     if line == '/interrupt':
                         if not busy: print('[No active response]'); continue
+                        if running_deferred: print('[An approved /run command is executing at the turn boundary; no model turn is active, nothing to interrupt]'); continue
                         if interrupting: print('[Interrupt already requested]'); continue
+                        if deferred_runs: print('[Dropped queued /run command(s), re-issue if needed: ' + '; '.join(_one_line(c, 80) for c in deferred_runs) + ']')
                         pending.clear(); deferred_runs.clear(); interrupting = True
                         try: await client.interrupt(); print('[Interrupt requested; waiting for result]')
                         except Exception as exc: fault.set(); print(f'[Interrupt error: {exc}]')

@@ -129,6 +129,34 @@ class Rel(tc.SupBase):
         self.assertTrue(self.m.hard_denied('git push origin x')); self.assertTrue(self.m.hard_denied('git commit -m x && git push')); self.assertTrue(self.m.hard_denied('git commit -m "x" git push'))
         self.assertFalse(self.m.hard_denied("git commit -m 'push config remote'"))
 
+    def test_message_stripping_applies_only_to_a_plain_git_commit_full_match(self):
+        hd = self.m.hard_denied
+        for c in ("git commit -m 'x' --foo -m 'git push'", "git commit -m 'x' --amend -m 'git remote add a b'", "git commit -m 'x' -m 'y' extra -m 'git config k v'", "echo git commit -m 'x' -m 'git push'",
+                  "git status -m 'git push'", "git commit -m 'x'; git commit -m 'git push'", "git commit -m 'x' -m 'git push' trailing git push", "git commit -m 'x' 'git push' -m 'y'"):
+            self.assertTrue(hd(c), c)
+        for c in ("git commit -m 'git push'", "git commit -q -m 'a' -m 'remote config fetch pull'", 'git commit -m "push this config"'): self.assertFalse(hd(c), c)
+
+    def test_deferred_runs_are_reported_and_saved_when_dropped(self):
+        turns = [self.T(subtype='error_during_execution', err=True, delay=0.5)]
+        SCRIPT['turns'] = turns; PromptSession.lines = ['go', lambda: bool(SCRIPT['prompts']), '/run echo later', 'owner note', self.until(lambda: SCRIPT['results'] >= 1), self.until(lambda: False, 0.3), '/exit']; buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): asyncio.run(self.m.pilot(self.sargs()))
+        f = Path(self.wd) / '.local-worker/PENDING_OWNER_MESSAGES.txt'; txt = f.read_text()
+        self.assertIn('/run echo later', txt); self.assertIn('owner note', txt); self.assertIn('1 approved /run command(s) were NOT processed', buf.getvalue())
+    def test_pending_owner_messages_are_appended_not_overwritten(self):
+        s = self.s(); self.assertTrue(self.m.append_lw_file(s, 'PENDING_OWNER_MESSAGES.txt', '=== t1 ===\nfirst\n\n')); self.assertTrue(self.m.append_lw_file(s, 'PENDING_OWNER_MESSAGES.txt', '=== t2 ===\nsecond\n\n'))
+        txt = (Path(self.wd) / '.local-worker/PENDING_OWNER_MESSAGES.txt').read_text(); self.assertLess(txt.index('first'), txt.index('second'))
+        (Path(self.wd) / '.local-worker/PENDING_OWNER_MESSAGES.txt').unlink(); (Path(self.wd) / '.local-worker/PENDING_OWNER_MESSAGES.txt').symlink_to(Path(self.tmp) / 'victim2.txt')
+        self.assertFalse(self.m.append_lw_file(s, 'PENDING_OWNER_MESSAGES.txt', 'x')); self.assertFalse((Path(self.tmp) / 'victim2.txt').exists())
+    def test_clear_and_interrupt_report_dropped_runs_and_interrupt_skips_the_deferred_run_phase(self):
+        SCRIPT['turns'] = [self.T(delay=0.5)]; PromptSession.lines = ['go', lambda: bool(SCRIPT['prompts']), '/run echo a', '/clear', self.until(lambda: SCRIPT['results'] >= 1), self.until(lambda: False, 0.3), '/exit']; buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): asyncio.run(self.m.pilot(self.sargs()))
+        self.assertIn('Dropped queued /run command(s), re-issue if needed: echo a', buf.getvalue()); self.assertEqual(len(SCRIPT['prompts']), 1)
+        # a queued /run executing at the boundary: /interrupt must not call client.interrupt()
+        SCRIPT.update({'prompts': [], 'results': 0, 'interrupted': False}); SCRIPT['turns'] = [self.T(delay=0.3)]
+        PromptSession.lines = ['go', lambda: bool(SCRIPT['prompts']), '/run sleep 1', self.until(lambda: SCRIPT['results'] >= 1), '/interrupt', self.until(lambda: False, 1.5), '/exit']; buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): asyncio.run(self.m.pilot(self.sargs()))
+        self.assertFalse(SCRIPT['interrupted']); self.assertIn('nothing to interrupt', buf.getvalue())
+
     # ---- 6/8. readiness and resume, read-only
     def test_readiness_report_is_read_only_and_labelled(self):
         before = sorted(str(p) for p in Path(self.wd).rglob('*') if '.git/' not in str(p))
