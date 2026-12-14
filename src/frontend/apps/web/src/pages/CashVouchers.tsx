@@ -474,11 +474,11 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
               <span data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</span>
               {branchId && <span data-testid="cv-branch"> · {t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</span>}
             </p>
-          <RecordNote label={t("cashv.note")} open={noteOpen} onOpenChange={setNoteOpen}>
-            <Field id="cv-note" size="Fluid" label={t("cashv.note")} labelHidden error={errors.note}>
-              {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
-            </Field>
-          </RecordNote>
+            <RecordNote label={t("cashv.note")} open={noteOpen} onOpenChange={setNoteOpen}>
+              <Field id="cv-note" size="Fluid" label={t("cashv.note")} labelHidden error={errors.note}>
+                {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
+              </Field>
+            </RecordNote>
           </div>
         </RecordHead>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />

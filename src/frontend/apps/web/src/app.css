@@ -1074,8 +1074,10 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 }
 .workspace-secondary:not(.is-drawer) { max-block-size: var(--workspace-column-room); }
 .workspace-secondary.is-drawer { --workspace-column-room: 100dvh; }
+.workspace-secondary.has-bay .workspace-region-body,
 .workspace-secondary .workspace-region-body:has(> .workspace-tabsection) { display: flex; flex-direction: column; padding: 0; overflow: auto; }
-.workspace-secondary .workspace-region-body[hidden] { display: none; }
+.workspace-secondary .workspace-region-body[hidden],
+.workspace-secondary.has-bay .workspace-region-body[hidden] { display: none; }
 .workspace-tabsection {
   flex: 0 0 auto;
   box-sizing: border-box;

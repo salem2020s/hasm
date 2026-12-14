@@ -300,7 +300,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
           {name === "secondary" ? (
             <div ref={secondaryBodyEl} id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
               {secVisible && <div className="workspace-tabsection" data-testid="workspace-tabsection"
-                tabIndex={0} role="region" aria-label={specs.secondary?.title}>{specs.secondary?.content}</div>}
+                tabIndex={0} role="region" aria-label={specs.secondary?.title ?? t("workspace.secondary")}>{specs.secondary?.content}</div>}
               {bayOn && !collapsed && (
                 <div ref={toolBayEl} className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
                   {tools && !focus && bayHead(tools.title, tools.onClose, "tool", tools.content)}
