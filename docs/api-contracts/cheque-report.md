@@ -1,0 +1,13 @@
+# Contract: cheque register report (Phase 3.19 g, cheque half; LW-M6/P4)
+
+`GET /api/v1/company/cheques/report?format=csv|xlsx|pdf[&state=&direction=&branchId=&partyId=&dueFrom=&dueTo=&openOnly=][&columns=][&lang=ar|en]`
+
+Read-only, non-posting (the cheque policy stays disabled: D-214, R-01 PENDING-EVIDENCE), `Cache-Control: no-store`, company ONLY from the session. The list screen stays `GET /cheques` (paged, see `cheques-receivables-read.md`); this route is the complete authorized result as a file. `format` is REQUIRED (else 400 `format_required`). The bank-reconciliation reports (3.20) are NOT part of this report.
+
+Parameters: `state` (`portfolio|deposited|under_collection|collected|returned|cancelled|endorsed`), `direction` (`incoming|outgoing`), `branchId`, `partyId` (guids), `dueFrom`/`dueTo` (`yyyy-MM-dd`, `dueFrom <= dueTo`), `openOnly` (bool: portfolio, deposited, under collection), the same filters and meaning as the list. No paging parameters (`offset`/`limit` are refused 400). Unknown parameter: 400 `invalid_request`.
+
+Order of checks: 401 -> 409 `company_not_selected` -> `company.cheques.view` held anywhere (403, BEFORE any parameter) -> parameters (400 `invalid_request` + `fields`) -> authorization on every page inside `ChequeReadService` (BRANCH-scoped: a hidden branch is never in a row or a total; asking for it by `branchId` yields an empty report, never a refusal that reveals it). There is no separate export permission (NEEDS N-8): the view permission plus the shared export gate (429 `export_busy|export_rate_limited`, 409 `export_too_large`, `400 unsupported_format|invalid_columns`, one audit record per file, refusals audited).
+
+File `cheque-register-<yyyy-MM-dd>.<ext>`; `reportId` `cheque-register`. Columns (key, default?): `chequeNumber`, `direction`, `state`, `bankName`, `currency`, `amount` (type `Exact`: the stored decimal with up to six places, never rounded; CSV prints it canonically), `issueDate`, `dueDate`, then `partyId`, `branchId`, `id` (not default). Detail rows in the register's order (due date, number, id); then one `Subtotal` row per direction AND currency (label TOTAL, exact sum of the listed cheques; directions and currencies are never added together). Direction and state are fixed bilingual labels printed in the report language; bank name and cheque number are user text (neutralised against spreadsheet formulas like every export). Header: number of cheques; filters summary for the audit record holds no free text.
+
+Limit: the whole result is read through the read service's bounded pages and held to build the document; above 100,000 cheques the report is refused `409 export_too_large` (never cut).

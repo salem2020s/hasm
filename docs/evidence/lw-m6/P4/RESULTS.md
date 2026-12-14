@@ -1,0 +1,7 @@
+# P4 results: cheque register report (3.19 g)
+
+Delivered: `Reporting/ChequeReportDocuments.cs` (`ChequeReportDocuments`, `ChequeReportService`), `Hasm.Api/Company/ChequeReportEndpoints.cs` (`GET /cheques/report`), registration in `Lw6ReportSetup`, unit class `ChequeReportDocumentsTests` (4), PG class `ChequeReportEndpointTests` (4), contract `cheque-report.md`. `ChequeReadEndpoints.cs` and `ChequeReadService.cs` are read-only reused.
+
+Unit: 4 passed, 0 failed (`--filter ChequeReportDocumentsTests`; a first run showed a failing assertion caused by my wrong expected sum 0.000001 + 123456789012.345678 = ...345679 (typed ...346679): test bug, fixed, rerun 4/4).
+PostgreSQL: `ChequeReportEndpointTests` 4/4 passed, 0 failed, 0 skipped. (A first attempt did not compile: missing `using Hasm.Infrastructure.Ledger` for the cheque enums; fixed.) No production defect found.
+Rules asserted: 401 / 409 / 403-before-400 (receivables-only holder and the Administrator preset) / unknown, malformed, paging and unsupported parameters 400; report equals the `GET /cheques` list (same rows, same order, exact amounts incl. six decimals) for no filter and for direction, state, party, open+due and branch filters; per direction and currency totals (15.123456 + 7 USD + 3 outgoing, never added); hostile bank text neutralised; branch viewer sees only the granted branch in rows and totals, hidden branch filter yields nothing; no cheque row written; row limit refused before any file (409, refusal audited); one audited export per delivered file.
