@@ -1,0 +1,11 @@
+--- a/src/backend/Hasm.Admin/Program.cs
++++ b/src/backend/Hasm.Admin/Program.cs
+@@ -290,6 +290,7 @@ if (command == "support-bundle")
+         };
+         if (bundleLogDir is not null) entries.AddRange(SupportBundle.ReadLogTails(bundleLogDir));
+-        var enc = SupportBundle.Encrypt(SupportBundle.BuildPlain(entries, now), pass ?? "");
++        var bundleSource = new SupportBundleDataSource(SupportBundleDataSource.FromFunc(_ => Task.FromResult<IReadOnlyList<ComponentHealthInput>>([])), HasmDatabaseOptions.FromConfiguration(configuration).BuildSystemConnectionString(admin: true), _ => Task.FromResult<IReadOnlyList<BundleScope>>([]));   // system scope only; a company list needs the registry
++        var enc = SupportBundle.Encrypt(SupportBundle.BuildPlainWithSections(entries, await bundleSource.BuildEntriesAsync(CancellationToken.None), now), pass ?? "");
+         var name = SupportBundle.WriteToDirectory(bundleOutDir!, enc, now);
+         Console.WriteLine($"Support bundle written: {name} ({enc.Length} bytes, encrypted; secrets redacted; no company data). Send it only together with the passphrase through a separate channel.");
+         return Ok;
