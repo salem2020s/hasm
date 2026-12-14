@@ -44,7 +44,7 @@ public static class BankReconciliationReportEndpoints
         var format = Lw14Http.One(req, "format", out var badFormat);
         if (badFormat) return ReconGate.Invalid("format");
         if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return ReconGate.Invalid(badOption);
-        if (LedgerReportEndpoints.IsExport(format) && ReconGate.Require(p!, "company.reconciliation.export") is { } noExport) return noExport;   // D-636: the export code, in addition to the view code
+        if (LedgerReportEndpoints.IsExport(format) && ReconGate.Require(p!, SessionReconciliationAccess.ReportExport) is { } noExport) return noExport;   // D-636: the export code, in addition to the view code
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, p!.CompanyId, p.UserId, format!, req.Query["columns"], $"bank-reconciliation-{bankAccountId:N}",
                 async () => { var r = await svc.ReadAsync(bankAccountId, sessionId, http.RequestAborted); return r.IsOk ? ConfigResult<ReportDocument>.Ok(BankReconciliationReportDocuments.Create(r.Value!)) : ConfigResult<ReportDocument>.Fail(r.Status, r.Code!, null); }, req.Query["lang"]);

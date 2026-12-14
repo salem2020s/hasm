@@ -173,7 +173,11 @@ public class DailyTransactionEndpointTests : Lw14TestBase
     public async Task Exports_are_audited_complete_deterministic_and_write_nothing_else()
     {
         await Start(); await SeedAsync();
-        var cookie = await SignIn(await Holder(AllCodes, ScopeKind.Company, null));
+        // C1b (D-636): csv/xlsx/pdf need company.documentreports.export in addition to the view permissions; json does not.
+        var viewOnly = await SignIn(await Holder(AllCodes, ScopeKind.Company, null));
+        Assert.Equal(HttpStatusCode.OK, (await Get($"{R}?from=2026-01-01&to=2026-12-31", viewOnly)).Status);
+        foreach (var f in new[] { "csv", "xlsx", "pdf" }) Assert.Equal(HttpStatusCode.Forbidden, (await Get($"{R}?from=2026-01-01&to=2026-12-31&format={f}", viewOnly)).Status);
+        var cookie = await SignIn(await Holder([.. AllCodes, "company.documentreports.export"], ScopeKind.Company, null));
         var docs = await DocCount(); var audit = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
         var a = await Get($"{R}?from=2026-01-01&to=2026-12-31&status=all&limit=1000", cookie); var b = await Get($"{R}?from=2026-01-01&to=2026-12-31&status=all&limit=1000", cookie);
         Assert.Equal(a.Body, b.Body);
