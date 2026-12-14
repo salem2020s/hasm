@@ -455,7 +455,13 @@ public sealed class RestoreLockHolder : IAsyncDisposable
 internal static class RetentionExecutor
 {
     internal sealed record Context(string Root, RetentionOptions Options, DateTimeOffset Now, string BackupStatusCode, Func<CancellationToken, Task<RetentionInputs>> Read,
-        Func<short, string, CancellationToken, Task> Audit, string Operator, Func<string, CancellationToken, Task<bool>> DeletedRecorded);
+        Func<short, string, CancellationToken, Task> Audit, string Operator, Func<string, CancellationToken, Task<bool>> DeletedRecorded)
+    {
+        /// <summary>S8d-2 (D-230): the protection check, evaluated NOW, fresh, every time it is called. Without it (production passes none until the check is wired to real evidence) every execution refuses <c>destination_protection_missing</c>; only the internal test seam may run without it.</summary>
+        internal Func<CancellationToken, Task<ProtectionResult>>? Protection { get; init; }
+        /// <summary>S8d-2 (4B): true only when an AUTHENTICATED audit 2015 exists for this run at this root. Without it no resume happens (<c>resume_unverified</c>); only the test seam may resume on the file marker alone.</summary>
+        internal Func<string, CancellationToken, Task<bool>>? DeletionStartedAuthenticated { get; init; }
+    }
 
     private sealed record Tombstone(int Version, string RunId, DateTimeOffset DeletedUtc, string StatusSha256);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -466,18 +472,30 @@ internal static class RetentionExecutor
         async Task Refuse(string run, string code) { await ctx.Audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={ctx.Operator} run={run} reason={code} destination=primary", ct); skipped.Add((run, code)); }
 
         if (!BackupRetention.GateOpen(ctx.Options) && seam is null) { await Refuse("*", "retention_deletion_inactive"); throw new BackupException("retention_deletion_inactive"); }
-        // never delete while backups are failing, stale, partial, untested or unreadable
-        if (ctx.BackupStatusCode != "ok") { await Refuse("*", "backups_not_current"); return new(deleted, skipped, resumed); }
+        // D-230 (S8d-2): the protection check comes right after the gate, before any input is read
+        ProtectionResult? current = null;                                                        // the result of the most recent FRESH evaluation; handed to the lowest-level routine
+        async Task<bool> ProtectionHolds()
+        {
+            if (ctx.Protection is null) { if (seam is not null) return true; await Refuse("*", "destination_protection_missing"); return false; }
+            var p = current = await ctx.Protection(ct);
+            if (p.Sufficient) return true;
+            await Refuse("*", p.Refusal ?? "destination_protection_missing");
+            return false;
+        }
+        if (!await ProtectionHolds()) return new(deleted, skipped, resumed);
 
         var inputs = await ctx.Read(ct);
-        // finish deletions an earlier execution started (audit 2015 was written before the rename)
+        // S8d-2 (5.5): deletions an earlier execution STARTED are completed FIRST, before the status check: an interrupted deletion raises the status and would otherwise refuse the very apply that finishes it.
+        // A resume only finishes what audit 2015 already committed to (the folder was renamed out of its run id), so it cannot reduce what can be restored. It needs the authenticated 2015 (4B).
         foreach (var folder in inputs.DeletingFolders)
         {
             // review L3 of #134: resume only a deletion this engine started (its tombstone, written after audit 2015, exists); anything else is left for the operator
             if (!File.Exists(Path.Combine(ctx.Root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, folder[..25], RetentionInventory.DeletedMarker)))
             { await Refuse(folder[..25], "resume_unverified"); continue; }
-            try { DeleteRunFolder(Path.Combine(ctx.Root, folder), ctx.Options, seam); }
-            catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder") { await Refuse(folder[..25], ex.Code); continue; }
+            if (ctx.DeletionStartedAuthenticated is null ? seam is null : !await ctx.DeletionStartedAuthenticated(folder[..25], ct))
+            { await Refuse(folder[..25], "resume_unverified"); continue; }
+            try { DeleteRunFolder(Path.Combine(ctx.Root, folder), ctx.Options, seam, protection: current); }
+            catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder" or "destination_protection_missing") { await Refuse(folder[..25], ex.Code); continue; }
             await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={folder[..25]} resumed=yes destination=primary", ct);
             WriteCompleted(ctx.Root, folder[..25]);
             resumed++;
@@ -485,14 +503,22 @@ internal static class RetentionExecutor
         // review L2 of #134: a deletion whose folder is gone but whose 2016 was never recorded (a crash between the delete and the event) gets its 2016 now, exactly once
         foreach (var runId in IncompleteTombstones(ctx.Root))
         {
-            if (Directory.Exists(Path.Combine(ctx.Root, runId)) || inputs.DeletingFolders.Any(f => f.StartsWith(runId + ".deleting-", StringComparison.Ordinal)))
-                continue;                                                                                      // not deleted yet: the run or its resume handles it
+            if (inputs.DeletingFolders.Any(f => f.StartsWith(runId + ".deleting-", StringComparison.Ordinal))) continue;   // the resume above handled it
+            if (Directory.Exists(Path.Combine(ctx.Root, runId)))
+            {
+                // L-FG3 (5.6): the 2015 was written but the folder was never renamed (a crash before the rename). It is an ORPHAN: closed with 2017 deletion_not_started, never a resume or recovery
+                await Refuse(runId, "deletion_not_started");
+                MarkNotStarted(ctx.Root, runId);
+                continue;
+            }
             // the folder is absent: the engine removed it before a crash, or something outside the engine did; the event says which facts are known (review L-d of #156)
             if (!await ctx.DeletedRecorded(runId, ct))
                 await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={runId} resumed=yes recovered=audit folder=absent destination=primary", ct);
             WriteCompleted(ctx.Root, runId);
             resumed++;
         }
+        // never delete NEW runs while backups are failing, stale, partial, untested or unreadable
+        if (ctx.BackupStatusCode != "ok") { await Refuse("*", "backups_not_current"); return new(deleted, skipped, resumed); }
         // clock sanity
         var newestFinished = inputs.Runs.Where(r => r.Complete).Select(r => r.FinishedUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
         if (ctx.Now < newestFinished || ctx.Now < LastDeletion(ctx.Root)) { await Refuse("*", "clock_inconsistent"); return new(deleted, skipped, resumed); }
@@ -517,12 +543,13 @@ internal static class RetentionExecutor
             var info = new DirectoryInfo(dir);
             if (!info.Exists || info.LinkTarget is not null || !BackupSet.IsInside(BackupSet.RealPath(dir), ctx.Root) || !RetentionInventory.Inspect(dir).Clean) { await Refuse(candidate.RunId, "run_not_clean"); continue; }
 
+            if (!await ProtectionHolds()) return new(deleted, skipped, resumed);                        // a destination that stops qualifying mid-run stops the run (4)
             await ctx.Audit(BackupAuditEvents.DeletionStarted, $"backup deletion started operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} reasons=none destination=primary", ct);   // audit first
             WriteTombstone(ctx.Root, candidate.RunId, candidate.StatusSha256!, ctx.Now);
             var renamed = RenameForDeletion(dir, ctx.Options, seam);
             int files; long bytes;
-            try { (files, bytes) = DeleteRunFolder(renamed, ctx.Options, seam); }
-            catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder") { await Refuse(candidate.RunId, ex.Code); continue; }   // left for the operator
+            try { (files, bytes) = DeleteRunFolder(renamed, ctx.Options, seam, protection: current); }
+            catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder" or "destination_protection_missing") { await Refuse(candidate.RunId, ex.Code); continue; }   // left for the operator
             await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} files={files} bytes={bytes} tombstone=yes resumed=no destination=primary", ct);
             WriteCompleted(ctx.Root, candidate.RunId);
             deleted.Add(candidate.RunId);
@@ -557,6 +584,7 @@ internal static class RetentionExecutor
         Hasm.Infrastructure.Audit.AuditFilePermissions.CreateOwnerOnlyDirectory(dir);
         foreach (var name in new[] { SignedDocuments.RunStatusFileName, SignedDocuments.RunStatusFileName + SignedDocuments.SignatureSuffix })
             if (!File.Exists(Path.Combine(dir, name))) BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(dir, name), File.ReadAllBytes(Path.Combine(root, runId, name)));
+        File.Delete(Path.Combine(dir, NotStartedMarker));                                                    // our own marker: a new genuine deletion of this run supersedes the orphan closure
         if (!File.Exists(Path.Combine(dir, RetentionInventory.DeletedMarker)))
             BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(dir, RetentionInventory.DeletedMarker), JsonSerializer.SerializeToUtf8Bytes(new Tombstone(1, runId, now, statusSha256), Json));
     }
@@ -568,7 +596,8 @@ internal static class RetentionExecutor
         if (!Directory.Exists(dir)) return [];
         return new DirectoryInfo(dir).EnumerateDirectories()
             .Where(d => d.LinkTarget is null && BackupRunFiles.IsRunId(d.Name)
-                        && File.Exists(Path.Combine(d.FullName, RetentionInventory.DeletedMarker)) && !File.Exists(Path.Combine(d.FullName, RetentionInventory.CompletedMarker)))
+                        && File.Exists(Path.Combine(d.FullName, RetentionInventory.DeletedMarker)) && !File.Exists(Path.Combine(d.FullName, RetentionInventory.CompletedMarker))
+                        && !File.Exists(Path.Combine(d.FullName, NotStartedMarker)))
             .Select(d => d.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
     }
 
@@ -594,9 +623,10 @@ internal static class RetentionExecutor
     /// the file is deleted. Each must not be a link and must still resolve INSIDE the deleting folder; otherwise the walk stops with <c>path_escaped_deleting_folder</c> and the remainder is left for
     /// the operator. <paramref name="beforeDescend"/> is a test hook only (it lets a test swap an entry between the enumeration and the descent).
     /// </summary>
-    internal static (int Files, long Bytes) DeleteRunFolder(string deletingFolder, RetentionOptions options, RetentionGateOverride? seam, Action<string>? beforeDescend = null)
+    internal static (int Files, long Bytes) DeleteRunFolder(string deletingFolder, RetentionOptions options, RetentionGateOverride? seam, Action<string>? beforeDescend = null, ProtectionResult? protection = null)
     {
         RequireGate(options, seam);
+        RequireProtection(protection, seam);
         if (!RetentionInventory.DeletingFolder().IsMatch(Path.GetFileName(deletingFolder))) throw new BackupException("not_a_deleting_folder");
         var root = new DirectoryInfo(deletingFolder);
         if (root.LinkTarget is not null) throw new BackupException("symbolic_link_refused");
@@ -625,6 +655,18 @@ internal static class RetentionExecutor
         Remove(deletingFolder);
         return (files, bytes);
     }
+
+    /// <summary>The D-230 check as part of the lowest-level routine's first statement (S8d-2): nothing is removed without a sufficient, fresh protection result, except through the test seam.</summary>
+    private static void RequireProtection(ProtectionResult? protection, RetentionGateOverride? seam)
+    {
+        if (seam is null && protection is not { Sufficient: true }) throw new BackupException("destination_protection_missing");
+    }
+
+    private const string NotStartedMarker = "not-started.json";
+
+    /// <summary>L-FG3: marks an orphan 2015 as closed so it is reported once; a later genuine deletion of the run removes the marker.</summary>
+    private static void MarkNotStarted(string root, string runId) =>
+        BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, runId, NotStartedMarker), JsonSerializer.SerializeToUtf8Bytes(new Completion(1, runId), Json));
 
     private static void RequireGate(RetentionOptions options, RetentionGateOverride? seam)
     {
