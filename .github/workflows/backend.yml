@@ -330,7 +330,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3431 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3537 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -649,5 +649,7 @@ jobs:
                 "DocumentPrintServiceTests": 10, "PrintEndpointTests": 7, "BankReconciliationEndpointTests": 9, "RecurringEndpointTests": 6, "ReconciliationIsolationTests": 4, "RecurringIsolationTests": 3, "SupportBundleDataSourceDatabaseTests": 5, "PrintVoucherBranchAuthorizationTests": 1,
                 # LW-M13 intake (raise-only DP-02 registry bookkeeping): ten new PostgreSQL classes under Lw13/, counts from source ([PostgresFact], no theories) = 29: CommercialReconciliationEndpointTests 4, MigrationTemplateEndpointTests 4, ClearingBalanceEndpointTests 6, PurchaseDocumentEndpointTests 4, PurchaseDocumentIsolationTests 2, PurchaseAccountingEndpointTests 4, PurchaseAccountingIsolationTests 1, SalesDocumentEndpointTests 2, SalesDocumentIsolationTests 1, Lw13RouteHardeningTests 1. Local executed 29 (18 passed, 11 failed before its fixes); NOT YET EXECUTED by Cloud: the lead runs them via cloud-validate.sh and corrects this line if discovery differs.
                 "CommercialReconciliationEndpointTests": 4, "MigrationTemplateEndpointTests": 4, "ClearingBalanceEndpointTests": 6, "PurchaseDocumentEndpointTests": 4, "PurchaseDocumentIsolationTests": 2, "PurchaseAccountingEndpointTests": 4, "PurchaseAccountingIsolationTests": 1, "SalesDocumentEndpointTests": 2, "SalesDocumentIsolationTests": 1, "Lw13RouteHardeningTests": 1,
+                # LW-M13 non-PostgreSQL classes of the same assembly (raise-only DP-02 registry bookkeeping; the shard gate discovers every class of the assembly): plain tests, exact executed counts (theory rows counted individually) from a local TRX of these 13 classes: 106 passed, 0 skipped, equal to the Local evidence
+                "ClearingBalanceBodyTests": 3, "ClearingBalanceRoutesNoDatabaseTests": 1, "CommercialReconciliationBodyTests": 3, "Lw13RouteHardeningNoDatabaseTests": 2, "Lw13RoutesNoDatabaseTests": 2, "MigrationTemplateEndpointBodyTests": 23, "MigrationTemplateRoutesNoDatabaseTests": 9, "PurchaseAccountingBodyTests": 18, "PurchaseAccountingRoutesNoDatabaseTests": 1, "PurchaseDocumentBodyTests": 31, "PurchaseDocumentRoutesNoDatabaseTests": 1, "SalesDocumentBodyTests": 11, "SalesDocumentRoutesNoDatabaseTests": 1
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
