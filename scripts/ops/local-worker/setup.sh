@@ -35,7 +35,10 @@ cd "$DIR"
 BASE_SHA="$(git rev-parse --verify "${BASE}^{commit}")"
 git checkout --quiet -b "local/${TASK}" "$BASE_SHA"
 ROOT_ABS="$(cd "$ROOT" && pwd)"
-git config credential.helper "store --file ${ROOT_ABS}/.git-credentials"
+# review H1: reset any inherited helper list (global/system helpers such as GCM), then the one store helper
+git config --unset-all credential.helper || true
+git config --add credential.helper ""
+git config --add credential.helper "store --file ${ROOT_ABS}/.git-credentials"
 if [ ! -f "${ROOT_ABS}/.git-credentials" ]; then
   echo "WARNING: ${ROOT_ABS}/.git-credentials is missing: the worker can validate and commit but NOT push. Owner, once, inside this distro (token typed at the prompt, never on a command line):" >&2
   echo "  ( umask 077; read -rsp 'user: ' U; echo; read -rsp 'token: ' T; echo; printf 'https://%s:%s@github.com\n' \"\$U\" \"\$T\" > '${ROOT_ABS}/.git-credentials' ); chmod 600 '${ROOT_ABS}/.git-credentials'" >&2

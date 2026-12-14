@@ -462,6 +462,32 @@ class SupervisedPush(SupBase):
         c = self.commit('README.md', 'changed\n'); self.evidence(c); self.refused('allow-list, protected')
     def test_deletion_in_range_is_refused(self):
         _git(self.w, 'rm', '-q', 'tests/ops/old.test.js'); _git(self.w, 'commit', '-q', '-m', 'rm'); self.evidence(_git(self.w, 'rev-parse', 'HEAD')); self.refused('deleted')
+    def test_h1_owner_global_credential_helper_and_insteadof_are_neutralised(self):
+        home = Path(self.tmp) / 'home'; home.mkdir(); log = Path(self.tmp) / 'helper.log'
+        (home / '.gitconfig').write_text(f'[credential]\n\thelper = !f() {{ echo called >> {log}; echo username=owner; echo password=OWNERSECRET; }}; f\n[url "/nonexistent/"]\n\tinsteadOf = {self.bare}\n')
+        _git(self.w, 'config', 'credential.helper', ''); _git(self.w, 'config', '--add', 'credential.helper', f'store --file {self.tmp}/.git-credentials')   # as setup.sh does
+        env = {**os.environ, 'HOME': str(home), 'XDG_CONFIG_HOME': str(home / 'x')}; env.pop('GIT_CONFIG_GLOBAL', None)
+        ctl = subprocess.run(['git', 'credential', 'fill'], cwd=self.w, env={**env, 'GIT_TERMINAL_PROMPT': '0'}, input='protocol=https\nhost=github.com\n\n', capture_output=True, text=True)
+        self.assertNotIn('OWNERSECRET', ctl.stdout); log.unlink(missing_ok=True)   # reset list already hides the global helper from the clone
+        # the push sees the global url rewrite unless neutralised: it must still reach the real bare origin
+        self.evidence(); old = dict(os.environ); os.environ.update({'HOME': str(home)})
+        try: ok, text = self.push()
+        finally: os.environ.clear(); os.environ.update(old)
+        self.assertTrue(ok, text); self.assertTrue(self.remote_head()); self.assertFalse(log.exists())
+        pe = self.m.push_env(); self.assertIn('GIT_CONFIG_GLOBAL=/dev/null', pe); self.assertIn('GIT_CONFIG_NOSYSTEM=1', pe); self.assertIn('GIT_TERMINAL_PROMPT=0', pe)
+        # with the push environment even a helper reached through the global config cannot answer
+        r = subprocess.run(['env', *pe, 'git', 'credential', 'fill'], cwd=self.w, env={**env}, input='protocol=https\nhost=github.com\n\n', capture_output=True, text=True)
+        self.assertNotIn('OWNERSECRET', r.stdout); self.assertFalse(log.exists())
+    def test_m1_rename_into_the_evidence_folder_after_validation_is_refused(self):
+        self.evidence(); _git(self.w, 'mv', 'tests/ops/a.test.js', 'docs/evidence/T1/a.txt'); _git(self.w, 'commit', '-q', '-m', 'rename'); self.refused('other than docs/evidence/T1')
+    def test_l2_l3_config_with_push_altering_settings_is_refused_for_every_entry(self):
+        self.evidence(); s = self.s()
+        for sec in ('[include]\n\tpath = /x', '[remote.origin]\n\tpushurl = x', '[push]\n\tfollowTags = true', '[push]\n\tdefault = matching', '[remote]\n\tpushDefault = origin', '[branch "local/T1"]\n\tpushRemote = origin', '[includeIf "gitdir:/"]\n\tpath = /x'):
+            cfg = self.w / '.git/config'; keep = cfg.read_text(); cfg.write_text(keep + '\n' + sec + '\n')
+            with self.assertRaises(RuntimeError, msg=sec): self.s()   # startup refuses ...
+            ok, text = self.m.supervised_push(s, ()); self.assertFalse(ok, sec); self.assertIn('REFUSED', text, sec)   # ... and so does the push itself (/push path)
+            self.assertIsNone(self.remote_head(), sec); cfg.write_text(keep)
+        _git(self.w, 'config', 'push.default', 'current'); self.assertTrue(self.push()[0])
     def test_extra_arguments_are_rejected_before_anything_runs(self):
         self.evidence()
         for extra in (('--force',), ('+HEAD:refs/heads/main',), ('--tags',), ('origin', 'HEAD:refs/heads/main'), ('--delete',), ('',)):

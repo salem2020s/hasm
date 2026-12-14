@@ -331,6 +331,8 @@ def remote_config_error(cfg):
     if remotes != {'origin'}: return f'the clone must have exactly one remote, origin (found: {sorted(remotes) or "none"})'
     if re.search(r'^\s*(pushurl|pushinsteadof|insteadof)\s*=|^\s*\[url\b', cfg, re.M | re.I): return 'the clone has a separate push URL or URL rewriting (not prepared by setup.sh)'
     if len(re.findall(r'^\s*url\s*=', cfg, re.M | re.I)) != 1: return 'origin must have exactly one url'
+    if re.search(r'^\s*\[(include|includeif)\b|^\s*\[remote\.', cfg, re.M | re.I): return 'the clone config uses include sections or the legacy [remote.x] syntax'
+    if re.search(r'^\s*(followtags|pushdefault|pushremote)\s*=|^\s*default\s*=\s*(?!\s|simple\b|current\b)', cfg, re.M | re.I): return 'the clone config changes push behaviour (followTags, pushDefault, pushRemote or push.default)'
     if 'no-push://' in cfg: return 'the clone still carries the obsolete no-push marker (re-run setup.sh)'
     return None
 
@@ -414,7 +416,7 @@ def run_approved(s, entry_id, args=(), out_limit=8000):
 
 
 def git_argv(*a):
-    return ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'git', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
+    return ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'GIT_CONFIG_GLOBAL=/dev/null', 'git', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
             '-c', 'user.name=' + IDENTITY[0], '-c', 'user.email=' + IDENTITY[1], '-c', 'commit.gpgsign=false'] + list(a)
 
 
@@ -445,11 +447,19 @@ PUSH_CMD = 'hasm-push'
 PUSH_RE = re.compile(r'^Validated HEAD: ([0-9a-f]{40})[ \t]*$', re.M)
 
 
+def push_env():
+    """Review H1: the owner's global/system Git config (credential helpers incl. GCM, url.insteadOf) is neutralised; only the clone's own config (empty helper reset + the store file) applies."""
+    return ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'GIT_CONFIG_GLOBAL=/dev/null', 'XDG_CONFIG_HOME=/nonexistent-hasm-xdg']
+
+
 def supervised_push(s, extra=(), timeout=300):
     """Thin wrapper around `git push origin HEAD:refs/heads/local/<task>` (no arguments accepted). Returns (ok, text). Refuses unless: branch is exactly local/<task>, tracked tree clean,
     base..HEAD passes the finish scope check (allowed_write: allow-list and protected set; only A/M of regular files), and docs/evidence/<task>/VALIDATION.md in HEAD names a `Validated HEAD:`
     commit that is an ancestor of HEAD with only docs/evidence/<task>/** changed after it."""
     if extra: return False, 'REFUSED: push takes no arguments (no refspec, tags, --force or deletes)'
+    try: why = remote_config_error((Path(s['cwd']) / '.git' / 'config').read_text(encoding='utf-8'))
+    except OSError as exc: why = f'cannot read the clone config: {exc}'
+    if why: return False, 'REFUSED: ' + why
     task = s['task']; ref = f'local/{task}'
     def g(*a, t=120):
         rc, out = run_argv(s, git_argv(*a), t, clean=True); return rc, out
@@ -473,10 +483,10 @@ def supervised_push(s, extra=(), timeout=300):
     if len(found) != 1: return False, f'REFUSED: {ev} must contain exactly one line "Validated HEAD: <40-hex>"'
     v = found[0]
     if g('cat-file', '-e', v + '^{commit}')[0] != 0 or g('merge-base', '--is-ancestor', v, 'HEAD')[0] != 0 or v == head: return False, 'REFUSED: the validated commit is not a proper ancestor of HEAD'
-    rc, out = g('diff', '--name-only', '-z', v, 'HEAD')
+    rc, out = g('diff', '--name-only', '--no-renames', '-z', v, 'HEAD')
     after = [x for x in out.split('\0') if x]
     if rc != 0 or any(not x.startswith(f'docs/evidence/{task}/') for x in after): return False, 'REFUSED: files other than docs/evidence/' + task + '/** changed after the validated commit: ' + ', '.join(x for x in after if not x.startswith(f'docs/evidence/{task}/'))[:300]
-    argv = ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'git', '-c', 'core.hooksPath=/dev/null', 'push', 'origin', f'HEAD:refs/heads/{ref}']
+    argv = push_env() + ['git', '-c', 'core.hooksPath=/dev/null', 'push', 'origin', f'HEAD:refs/heads/{ref}']
     try: rc, out = run_argv(s, argv, timeout)
     except subprocess.TimeoutExpired: return False, f'push TIMEOUT after {timeout}s'
     return rc == 0, f'$ git push origin HEAD:refs/heads/{ref}\nexit={rc}\n{out[-3000:]}' + (f'\npushed {head} (validated {v}) to {ref}' if rc == 0 else '')

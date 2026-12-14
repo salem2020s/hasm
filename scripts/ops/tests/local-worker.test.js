@@ -30,6 +30,7 @@ test('setup: isolated clone, no push path, no credential helper, no hooks, fixed
   assert.equal(git(d, 'remote', 'get-url', '--push', 'origin'), f.origin);
   assert.equal(spawnSync('git', ['config', '--get', 'remote.origin.pushurl'], { cwd: d, encoding: 'utf8' }).status, 1);
   assert.equal(git(d, 'config', '--get', 'credential.helper'), `store --file ${f.root}/.git-credentials`);
+  assert.deepEqual(execFileSync('git', ['config', '--get-all', 'credential.helper'], { cwd: d, encoding: 'utf8' }).split('\n').slice(0, -1), ['', `store --file ${f.root}/.git-credentials`], 'review H1: empty helper resets the inherited list, then the store helper');
   assert.ok(!fs.existsSync(path.join(f.root, '.git-credentials')), 'setup never creates the token file');
   assert.match(r.stderr, /\.git-credentials is missing/);
   assert.equal(git(d, 'config', '--get', 'core.hooksPath'), '/dev/null');

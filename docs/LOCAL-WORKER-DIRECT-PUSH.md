@@ -6,7 +6,7 @@ Status: owner instruction 2026-12-14 (Broker discontinued, `OWNER-2026-12-14-BRO
 
 1. A dedicated GitHub user for the Local worker with write access to this repository only.
 2. A fine-grained personal access token for that user: this repository only, permission Contents read and write, nothing else, expiry 90 days.
-3. ONE ruleset: target all branches except `local/**`; restrict creation, update and deletion; bypass list: repository admin. The user can then create and update only `local/**`.
+3. ONE branch ruleset: target all branches except `local/**`; restrict creation, update and deletion; bypass list: repository admin. Optionally a second ruleset on `local/**` that blocks force-push and deletion. A branch ruleset does NOT cover tags: add a tag ruleset (target all tags; restrict creation, update and deletion; bypass: admin) so the worker user cannot create or move tags. Residual if you skip these: the token can create tags and releases and, without the `local/**` force-push rule, rewrite other `local/*` branches. No workflow runs on these refs.
 
 ## One-time token file (owner, inside the worker WSL distro)
 
@@ -24,9 +24,9 @@ Owner command `/push` in the console, or the model runs exactly the word `hasm-p
 
 - branch is exactly `local/<task>`; tracked tree clean, nothing staged;
 - every file in `<base>..HEAD` is added or modified (regular files) and passes the same allow-list and protected-path check as `/commit` and `/finish`;
-- `docs/evidence/<task>/VALIDATION.md` in HEAD has exactly one line `Validated HEAD: <40-hex>`; that commit is a proper ancestor of HEAD and only `docs/evidence/<task>/**` changed after it (so the evidence is for exactly the code being pushed; the evidence commit is the only thing after the validated code).
+- `docs/evidence/<task>/VALIDATION.md` in HEAD has exactly one line `Validated HEAD: <40-hex>`; that commit is a proper ancestor of HEAD and only `docs/evidence/<task>/**` changed after it (the evidence commit is the only thing after the validated code). This is an honesty gate, not proof: the file is written by the worker, so it records that the worker claims to have validated that exact commit; Cloud's independent review and CI remain the actual verification.
 
-Then it runs the fixed argv `git push origin HEAD:refs/heads/local/<task>` (no force, no arguments, `GIT_TERMINAL_PROMPT=0`, 300 s timeout, output shown) and prints the pushed sha. Any argument (`--force`, refspec, tags, delete) is refused. Raw `git push` in Bash stays hard-denied. Startup refuses a clone with another remote, a `pushurl` or URL rewriting.
+Then it runs the fixed argv `git push origin HEAD:refs/heads/local/<task>` (no force, no arguments, `GIT_TERMINAL_PROMPT=0`, 300 s timeout, output shown) and prints the pushed sha. Any argument (`--force`, refspec, tags, delete) is refused. Raw `git push` in Bash stays hard-denied. Startup AND every push (`/push` and `hasm-push` alike) refuse a clone with another remote, a `pushurl`, URL rewriting, include sections, the legacy `[remote.x]` syntax, `push.followTags`, `push.default` other than simple/current, `remote.pushDefault` or `branch.<n>.pushRemote`. The owner's global and system Git configuration (credential helpers such as Git Credential Manager, `url.insteadOf`) is neutralised for every push (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), and `setup.sh` resets the clone's helper list (empty helper, then the store helper), so the owner's own token is never used or written to `.git-credentials`.
 
 ## Honest limits
 
