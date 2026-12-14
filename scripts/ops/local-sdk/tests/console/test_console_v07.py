@@ -36,6 +36,7 @@ class ClaudeSDKClient:
             yield ResultMessage('error_during_execution', True, 's1', 0.1); return
         t = SCRIPT['turns'].pop(0)
         if t.get('do'): t['do']()   # the turn's effect on the workdir (progress-marker tests)
+        if t.get('delay'): await asyncio.sleep(t['delay'])   # keeps the console busy so that input typed meanwhile is read while WORKING
         yield AssistantMessage([TextBlock(t.get('text', 'answer'))] + ([ToolUseBlock('Bash')] if t.get('tool') else []))
         SCRIPT['results'] += 1
         yield ResultMessage(t.get('subtype', 'success'), t.get('err', False), 's1', t['cost'], {'input_tokens': t['in'], 'output_tokens': t['out']})
@@ -608,7 +609,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 335)   # 12 more for the terminal-flood hook-up (non-TTY input, local control-sequence filter; helpers live inside the block) + 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 390)   # console-reliability change: only the added-lines cap grows (measured 386, about +56 hook-up lines in pilot(): system-prompt option, deferred /run, marker check, owner-first queue; helpers live inside the supervised block); removed cap 40 and kept ratio 0.80 are unchanged; earlier: 12 more for the terminal-flood hook-up (non-TTY input, local control-sequence filter; helpers live inside the block) + 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):
@@ -779,7 +780,7 @@ class NoProgress(SupBase):   # PR-779 review L7: an unlimited unattended session
         self.assertEqual(len(SCRIPT['prompts']), 1, out); self.assertIn('[Auto-continue stopped: maximum runtime reached]', out); self.assertIn('maximum runtime', self.stop_reason())
         SCRIPT.update({'prompts': [], 'results': 0})
         rc, out = self.run_auto([self.T(do=self.write(f'docs/evidence/t1/b{i}.md', 'x')) for i in range(3)] + [self.T(text='ALL_TASKS_COMPLETE')], ['--max-runtime-hours', '5'])
-        self.assertEqual(len(SCRIPT['prompts']), 4, out); self.assertNotIn('maximum runtime', out)
+        self.assertEqual(len(SCRIPT['prompts']), 4, out); self.assertNotIn('[Auto-continue stopped: maximum runtime reached]', out)
         self.assertFalse(self.m.runtime_exceeded(0, None, 10 ** 9), 'no limit by default'); self.assertTrue(self.m.runtime_exceeded(0, 1, 3600)); self.assertFalse(self.m.runtime_exceeded(0, 1, 3599))
     def test_stop_reason_is_not_written_through_a_symlink(self):
         s = self.s(); lw = Path(self.wd) / '.local-worker'; tgt = self.outside / 'victim'; tgt.write_text('keep')
