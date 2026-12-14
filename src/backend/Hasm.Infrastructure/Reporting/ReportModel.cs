@@ -115,8 +115,12 @@ public sealed record ReportParameter(string Name, string Kind, bool Required, st
 public sealed record ReportDefinition(
     string Id, string TitleAr, string TitleEn, string ViewPermission, string ExportPermission, IReadOnlyList<ReportParameter> Parameters, IReadOnlyList<ReportColumn> Columns,
     IReadOnlyList<string> Formats, bool SupportsComparison, bool SupportsGrouping,
-    /// <summary>A second permission the caller must also hold (anywhere) for the report to be listed: the cash movement report needs the cash-account view as well as the ledger-report view. Discovery only; the endpoint authorizes both again on every call.</summary>
-    string? AlsoRequiresView = null);
+    /// <summary>A second permission (or, with '|' between codes, any one of several alternatives) the caller must also hold (anywhere) for the report to be listed: the cash movement report needs the cash-account view as well as the ledger-report view. Discovery only; the endpoint authorizes both again on every call.</summary>
+    string? AlsoRequiresView = null)
+{
+    /// <summary>The permission codes of <see cref="AlsoRequiresView"/>: a single code, or several separated by '|' meaning ANY ONE of them suffices (the family-bound commercial reports need the purchasing OR the sales view; each call is still authorized per family by the endpoint). Empty when the definition has no second permission. Never a widening: the first, mandatory view permission is checked separately.</summary>
+    public IReadOnlyList<string> AlsoRequiresAny => AlsoRequiresView is null ? [] : AlsoRequiresView.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
 
 /// <summary>The registry of report definitions. Statements are added by the statements slice.</summary>
 public static class ReportDefinitions
