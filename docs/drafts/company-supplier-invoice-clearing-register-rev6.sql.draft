@@ -337,10 +337,13 @@ END $$;
 CREATE TRIGGER supplier_invoice_clearing_tr_journal AFTER INSERT OR UPDATE ON [[JournalEntry.Table]] FOR EACH ROW
     WHEN (NEW.[[JournalEntry.Reverses]] IS NOT NULL OR NEW.[[JournalEntry.Status]] <> 4) EXECUTE FUNCTION supplier_invoice_clearing_journal_guard();
 
--- R6-1b (b): the converse. A Kind 3 (returns) link from a goods receipt line that already has register rows is refused, because the return could consume the same GRNI without a kind 2 row. IMMEDIATE, AFTER INSERT, restricted to Kind 3.
+-- R6-1b (b): the converse. SIDE EFFECTS (L-6): once a receipt line has ANY clearing row, EVERY Kind 3 link from that receipt line is refused: an invoiced return must link from the supplier INVOICE line, and the uninvoiced remainder of a partly invoiced line cannot be returned until kind 2 exists. A Kind 3 (returns) link from a goods receipt line that already has register rows is refused, because the return could consume the same GRNI without a kind 2 row. IMMEDIATE, AFTER INSERT, restricted to Kind 3.
 CREATE FUNCTION supplier_invoice_clearing_return_link_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE rl_doc uuid; rl_no integer;
 BEGIN
+    -- review M-3: like the insert guard, READ COMMITTED is required (a REPEATABLE READ or SERIALIZABLE link writer could read a snapshot that misses a register row committed meanwhile). RELIANCE, stated: the 0030 link guard locks the receipt line
+    -- when it creates a link, and the insert guard locks the same receipt line FOR NO KEY UPDATE, so under READ COMMITTED the two writers serialize on that line and the later one sees the earlier one's committed row or link; this trigger takes no lock of its own.
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'supplier invoice clearing requires READ COMMITTED'; END IF;
     SELECT l.[[CommercialDocumentLine.DocumentId]], l.[[CommercialDocumentLine.LineNo]] INTO rl_doc, rl_no FROM [[CommercialDocumentLine.Table]] l WHERE l.[[CommercialDocumentLine.Id]] = NEW.[[DocumentLink.FromLineId]];
     IF FOUND AND EXISTS (SELECT 1 FROM supplier_invoice_clearing c WHERE c.receipt_document_id = rl_doc AND c.receipt_line_no = rl_no) THEN
         RAISE EXCEPTION 'return_recorded_kind_not_enabled'; END IF;
