@@ -1,0 +1,5143 @@
+{
+ "_comment": "Machine-readable source evidence behind docs/ROADMAP-RECONCILIATION-2026-12-13.md section 17 and docs/UNWIRED-INVENTORY-2026-12-13.md. Refresh incrementally with scripts/ops/roadmap-evidence-refresh.js --base <stamp.mainSha>; classes are only changed by a human after reading the code (the tool reports candidates and drift).",
+ "schema": {
+  "classes": [
+   "COMPLETE",
+   "INACTIVE",
+   "UNWIRED",
+   "PARTIAL",
+   "NOT_IMPLEMENTED",
+   "IN_PROGRESS",
+   "MIXED"
+  ],
+  "activated": "live behaviour reachable in the production composition and enabled by default (nothing is released)",
+  "count": "number of tracker slices the entry represents (default 1)",
+  "carried": "component of a phase outside the 14 phases re-verified on 2026-12-13; class carried from reconciliation section 16.2 with the grep re-run"
+ },
+ "stamp": {
+  "mainSha": "152851e2",
+  "mainShaNote": "origin/main when verified (PR 796 Batch D merge); git rev-parse origin/main",
+  "verifiedAt": "2026-12-13",
+  "verifiedPhases": [
+   "3.8C",
+   "3.8D",
+   "3.13",
+   "3.14",
+   "3.18",
+   "3.19",
+   "3.22",
+   "3.27",
+   "4.0",
+   "4.1",
+   "4.3",
+   "4.5",
+   "5.1",
+   "5.2"
+  ],
+  "cloneShallow": true,
+  "shaNote": "evidence short SHAs are git log -1 of the last change to the file on a shallow clone; older history may show a merge commit"
+ },
+ "phases": {
+  "3.8C": [
+   {
+    "id": "S1a",
+    "title": "Shared tracking flag rule and CQ-15 pre-check",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "TrackingFlagRules"
+    ],
+    "tests": [
+     "TrackingFlagRulesTests"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "TrackingFlagRules": {
+       "at": "src/backend/Hasm.Infrastructure/Imports/InventoryImportAdapters.cs:482",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "TrackingFlagRulesTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingFlagRulesTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Imports/InventoryImportAdapters.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackingFlagRulesTests.cs"
+    ]
+   },
+   {
+    "id": "S1b",
+    "title": "Lot/serial registers and item tracking flags (company 0054)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/schema/company-0054-lot-serial-registers.cjs"
+    ],
+    "tests": [
+     "LotSerialRegistersTests",
+     "StockItemTrackingFlagsTests"
+    ],
+    "wiring": "none",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "LotSerialRegistersTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs"
+      },
+      "StockItemTrackingFlagsTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/StockItemTrackingFlagsTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0054-lot-serial-registers.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/StockItemTrackingFlagsTests.cs",
+     "tools/schema/company-0054-lot-serial-registers.cjs"
+    ]
+   },
+   {
+    "id": "S2.0",
+    "title": "Engine opt-in (TrackedItemsAccepted) and caller enumeration",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "TrackedItemsAccepted"
+    ],
+    "tests": [
+     "TrackedEngineOptInTests"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "TrackedItemsAccepted": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CostingModel.cs:32",
+       "sha": "85187871"
+      }
+     },
+     "tests": {
+      "TrackedEngineOptInTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedEngineOptInTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CostingModel.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedEngineOptInTests.cs"
+    ]
+   },
+   {
+    "id": "S2a",
+    "title": "Tracking ledger schema and gate storage (company 0056)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/schema/company-0056-tracking-ledger.cjs"
+    ],
+    "symbols": [
+     "TrackingGate"
+    ],
+    "tests": [
+     "TrackingLedgerTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF; activation per company via offline admin (S2f)",
+    "evidence": {
+     "symbols": {
+      "TrackingGate": {
+       "at": "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs:173",
+       "sha": "f57ea748"
+      }
+     },
+     "tests": {
+      "TrackingLedgerTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0056-tracking-ledger.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs",
+     "tools/schema/company-0056-tracking-ledger.cjs"
+    ]
+   },
+   {
+    "id": "S2b",
+    "title": "Tracking reconciliation triggers and OFF-rule (company 0057)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/schema/company-0057-tracking-reconciliation.cjs"
+    ],
+    "tests": [
+     "TrackingLedgerTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "TrackingLedgerTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0057-tracking-reconciliation.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tests/integration/Hasm.Database.IntegrationTests/LotSerialRegistersTests.cs",
+     "tools/schema/company-0057-tracking-reconciliation.cjs"
+    ]
+   },
+   {
+    "id": "S2c",
+    "title": "Receipts of tracked items",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "StockTrackingRules"
+    ],
+    "tests": [
+     "TrackedReceiptTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {
+      "StockTrackingRules": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/StockDocumentService.cs:273",
+       "sha": "c1e2e097"
+      }
+     },
+     "tests": {
+      "TrackedReceiptTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedReceiptTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Inventory/StockDocumentService.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedReceiptTests.cs"
+    ]
+   },
+   {
+    "id": "S2d",
+    "title": "Issues and transfers of tracked items",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "tests": [
+     "TrackedIssueTransferTests",
+     "TrackedIssueNegativeMixTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "TrackedIssueTransferTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedIssueTransferTests.cs"
+      },
+      "TrackedIssueNegativeMixTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedIssueNegativeMixTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedIssueTransferTests.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedIssueNegativeMixTests.cs"
+    ]
+   },
+   {
+    "id": "S2e",
+    "title": "Reversal of tracked postings",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "tests": [
+     "TrackedReversalTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "TrackedReversalTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedReversalTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedReversalTests.cs"
+    ]
+   },
+   {
+    "id": "S3a",
+    "title": "Expiry: refusal of expired dispatch, expiry required, identification reads",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "TrackingExpiryStates"
+    ],
+    "tests": [
+     "TrackedExpiryTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {
+      "TrackingExpiryStates": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/TrackingBalanceRead.cs:24",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "TrackedExpiryTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackedExpiryTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Inventory/TrackingBalanceRead.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackedExpiryTests.cs"
+    ]
+   },
+   {
+    "id": "S2f",
+    "title": "Audited activation action and CQ-15 reconciliation tooling (offline Hasm.Admin)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "TrackingActivationService"
+    ],
+    "tests": [
+     "TrackingActivationTests",
+     "TrackingAcknowledgementTests"
+    ],
+    "wiring": "admin",
+    "paths": [
+     "tools/schema/company-0062-tracking-ack.cjs"
+    ],
+    "evidence": {
+     "symbols": {
+      "TrackingActivationService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:978",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {
+      "TrackingActivationTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingActivationTests.cs"
+      },
+      "TrackingAcknowledgementTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingAcknowledgementTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0062-tracking-ack.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "TrackingActivationService -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackingActivationTests.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackingAcknowledgementTests.cs",
+     "tools/schema/company-0062-tracking-ack.cjs"
+    ]
+   },
+   {
+    "id": "S3b",
+    "title": "Privileged audited expiry correction (company 0059)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ExpiryCorrectionService",
+     "ExpiryCorrectionManagementService"
+    ],
+    "tests": [
+     "ExpiryCorrectionTests"
+    ],
+    "paths": [
+     "tools/schema/company-0059-expiry-correction.cjs"
+    ],
+    "wiring": "either",
+    "who": "Cloud (route + permission wiring); Codex (UI)",
+    "missing": "no HTTP route or Admin command reaches ExpiryCorrectionService",
+    "evidence": {
+     "symbols": {
+      "ExpiryCorrectionService": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs:45",
+       "sha": "452de585"
+      },
+      "ExpiryCorrectionManagementService": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs:147",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "ExpiryCorrectionTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/ExpiryCorrectionDrillTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0059-expiry-correction.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Inventory/ExpiryCorrection.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/ExpiryCorrectionDrillTests.cs",
+     "tools/schema/company-0059-expiry-correction.cjs"
+    ]
+   },
+   {
+    "id": "S3c",
+    "title": "Expired-stock disposal exit",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ExpiredStockDisposal"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Inventory/"
+    ],
+    "blocker": "OQ-1 (CQ-16 mapping shape, owner)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ExpiredStockDisposal": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "S4a",
+    "title": "Stocktake and adjustment per lot and serial (company 0063)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/schema/company-0063-stocktake-tracking-count.cjs"
+    ],
+    "tests": [
+     "StocktakeTrackingCountTests"
+    ],
+    "wiring": "none",
+    "blocker": "gate default OFF",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "StocktakeTrackingCountTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/StocktakeTrackingCountTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0063-stocktake-tracking-count.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tests/integration/Hasm.Database.IntegrationTests/StocktakeTrackingCountTests.cs",
+     "tools/schema/company-0063-stocktake-tracking-count.cjs"
+    ]
+   },
+   {
+    "id": "S4b",
+    "title": "Tracking reassignment document (company 0061)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "TrackingReassignmentService"
+    ],
+    "tests": [
+     "TrackingReassignmentTests"
+    ],
+    "paths": [
+     "tools/schema/company-0061-tracking-reassignment.cjs"
+    ],
+    "wiring": "either",
+    "who": "Cloud (route decision: StockTrackingEndpoints states no HTTP route by design)",
+    "missing": "no HTTP route or Admin command",
+    "evidence": {
+     "symbols": {
+      "TrackingReassignmentService": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/TrackingReassignment.cs:60",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "TrackingReassignmentTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingReassignmentTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/company-0061-tracking-reassignment.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Inventory/TrackingReassignment.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackingReassignmentTests.cs",
+     "tools/schema/company-0061-tracking-reassignment.cjs"
+    ]
+   },
+   {
+    "id": "S5",
+    "title": "Tracking settings, balances, trace reads (API and shared UI)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "StockTrackingEndpoints",
+     "TrackingBalanceService",
+     "TrackingTraceService"
+    ],
+    "tests": [
+     "StockTrackingApiTests",
+     "TrackingBalanceReadTests"
+    ],
+    "paths": [
+     "src/frontend/apps/web/src/pages/StockTrackingBalances.tsx"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "StockTrackingEndpoints": {
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:30",
+       "sha": "452de585"
+      },
+      "TrackingBalanceService": {
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:16",
+       "sha": "452de585"
+      },
+      "TrackingTraceService": {
+       "at": "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs:18",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "StockTrackingApiTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/EndpointPermissionMatrixTests.cs"
+      },
+      "TrackingBalanceReadTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/TrackingBalanceReadTests.cs"
+      }
+     },
+     "paths": {
+      "src/frontend/apps/web/src/pages/StockTrackingBalances.tsx": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "StockTrackingEndpoints -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+      "StockTrackingEndpoints -> src/backend/Hasm.Api/Program.cs",
+      "TrackingBalanceService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+      "TrackingTraceService -> src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/StockTrackingEndpoints.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/EndpointPermissionMatrixTests.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/TrackingBalanceReadTests.cs",
+     "src/frontend/apps/web/src/pages/StockTrackingBalances.tsx"
+    ]
+   },
+   {
+    "id": "S6",
+    "title": "Returns of tracked goods",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "TrackedReturn"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Sales/",
+     "src/backend/Hasm.Infrastructure/Inventory/"
+    ],
+    "blocker": "OQ-5 commercial-return dependency",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "TrackedReturn": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "R",
+    "title": "Reservations (separate stock-allocation contract, D-257)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "StockReservation"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Inventory/"
+    ],
+    "blocker": "separate contract not started",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "StockReservation": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.8D": [
+   {
+    "id": "A",
+    "title": "Classification evidence and plan guard reads",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "ClassificationEvidence",
+     "PlanGuardReader"
+    ],
+    "tests": [
+     "ClassificationEvidenceTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud (Critical, Opus)",
+    "evidence": {
+     "symbols": {
+      "ClassificationEvidence": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/ClassificationEvidence.cs:45",
+       "sha": "87ad417a"
+      },
+      "PlanGuardReader": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/ClassificationEvidence.cs:227",
+       "sha": "87ad417a"
+      }
+     },
+     "tests": {
+      "ClassificationEvidenceTests": {
+       "files": 3,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/ClassificationEvidenceTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/ClassificationEvidence.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/ClassificationEvidenceTests.cs"
+    ]
+   },
+   {
+    "id": "B",
+    "title": "Cost-flow snapshot, comparison and impact preview",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "CostFlowSnapshot",
+     "CostFlowComparison",
+     "CostImpactPreview"
+    ],
+    "wiring": "either",
+    "who": "Cloud (Critical, Opus)",
+    "evidence": {
+     "symbols": {
+      "CostFlowSnapshot": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:18",
+       "sha": "452de585"
+      },
+      "CostFlowComparison": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CostFlowComparison.cs:18",
+       "sha": "452de585"
+      },
+      "CostImpactPreview": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CostImpactPreview.cs:8",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CostFlowComparison.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CostImpactPreview.cs"
+    ]
+   },
+   {
+    "id": "C",
+    "title": "Compensation calculator and date guard",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "CompensationCalculator",
+     "CompensationDateGuard"
+    ],
+    "wiring": "either",
+    "who": "Cloud (Critical, Opus)",
+    "evidence": {
+     "symbols": {
+      "CompensationCalculator": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationCalculator.cs:25",
+       "sha": "452de585"
+      },
+      "CompensationDateGuard": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationDateGuard.cs:11",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationCalculator.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CompensationDateGuard.cs"
+    ]
+   },
+   {
+    "id": "D",
+    "title": "Compensation plan storage and approval (company 0036)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "CompensationPlanService",
+     "CompensationPlanApproval",
+     "CompensationPlanBinding"
+    ],
+    "paths": [
+     "tools/schema/company-0036-plan-execution.cjs"
+    ],
+    "wiring": "either",
+    "who": "Cloud (Critical, Opus)",
+    "missing": "no endpoint or Admin command (planned wiring slice E4)",
+    "evidence": {
+     "symbols": {
+      "CompensationPlanService": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanStorage.cs:116",
+       "sha": "452de585"
+      },
+      "CompensationPlanApproval": {
+       "at": "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs:200",
+       "sha": "f57ea748"
+      },
+      "CompensationPlanBinding": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:63",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0036-plan-execution.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanStorage.cs",
+     "src/backend/Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs",
+     "tools/schema/company-0036-plan-execution.cjs"
+    ]
+   },
+   {
+    "id": "E1",
+    "title": "Replay derivation (pure)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "ReplaySchedule",
+     "EpochSchedule"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "ReplaySchedule": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs:58",
+       "sha": "452de585"
+      },
+      "EpochSchedule": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:184",
+       "sha": "08cafdf9"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs"
+    ]
+   },
+   {
+    "id": "E1b",
+    "title": "Epoch content as data and T2 epoch text",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "EpochContent",
+     "EpochText"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "EpochContent": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:185",
+       "sha": "08cafdf9"
+      },
+      "EpochText": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:186",
+       "sha": "08cafdf9"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs"
+    ]
+   },
+   {
+    "id": "E2a",
+    "title": "Guarded exception in the engine (epoch write scope)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "EpochWriteScope"
+    ],
+    "paths": [
+     "tools/schema/company-0043-replay-epoch-commit.cjs"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "EpochWriteScope": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:214",
+       "sha": "08cafdf9"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0043-replay-epoch-commit.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs",
+     "tools/schema/company-0043-replay-epoch-commit.cjs"
+    ]
+   },
+   {
+    "id": "E2b",
+    "title": "Entry-level storno and rebook writers, event hook",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "EventPostingIdReader"
+    ],
+    "paths": [
+     "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "EventPostingIdReader": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/EventPostingIdReader.cs:12",
+       "sha": "43173d06"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/EventPostingIdReader.cs",
+     "src/backend/Hasm.Infrastructure/Costing/CostReplayBlocks.cs"
+    ]
+   },
+   {
+    "id": "E2c",
+    "title": "Service answers and reader refusals",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "CostFlowSnapshot"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "CostFlowSnapshot": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs:18",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanApproval.cs"
+    ]
+   },
+   {
+    "id": "E3",
+    "title": "Executor orchestration (internal, unregistered)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "wiring only after CI (journal writer), P and E4/E5 exist; runtime INSERT grant is an owner decision (plan section 7); D-214",
+    "symbols": [
+     "CompensationPlanExecutor"
+    ],
+    "tests": [
+     "PlanExecutionEpochScopeTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud (Critical, Opus)",
+    "missing": "unregistered; E5 registration absent",
+    "evidence": {
+     "symbols": {
+      "CompensationPlanExecutor": {
+       "at": "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs:80",
+       "sha": "08cafdf9"
+      }
+     },
+     "tests": {
+      "PlanExecutionEpochScopeTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/PlanExecutionDisabledTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Costing/CompensationPlanExecutor.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/PlanExecutionDisabledTests.cs"
+    ]
+   },
+   {
+    "id": "CI",
+    "title": "Compensation journal writer (real ICompensationJournalWriter)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "class CompensationJournalWriter"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Costing/"
+    ],
+    "blocker": "owner contract, D-214",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "class CompensationJournalWriter": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "P",
+    "title": "Close-probe extension, compensation repair, audit-verification block",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "CompensationDraftRepair"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Costing/",
+     "src/backend/Hasm.Infrastructure/Inventory/InventoryValuationProbe.cs"
+    ],
+    "blocker": "depends on CI",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "CompensationDraftRepair": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E4E5",
+    "title": "Endpoint wiring, DI registration and full-matrix verification",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "CompensationPlanEndpoints"
+    ],
+    "watch": [
+     "src/backend/Hasm.Api/"
+    ],
+    "blocker": "depends on CI and P; runtime INSERT grant owner decision",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "CompensationPlanEndpoints": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "Q3",
+    "title": "Revaluation (REVALUATION-CONTRACT)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "Revaluation"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Costing/"
+    ],
+    "blocker": "3.8D-Q1..Q5 owner needs_review",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "Revaluation": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "Q4",
+    "title": "Cost-method conversion (CONVERSION-CONTRACT)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "CostMethodConversion"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Costing/"
+    ],
+    "blocker": "3.8D-Q4 owner",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "CostMethodConversion": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.13": [
+   {
+    "id": "merged-subslices",
+    "title": "Merged sub-slices S1a..S6, S3a-e, S4d-*, S5a/S5b, short close, NC S1-S3 (family-level verification; not re-enumerated per slice)",
+    "class": "MIXED",
+    "activated": false,
+    "count": 46,
+    "activatedCount": 1,
+    "symbols": [
+     "CommercialDocumentService",
+     "DocumentLinkService",
+     "CommercialAccountingService",
+     "CommercialDirectOutboundEffect",
+     "CommercialInboundEffect",
+     "CommercialDeliveryRevenueEffect",
+     "CommercialCogsReclassEffect",
+     "CommercialReconciliationService",
+     "TaxRecognitionMatrix",
+     "FxSettlementGate",
+     "PostedBusinessTransactionCounter"
+    ],
+    "tests": [
+     "NotificationCenterTests",
+     "NotificationCenterRouteTests"
+    ],
+    "wiring": "api",
+    "note": "Production registers only purchase_order, role 0, no effect (CommercialComposition.cs); effects exist but unregistered; 1 slice activated (PR 200 duplicate-policy); S4d-6d is MERGED (PR 471 merged 2026-12-04), the tracker text says open",
+    "evidence": {
+     "symbols": {
+      "CommercialDocumentService": {
+       "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:27",
+       "sha": "452de585"
+      },
+      "DocumentLinkService": {
+       "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:29",
+       "sha": "452de585"
+      },
+      "CommercialAccountingService": {
+       "at": "src/backend/Hasm.Api/Company/CommercialAccountingEndpoints.cs:15",
+       "sha": "452de585"
+      },
+      "CommercialDirectOutboundEffect": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs:33",
+       "sha": "452de585"
+      },
+      "CommercialInboundEffect": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs:46",
+       "sha": "452de585"
+      },
+      "CommercialDeliveryRevenueEffect": {
+       "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialDeliveryRevenueEffect.cs:27",
+       "sha": "452de585"
+      },
+      "CommercialCogsReclassEffect": {
+       "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs:88",
+       "sha": "452de585"
+      },
+      "CommercialReconciliationService": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialReconciliationService.cs:47",
+       "sha": "452de585"
+      },
+      "TaxRecognitionMatrix": {
+       "at": "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs:65",
+       "sha": "452de585"
+      },
+      "FxSettlementGate": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/FxSettlementGate.cs:15",
+       "sha": "09e00231"
+      },
+      "PostedBusinessTransactionCounter": {
+       "at": "src/backend/Hasm.Api/Company/CommercialEndpoints.cs:24",
+       "sha": "452de585"
+      }
+     },
+     "tests": {
+      "NotificationCenterTests": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/NotificationCenterTests.cs"
+      },
+      "NotificationCenterRouteTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Api.Tests/NotificationCenterRouteTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "CommercialDocumentService -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs",
+      "DocumentLinkService -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs",
+      "CommercialAccountingService -> src/backend/Hasm.Api/Company/CommercialAccountingEndpoints.cs",
+      "PostedBusinessTransactionCounter -> src/backend/Hasm.Api/Company/CommercialEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CommercialEndpoints.cs",
+     "src/backend/Hasm.Api/Company/CommercialAccountingEndpoints.cs",
+     "src/backend/Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs",
+     "src/backend/Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs",
+     "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialDeliveryRevenueEffect.cs",
+     "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs",
+     "src/backend/Hasm.Infrastructure/Commercial/CommercialReconciliationService.cs",
+     "src/backend/Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs",
+     "src/backend/Hasm.Infrastructure/Commercial/FxSettlementGate.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/NotificationCenterTests.cs",
+     "tests/integration/Hasm.Api.Tests/NotificationCenterRouteTests.cs"
+    ]
+   },
+   {
+    "id": "remaining-subslices",
+    "title": "Remaining: S4d3-5k (OQ-A/D-471/ODP-10), 5i/5j after D-527, S4d-8 activation, NC S4-S8, S7 cheque adapter (claude/nc-s7-cheques unmerged), others",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 28,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Commercial/",
+     "src/backend/Hasm.Infrastructure/CommercialAccounting/",
+     "src/backend/Hasm.Infrastructure/Inbox/"
+    ],
+    "blocker": "OQ-A, D-471, ODP-10 (D-529), V-12, D-576",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.14": [
+   {
+    "id": "S1",
+    "title": "Cash and bank account master (API, permissions, screen)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "CashAccountService",
+     "CashAccountManagementService"
+    ],
+    "paths": [
+     "src/frontend/apps/web/src/pages/CashAccounts.tsx"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "CashAccountService": {
+       "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:17",
+       "sha": "452de585"
+      },
+      "CashAccountManagementService": {
+       "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:19",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/frontend/apps/web/src/pages/CashAccounts.tsx": {
+       "sha": "33bf9e2c"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "CashAccountService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
+      "CashAccountManagementService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
+     "src/frontend/apps/web/src/pages/CashAccounts.tsx"
+    ]
+   },
+   {
+    "id": "S2a",
+    "title": "Cash vouchers backend without posting (company 0040)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "CashVoucherService",
+     "CashVoucherManagementService"
+    ],
+    "paths": [
+     "tools/schema/company-0040-cash-vouchers.cjs"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "CashVoucherService": {
+       "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:14",
+       "sha": "452de585"
+      },
+      "CashVoucherManagementService": {
+       "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:16",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0040-cash-vouchers.cjs": {
+       "sha": "4645695e"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "CashVoucherService -> src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
+      "CashVoucherManagementService -> src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
+      "CashVoucherManagementService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
+     "tools/schema/company-0040-cash-vouchers.cjs"
+    ]
+   },
+   {
+    "id": "S2b",
+    "title": "Voucher posting (D-522)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "CashVoucherPostingService"
+    ],
+    "wiring": "api",
+    "blocker": "D-214: cash_posting_not_enabled",
+    "evidence": {
+     "symbols": {
+      "CashVoucherPostingService": {
+       "at": "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs:16",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "CashVoucherPostingService -> src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs",
+      "CashVoucherPostingService -> src/backend/Hasm.Api/Company/CashVoucherPostingSetup.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashVoucherEndpoints.cs"
+    ]
+   },
+   {
+    "id": "S3a",
+    "title": "Cash transfers without posting (company 0041)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "CashTransferService",
+     "CashTransferManagementService"
+    ],
+    "paths": [
+     "tools/schema/company-0041-cash-transfers.cjs"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "CashTransferService": {
+       "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:14",
+       "sha": "19bfa117"
+      },
+      "CashTransferManagementService": {
+       "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:15",
+       "sha": "19bfa117"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0041-cash-transfers.cjs": {
+       "sha": "19bfa117"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "CashTransferService -> src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
+      "CashTransferManagementService -> src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
+      "CashTransferManagementService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
+     "tools/schema/company-0041-cash-transfers.cjs"
+    ]
+   },
+   {
+    "id": "S3b",
+    "title": "Transfer posting",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "CashTransferPostingService"
+    ],
+    "wiring": "api",
+    "blocker": "D-214: cash_posting_not_enabled",
+    "evidence": {
+     "symbols": {
+      "CashTransferPostingService": {
+       "at": "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs:15",
+       "sha": "19bfa117"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "CashTransferPostingService -> src/backend/Hasm.Api/Company/CashTransferEndpoints.cs",
+      "CashTransferPostingService -> src/backend/Hasm.Api/Company/CashTransferPostingSetup.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashTransferEndpoints.cs"
+    ]
+   },
+   {
+    "id": "S4",
+    "title": "Voucher and transfer screens",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "src/frontend/apps/web/src/pages/CashVouchers.tsx",
+     "src/frontend/apps/web/src/pages/CashTransfers.tsx",
+     "src/frontend/apps/web/src/cashVouchers.test.tsx",
+     "src/frontend/apps/web/src/cashTransfers.test.tsx"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "src/frontend/apps/web/src/pages/CashVouchers.tsx": {
+       "sha": "0d147bc9"
+      },
+      "src/frontend/apps/web/src/pages/CashTransfers.tsx": {
+       "sha": "027ba791"
+      },
+      "src/frontend/apps/web/src/cashVouchers.test.tsx": {
+       "sha": "04f68599"
+      },
+      "src/frontend/apps/web/src/cashTransfers.test.tsx": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/frontend/apps/web/src/pages/CashVouchers.tsx",
+     "src/frontend/apps/web/src/pages/CashTransfers.tsx",
+     "src/frontend/apps/web/src/cashVouchers.test.tsx",
+     "src/frontend/apps/web/src/cashTransfers.test.tsx"
+    ]
+   },
+   {
+    "id": "S5",
+    "title": "Cash movement report (backend, export, screen)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "CashMovementReportService"
+    ],
+    "paths": [
+     "src/frontend/apps/web/src/pages/CashMovementReport.tsx"
+    ],
+    "wiring": "api",
+    "note": "voucher navigation and type filter wait for voucher posting",
+    "evidence": {
+     "symbols": {
+      "CashMovementReportService": {
+       "at": "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs:21",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/frontend/apps/web/src/pages/CashMovementReport.tsx": {
+       "sha": "6f0b358f"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "CashMovementReportService -> src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
+      "CashMovementReportService -> src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/CashAccountEndpoints.cs",
+     "src/frontend/apps/web/src/pages/CashMovementReport.tsx"
+    ]
+   },
+   {
+    "id": "S6",
+    "title": "Close and reconciliation hardening, completeness pass",
+    "class": "PARTIAL",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "VoucherOwnedEntryProtection"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Cash/",
+     "src/backend/Hasm.Infrastructure/Ledger/"
+    ],
+    "missing": "completeness pass not evidenced in source (NOT VERIFIED)",
+    "evidence": {
+     "symbols": {
+      "VoucherOwnedEntryProtection": {
+       "at": "src/backend/Hasm.Infrastructure/Ledger/JournalService.cs:276",
+       "sha": "c1e2e097"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Ledger/JournalService.cs"
+    ]
+   },
+   {
+    "id": "PA-1",
+    "title": "Soft-closed approval rule confirmation",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "blocker": "owner (PA-1)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "PA-2",
+    "title": "Overdraw refusal for manual journals on cash-bound accounts (service rule, live)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "CashFundsAtPosting"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "CashFundsAtPosting": {
+       "at": "src/backend/Hasm.Infrastructure/Cash/CashTransferPostingService.cs:186",
+       "sha": "38263d54"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Cash/CashTransferPostingService.cs"
+    ]
+   },
+   {
+    "id": "PA-3",
+    "title": "Reversal-line guard migration (draft only: docs/drafts/company-0067-reversal-dimension-guard.cjs.draft)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "blocker": "owner exact-SQL authorization (PA-3)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "PA-4",
+    "title": "Rejection-back-to-draft guard replacement",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "blocker": "owner (PA-4 Q-A)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "PA-5",
+    "title": "Approval policy engine (single approval step)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "CashApprovalPolicy"
+    ],
+    "paths": [
+     "tools/schema/company-0064-cash-voucher-approval.cjs",
+     "tools/schema/company-0065-cash-transfer-approval.cjs"
+    ],
+    "wiring": "lib",
+    "blocker": "posting closed (D-214)",
+    "evidence": {
+     "symbols": {
+      "CashApprovalPolicy": {
+       "at": "src/backend/Hasm.Infrastructure/Cash/CashApprovalPolicy.cs:21",
+       "sha": "c1e2e097"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0064-cash-voucher-approval.cjs": {
+       "sha": "452de585"
+      },
+      "tools/schema/company-0065-cash-transfer-approval.cjs": {
+       "sha": "19bfa117"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Cash/CashApprovalPolicy.cs",
+     "tools/schema/company-0064-cash-voucher-approval.cjs",
+     "tools/schema/company-0065-cash-transfer-approval.cjs"
+    ]
+   },
+   {
+    "id": "PA-7",
+    "title": "Cash approver preset (system 0046)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/schema/system-0046-cash-approver-preset.cjs"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/schema/system-0046-cash-approver-preset.cjs": {
+       "sha": "8358db2e"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/schema/system-0046-cash-approver-preset.cjs"
+    ]
+   },
+   {
+    "id": "PA-8",
+    "title": "Offline command recording the two reviews (Q-G)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "blocker": "owner (PA-8)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.18": [
+   {
+    "id": "a",
+    "title": "Pure FX difference arithmetic",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "FxDifferenceArithmetic"
+    ],
+    "tests": [
+     "FxDifferenceArithmeticTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud (after Q-FX)",
+    "evidence": {
+     "symbols": {
+      "FxDifferenceArithmetic": {
+       "at": "src/backend/Hasm.Infrastructure/Ledger/FxDifferenceArithmetic.cs:18",
+       "sha": "b2970cdd"
+      }
+     },
+     "tests": {
+      "FxDifferenceArithmeticTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/FxDifferenceArithmeticTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Ledger/FxDifferenceArithmetic.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/FxDifferenceArithmeticTests.cs"
+    ]
+   },
+   {
+    "id": "b",
+    "title": "Central exchange-rate validator",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "ExchangeRateValidator"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "ExchangeRateValidator": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/CommercialDocumentService.cs:547",
+       "sha": "3b113da6"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Commercial/CommercialDocumentService.cs"
+    ]
+   },
+   {
+    "id": "c",
+    "title": "Rate source and closing confirmation (migration, Class B)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ClosingRateConfirmation"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Ledger/"
+    ],
+    "blocker": "Q-FX-1..3, exact-SQL authorization",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ClosingRateConfirmation": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "d",
+    "title": "Realized difference at settlement",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "RealizedFxDifference"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Ledger/",
+     "src/backend/Hasm.Infrastructure/Receivables/"
+    ],
+    "blocker": "Q-FX, D-214, 3.17 R3",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "RealizedFxDifference": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "e",
+    "title": "Period-end remeasurement",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "FxRemeasurement"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Ledger/"
+    ],
+    "blocker": "Q-FX, Opus Critical",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "FxRemeasurement": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "f",
+    "title": "Year end and carry-forward (replace foreign-balance check)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "FxCarryForward"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Ledger/FiscalYearClosingService.cs"
+    ],
+    "blocker": "Q-FX-1, AUTH for guard diff",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "FxCarryForward": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "g",
+    "title": "Screens",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/frontend/"
+    ],
+    "blocker": "depends on c-f; Codex",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.19": [
+   {
+    "id": "b-core",
+    "title": "Pure cheque state machine",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ChequeStateMachine"
+    ],
+    "tests": [
+     "ChequeStateMachineTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "ChequeStateMachine": {
+       "at": "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs:20",
+       "sha": "6a258001"
+      }
+     },
+     "tests": {
+      "ChequeStateMachineTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/ChequeStateMachineTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/ChequeStateMachineTests.cs"
+    ]
+   },
+   {
+    "id": "b",
+    "title": "Cheque register (company 0071)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ChequeRegisterService"
+    ],
+    "paths": [
+     "tools/schema/company-0071-cheque-register.cjs"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "missing": "no endpoint or Admin command for create/transition (read surface only)",
+    "evidence": {
+     "symbols": {
+      "ChequeRegisterService": {
+       "at": "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs:25",
+       "sha": "6a258001"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/company-0071-cheque-register.cjs": {
+       "sha": "218b1a55"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Cheques/ChequeRegisterService.cs",
+     "tools/schema/company-0071-cheque-register.cjs"
+    ]
+   },
+   {
+    "id": "c",
+    "title": "Per-company policy settings (OD-13)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ChequePolicyService"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "blocker": "R-01/D-550 evidence; policy cannot be enabled",
+    "evidence": {
+     "symbols": {
+      "ChequePolicyService": {
+       "at": "src/backend/Hasm.Infrastructure/Cheques/ChequePolicyService.cs:19",
+       "sha": "218b1a55"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Cheques/ChequePolicyService.cs"
+    ]
+   },
+   {
+    "id": "read",
+    "title": "Cheque read surface (list/detail endpoints)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "ChequeReadService",
+     "ChequeReadEndpoints"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "ChequeReadService": {
+       "at": "src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs:15",
+       "sha": "c79dc176"
+      },
+      "ChequeReadEndpoints": {
+       "at": "src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs:25",
+       "sha": "c79dc176"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ChequeReadService -> src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Company/ReceivablesReadEndpoints.cs",
+      "ChequeReadEndpoints -> src/backend/Hasm.Api/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/ChequeReadEndpoints.cs"
+    ]
+   },
+   {
+    "id": "d",
+    "title": "Links to parties, invoices and receivables",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ChequeLink"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Cheques/"
+    ],
+    "blocker": "3.17 R1/R3",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ChequeLink": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "e",
+    "title": "Entries (posting)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ChequePosting"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Cheques/"
+    ],
+    "blocker": "D-214, 3.17 B",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ChequePosting": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "f",
+    "title": "Notices and reports",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ChequeReport"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Cheques/"
+    ],
+    "blocker": "LW-M6 P4; claude/nc-s7-cheques (unmerged alert source)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ChequeReport": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "g",
+    "title": "Screens",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/frontend/"
+    ],
+    "blocker": "Codex Wave 3 PR 775 (unmerged)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.22": [
+   {
+    "id": "1",
+    "title": "Clearing balance report (pure)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ClearingBalanceReport"
+    ],
+    "tests": [
+     "ClearingBalanceReport"
+    ],
+    "wiring": "either",
+    "who": "Local/Cloud (report endpoint)",
+    "evidence": {
+     "symbols": {
+      "ClearingBalanceReport": {
+       "at": "src/backend/Hasm.Infrastructure/InterBranch/ClearingBalanceReport.cs:13",
+       "sha": "838d3abb"
+      }
+     },
+     "tests": {
+      "ClearingBalanceReport": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/B6PureDomainTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/InterBranch/ClearingBalanceReport.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/B6PureDomainTests.cs"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "Clearing account mapping",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "InterBranchMapping"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/InterBranch/"
+    ],
+    "blocker": "owner mapping decisions",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "InterBranchMapping": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "3",
+    "title": "Settlement posting",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "InterBranchSettlement"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/InterBranch/"
+    ],
+    "blocker": "D-214",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "InterBranchSettlement": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "4",
+    "title": "Approval rule",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/InterBranch/"
+    ],
+    "blocker": "owner package",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "5",
+    "title": "Branch reports and screens",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/InterBranch/",
+     "src/frontend/"
+    ],
+    "blocker": "depends on 2-3",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.27": [
+   {
+    "id": "M1",
+    "title": "Canonical reader, validator, reconciliation, plan hash, evidence (pure)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "stage persistence and permissions need exact-SQL authorization (M4b); a read-only analysis endpoint (M2b) has no SQL",
+    "symbols": [
+     "CanonicalMigrationReader",
+     "MigrationReconciliation",
+     "MigrationValidator"
+    ],
+    "tests": [
+     "DataMigrationReaderTests",
+     "DataMigrationReconciliationTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud (accounting critical)",
+    "evidence": {
+     "symbols": {
+      "CanonicalMigrationReader": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/CanonicalMigrationReader.cs:14",
+       "sha": "90a6b140"
+      },
+      "MigrationReconciliation": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:83",
+       "sha": "fcee7ce4"
+      },
+      "MigrationValidator": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:147",
+       "sha": "fcee7ce4"
+      }
+     },
+     "tests": {
+      "DataMigrationReaderTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReaderTests.cs"
+      },
+      "DataMigrationReconciliationTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReconciliationTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/DataMigration/CanonicalMigrationReader.cs",
+     "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReaderTests.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/DataMigrationReconciliationTests.cs"
+    ]
+   },
+   {
+    "id": "M2a",
+    "title": "Pure analysis: reference snapshot and validator",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "stage persistence and permissions need exact-SQL authorization (M4b); a read-only analysis endpoint (M2b) has no SQL",
+    "symbols": [
+     "MigrationAnalyzer",
+     "MigrationReferenceValidator"
+    ],
+    "tests": [
+     "DataMigrationAnalysisTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "MigrationAnalyzer": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:90",
+       "sha": "fcee7ce4"
+      },
+      "MigrationReferenceValidator": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs:32",
+       "sha": "fcee7ce4"
+      }
+     },
+     "tests": {
+      "DataMigrationAnalysisTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationAnalysisTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/DataMigration/MigrationAnalysis.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/DataMigrationAnalysisTests.cs"
+    ]
+   },
+   {
+    "id": "M2b",
+    "title": "Database reads and analysis endpoint",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "MigrationAnalysisService"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/",
+     "src/backend/Hasm.Api/"
+    ],
+    "blocker": "audit point pilot P1",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "MigrationAnalysisService": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M3",
+    "title": "Canonical template writer (CSV/XLSX, bilingual help)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "MigrationTemplateWriter"
+    ],
+    "tests": [
+     "DataMigrationTemplateWriterTests"
+    ],
+    "wiring": "either",
+    "who": "Local (download endpoint)",
+    "missing": "download endpoint not built",
+    "evidence": {
+     "symbols": {
+      "MigrationTemplateWriter": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationTemplateWriter.cs:20",
+       "sha": "fcee7ce4"
+      }
+     },
+     "tests": {
+      "DataMigrationTemplateWriterTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationTemplateWriterTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/DataMigration/MigrationTemplateWriter.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/DataMigrationTemplateWriterTests.cs"
+    ]
+   },
+   {
+    "id": "M4a",
+    "title": "Stage state machine, duty profiles, cutover rules, trial classifier (pure)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "blocker": "stage persistence and permissions need exact-SQL authorization (M4b); a read-only analysis endpoint (M2b) has no SQL",
+    "symbols": [
+     "MigrationStageState",
+     "MigrationCutoverRules",
+     "MigrationTrialCounting"
+    ],
+    "tests": [
+     "DataMigrationStageTests",
+     "DataMigrationStageInvariantTests"
+    ],
+    "wiring": "either",
+    "who": "Cloud",
+    "evidence": {
+     "symbols": {
+      "MigrationStageState": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:3",
+       "sha": "96d67ae3"
+      },
+      "MigrationCutoverRules": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:208",
+       "sha": "96d67ae3"
+      },
+      "MigrationTrialCounting": {
+       "at": "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs:237",
+       "sha": "96d67ae3"
+      }
+     },
+     "tests": {
+      "DataMigrationStageTests": {
+       "files": 2,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationStageInvariantTests.cs"
+      },
+      "DataMigrationStageInvariantTests": {
+       "files": 1,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/DataMigrationStageInvariantTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/DataMigration/MigrationStage.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/DataMigrationStageInvariantTests.cs"
+    ]
+   },
+   {
+    "id": "M4b",
+    "title": "Stage persistence, duty-profile setting, permissions seed",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/",
+     "tools/schema/"
+    ],
+    "blocker": "exact-SQL authorization",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M5",
+    "title": "Opening AR/AP open items",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "exact-SQL authorization, accounting review",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M6",
+    "title": "Migration inventory movement and clearing",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "exact-SQL authorization, costing review",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M7",
+    "title": "Reference history (non-posting)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "exact-SQL authorization",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M8",
+    "title": "Encrypted originals, evidence retention, legal hold",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "exact-SQL authorization, retention review",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M9",
+    "title": "Trial counter integration, anti-circumvention",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "PENDING-EVIDENCE (D-578)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M10",
+    "title": "Apply orchestration",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/DataMigration/"
+    ],
+    "blocker": "depends on M4b-M9",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "M11",
+    "title": "Wizard UI in the Data Import Center",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/frontend/"
+    ],
+    "blocker": "after M2b; Codex",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "4.0": [
+   {
+    "id": "1",
+    "title": "Always-on docs/traceability check (check-docs, roadmap generator)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/verify/check-docs.js"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/verify/check-docs.js": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/verify/check-docs.js"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "Playwright browser smoke (e2e-smoke required check)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "src/frontend/e2e/go-menu.spec.ts"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "src/frontend/e2e/go-menu.spec.ts": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/frontend/e2e/go-menu.spec.ts"
+    ]
+   },
+   {
+    "id": "3",
+    "title": "Dependency and secret scanning",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/verify/scan-secrets.js",
+     "tools/verify/dependency-audit-policy.cjs"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/verify/scan-secrets.js": {
+       "sha": "452de585"
+      },
+      "tools/verify/dependency-audit-policy.cjs": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/verify/scan-secrets.js",
+     "tools/verify/dependency-audit-policy.cjs"
+    ]
+   },
+   {
+    "id": "4",
+    "title": "Review-record validator",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/verify/check-review-record.js"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/verify/check-review-record.js": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/verify/check-review-record.js"
+    ]
+   },
+   {
+    "id": "5",
+    "title": "CI-weakening guard",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/verify/ci-guard.js"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/verify/ci-guard.js": {
+       "sha": "055f91b5"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/verify/ci-guard.js"
+    ]
+   },
+   {
+    "id": "6",
+    "title": "Head-SHA verifier and merge-gate",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "tools/verify/verify-head.js",
+     ".github/workflows/merge-gate.yml"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/verify/verify-head.js": {
+       "sha": "452de585"
+      },
+      ".github/workflows/merge-gate.yml": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/verify/verify-head.js",
+     ".github/workflows/merge-gate.yml"
+    ]
+   },
+   {
+    "id": "7",
+    "title": "Full-stack E2E harness and scenarios E2E-001..016 (required check e2e-fullstack)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "src/frontend/e2e-fullstack/harness/orchestrate.mjs",
+     ".github/workflows/e2e-fullstack.yml"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "src/frontend/e2e-fullstack/harness/orchestrate.mjs": {
+       "sha": "586727ec"
+      },
+      ".github/workflows/e2e-fullstack.yml": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/frontend/e2e-fullstack/harness/orchestrate.mjs",
+     ".github/workflows/e2e-fullstack.yml"
+    ]
+   },
+   {
+    "id": "8",
+    "title": "Desktop build (required check desktop-build)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     ".github/workflows/desktop.yml"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      ".github/workflows/desktop.yml": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     ".github/workflows/desktop.yml"
+    ]
+   },
+   {
+    "id": "9",
+    "title": "UI geometry gate (required check ui-geometry)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     ".github/workflows/ui-geometry.yml"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      ".github/workflows/ui-geometry.yml": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     ".github/workflows/ui-geometry.yml"
+    ]
+   },
+   {
+    "id": "10",
+    "title": "V-7 remainder: preferences and assistance-guide real-backend scenarios",
+    "class": "PARTIAL",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/frontend/e2e-fullstack/specs/"
+    ],
+    "missing": "E2E-008..016 cover journal, pagination, attachments, stock, backup, period close, notification, MFA policy; preferences and guide scenarios absent",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "4.1": [
+   {
+    "id": "S0",
+    "title": "Plan and decision IDs",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "paths": [
+     "docs/PHASE-4.1.md"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "docs/PHASE-4.1.md": {
+       "sha": "b896be5b"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "docs/PHASE-4.1.md"
+    ]
+   },
+   {
+    "id": "S1",
+    "title": "user_totp secret table, TotpSecretProtector, MfaVerifier",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "TotpSecretProtector",
+     "MfaVerifier"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "TotpSecretProtector": {
+       "at": "src/backend/Hasm.Admin/Program.cs:606",
+       "sha": "541b45cf"
+      },
+      "MfaVerifier": {
+       "at": "src/backend/Hasm.Admin/Program.cs:607",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "TotpSecretProtector -> src/backend/Hasm.Api/Auth/HasmAuthentication.cs",
+      "MfaVerifier -> src/backend/Hasm.Api/Auth/HasmAuthentication.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "S2",
+    "title": "Enrolment endpoints, two-step login, throttle keys",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "MfaChallengeStore",
+     "MfaAttemptLimiter"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "MfaChallengeStore": {
+       "at": "src/backend/Hasm.Api/Auth/HasmAuthentication.cs:115",
+       "sha": "452de585"
+      },
+      "MfaAttemptLimiter": {
+       "at": "src/backend/Hasm.Admin/Program.cs:607",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "MfaChallengeStore -> src/backend/Hasm.Api/Auth/HasmAuthentication.cs",
+      "MfaAttemptLimiter -> src/backend/Hasm.Api/Auth/HasmAuthentication.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Auth/HasmAuthentication.cs",
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "S3a",
+    "title": "Requirement model and policies (MfaVerified/MfaFresh)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "MfaPolicyService",
+     "MfaRequirement"
+    ],
+    "paths": [
+     "src/backend/Hasm.Api/Auth/MfaPolicies.cs"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "MfaPolicyService": {
+       "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:37",
+       "sha": "55f310b7"
+      },
+      "MfaRequirement": {
+       "at": "src/backend/Hasm.Api/Auth/AuthEndpoints.cs:173",
+       "sha": "98900fff"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Api/Auth/MfaPolicies.cs": {
+       "sha": "55f310b7"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "MfaPolicyService -> src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+      "MfaPolicyService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs",
+      "MfaRequirement -> src/backend/Hasm.Api/Auth/AuthEndpoints.cs",
+      "MfaRequirement -> src/backend/Hasm.Api/Auth/MfaPolicies.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+     "src/backend/Hasm.Api/Auth/AuthEndpoints.cs",
+     "src/backend/Hasm.Api/Auth/MfaPolicies.cs"
+    ]
+   },
+   {
+    "id": "S3b",
+    "title": "Step-up, endpoint-table enforcement test, shared UI",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "MfaFreshness"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "MfaFreshness": {
+       "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:86",
+       "sha": "55f310b7"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "MfaFreshness -> src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+      "MfaFreshness -> src/backend/Hasm.Api/Auth/MfaPolicies.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Access/AccessEndpoints.cs"
+    ]
+   },
+   {
+    "id": "S4",
+    "title": "Independent-approval framework (offline Hasm.Admin)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "ApprovalService",
+     "ApprovalRouting",
+     "FirstGrant"
+    ],
+    "wiring": "admin",
+    "note": "first-grant path refuses until the S7 verifier is wired",
+    "evidence": {
+     "symbols": {
+      "ApprovalService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1163",
+       "sha": "541b45cf"
+      },
+      "ApprovalRouting": {
+       "at": "src/backend/Hasm.Admin/Program.cs:135",
+       "sha": "541b45cf"
+      },
+      "FirstGrant": {
+       "at": "src/backend/Hasm.Admin/Program.cs:735",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ApprovalService -> src/backend/Hasm.Admin/Program.cs",
+      "ApprovalRouting -> src/backend/Hasm.Admin/Program.cs",
+      "FirstGrant -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "S5a",
+    "title": "Security notices (system 0047), service",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "SecurityNoticeService"
+    ],
+    "paths": [
+     "tools/schema/system-0047-security-notice.cjs"
+    ],
+    "tests": [
+     "SecurityNotice"
+    ],
+    "wiring": "either",
+    "who": "Cloud (security; exact GRANT D-597) + Codex (inbox UI)",
+    "missing": "no endpoint or Admin command reads/marks notices",
+    "evidence": {
+     "symbols": {
+      "SecurityNoticeService": {
+       "at": "src/backend/Hasm.Infrastructure/Security/SecurityNoticeService.cs:52",
+       "sha": "5095fbc4"
+      }
+     },
+     "tests": {
+      "SecurityNotice": {
+       "files": 8,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/AuditChainTests.cs"
+      }
+     },
+     "paths": {
+      "tools/schema/system-0047-security-notice.cjs": {
+       "sha": "0b1f4394"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Security/SecurityNoticeService.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/AuditChainTests.cs",
+     "tools/schema/system-0047-security-notice.cjs"
+    ]
+   },
+   {
+    "id": "S5b",
+    "title": "Recovery request workflow (file, approve with evidence, cancel, execute, cooling-off, enrolment code, notifier, inbox UI)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "RecoveryRequestService"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Identity/",
+     "src/backend/Hasm.Infrastructure/Approvals/"
+    ],
+    "blocker": "depends on S5a; V-10",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "RecoveryRequestService": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "S6a",
+    "title": "Emergency flag (system 0048)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "EmergencyFlag"
+    ],
+    "paths": [
+     "tools/schema/system-0048-emergency-flag.cjs"
+    ],
+    "wiring": "lib",
+    "blocker": "no emergency account exists to set it",
+    "evidence": {
+     "symbols": {
+      "EmergencyFlag": {
+       "at": "src/backend/Hasm.Infrastructure/Identity/UserIntegrity.cs:7",
+       "sha": "ec12dd1f"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "tools/schema/system-0048-emergency-flag.cjs": {
+       "sha": "0b1f4394"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Identity/UserIntegrity.cs",
+     "tools/schema/system-0048-emergency-flag.cjs"
+    ]
+   },
+   {
+    "id": "S6b",
+    "title": "Emergency account create/activate/deactivate/rotate, allow-list, session flag, alerts",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "EmergencyAccountService"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Identity/",
+     "src/backend/Hasm.Infrastructure/Approvals/"
+    ],
+    "blocker": "depends on S5b and S7b",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "EmergencyAccountService": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "S7a",
+    "title": "DR token verifier (INERT)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "DrTokenVerifier"
+    ],
+    "tests": [
+     "DrTokenVerifier"
+    ],
+    "wiring": "either",
+    "who": "Cloud (security)",
+    "missing": "nothing registers it; grant-first-approver refuses until wired",
+    "evidence": {
+     "symbols": {
+      "DrTokenVerifier": {
+       "at": "src/backend/Hasm.Infrastructure/Approvals/DrTokenVerifier.cs:10",
+       "sha": "7c2f423d"
+      }
+     },
+     "tests": {
+      "DrTokenVerifier": {
+       "files": 4,
+       "first": "src/frontend/apps/web/src/errorCodes.test.ts"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Approvals/DrTokenVerifier.cs",
+     "src/frontend/apps/web/src/errorCodes.test.ts"
+    ]
+   },
+   {
+    "id": "S7b",
+    "title": "mfa-dr-reset command, installation id, key registry, runbook",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "mfa-dr-reset"
+    ],
+    "watch": [
+     "src/backend/Hasm.Admin/"
+    ],
+    "blocker": "depends on S7a",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "mfa-dr-reset": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "S8",
+    "title": "Key-retire and restore.execute approvals wired, runbook",
+    "class": "PARTIAL",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "EncryptionKeyRetirementService"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Approvals/",
+     "src/backend/Hasm.Infrastructure/Backup/"
+    ],
+    "blocker": "restore.execute follows 4.3 slice 7",
+    "missing": "operations exist in ApprovalModel; restore.execute not consumed",
+    "evidence": {
+     "symbols": {
+      "EncryptionKeyRetirementService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1623",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "AD",
+    "title": "Optional Active Directory/Kerberos",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "ActiveDirectory",
+     "Kerberos"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Identity/"
+    ],
+    "blocker": "optional; no owner instruction",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ActiveDirectory": null,
+      "Kerberos": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "INT",
+    "title": "Identity integrity (PRs 227-239)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "UserIntegrity",
+     "SessionIntegrity",
+     "IdentityAnchors"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "UserIntegrity": {
+       "at": "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs:9",
+       "sha": "98900fff"
+      },
+      "SessionIntegrity": {
+       "at": "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs:8",
+       "sha": "98900fff"
+      },
+      "IdentityAnchors": {
+       "at": "src/backend/Hasm.Infrastructure/Identity/IdentityAnchors.cs:13",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Identity/IdentityStore.cs",
+     "src/backend/Hasm.Infrastructure/Identity/IdentityAnchors.cs"
+    ]
+   }
+  ],
+  "4.3": [
+   {
+    "id": "1",
+    "title": "backup-company (database + attachments of one company)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "CompanyBackupService"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "CompanyBackupService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1183",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "CompanyBackupService -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "trial-restore-company",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "RecoveryTest"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "RecoveryTest": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1248",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "RecoveryTest -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "3",
+    "title": "Recovery kit and recovery test",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "RecoveryKit",
+     "RecoveryKeys"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "RecoveryKit": {
+       "at": "src/backend/Hasm.Admin/Program.cs:448",
+       "sha": "541b45cf"
+      },
+      "RecoveryKeys": {
+       "at": "src/backend/Hasm.Admin/Program.cs:437",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "RecoveryKit -> src/backend/Hasm.Admin/Program.cs",
+      "RecoveryKeys -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "4",
+    "title": "backup-run (system database and all companies)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "BackupRun",
+     "BackupSet"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "BackupRun": {
+       "at": "src/backend/Hasm.Admin/Program.cs:340",
+       "sha": "541b45cf"
+      },
+      "BackupSet": {
+       "at": "src/backend/Hasm.Infrastructure/Backup/BackupDestinations.cs:118",
+       "sha": "452de585"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "BackupRun -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs",
+     "src/backend/Hasm.Infrastructure/Backup/BackupDestinations.cs"
+    ]
+   },
+   {
+    "id": "5",
+    "title": "Signing and key export",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "BackupSigning",
+     "KeyExport"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "BackupSigning": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1424",
+       "sha": "541b45cf"
+      },
+      "KeyExport": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1251",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "BackupSigning -> src/backend/Hasm.Admin/Program.cs",
+      "KeyExport -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "6",
+    "title": "Retention plan and apply (INACTIVE, D-137)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "RetentionService"
+    ],
+    "wiring": "admin",
+    "blocker": "4.3-ACT (owner): retention_deletion_inactive",
+    "evidence": {
+     "symbols": {
+      "RetentionService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1663",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "RetentionService -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "7",
+    "title": "Live restore cutover (D-081)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "RestoreCutover"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Backup/"
+    ],
+    "blocker": "4.3-ACT, CUTOVER-ACT, D-080(6)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "RestoreCutover": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "8a",
+    "title": "Backup destinations",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "BackupDestinations"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "BackupDestinations": {
+       "at": "src/backend/Hasm.Admin/Program.cs:357",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "BackupDestinations -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "8b",
+    "title": "Replication",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ReplicationService"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "ReplicationService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1309",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ReplicationService -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "8c",
+    "title": "Replica verification",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ReplicaVerifyService"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "ReplicaVerifyService": {
+       "at": "src/backend/Hasm.Admin/Program.cs:1289",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ReplicaVerifyService -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "8d1",
+    "title": "Read-only replication_pending, tombstone classification",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ReplicationPending",
+     "DeletionReadiness"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "ReplicationPending": {
+       "at": "src/backend/Hasm.Infrastructure/Backup/DeletionReadiness.cs:49",
+       "sha": "452de585"
+      },
+      "DeletionReadiness": {
+       "at": "src/backend/Hasm.Admin/Program.cs:378",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "DeletionReadiness -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Backup/DeletionReadiness.cs",
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "8d2",
+    "title": "Closed apply path (destination protection, backup-retention-apply --destination)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "DestinationProtection"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Backup/"
+    ],
+    "blocker": "gate closed (D-137); owner activation",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "DestinationProtection": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "8d3",
+    "title": "Retirement, attestation, confirmation workflows",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "PhysicalIndependenceConfirmation"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Backup/"
+    ],
+    "blocker": "approval-gated; 4.1 S8",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "PhysicalIndependenceConfirmation": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "4.5": [
+   {
+    "id": "E1",
+    "title": "Self-contained win-x64 publish profile (manual unsigned package workflow)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     ".github/workflows/windows-test-package.yml"
+    ],
+    "note": "manual dispatch, not a required check",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      ".github/workflows/windows-test-package.yml": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     ".github/workflows/windows-test-package.yml"
+    ]
+   },
+   {
+    "id": "E2",
+    "title": "Backend as Windows Service (WindowsServiceHost, inert outside the Service Control Manager)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "WindowsServiceHost"
+    ],
+    "tests": [
+     "WindowsServiceHostTests"
+    ],
+    "wiring": "api",
+    "note": "tracker says E2 not started; source has it. Native Windows service evidence V-1/V-2 NOT VERIFIED",
+    "evidence": {
+     "symbols": {
+      "WindowsServiceHost": {
+       "at": "src/backend/Hasm.Api/Hosting/WindowsServiceHost.cs:20",
+       "sha": "46998c85"
+      }
+     },
+     "tests": {
+      "WindowsServiceHostTests": {
+       "files": 1,
+       "first": "tests/integration/Hasm.Api.Tests/WindowsServiceHostTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "WindowsServiceHost -> src/backend/Hasm.Api/Hosting/WindowsServiceHost.cs",
+      "WindowsServiceHost -> src/backend/Hasm.Api/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Hosting/WindowsServiceHost.cs",
+     "tests/integration/Hasm.Api.Tests/WindowsServiceHostTests.cs"
+    ]
+   },
+   {
+    "id": "E3",
+    "title": "PostgreSQL preflight (read-only)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "PostgresPreflight"
+    ],
+    "wiring": "admin",
+    "evidence": {
+     "symbols": {
+      "PostgresPreflight": {
+       "at": "src/backend/Hasm.Admin/Program.cs:319",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "PostgresPreflight -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "E4",
+    "title": "Installer layout, ACL plan, preservation rules (layout-check)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "LayoutCheck",
+     "AclPlan",
+     "PreservationRules"
+    ],
+    "tests": [
+     "InstallerLayoutTests"
+    ],
+    "wiring": "admin",
+    "note": "installer technology and package not built",
+    "evidence": {
+     "symbols": {
+      "LayoutCheck": {
+       "at": "src/backend/Hasm.Admin/Program.cs:171",
+       "sha": "541b45cf"
+      },
+      "AclPlan": {
+       "at": "src/backend/Hasm.Infrastructure/Installer/AclPlan.cs:9",
+       "sha": "d9a89005"
+      },
+      "PreservationRules": {
+       "at": "src/backend/Hasm.Infrastructure/Installer/ExistingFolderGate.cs:17",
+       "sha": "1bd0bbe4"
+      }
+     },
+     "tests": {
+      "InstallerLayoutTests": {
+       "files": 5,
+       "first": "tests/unit/Hasm.Infrastructure.Tests/InstallerAclAllowListTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "LayoutCheck -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs",
+     "src/backend/Hasm.Infrastructure/Installer/AclPlan.cs",
+     "src/backend/Hasm.Infrastructure/Installer/ExistingFolderGate.cs",
+     "tests/unit/Hasm.Infrastructure.Tests/InstallerAclAllowListTests.cs"
+    ]
+   },
+   {
+    "id": "E5",
+    "title": "Secure key and credential generation/storage",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Installer/"
+    ],
+    "blocker": "4.1 key custody",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E6",
+    "title": "Integrated install/config wizard",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Installer/"
+    ],
+    "blocker": "E1-E5, 4.1",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E7",
+    "title": "PostgreSQL installation by the installer",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Installer/"
+    ],
+    "blocker": "deferred; redistribution review",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E8",
+    "title": "Licensing/Trial wizard step",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Installer/"
+    ],
+    "blocker": "4.2 activation (D-569)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E9",
+    "title": "Signed packages, update, rollback, upgrade tests",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Updates/"
+    ],
+    "blocker": "4.4; code-signing certificate (owner)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E10",
+    "title": "Desktop first-run backend address dialog",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/desktop/"
+    ],
+    "blocker": "CSP design decision",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "E11",
+    "title": "Safe uninstall preserving data",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Installer/"
+    ],
+    "blocker": "E4 package",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "5.1": [
+   {
+    "id": "1",
+    "title": "Reference data seeding (tools/loadtest seed)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/loadtest/lib/seed.js"
+    ],
+    "tests": [
+     "smoke.test"
+    ],
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "smoke.test": {
+       "files": 4,
+       "first": "scripts/ops/local-ci.sh"
+      }
+     },
+     "paths": {
+      "tools/loadtest/lib/seed.js": {
+       "sha": "452de585"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "scripts/ops/local-ci.sh",
+     "tools/loadtest/lib/seed.js"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "P95 measurement: plan, run, perf commands and baseline script",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/loadtest/lib/perf.js",
+     "scripts/perf/run-baseline.sh"
+    ],
+    "note": "one baseline recorded on a development machine (docs/PERF-BASELINE.md); no verdict",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "tools/loadtest/lib/perf.js": {
+       "sha": "10e9c118"
+      },
+      "scripts/perf/run-baseline.sh": {
+       "sha": "2d8e0a6c"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/loadtest/lib/perf.js",
+     "scripts/perf/run-baseline.sh"
+    ]
+   },
+   {
+    "id": "3",
+    "title": "Soak mode (60-minute) harness, stats and report",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "tools/loadtest/soak.js",
+     "tools/loadtest/lib/soak.js"
+    ],
+    "tests": [
+     "soak.test"
+    ],
+    "note": "tested against a stub server only; NOT run against a real server",
+    "evidence": {
+     "symbols": {},
+     "tests": {
+      "soak.test": {
+       "files": 1,
+       "first": "tools/loadtest/tests/soak.test.js"
+      }
+     },
+     "paths": {
+      "tools/loadtest/soak.js": {
+       "sha": "63b625bc"
+      },
+      "tools/loadtest/lib/soak.js": {
+       "sha": "73a95abd"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "tools/loadtest/tests/soak.test.js",
+     "tools/loadtest/soak.js",
+     "tools/loadtest/lib/soak.js"
+    ]
+   },
+   {
+    "id": "4",
+    "title": "Reference-environment run and recorded results",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     "docs/PERF-BASELINE.md",
+     "docs/PERF-LOAD-STAGE2.md"
+    ],
+    "blocker": "reference environment unknown; depends on 4.8; owner OD-PERF",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "5.2": [
+   {
+    "id": "SA-01",
+    "title": "Four privilege routes routed to approvals",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "PendingRoutes"
+    ],
+    "paths": [
+     "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "PendingRoutes": {
+       "at": "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs:112",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs": {
+       "sha": "541b45cf"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Approvals/ApprovalRouting.cs"
+    ]
+   },
+   {
+    "id": "SA-02",
+    "title": "Fresh MFA on role/permission/member routes",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "MfaFresh"
+    ],
+    "paths": [
+     "src/backend/Hasm.Api/Access/AccessEndpoints.cs"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "MfaFresh": {
+       "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:86",
+       "sha": "55f310b7"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Api/Access/AccessEndpoints.cs": {
+       "sha": "55f310b7"
+      }
+     },
+     "planned": {},
+     "wiringHits": [
+      "MfaFresh -> src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+      "MfaFresh -> src/backend/Hasm.Api/Auth/AuthEndpoints.cs",
+      "MfaFresh -> src/backend/Hasm.Api/Auth/HasmAuthentication.cs",
+      "MfaFresh -> src/backend/Hasm.Api/Auth/MfaPolicies.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Access/AccessEndpoints.cs"
+    ]
+   },
+   {
+    "id": "SA-03",
+    "title": "MFA-policy downgrade approval",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "MfaPolicyService"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "MfaPolicyService": {
+       "at": "src/backend/Hasm.Api/Access/AccessEndpoints.cs:37",
+       "sha": "55f310b7"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "MfaPolicyService -> src/backend/Hasm.Api/Access/AccessEndpoints.cs",
+      "MfaPolicyService -> src/backend/Hasm.Api/Inbox/InboxEndpoints.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Access/AccessEndpoints.cs"
+    ]
+   },
+   {
+    "id": "SA-06",
+    "title": "Export gate (concurrency and rate)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "ExportGate"
+    ],
+    "tests": [
+     "ExportGate"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "ExportGate": {
+       "at": "src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs:38",
+       "sha": "3b238dd5"
+      }
+     },
+     "tests": {
+      "ExportGate": {
+       "files": 2,
+       "first": "tests/integration/Hasm.Database.IntegrationTests/ExportGateEndpointTests.cs"
+      }
+     },
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ExportGate -> src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs",
+      "ExportGate -> src/backend/Hasm.Api/Company/LedgerSetup.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/LedgerReportEndpoints.cs",
+     "tests/integration/Hasm.Database.IntegrationTests/ExportGateEndpointTests.cs"
+    ]
+   },
+   {
+    "id": "SA-07",
+    "title": "Login abuse meter and events",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "AuthMetrics"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "AuthMetrics": {
+       "at": "src/backend/Hasm.Infrastructure/Identity/AuthMetrics.cs:10",
+       "sha": "55f310b7"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Identity/AuthMetrics.cs"
+    ]
+   },
+   {
+    "id": "SA-08",
+    "title": "CSP and frame-ancestors for the Web bundle (HTTP header via vite preview and dist-hosting sidecar)",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "paths": [
+     "src/frontend/apps/web/vite.config.ts",
+     "src/frontend/e2e/web-hosting-csp.spec.ts"
+    ],
+    "blocker": "no production Web host applies the sidecar header file until 4.5 hosting; follow-up doc says ROUTED, source has it",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {
+      "src/frontend/apps/web/vite.config.ts": {
+       "sha": "ffcf0722"
+      },
+      "src/frontend/e2e/web-hosting-csp.spec.ts": {
+       "sha": "ffcf0722"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/frontend/apps/web/vite.config.ts",
+     "src/frontend/e2e/web-hosting-csp.spec.ts"
+    ]
+   },
+   {
+    "id": "SA-09",
+    "title": "Strict AllowedHosts guard",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "ProductionConfigGuard"
+    ],
+    "wiring": "api",
+    "blocker": "strict only in Windows Service mode or Hasm:Hosting:StrictProduction=true",
+    "evidence": {
+     "symbols": {
+      "ProductionConfigGuard": {
+       "at": "src/backend/Hasm.Api/Hosting/ProductionConfigGuard.cs:11",
+       "sha": "aed5856c"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "ProductionConfigGuard -> src/backend/Hasm.Api/Hosting/ProductionConfigGuard.cs",
+      "ProductionConfigGuard -> src/backend/Hasm.Api/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Hosting/ProductionConfigGuard.cs"
+    ]
+   },
+   {
+    "id": "SA-10",
+    "title": "Strict refusal of insecure config opt-outs",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "symbols": [
+     "AllowInsecureFilePermissions"
+    ],
+    "wiring": "api",
+    "blocker": "strict mode only",
+    "evidence": {
+     "symbols": {
+      "AllowInsecureFilePermissions": {
+       "at": "src/backend/Hasm.Admin/Program.cs:270",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "AllowInsecureFilePermissions -> src/backend/Hasm.Api/Hosting/ProductionConfigGuard.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "SA-12",
+    "title": "Symlink/junction attachment storage refused",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "symbols": [
+     "attachment_storage_link_refused"
+    ],
+    "wiring": "lib",
+    "evidence": {
+     "symbols": {
+      "attachment_storage_link_refused": {
+       "at": "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.cs:133",
+       "sha": "160708a3"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.cs"
+    ]
+   },
+   {
+    "id": "SA-04",
+    "title": "Pin GitHub Actions by commit SHA (protected workflow files)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "watch": [
+     ".github/workflows/"
+    ],
+    "blocker": "protected diff, owner instruction (D-590 C-3)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "SA-05",
+    "title": "Mandatory Rust cargo-audit job (protected)",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "planned": [
+     "cargo audit"
+    ],
+    "watch": [
+     ".github/workflows/"
+    ],
+    "blocker": "protected diff, owner instruction (D-590 C-3)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "cargo audit": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   },
+   {
+    "id": "REV",
+    "title": "Independent security review of the hardening",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "blocker": "no recorded independent review bound to the hardening head (NOT VERIFIED)",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.8E": [
+   {
+    "id": "valuation",
+    "title": "Stock valuation report",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "StockValuationReport"
+    ],
+    "wiring": "either",
+    "who": "Local (LW-M6 P2) with Cloud wiring",
+    "missing": "no valuation endpoint",
+    "evidence": {
+     "symbols": {
+      "StockValuationReport": {
+       "at": "src/backend/Hasm.Infrastructure/Inventory/StockValuationReport.cs:68",
+       "sha": "4f57adb5"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Inventory/StockValuationReport.cs"
+    ]
+   }
+  ],
+  "3.12": [
+   {
+    "id": "Q3B",
+    "title": "Legacy unscanned attachment download refused (Q3=B, D-586)",
+    "class": "COMPLETE",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "attachment_quarantined"
+    ],
+    "wiring": "lib",
+    "note": "branch claude/312-q3b-legacy-unscanned is an ancestor of main (merged); activation of 0072 not authorized",
+    "evidence": {
+     "symbols": {
+      "attachment_quarantined": {
+       "at": "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.ScanWorkflow.cs:83",
+       "sha": "160708a3"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.ScanWorkflow.cs"
+    ]
+   }
+  ],
+  "3.15": [
+   {
+    "id": "components",
+    "title": "GRNI register, landed cost, supplier invoice clearing, direct invoice, return planner (S6-S10 pure)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "GrniRegister",
+     "LandedCostAllocation",
+     "SupplierInvoiceClearing",
+     "DirectSupplierInvoice",
+     "PurchaseReturnPlanner"
+    ],
+    "wiring": "either",
+    "who": "Cloud (S6 design revision, D-214)",
+    "blocker": "D-601..D-608, D-214",
+    "evidence": {
+     "symbols": {
+      "GrniRegister": {
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/GrniRegister.cs:25",
+       "sha": "0f39a40c"
+      },
+      "LandedCostAllocation": {
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs:27",
+       "sha": "0f39a40c"
+      },
+      "SupplierInvoiceClearing": {
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearing.cs:54",
+       "sha": "2dbe1559"
+      },
+      "DirectSupplierInvoice": {
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/DirectSupplierInvoice.cs:57",
+       "sha": "86520c78"
+      },
+      "PurchaseReturnPlanner": {
+       "at": "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs:62",
+       "sha": "86520c78"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Purchasing/GrniRegister.cs",
+     "src/backend/Hasm.Infrastructure/Purchasing/LandedCostAllocation.cs",
+     "src/backend/Hasm.Infrastructure/Purchasing/SupplierInvoiceClearing.cs",
+     "src/backend/Hasm.Infrastructure/Purchasing/DirectSupplierInvoice.cs",
+     "src/backend/Hasm.Infrastructure/Purchasing/PurchaseReturnPlanner.cs"
+    ]
+   }
+  ],
+  "3.16": [
+   {
+    "id": "skeletons",
+    "title": "Sales document skeletons (S3)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "SalesDocumentService"
+    ],
+    "paths": [
+     "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs"
+    ],
+    "wiring": "either",
+    "who": "Cloud / Local skeleton parts",
+    "blocker": "D-214",
+    "evidence": {
+     "symbols": {
+      "SalesDocumentService": {
+       "at": "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs:12",
+       "sha": "ca4837fa"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs": {
+       "sha": "ca4837fa"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Sales/SalesDocumentManagementService.cs",
+     "src/backend/Hasm.Infrastructure/Sales/SalesModel.cs"
+    ]
+   }
+  ],
+  "3.17": [
+   {
+    "id": "R4R5",
+    "title": "Credit-limit evaluator and credit/debit-note skeleton",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "CreditLimitEvaluator",
+     "ReceivableNoteTypes"
+    ],
+    "paths": [
+     "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs"
+    ],
+    "wiring": "either",
+    "who": "Cloud (HTTP surface, LW-M6 P3 statement)",
+    "evidence": {
+     "symbols": {
+      "CreditLimitEvaluator": {
+       "at": "src/backend/Hasm.Infrastructure/Receivables/CreditLimitEvaluator.cs:28",
+       "sha": "8d87856c"
+      },
+      "ReceivableNoteTypes": {
+       "at": "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs:10",
+       "sha": "040a9cb2"
+      }
+     },
+     "tests": {},
+     "paths": {
+      "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs": {
+       "sha": "040a9cb2"
+      }
+     },
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Receivables/CreditLimitEvaluator.cs",
+     "src/backend/Hasm.Infrastructure/Receivables/CreditNoteSkeleton.cs"
+    ]
+   }
+  ],
+  "3.20": [
+   {
+    "id": "engine",
+    "title": "Statement parsers, matcher, service, session manager",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "Camt053Parser",
+     "Mt940Parser",
+     "CanonicalCsvParser",
+     "StatementMatcher",
+     "BankReconciliationService",
+     "ReconciliationSessionManager"
+    ],
+    "wiring": "either",
+    "who": "Cloud (accounting) / Local (adapters)",
+    "blocker": "0074 activation not authorized; V-36/V-37",
+    "evidence": {
+     "symbols": {
+      "Camt053Parser": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/Camt053Parser.cs:9",
+       "sha": "11588dbf"
+      },
+      "Mt940Parser": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/Mt940Parser.cs:8",
+       "sha": "11588dbf"
+      },
+      "CanonicalCsvParser": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/CanonicalCsvParser.cs:6",
+       "sha": "f30ee077"
+      },
+      "StatementMatcher": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs:452",
+       "sha": "f57ea748"
+      },
+      "BankReconciliationService": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs:24",
+       "sha": "f57ea748"
+      },
+      "ReconciliationSessionManager": {
+       "at": "src/backend/Hasm.Infrastructure/BankReconciliation/ReconciliationSessionManager.cs:80",
+       "sha": "df0bf505"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/BankReconciliation/Camt053Parser.cs",
+     "src/backend/Hasm.Infrastructure/BankReconciliation/Mt940Parser.cs",
+     "src/backend/Hasm.Infrastructure/BankReconciliation/CanonicalCsvParser.cs",
+     "src/backend/Hasm.Infrastructure/BankReconciliation/BankReconciliationService.cs",
+     "src/backend/Hasm.Infrastructure/BankReconciliation/ReconciliationSessionManager.cs"
+    ]
+   }
+  ],
+  "3.21": [
+   {
+    "id": "engine",
+    "title": "Recurring run engine and run ledger",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "RecurringRunEngine",
+     "RecurringRunLedgerService"
+    ],
+    "wiring": "either",
+    "who": "Cloud / Local (scheduler wiring)",
+    "blocker": "0073 activation not instructed",
+    "evidence": {
+     "symbols": {
+      "RecurringRunEngine": {
+       "at": "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs:84",
+       "sha": "daf11234"
+      },
+      "RecurringRunLedgerService": {
+       "at": "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerService.cs:31",
+       "sha": "241f237a"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Recurring/RecurringRunEngine.cs",
+     "src/backend/Hasm.Infrastructure/Recurring/RecurringRunLedgerService.cs"
+    ]
+   }
+  ],
+  "3.23": [
+   {
+    "id": "engines",
+    "title": "Branch, cost-centre and tax report engines and documents",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "TaxReport",
+     "BranchSummaryAsync",
+     "OperationalReportDocuments"
+    ],
+    "wiring": "either",
+    "who": "Local (LW-M6 P1) then Codex UI",
+    "evidence": {
+     "symbols": {
+      "TaxReport": {
+       "at": "src/backend/Hasm.Infrastructure/Commercial/TaxReport.cs:18",
+       "sha": "b78a5f5b"
+      },
+      "BranchSummaryAsync": {
+       "at": "src/backend/Hasm.Infrastructure/Ledger/LedgerReportService.cs:123",
+       "sha": "b8fac173"
+      },
+      "OperationalReportDocuments": {
+       "at": "src/backend/Hasm.Infrastructure/Reporting/OperationalReportDocuments.cs:11",
+       "sha": "7d18be58"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Commercial/TaxReport.cs",
+     "src/backend/Hasm.Infrastructure/Ledger/LedgerReportService.cs",
+     "src/backend/Hasm.Infrastructure/Reporting/OperationalReportDocuments.cs"
+    ]
+   }
+  ],
+  "3.24": [
+   {
+    "id": "aggregation",
+    "title": "Same-currency aggregation endpoint",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "AggregationReport",
+     "MapAggregationEndpoints"
+    ],
+    "wiring": "api",
+    "evidence": {
+     "symbols": {
+      "AggregationReport": {
+       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:14",
+       "sha": "18b4517b"
+      },
+      "MapAggregationEndpoints": {
+       "at": "src/backend/Hasm.Api/Company/AggregationEndpoints.cs:19",
+       "sha": "18b4517b"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "AggregationReport -> src/backend/Hasm.Api/Company/AggregationEndpoints.cs",
+      "AggregationReport -> src/backend/Hasm.Api/Company/LedgerSetup.cs",
+      "MapAggregationEndpoints -> src/backend/Hasm.Api/Company/AggregationEndpoints.cs",
+      "MapAggregationEndpoints -> src/backend/Hasm.Api/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Api/Company/AggregationEndpoints.cs"
+    ]
+   }
+  ],
+  "3.25": [
+   {
+    "id": "designer",
+    "title": "Visual report designer backend",
+    "class": "NOT_IMPLEMENTED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "planned": [
+     "ReportDesign"
+    ],
+    "watch": [
+     "src/backend/Hasm.Infrastructure/Reporting/"
+    ],
+    "blocker": "depends on 3.23 definitions",
+    "evidence": {
+     "symbols": {},
+     "tests": {},
+     "paths": {},
+     "planned": {
+      "ReportDesign": null
+     },
+     "wiringHits": []
+    },
+    "evidenceFiles": []
+   }
+  ],
+  "3.26": [
+   {
+    "id": "templates",
+    "title": "Print template lifecycle, rendering, service (company 0075)",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "PrintTemplateService",
+     "PrintTemplateLifecycle",
+     "PrintTemplateRendering"
+    ],
+    "wiring": "either",
+    "who": "Local (renderer/barcode) / Codex (UI)",
+    "evidence": {
+     "symbols": {
+      "PrintTemplateService": {
+       "at": "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs:26",
+       "sha": "8e92923d"
+      },
+      "PrintTemplateLifecycle": {
+       "at": "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs:54",
+       "sha": "8e92923d"
+      },
+      "PrintTemplateRendering": {
+       "at": "src/frontend/apps/web/src/errorCodes.test.ts:94",
+       "sha": "5a69bc5a"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/PrintTemplates/PrintTemplateLifecycle.cs",
+     "src/frontend/apps/web/src/errorCodes.test.ts"
+    ]
+   }
+  ],
+  "4.2": [
+   {
+    "id": "L4bc",
+    "title": "Licence gate, over-limit selection, trial reconciler, state service, projection",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "CountedActionGate",
+     "OverLimitSelection",
+     "TrialFloorReconciler",
+     "LicenceStateService",
+     "LicenceStatusProjection"
+    ],
+    "wiring": "either",
+    "who": "Cloud (security)",
+    "blocker": "D-569 activation blocker",
+    "evidence": {
+     "symbols": {
+      "CountedActionGate": {
+       "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/CountedActionGate.cs:67",
+       "sha": "4b60818e"
+      },
+      "OverLimitSelection": {
+       "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/CountedActionGate.cs:108",
+       "sha": "4b60818e"
+      },
+      "TrialFloorReconciler": {
+       "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/TrialFloorReconciler.cs:64",
+       "sha": "040a9cb2"
+      },
+      "LicenceStateService": {
+       "at": "src/backend/Hasm.Infrastructure/Licensing/State/LicenceEnforcement.cs:145",
+       "sha": "ee4ee9cb"
+      },
+      "LicenceStatusProjection": {
+       "at": "src/backend/Hasm.Infrastructure/Licensing/Gate/LicenceStatusProjection.cs:14",
+       "sha": "4b60818e"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Licensing/Gate/CountedActionGate.cs",
+     "src/backend/Hasm.Infrastructure/Licensing/Gate/TrialFloorReconciler.cs",
+     "src/backend/Hasm.Infrastructure/Licensing/State/LicenceEnforcement.cs",
+     "src/backend/Hasm.Infrastructure/Licensing/Gate/LicenceStatusProjection.cs"
+    ]
+   }
+  ],
+  "4.4": [
+   {
+    "id": "apply",
+    "title": "Update apply/rollback engine: Hasm.Admin commands present, ports null",
+    "class": "INACTIVE",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "UpdateApplyEngine",
+     "UpdateApplyCommands"
+    ],
+    "wiring": "admin",
+    "blocker": "ports supplied by 4.5; update_apply_not_wired until then; signing owner-reserved",
+    "evidence": {
+     "symbols": {
+      "UpdateApplyEngine": {
+       "at": "src/backend/Hasm.Infrastructure/Updates/UpdateApplyCommands.cs:105",
+       "sha": "4f57adb5"
+      },
+      "UpdateApplyCommands": {
+       "at": "src/backend/Hasm.Admin/Program.cs:169",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "UpdateApplyCommands -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Updates/UpdateApplyCommands.cs",
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   }
+  ],
+  "4.6": [
+   {
+    "id": "S1S3S4S5S7",
+    "title": "Log redaction, audit export and retention CLI, support bundle, key-rotation check (Hasm.Admin)",
+    "class": "COMPLETE",
+    "activated": true,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "LogRedactor",
+     "AuditExportCommands",
+     "SupportBundle",
+     "KeyRotationCheck"
+    ],
+    "wiring": "either",
+    "evidence": {
+     "symbols": {
+      "LogRedactor": {
+       "at": "src/backend/Hasm.Admin/Program.cs:850",
+       "sha": "541b45cf"
+      },
+      "AuditExportCommands": {
+       "at": "src/backend/Hasm.Admin/Program.cs:238",
+       "sha": "541b45cf"
+      },
+      "SupportBundle": {
+       "at": "src/backend/Hasm.Admin/Program.cs:172",
+       "sha": "541b45cf"
+      },
+      "KeyRotationCheck": {
+       "at": "src/backend/Hasm.Admin/Program.cs:115",
+       "sha": "541b45cf"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": [
+      "LogRedactor -> src/backend/Hasm.Admin/Program.cs",
+      "LogRedactor -> src/backend/Hasm.Api/Hosting/RedactingLoggerProvider.cs",
+      "LogRedactor -> src/backend/Hasm.Api/Hosting/WindowsServiceHost.cs",
+      "AuditExportCommands -> src/backend/Hasm.Admin/Program.cs",
+      "SupportBundle -> src/backend/Hasm.Admin/Program.cs",
+      "KeyRotationCheck -> src/backend/Hasm.Admin/Program.cs"
+     ]
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Admin/Program.cs"
+    ]
+   },
+   {
+    "id": "S6",
+    "title": "Alert channel and SMTP sender",
+    "class": "UNWIRED",
+    "activated": false,
+    "count": 1,
+    "carried": true,
+    "symbols": [
+     "SmtpAlertSender",
+     "AlertChannel"
+    ],
+    "wiring": "either",
+    "who": "Local/Cloud (needs 4.5 service paths)",
+    "evidence": {
+     "symbols": {
+      "SmtpAlertSender": {
+       "at": "src/backend/Hasm.Infrastructure/Alerts/SmtpAlertSender.cs:215",
+       "sha": "f265b888"
+      },
+      "AlertChannel": {
+       "at": "src/backend/Hasm.Infrastructure/Alerts/AlertChannel.cs:17",
+       "sha": "998804cd"
+      }
+     },
+     "tests": {},
+     "paths": {},
+     "planned": {},
+     "wiringHits": []
+    },
+    "evidenceFiles": [
+     "src/backend/Hasm.Infrastructure/Alerts/SmtpAlertSender.cs",
+     "src/backend/Hasm.Infrastructure/Alerts/AlertChannel.cs"
+    ]
+   }
+  ]
+ }
+}

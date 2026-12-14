@@ -80,9 +80,10 @@ public sealed class PgBackupTool(HasmDatabaseOptions options, string? pgBinDirec
         return DumpToStreamCoreAsync(name, args, consume, ct);
     }
 
-    private async Task<DatabaseLocale> DumpToStreamCoreAsync(string sourceDatabase, IReadOnlyList<string> extra, Func<Stream, CancellationToken, Task> consume, CancellationToken ct)
+    private async Task<DatabaseLocale> DumpToStreamCoreAsync(string sourceDatabase, IReadOnlyList<string> extra, Func<Stream, CancellationToken, Task> consume, CancellationToken ct, bool withPrivileges = false)
     {
-        var psi = await PrepareAsync("pg_dump", ["--format=custom", "--no-owner", "--no-privileges", .. extra, "--dbname", sourceDatabase], ct);
+        // withPrivileges is ONLY for the update's pre-update system copy (D-175 step 5, review M4 of #152): backups keep --no-owner --no-privileges
+        var psi = await PrepareAsync("pg_dump", withPrivileges ? ["--format=custom", "--no-owner", .. extra, "--dbname", sourceDatabase] : ["--format=custom", "--no-owner", "--no-privileges", .. extra, "--dbname", sourceDatabase], ct);
         DatabaseLocale locale;
         await using (var conn = new NpgsqlConnection(options.BuildMaintenanceConnectionString()))
         {
@@ -142,15 +143,32 @@ public sealed class PgBackupTool(HasmDatabaseOptions options, string? pgBinDirec
     public Task RestoreSystemCopyFromStreamAsync(Func<Stream, CancellationToken, Task> produce, string targetDatabase, DatabaseLocale capturedLocale, CancellationToken ct = default) =>
         RestoreCoreAsync(null, produce, targetDatabase, options.SystemDatabaseName ?? throw new BackupException("database_not_configured"), capturedLocale, ct, systemSource: true);
 
+    /// <summary>
+    /// The update's pre-update copy of the SYSTEM database (D-175 step 5, review M1 and M4 of #152): a streamed <c>pg_dump | pg_restore</c> into the NEW database <paramref name="targetDatabase"/>, with object privileges (they are NOT dropped as in a backup).
+    /// Database-level properties are not carried by a dump; the update re-applies them. The live system database is only read.
+    /// </summary>
+    public async Task CopySystemWithPrivilegesAsync(string targetDatabase, CancellationToken ct = default)
+    {
+        var source = options.SystemDatabaseName ?? throw new BackupException("database_not_configured");
+        PhysicalIdentifier.Validate(source, nameof(source));
+        DatabaseLocale locale;
+        await using (var conn = new NpgsqlConnection(options.BuildMaintenanceConnectionString()))
+        {
+            await conn.OpenAsync(ct);
+            locale = await ReadLocaleAsync(conn, source, ct) ?? throw new BackupException("dump_failed");
+        }
+        await RestoreCoreAsync(null, (stdin, c) => DumpToStreamCoreAsync(source, [], (stdout, c2) => stdout.CopyToAsync(stdin, c2), c, withPrivileges: true), targetDatabase, source, locale, ct, systemSource: true, withPrivileges: true);
+    }
+
     private async Task RestoreCoreAsync(string? dumpFile, Func<Stream, CancellationToken, Task>? produce, string targetDatabase, string sourceDatabase, DatabaseLocale? sourceLocale, CancellationToken ct,
-        bool systemSource = false)
+        bool systemSource = false, bool withPrivileges = false)
     {
         RequireCompanyDatabase(targetDatabase);
         if (!systemSource) RequireCompanyDatabase(sourceDatabase);
         else if (sourceLocale is null) throw new BackupException("source_locale_unknown");
         if (string.Equals(targetDatabase, sourceDatabase, StringComparison.Ordinal)) throw new BackupException("target_is_source");
         // the client version probe and the environment (ssl_root_certificate_required) come BEFORE CREATE DATABASE, so a refusal never costs a create/drop round trip
-        var psi = await PrepareAsync("pg_restore", dumpFile is null ? ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", targetDatabase] : ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", targetDatabase, dumpFile], ct);
+        var psi = await PrepareAsync("pg_restore", withPrivileges ? ["--no-owner", "--exit-on-error", "--dbname", targetDatabase] : dumpFile is null ? ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", targetDatabase] : ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", targetDatabase, dumpFile], ct);
 
         await using (var conn = new NpgsqlConnection(options.BuildMaintenanceConnectionString()))
         {

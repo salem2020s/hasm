@@ -1,13 +1,14 @@
 namespace Hasm.Infrastructure.Updates;
 
 /// <summary>The ports the installer phase (4.5) supplies; until then nothing creates this, so <c>update-apply</c> and <c>update-rollback</c> refuse (<c>update_apply_not_wired</c>). Every list is optional and ordered as in D-175.</summary>
-public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHealthCheck Health, IReadOnlyList<IUpdateStep> Quiesce, IReadOnlyList<IUpdateStep> Copies, IReadOnlyList<IUpdateStep> Migrate, Func<UpdateRunContext, CancellationToken, Task>? OnApplied = null)
+public sealed record UpdateApplyPorts(IUpdatePreUpdateBackup Backup, IUpdateHealthCheck Health, IReadOnlyList<IUpdateStep> Quiesce, IReadOnlyList<IUpdateStep> Copies, IReadOnlyList<IUpdateStep> Migrate, Func<UpdateRunContext, CancellationToken, Task>? OnApplied = null,
+    IReadOnlyList<IUpdateStep>? Reopen = null, IUpdateApprovalGate? Approval = null, IUpdateAuditWriter? Audit = null)
 {
-    /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied.</summary>
+    /// <summary>D-175 order: marker, stage (verify and extract), quiesce, pre-update backup, copies, install, switch, migrate, health, applied, reopen (forward only).</summary>
     public IReadOnlyList<IUpdateStep> Plan() =>
     [
         UpdateFileSteps.OpenMarker(), UpdateFileSteps.Stage(), .. Quiesce, UpdateFileSteps.PreUpdateBackup(Backup), .. Copies,
-        UpdateFileSteps.InstallSideBySide(), UpdateFileSteps.SwitchPointer(), .. Migrate, UpdateFileSteps.HealthCheck(Health), UpdateFileSteps.PointOfNoReturn(OnApplied),
+        UpdateFileSteps.InstallSideBySide(), UpdateFileSteps.SwitchPointer(), .. Migrate, UpdateFileSteps.HealthCheck(Health), UpdateFileSteps.PointOfNoReturn(OnApplied), .. (Reopen ?? []),
     ];
 }
 
@@ -21,11 +22,17 @@ public static class UpdateApplyCommands
     public const int Ok = 0, Failed = 1, Usage = 2;
     public static readonly IReadOnlySet<string> Commands = new HashSet<string> { "update-status", "update-apply", "update-rollback" };
 
-    private sealed record Parsed(string? Package, string? Trust, string? StateDir, string? InstallDir, string? Platform, string? InstalledVersion);
+    private sealed record Parsed(string? Package, string? Trust, string? StateDir, string? InstallDir, string? Platform, string? InstalledVersion, string? Operator = null, Guid? Approval = null, string? BackupRoot = null);
+
+    /// <summary>A platform is ONE path segment (L-7): it is joined into <c>payload/&lt;platform&gt;</c>, so separators, dots-only and long values are refused.</summary>
+    public static bool IsSafePlatform(string? p) => p is { Length: > 0 and <= 32 } && p.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && p.Trim('.').Length > 0;
+
+    /// <summary>The named administrator and the approval request of an <c>update-apply</c> command line (D-232); null when absent or malformed.</summary>
+    public static (string Operator, Guid Approval)? ApprovalArguments(string[] args) => args.Length > 0 && args[0] == "update-apply" && Parse(args) is { Operator: { } o, Approval: { } a } ? (o, a) : null;
 
     private static Parsed? Parse(string[] args)
     {
-        string? package = null, trust = null, state = null, install = null, platform = null, version = null;
+        string? package = null, trust = null, state = null, install = null, platform = null, version = null, operatorLogin = null, backupRoot = null; Guid? approval = null;
         var i = 1;
         if (args[0] == "update-apply") { if (args.Length < 2 || args[1].StartsWith("--", StringComparison.Ordinal)) return null; package = args[1]; i = 2; }
         for (; i < args.Length; i += 2)
@@ -38,6 +45,9 @@ public static class UpdateApplyCommands
                 case "--install-dir": if (install is not null) return null; install = args[i + 1]; break;
                 case "--platform": if (platform is not null) return null; platform = args[i + 1]; break;
                 case "--installed-version": if (version is not null) return null; version = args[i + 1]; break;
+                case "--operator": if (operatorLogin is not null || args[0] != "update-apply" || string.IsNullOrWhiteSpace(args[i + 1])) return null; operatorLogin = args[i + 1]; break;
+                case "--backup-root": if (backupRoot is not null || args[0] != "update-apply" || !Path.IsPathFullyQualified(args[i + 1])) return null; backupRoot = args[i + 1]; break;
+                case "--approval": if (approval is not null || args[0] != "update-apply" || !Guid.TryParse(args[i + 1], out var g) || g == Guid.Empty) return null; approval = g; break;
                 default: return null;
             }
         }
@@ -47,18 +57,24 @@ public static class UpdateApplyCommands
             case "update-status": if (package is not null || trust is not null || install is not null || platform is not null || version is not null) return null; break;
             case "update-rollback": if (package is not null || trust is not null || platform is not null || version is not null || install is null || !Path.IsPathFullyQualified(install)) return null; break;
             case "update-apply":
-                if (package is null || trust is null || install is null || platform is null || !Path.IsPathFullyQualified(package) || !Path.IsPathFullyQualified(trust) || !Path.IsPathFullyQualified(install)) return null;
+                if (package is null || trust is null || install is null || platform is null || !IsSafePlatform(platform) || !Path.IsPathFullyQualified(package) || !Path.IsPathFullyQualified(trust) || !Path.IsPathFullyQualified(install)) return null;
                 break;
             default: return null;
         }
-        return new Parsed(package, trust, state, install, platform, version);
+        return new Parsed(package, trust, state, install, platform, version, operatorLogin, approval, backupRoot);
     }
+
+    /// <summary>The absolute backup root of the pre-update backup run (D-174) named on an <c>update-apply</c> command line; null when absent.</summary>
+    /// <summary>The state directory named on any of the three command lines; null when the arguments are not valid.</summary>
+    public static string? StateDirOf(string[] args) => args.Length > 0 && Commands.Contains(args[0]) ? Parse(args)?.StateDir : null;
+
+    public static string? BackupRootOf(string[] args) => args.Length > 0 && args[0] == "update-apply" ? Parse(args)?.BackupRoot : null;
 
     public static bool IsValid(string[] args) => args.Length > 0 && Commands.Contains(args[0]) && Parse(args) is not null;
 
     public static int Run(string[] args, TextWriter output, TextWriter error, UpdateApplyPorts? ports = null)
     {
-        if (!IsValid(args)) { error.WriteLine("Usage: update-status --state-dir <abs> | update-apply <package> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] | update-rollback --state-dir <abs> --install-dir <abs>   (all paths absolute)"); return Usage; }
+        if (!IsValid(args)) { error.WriteLine("Usage: update-status --state-dir <abs> | update-apply <package> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs>   (all paths absolute)"); return Usage; }
         var p = Parse(args)!;
         try
         {
@@ -74,6 +90,24 @@ public static class UpdateApplyCommands
         catch (UpdateApplyException ex) { return Refuse(error, ex.Code); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Refuse(error, "file_unreadable"); }
         catch (Exception) { return Refuse(error, "update_failed"); }      // fail closed, no stack trace
+    }
+
+    /// <summary>The steps before the copies changed nothing durable: such a failure is <c>UpdateRefused</c>; any later one is <c>UpdateRolledBack</c> (D-176). Written AFTER the state is settled, so no audit write sits between the copies and the outcome.</summary>
+    private static readonly HashSet<string> BeforeCopies = ["open-marker", "stage", UpdateDatabaseSteps.QuiesceName, UpdateDatabaseSteps.StartedName, "pre-update-backup"];
+
+    private static void AuditRolledBack(UpdateApplyPorts ports, UpdateApplyJournal journal, string id, TextWriter e)
+    {
+        var s = journal.Observe();
+        var step = s.FailedStep ?? "-"; var code = s.FailureCode ?? "-";
+        var refused = s.FailedStep is not null && BeforeCopies.Contains(s.FailedStep);
+        TryAudit(ports, refused ? UpdateAuditEvents.UpdateRefused : UpdateAuditEvents.UpdateRolledBack, $"id={id};step={step};code={code}", e);
+    }
+
+    private static void TryAudit(UpdateApplyPorts ports, short eventType, string detail, TextWriter e)
+    {
+        if (ports.Audit is null) return;
+        try { ports.Audit.WriteAsync(eventType, detail, CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception) { e.WriteLine("Warning: audit_write_failed (the outcome is in the update journal)."); }     // never a message or a name; the outcome itself is already settled
     }
 
     private static int Refuse(TextWriter error, string code) { error.WriteLine($"Refused: {code}."); return Failed; }
@@ -92,18 +126,55 @@ public static class UpdateApplyCommands
 
     private static int Apply(Parsed p, UpdateApplyPorts ports, TextWriter o, TextWriter e)
     {
+        // L-2: database steps without an approval gate are never run (a composition that bypasses UpdateDatabasePorts.CreateAsync would otherwise skip D-232)
+        if (ports.Approval is null && ports.Quiesce.Count > 0) return Refuse(e, "approval_required");
         var trust = UpdateTrust.Parse(File.ReadAllBytes(p.Trust!));
         var id = Guid.NewGuid().ToString("N");
         var state = Path.GetFullPath(p.StateDir!); var install = Path.GetFullPath(p.InstallDir!);
         UpdateWorkspace.RequireAbsolute(state); UpdateWorkspace.RequireAbsolute(install);
         var previous = UpdateActivePointer.Read(install) ?? p.InstalledVersion;
         var env = new UpdateEnvironment(InstalledVersion: previous, Platform: p.Platform);
-        var ctx = new UpdateRunContext(id, state, install, p.Package!, trust, env, p.Platform!, previous);
         var journal = new UpdateApplyJournal(state);
         using var held = journal.AcquireLock();       // held for the whole command
-        if (journal.Observe().Records == 0) RequireNoForeignMarker(state, null);   // PHASE-4.4: every mutating command checks the update.open marker (an existing journal is refused by the engine as update_journal_exists)
-        var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
-        return Report(result, o, e);
+        if (journal.Observe().Records == 0) RequireNoForeignMarker(state, null);   // PHASE-4.4: update-apply and update-rollback check the update.open marker (an existing journal is refused by the engine as update_journal_exists); the OTHER mutating commands do NOT check it yet (docs/PHASE-4.4.md, not built)
+        string package = p.Package!;
+        string? privateCopy = null;
+        try
+        {
+            if (ports.Approval is not null)
+            {
+                // D-232: the cheap refusals come first (a finished or interrupted journal, a package that does not verify), so an approval is never burned by them; then the single-use claim, BEFORE any change
+                if (journal.Observe().Records != 0) throw new UpdateApplyException("update_journal_exists");
+                // M-2: the package is copied ONCE into the private state directory while its digest is computed over the copied bytes; verification, the approval digest and the staging all use that copy (a swap of the original after the claim cannot change what is applied)
+                privateCopy = Path.Combine(state, $"update-package-{id}.hup");
+                var sha = CopyAndHash(p.Package!, privateCopy);
+                package = privateCopy;
+                using (var fs = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read)) UpdatePackageVerifier.Verify(fs, trust, env);
+                var refused = ports.Approval.ClaimAsync(new UpdateApprovalContext(id, sha, p.Platform!, previous), CancellationToken.None).GetAwaiter().GetResult();
+                if (refused is not null)
+                {
+                    TryAudit(ports, UpdateAuditEvents.UpdateRefused, $"id={id};code={refused}", e);
+                    return Refuse(e, refused);
+                }
+            }
+            var ctx = new UpdateRunContext(id, state, install, package, trust, env, p.Platform!, previous);
+            var result = new UpdateApplyEngine(journal, ports.Plan()).RunAsync(ctx).GetAwaiter().GetResult();
+            if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
+            return Report(result, o, e);
+        }
+        finally { if (privateCopy is not null) { try { File.Delete(privateCopy); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* private directory; removed with the state */ } } }
+    }
+
+    /// <summary>Copies <paramref name="from"/> to the NEW private file <paramref name="to"/> (never overwritten) and returns the SHA-256 of the copied bytes.</summary>
+    internal static string CopyAndHash(string from, string to)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using var src = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var dst = new FileStream(to, UpdateWorkspace.PrivateFile(FileMode.CreateNew, FileAccess.Write, FileShare.None));
+        var buffer = new byte[81920]; int n;
+        while ((n = src.Read(buffer, 0, buffer.Length)) > 0) { hash.AppendData(buffer, 0, n); dst.Write(buffer, 0, n); }
+        dst.Flush(true);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     private static int Rollback(Parsed p, UpdateApplyPorts ports, TextWriter o, TextWriter e)
@@ -120,6 +191,7 @@ public static class UpdateApplyCommands
         if (st.Outcome is UpdateOutcome.Applied or UpdateOutcome.Committed || st.PastPointOfNoReturn) throw new UpdateApplyException("rollback_not_offered");
         var ctx = new UpdateRunContext(id, state, install, "", new UpdateTrust(1, [])   /* rollback verifies nothing: it only compensates from the journal */, null, "", UpdateActivePointer.Read(install));
         var result = new UpdateApplyEngine(journal, ports.Plan()).RollbackAsync(ctx).GetAwaiter().GetResult();
+        if (result == UpdateRunResult.RolledBack) AuditRolledBack(ports, journal, id, e);
         return Report(result, o, e);
     }
 

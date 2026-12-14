@@ -52,7 +52,7 @@ public class AdministratorContinuityTests : AccessTestBase
         Assert.Equal(LastAdmin, await Auth.SetUserStateAsync(actor.Id, second.Id, UserState.Disabled));
         Assert.Equal(LastAdmin, await Auth.SetUserStateAsync(actor.Id, second.Id, UserState.Locked));
 
-        Assert.Equal(Changed, await Auth.SetUserStateAsync(actor.Id, first.Id, UserState.Active));      // re-enabling is never blocked
+        Assert.Equal(Changed, await Auth.SetUserStateAsync(actor.Id, first.Id, UserState.Active));      // continuity never blocks re-enabling (the D-596 M-2 approval is switched off by the test base)
         Assert.Equal(Changed, await Auth.SetUserStateAsync(actor.Id, second.Id, UserState.Locked));     // the first one is usable again
         Assert.Equal(LastAdmin, await Auth.SetUserStateAsync(actor.Id, first.Id, UserState.Disabled));
     }
