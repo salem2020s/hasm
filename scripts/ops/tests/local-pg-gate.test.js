@@ -180,6 +180,32 @@ test('bounds: more than 2000 directories and more than 5000 .cs files are refuse
   assert.throws(() => G.listSources(u.src), e => e.refusal && /more than 5000 .cs files/.test(e.message));
 });
 
+test('namespace parser: UTF-8 BOM (also with CRLF) is stripped; trailing comments allowed; unrecognised namespace lines and the block indentation rule are fail-closed', () => {
+  const t = tree(); const sub = path.join(t.src, 'Lw13'); fs.mkdirSync(sub); const f = path.join(sub, 'L.cs');
+  const body = '    [PostgresFact] public async Task L1() {}\n}\n';
+  const ok = (text) => { fs.writeFileSync(f, text); const d = G.discoverSource(t.src); assert.equal(d.LwTests.cases, 1, JSON.stringify(text.slice(0, 60))); };
+  ok('\uFEFFnamespace ' + FLAT + ';\npublic class LwTests : B {\n' + body);                                  // BOM, file-scoped
+  ok('\uFEFFnamespace ' + FLAT + ';\r\npublic class LwTests : B {\r\n' + body.replace(/\n/g, '\r\n'));    // BOM + CRLF
+  ok('\uFEFFnamespace ' + FLAT + '\r\n{\r\n    public class LwTests : B {\r\n        [PostgresFact] public async Task L1() {}\r\n    }\r\n}\r\n');   // BOM, block-scoped
+  ok('namespace ' + FLAT + '; // tests\npublic class LwTests : B {\n' + body);
+  ok('namespace ' + FLAT + '; /* tests */\npublic class LwTests : B {\n' + body);
+  ok('namespace ' + FLAT + ' { // block\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n    }\n}\n');
+  ok('namespace ' + FLAT + ' // c\n{\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n    }\n}\n');
+  // the BOM must not hide a wrong namespace either
+  fs.writeFileSync(f, '\uFEFFnamespace ' + FLAT + '.Lw13;\npublic class LwTests : B {\n' + body); assert.throws(() => G.discoverSource(t.src), /flat namespace/);
+  // unknown forms are refused, never silently skipped
+  for (const bad of ['namespace ' + FLAT + ' { namespace Inner {', 'namespace Hasm.Database\n{ // split\n', 'namespace ' + FLAT + ' garbage;', 'namespace ' + FLAT, 'namespace ' + FLAT + '; int x;', '  namespace Foo.Bar; ']) {
+    if (bad === 'namespace ' + FLAT || bad === 'namespace Hasm.Database\n{ // split\n') continue;   // valid block-scoped heads (brace on the next line)
+    fs.writeFileSync(f, bad + '\npublic class LwTests : B {\n' + body); assert.throws(() => G.discoverSource(t.src), /unrecognised namespace declaration/, bad);
+  }
+  // block-scoped indentation rule: a class at a deeper indentation than the first class of the block is not a top-level class and is ignored
+  fs.writeFileSync(f, 'namespace ' + FLAT + '\n{\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n        public class Inner : B {\n            [PostgresFact] public async Task I1() {}\n        }\n    }\n}\n');
+  assert.deepEqual(Object.keys(G.discoverSource(t.src)).filter(k => k.startsWith('Inner') || k.startsWith('Lw')), ['LwTests']);
+  // and a second class at the same indentation is found
+  fs.writeFileSync(f, 'namespace ' + FLAT + '\n{\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n    }\n    public class LwTwoTests : B {\n        [PostgresFact] public async Task T1() {}\n    }\n}\n');
+  assert.ok(G.discoverSource(t.src).LwTwoTests);
+});
+
 // ---- the wrapper with a stub harness (needs a non-root user: the wrapper refuses root, like the real runner)
 function wrapperTree(stubBody, dotnetBody = 'exit 0') {
   const w = fs.mkdtempSync(path.join(os.tmpdir(), 'lpgw-')); fs.chmodSync(w, 0o777);

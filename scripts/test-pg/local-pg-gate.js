@@ -47,6 +47,9 @@ function listSources(srcDir) {
   return files.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 }
 const FLAT_NS = PREFIX.slice(0, -1);
+const CMT = String.raw`(?:\s*(?:\/\/.*|\/\*.*?\*\/))*`;   // trailing // or /* */ comments are allowed after a namespace declaration
+const NS_FILE = new RegExp(String.raw`^namespace\s+([A-Za-z0-9_.]+)\s*;${CMT}\s*$`);
+const NS_BLOCK = new RegExp(String.raw`^\s*namespace\s+([A-Za-z0-9_.]+)${CMT}\s*(\{${CMT})?\s*$`);
 /** Derives per class { methods, derivable } from C# source (recursive via listSources): a Fact = 1 case; a Theory = number of [InlineData] rows, or not derivable when it uses MemberData/ClassData.
  *  Namespaces: file-scoped (`namespace X;`) and block-scoped (`namespace X {`, classes at the indentation of the first class in the block) are parsed. The class-exact filter and the TRX attribution only work for the flat namespace `Hasm.Database.IntegrationTests`, so ANY test class (one with facts/theories) in another or no namespace (e.g. a folder-derived `...IntegrationTests.Lw13`) is refused (exit 2) before any build or cluster.
  *  The same class name is merged within one directory (partial classes across files, as before). The same name in two DIFFERENT directories is refused when both declarations contain tests (ambiguous filter key); same-named helper classes without tests never block discovery. */
@@ -56,9 +59,10 @@ function discoverSource(srcDir) {
     let cls = null, d = null, kind = null, rows = 0, dyn = false, ns = null, block = false, indent = null;
     const dir = path.posix.dirname(f);
     const flush = () => { if (d && kind) { if (kind === "fact") d.cases += 1; else if (dyn) { d.derivable = false; d.dynamic_theories += 1; } else d.cases += rows; d.methods += 1; } kind = null; rows = 0; dyn = false; };
-    for (const line of fs.readFileSync(path.join(srcDir, ...f.split("/")), "utf8").split(/\r?\n/)) {
-      const fs_ = line.match(/^namespace\s+([A-Za-z0-9_.]+)\s*;/);
-      const bs = !fs_ && line.match(/^\s*namespace\s+([A-Za-z0-9_.]+)\s*(\{.*)?$/);
+    for (const line of fs.readFileSync(path.join(srcDir, ...f.split("/")), "utf8").replace(/^﻿/, "").split(/\r?\n/)) {
+      const fs_ = line.match(NS_FILE);
+      const bs = !fs_ && line.match(NS_BLOCK);
+      if (!fs_ && !bs && /^\s*namespace\b/.test(line)) throw refuse(`${f}: unrecognised namespace declaration ${JSON.stringify(line.trim().slice(0, 80))} (only "namespace X;" and "namespace X {", optionally followed by comments, are supported; refused so that no test class is hidden)`);
       if (fs_ || bs) { flush(); cls = null; d = null; ns = (fs_ || bs)[1]; block = !!bs; indent = null; continue; }
       const c = line.match(/^(\s*)(?:public|internal)\s+(?:sealed\s+|static\s+|abstract\s+|partial\s+)*class\s+([A-Za-z0-9_]+)/);
       if (c && (block ? (indent === null || c[1] === indent) : c[1] === "")) {
