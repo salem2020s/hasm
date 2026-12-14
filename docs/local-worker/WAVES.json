@@ -1,0 +1,67 @@
+{
+  "schema": "hasm-local-waves/1",
+  "envelope": {
+    "roots": [
+      "docs/api-reference/",
+      "docs/admin-guide/",
+      "docs/api-contracts/",
+      "docs/user-guide/",
+      "docs/runbooks/",
+      "docs/evidence/",
+      "tests/unit/Hasm.Infrastructure.Tests/",
+      "tests/integration/Hasm.Api.Tests/",
+      "tests/integration/Hasm.Database.IntegrationTests/",
+      "src/backend/Hasm.Infrastructure/Reporting/",
+      "src/backend/Hasm.Infrastructure/Receivables/",
+      "src/backend/Hasm.Infrastructure/Diagnostics/",
+      "src/backend/Hasm.Infrastructure/Inbox/"
+    ],
+    "maxEntries": 64
+  },
+  "waves": [
+    {
+      "id": "LW-B1A",
+      "packages": [
+        "LW-M15",
+        "LW-M17",
+        "LW-M18",
+        "LW-M20"
+      ],
+      "brief": "docs/local-worker/ASSIGNMENT-LW-BATCH1.md",
+      "baseSha": "e1da178973991a8bea7467e3de24829a9cf6ba94",
+      "allowed": [
+        "docs/api-reference/*",
+        "docs/api-reference/ledger/*",
+        "docs/api-reference/cash/*",
+        "docs/api-reference/inventory/*",
+        "docs/api-reference/parties/*",
+        "docs/api-reference/commercial/*",
+        "docs/api-reference/documents/*",
+        "docs/api-reference/company/*",
+        "docs/admin-guide/*",
+        "tests/unit/Hasm.Infrastructure.Tests/Lw15/*",
+        "tests/integration/Hasm.Api.Tests/Lw15/*",
+        "docs/evidence/lw-m15/*",
+        "src/backend/Hasm.Infrastructure/Reporting/Operational/*",
+        "src/backend/Hasm.Infrastructure/Receivables/Reports/*",
+        "src/backend/Hasm.Infrastructure/Diagnostics/Operations/*",
+        "src/backend/Hasm.Infrastructure/Inbox/NotificationSettings/*",
+        "tests/unit/Hasm.Infrastructure.Tests/Lw17/*",
+        "tests/integration/Hasm.Api.Tests/Lw17/*",
+        "tests/integration/Hasm.Database.IntegrationTests/Lw17/*",
+        "docs/evidence/lw-m17/*",
+        "tests/unit/Hasm.Infrastructure.Tests/Lw18/*",
+        "tests/integration/Hasm.Api.Tests/Lw18/*",
+        "tests/integration/Hasm.Database.IntegrationTests/Lw18/*",
+        "docs/evidence/lw-m18/*",
+        "docs/runbooks/lw18-attachment-drills.md",
+        "tests/unit/Hasm.Infrastructure.Tests/Lw20/*",
+        "tests/integration/Hasm.Api.Tests/Lw20/*",
+        "docs/evidence/lw-m20/*",
+        "docs/evidence/lw-b1a/*"
+      ],
+      "dependsOn": [],
+      "firstMessage": "Start package LW-B1A (Local Batch 1 master assignment, Wave A). Your master assignment is ALL packages of Wave A in dependency-ready order, treated as internal milestones: LW-M15 (its own brief docs/local-worker/ASSIGNMENT-LW-M15.md prevails for it; if that file is not in this clone record the gap in NEEDS.md and begin with the next package), then LW-M17, then LW-M18 (M-B only after the lead recorded Q-QA-004 confirmation), then the non-Linux milestones M-A to M-D of LW-M20 (M-C only after the lead recorded its start, M-D chapters only after LW-M15 is delivered; the Linux milestones M-E to M-G are NOT part of this launch). Read .local-worker/TASK.md (docs/local-worker/ASSIGNMENT-LW-BATCH1.md: sections 1 to 3, section 6 and only the sections of your packages) and the allocation policy appended below it. First write docs/evidence/lw-b1a/PLAN.md with one milestone section per package (the package milestones in order), commit it, then start. Commit prefix: local(LW-M<n>/<M-X>/<phase>): <task>, so that Cloud can verify per-package path ownership; each package keeps its own docs/evidence/lw-m<n>/ folder (RESULTS, DONE, request files) and the allowed list is exactly the union of the package lists. Keep docs/evidence/lw-b1a/STATE.md current with the fields LOCAL-COMMIT, DELIVERY-READY, REMOTE-VERIFIED, current package and milestone, next step and per-package status, and record blockers in docs/evidence/lw-b1a/NEEDS.md. WIP checkpoint rule (D-635): commit at least every 15 minutes of productive work, after every milestone, before any refactoring and before the session ends; incomplete or failing work is committed as wip(LW-M<n>/<M-X>): <what is unfinished> and never presented as validated. Sequencing: when a milestone awaits Cloud review or delivery write DELIVERY-READY and continue with the next dependency-ready package or milestone; when blocked record NEEDS.md and take the next one; never idle and never ask the owner. A path outside the allowed list goes to CLOUD-REQUESTS.md. Finish with the metrics and end your last message with ALL_TASKS_COMPLETE only when the whole Wave A scope is DONE or documented as blocked."
+    }
+  ]
+}
