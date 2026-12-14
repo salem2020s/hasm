@@ -56,6 +56,70 @@ public sealed record RawResponse(HttpStatusCode Status, System.Net.Http.Headers.
     public string? CacheControl => Headers.CacheControl?.ToString();
 }
 
+internal static class Lw13Http
+{
+    public static async Task<RawResponse> SendRaw(HttpClient client, HttpMethod method, string path, string? raw, string? contentType, string? cookie, string? ifMatch, bool header)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (raw is not null)
+        {
+            request.Content = new StringContent(raw, System.Text.Encoding.UTF8);
+            request.Content.Headers.Remove("Content-Type");
+            if (contentType is not null) request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+        if (header) request.Headers.Add("X-Hasm-Request", "1");
+        if (cookie is not null) request.Headers.Add("Cookie", $"__Host-hasm_session={cookie}");
+        if (ifMatch is not null) request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        using var response = await client.SendAsync(request);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return new RawResponse(response.StatusCode, response.Headers, response.Content.Headers, bytes);
+    }
+
+    public const string FootprintSql = "SELECT string_agg(c.relname || ':' || (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r'";
+
+    public static void NoLeak(string body)
+    {
+        Assert.DoesNotContain("   at ", body);
+        Assert.DoesNotContain("Exception", body);
+        Assert.DoesNotContain("Npgsql", body);
+        Assert.DoesNotContain("SELECT ", body);
+        Assert.DoesNotContain("42P01", body);
+    }
+}
+
+/// <summary>The same fixtures on the JOURNAL test base (accounts, branches, posted entries): used by the clearing balance tests.</summary>
+public abstract class Lw13JournalHttpTestBase : JournalTestBase
+{
+    /// <summary>Starts the API with the routes mounted, then prepares the journal fixtures on that host (the pattern of JournalAccessTests): base JOD and USD, fiscal year 2026, a chart, two branches (Main, B2).</summary>
+    protected async Task StartLw13Journal(Action<IServiceCollection> services, Action<IEndpointRouteBuilder> map)
+    {
+        await StartApi(configure: b => b.ConfigureServices(s => { services(s); s.AddTransient<IStartupFilter>(_ => new Lw13MountFilter(map)); }));
+        BuildChartFacade();
+        BuildJournalFacade();
+        Ok(await Svc.PutSettingsAsync(Admin.Id, Company.Id, 0, new Hasm.Infrastructure.CompanyConfiguration.SettingsInput("en", "yyyy-MM-dd", "latin", "UTC")));
+        foreach (var (code, isBase, enabled) in new[] { ("JOD", true, true), ("USD", false, true) })
+            await Sql($"INSERT INTO {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.Table} ({Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.Code}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.IsBase}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.Enabled}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.Revision}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency.UpdatedAtUtc}) VALUES ('{code}', {(isBase ? "true" : "false")}, {(enabled ? "true" : "false")}, 1, now())");
+        Year = Ok(await Cal.CreateYearAsync(Admin.Id, Company.Id, new Hasm.Infrastructure.CompanyConfiguration.FiscalYearInput("FY2026", new DateOnly(2026, 1, 1), "monthly")));
+        Cash = await NewAccount("1101", "asset"); Sales = await NewAccount("4101", "revenue");
+        Ok(await RateSvc.EnterAsync(Admin.Id, Company.Id, 0, new Hasm.Infrastructure.Ledger.ExchangeRateInput("USD", 0.71m, new DateOnly(2026, 1, 1), null)));
+        Main = await MainBranch();
+        B2 = Guid.NewGuid();
+        await Sql($"INSERT INTO {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.Table} ({Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.Id}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.Code}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.NameEn}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.IsActive}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.IsMain}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.ActivationEpoch}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.Revision}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.CreatedAtUtc}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch.UpdatedAtUtc}) VALUES ('{B2}', 'B2', 'Second', true, false, 1, 1, now(), now())");
+    }
+
+    protected async Task<string> CookieOf(string[] permissions, ScopeKind scope = ScopeKind.Company, Guid? scopeId = null)
+    {
+        var (user, _) = await Member(permissions, scope, scopeId);
+        return await SignIn(user);
+    }
+
+    protected Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true) =>
+        Lw13Http.SendRaw(client, method, path, raw, contentType, cookie, ifMatch, header);
+
+    protected Task<string> Footprint() => Sql<string>(Lw13Http.FootprintSql);
+    protected static void NoLeak(string body) => Lw13Http.NoLeak(body);
+}
+
 /// <summary>Shared fixtures of the LW-M13 endpoint tests (no tests here): the production composition plus the routes of the package, holders of permissions that are in no preset, raw requests and a table footprint.</summary>
 public abstract class Lw13HttpTestBase : CommercialTestBase
 {
@@ -79,32 +143,11 @@ public abstract class Lw13HttpTestBase : CommercialTestBase
     }
 
     /// <summary>Sends any method with a raw body and content type (hostile-input tests).</summary>
-    protected async Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true)
-    {
-        using var request = new HttpRequestMessage(method, path);
-        if (raw is not null)
-        {
-            request.Content = new StringContent(raw, System.Text.Encoding.UTF8);
-            request.Content.Headers.Remove("Content-Type");
-            if (contentType is not null) request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
-        }
-        if (header) request.Headers.Add("X-Hasm-Request", "1");
-        if (cookie is not null) request.Headers.Add("Cookie", $"{CookieName}={cookie}");
-        if (ifMatch is not null) request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
-        using var response = await client.SendAsync(request);
-        var bytes = await response.Content.ReadAsByteArrayAsync();
-        return new RawResponse(response.StatusCode, response.Headers, response.Content.Headers, bytes);
-    }
+    protected Task<RawResponse> SendRaw(HttpMethod method, string path, string? raw, string? contentType = "application/json", string? cookie = null, string? ifMatch = null, bool header = true) =>
+        Lw13Http.SendRaw(client, method, path, raw, contentType, cookie, ifMatch, header);
 
     /// <summary>Row counts of every table of the company database: a read route must leave this string unchanged.</summary>
-    protected Task<string> Footprint() => Sql<string>("SELECT string_agg(c.relname || ':' || (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', c.relname), false, true, '')))[1]::text, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public' AND c.relkind = 'r'");
+    protected Task<string> Footprint() => Sql<string>(Lw13Http.FootprintSql);
 
-    protected static void NoLeak(string body)
-    {
-        Assert.DoesNotContain("   at ", body);
-        Assert.DoesNotContain("Exception", body);
-        Assert.DoesNotContain("Npgsql", body);
-        Assert.DoesNotContain("SELECT ", body);
-        Assert.DoesNotContain("42P01", body);
-    }
+    protected static void NoLeak(string body) => Lw13Http.NoLeak(body);
 }
