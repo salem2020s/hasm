@@ -113,7 +113,6 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("inv.view") }).first().click();
       await expect(page.getByTestId("sd-header")).toBeVisible();
       const sample = async (state: string) => {
-        if (vp.height !== 600) return;
         await measureRestoredEditor(page, "stock", locale, state, "sd-header", "line-0", "stock-actions");
         expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
         await expect(page.getByTestId("sd-header")).toBeInViewport({ ratio: 1 });

@@ -65,6 +65,7 @@ import { FileMenu } from "./FileMenu";
 import { CommandPalette } from "./CommandPalette";
 import { SCREEN_COMMANDS, screenViewPorts } from "./commands";
 import { PinnedCommandsDialog } from "./PinnedCommandsDialog";
+import { TOOLBAR_DEFAULTS, TOOLBAR_GLYPHS } from "./quickAccess/model";
 import { usePins } from "./quickAccess/usePins";
 import { catalog } from "./messages";
 import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, listCommands, type CommandResult } from "./commands";
@@ -183,12 +184,13 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   const [commandRefused, setCommandRefused] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [toolbarChoices, setToolbarChoices] = useState<{ id: string; label: string }[] | null>(null);
   const pinned = usePins();
   const pinsOpener = useRef<HTMLElement | null>(null);   // what opened the palette, so focus returns there after the pinned-commands dialog
   useEffect(() => { setCommandRefused(null); }, [route]);
   const latest = useRef({ auth, route });
   latest.current = { auth, route };
-  const commandPorts = useMemo(() => ({ navigate, guard, view: { refresh: () => screenViewPorts().refresh?.() } }), [guard]);
+  const commandPorts = useMemo(() => ({ navigate, guard, view: { refresh: () => screenViewPorts().refresh?.(), create: () => screenViewPorts().create?.() } }), [guard]);
   const commandContext = () => commandContextFromAuth(readAuth(), { route: latest.current.route });
   const handleCommandResult = (r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null);
 
@@ -314,7 +316,11 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
             <FileMenu registry={APP_COMMANDS} readContext={commandContext} ports={commandPorts}
               onResult={handleCommandResult} />
             <AppViewMenu onFindCommands={() => setPaletteOpen(true)} quickAccess={{ registry: APP_COMMANDS, pins: pinned.pins,
-              readContext: commandContext, ports: commandPorts, onResult: handleCommandResult }}>
+              toolbarIds: pinned.toolbarIds, readContext: commandContext, ports: commandPorts, onResult: handleCommandResult,
+              onCustomize: (from, choices) => {
+                pinsOpener.current = from;
+                setToolbarChoices(choices.map(({ id, label }) => ({ id, label })));
+              } }}>
               <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
               <HelpMenu />
             </AppViewMenu>
@@ -335,6 +341,10 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
     <UserPreferencesDialog />
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} pins={pinned.pins} onCustomize={(from) => { pinsOpener.current = from; setPinsOpen(true); }} registry={APP_COMMANDS} readContext={commandContext} ports={commandPorts}
       onResult={handleCommandResult} />
+    {toolbarChoices && <PinnedCommandsDialog toolbar candidates={toolbarChoices}
+      initial={pinned.toolbarIds ?? [...TOOLBAR_DEFAULTS]} known={new Set(Object.keys(TOOLBAR_GLYPHS))}
+      onSave={(ids) => { pinned.saveToolbar(ids); setToolbarChoices(null); }} onReset={() => { pinned.resetToolbar(); setToolbarChoices(null); }}
+      onCancel={() => setToolbarChoices(null)} returnFocus={() => pinsOpener.current} />}
     {pinsOpen && <PinnedCommandsDialog candidates={listCommands(APP_COMMANDS, commandContextFromAuth(readAuth(), { route })).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey) }))} initial={pinned.pins} known={new Set(APP_COMMANDS.commands.map((c) => c.id))}
       onSave={(ids) => { pinned.save(ids); setPinsOpen(false); }} onReset={() => { pinned.reset(); setPinsOpen(false); }} onCancel={() => setPinsOpen(false)}
       returnFocus={() => (pinsOpener.current?.isConnected ? pinsOpener.current : document.querySelector<HTMLElement>("[data-testid='view-menu-button']"))} />}

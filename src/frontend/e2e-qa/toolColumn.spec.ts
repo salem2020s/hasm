@@ -61,8 +61,8 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       expect(overlap(m.editor, m.secondary), `${at}: editor and column do not overlap`).toBe(false);
       return m;
     };
-    const EDITOR = { "1920x1080": 1354, "1366x768": 800, "960x600": 578 } as const;
-    const NONE = { "1920x1080": 1680, "1366x768": 1126, "960x600": 720 } as const;
+    const EDITOR = { "1920x1080": 1412, "1366x768": 858, "960x600": 578 } as const;
+    const NONE = { "1920x1080": 1738, "1366x768": 1184, "960x600": 778 } as const;
 
     const none = await sample("none");
     expect(none.secondary, "S0: no column").toBeNull();
@@ -93,8 +93,8 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       expect(calcEnd!.y + calcEnd!.height, "calculator reachable inside the viewport after scrolling the column").toBeLessThanOrEqual(comb.vh + 1);
       if (OUT) appendFileSync(`${OUT}/production-measurements.jsonl`, JSON.stringify({ locale, vp: vp.name, screen, state: "combined-scrolled-end", calcBottom: Math.round(calcEnd!.y + calcEnd!.height), calcFullyVisibleWithoutScroll: comb.calc!.b <= comb.vh }) + "\n");
       await page.evaluate(() => { document.getElementById("workspace-secondary-body")!.scrollTop = 0; });
-      expect(comb.tabsection!.h, "tab section keeps a usable height (>= 120) and is capped at 28vh").toBeGreaterThanOrEqual(120);
-      expect(comb.tabsection!.h).toBeLessThanOrEqual(Math.round(0.28 * comb.vh) + 1);
+      expect(comb.tabsection!.h, "tab section keeps a usable height when the bay needs room").toBeGreaterThanOrEqual(120);
+      expect(comb.tabsection!.h, "600 px profile leaves room for the tool bay").toBeLessThanOrEqual(169);
       if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. RM-6a now provides one complete line in both locales.
         expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar);
         // Ratchet to the verified RM-6a target in both languages; the page must keep that line in the optional bottom fallback.
@@ -194,11 +194,39 @@ test("RM-4 state kept across the move into the bay: typed journal text, calculat
 const tabState = (page: Page) => page.evaluate(() => {
   const t = document.querySelector<HTMLElement>("[data-testid=workspace-tabsection]")!;
   const hdr = document.querySelector<HTMLElement>(".workspace-secondary .workspace-region-header")!.getBoundingClientRect();
-  const tb = t.getBoundingClientRect(); const bay = document.querySelector("[data-testid=workspace-toolbay]")?.getBoundingClientRect();
+  const tb = t.getBoundingClientRect();
+  const bay = document.querySelector("[data-testid=workspace-toolbay]")?.getBoundingClientRect();
+  const column = t.closest(".workspace-secondary")!;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const reserved = Math.ceil(hdr.height + (bay?.height ?? 0) + 2);
+  const dockedRoom = window.innerHeight - (parseFloat(rootStyle.getPropertyValue("--workspace-top")) || 0)
+    - (parseFloat(rootStyle.getPropertyValue("--workspace-footer-height")) || 0);
+  const room = column.classList.contains("is-drawer") ? window.innerHeight : dockedRoom;
+  const rem = parseFloat(rootStyle.fontSize);
+  const budget = Math.min(room, Math.max(Math.min(8 * rem, room), room - reserved));
   const leaves = Array.from(t.querySelectorAll<HTMLElement>(".info-row, .info-panel p, .info-panel li, .info-panel dd")).filter((e) => e.getBoundingClientRect().height > 0);
   const last = leaves[leaves.length - 1]?.getBoundingClientRect();
-  return { sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
+  return { budget, room, reserved, sh: t.scrollHeight, ch: t.clientHeight, top: Math.round(tb.top), bottom: Math.round(tb.bottom), hdrBottom: Math.round(hdr.bottom), bayTop: bay ? Math.round(bay.top) : null, lastBottom: last ? Math.round(last.bottom) : null, lastTop: last ? Math.round(last.top) : null, tabIndex: t.tabIndex, label: t.getAttribute("aria-label"), role: t.getAttribute("role"), vh: window.innerHeight };
 });
+/** F-A: with the Calculator docked, the Accounts empty-state Information Panel (a short paragraph) must show every line whole at rest: no text leaf may straddle the section's bottom edge. */
+for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) {
+  test(`L3-CLIP accounts panel shows no line cut through its text at rest ${locale} ${vp.name}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await enter(page, locale, "accounts");
+    await toggle(page, "learning"); await toggle(page, "info"); await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true)); await page.waitForTimeout(250);
+    const cut = await page.evaluate(() => {
+      const t = document.querySelector<HTMLElement>("[data-testid=workspace-tabsection]")!;
+      const edge = t.getBoundingClientRect().bottom;
+      return { scrollTop: t.scrollTop, edge, cut: Array.from(t.querySelectorAll<HTMLElement>(".info-row, .info-panel p, .info-panel li, .info-panel dd, .info-panel dt, .info-heading"))
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.top < edge - 1 && r.bottom > edge + 1).length };
+    });
+    expect(cut.scrollTop, "at rest").toBe(0);
+    expect(cut.cut, "no text line is cut by the section's bottom edge at rest").toBe(0);
+  });
+}
 for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) for (const screen of ["journal", "accounts"] as const satisfies readonly Screen[]) {
   test(`L3-CLIP information panel last line not clipped ${screen} ${locale} ${vp.name}`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -213,18 +241,62 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
     expect(s.top, "tab section starts below the header (incl. Panel width row)").toBeGreaterThanOrEqual(s.hdrBottom - 1);
     if (s.bayTop !== null) expect(s.bottom, "tab section ends above the bay").toBeLessThanOrEqual(s.bayTop + 1);
     // Scrolled to the end, the last line is entirely inside the section.
-    await page.evaluate(() => { const t = document.querySelector("[data-testid=workspace-tabsection]")!; t.scrollTop = t.scrollHeight; });
+    const section = page.getByTestId("workspace-tabsection");
+    const start = () => section.evaluate((element) => element.scrollTop);
+    if (s.sh > s.ch) {
+      await section.focus();
+      await section.press("End");
+      await expect.poll(start).toBeGreaterThanOrEqual(s.sh - s.ch - 1);
+    }
     const e = await tabState(page);
     if (e.lastBottom !== null) { expect(e.lastBottom, "last line bottom inside the section after scrolling to the end").toBeLessThanOrEqual(e.bottom + 1); expect(e.lastTop, "last line top inside the section").toBeGreaterThanOrEqual(e.top - 1); }
     // At rest (scrolled to the start) a cut last line is only allowed if the region visibly scrolls: it must then really overflow.
-    await page.evaluate(() => { document.querySelector("[data-testid=workspace-tabsection]")!.scrollTop = 0; });
+    if (s.sh > s.ch) {
+      await section.press("Home");
+      await expect.poll(start).toBe(0);
+    }
     const r = await tabState(page);
     if (r.lastBottom !== null && r.lastBottom > r.bottom + 1) {
       expect(r.sh, "a cut line means a scroll region that overflows").toBeGreaterThan(r.ch);
       expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid=workspace-tabsection]")!).backgroundImage.split("linear-gradient").length - 1), "scroll-edge cue (4 gradient layers) marks the cut edge").toBe(4);
     }
-    // The tool column geometry is unchanged by the cue: the section never exceeds the approved 28vh cap and the bay starts right below it.
-    expect(r.ch, "28vh cap kept").toBeLessThanOrEqual(Math.round(0.28 * r.vh) + 24);   // content-box: cap + the section padding
+    expect(r.ch, "the inspector preserves the measured tool reserve").toBeLessThanOrEqual(r.budget + 1);
+    if (r.sh <= r.budget) expect(r.ch, "the complete panel fits whenever there is room").toBeGreaterThanOrEqual(r.sh - 1);
+    if (r.sh > r.ch) expect(r.ch, "overflow uses the available inspector budget").toBeGreaterThanOrEqual(r.budget - 1);
+    if (OUT) {
+      const tag = `f3-${screen}-${locale}-${vp.name}`;
+      mkdirSync(OUT, { recursive: true });
+      appendFileSync(`${OUT}/f3-measurements.jsonl`, JSON.stringify({ screen, locale, viewport: vp.name, start: r, end: e }) + "\n");
+      await page.screenshot({ path: `${OUT}/${tag}.png`, animations: "disabled" });
+    }
+  });
+}
+
+for (const locale of ["ar", "en"] as const) {
+  test(`F-3 panel uses the height freed when tools close and follows a live resize · ${locale}`, async ({ page }) => {
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[0]);
+    await enter(page, locale, "journal");
+    await toggle(page, "info");
+    const panel = page.getByTestId("workspace-tabsection");
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("tabindex", "0");
+    const solo = await tabState(page);
+    expect(solo.sh).toBeLessThanOrEqual(solo.ch + 1);
+    await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[2]);
+    await expect.poll(async () => (await tabState(page)).ch).toBeLessThan(solo.ch);
+    const short = await tabState(page);
+    if (short.sh > short.ch) {
+      await panel.focus();
+      await panel.press("End");
+      await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThanOrEqual(short.sh - short.ch - 1);
+    }
+    await page.getByTestId("workspace-toolbay-close-tool").press("Enter");
+    await expect(page.getByTestId("calculator")).toHaveCount(0);
+    await expect.poll(async () => (await tabState(page)).ch).toBeGreaterThan(short.ch);
+    await page.setViewportSize(WORKSPACE_VIEWPORTS[0]);
+    await expect.poll(async () => { const layout = await tabState(page); return layout.sh - layout.ch; }).toBeLessThanOrEqual(1);
   });
 }
 
@@ -260,5 +332,30 @@ for (const locale of ["ar", "en"] as const) {
     await expect(slider).toHaveValue("384");
     await expect(column.getByTestId("calculator")).toBeVisible();
     console.log("TOOL-COLUMN", JSON.stringify({ locale, ...geometry, restoredWidth: 384 }));
+  });
+}
+
+for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS) {
+  test(`approved navigation and tool widths ${locale} ${vp.name}`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await enter(page, locale, "journal");
+    await toggle(page, "learning");
+    await toggle(page, "info");
+    await toggle(page, "calculator-side");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+
+    const compact = vp.width === 960;
+    const nav = await measure(page);
+    expect(nav.navMode).toBe(compact ? "compact" : "full");
+    expect(nav.nav?.w).toBe(compact ? 56 : 182);
+    expect(nav.secondary?.w).toBe(320);
+    expect(nav.editor?.w).toBeGreaterThanOrEqual(560);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+    if (OUT) {
+      const tag = `f1-${locale}-${vp.name}`;
+      mkdirSync(OUT, { recursive: true });
+      appendFileSync(`${OUT}/f1-measurements.jsonl`, JSON.stringify({ locale, viewport: vp.name, ...nav }) + "\n");
+      await page.screenshot({ path: `${OUT}/${tag}.png`, animations: "disabled" });
+    }
   });
 }

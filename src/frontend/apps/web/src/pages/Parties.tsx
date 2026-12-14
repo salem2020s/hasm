@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
 import { TableViewport, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -83,6 +83,8 @@ export function PartiesPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !shownError);
   useScreenRefresh(() => Promise.all([loadCaps(), load()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !shownError && caps?.create && rows));
   if (shownError) return <ErrorState title={t("pty.title")} message={shownError} {...retry} />;
   if (!caps || !rows) return <Loading />;
   if (editor) {
@@ -101,7 +103,7 @@ export function PartiesPage() {
           {caps.configure && <button type="button" disabled={busy} data-testid="pty-reconcile" onClick={() => void reconcile(false)}>{t("pty.reconcile")}</button>}
           {caps.configure && <button type="button" disabled={busy} onClick={() => void reconcile(true)}>{t("pty.reconcile_repair")}</button>}
           {auth.can("company.imports.upload") && auth.can("company.parties.create") && <button type="button" disabled={busy} data-testid="pty-import" onClick={() => guard(() => navigate(importPath("parties")))}>{t("imp.contextual")}</button>}
-          {caps.create && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("pty.new")}</button>}
+          {caps.create && <button type="button" className="primary" onClick={openNew}>{t("pty.new")}</button>}
         </>} />
       <Banner kind="info" testId="pty-isolation">{t("pty.isolation_note")}</Banner>
       {registryDown && <Banner kind="warning" testId="pty-registry-down">{t("pty.registry_unavailable")}</Banner>}
@@ -252,7 +254,7 @@ function PartyEditor({ editor, caps, onClose, onChanged, onSwitch }: { editor: E
     {
       id: "details", label: t("pty.tab.details"), invalid: invalid.has("details"), dirty: dirtyLocal,
       content: (
-        <div className="fields">
+        <div className="fields fields-readable">
           <Field id="pty-code" size="S" label={t("pty.code")} required hint={t("pty.code_hint")} error={errors.code}>{(aria) => <input {...aria} dir="ltr" value={form.code} readOnly={!canEditLocal} maxLength={30} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} autoComplete="off" />}</Field>
           <Field id="pty-name" size="L" label={t("pty.display_name")} required error={errors.displayName}>{(aria) => <input {...aria} value={form.displayName} readOnly={!canEditLocal} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />}</Field>
           <Field id="pty-notes" size="Fluid" label={t("pty.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEditLocal} rows={3} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>

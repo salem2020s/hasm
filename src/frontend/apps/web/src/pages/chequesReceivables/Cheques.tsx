@@ -11,7 +11,7 @@ import { isDocumentUnavailable, LinkedDocumentUnavailable } from "../../notifica
 import { inboxDestination } from "../../notifications/routes";
 import { navigate } from "../../router";
 import { useScreenRefresh } from "../../screenRefresh";
-import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
+import { useRememberedReportTab, EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
 const DIRECTION = ["incoming", "outgoing"] as const;
 const STATES = ["portfolio", "deposited", "under_collection", "collected", "returned", "cancelled", "endorsed"] as const;
@@ -32,9 +32,11 @@ const emptyFilters: Filters = { ...noEntities, direction: "", state: "", dueFrom
 
 export function ChequesPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ChequeTab>("register");
+  const [preferredTab, rememberTab] = useRememberedReportTab("cheques");
+  const [linkedTab, setLinkedTab] = useState<ChequeTab>("register");
   const [selected, setDetail] = useState<string | null>(null);
   const linked = useDocumentRoute();
+  const tab = linked ? linkedTab : preferredTab;
   const detail = linked?.id ?? selected;
   const opener = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -61,7 +63,7 @@ export function ChequesPage() {
     <PageHeader title={t("nav.cheques")} />
     <ReportFormatProvider>
       <div className={detail ? "read-report-with-detail" : undefined}>
-        <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { setTab(value as ChequeTab); setDetail(null); }} tabs={[
+        <Tabs label={t("nav.cheques")} value={tab} onChange={(value) => { if (linked) setLinkedTab(value as ChequeTab); else rememberTab(value); setDetail(null); }} tabs={[
           { id: "register", label: t("cr.register"), content: <ChequeList kind="register" active={tab === "register"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
           { id: "due_soon", label: t("cr.due_soon"), content: <ChequeList kind="due_soon" active={tab === "due_soon"} lookups={lookups} onOpen={open} onForbidden={closeOnListRefusal} /> },
         ]} />
@@ -110,7 +112,7 @@ function ChequeList({ kind, active, lookups, onOpen, onForbidden }: {
   const label = t(`cr.${kind}`);
   const date = lookups.date;
   return <div>
-    <ReadFilters label={`${label} · ${t("cr.filters")}`} onSubmit={() => apply(draft)} onClear={() => { setDraft(emptyFilters); apply(emptyFilters); }}>
+    <ReadFilters compact={!due} label={`${label} · ${t("cr.filters")}`} onSubmit={() => apply(draft)} onClear={() => { setDraft(emptyFilters); apply(emptyFilters); }}>
       <EntityFields id={kind} value={draft} lookups={lookups} withParty={!due} errors={errors}
         onChange={(entities) => setDraft((value) => ({ ...value, ...entities }))} />
       <Field id={`${kind}-direction`} size="M" label={t("cr.direction")} error={errors.direction}>

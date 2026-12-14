@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Warehouse, type WarehouseBranchRef, type WarehouseInput, type WarehousesResponse } from "@hasm/api-client";
 import { TableViewport, Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -75,13 +75,15 @@ export function WarehousesPage() {
 
   const retry = useLoadRetry(load, !!data && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const limitReached = !!data && data.limit !== null && data.everCreated !== null && data.everCreated >= data.limit;
+  const activeBranches = (data?.branches ?? []).filter((b) => b.isActive);
+  const openNew = () => openEditor({ mode: "new" });
+  useScreenCreate(openNew, !!(!editor && !confirm && !loadError && !busy && data?.can.create && !limitReached && activeBranches.length > 0));
   if (loadError) return <ErrorState title={t("warehouses.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const can = data.can;
-  const limitReached = data.limit !== null && data.everCreated !== null && data.everCreated >= data.limit;
   const anyAction = can.create || can.activate || can.update.length > 0;
-  const activeBranches = data.branches.filter((b) => b.isActive);
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
   function closeEditor() { guard(() => setEditor(null)); }
@@ -115,7 +117,7 @@ export function WarehousesPage() {
       <PageHeader
         title={t("warehouses.title")}
         description={t("warehouses.subtitle")}
-        actions={can.create && <button type="button" className="primary" disabled={limitReached || busy || activeBranches.length === 0} onClick={() => openEditor({ mode: "new" })}>{t("warehouses.new")}</button>}
+        actions={can.create && <button type="button" className="primary" disabled={limitReached || busy || activeBranches.length === 0} onClick={openNew}>{t("warehouses.new")}</button>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {data.limit !== null && data.everCreated !== null && (

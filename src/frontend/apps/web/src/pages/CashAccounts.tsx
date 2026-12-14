@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { assistantDocuments } from "../learning/assistant/events";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { branchName } from "./Branches";
 
@@ -61,6 +61,9 @@ export function CashAccountsPage() {
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
   useScreenRefresh(load, !editor && !confirm && !busy);
+  const creatable = (data?.branches ?? []).filter((b) => b.isActive && data?.can.create.includes(b.id));
+  const openNew = () => openEditor({ mode: "new" });
+  useScreenCreate(openNew, !!(!editor && !confirm && !loadError && !busy && creatable.length > 0));
 
   const branchOf = useMemo(() => new Map((data?.branches ?? []).map((b) => [b.id, b])), [data]);
   const branchLabel = (id: string) => { const b = branchOf.get(id); return b ? `${b.code} — ${branchName(b, locale)}` : "—"; };
@@ -77,7 +80,6 @@ export function CashAccountsPage() {
   if (!data) return <Loading />;
 
   const can = data.can;
-  const creatable = data.branches.filter((b) => b.isActive && can.create.includes(b.id));
   const anyAction = can.create.length > 0 || can.update.length > 0 || can.activate.length > 0;
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
@@ -107,7 +109,7 @@ export function CashAccountsPage() {
       <PageHeader
         title={t("cash.title")}
         description={t("cash.subtitle")}
-        actions={can.create.length > 0 && <button type="button" className="primary" disabled={busy || creatable.length === 0} onClick={() => openEditor({ mode: "new" })}>{t("cash.new")}</button>}
+        actions={can.create.length > 0 && <button type="button" className="primary" disabled={busy || creatable.length === 0} onClick={openNew}>{t("cash.new")}</button>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {conflict && (

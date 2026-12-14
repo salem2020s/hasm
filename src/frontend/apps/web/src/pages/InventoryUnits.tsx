@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryUnit } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
 import { TableViewport, useI18n } from "@hasm/ui";
@@ -48,6 +48,8 @@ export function InventoryUnitsPage() {
   const sorted = useMemo(() => [...(units ?? [])].sort((a, b) => a.code.localeCompare(b.code)), [units]);
   const retry = useLoadRetry(load, !!units && !!caps && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !loadError && units && caps?.unitsCreate && !busy));
   if (loadError) return <ErrorState title={t("inv.units.title")} message={loadError} {...retry} />;
   if (!units || !caps) return <Loading />;
 
@@ -67,7 +69,7 @@ export function InventoryUnitsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("inv.units.title")} description={t("inv.units.subtitle")}
-        actions={<>{auth.can("company.imports.upload") && auth.can("company.units.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-units")))}>{t("inv.import")}</button>}{caps.unitsCreate && <button type="button" className="primary" disabled={busy} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("inv.units.new")}</button>}</>} />
+        actions={<>{auth.can("company.imports.upload") && auth.can("company.units.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-units")))}>{t("inv.import")}</button>}{caps.unitsCreate && <button type="button" className="primary" disabled={busy} onClick={openNew}>{t("inv.units.new")}</button>}</>} />
       {!caps.unitsCreate && !caps.unitsUpdate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="conflict">{t("inv.error.revision_conflict")} <button type="button" onClick={() => { setConflict(false); void load(); }}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error">{error}</Banner>}

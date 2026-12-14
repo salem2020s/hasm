@@ -1,10 +1,10 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { TableViewport, ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
@@ -99,6 +99,8 @@ export function StockDocumentsPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!caps && !!warehouses && !!docs && !shownError);
   useScreenRefresh(() => Promise.all([loadRefs(), loadDocs()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = (docType: StockDocType) => guard(() => { setNotice(null); setEditor({ mode: "new", docType }); });
+  useScreenCreate(() => openNew(1), !!(!editor && !shownError && caps?.create.length && warehouses && docs));
   if (shownError) return <ErrorState title={t("stock.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !docs) return <Loading />;
 
@@ -116,7 +118,7 @@ export function StockDocumentsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stock.title")} description={t("stock.subtitle")}
-        actions={canCreate && <>{TYPES.map((x) => <button key={x} type="button" className={x === 1 ? "primary" : undefined} disabled={x === 3 && caps.create.length < 2} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new", docType: x }); })}>{t(`stock.new.${x}`)}</button>)}</>} />
+        actions={canCreate && <>{TYPES.map((x) => <button key={x} type="button" className={x === 1 ? "primary" : undefined} disabled={x === 3 && caps.create.length < 2} onClick={() => openNew(x)}>{t(`stock.new.${x}`)}</button>)}</>} />
       <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
@@ -202,7 +204,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("lines");
+  const [tab, setTab] = useState(linked ? "history" : "lines");
+  const historyActivity = useHistoryActivity(doc, tab === "history");
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "post" | "reverse">(null);
   const [posting, setPosting] = useState<StockPosting | null>(null);
@@ -303,13 +306,13 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStockDocument(toInput()); onChanged(t("stock.created")); setBase(snapshot(form)); onSwitch(d.id); }
-      else { const d = await auth.api.updateStockDocument(editor.id, toInput(), doc!.revision); setDoc(d); setBase(snapshot(form)); onChanged(t("stock.saved")); await load(); }
+      else { const d = await auth.api.updateStockDocument(editor.id, toInput(), doc!.revision); historyActivity.acknowledgeOwnChange(d); setDoc(d); setBase(snapshot(form)); onChanged(t("stock.saved")); await load(); }
     } catch (err) { showServerError(err); } finally { setBusy(false); }
   }
 
-  async function act(run: () => Promise<unknown>, message: string, onPosting = false) {
+  async function act(run: () => Promise<StockDocument | StockPosting>, message: string, onPosting = false) {
     setBusy(true); setError(null); setConflict(false); setDialog(null); setConfirmSubmit(false);
-    try { await run(); onChanged(message); await load(); setReason(""); }
+    try { const changed = await run(); if ("revision" in changed) historyActivity.acknowledgeOwnChange(changed); onChanged(message); await load(); setReason(""); }
     catch (err) { showServerError(err, onPosting); } finally { setBusy(false); }
   }
 
@@ -459,15 +462,18 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       ),
     } as TabItem] : []),
     ...(doc ? [{
-      id: "history", label: t("stock.tab.history"),
+      id: "history", label: t("stock.tab.history"), activityLabel: historyActivity.label,
       content: (
-        <TableViewport label={t("stock.tab.history")}>
-          <table className="data-table" data-testid="history">
-            <caption className="visually-hidden">{t("stock.tab.history")}</caption>
-            <thead><tr><th scope="col">{t("stock.event")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("stock.event_note")}</th></tr></thead>
-            <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stock.event.${e.kind}`)}</td><td>{t(`stock.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
-          </table>
-        </TableViewport>
+        <>
+          <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} active={tab === "history"} />
+          <TableViewport label={t("stock.tab.history")}>
+            <table className="data-table" data-testid="history">
+              <caption className="visually-hidden">{t("stock.tab.history")}</caption>
+              <thead><tr><th scope="col">{t("stock.event")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("stock.event_at")}</th><th scope="col">{t("stock.event_note")}</th></tr></thead>
+              <tbody>{doc.events.map((e) => <tr key={e.id}><td>{t(`stock.event.${e.kind}`)}</td><td>{t(`stock.status.${e.toStatus}`)}</td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td><td><bdi>{e.note ?? ""}</bdi></td></tr>)}</tbody>
+            </table>
+          </TableViewport>
+        </>
       ),
     } as TabItem] : []),
   ];
@@ -511,7 +517,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
-        <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
+        <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" initialFocus={linked ? "history" : undefined} />
         {!isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stock-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
@@ -526,7 +532,6 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
         </div>
         {doc && status === 2 && mine && allDoc(caps.approve) && <p className="hint" data-testid="self-approval-note">{t("stock.self_approval")}</p>}
       </form>
-      {doc && <DocumentActivity source="stock_document" id={doc.id} revision={doc.revision} />}
       {confirmSubmit && doc && <ConfirmDialog title={t("stock.submit")} message={t("stock.submit_message")} confirmLabel={t("form.confirm")} onCancel={() => setConfirmSubmit(false)} onConfirm={() => void act(() => auth.api.submitStockDocument(doc.id, rev), t("stock.submitted"))} />}
       {dialog === "post" && doc && <ConfirmDialog title={t("stock.post")} message={t("stock.post_message")} confirmLabel={t("form.confirm")} onCancel={() => setDialog(null)} onConfirm={() => void act(() => auth.api.postStockDocument(doc.id, rev, postLines()), t("stock.posted"), true)} />}
       {dialog === "reverse" && doc && (

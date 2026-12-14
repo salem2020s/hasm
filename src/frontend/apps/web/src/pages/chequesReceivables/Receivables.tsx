@@ -7,7 +7,7 @@ import { currencyDecimals, formatAmountText } from "../../format";
 import { toLatinDigits } from "../../ledgerCommon";
 import { AmountCell, ReportFormatProvider } from "../../reportComponents";
 import { useScreenRefresh } from "../../screenRefresh";
-import { EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
+import { useRememberedReportTab, EntityFields, ReadError, ReadFilters, maxReadOffset, noEntities, readColumns, readFieldErrors, useReadLookups, useReadView, type EntityFilters, type ReadLookups } from "./readViews";
 
 type ReceivablesTab = "open_items" | "ageing";
 interface Filters extends EntityFilters { kind: ReceivableKind; asOf: string; buckets: string }
@@ -16,12 +16,12 @@ const itemColumns = ["document", "party", "branch", "document_date", "due_date",
 
 export function ReceivablesPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ReceivablesTab>("open_items");
+  const [tab, rememberTab] = useRememberedReportTab("receivables");
   const lookups = useReadLookups("company.receivables.view");
   return <section aria-labelledby="page-title">
     <PageHeader title={t("nav.receivables")} />
     <ReportFormatProvider>
-      <Tabs label={t("nav.receivables")} value={tab} onChange={(value) => setTab(value as ReceivablesTab)} tabs={[
+      <Tabs label={t("nav.receivables")} value={tab} onChange={rememberTab} tabs={[
         { id: "open_items", label: t("cr.open_items"), content: <OpenItems active={tab === "open_items"} lookups={lookups} /> },
         { id: "ageing", label: t("cr.ageing"), content: <Ageing active={tab === "ageing"} lookups={lookups} /> },
       ]} />

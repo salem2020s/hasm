@@ -31,7 +31,7 @@ describe.each([
     renderApp(signedIn(s.mocks(), [...ALL_PERMISSIONS, ...s.perms]));
     await go(s.hash);
     await screen.findByRole("button", { name: E(s.button) });
-    await waitFor(() => expect(screenCapabilities()).toEqual(["view.refresh"]));
+    await waitFor(() => expect(screenCapabilities().sort()).toEqual(["view.create", "view.refresh"]));
     await userEvent.click(await screen.findByRole("button", { name: E(s.button) }));   // looked up again: the list re-renders after loading
     await waitFor(() => expect(screenCapabilities()).toEqual([]));                 // the editor opens below the list on these two screens: the list stays, the command goes
     expect(screen.getByRole("button", { name: E(s.button) })).toBeInTheDocument();        // and the page did not fail

@@ -500,10 +500,22 @@ describe("journal screen", () => {
   });
 
   it("walks a draft through submit, and an approved entry through post, reporting the server's rule errors translated", async () => {
-    const client = render(entry("draft"), jcan(), { getJournalEntry: vi.fn().mockResolvedValueOnce(entry("draft")).mockResolvedValue(entry("approved")), postJournalEntry: vi.fn().mockRejectedValue(apiError(409, "fiscal_period_final_closed")) });
+    const draft = entry("draft");
+    const approved = entry("approved", { revision: 2 });
+    const client = render(draft, jcan(), {
+      getJournalEntry: vi.fn().mockResolvedValueOnce(draft).mockResolvedValue(approved),
+      submitJournalEntry: vi.fn().mockResolvedValue(approved),
+      postJournalEntry: vi.fn().mockRejectedValue(apiError(409, "fiscal_period_final_closed")),
+    });
     await open();
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.submit") }));
     await waitFor(() => expect(client.submitJournalEntry).toHaveBeenCalledWith("j1", 1));
+    await screen.findByRole("button", { name: A("jrn.post") });
+    const newHistory = screen.getByRole("tab", { name: A("jrn.history") });
+    expect(screen.queryByText(A("nc.new_activity"))).not.toBeInTheDocument();
+    await userEvent.click(newHistory);
+    expect(screen.getByTestId("jrn-events")).toBeVisible();
+    await waitFor(() => expect(newHistory).toHaveAccessibleName(A("jrn.history")));
     // After the submit the screen shows the approved entry: posting is offered and a refused posting shows the translated reason.
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.post") }));
     expect(await screen.findByTestId("jrn-error")).toHaveTextContent(A("jrn.error.fiscal_period_final_closed"));
@@ -584,6 +596,9 @@ describe("journal screen", () => {
     render({ ...entry("draft"), balanced: false, baseDebitTotal: "100.0000", baseCreditTotal: "90.0000", approvals: [{ id: 1, documentRevision: 1, approver: "abcdefgh-0000", approved: true, decidedAtUtc: "2026-03-11T00:00:00Z", comment: "ok" }] });
     await open();
     expect(await screen.findByTestId("jrn-balance")).toHaveTextContent(A("jrn.unbalanced"));
+    expect(screen.getByTestId("jrn-events")).not.toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: A("jrn.history") }));
+    expect(screen.getByTestId("jrn-events")).toBeVisible();
     expect(screen.getByTestId("jrn-approvals")).toHaveTextContent("ok");
     expect(screen.getByTestId("jrn-events")).toHaveTextContent(A("jrn.event.Created"));
   });

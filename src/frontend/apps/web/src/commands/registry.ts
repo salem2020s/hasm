@@ -16,7 +16,7 @@ export class CommandRegistryError extends Error {
 export const COMMAND_MENUS: readonly CommandMenu[] = ["file", "go", "view"];
 /** Message key of each menu's name. `view.menu` already exists; `cmd.menu.go` is neutral data PR 466's Go menu can adopt later. */
 export const MENU_LABEL_KEYS: Readonly<Record<CommandMenu, string>> = { file: "cmd.menu.file", go: "cmd.menu.go", view: "view.menu" };
-export const VIEW_ACTIONS: readonly ViewAction[] = ["calculator", "info", "learning", "status", "preferences", "refresh"];
+export const VIEW_ACTIONS: readonly ViewAction[] = ["calculator", "info", "learning", "status", "preferences", "refresh", "create"];
 
 /** Localized explanation shown for each refusal or disabled reason. None names the command or any record. */
 export const REASON_MESSAGE_KEYS = {
@@ -140,7 +140,7 @@ function refusalFor(def: CommandDefinition, ctx: CommandContext, presentedFor: E
   if (ctx.session.locked) return stale(def.id, "session-locked");
   if (!ctx.session.signedIn) return denied(def.id);
   if (presentedFor && (presentedFor.companyId !== ctx.company.id || presentedFor.epoch !== ctx.session.epoch)) return stale(def.id, "context-changed");
-  if (def.effect.type === "view" && def.effect.action === "refresh" && presentedFor?.route !== undefined && presentedFor.route !== ctx.screen.route) return stale(def.id, "context-changed");
+  if (def.effect.type === "view" && (def.effect.action === "refresh" || def.effect.action === "create") && presentedFor?.route !== undefined && presentedFor.route !== ctx.screen.route) return stale(def.id, "context-changed");
   const ev = evaluateCommand(def, ctx);
   if (ev.state === "hidden") return ev.reason === "session-locked" ? stale(def.id, "session-locked") : denied(def.id);
   return ev.state === "unavailable" ? stale(def.id, "unavailable") : null;
