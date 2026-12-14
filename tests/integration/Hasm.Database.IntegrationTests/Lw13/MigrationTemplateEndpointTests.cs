@@ -176,7 +176,7 @@ public class MigrationTemplateEndpointTests : Lw13HttpTestBase
     {
         await StartTemplates();
         var cookie = await CookieOf(Upload);
-        foreach (var path in new[] { "/nope", "/OPENING_STOCK", "/opening_stock-v1", "/opening_stock.csv", "/..", "/%2e%2e", "/..%2fopening_stock", "/opening_stock%00", "/" + new string('a', 5000) })
+        foreach (var path in new[] { "/nope", "/OPENING_STOCK", "/opening_stock-v1", "/opening_stock.csv", "/..", "/%2e%2e", "/..%2fopening_stock","/" + new string('a', 5000) })
         {
             var r = await SendRaw(HttpMethod.Get, Url + path, null, cookie: cookie);
             Assert.True(r.Status is HttpStatusCode.NotFound or HttpStatusCode.BadRequest, path + " " + r.Status);

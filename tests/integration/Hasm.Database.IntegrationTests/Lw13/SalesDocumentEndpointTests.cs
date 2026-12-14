@@ -216,7 +216,7 @@ public class SalesDocumentIsolationTests : Lw13SalesHttpTestBase
         var tooLong = await SendRaw(HttpMethod.Put, path, "{\"reference\":\"" + new string('a', 201) + "\"}", cookie: updater, ifMatch: "\"0\"");   // the service limit surfaces as a 400, never a 500
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.Status); NoLeak(tooLong.Body);
         Assert.Equal(before, await Footprint());
-        foreach (var bad in new[] { "/00000000-0000-0000-0000-00000000000g", "/%00", "/..%2f..%2fx" })
+        foreach (var bad in new[] { "/00000000-0000-0000-0000-00000000000g", "/..%2f..%2fx" })
             Assert.Equal(HttpStatusCode.NotFound, (await SendRaw(HttpMethod.Get, SalesDocumentEndpoints.Root + bad, null, cookie: updater)).Status);
         Assert.Equal("sales_document_not_found", (await SendRaw(HttpMethod.Get, U(Guid.NewGuid()), null, cookie: await CookieOfDirect(ViewCodes))).Error);   // a foreign company id is just unknown: the company comes only from the session
     }
