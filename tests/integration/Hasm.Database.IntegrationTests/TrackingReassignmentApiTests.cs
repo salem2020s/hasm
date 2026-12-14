@@ -172,7 +172,7 @@ public class TrackingReassignmentApiTests : TrackingReassignmentTestBase
         var submitted = await Act(allCookie, await Create(allCookie), "submit");
         Assert.Equal((HttpStatusCode.Conflict, "self_approval_not_allowed"), await Pair(Act(allCookie, submitted, "approve")));
         Assert.Equal((HttpStatusCode.Conflict, "self_approval_not_allowed"), await Pair(Act(allCookie, submitted, "reject", new { note = "x" })));
-        Assert.Equal((2L, 0L, 0L), (await Sql<long>($"SELECT {CompanySchema.TrackingReassignment.Status} FROM {CompanySchema.TrackingReassignment.Table}"), await Entries(), await Events(TrackingReassignmentAuditEvents.Posted)));
+        Assert.Equal((2L, 0L, 0L), (await Sql<long>($"SELECT {CompanySchema.TrackingReassignment.Status}::bigint FROM {CompanySchema.TrackingReassignment.Table}"), await Entries(), await Events(TrackingReassignmentAuditEvents.Posted)));
 
         // a submitter other than the creator cannot approve either
         var second = await Act(submitter, await Create(allCookie), "submit");
