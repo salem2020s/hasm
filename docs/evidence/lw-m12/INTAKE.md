@@ -44,3 +44,13 @@ NOT VERIFIED: all PostgreSQL behaviour (including the rewritten retry test and t
 - **L-3** voucher `doc.status` derives from the accounting state (Voided, Reversed, ReversalPending "REVERSAL PENDING", Inconsistent "UNDER REVIEW", Pending/Posted "Approved"); unit test covers values in EN and AR.
 - **L-4** recorded as decision D-630 (reads of bank reconciliation use `company.reconciliation.view`; alternative: a split view code before any preset grant).
 - **L-5** "INERT" wording removed from the bank reconciliation and recurring contracts and from the print service comment. **L-6** documented in the owner requests (item 2).
+
+## Third round (hosted CI after the installer split; head after b4a6c5b2)
+- **Constraint matrices:** the 14 LW-M12 mutating routes are declared UNPROBED in `EndpointConstraintMatrixPart2Tests.Pending` (pinned counts raised: part 1 pending 141 -> 155, part 2 `(141, 60, 0)` -> `(141, 60, 14)`). Tracker row in `docs/INTEGRATION-STATUS.md`: the activation slice that grants the permission codes (print templates, bank reconciliation, recurring; recurring retry also needs its engine-side requeue) must add real race probes and lower the pending counts.
+- **Installer error-code entries (must be restored on `claude/lw-m12-installer`):** the installer split removed the code, so this branch's `errorCodes.test.ts` dropped the stale internal entry below (the stale-entry check fails otherwise). The installer branch must carry it again together with the installer code:
+```
+  ...Object.fromEntries([
+    "facts_unknown", "listing_unreadable", "program_root_not_directory", "refused_", "refused_reparse_point", "service_state_unknown", "tombstone_exists", "tombstone_path_invalid",
+  ].map((c) => [c, "installer and uninstaller executors (Installer/Execution, Installer/Uninstall, Phase 4.3/LW-M11): step-failure and refusal reasons recorded in the install journal and printed by operator tooling; no Hasm.Api endpoint exists and the ports are not wired (Windows adapters pending); translate when a client surface is added"])),
+```
+(inside `INTERNAL_SERVICE_CODES`, before the `unchanged` entry). The `journal_unreadable` entry of `NOT_A_CLIENT_CODE` stays on both branches because `SupportBundleDataSource` also uses it.
