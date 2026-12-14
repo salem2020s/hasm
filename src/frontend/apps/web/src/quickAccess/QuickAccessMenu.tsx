@@ -1,7 +1,7 @@
 import { ActionMenu, useI18n, type ActionMenuItem } from "@hasm/ui";
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { executeCommand, listCommands, screenCapabilities, subscribeScreenActions, type CommandContext, type CommandPorts, type CommandRegistry, type CommandResult } from "../commands";
-import { TOOLBAR_DEFAULTS, TOOLBAR_GLYPHS } from "./model";
+import { MAX_PINS, TOOLBAR_DEFAULTS, TOOLBAR_GLYPHS } from "./model";
 
 export interface QuickAccessCommands {
   registry: CommandRegistry;
@@ -45,7 +45,7 @@ export function QuickAccessMenu({ registry, pins, toolbarIds, readContext, ports
   };
   if (!enabled) return null;
   const choices = [...workspaceItems, ...Object.keys(TOOLBAR_GLYPHS).flatMap(asMenuItem)];
-  const items = (toolbarIds ?? TOOLBAR_DEFAULTS).flatMap((id) => choices.find((item) => item.id === id) ?? []);
+  const items = (toolbarIds ?? TOOLBAR_DEFAULTS).flatMap((id) => choices.find((item) => item.id === id) ?? []).slice(0, MAX_PINS);
   const strip = wide ? items.slice(0, 3) : [];
   const fallback = strip.some(({ id }) => id === active) ? active : strip[0]?.id;
   // Find remains the first menu shortcut when it is also on the wide strip.

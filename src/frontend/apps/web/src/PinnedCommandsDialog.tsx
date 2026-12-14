@@ -22,7 +22,7 @@ export function PinnedCommandsDialog({ candidates, initial, known, toolbar = fal
   const { t } = useI18n();
   const title = useId();
   const ids = candidates.map((c) => c.id);
-  const [sel, setSel] = useState<string[]>(() => initial.filter((x) => ids.includes(x)));
+  const [sel, setSel] = useState<string[]>(() => initial.filter((x) => ids.includes(x)).slice(0, MAX_PINS));
   // Pins this user may not use in the current company but that EXIST are kept in storage when saving (they may be allowed in another company) but are neither shown nor counted; pins of commands that no longer exist are dropped, so they never take an invisible slot.
   const hidden = initial.filter((x) => !ids.includes(x) && known.has(x));
   const root = useRef<HTMLDivElement>(null);
