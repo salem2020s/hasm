@@ -100,8 +100,117 @@ public class SalesFoundationUnitTests
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var api = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api");
-        Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")),
-            f => File.ReadAllText(f).Contains("SalesDocumentService") || File.ReadAllText(f).Contains("SalesDocumentManagementService"));
+        // exact allow-list (relative path, ordinal): the endpoint file may name and register the sales services; it must land together with its endpoint file (stale check), never alone
+        foreach (var allowed in SalesEndpointAllowList) Assert.True(File.Exists(Path.Combine(api, allowed.Replace('/', Path.DirectorySeparatorChar))), $"stale allow-list entry (file missing): {allowed}");
+        var apiFiles = SalesApiSources(api);
+        Assert.Empty(SalesNamingOffenders(apiFiles));
+        // activation = a reference to the endpoint class, the pinned extensions or ModuleInitializer from any other file (including Program.cs and any composition); the activating change must update this guard deliberately
+        Assert.Empty(SalesOtherFileOffenders(apiFiles));
+        foreach (var f in apiFiles.Where(f => SalesEndpointAllowList.Contains(f.Rel, StringComparer.Ordinal))) { Assert.Empty(SalesEndpointStructureOffenders(f.Rel, f.Text)); Assert.Contains("AddHasmSalesDocuments", f.Text); Assert.Contains("MapSalesDocumentEndpoints", f.Text); }
+        Assert.DoesNotContain(apiFiles, f => f.Rel == "Program.cs" && (f.Text.Contains("SalesDocumentService") || f.Text.Contains("SalesDocumentManagementService")));
+    }
+
+    private static readonly string[] SalesEndpointAllowList = ["Company/SalesDocumentEndpoints.cs"];
+    // activation = any reference to these from a file other than the allow-listed one; it must deliberately update this guard
+    private static readonly string[] SalesPinnedTokens = ["SalesDocumentEndpoints", "AddHasmSalesDocuments", "MapSalesDocumentEndpoints", "ModuleInitializer"];
+
+    private static List<(string Rel, string Text)> SalesApiSources(string api) => Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories)
+        .Select(f => (Rel: Path.GetRelativePath(api, f).Replace(Path.DirectorySeparatorChar, '/'), Full: f))
+        .Where(f => !f.Rel.StartsWith("obj/", StringComparison.Ordinal) && !f.Rel.StartsWith("bin/", StringComparison.Ordinal))
+        .Select(f => (f.Rel, File.ReadAllText(f.Full))).ToList();
+
+    private static readonly System.Text.RegularExpressions.Regex SalesTypeDecl = new(@"(?:(?:^|[;{}])[ \t]*(?:\[[^\]]*\][ \t]*)*|\b(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|ref)\s+)(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|ref)\s+)*(?:(class|struct|record|interface|enum)\s+(\w+)|(delegate)\b)", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>Raw-text scan (no comment stripping, so literals cannot fool it): every type declared in the text; a delegate is reported as "delegate".</summary>
+    internal static List<string> SalesDeclaredTypes(string text) =>
+        SalesTypeDecl.Matches(text).Select(m => m.Groups[3].Success ? "delegate" : m.Groups[2].Value).ToList();
+
+    /// <summary>Files (exact relative path, ordinal) other than the allow-listed ones that contain a pinned token or any identifier declared as a type in an allow-listed file.</summary>
+    internal static List<string> SalesOtherFileOffenders(IEnumerable<(string Rel, string Text)> files, string[]? allow = null)
+    {
+        allow ??= SalesEndpointAllowList;
+        var list = files.ToList();
+        var tokens = SalesPinnedTokens.Concat(list.Where(f => allow.Contains(f.Rel, StringComparer.Ordinal)).SelectMany(f => SalesDeclaredTypes(f.Text)).Where(n => n != "delegate")).Distinct().ToList();
+        return list.Where(f => !allow.Contains(f.Rel, StringComparer.Ordinal) && tokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal))).Select(f => f.Rel).ToList();
+    }
+
+    /// <summary>Whitelist by name on the RAW text (no comment stripper, so string or char literals cannot hide anything; the price is that prose can false-fail, which is fail-safe): exactly one type declaration (the pinned static class), exactly the two pinned this-methods, no extension block, no ModuleInitializer, no unicode escape, no char literal holding a double quote. Regex/text based, not a parser.</summary>
+    internal static List<string> SalesEndpointStructureOffenders(string rel, string text)
+    {
+        var bad = new List<string>();
+        var types = SalesDeclaredTypes(text);
+        if (!types.SequenceEqual(["SalesDocumentEndpoints"]) || !System.Text.RegularExpressions.Regex.IsMatch(text, @"\bstatic\s+class\s+SalesDocumentEndpoints\b")) bad.Add($"{rel}: type declarations are [{string.Join(", ", types)}], expected exactly the static class SalesDocumentEndpoints");
+        var found = System.Text.RegularExpressions.Regex.Matches(text, @"\b(\w+)\s*(?:<[^<>()]*>)?\s*\(\s*(?:\[[^\]]*\]\s*)?this\s+([\w.<>?]+)\s+\w+").Select(m => $"{m.Groups[1].Value}({m.Groups[2].Value})").Order(StringComparer.Ordinal).ToList();
+        string[] expected = ["AddHasmSalesDocuments(IServiceCollection)", "MapSalesDocumentEndpoints(IEndpointRouteBuilder)"];
+        if (!found.SequenceEqual(expected.Order(StringComparer.Ordinal))) bad.Add($"{rel}: extension declarations are [{string.Join(", ", found)}], expected exactly [{string.Join(", ", expected)}]");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\bextension\s*[<(]")) bad.Add($"{rel}: extension block");
+        if (text.Contains("ModuleInitializer", StringComparison.Ordinal)) bad.Add($"{rel}: ModuleInitializer");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\\[uU][0-9A-Fa-f]")) bad.Add($"{rel}: unicode escape");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, "'\\\\?\"'")) bad.Add($"{rel}: char literal holding a double quote");
+        return bad;
+    }
+
+    private const string SalesRealShape = "public static class SalesDocumentEndpoints {\n public static IServiceCollection AddHasmSalesDocuments(this IServiceCollection services) { services.AddSingleton<SalesDocumentService>(); services.AddSingleton<SalesDocumentManagementService>(); return services; }\n public static void MapSalesDocumentEndpoints(this IEndpointRouteBuilder app) { } }";
+
+    /// <summary>Files (exact relative path, ordinal) outside the exact allow-list that name the sales service types.</summary>
+    internal static List<string> SalesNamingOffenders(IEnumerable<(string Rel, string Text)> files, string[]? allow = null)
+    {
+        allow ??= SalesEndpointAllowList;
+        return files.Where(f => !allow.Contains(f.Rel, StringComparer.Ordinal) && (f.Text.Contains("SalesDocumentService") || f.Text.Contains("SalesDocumentManagementService"))).Select(f => f.Rel).ToList();
+    }
+
+    [Fact]
+    public void Guard_negative_controls_unlisted_moved_lookalike_case_variant_composition_extension_and_activation_files_are_detected()
+    {
+        const string R = SalesRealShape;
+        // the real shape passes and may name its own services
+        Assert.Empty(SalesEndpointStructureOffenders("Company/SalesDocumentEndpoints.cs", R));
+        Assert.Empty(SalesNamingOffenders([("Company/SalesDocumentEndpoints.cs", R), ("Program.cs", "x")]));
+        Assert.Empty(SalesOtherFileOffenders([("Company/SalesDocumentEndpoints.cs", R), ("Program.cs", "x")]));
+        Assert.Empty(SalesEndpointStructureOffenders("f.cs", R.Replace("services.AddSingleton", "// this is a comment\n services.AddSingleton")));
+        // extra or altered extension declarations in the allowed file
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { static void W(this WebApplication a) { } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { static void W(this IHostBuilder a) { } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { static void W<T>(this T a) where T : class { } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { extension(IServiceCollection s) { void Z() { } } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { extension<T>(T s) where T : class { void Z() { } } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R.Replace("MapSalesDocumentEndpoints(this IEndpointRouteBuilder", "MapSalesDocumentEndpoints(this WebApplication")));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R.Replace("AddHasmSalesDocuments", "AddOther")));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class X { static void W(this IEndpointRouteBuilder a) => a.MapSalesDocumentEndpoints(); }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class M { [ModuleInitializer] static void I() { } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R.Replace("MapSalesDocumentEndpoints(this IEndpointRouteBuilder app)", "MapSalesDocumentEndpoints(this IEndpointRouteBuilder app)") + " /* */ static class Y { static void Q(\n this IServiceCollection s) { } }"));
+        // the reviewer's four hiding places (R3-1) and the rich real shape
+        const string Rich = "namespace Hasm.Api.Company;\n/// <summary>Endpoint class for the documents; this class registers and maps them.</summary>\npublic static class SalesDocumentEndpoints\n{\n /// <summary>Registers the services, which is the pinned Add method.</summary>\n public static IServiceCollection AddHasmSalesDocuments(this IServiceCollection services)\n {\n  services.AddSingleton<SalesDocumentService>();\n  services.AddSingleton<SalesDocumentManagementService>();\n  return services;\n }\n public static void MapSalesDocumentEndpoints(this IEndpointRouteBuilder app)\n {\n  var g = app.MapGroup(\"/x\").RequireAuthorization();\n  var t = @\"a \"\"quoted\"\" b\"; /* block */ var c = 'x';\n }\n}";
+        Assert.Empty(SalesEndpointStructureOffenders("f.cs", Rich));
+        Assert.Empty(SalesOtherFileOffenders([("Company/SalesDocumentEndpoints.cs", Rich), ("Program.cs", "var x = 1;")]));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " public static class ZedSales { public static void Wire(IEndpointRouteBuilder a) => a.MapSalesDocumentEndpoints(); }")); // (a) second plain class, non-extension wrapper
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " public static class ZedSales { public static void Reg(IServiceCollection s) => s.AddHasmSalesDocuments(); }")); // (b) registration wrapper
+        Assert.Equal(["Program.cs"], SalesOtherFileOffenders([("Company/SalesDocumentEndpoints.cs", R + " public static class ZedSales { }"), ("Program.cs", "ZedSales.Wire(app);")])); // (a)/(b) called from another file, even an unexpected name
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R.Replace("this IServiceCollection", "this IServiceColl\\u0065ction"))); // (c) unicode-escaped receiver
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " class Hid { string s = \"/*\"; char c = '\"'; string e = \"*/\"; public static void W(this WebApplication a) { } }")); // (d) literals fooling a comment stripper
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " static class Y { static void W(this IHostBuilder a) { } }"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R.Replace("public static class SalesDocumentEndpoints {", "public static class SalesDocumentEndpoints { public class Nested { }"))); // nested type
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " public delegate void D();"));
+        Assert.NotEmpty(SalesEndpointStructureOffenders("f.cs", R + " public record Rec(int A);"));
+        // activation: a reference from any other file (pinned names, class name, ModuleInitializer alias file)
+        foreach (var t in SalesPinnedTokens)
+        {
+            Assert.Equal(["Program.cs"], SalesOtherFileOffenders([("Program.cs", "x " + t + " y"), ("Company/SalesDocumentEndpoints.cs", R)]));
+            Assert.Equal(["Company/CommercialEndpoints.cs"], SalesOtherFileOffenders([("Company/CommercialEndpoints.cs", t)]));
+            Assert.Equal(["Other/Any.cs"], SalesOtherFileOffenders([("Other/Any.cs", t)]));
+        }
+        Assert.Equal(["Other/SalesDocumentEndpoints.cs"], SalesOtherFileOffenders([("Other/SalesDocumentEndpoints.cs", R)]));
+        Assert.Equal(["Company/SalesDocumentEndpointsX.cs"], SalesOtherFileOffenders([("Company/SalesDocumentEndpointsX.cs", R)]));
+        Assert.Equal(["Company/XSalesDocumentEndpoints.cs"], SalesOtherFileOffenders([("Company/XSalesDocumentEndpoints.cs", R)]));
+        Assert.Equal(["Company/salesdocumentendpoints.cs"], SalesOtherFileOffenders([("Company/salesdocumentendpoints.cs", R)]));
+        // naming of the services
+        const string svc = "var s = new SalesDocumentService();";
+        Assert.Equal(["Company/Other.cs"], SalesNamingOffenders([("Company/Other.cs", svc)]));
+        Assert.Equal(["Other/SalesDocumentEndpoints.cs"], SalesNamingOffenders([("Other/SalesDocumentEndpoints.cs", svc)]));
+        Assert.Equal(["Company/SalesDocumentEndpointsX.cs"], SalesNamingOffenders([("Company/SalesDocumentEndpointsX.cs", svc)]));
+        Assert.Equal(["Company/XSalesDocumentEndpoints.cs"], SalesNamingOffenders([("Company/XSalesDocumentEndpoints.cs", svc)]));
+        Assert.Equal(["Company/salesdocumentendpoints.cs"], SalesNamingOffenders([("Company/salesdocumentendpoints.cs", svc)]));
+        Assert.Equal(["Company/CommercialEndpoints.cs"], SalesNamingOffenders([("Company/CommercialEndpoints.cs", "SalesDocumentManagementService")]));
     }
 
     // ---------------------------------------------------------------------------------------------------- S2 and S3 definitions
