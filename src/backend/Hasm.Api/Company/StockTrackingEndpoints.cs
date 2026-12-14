@@ -19,6 +19,8 @@ public static class StockTrackingSetup
         services.AddSingleton(sp => new TrackingTraceManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TrackingTraceService>()));
         services.AddSingleton(sp => new ExpiryCorrectionService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>()));   // Phase 3.8C S3b wiring
         services.AddSingleton(sp => new ExpiryCorrectionManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<ExpiryCorrectionService>()));
+        services.AddSingleton(sp => new TrackingReassignmentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<Microsoft.Extensions.Logging.ILogger<TrackingReassignmentService>>()));   // Phase 3.8C S4b wiring
+        services.AddSingleton(sp => new TrackingReassignmentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TrackingReassignmentService>()));
         return services;
     }
 }
@@ -27,7 +29,7 @@ public static class StockTrackingSetup
 /// /api/v1/company/stock-tracking (Phase 3.8C S5, D-489): the READ side of lot, serial and expiry tracking and the "expiring soon" window. Balance per lot or serial with the derived expiry state, the trace from a lot or serial to
 /// every movement and source document and from a document line to its lots and serials (T8, CT19), and the tracking settings. The company comes ONLY from the server-side session; every call needs the company-wide, privileged
 /// <c>company.stocktracking.view</c> (the setting change needs <c>company.stocktracking.configure</c>), both in NO preset role; responses are <c>no-store</c>. Nothing here posts, activates or reassigns anything: the activation
-/// of tracking is offline Admin only (S2f, OQ-3) and the reassignment document has no HTTP route. Both clients use exactly these endpoints.
+/// of tracking is offline Admin only (S2f, OQ-3) and the reassignment document has its own routes (<see cref="TrackingReassignmentEndpoints"/>, privileged, gate-bound). Both clients use exactly these endpoints.
 /// </summary>
 public static class StockTrackingEndpoints
 {
@@ -43,6 +45,7 @@ public static class StockTrackingEndpoints
         g.MapGet("/trace/lot", TraceLot);
         g.MapGet("/trace/serial", TraceSerial);
         g.MapGet("/trace/line", TraceLine);
+        app.MapTrackingReassignmentEndpoints();   // Phase 3.8C S4b: the reassignment document (maker-checker, gate-bound; no extra Program.cs line)
         app.MapExpiryCorrectionEndpoints();   // Phase 3.8C S3b: the privileged, audited expiry correction (one call from the existing Program.cs line)
     }
 
