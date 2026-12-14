@@ -60,7 +60,8 @@ function createStubApi(opts = {}) {
     if ((m = /^\/api\/v1\/company\/journal\/([^/]+)(?:\/(submit|post))?$/.exec(p))) {
       const x = st.journals.find((e) => e.id === m[1]); if (!x) return json(404, { error: "journal_not_found" });
       if (!m[2]) return json(200, { entry: x }, etag(x.revision));
-      if (ifMatch(headers) !== x.revision) return json(412, { error: "revision_conflict" });
+      if (ifMatch(headers) !== x.revision && !(O.corrupt.doublePost && m[2] === "post")) return json(412, { error: "revision_conflict" });
+      if (O.corrupt.doublePost && m[2] === "post" && x.status === "posted") { x.revision++; return json(200, { entry: x }, etag(x.revision)); }   // BUG on purpose: accepts a second post
       if (m[2] === "submit") { if (x.status !== "draft") return json(409, { error: "invalid_state" }); x.status = "approved"; }
       else { if (x.status !== "approved") return json(409, { error: "invalid_state" }); x.status = "posted"; if (O.corrupt.numberGap && st.nextNumber === 3) st.nextNumber++; const n = O.corrupt.duplicateNumber && st.nextNumber === 3 ? 2 : st.nextNumber++; x.number = `JV-${String(n).padStart(6, "0")}`; }
       x.revision++; return json(200, { entry: x }, etag(x.revision));

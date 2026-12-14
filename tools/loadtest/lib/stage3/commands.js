@@ -133,4 +133,33 @@ COMMANDS.mixed = {
   },
 };
 
-module.exports = { COMMANDS, endInvariants, runTagOf, listArg, mixedOnce, mixedOptions, classSection, MIXED_IDS };
+const C = require("./contention");
+
+function contentionOptions(a) {
+  const o = { sessions: intArg(a, "sessions", 10, 2, 100), rounds: intArg(a, "rounds", 5, 1, 1000), maxSeconds: intArg(a, "max-seconds", 120, 10, 600), year: intArg(a, "year", 2026, 1990, 2100) };
+  const only = listArg(a, "only");
+  if (only && (!only.length || only.some((x) => !C.SCENARIOS[x.toUpperCase()]))) { const e = new Error(`--only must name implemented contention scenarios (${Object.keys(C.SCENARIOS).join(", ")}; C3 is not implemented)`); e.code = "bad_argument"; throw e; }
+  return { ...o, only };
+}
+
+/** contention: C1 same-document race, C2 numbering burst, C4 hot account (C3 reported implemented:false); each ends with the P1 invariants. */
+COMMANDS.contention = {
+  validate(a) { contentionOptions(a); },
+  async run({ a, first, clientFactory, now, seed, year, commit, signal }) {
+    const startedAtUtc = now().toISOString(); const t0 = Date.now(); const o = contentionOptions(a);
+    const volumes = await measureVolumes(first);
+    const ctx = await buildWriteContext({ first, approver: null, seed, year, runTag: runTagOf(`${seed}c`, now) });
+    const clients = []; for (let i = 0; i < o.sessions; i++) clients.push(await clientFactory());
+    const run = await C.runContention({ clients, ctx, only: o.only, rounds: o.rounds, maxSeconds: o.maxSeconds });
+    const invariants = [...run.results.filter((r) => r.ok !== null).map((r) => ({ id: `contention_${r.id}`, ok: r.ok, violations: r.violations })), ...await endInvariants(first, year)];
+    const elapsedMs = Date.now() - t0; const stopReason = (signal && signal.aborted) ? "signal" : run.deadlineReached ? "deadline_reached" : "duration_elapsed";
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs, plannedDurationMs: elapsedMs, stopReason, invariants });
+    const report = baseReport({ command: "contention", commit, seed, startedAtUtc, finishedAtUtc: now().toISOString(), volumes, validity,
+      notVerified: [...C.NOT_IMPLEMENTED.map((n) => `NOT VERIFIED: scenario ${n.id} did not run (${n.reason})`), ...(run.deadlineReached ? ["NOT VERIFIED: the deadline stopped the run before every round finished"] : []), "NOT VERIFIED: lock-wait figures are client-side timings, not server lock statistics"],
+      extra: { configuration: { sessions: o.sessions, rounds: o.rounds, maxSeconds: o.maxSeconds, only: o.only }, scenarios: run.results, notRun: C.NOT_IMPLEMENTED, invariants } });
+    const sec = ["## Contention results", "", ...run.results.map((r) => `- ${r.id} ${r.title || ""}: ${r.skipped ? "skipped (" + r.skipped + ")" : r.ok ? "invariants held" : "INVARIANT VIOLATED " + JSON.stringify(r.violations)}${r.postTimingMs ? "; post timing ms " + JSON.stringify(r.postTimingMs) : ""}`), ""];
+    return { report, sections: sec };
+  },
+};
+
+module.exports = { COMMANDS, endInvariants, runTagOf, listArg, mixedOnce, mixedOptions, classSection, MIXED_IDS, contentionOptions };
