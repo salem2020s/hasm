@@ -17,7 +17,7 @@ BATCH-1 contains everything that produces, posts, costs, reconciles, reports and
 | Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 620 h |
 | Tasks needing a migration or exact-SQL authorization (Y) | 13 |
 | Tasks with an owner decision, hash, activation or owner-run item | see the table |
-| Startable at once (no owner answer, no unfinished prerequisite) | 27 tasks, 444 h |
+| Startable at once (rows labelled `L0 READY-NOW`: no owner answer, no unfinished prerequisite) | 11 tasks, 190 h |
 | Calendar (ESTIMATE, see section 12) | Local lane about 3 to 9 working days of Local runtime for its share (505 h divided by 7 to 24, the ratio of audit-rate hours to measured commit-window hours for LW-M13 and LW-M14); Cloud-owned share about 39 calendar days on two to three Cloud agents |
 
 Hours are scaled from the audit's slice rates and from my per-task judgement (inventory section 8); they exceed the audit's total for the same scope by about 50 percent because the enumeration is finer.
@@ -112,7 +112,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 
 ### 4.1 What can proceed immediately and what is blocked
 
-**Startable at once** (27 tasks, 444 h; can begin design, code or tests with fail-closed defaults, in-memory ports and contracts; merge or activation may still wait for the gate named in section 4): CDF-001, CDF-002, CDF-004, CDF-005, INV-002, INV-003, PUR-001, SAL-001, SAL-002, SAL-003, AR-003, AR-004, FX-001, CASH-001, CASH-002, CASH-003, CASH-005, MIG-001, ACC-010, ADM-007, ADM-008, ADM-004, ADM-005, RPT-001, RPT-002, QA-002, QA-003.
+**Startable at once** (11 tasks, 190 h: exactly the rows of section 4 labelled `L0 READY-NOW`; no owner answer and no unfinished prerequisite; they begin with fail-closed defaults, in-memory ports and contracts; merge or activation may still wait for the gate named in section 4): ACC-010, ADM-004, ADM-005, AR-004, CASH-001, CDF-004, CDF-005, FX-001, INV-003, MIG-001, RPT-002. Tasks that need only design work against fail-closed defaults but are labelled `BLOCKED`/`AFTER` in the table (for example CDF-001, CDF-002, PUR-001, SAL-001..003, CASH-002/003/005, RPT-001, QA-002/003) are NOT in this set and do not start before their gate; T-ADM-007 is already merged (PR #818) and T-ADM-008 is blocked by Q-ADM-011.
 
 **Blocked, and until what** (a task is blocked when its state is owner-blocked or a technical prerequisite is itself blocked; the unblocking item is the first gate on its chain):
 
@@ -183,7 +183,7 @@ The order follows the layers of the dependency map and puts the owner-answer-ind
 | M6 Reporting designers and operations back ends | T-RPT-005, T-RPT-006, T-PRT-002 | DP-17 migrations (company 0078, 0079), DP-02 N-321/AR-34 answers, Q-FX | designer and recurring persistence merged; 3.24 mixed currency |
 | M7 Activation program and scenario evidence | T-ACC-001..008, T-QA-002 scenarios 21.1 to 21.7 | one consolidated owner instruction (DP-11), independent accounting+security review per gate on its exact head | gates open one at a time in a test composition; evidence pack; production gates stay as the owner decides |
 
-Why this order: M1 has no prerequisite and no owner gate (the startable set of section 4.1 is 27 tasks, 444 h, counted strictly: owner-blocked tasks and every task behind an unfinished predecessor or the code decisions of `T-ADM-001` are excluded); M2 converts the owner's answers into code at the earliest possible point; M3/M4 contain the long chains (`T-PUR-001` to `T-ACC-006`, `T-ADM-001` to `T-FX-004`); M5 and M6 wait for the owner's SQL cycles; M7 needs everything. M3 and M4 run in parallel on different Cloud agents when the answers arrive.
+Why this order: M1 has no prerequisite and no owner gate (the startable set of section 4.1 is 11 tasks, 190 h, taken strictly from the `L0 READY-NOW` rows of section 4); M2 converts the owner's answers into code at the earliest possible point; M3/M4 contain the long chains (`T-PUR-001` to `T-ACC-006`, `T-ADM-001` to `T-FX-004`); M5 and M6 wait for the owner's SQL cycles; M7 needs everything. M3 and M4 run in parallel on different Cloud agents when the answers arrive.
 
 ## 6. Internal dependencies (summary; full edges in the map)
 
@@ -243,4 +243,4 @@ Agent-hours: 1,125 realistic, 598 optimistic, 2,553 conservative. Lane model (pa
 
 ## 15. Idle check: what each environment can do on day 0
 
-Local (about 505 h of executable scope, of which about 270 h can start on day 0 with fail-closed defaults, M1 and parts of M3 and M4: T-ADM-004, T-RPT-001/002, T-ADM-005, T-QA-002 design and T-QA-003, T-CDF-004/005, T-AR-003/004, T-SAL-001..003, T-CASH-002/003/005, T-INV-002/003, T-MIG-001, T-ACC-010). Cloud lanes of this batch on day 0: T-ADM-007 (PR #818), T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-CDF-001/002 designs, T-PUR-001 design review, T-FX-001 and T-CASH-001 drafts. Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.
+Local (about 505 h of executable scope in the whole batch; on day 0 only the `L0 READY-NOW` rows can start, of which 5 are Local-capable (T-ADM-004, T-ADM-005, T-AR-004, T-CDF-004, T-RPT-002: 90 h) and 5 are mixed Local/Cloud (T-ACC-010, T-CDF-005, T-FX-001, T-INV-003, T-MIG-001); everything else waits for its gate in section 4). Cloud lanes of this batch on day 0: T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-FX-001 and T-CASH-001 drafts (T-CDF-001/002 and T-PUR-001 designs wait for their owner/predecessor gate). Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.

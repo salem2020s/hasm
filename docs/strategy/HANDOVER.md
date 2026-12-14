@@ -50,7 +50,7 @@ Merged to main but not mapped in `Program.cs` or gated off: the LW-M14 report, p
 ## 6. Remaining tasks per batch
 
 - BATCH-1 (proposed Local, 77 tasks): READY-NOW and dependency order in BATCH-1-PLAN.md sections 4, 4.1 and 5. State counts (inventory): startable 17, tech-blocked 29, owner-blocked 15, inert/unwired 7, wired-gated 6, in progress 1, complete 2 (T-ADM-007 merged, T-ADM-008 unmerged).
-- BATCH-2 (proposed Cloud, 61 tasks): BATCH-2-PLAN.md. State counts: startable 16, tech-blocked 24, owner-blocked 13, inert/unwired 4, wired-gated 3, complete-unmerged 1 (T-WIN-008).
+- BATCH-2 (proposed Cloud, 61 tasks): BATCH-2-PLAN.md. State counts: startable 14, tech-blocked 24, owner-blocked 14 (incl. T-LNX-001), out of Release 1 1 (T-IDN-005, D-080), inert/unwired 4, wired-gated 3, complete-unmerged 1 (T-WIN-008).
 - Estimated effort (ESTIMATE, plus or minus 30 to 50 percent): about 1,125 h and 1,142 h realistic (about 2,267 h in total).
 - Nothing starts before the scope and Batch 0 prerequisites of README.md section 5 are reviewed and approved.
 

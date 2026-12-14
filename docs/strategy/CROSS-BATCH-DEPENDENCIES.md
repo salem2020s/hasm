@@ -49,7 +49,7 @@ Status: documentation only. Basis `origin/main` `bdaf9a99`. The cut: BATCH-1 = c
 
 ## 4. What this means in practice
 
-- BATCH-2 can start many tasks without a single BATCH-1 deliverable (25 of 61 tasks are startable at once, 564 h, counted strictly).
-- BATCH-1 can start 27 of 77 tasks at once (444 h of content, counted strictly) without any BATCH-2 deliverable.
+- BATCH-2 can start many tasks without a single BATCH-1 deliverable (9 of 61 tasks are startable at once, 160 h, taken from the `L0 READY-NOW` rows of the plan).
+- BATCH-1 can start 11 of 77 tasks at once (190 h, taken from the `L0 READY-NOW` rows of the plan) without any BATCH-2 deliverable.
 - The five edges E1 to E5 are the only ones where BATCH-1 waits for BATCH-2, and four of them are resolved by the lead's own early actions (diff package, migration allocation); E2/E7 is a two-way pair resolved by ordering.
 - The 23 edges from BATCH-2 into BATCH-1 are 14 UI contract edges (start against contracts today), 6 evidence edges (late) and 3 functional edges (E7, E8, E10).

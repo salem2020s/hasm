@@ -84,11 +84,13 @@ Tasks by dominant state (task count; the slice counts are in section 2.1):
 |---|---|
 | 2 wired, gated | 9 |
 | 3 implemented, unwired/inert | 11 |
-| 4 complete, not merged | 3 |
+| 4 complete, not merged | 2 (T-ADM-008, T-WIN-008) |
+| complete and merged | 1 (T-ADM-007, PR #818) |
 | 5 in progress | 1 |
-| 6 startable now | 33 |
+| 6 startable now | 31 |
 | 7 technically blocked | 53 |
-| 8 owner-blocked | 28 |
+| 8 owner-blocked | 29 (includes T-LNX-001, Linux scope) |
+| out of Release 1, do not start | 1 (T-IDN-005, D-080 (7)) |
 
 Tasks and realistic hours by cluster (clusters are defined in `DEPENDENCY-MAP.md`: CORE financial and commercial core, SURF reporting/documents/operations surface, PLAT platform, security and delivery, UI, REL validation and release):
 
@@ -295,7 +297,7 @@ Reading guide. Columns: State = audit category of the task's dominant open part 
 | T-IDN-002 | 4.1 S6b emergency account create/activate/deactivate/rotate, allow-list, session flag, alerts | 4.1 (1/0) | 6 startable | S6a flag inert (Identity/UserIntegrity.cs:7); system 0048 | Emergency account lifecycle with drills | none | Q-IDN-005 | N | N | N | 10 (5/23) | B2 / C | security, Opus |
 | T-IDN-003 | 4.1 S7b mfa-dr-reset command, installation id, key registry, runbook; register DrTokenVerifier | 4.1 (1/0) | 6 startable | B/Approvals/DrTokenVerifier.cs unwired; grant-first-approver refuses | DR reset works end to end; runbook | none | Q-IDN-005, Q-SEC-007 | N | N | N | 8 (4/18) | B2 / C | security |
 | T-IDN-004 | 4.1 S8 key-retire and restore.execute approvals wired, runbook | 4.1 (1/0) | 6 startable | evidence PARTIAL | Approvals wired | none | Q-BKP-002, Q-SEC-007 | N | N | N | 6 (3/14) | B2 / M |  |
-| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 4.1 (1/0) | 6 startable | phases.js 4.1 | Decision whether in Release 1; if yes, implemented | none | Q-IDN-003 (AD in Release 1 scope?) | UNVERIFIED | N | Y: scope | 12 (6/27) | B2 / C | scope question |
+| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 4.1 (1/0) | out of Release 1 (D-080 (7)); DO NOT START unless the owner reverses Q-IDN-003 | phases.js 4.1 | Only if the owner reverses D-080 (7): implemented; otherwise nothing (its 12 h are outside the Release 1 total) | none | Q-IDN-003 (AD in Release 1 scope?) | UNVERIFIED | N | N (decided, D-080) | 12 (6/27) | B2 / C | scope question already answered; excluded from startable sets |
 | T-IDN-006 | 4.1 wiring and activation: S5a notices gate (D-575), exact GRANT D-597 mark-read, S6a | 4.1 (0/3) | 2 wired-gated | A/Security notices reads wired (#798) | Gate opened per decision; GRANT authorized | ADM-002:D | DP-12 D-3/D-597 | Y | N | Y: exact GRANT | 6 (3/14) | B2 / C |  |
 
 ### SEC: Security (5.2) and release blockers
@@ -356,7 +358,7 @@ Reading guide. Columns: State = audit category of the task's dominant open part 
 
 | ID | Name | Phase (open/wire slices) | State | Source evidence | Definition of completion | Dependencies | Batch-0 / DP ids | Mig | FE | Owner auth | Effort r (o/c) h | Batch / exec | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 4.5 (0/0) | 6 startable | none exist (VERIFIED: no deploy/ or scripts/linux/ dir; grep finds only docs); docs/ARCHITECTURE.md line 39 | Package installs and starts the backend on a Linux server | none | DP-24; Q-LNX-001 (scope) | N | N | Y: scope | 20 (11/45) | B2 / L | new directories; Local allow-list reservation UNVERIFIED |
+| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 4.5 (0/0) | 8 owner-blocked (Linux scope Q-LNX-001/DP-24) | none exist (VERIFIED: no deploy/ or scripts/linux/ dir; grep finds only docs); docs/ARCHITECTURE.md line 39 | Package installs and starts the backend on a Linux server | none | DP-24; Q-LNX-001 (scope) | N | N | Y: scope | 20 (11/45) | B2 / L | new directories; Local allow-list reservation UNVERIFIED |
 | T-LNX-002 | Linux TLS/reverse-proxy templates and external PostgreSQL connectivity check | 4.5 (0/0) | 6 startable | same | Templates and check script documented and tested | LNX-001:F | Q-LNX-002, Q-SEC-005, Q-SEC-006 | N | N | N | 12 (6/27) | B2 / L |  |
 | T-LNX-003 | Linux health/readiness endpoints (Cloud-owned route reservation) | 4.5 (0/0) | 6 startable | none | Endpoints with tests | LNX-001:F | Q-LNX-003 | N | N | N | 6 (3/14) | B2 / M | route/Program.cs: Cloud |
 | T-LNX-004 | Linux log/audit/attachment path permissions and backup scheduling units | 4.5/4.3 (0/0) | 6 startable | none | Units and permission script tested | LNX-001:F | Q-LNX-004, Q-BKP-005 | N | N | N | 12 (6/27) | B2 / L |  |
@@ -404,7 +406,7 @@ The 176 + 9 wire/activate slices are never classed as operational. They are cons
 
 ## 8. Effort model and reconciliation to the audit (ESTIMATE)
 
-Task hours are my realistic judgement per task (not 4.6 h times slices); optimistic and conservative are 0.54 and 2.26 times realistic, the audit's ratios. The inventory sum is 2,267 h realistic (1,211 / 5,137), against the audit's 1,507 h realistic (788 / 3,190) for the same scope. Differences, by the audit's seven buckets: functional development 1,062 h (audit 589: the audit prices 128 open slices at 4.6 h each; I price multi-slice tasks such as 3.13 remainder, S7-S12, 3.27 chain and Opus-only 3.8D work individually, and I include LW-M15 documentation and LW-M16 tests which the audit counted separately), UI 312 h (audit 288), integration and activation 354 h (audit 198: the activation program alone is 112 h in both; I add the permission/preset package, migration-request packages, LW-M14 wiring and 60 h of integration lanes), accounting and security validation 94 h (audit 162: only items the agents can do; the independent re-reviews are priced at their agent hours), Windows 92 h plus installer slices (audit 90 + 32), Linux 72 h (audit 60), release validation 281 h (audit 120; I add 49 h LW-M16, scenario automation 44 h, invariants 24 h, documentation 36 h and the target-platform program 30 h which the audit prices elsewhere). Hours include about 180 h of agent preparation for owner-run or human-run evidence (T-WIN-009, T-QA-011, T-LNX-006, T-ACC-009, T-SEC-004); the owner's and specialists' own time is NOT included. Use the audit range (1,507 to 3,190) as the outer bound; my realistic total sits between its realistic and conservative columns, which I judge plausible because the enumeration is finer, not because the work grew.
+Task hours are my realistic judgement per task (not 4.6 h times slices); optimistic and conservative are 0.54 and 2.26 times realistic, the audit's ratios. The inventory sum is 2,267 h realistic (1,211 / 5,137; of which 12 h for T-IDN-005 are outside Release 1, D-080 (7), and are not to be started), against the audit's 1,507 h realistic (788 / 3,190) for the same scope. Differences, by the audit's seven buckets: functional development 1,062 h (audit 589: the audit prices 128 open slices at 4.6 h each; I price multi-slice tasks such as 3.13 remainder, S7-S12, 3.27 chain and Opus-only 3.8D work individually, and I include LW-M15 documentation and LW-M16 tests which the audit counted separately), UI 312 h (audit 288), integration and activation 354 h (audit 198: the activation program alone is 112 h in both; I add the permission/preset package, migration-request packages, LW-M14 wiring and 60 h of integration lanes), accounting and security validation 94 h (audit 162: only items the agents can do; the independent re-reviews are priced at their agent hours), Windows 92 h plus installer slices (audit 90 + 32), Linux 72 h (audit 60), release validation 281 h (audit 120; I add 49 h LW-M16, scenario automation 44 h, invariants 24 h, documentation 36 h and the target-platform program 30 h which the audit prices elsewhere). Hours include about 180 h of agent preparation for owner-run or human-run evidence (T-WIN-009, T-QA-011, T-LNX-006, T-ACC-009, T-SEC-004); the owner's and specialists' own time is NOT included. Use the audit range (1,507 to 3,190) as the outer bound; my realistic total sits between its realistic and conservative columns, which I judge plausible because the enumeration is finer, not because the work grew.
 
 ## 9. Source verification sample (58 checks, all executed today against the worktree equal to `bdaf9a99`)
 

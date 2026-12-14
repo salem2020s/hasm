@@ -17,7 +17,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | Agent-hours realistic (optimistic / conservative) | 1,142 (613 / 2,584) |
 | Of which Local-capable in principle (ESTIMATE; not assigned to Local) | about 151 h |
 | Tasks needing a migration or exact-SQL authorization (Y) | 7 |
-| Startable at once | 25 tasks, 564 h |
+| Startable at once (rows labelled `L0 READY-NOW`, excluding T-IDN-005 and T-LNX-001, see sections 4 and 4.1) | 9 tasks, 160 h |
 | Of the hours: agent preparation of owner-run or human evidence (Windows VM runs, sign-offs, specialist package) | about 180 h; the owner's and specialists' own time is NOT counted |
 
 ## 3. Roadmap phases covered
@@ -33,10 +33,10 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | T-IDN-002 | 4.1 S6b emergency account create/activate/deactivate/rotate, allow-list, session flag, alerts | 6 | C | L0 READY-NOW | Q-IDN-005 | 10 (5/23) | N | N | N |
 | T-IDN-003 | 4.1 S7b mfa-dr-reset command, installation id, key registry, runbook; register DrTokenVerifier | 6 | C | L0 READY-NOW | Q-IDN-005, Q-SEC-007 | 8 (4/18) | N | N | N |
 | T-IDN-004 | 4.1 S8 key-retire and restore.execute approvals wired, runbook | 6 | M | L0 READY-NOW | Q-BKP-002, Q-SEC-007 | 6 (3/14) | N | N | N |
-| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 6 | C | L0 READY-NOW | Q-IDN-003 (AD in Release 1 scope?) | 12 (6/27) | U | N | Y: scope |
+| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 6 | C | OUT OF RELEASE 1 (D-080 (7)); DO NOT START unless the owner reverses Q-IDN-003 | Q-IDN-003 (AD in Release 1 scope?) | 12 (6/27) | U | N | N (decided, D-080) |
 | T-LIC-001 | 4.2 D-569 remediation B1-B9 and independent exact-head security re-review of licensing | 6 | C | L0 READY-NOW | DP-13; DP-21 | 40 (22/90) | N | N | N |
 | T-LIC-004 | 4.2 central licensing service hosting package and key custody | 8 | C | L0 BLOCKED: Batch-0/owner | DP-21 | 16 (9/36) | N | N | Y: hosting+custody |
-| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 6 | L | L0 READY-NOW | DP-24; Q-LNX-001 (scope) | 20 (11/45) | N | N | Y: scope |
+| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 8 | L | L0 BLOCKED: Batch-0/owner (Q-LNX-001, DP-24) | DP-24; Q-LNX-001 (scope) | 20 (11/45) | N | N | Y: scope |
 | T-QA-005 | 4.0 V-7 remainder: preferences and assistance-guide real-backend scenarios | 6 | M | L0 READY-NOW | Q-QA-004 | 8 (4/18) | N | Y | N |
 | T-QA-008 | Traceability and evidence refresh (RELEASE1-TRACEABILITY stale since 2026-12-11; roadmap-evi... | 6 | M | L0 READY-NOW | Q-QA-003 | 14 (8/32) | N | N | N |
 | T-QA-010 | Pre-merge target-platform validation program and final integration CI management (SHA-pinned... | 7 | C | L0 BLOCKED: Batch-0/owner | Q-QA-003 | 30 (16/68) | N | N | N |
@@ -92,7 +92,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 
 ### 4.1 What can proceed immediately and what is blocked
 
-**Startable at once** (25 tasks, 564 h; can begin design, code or tests with fail-closed defaults, in-memory ports and contracts; merge or activation may still wait for the gate named in section 4): IDN-002, IDN-003, IDN-004, IDN-005, SEC-005, LIC-001, LIC-006, BKP-003, WIN-007, LNX-001, LNX-002, LNX-003, LNX-004, QA-004, QA-005, QA-006, QA-008, QA-010, UI-001, UI-002, UI-003, UI-004, UI-005, UI-006, UI-007.
+**Startable at once** (9 tasks, 160 h: the rows of section 4 labelled `L0 READY-NOW`, without T-IDN-005 and T-LNX-001): IDN-002, IDN-003, IDN-004, SEC-005, LIC-001, WIN-007, QA-005, QA-008, UI-001. Not startable: T-IDN-005 (OUT OF RELEASE 1, D-080 (7), DO NOT START unless the owner reverses Q-IDN-003) and T-LNX-001 (BLOCKED: Batch-0/owner, Q-LNX-001/DP-24 Linux scope); every `AFTER`/`BLOCKED` row waits for its gate.
 
 **Blocked, and until what** (a task is blocked when its state is owner-blocked or a technical prerequisite is itself blocked; the unblocking item is the first gate on its chain):
 
@@ -139,7 +139,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 
 | Milestone | Content (tasks) | Entry condition | Exit condition |
 |---|---|---|---|
-| P1 Foundations startable now | `T-LIC-001` (D-569 remediation B1 to B9 and the independent exact-head re-review), `T-UI-001` (fidelity closure), `T-UI-002..007` against existing contracts, `T-IDN-002/003/004`, `T-SEC-005`, `T-LNX-001..004`, `T-WIN-007`, `T-QA-005/006/008/010`, `T-QA-004` tooling | none (Linux: ARCHITECTURE.md line 39; owner confirmation DP-24 requested) | re-review record with no High/Medium; fidelity rows verified with AR/EN evidence; Linux package builds |
+| P1 Foundations startable now | `T-LIC-001` (D-569 remediation B1 to B9 and the independent exact-head re-review), `T-UI-001` (fidelity closure), `T-IDN-002/003/004`, `T-SEC-005`, `T-WIN-007`, `T-QA-005/008` (the `L0 READY-NOW` rows; `T-UI-002..007`, `T-LNX-002..004`, `T-QA-004/006/010` wait for their `AFTER`/`BLOCKED` gate; the Linux tasks wait for the owner Linux scope Q-LNX-001/DP-24) | none | re-review record with no High/Medium; fidelity rows verified with AR/EN evidence |
 | P2 Owner sitting items | `T-SEC-001` (DP-20 protected diffs), `T-WIN-010` and `T-SEC-006` (DP-23, DP-18), `T-LIC-004` (DP-21), `T-UPD-001`, `T-ADM-002` (allocation and generators, DP-12..17), `T-IDN-001` option (DP-12) | owner sittings C, D, E | hashes authorized exactly; label applied by the owner only |
 | P3 Installer and licensing build | `T-WIN-002/003/004/006/007/011`, `T-LIC-002/003/005/006`, `T-IDN-001/005/006`, `T-BKP-001/002`, `T-UPD-002/003`, `T-DSK-001..003` | P1/P2 answers; `T-ACC-001` for the Trial counter (BATCH-1, E7) | installer builds on the target; licensing gate wired behind its switch |
 | P4 UI against contracts | `T-UI-002..007` | contracts (exist), BATCH-1 route availability for real-backend E2E | screens with mock-API tests AR RTL and EN LTR, three sizes, geometry gate; real-backend E2E after BATCH-1 wiring |
@@ -199,4 +199,4 @@ Agent-hours 1,142 realistic (613 / 2,584). Lane model: Cloud-executed non-UI sha
 
 ## 15. Idle check: what can start on day 0
 
-The environment that executes BATCH-2 can start 25 tasks (564 h) without any owner answer: `T-LIC-001`, `T-UI-001..007`, `T-IDN-002/003/004/005`, `T-SEC-005`, `T-LIC-006` preparation, `T-LNX-001..004`, `T-WIN-007`, `T-BKP-003` preparation, `T-QA-004/005/006/008/010`. The first owner-gated items are `T-WIN-010/SEC-006` (sitting E/D), `T-SEC-001` (D) and `T-ADM-002` (C).
+The environment that executes BATCH-2 can start 9 tasks (160 h) without any owner answer or unfinished prerequisite: `T-LIC-001`, `T-UI-001`, `T-IDN-002/003/004`, `T-SEC-005`, `T-WIN-007`, `T-QA-005/008`. `T-IDN-005` is out of Release 1 (D-080 (7)) and `T-LNX-001` waits for the owner Linux scope; the other tasks wait for their gate in section 4. The first owner-gated items are `T-WIN-010/SEC-006` (sitting E/D), `T-SEC-001` (D) and `T-ADM-002` (C).
