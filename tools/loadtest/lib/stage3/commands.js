@@ -96,11 +96,11 @@ function mixedOptions(a) {
 }
 
 /** The shared body of mixed/step/endurance/growth: builds contexts, runs the mixed workload, then the end-of-run invariants. */
-async function mixedOnce({ a, first, measured, clientFactory, approverFactory, now, seed, year, signal, clock, onLog, optsOverride = {} }) {
-  const { opts: base, ratio, bucketMs } = mixedOptions(a);
-  const opts = { ...base, ...optsOverride };
+async function mixedOnce({ a, first, measured, clientFactory, approverFactory, now, seed, year, signal, clock, onLog, optsOverride = {}, ratioOverride = null, tagSalt = "" }) {
+  const { opts: base, ratio: baseRatio, bucketMs } = mixedOptions(a);
+  const opts = { ...base, ...optsOverride }; const ratio = ratioOverride || baseRatio;
   const approver = approverFactory ? await approverFactory() : null;
-  const writeCtx = await buildWriteContext({ first, approver, seed, year, runTag: runTagOf(`${seed}${opts.vus}${opts.durationMs}`, now) });
+  const writeCtx = await buildWriteContext({ first, approver, seed, year, runTag: runTagOf(`${seed}${opts.vus}${opts.durationMs}${tagSalt}`, now) });
   const readCtx = await M.buildReadContext({ first, year, measured });
   const run = await M.runMixed({ clientFactory, readCtx, writeCtx, writeScenarios: selectWrites(null), readMembers: [...M.SEARCH, ...M.SCREEN, ...M.REPORT], opts, ratio, seed, signal, clock,
     onProgress: ({ elapsedMs, samples }) => onLog && onLog(`progress: ${Math.round(elapsedMs / 1000)}s, ${samples} operations`) });
@@ -159,6 +159,83 @@ COMMANDS.contention = {
       extra: { configuration: { sessions: o.sessions, rounds: o.rounds, maxSeconds: o.maxSeconds, only: o.only }, scenarios: run.results, notRun: C.NOT_IMPLEMENTED, invariants } });
     const sec = ["## Contention results", "", ...run.results.map((r) => `- ${r.id} ${r.title || ""}: ${r.skipped ? "skipped (" + r.skipped + ")" : r.ok ? "invariants held" : "INVARIANT VIOLATED " + JSON.stringify(r.violations)}${r.postTimingMs ? "; post timing ms " + JSON.stringify(r.postTimingMs) : ""}`), ""];
     return { report, sections: sec };
+  },
+};
+
+const K = require("./capacity");
+
+const limitedOverride = (opts, durationMs) => ({ durationMs, warmupMs: Math.min(opts.warmupMs, Math.floor(durationMs / 4)), rampUpMs: Math.min(opts.rampUpMs, Math.floor(durationMs / 4)) });
+
+function stepOptions(a) {
+  const steps = K.parseSteps(a.steps); const stepSeconds = intArg(a, "step-seconds", K.DEFAULT_STEP_SECONDS, 1, 14400);
+  K.checkStepBudget(steps, stepSeconds); const targets = K.parseTargets(a); mixedOptions({ ...a, "duration-seconds": String(stepSeconds) });
+  return { steps, stepSeconds, targets };
+}
+
+/** step: E1 step load. One mixed run per step (sessions 10, 25, 50, 75, 100, 150 by default), reports the knee (first step whose class P95 exceeds its PROPOSED target). */
+COMMANDS.step = {
+  validate(a) { stepOptions(a); },
+  async run(ctx) {
+    const { a, first, now, seed, commit, signal } = ctx; const startedAtUtc = now().toISOString(); const t0 = Date.now();
+    const o = stepOptions(a); const volumes = await measureVolumes(first); const rows = []; const effects = []; let stopReason = "duration_elapsed";
+    for (const vus of o.steps) {
+      if (signal && signal.aborted) { stopReason = "signal"; break; }
+      const base = mixedOptions({ ...a, "duration-seconds": String(o.stepSeconds) }).opts;
+      const r = await mixedOnce({ ...ctx, optsOverride: { vus, ...limitedOverride(base, o.stepSeconds * 1000) }, tagSalt: `step${vus}` });
+      effects.push(...r.run.effects);
+      rows.push({ vus, stopReason: r.run.stopReason, elapsedSeconds: Math.round(r.run.elapsedMs) / 1000, overall: r.sum.aggregate.overall, classes: r.sum.perClass });
+      if (r.run.stopReason !== "duration_elapsed") { stopReason = r.run.stopReason; break; }
+    }
+    const readBack = await verifyEffects(first, effects, intArg(a, "verify-sample", 20, 0, 1000));
+    const invariants = [{ id: "read_back", ...readBack }, ...await endInvariants(first, ctx.year)];
+    const knee = K.findKnee(rows, o.targets);
+    const planned = o.steps.length * o.stepSeconds * 1000;
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs: Date.now() - t0, plannedDurationMs: planned, stopReason, invariants });
+    const report = baseReport({ command: "step", commit, seed, startedAtUtc, finishedAtUtc: now().toISOString(), environment: hostFacts(), volumes, validity,
+      notVerified: [...(stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${stopReason})`] : []), ...(o.stepSeconds < 600 ? [`NOT VERIFIED: the 10-minute step duration of the plan (this run used ${o.stepSeconds} s per step)`] : []), "NOT VERIFIED: targets are proposals (OD-PERF); the knee is a reported observation, not a pass or fail"],
+      extra: { configuration: { steps: o.steps, stepSeconds: o.stepSeconds, targetsMs: o.targets, targetsAreProposals: true }, steps: rows, knee, invariants } });
+    const sec = ["## Step load (corrected P95 in milliseconds per class)", "", "| sessions | search | screen | save | report | exceeded |", "|---|---|---|---|---|---|",
+      ...rows.map((r) => `| ${r.vus} | ${["search", "screen", "save", "report"].map((c) => f3((r.classes.find((x) => x.cls === c) || { corrected: {} }).corrected.p95)).join(" | ")} | ${knee.steps.find((s) => s.vus === r.vus).exceeded.map((e) => e.cls).join(", ") || "-"} |`), "",
+      `Knee: ${knee.knee ? `${knee.knee.vus} sessions (${knee.knee.exceeded.map((e) => `${e.cls} ${e.p95} ms > ${e.target} ms`).join("; ")})` : "none observed"}. ${knee.note}.`, ""];
+    return { report, sections: sec };
+  },
+};
+
+function enduranceOptions(a) { const { opts } = mixedOptions({ "duration-seconds": "3600", ...a }); const windows = intArg(a, "windows", 4, 2, 24); return { windows, opts }; }
+
+/** endurance: E2 mode. One long mixed run (default 1 hour, hard maximum 4 hours) with the corrected P95 per class in equal time windows to show drift. */
+COMMANDS.endurance = {
+  validate(a) { enduranceOptions(a); },
+  async run(ctx) {
+    const a = { "duration-seconds": "3600", ...ctx.a }; const startedAtUtc = ctx.now().toISOString(); const { windows } = enduranceOptions(a);
+    const volumes = await measureVolumes(ctx.first);
+    const { opts, ratio, bucketMs, run, sum, writeCtx } = await mixedOnce({ ...ctx, a });
+    const readBack = await verifyEffects(ctx.first, run.effects, intArg(a, "verify-sample", 20, 0, 1000));
+    const invariants = [{ id: "read_back", ...readBack }, ...await endInvariants(ctx.first, ctx.year)];
+    const drift = K.enduranceDrift(run.samples, { warmupMs: opts.warmupMs, durationMs: Math.min(run.elapsedMs, opts.durationMs), windows });
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs: run.elapsedMs, plannedDurationMs: opts.durationMs, stopReason: run.stopReason, invariants });
+    const report = baseReport({ command: "endurance", commit: ctx.commit, seed: ctx.seed, startedAtUtc, finishedAtUtc: ctx.now().toISOString(), environment: hostFacts(), volumes, validity,
+      notVerified: [...(opts.durationMs < 4 * 3600 * 1000 ? [`NOT VERIFIED: the 4-hour endurance run (planned duration of this run: ${opts.durationMs / 1000} s)`] : []), ...(run.stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${run.stopReason})`] : []), "NOT VERIFIED: server-side memory, connection and bloat growth (needs operator sampling)"],
+      extra: { planDigest: run.plan.digest, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, warmupSeconds: opts.warmupMs / 1000, ratio, windows, hardMaximumSeconds: soak.HARD_MAX_DURATION_MS / 1000 }, classes: sum.perClass, drift, overall: sum.aggregate.overall, invariants, writeRunTag: writeCtx.runTag } });
+    const sec = [...classSection(sum.perClass), "## Drift (corrected P95 per window, milliseconds)", "", ...drift.map((d) => `- ${d.cls}: ${d.windows.map((w) => f3(w.correctedP95)).join(" / ")} (last over first ${f3(d.firstOverLastRatio)})`), ""];
+    return { report, sections: sec };
+  },
+};
+
+/** growth: E3 helper. Repeats the read scenarios of screens and reports (R2/R3) at the CURRENT volume and labels the report with the MEASURED volumes and the optional --level. */
+COMMANDS.growth = {
+  validate(a) { K.parseLevel(a); mixedOptions({ ratio: "80/0/20", ...a }); },
+  async run(ctx) {
+    const level = K.parseLevel(ctx.a); const startedAtUtc = ctx.now().toISOString(); const volumes = await measureVolumes(ctx.first);
+    const a = { vus: "10", ...ctx.a }; delete a.ratio;
+    const base = mixedOptions(a).opts;
+    const { opts, run, sum } = await mixedOnce({ ...ctx, a, ratioOverride: { read: 80, write: 0, report: 20 }, optsOverride: { classes: ["screen", "report"], vus: base.vus }, tagSalt: "growth" });
+    const invariants = await endInvariants(ctx.first, ctx.year);
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs: run.elapsedMs, plannedDurationMs: opts.durationMs, stopReason: run.stopReason, invariants });
+    const report = baseReport({ command: "growth", commit: ctx.commit, seed: ctx.seed, startedAtUtc, finishedAtUtc: ctx.now().toISOString(), environment: hostFacts(), volumes, validity,
+      notVerified: [...(run.stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${run.stopReason})`] : []), "NOT VERIFIED: the volume level label is the operator's; the MEASURED volumes in this report are the facts"],
+      extra: { label: { level, measuredVolumes: flatten(volumes) }, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, classes: ["screen", "report"] }, classes: sum.perClass.filter((c) => c.cls === "screen" || c.cls === "report"), invariants } });
+    return { report, sections: classSection(sum.perClass.filter((c) => c.cls === "screen" || c.cls === "report")) };
   },
 };
 

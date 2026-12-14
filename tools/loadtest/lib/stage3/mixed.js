@@ -82,6 +82,7 @@ async function runMixed({ clientFactory, readCtx, writeCtx, writeScenarios, read
   if (!Object.values(members).some((l) => l.length)) throw fail("no_scenarios", "no scenario is usable");
   const only = opts.only; const sel = (list) => (only ? list.filter((m) => only.includes(m.id)) : list);
   for (const c of CLASSES) members[c] = sel(members[c]);
+  if (opts.classes) for (const c of CLASSES) if (!opts.classes.includes(c)) members[c] = [];   // e.g. the growth helper runs screens and reports only
   if (!Object.values(members).some((l) => l.length)) throw fail("no_scenarios", "--only selected no usable scenario");
   const plan = buildMixedPlan({ seed, ratio, ...opts, members });
   const samples = []; const effects = []; let stopReason = "duration_elapsed"; let stopped = false;
