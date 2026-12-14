@@ -327,6 +327,22 @@ public sealed class RetentionExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task The_destination_token_of_every_audit_event_names_the_location_and_the_closed_gate_refuses_before_reading()
+    {
+        var runs = Runs(12);
+        var c = Ctx(runs);
+        var closed = new RetentionExecutor.Context(c.Root, Opt(), c.Now, c.BackupStatusCode, _ => throw new InvalidOperationException("no input may be read"), c.Audit, c.Operator, c.DeletedRecorded) { Destination = "nas" };
+        await Assert.ThrowsAsync<BackupException>(() => RetentionExecutor.ExecuteAsync(closed, null, default));      // the gate is closed: refused before ctx.Read
+        Assert.Contains(audit, a => a.Code == BackupAuditEvents.DeletionRefused && a.Detail.Contains("reason=retention_deletion_inactive") && a.Detail.EndsWith("destination=nas", StringComparison.Ordinal));
+        audit.Clear();
+        var open = new RetentionExecutor.Context(c.Root, Opt(), c.Now, c.BackupStatusCode, c.Read, c.Audit, c.Operator, c.DeletedRecorded) { Destination = "nas" };
+        await RetentionExecutor.ExecuteAsync(open, RetentionGateOverride.ForTests(), default);
+        Assert.NotEmpty(audit);
+        Assert.All(audit, a => Assert.Contains(" destination=nas", a.Detail));
+        Assert.DoesNotContain(audit, a => a.Detail.Contains("destination=primary"));
+    }
+
+    [Fact]
     public void A_directory_swapped_for_a_link_during_the_walk_stops_the_deletion_and_its_target_survives()
     {
         if (OperatingSystem.IsWindows()) return;                                                                   // creating links needs a privilege there; the rule is platform-neutral

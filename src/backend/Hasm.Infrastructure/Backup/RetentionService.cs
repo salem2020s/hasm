@@ -341,16 +341,17 @@ public sealed class RetentionService
     /// <c>backup-retention-apply</c> (D-136): the ONLY deletion path, INACTIVE (D-137). While the code gate is off or the installation has not opted in it writes audit 2017 and throws
     /// <c>retention_deletion_inactive</c>; nothing is deleted.
     /// </summary>
-    public Task<RetentionApplyResult> ApplyAsync(string root, SigningTrust? trust, BackupOptions backup, AuditTrail trail, string operatorName, CancellationToken ct = default) =>
-        ApplyCoreAsync(root, trust, backup, (code, detail, c) => BackupAudit.WriteAsync(options.BuildSystemConnectionString(admin: true), trail, code, detail, null, c), operatorName, null, ct);
+    public Task<RetentionApplyResult> ApplyAsync(string root, SigningTrust? trust, BackupOptions backup, AuditTrail trail, string operatorName, CancellationToken ct = default, string? destinationId = null) =>
+        ApplyCoreAsync(root, trust, backup, (code, detail, c) => BackupAudit.WriteAsync(options.BuildSystemConnectionString(admin: true), trail, code, detail, null, c), operatorName, null, ct, destinationId);
 
     internal async Task<RetentionApplyResult> ApplyCoreAsync(string root, SigningTrust? trust, BackupOptions backup, Func<short, string, CancellationToken, Task> audit, string operatorName,
-        RetentionGateOverride? seam, CancellationToken ct)
+        RetentionGateOverride? seam, CancellationToken ct, string? destinationId = null)
     {
+        var destinationLabel = destinationId ?? "primary";
         // D-137 layers 1 and 3 (also checked again inside the executor's lowest-level routine, review M1)
         if (!BackupRetention.GateOpen(retention) && seam is null)
         {
-            await audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={operatorName} run=* reason=retention_deletion_inactive destination=primary", ct);
+            await audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={operatorName} run=* reason=retention_deletion_inactive destination={destinationLabel}", ct);
             throw new BackupException("retention_deletion_inactive");
         }
         // layer 2: runtime prerequisites on every execution; a refusal is audited too (review L4 of #134)
@@ -362,7 +363,7 @@ public sealed class RetentionService
         }
         catch (BackupException ex)
         {
-            await audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={operatorName} run=* reason={(BackupRunFiles.IsCode(ex.Code) ? ex.Code : "prerequisite_missing")} destination=primary", ct);
+            await audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={operatorName} run=* reason={(BackupRunFiles.IsCode(ex.Code) ? ex.Code : "prerequisite_missing")} destination={destinationLabel}", ct);
             throw;
         }
         var resolved = BackupSet.RealPath(root);
@@ -374,7 +375,7 @@ public sealed class RetentionService
         {
             var status = BackupRunStatus.Evaluate(BackupRunStatus.List(resolved, trust), clock.GetUtcNow(), BackupRunStatus.DefaultMaxAge);
             return await RetentionExecutor.ExecuteAsync(new RetentionExecutor.Context(resolved, retention, clock.GetUtcNow(), status.Code,
-                c => ReadInputsAsync(resolved, trust, c), audit, operatorName, DeletedRecordedAsync), seam, ct);
+                c => ReadInputsAsync(resolved, trust, c), audit, operatorName, DeletedRecordedAsync) { Destination = destinationLabel }, seam, ct);
         }
         finally
         {
@@ -459,6 +460,8 @@ internal static class RetentionExecutor
     {
         /// <summary>S8d-2 (D-230): the protection check, evaluated NOW, fresh, every time it is called. Without it (production passes none until the check is wired to real evidence) every execution refuses <c>destination_protection_missing</c>; only the internal test seam may run without it.</summary>
         internal Func<CancellationToken, Task<ProtectionResult>>? Protection { get; init; }
+        /// <summary>The audit <c>destination=</c> token: <c>primary</c> or the configured destination id (S8d-2).</summary>
+        internal string Destination { get; init; } = "primary";
         /// <summary>S8d-2 (4B): true only when an AUTHENTICATED audit 2015 exists for this run at this root. Without it no resume happens (<c>resume_unverified</c>); only the test seam may resume on the file marker alone.</summary>
         internal Func<string, CancellationToken, Task<bool>>? DeletionStartedAuthenticated { get; init; }
     }
@@ -469,7 +472,7 @@ internal static class RetentionExecutor
     internal static async Task<RetentionApplyResult> ExecuteAsync(Context ctx, RetentionGateOverride? seam, CancellationToken ct)
     {
         var deleted = new List<string>(); var skipped = new List<(string, string)>(); var resumed = 0;
-        async Task Refuse(string run, string code) { await ctx.Audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={ctx.Operator} run={run} reason={code} destination=primary", ct); skipped.Add((run, code)); }
+        async Task Refuse(string run, string code) { await ctx.Audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={ctx.Operator} run={run} reason={code} destination={ctx.Destination}", ct); skipped.Add((run, code)); }
 
         if (!BackupRetention.GateOpen(ctx.Options) && seam is null) { await Refuse("*", "retention_deletion_inactive"); throw new BackupException("retention_deletion_inactive"); }
         // D-230 (S8d-2): the protection check comes right after the gate, before any input is read
@@ -496,7 +499,7 @@ internal static class RetentionExecutor
             { await Refuse(folder[..25], "resume_unverified"); continue; }
             try { DeleteRunFolder(Path.Combine(ctx.Root, folder), ctx.Options, seam, protection: current); }
             catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder" or "destination_protection_missing") { await Refuse(folder[..25], ex.Code); continue; }
-            await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={folder[..25]} resumed=yes destination=primary", ct);
+            await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={folder[..25]} resumed=yes destination={ctx.Destination}", ct);
             WriteCompleted(ctx.Root, folder[..25]);
             resumed++;
         }
@@ -513,7 +516,7 @@ internal static class RetentionExecutor
             }
             // the folder is absent: the engine removed it before a crash, or something outside the engine did; the event says which facts are known (review L-d of #156)
             if (!await ctx.DeletedRecorded(runId, ct))
-                await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={runId} resumed=yes recovered=audit folder=absent destination=primary", ct);
+                await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={runId} resumed=yes recovered=audit folder=absent destination={ctx.Destination}", ct);
             WriteCompleted(ctx.Root, runId);
             resumed++;
         }
@@ -544,13 +547,13 @@ internal static class RetentionExecutor
             if (!info.Exists || info.LinkTarget is not null || !BackupSet.IsInside(BackupSet.RealPath(dir), ctx.Root) || !RetentionInventory.Inspect(dir).Clean) { await Refuse(candidate.RunId, "run_not_clean"); continue; }
 
             if (!await ProtectionHolds()) return new(deleted, skipped, resumed);                        // a destination that stops qualifying mid-run stops the run (4)
-            await ctx.Audit(BackupAuditEvents.DeletionStarted, $"backup deletion started operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} reasons=none destination=primary", ct);   // audit first
+            await ctx.Audit(BackupAuditEvents.DeletionStarted, $"backup deletion started operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} reasons=none destination={ctx.Destination}", ct);   // audit first
             WriteTombstone(ctx.Root, candidate.RunId, candidate.StatusSha256!, ctx.Now);
             var renamed = RenameForDeletion(dir, ctx.Options, seam);
             int files; long bytes;
             try { (files, bytes) = DeleteRunFolder(renamed, ctx.Options, seam, protection: current); }
             catch (BackupException ex) when (ex.Code is "symbolic_link_refused" or "path_escaped_deleting_folder" or "destination_protection_missing") { await Refuse(candidate.RunId, ex.Code); continue; }   // left for the operator
-            await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} files={files} bytes={bytes} tombstone=yes resumed=no destination=primary", ct);
+            await ctx.Audit(BackupAuditEvents.Deleted, $"backup deleted operator={ctx.Operator} run={candidate.RunId} status={candidate.StatusSha256} files={files} bytes={bytes} tombstone=yes resumed=no destination={ctx.Destination}", ct);
             WriteCompleted(ctx.Root, candidate.RunId);
             deleted.Add(candidate.RunId);
         }
