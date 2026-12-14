@@ -1,4 +1,0 @@
-# M-D / P2 plan: preservation-first uninstall executor
-
-`Installer/Uninstall/UninstallExecutor.cs` over the P1 ports. Only input: the layout (`UninstallRequest(Layout)`). Plan phase decides every program path with `PreservationRules.Decide(Uninstall, Remove)` (read-only; one refusal leaves everything untouched), journal begin, service stop, atomic move-aside of the program root, service unregistration (failure moves the tree back), journal done/aborted, best-effort cleanup of the moved tree. Preserved areas are never enumerated or probed for removal.
-Tests: `UninstallExecutionTests.cs` (sentinels byte-identical after uninstall, after failure at every mutating step (false and throw), after install-uninstall-reinstall; idempotence; reparse point; unknown facts), `UninstallPreservationTests.cs` (20,000-case property over random facts, request shape, source scans for data removal/key material/wiring).

@@ -17,3 +17,6 @@ Source: `docs/evidence/lw-m12/M-C/CI-REQUEST.md`. In `.github/workflows/backend.
 | N-321-1/2, AR-34 | recurring auto-approval and the engine-side retry/requeue | manual retry answers `501 recurring_retry_not_available` |
 | TR-4.6-BUNDLE-AUDIT-APPROVAL | whether the support bundle command may read the system database (schema levels) | Admin wiring patch is NOT applied (see INTAKE.md) |
 | OD-PERF | stage 3 load thresholds are PROPOSALS (`verdict: null`); no reference-hardware run exists | no performance claim |
+
+## 4. Installer execution split (OWNER-2026-12-14-INSTALLER-SPLIT)
+`Installer/Execution/**`, `Installer/Uninstall/**`, their unit tests and the M-D P1/P2 evidence were moved to branch `claude/lw-m12-installer` (own PR). Needs from the owner: the exact-hash authorization of the protected-test patch `docs/owner-requests/PLAN-EXECUTION-INSTALLER-EXEMPTION-PROTECTED-CHANGES.patch` (request on that branch), and Windows target-platform validation before that PR merges. Nothing in this PR depends on it.

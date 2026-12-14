@@ -1,6 +1,0 @@
-# M-D / P2 results
-
-`dotnet test --no-restore --no-build --filter FullyQualifiedName~UninstallExecutionTests` -> 10 passed (first run). `...~UninstallPreservationTests` -> 4 passed (first run).
-Covered: program tree and service removed, preserved bytes identical (8 files incl. sentinels in every area); no mutating operation touches a preserved path; failure at every mutating step (returning false and throwing): either fully uninstalled program-side (path gone, service gone) or the full state equals the state before; failed unregister moves the program back and journals the abort; reinstall after uninstall adopts the preserved set and writes nothing into it; second uninstall is a no-op.
-Property test: 20,000 random preserved paths/facts x 3 actions: Decide(Uninstall) never allows; control: 100 program paths are allowed (not vacuous). Source scans: no Directory.Delete/File.Delete/RemoveTree/data-removal names/key material/Process/network in `Installer/Execution` and `Installer/Uninstall`; the uninstall source never mentions the data, secrets, config or logs areas; nothing in Hasm.Api or Hasm.Admin references the executors.
-NOT VERIFIED: real Windows rename/ACL/service behaviour; the move-aside rename atomicity is a port contract (`IInstallFileSystem.MoveDirectory`), not proven here.
