@@ -42,3 +42,13 @@ Validated HEAD: 4140c0cbfbe675006eafb47a9ba1355d6559e0e2
 | 4 | PostgreSQL | not applicable |
 
 Validated HEAD: be6129b26 (full hash in git log; M-B and part of M-A remain open, see STATE.md)
+
+## LW-M19
+
+| step | command | result |
+|---|---|---|
+| 1 | incremental builds of Infrastructure, Api, unit and PG test projects | succeeded, 0 errors (pre-existing warnings only) |
+| 2 | unit `Hasm.Infrastructure.Tests` full | total 5970, passed 5970, failed 0, skipped 0 (new Lw19: MigrationAnalysisRunnerTests 4, ClosingRateConfirmationTests 8, StockReservationTests 6) |
+| 3 | `Hasm.Api.Tests` full | total 449, passed 449, failed 0, skipped 0 |
+| 4 | PostgreSQL via `scripts/test-pg/local-pg-test.sh`: ControlConfigurationReaderTests 3/3, MigrationReferenceDataReaderTests 2/2 | gate PASS, 0 skipped, 0 failed (classes not yet in registry: see PG-REGISTRY-REQUEST.md) |
+| 5 | M-B/M-C PG | not applicable: no schema (MIGRATION-REQUEST-1/2) |

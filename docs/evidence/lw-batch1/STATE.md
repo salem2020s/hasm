@@ -16,7 +16,8 @@ FRONTEND-VALIDATION-REQUEST: none
 | LW-M17 | DELIVERED-VALIDATED (partial by blockers N-2, N-4, N-5; PG gap noted) | M-A, M-B, M-C (analysis), M-D done | open-items export and negative-stock alert source, inert; see VALIDATION.md |
 | LW-M18 | IN-PROGRESS (M-A enumeration done, M-C drill tests 10 + runbook draft done and passing in filtered runs; M-A contracts/catalog/sealed-document batches not started; M-B blocked N-7) | full validation pending (run whole unit and api projects before marking validated) | evidence in lw-m18/ |
 | (old M17 row) | | | | contract docs/api-contracts/lw-open-items-export.md, WIRING-REQUEST and PERMISSION-NOTES written |
-| LW-M19..M29 | NOT-STARTED | - | in order (M21..M25 need Cloud prerequisites: verify in base before starting) |
+| LW-M19 | DELIVERED-VALIDATED (inert; partial by blockers N-8) | M-A readers+runner+endpoint, M-B closing-rate confirmation, M-C reservations | see VALIDATION.md; MIGRATION-REQUEST-1/2, WIRING/PERMISSION/PG-REGISTRY requests in lw-m19/ |
+| LW-M20..M29 | NOT-STARTED | - | in order (M21..M25 need Cloud prerequisites: verify in base before starting) |
 
 ## Remaining for LW-M15
 - Compile and run (needs N-1): fix compile errors and every failing row in ApiReferenceConformanceTests, AdminCliReferenceConformanceTests, PermissionCatalogReferenceConformanceTests, ErrorCodesReferenceConformanceTests.
