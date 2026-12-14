@@ -57,6 +57,7 @@ public static class InboxSources
     public const string CommercialAccounting = "commercial_accounting";
     public const string RetentionPolicy = "retention_policy";
     public const string LowStock = "low_stock";
+    public const string Cheque = "cheque_due";
 }
 
 /// <summary>Bounds of the derived inbox (SR-NC-8, R2). Configurable defaults recorded under D-576; no accounting effect.</summary>
