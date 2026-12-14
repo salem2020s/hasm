@@ -211,3 +211,11 @@ test('LW-M12 entry exists with the union allow-list and without Cloud-owned/prot
   for (const bad of ['Program.cs', 'PermissionCatalog', 'errorCodes', 'backend.yml', '.github', 'tools/verify', 'CLAUDE.md', 'Migrations', 'src/frontend', 'Updates/', 'Hasm.Admin', 'Reporting']) assert.ok(!m[1].includes(bad), bad);
   assert.ok(m[1].includes("'tools/loadtest/stage3.js'") && m[1].includes("'docs/evidence/lw-m12/*'"));
 });
+
+test('LW-M13 entry exists with the explicit allow-list and without Cloud-owned/protected/other-package files', () => {
+  assert.match(SRC, /'LW-M13' = @\{ Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M13\.md'/);
+  assert.match(SRC, /Dir = 'lw-m13'/);
+  const m = SRC.match(/\$AllowedM13 = @\(([^\n]*)\)/); assert.ok(m);
+  for (const bad of ['Program.cs', 'PermissionCatalog', 'errorCodes', 'backend.yml', '.github', 'tools/verify', 'CLAUDE.md', 'Migrations', 'src/frontend', 'Updates/', 'Hasm.Admin', 'Reporting', 'PrintTemplates', 'Recurring', 'BankReconciliation', 'Installer', 'tools/loadtest', 'EndpointPermissionMatrix', 'EndpointReadPermissionMatrix', 'ChequeReport']) assert.ok(!m[1].includes(bad), bad);
+  assert.ok(m[1].includes("'docs/evidence/lw-m13/*'") && m[1].includes("'src/backend/Hasm.Api/Company/InterBranchEndpoints.cs'"));
+});
