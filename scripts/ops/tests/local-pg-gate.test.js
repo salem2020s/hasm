@@ -85,6 +85,60 @@ test('gate FAIL: skipped / not executed, failed (reported with message), count m
   assert.match(G.check('<TestRun/>', ['AlphaTests'], {}, t.disc()).problems.join(), /no test result/);
 });
 
+
+// ---- recursive discovery (subdirectories such as Lw13/)
+const SUB = 'namespace X;\npublic class LwTests : B {\n    [PostgresFact] public async Task L1() {}\n    [PostgresFact] public async Task L2() {}\n}\n';
+const oldFlat = (dir) => fs.readdirSync(dir).filter(n => n.endsWith('.cs')).length;   // the previous behaviour: top-level files only
+test('recursive discovery: top-level and subdirectory classes are both found; registry reconciliation and the gate treat a subdirectory class like a top-level one', () => {
+  const t = tree(); fs.mkdirSync(path.join(t.src, 'Lw13', 'Deep'), { recursive: true });
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'L.cs'), SUB); fs.writeFileSync(path.join(t.src, 'Lw13', 'Deep', 'D.cs'), SUB.replace('LwTests', 'DeepTests'));
+  const d = t.disc().classes;
+  assert.deepEqual(d.LwTests, { registry: null, source: 2, in_source: true, methods: 2 }); assert.equal(d.DeepTests.source, 2); assert.equal(d.AlphaTests.source, 5);
+  assert.deepEqual(Object.keys(G.discoverSource(t.src)).sort(), ['AlphaAccessTests', 'AlphaTests', 'DeepTests', 'LwTests', 'NewDynTests']);
+  assert.deepEqual(G.listSources(t.src), ['Lw13/Deep/D.cs', 'Lw13/L.cs', 'T.cs']);
+  // missing from the registry fails closed exactly like a top-level class: a TRX with a wrong count fails, a right count passes only by source/explicit evidence
+  const ok = G.check(trx([['LwTests.L1', 'Passed'], ['LwTests.L2', 'Passed']]), ['LwTests'], {}, t.disc()); assert.equal(ok.verdict, 'PASS'); assert.equal(ok.classes.LwTests.expected_from, 'source');
+  assert.equal(G.check(trx([['LwTests.L1', 'Passed']]), ['LwTests'], {}, t.disc()).verdict, 'FAIL');
+  assert.match(G.check(trx([['LwTests.L1', 'Passed']]), ['LwTests'], { LwTests: 3 }, t.disc()).problems.join(), /differs from the 2 cases derived/);
+  // a dynamic theory in a subdirectory without registry/--expect is refused exactly like a top-level one
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'M.cs'), SRC.slice(SRC.indexOf('public class NewDynTests')).replace('NewDynTests', 'SubDynTests'));
+  assert.match(G.check(trx([]), ['SubDynTests'], {}, t.disc()).problems.join(), /pass --expect SubDynTests=<N>/);
+  // negative control: the old non-recursive scan would have seen only the top-level file
+  assert.equal(oldFlat(t.src), 1); assert.ok(G.listSources(t.src).length > oldFlat(t.src));
+});
+test('recursive discovery golden: the real repository yields the same classes and counts as the top-level-only scan, and its registry reconciliation is unchanged', () => {
+  const src = path.resolve(__dirname, '..', '..', '..', 'tests/integration/Hasm.Database.IntegrationTests');
+  const files = G.listSources(src); const top = files.filter(f => !f.includes('/'));
+  assert.deepEqual(top, fs.readdirSync(src).filter(n => n.endsWith('.cs')).sort(), 'every top-level file is still listed, in the same order');
+  // reference: scan only the top-level files through a copy that has no subdirectories
+  const flat = fs.mkdtempSync(path.join(os.tmpdir(), 'lpg-flat-')); for (const f of top) fs.copyFileSync(path.join(src, f), path.join(flat, f));
+  const before = G.discoverSource(flat), after = G.discoverSource(src);
+  for (const [k, v] of Object.entries(before)) { const { file: _a, ...x } = v; const { file: _b, ...y } = after[k] || {}; assert.deepEqual(y, x, k); }
+  assert.ok(Object.keys(after).length >= Object.keys(before).length, 'superset');
+  const reg = path.resolve(__dirname, '..', '..', '..', '.github/workflows/backend.yml');
+  assert.deepEqual(Object.entries(G.discover(src, reg).classes).filter(([k, v]) => k in before && v.registry != null && v.source != null && v.source !== v.registry), []);
+});
+test('recursive discovery fails closed: symlinked file or directory, duplicate class across directories, depth bound; bin/obj/node_modules are skipped; same-directory partial classes still merge', () => {
+  const t = tree(); const sub = path.join(t.src, 'Lw13'); fs.mkdirSync(sub);
+  fs.writeFileSync(path.join(sub, 'L.cs'), SUB);
+  for (const n of ['bin', 'obj', 'node_modules']) { fs.mkdirSync(path.join(t.src, n)); fs.writeFileSync(path.join(t.src, n, 'Gen.cs'), SUB.replace('LwTests', 'GenTests')); }
+  assert.ok(!('GenTests' in G.discoverSource(t.src)), 'bin/obj/node_modules are not scanned');
+  fs.writeFileSync(path.join(sub, 'L2.cs'), SUB.replace('L1', 'M1').replace('L2', 'M2'));   // same directory, same class: merges (partial)
+  assert.equal(G.discoverSource(t.src).LwTests.methods, 4);
+  fs.writeFileSync(path.join(t.src, 'Dup.cs'), SUB);   // same class name, different directory
+  assert.throws(() => G.discoverSource(t.src), e => e.refusal && /declared in two directories/.test(e.message)); fs.rmSync(path.join(t.src, 'Dup.cs'));
+  fs.symlinkSync(path.join(sub, 'L.cs'), path.join(t.src, 'Link.cs'));
+  assert.throws(() => G.discoverSource(t.src), e => e.refusal && /symlink/.test(e.message)); fs.rmSync(path.join(t.src, 'Link.cs'));
+  fs.symlinkSync(sub, path.join(t.src, 'LinkDir'));
+  assert.throws(() => G.discoverSource(t.src), e => e.refusal && /symlink/.test(e.message)); fs.rmSync(path.join(t.src, 'LinkDir'));
+  const root = path.join(t.t, 'rootlink'); fs.symlinkSync(t.src, root);
+  assert.throws(() => G.discoverSource(root), e => e.refusal && /symlink/.test(e.message));
+  let deep = t.src; for (let i = 0; i < 10; i++) { deep = path.join(deep, 'd' + i); fs.mkdirSync(deep); }
+  assert.throws(() => G.listSources(t.src), e => e.refusal && /deeper than/.test(e.message));
+  // the CLI turns a refusal into exit 2
+  const r = spawnSync('node', [path.join(TP, 'local-pg-gate.js'), 'discover', '--src', t.src, '--registry', t.reg], { encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /deeper than/);
+});
+
 // ---- the wrapper with a stub harness (needs a non-root user: the wrapper refuses root, like the real runner)
 function wrapperTree(stubBody, dotnetBody = 'exit 0') {
   const w = fs.mkdtempSync(path.join(os.tmpdir(), 'lpgw-')); fs.chmodSync(w, 0o777);
