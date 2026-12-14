@@ -32,6 +32,10 @@ public static class AttachmentAuditEvents
     public const short ScanRecorded = 1610;
     /// <summary>A stored quota limit was requested, approved, rejected, lowered, or a request was refused (permission, validation, same person).</summary>
     public const short QuotaLimitChanged = 1611;
+    /// <summary>A download refused by the malware policy (<c>attachment_quarantined</c>, <c>scan_unavailable</c>); V-55. The detail carries the code only (no file name, no content).</summary>
+    public const short DownloadRefused = 1612;
+    /// <summary>A NON-sensitive download served explicitly as NOT scanned (owner decision option A, D-627); V-55. Sensitive downloads stay under 1602.</summary>
+    public const short UnscannedDownloaded = 1613;
 }
 
 /// <summary>Where attachments live on the server and how large they may be (section <c>Hasm:Attachments</c>).</summary>
@@ -467,7 +471,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         // Phase 3.12 remainder: an attachment enrolled for scanning that is not clean or released (pending, infected, scan unavailable, release requested) is never served, scanner on or off; a row without scan evidence is
         // decided after the read (owner decision Q3=B for legacy files, owner decision option A for files stored under the scan policy while scanning is switched off, see DownloadGateAsync)
         // a PENDING row (never scanned, for example re-enrolled after a restore) is scanned below when scanning is enabled; every other blocked state is final here
-        if (await IsBlockedAsync(companyId, id, ct) && !(options.Scanner.Enabled && await ScanStateAsync(companyId, id, ct) == 1)) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        if (await IsBlockedAsync(companyId, id, ct) && !(options.Scanner.Enabled && await ScanStateAsync(companyId, id, ct) == 1)) return await RefuseDownloadAsync(actor, companyId, row.View, ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined"), ct);
         byte[] plain;
         try
         {
@@ -485,16 +489,30 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
         // owner decision Q3: a row WITHOUT scan evidence (legacy, or re-enrolled after a restore) is scanned now when scanning is enabled and is served only after a successful result; with scanning switched OFF only a file
         // stored under the scan policy (owner decision option A, 2026-12-13) is served, explicitly as NOT scanned
         var gate = await DownloadGateAsync(actor, companyId, row.View, plain, ct);
-        if (gate.Refusal is { } notScanned) return notScanned;
+        if (gate.Refusal is { } notScanned) return await RefuseDownloadAsync(actor, companyId, row.View, notScanned, ct);
         // second check AFTER the read (review L-3): a later scan can move a clean or released file to infected (2 -> 3, 6 -> 3), so the state is read again just before the bytes are handed out. A check-then-serve window of
         // milliseconds remains by nature (a result committed after this read); it cannot be closed without holding a row lock across the response, and the file is refused from the next request on
         // Q3=B: the decision to serve needs POSITIVE evidence (clean or released) at this instant, not merely "not blocked" (pending, infected, unavailable or release-requested are all refused). The only exception is option A:
         // an unscanned file admitted by the gate is served only while it STILL has no scan row (any row that appeared meanwhile, pending or infected, refuses it)
         var stateNow = await ScanStateAsync(companyId, id, ct);
-        if (!(stateNow is 2 or 6 || (gate.Unscanned && stateNow is null))) return ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined");
+        if (!(stateNow is 2 or 6 || (gate.Unscanned && stateNow is null))) return await RefuseDownloadAsync(actor, companyId, row.View, ConfigResult<AttachmentContent>.Fail(ConfigStatus.Conflict, "attachment_quarantined"), ct);
         if (row.View.IsSensitive)
             await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.SensitiveDownloaded, ActorUserId: actor, SubjectId: id, Detail: $"sensitive attachment downloaded kind={row.View.SubjectKind} record={row.View.SubjectId:N}"), ct); return true; }, ct);
-        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: gate.Unscanned && stateNow is null, Released: stateNow == 6));
+        var unscannedServed = gate.Unscanned && stateNow is null;
+        if (unscannedServed && !row.View.IsSensitive)       // V-55: a sensitive download is already audited above (1602)
+            await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.UnscannedDownloaded, ActorUserId: actor, SubjectId: id, Detail: $"attachment downloaded not scanned kind={row.View.SubjectKind} record={row.View.SubjectId:N}"), ct); return true; }, ct);
+        return ConfigResult<AttachmentContent>.Ok(new AttachmentContent(row.View, plain, Unscanned: unscannedServed, Released: stateNow == 6));
+    }
+
+    /// <summary>V-55: a download refused by the scan policy is a business audit event (code only). The refusal itself never depends on the audit write: a failing audit store still returns the refusal (fail closed for the file).</summary>
+    private async Task<ConfigResult<AttachmentContent>> RefuseDownloadAsync(Guid actor, Guid companyId, AttachmentView view, ConfigResult<AttachmentContent> refusal, CancellationToken ct)
+    {
+        try
+        {
+            await transactions.ExecuteAsync(companyId, async work => { await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.DownloadRefused, ActorUserId: actor, SubjectId: view.Id, Detail: $"attachment download refused code={refusal.Code ?? "refused"} kind={view.SubjectKind} record={view.SubjectId:N}"), ct); return true; }, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        return refusal;
     }
 
     private async Task<bool> IsBlockedAsync(Guid companyId, Guid id, CancellationToken ct)
