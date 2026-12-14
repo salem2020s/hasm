@@ -285,7 +285,7 @@ class SupBase(Base):
         self.outside = Path(self.tmp) / 'outside'; self.outside.mkdir(); (self.outside / 'secret.txt').write_text('s')
         self.wd = str(Path(self.tmp) / 'clone' / 'T1'); w = Path(self.wd); w.mkdir(parents=True)
         _git(w, 'init', '-q', '-b', 'local/T1'); _git(w, 'config', 'user.email', 'o@example.invalid'); _git(w, 'config', 'user.name', 'o')
-        _git(w, 'remote', 'add', 'origin', 'https://example.invalid/r.git'); _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker')
+        _git(w, 'remote', 'add', 'origin', 'https://example.invalid/r.git')
         (w / 'README.md').write_text('x\n'); (w / 'CLAUDE.md').write_text('rules\n'); (w / 'tests/ops').mkdir(parents=True); (w / 'tests/ops/old.test.js').write_text('1\n')
         _git(w, 'add', '.'); _git(w, 'commit', '-q', '-m', 'init'); self.base = _git(w, 'rev-parse', 'HEAD')
         (w / '.local-worker').mkdir(); (w / '.git/info/exclude').write_text('.local-worker/\n')
@@ -320,9 +320,15 @@ class SupervisedSetup(SupBase):
             f.write_bytes(keep)
         _git(w, 'checkout', '-q', '-b', 'main')
         with self.assertRaisesRegex(RuntimeError, 'local/<task>'): self.s()
-        _git(w, 'checkout', '-q', 'local/T1'); _git(w, 'remote', 'set-url', '--push', 'origin', 'https://example.invalid/r.git')
-        with self.assertRaisesRegex(RuntimeError, 'push path'): self.s()
-        _git(w, 'remote', 'set-url', '--push', 'origin', 'no-push://disabled-for-local-worker'); shutil.rmtree(w / '.git')
+        _git(w, 'checkout', '-q', 'local/T1'); _git(w, 'remote', 'set-url', '--push', 'origin', 'https://example.invalid/other.git')
+        with self.assertRaisesRegex(RuntimeError, 'separate push URL'): self.s()
+        _git(w, 'remote', 'set-url', '--push', 'origin', 'https://example.invalid/r.git')
+        with self.assertRaisesRegex(RuntimeError, 'separate push URL'): self.s()   # even an identical pushurl override is refused: setup.sh leaves none
+        _git(w, 'config', '--unset', 'remote.origin.pushurl'); _git(w, 'remote', 'add', 'other', 'https://example.invalid/o.git')
+        with self.assertRaisesRegex(RuntimeError, 'exactly one remote'): self.s()
+        _git(w, 'remote', 'remove', 'other'); _git(w, 'config', 'url.https://x/.insteadOf', 'https://example.invalid/')
+        with self.assertRaisesRegex(RuntimeError, 'URL rewriting'): self.s()
+        _git(w, 'config', '--remove-section', 'url.https://x/'); self.s(); shutil.rmtree(w / '.git')
         with self.assertRaisesRegex(RuntimeError, 'git clone'): self.s()
     def test_main_refuses_and_never_creates_a_client(self):
         with contextlib.redirect_stderr(io.StringIO()): self.assertEqual(self.m.main(['--supervised', '--workdir', '/mnt/c/x']), 1)
@@ -404,6 +410,80 @@ class SupervisedCommit(SupBase):
             (w / 'tests/ops/a.test.js').write_text('a\n'); mutate()
             ok, text = self.m.supervised_commit(self.s(), 'x'); self.assertFalse(ok, text); self.assertIn('REFUSED', text)
             self.assertEqual(_git(w, 'rev-parse', 'HEAD'), head); self.assertNotIn('A  tests/ops/a.test.js', _git(w, 'status', '--porcelain'))
+
+class SupervisedPush(SupBase):
+    """Direct push (owner 2026-12-14): a thin wrapper around `git push origin HEAD:refs/heads/local/<task>`; fake bare origin on disk, no network, no credentials."""
+    def setUp(self):
+        super().setUp()
+        self.w = Path(self.wd); self.bare = Path(self.tmp) / 'origin.git'; _git(self.w, 'init', '-q', '--bare', str(self.bare))
+        _git(self.w, 'remote', 'set-url', 'origin', str(self.bare)); self.set_allowed('tests/ops/*.test.js\ndocs/evidence/T1/*\n')
+        self.code = self.commit('tests/ops/a.test.js', 'work\n')
+    def commit(self, rel, text, msg='c'):
+        f = self.w / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(text); _git(self.w, 'add', rel); _git(self.w, 'commit', '-q', '-m', msg); return _git(self.w, 'rev-parse', 'HEAD')
+    def evidence(self, sha=None, extra=''): return self.commit('docs/evidence/T1/VALIDATION.md', f'# v\nValidated HEAD: {sha or self.code}\n{extra}', 'evidence')
+    def push(self, *extra): return self.m.supervised_push(self.s(), extra)
+    def remote_head(self):
+        r = subprocess.run(['git', '--git-dir', str(self.bare), 'rev-parse', '--verify', '-q', 'refs/heads/local/T1'], capture_output=True, text=True); return r.stdout.strip() or None
+    def refused(self, pattern=None):
+        ok, text = self.push(); self.assertFalse(ok, text); self.assertIn('REFUSED', text); self.assertIsNone(self.remote_head())
+        if pattern: self.assertRegex(text, pattern)
+    def test_push_succeeds_with_matching_evidence_and_prints_the_pushed_sha(self):
+        head = self.evidence(); ok, text = self.push(); self.assertTrue(ok, text); self.assertEqual(self.remote_head(), head); self.assertIn(f'pushed {head}', text)
+    def test_second_push_is_fast_forward_only_and_never_forced(self):
+        self.evidence(); self.assertTrue(self.push()[0]); first = self.remote_head()
+        _git(self.w, 'reset', '-q', '--hard', self.code); alt = self.commit('tests/ops/b.test.js', 'other\n'); self.evidence(alt)   # diverged history
+        ok, text = self.push(); self.assertFalse(ok); self.assertEqual(self.remote_head(), first)
+    def test_dirty_tracked_tree_or_staged_change_is_refused(self):
+        self.evidence(); (self.w / 'tests/ops/a.test.js').write_text('dirty\n'); self.refused('modified or staged')
+        _git(self.w, 'add', 'tests/ops/a.test.js'); self.refused('modified or staged')
+    def test_untracked_file_does_not_block(self):
+        self.evidence(); (self.w / 'scratch.txt').write_text('x'); self.assertTrue(self.push()[0])
+    def test_wrong_branch_is_refused(self):
+        self.evidence(); s = self.s()
+        for name in ('main', 'local/T2'):
+            _git(self.w, 'checkout', '-q', '-B', name); ok, text = self.m.supervised_push(s, ()); self.assertFalse(ok); self.assertIn('branch must be exactly', text); self.assertIsNone(self.remote_head())
+        _git(self.w, 'checkout', '-q', '--detach'); ok, text = self.m.supervised_push(s, ()); self.assertFalse(ok); self.assertIsNone(self.remote_head())
+    def test_missing_evidence_is_refused(self): self.refused('not in HEAD')
+    def test_evidence_without_or_with_two_validated_lines_is_refused(self):
+        self.commit('docs/evidence/T1/VALIDATION.md', 'no line\n'); self.refused('exactly one line')
+        self.evidence(extra=f'Validated HEAD: {self.code}\n'); self.refused('exactly one line')
+    def test_evidence_sha_that_is_not_an_ancestor_or_not_a_commit_is_refused(self):
+        _git(self.w, 'checkout', '-q', '-b', 'side', self.base); other = self.commit('tests/ops/z.test.js', 'z\n'); _git(self.w, 'checkout', '-q', 'local/T1')
+        self.evidence(other); self.refused('proper ancestor')
+        self.evidence('0' * 40); self.refused('proper ancestor')
+    def test_file_changed_after_the_validated_commit_is_refused(self):
+        self.evidence(); self.commit('tests/ops/late.test.js', 'late\n'); self.refused('other than docs/evidence/T1')
+    def test_stale_evidence_for_older_code_is_refused(self):
+        old = self.code; self.commit('tests/ops/b.test.js', 'b\n'); self.evidence(old); self.refused('other than docs/evidence/T1')
+    def test_protected_or_outside_allow_list_path_in_range_is_refused(self):
+        self.set_allowed('tests/ops/*.test.js\ndocs/evidence/T1/*\nCLAUDE.md\n')   # even when the scope lists it, the protected set wins
+        c = self.commit('CLAUDE.md', 'changed\n'); self.evidence(c); self.refused('allow-list, protected')
+    def test_path_outside_the_allow_list_is_refused(self):
+        c = self.commit('README.md', 'changed\n'); self.evidence(c); self.refused('allow-list, protected')
+    def test_deletion_in_range_is_refused(self):
+        _git(self.w, 'rm', '-q', 'tests/ops/old.test.js'); _git(self.w, 'commit', '-q', '-m', 'rm'); self.evidence(_git(self.w, 'rev-parse', 'HEAD')); self.refused('deleted')
+    def test_extra_arguments_are_rejected_before_anything_runs(self):
+        self.evidence()
+        for extra in (('--force',), ('+HEAD:refs/heads/main',), ('--tags',), ('origin', 'HEAD:refs/heads/main'), ('--delete',), ('',)):
+            ok, text = self.push(*extra); self.assertFalse(ok, extra); self.assertIn('no arguments', text)
+        self.assertIsNone(self.remote_head())
+    def test_run_approved_push_kind_accepts_only_the_fixed_argv(self):
+        s = self.s(); good = ['git', 'push', 'origin', 'HEAD:refs/heads/local/T1']
+        self.assertEqual(self.m.approved_argv(s, {'kind': 'push', 'argv': good}), good)
+        for bad in (good + ['--force'], ['git', 'push', 'origin', 'HEAD:refs/heads/main'], ['git', 'push', '--force', 'origin', 'HEAD:refs/heads/local/T1'], ['git', 'push', 'origin', '+HEAD:refs/heads/local/T1'], None):
+            with self.assertRaises(RuntimeError): self.m.approved_argv(s, {'kind': 'push', 'argv': bad})
+    def test_guard_allows_only_the_exact_hasm_push_word_and_raw_git_push_stays_denied(self):
+        s = self.s(); D = lambda c: self.m.bash_decision(s, c)[0]
+        self.assertTrue(D('hasm-push'))
+        for bad in ('hasm-push --force', 'hasm-push origin', 'hasm-push; ls', 'git push', 'git push origin HEAD:refs/heads/local/T1', 'git push --force', 'git -c credential.helper= push', 'git push origin :refs/heads/main', 'echo hasm-push', ' hasm-push', 'hasm-push '):
+            self.assertFalse(D(bad), bad)
+    def test_hook_rewrites_the_exact_word_to_the_fixed_console_invocation(self):
+        s = self.s(); out = asyncio.run(self.m.supervised_guard_async(s, {'tool_name': 'Bash', 'tool_input': {'command': 'hasm-push'}}))
+        cmd = out['hookSpecificOutput']['updatedInput']['command']; self.assertRegex(cmd, r"--push --workdir '[^']+'$")
+        self.assertTrue(self.m.parse_args(['--push', '--workdir', '/x']).push)
+        for argv in (['--push'], ['--push', '--workdir', '/x', '--budget', '1'], ['--push', '--supervised', '--workdir', '/x']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): self.m.parse_args(argv)
+
 
 class SupervisedBash(SupBase):
     def b(self, cmd): return self.m.worker_decision(self.s(), {'tool_name': 'Bash', 'tool_input': {'command': cmd}})
@@ -608,7 +688,7 @@ class Static(unittest.TestCase):
         a, b = V06.read_text().splitlines(), (t[:i] + t[j:]).splitlines()   # the delimited supervised block is tested by SupervisedGuard/SupervisedSetup/SupervisedCommands below
         removed = [l[1:] for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('-') and not l.startswith('---')]
         added = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if l.startswith('+') and not l.startswith('+++')]
-        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 345)   # 9 more for the interactive-launch hook-up (--initial-prompt-file, --resume, session id save, collapsed repeated refusals; helpers live inside the block) + 12 more for the terminal-flood hook-up (non-TTY input, local control-sequence filter; helpers live inside the block) + 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
+        self.assertLessEqual(len(removed), 40, removed); self.assertLessEqual(len(added), 353)   # 8 more for the direct-push hook-up (--push mode flag and validation, `--push` branch of main, `/push` owner command and help text; supervised_push and the guard rule live inside the block) + 9 more for the interactive-launch hook-up (--initial-prompt-file, --resume, session id save, collapsed repeated refusals; helpers live inside the block) + 12 more for the terminal-flood hook-up (non-TTY input, local control-sequence filter; helpers live inside the block) + 260 (worker) + 26 supervised hook-up lines outside the block + 10 tool display hook-up lines + 10 autocontinue hook-up lines + 8 turn-limit recovery hook-up lines + 6 more for the no-progress/runtime hook-up lines (review L7; describe_*, progress_* helpers live inside the block)
         kept = set(a) - set(removed); self.assertGreater(len(kept) / len(set(a)), 0.80)
         for must in ("def parse_args(argv=None):", "def preflight():", "async def pilot(args):", "def deny_tool(data, tool_use_id=None, context=None):", "if line == '/exit':", "if line == '/queue': print(f'Locally queued: {len(pending)}; active: {busy}'); continue",
                      "if line == '/clear': pending.clear(); print('[Local queue cleared]'); continue", "if len(pending) >= 10: print('[Local queue full]'); continue", "print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')"):

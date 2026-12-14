@@ -26,8 +26,12 @@ const commit = (dir, rel, content, msg = 'work') => { fs.mkdirSync(path.dirname(
 test('setup: isolated clone, no push path, no credential helper, no hooks, fixed identity, allow-list written', () => {
   const f = fixture(); const r = setup(f); assert.equal(r.status, 0, r.stderr);
   const d = path.join(f.root, 'T1');
-  assert.match(git(d, 'remote', 'get-url', '--push', 'origin'), /^no-push:/);
-  assert.equal(git(d, 'config', '--get', 'credential.helper'), '');
+  // direct push (owner 2026-12-14): plain origin (push URL = fetch URL, no pushurl override) and a repo-local store helper on the owner-created file; setup never writes it
+  assert.equal(git(d, 'remote', 'get-url', '--push', 'origin'), f.origin);
+  assert.equal(spawnSync('git', ['config', '--get', 'remote.origin.pushurl'], { cwd: d, encoding: 'utf8' }).status, 1);
+  assert.equal(git(d, 'config', '--get', 'credential.helper'), `store --file ${f.root}/.git-credentials`);
+  assert.ok(!fs.existsSync(path.join(f.root, '.git-credentials')), 'setup never creates the token file');
+  assert.match(r.stderr, /\.git-credentials is missing/);
   assert.equal(git(d, 'config', '--get', 'core.hooksPath'), '/dev/null');
   assert.equal(git(d, 'config', '--get', 'user.email'), 'claude-local@hasm.invalid');
   assert.equal(git(d, 'rev-parse', '--abbrev-ref', 'HEAD'), 'local/T1');

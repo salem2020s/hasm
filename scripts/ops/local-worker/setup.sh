@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Supervised Claude Local worker: prepare an isolated working clone on the native WSL ext4 filesystem.
 #   setup.sh --task <ID> [--base <sha|origin/main>] [--origin <url>] [--root <dir>] [--allowed <glob>]... [--executable <path>]... [--test <path>]... [--pg-class <TestClass>]... [--brief <file>] [--no-venv] [--auto-delivery]
-# The clone has NO push path (push URL disabled), NO credential helper, NO hooks, a fixed commit identity, the task allow-list and the approved commands (commands.json).
+# The clone has a plain HTTPS origin (push URL = fetch URL; the console pushes only through its fixed `push` command), a repo-local credential helper that reads the owner-created file <root>/.git-credentials (never written here), NO hooks, a fixed commit identity, the task allow-list and the approved commands (commands.json).
 # The session runs in the supervised mode of the SDK console (hasm_console_v07.py --supervised, inside WSL; a venv under <root>/.venv is created once, the only step that
-# uses the network besides the clone). Nothing here uses the Local SDK activation gates. It never reads or writes any credential (the API key stays in the owner's environment).
+# uses the network besides the clone). Nothing here uses the Local SDK activation gates. It never reads or writes any credential (the API key stays in the owner's environment; the token file is created once by the owner, docs/LOCAL-WORKER-DIRECT-PUSH.md).
 set -euo pipefail
 TASK=""; BASE="origin/main"; ORIGIN="https://github.com/salem2020s/hasm.git"; ROOT="${HOME}/hasm-local"; BRIEF=""; ALLOWED=(); EXECS=(); TESTS=(); PGC=(); VENV=yes; AUTO=no
 while [ $# -gt 0 ]; do case "$1" in
@@ -34,8 +34,12 @@ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --quiet --no-tags "$ORIGIN
 cd "$DIR"
 BASE_SHA="$(git rev-parse --verify "${BASE}^{commit}")"
 git checkout --quiet -b "local/${TASK}" "$BASE_SHA"
-git remote set-url --push origin "no-push://disabled-for-local-worker"
-git config credential.helper ""
+ROOT_ABS="$(cd "$ROOT" && pwd)"
+git config credential.helper "store --file ${ROOT_ABS}/.git-credentials"
+if [ ! -f "${ROOT_ABS}/.git-credentials" ]; then
+  echo "WARNING: ${ROOT_ABS}/.git-credentials is missing: the worker can validate and commit but NOT push. Owner, once, inside this distro (token typed at the prompt, never on a command line):" >&2
+  echo "  ( umask 077; read -rsp 'user: ' U; echo; read -rsp 'token: ' T; echo; printf 'https://%s:%s@github.com\n' \"\$U\" \"\$T\" > '${ROOT_ABS}/.git-credentials' ); chmod 600 '${ROOT_ABS}/.git-credentials'" >&2
+fi
 git config core.hooksPath /dev/null
 git config user.name "Claude Local"
 git config user.email "claude-local@hasm.invalid"

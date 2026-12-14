@@ -35,6 +35,7 @@ def parse_args(argv=None):
     modes.add_argument('--pilot', action='store_true', help='Explicit isolated, tool-free streaming pilot')
     modes.add_argument('--worker', action='store_true', help='Delegated worker of the Local SDK broker (needs --slot and --reservation; fails closed)')
     modes.add_argument('--supervised', action='store_true', help='Owner-supervised worker in a clone prepared by scripts/ops/local-worker/setup.sh (needs --workdir)')
+    modes.add_argument('--push', action='store_true', help='Fixed push of the supervised clone (the same checks as /push); needs --workdir; used by the guard for the exact model command `hasm-push`')
     p.add_argument('--workdir', default=None, help='Supervised mode: the clone (\\\\wsl.localhost\\<distro>\\... on Windows, a Linux path in WSL/Linux)')
     p.add_argument('--budget', type=float, default=None, help='Optional explicit SDK cap in USD; omitted by default')
     p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
@@ -49,7 +50,8 @@ def parse_args(argv=None):
         p.error('--worker requires --slot (1 or 2) and --reservation <file>')
     if not a.worker and (a.slot is not None or a.reservation):
         p.error('--slot and --reservation apply only to --worker')
-    if a.supervised != bool(a.workdir): p.error('--supervised requires --workdir, and --workdir applies only to --supervised')
+    if (a.supervised or a.push) != bool(a.workdir): p.error('--supervised and --push require --workdir, and --workdir applies only to them')
+    if a.push and (a.autocontinue or a.resume or a.initial_prompt_file or a.budget is not None or a.slot is not None or a.reservation): p.error('--push takes no other option')
     if a.autocontinue and (not a.supervised or not (0 < a.autocontinue <= 100000 or a.autocontinue == float('inf'))): p.error('--autocontinue applies only to --supervised and must be 1..100000 or unlimited')
     if (a.no_progress_turns is not None or a.max_runtime_hours is not None) and not a.autocontinue: p.error('--no-progress-turns and --max-runtime-hours apply only to --supervised --autocontinue')
     if a.no_progress_turns is not None and not 2 <= a.no_progress_turns <= 200: p.error('--no-progress-turns must be 2..200')
@@ -257,7 +259,7 @@ def _worker_decision(w, data):
 # PROTECTED_RE is mirrored byte for byte by PROTECTED in scripts/ops/local-worker/finish.sh (grep -Ei; a test compares both strings)
 PROTECTED_RE = re.compile(r'^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(/|$)', re.I)
 SAFE_REL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._/-]*')
-COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'offline-restore')   # implemented: node-test and pg-test (owner decision 2026-12-13); the others refuse
+COMMAND_KINDS = ('node-test', 'dotnet-build', 'dotnet-test', 'pg-test', 'push', 'offline-restore')   # implemented: node-test, pg-test (owner decision 2026-12-13) and push (fixed `git push origin HEAD:refs/heads/local/<task>`); the others refuse
 PG_WRAPPER = 'scripts/test-pg/local-pg-test.sh'   # the ONE fixed entry for local PostgreSQL integration tests (unprivileged run-oneshot.sh, class-exact filter, strict TRX gate)
 PG_CLASS_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}')
 PG_EXPECT_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,100}=[1-9][0-9]{0,5}')
@@ -323,6 +325,16 @@ def kit_scope(cwd, task):
     return base, [g.strip() for g in pairs[1][0].read_text(encoding='utf-8').splitlines() if g.strip()]
 
 
+def remote_config_error(cfg):
+    """The clone must have exactly one remote `origin` whose push URL is its fetch URL: no other remote, no pushurl, no url rewriting (setup.sh leaves a plain origin)."""
+    remotes = set(re.findall(r'^\s*\[remote\s+"([^"]*)"\s*\]', cfg, re.M | re.I))
+    if remotes != {'origin'}: return f'the clone must have exactly one remote, origin (found: {sorted(remotes) or "none"})'
+    if re.search(r'^\s*(pushurl|pushinsteadof|insteadof)\s*=|^\s*\[url\b', cfg, re.M | re.I): return 'the clone has a separate push URL or URL rewriting (not prepared by setup.sh)'
+    if len(re.findall(r'^\s*url\s*=', cfg, re.M | re.I)) != 1: return 'origin must have exactly one url'
+    if 'no-push://' in cfg: return 'the clone still carries the obsolete no-push marker (re-run setup.sh)'
+    return None
+
+
 def supervised_setup(args, here=None):
     """Fails closed (RuntimeError) unless --workdir is a setup.sh clone on the native WSL filesystem: .local-worker files, branch local/<task>, no-push remote."""
     wd = str(args.workdir); distro = None
@@ -346,7 +358,8 @@ def supervised_setup(args, here=None):
     head = (Path(cwd) / '.git' / 'HEAD').read_text(encoding='utf-8').strip()
     hm = re.fullmatch(r'ref: refs/heads/local/([A-Za-z0-9][A-Za-z0-9._-]{0,48})', head)
     if not hm: raise RuntimeError(f'REFUSED: branch is not local/<task>: {head}')
-    if 'no-push://disabled-for-local-worker' not in (Path(cwd) / '.git' / 'config').read_text(encoding='utf-8'): raise RuntimeError('REFUSED: the clone has a push path (not prepared by setup.sh)')
+    why = remote_config_error((Path(cwd) / '.git' / 'config').read_text(encoding='utf-8'))
+    if why: raise RuntimeError('REFUSED: ' + why)
     base, allowed = kit_scope(cwd, hm.group(1))
     if not re.fullmatch(r'[0-9a-f]{40}', base): raise RuntimeError('REFUSED: the kit base is not a commit id')
     if not allowed: raise RuntimeError('REFUSED: empty allow-list')
@@ -379,6 +392,9 @@ def approved_argv(s, entry):
         why = pg_wrapper_args_error(argv[2:])
         if why: raise RuntimeError(why)
         return argv
+    if kind == 'push':
+        if argv != ['git', 'push', 'origin', f'HEAD:refs/heads/local/{s["task"]}']: raise RuntimeError('push argv must be exactly git push origin HEAD:refs/heads/local/<task>')
+        return argv
     if kind != 'node-test': raise RuntimeError(f'command kind {kind} is not implemented in phase 1')
     if not (isinstance(argv, list) and len(argv) == 3 and argv[:2] == ['node', '--test'] and isinstance(argv[2], str)): raise RuntimeError('node-test argv must be exactly node --test <path>')
     if not allowed_write(s, argv[2]): raise RuntimeError(f'test path {argv[2]!r} is not a safe path on the allow-list')
@@ -389,6 +405,7 @@ def run_approved(s, entry_id, args=(), out_limit=8000):
     entry = next((e for e in s['commands'] if e.get('id') == entry_id), None)
     if entry is None or args: raise RuntimeError(f'no approved command {entry_id!r} (extra arguments are never accepted in phase 1)')
     argv = approved_argv(s, entry)
+    if entry.get('kind') == 'push': ok, text = supervised_push(s); return (0 if ok else 1), text
     timeout = min(int(entry.get('timeout_s', 600)), 3600)
     try: rc, out = run_argv(s, argv, timeout)
     except subprocess.TimeoutExpired: rc, out = 124, f'TIMEOUT after {timeout}s'
@@ -422,6 +439,47 @@ def supervised_commit(s, note=''):
     fin = s['finish'] or 'scripts/ops/local-worker/finish.sh'
     how = (f'wsl.exe -d {s["distro"]} --exec bash {fin} --dir {s["linux"]}' if s['distro'] else f'bash {fin} --dir {s["linux"]}')
     return True, f'committed {len(items)} file(s): {", ".join(items)}\nNext (owner): {how}'
+
+
+PUSH_CMD = 'hasm-push'
+PUSH_RE = re.compile(r'^Validated HEAD: ([0-9a-f]{40})[ \t]*$', re.M)
+
+
+def supervised_push(s, extra=(), timeout=300):
+    """Thin wrapper around `git push origin HEAD:refs/heads/local/<task>` (no arguments accepted). Returns (ok, text). Refuses unless: branch is exactly local/<task>, tracked tree clean,
+    base..HEAD passes the finish scope check (allowed_write: allow-list and protected set; only A/M of regular files), and docs/evidence/<task>/VALIDATION.md in HEAD names a `Validated HEAD:`
+    commit that is an ancestor of HEAD with only docs/evidence/<task>/** changed after it."""
+    if extra: return False, 'REFUSED: push takes no arguments (no refspec, tags, --force or deletes)'
+    task = s['task']; ref = f'local/{task}'
+    def g(*a, t=120):
+        rc, out = run_argv(s, git_argv(*a), t, clean=True); return rc, out
+    rc, out = g('symbolic-ref', '--short', 'HEAD')
+    if rc != 0 or out.strip() != ref: return False, f'REFUSED: the branch must be exactly {ref} (found {out.strip()!r})'
+    rc, out = g('status', '--porcelain=v1', '--untracked-files=no')
+    if rc != 0 or out.strip(): return False, 'REFUSED: tracked files are modified or staged; commit them first and validate the exact commit' if rc == 0 else f'git status failed: {out[-300:]}'
+    rc, head = g('rev-parse', 'HEAD'); head = head.strip()
+    if rc != 0 or not re.fullmatch(r'[0-9a-f]{40}', head): return False, 'REFUSED: cannot resolve HEAD'
+    rc, out = run_argv(s, git_argv('diff', '--raw', '--no-abbrev', '--no-renames', '-z', s['base'], 'HEAD'), 120, clean=True)
+    if rc != 0: return False, f'REFUSED: git diff failed: {out[-300:]}'
+    parts = [x for x in out.split('\0') if x != '']; bad = []
+    for k in range(0, len(parts) - 1, 2):
+        m = re.fullmatch(r':(\d{6}) (\d{6}) [0-9a-f]{40} [0-9a-f]{40} ([A-Z])', parts[k]); path = parts[k + 1]
+        if not m or m.group(3) not in 'AM' or m.group(2) not in ('100644', '100755') or not allowed_write(s, path): bad.append(path)
+    if bad or len(parts) % 2: return False, 'REFUSED: changes outside the allow-list, protected, deleted, renamed or not regular files: ' + ', '.join(bad[:20])
+    ev = f'docs/evidence/{task}/VALIDATION.md'
+    rc, txt = g('show', f'HEAD:{ev}')
+    if rc != 0: return False, f'REFUSED: {ev} is not in HEAD'
+    found = PUSH_RE.findall(txt)
+    if len(found) != 1: return False, f'REFUSED: {ev} must contain exactly one line "Validated HEAD: <40-hex>"'
+    v = found[0]
+    if g('cat-file', '-e', v + '^{commit}')[0] != 0 or g('merge-base', '--is-ancestor', v, 'HEAD')[0] != 0 or v == head: return False, 'REFUSED: the validated commit is not a proper ancestor of HEAD'
+    rc, out = g('diff', '--name-only', '-z', v, 'HEAD')
+    after = [x for x in out.split('\0') if x]
+    if rc != 0 or any(not x.startswith(f'docs/evidence/{task}/') for x in after): return False, 'REFUSED: files other than docs/evidence/' + task + '/** changed after the validated commit: ' + ', '.join(x for x in after if not x.startswith(f'docs/evidence/{task}/'))[:300]
+    argv = ['GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'git', '-c', 'core.hooksPath=/dev/null', 'push', 'origin', f'HEAD:refs/heads/{ref}']
+    try: rc, out = run_argv(s, argv, timeout)
+    except subprocess.TimeoutExpired: return False, f'push TIMEOUT after {timeout}s'
+    return rc == 0, f'$ git push origin HEAD:refs/heads/{ref}\nexit={rc}\n{out[-3000:]}' + (f'\npushed {head} (validated {v}) to {ref}' if rc == 0 else '')
 
 
 SECRET_ENV = re.compile(r'(^ANTHROPIC_API_KEY$|TOKEN|KEY|SECRET|PASSW|CREDENTIAL|^GH_|^GITHUB_|^AWS_|^AZURE_|^NPM_CONFIG__AUTH|^NUGET_|^WSLENV$|^GIT_CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS)|^GIT_ASKPASS$|^SSH_)', re.I)
@@ -612,6 +670,7 @@ def _dotnet_rule(s, a):
 
 def bash_decision(s, cmd):
     """Supervised Bash guard, FAIL CLOSED: auto-allow only simple allow-listed commands; hard-deny network, privilege, secret and outside paths; anything else -> ask the owner (/run)."""
+    if cmd == PUSH_CMD: return True, ''   # the ONE model-requestable push: exactly this word, no arguments; rewritten by the hook to `<python> <this console> --push --workdir <clone>`
     if not isinstance(cmd, str) or not cmd.strip(): return False, 'empty command'
     if hard_denied(cmd): return False, 'HARD-DENIED (network, privilege, credentials, git remote/config, or a path outside the workdir); not available even through /run'
     try: segs = shell_words(cmd)
@@ -645,7 +704,9 @@ def is_pg_wrapper_command(cmd):
 async def supervised_guard_async(s, data):
     out = await worker_guard_async(s, data)
     if out == {} and isinstance(data, dict) and data.get('tool_name') == 'Bash':
-        inp = dict(data['tool_input']); orig = inp['command']; inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if is_pg_wrapper_command(orig) else 600000
+        inp = dict(data['tool_input']); orig = inp['command']
+        if orig == PUSH_CMD: orig = f"'{sys.executable}' '{Path(__file__).resolve()}' --push --workdir '{s['linux']}'"
+        inp['command'] = bash_prefix(s) + orig; inp['timeout'] = PG_TIMEOUT_MS if is_pg_wrapper_command(orig) else 600000
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'updatedInput': inp}}
     return out
 
@@ -671,7 +732,7 @@ def supervised_finish(s):
 def supervised_system_prompt(s):
     return ('Supervised HASM Local worker (the owner watches this session). Tool restrictions are application guards, not a sandbox. You can read inside the workdir and '
             'write ONLY these allowed paths: ' + ', '.join(s['allowed']) + '. Bash runs only simple allow-listed commands (node, npm test/run, dotnet build/test --no-restore, '
-            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials, no push. If a needed command is refused, '
+            'python3 -m pytest, git status/diff/log/show/add/commit, ls, cat, grep, find, ...) in the workdir; PostgreSQL integration tests only through the fixed entry `bash scripts/test-pg/local-pg-test.sh --class <Class> [--expect <Class>=<N>]` (class-exact, strict: any skipped or failed test fails; analyse the printed failures, fix, rerun; `--list` shows the classes); no network, no credentials. To publish your validated work run exactly the word `hasm-push` (Bash, no arguments; it refuses unless docs/evidence/<task>/VALIDATION.md records `Validated HEAD: <40-hex>` of an ancestor commit and only that evidence folder changed after it); raw git push stays denied. If a needed command is refused, '
             'ask the owner to run it with /run. Never read or print secrets. Never claim a test passed unless you saw its output.\n\n' + s['brief'])
 AUTOCONTINUE_PROMPT = ('Continue with the next eligible task in .local-worker/TASK.md (build, test, fix defects, update documentation, commit each deliverable). If a task is blocked on an owner decision or a missing dependency, '
                        'record it in the evidence NEEDS file and continue with the next task. When every task is complete or blocked, finish the metrics file and end your final message with the single line ALL_TASKS_COMPLETE.')
@@ -1129,7 +1190,7 @@ async def pilot(args):
         if sctx is not None: print(f'HASM {VERSION} | SUPERVISED {sctx["task"]} | {sctx["cwd"]} | allowed: {", ".join(sctx["allowed"])} | no broker, no lead-lock access')
         elif wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
         else: print(f'HASM {VERSION} | WORKER slot {args.slot} | reservation {wctx["rid"]} | admitted by the broker | no lead-lock access')
-        print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /run <command> /commit [message] /finish' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
+        print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /run <command> /commit [message] /push /finish' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
         if resume_id: print(f'[Resuming the saved SDK session {resume_id}; continue by typing]')
         if initial is not None:
             pending.append(initial); wake.set(); print(f'[Initial prompt queued from file ({len(initial)} characters); the terminal stays interactive: /status /queue and further prompts are accepted while it works]')
@@ -1174,10 +1235,12 @@ async def pilot(args):
                         except Exception as exc: print(f'[Broker {line[1:]} error: {exc}]')
                         if not paused: wake.set()
                         print(f'[{"Paused: queued prompts are held, the running turn finishes" if paused else "Resumed"}]'); continue
-                    if sctx is not None and line.split(' ')[0] in ('/test', '/commit', '/run', '/finish'):
+                    if sctx is not None and line.split(' ')[0] in ('/test', '/commit', '/run', '/finish', '/push'):
                         if busy: print('[Refused while the model is working; wait for its result]'); continue
                         if line == '/finish':
                             ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_finish, sctx); print(f'[FINISH {"done" if ok else "REFUSED"}]\n{text}'); continue
+                        if line.split(' ')[0] == '/push':
+                            ok, text = await asyncio.get_running_loop().run_in_executor(None, supervised_push, sctx, line.split()[1:]); print(f'[PUSH {"done" if ok else "REFUSED"}]\n{text}'); continue
                         if line.startswith('/run '):
                             try: rc, text = await asyncio.get_running_loop().run_in_executor(None, run_owner, sctx, line[5:])
                             except Exception as exc: print(f'[RUN refused: {exc}]'); continue
@@ -1223,6 +1286,10 @@ async def pilot(args):
 def main(argv=None):
     a = parse_args(argv)
     if a.check: return preflight()
+    if a.push:
+        try: s = supervised_setup(a)
+        except Exception as exc: print(f'ERROR: {exc}', file=sys.stderr); return 1
+        ok, text = supervised_push(s); print(text); return 0 if ok else 1
     try: return asyncio.run(pilot(a))
     except (KeyboardInterrupt, EOFError):
         print('Stopped. No lead lock access.'); return 130
