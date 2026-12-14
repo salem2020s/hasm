@@ -28,66 +28,66 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 
 | ID | Name | State | Exec | Start condition | Blocked until (Batch-0 / owner) | Effort r (o/c) h | Mig | FE | Owner |
 |---|---|---|---|---|---|---|---|---|---|
-| T-ACC-009 | Professional accounting validation package V-13/V-48 (prepare; specialist engaged by owner) | 8 | C | L0 BLOCKED: Batch-0/owner | DP-22; Q-ACC-TBD specialist and sources | 24 (13/54) | N | N | Y: owner arranges specialist |
+| T-ACC-009 | Professional accounting validation package V-13/V-48 (prepare; specialist engaged by owner) | 8 | C | L0 BLOCKED: Batch-0/owner | DP-22; Q-ACC-017, Q-ACC-016 (specialist and sources) | 24 (13/54) | N | N | Y: owner arranges specialist |
 | T-ADM-002 | Migration number allocation and exact-SQL request packages; generators with --check | 8 | C | L0 BLOCKED: Batch-0/owner | DP-12; DP-13; DP-14; DP-15; DP-16; DP-17 | 20 (11/45) | Y | N | Y: each hash |
-| T-IDN-002 | 4.1 S6b emergency account create/activate/deactivate/rotate, allow-list, session flag, alerts | 6 | C | L0 READY-NOW | Q-IDN-TBD | 10 (5/23) | N | N | N |
-| T-IDN-003 | 4.1 S7b mfa-dr-reset command, installation id, key registry, runbook; register DrTokenVerifier | 6 | C | L0 READY-NOW | Q-IDN-TBD | 8 (4/18) | N | N | N |
-| T-IDN-004 | 4.1 S8 key-retire and restore.execute approvals wired, runbook | 6 | M | L0 READY-NOW | Q-IDN-TBD | 6 (3/14) | N | N | N |
-| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 6 | C | L0 READY-NOW | Q-IDN-TBD AD in Release 1 scope? | 12 (6/27) | U | N | Y: scope |
+| T-IDN-002 | 4.1 S6b emergency account create/activate/deactivate/rotate, allow-list, session flag, alerts | 6 | C | L0 READY-NOW | Q-IDN-005 | 10 (5/23) | N | N | N |
+| T-IDN-003 | 4.1 S7b mfa-dr-reset command, installation id, key registry, runbook; register DrTokenVerifier | 6 | C | L0 READY-NOW | Q-IDN-005, Q-SEC-007 | 8 (4/18) | N | N | N |
+| T-IDN-004 | 4.1 S8 key-retire and restore.execute approvals wired, runbook | 6 | M | L0 READY-NOW | Q-BKP-002, Q-SEC-007 | 6 (3/14) | N | N | N |
+| T-IDN-005 | 4.1 optional Active Directory/Kerberos sign-in | 6 | C | L0 READY-NOW | Q-IDN-003 (AD in Release 1 scope?) | 12 (6/27) | U | N | Y: scope |
 | T-LIC-001 | 4.2 D-569 remediation B1-B9 and independent exact-head security re-review of licensing | 6 | C | L0 READY-NOW | DP-13; DP-21 | 40 (22/90) | N | N | N |
 | T-LIC-004 | 4.2 central licensing service hosting package and key custody | 8 | C | L0 BLOCKED: Batch-0/owner | DP-21 | 16 (9/36) | N | N | Y: hosting+custody |
-| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 6 | L | L0 READY-NOW | DP-24; Q-LNX-TBD scope | 20 (11/45) | N | N | Y: scope |
-| T-QA-005 | 4.0 V-7 remainder: preferences and assistance-guide real-backend scenarios | 6 | M | L0 READY-NOW | Q-QA-TBD | 8 (4/18) | N | Y | N |
-| T-QA-008 | Traceability and evidence refresh (RELEASE1-TRACEABILITY stale since 2026-12-11; roadmap-evi... | 6 | M | L0 READY-NOW | Q-QA-TBD | 14 (8/32) | N | N | N |
-| T-QA-010 | Pre-merge target-platform validation program and final integration CI management (SHA-pinned... | 7 | C | L0 BLOCKED: Batch-0/owner | Q-QA-TBD | 30 (16/68) | N | N | N |
+| T-LNX-001 | Linux server package: systemd unit, environment file, build/packaging script | 6 | L | L0 READY-NOW | DP-24; Q-LNX-001 (scope) | 20 (11/45) | N | N | Y: scope |
+| T-QA-005 | 4.0 V-7 remainder: preferences and assistance-guide real-backend scenarios | 6 | M | L0 READY-NOW | Q-QA-004 | 8 (4/18) | N | Y | N |
+| T-QA-008 | Traceability and evidence refresh (RELEASE1-TRACEABILITY stale since 2026-12-11; roadmap-evi... | 6 | M | L0 READY-NOW | Q-QA-003 | 14 (8/32) | N | N | N |
+| T-QA-010 | Pre-merge target-platform validation program and final integration CI management (SHA-pinned... | 7 | C | L0 BLOCKED: Batch-0/owner | Q-QA-003 | 30 (16/68) | N | N | N |
 | T-SEC-001 | 5.2 SA-04 (pin Actions by SHA) and SA-05 (cargo-audit job) protected diffs; C-1/C-3/C-5/C-6 ... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-20 | 10 (5/23) | N | N | Y: protected diffs, label |
 | T-SEC-004 | V-10/V-11 independent approver identity and workflow-file protection mechanism (release bloc... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-25 | 8 (4/18) | N | N | Y: owner |
-| T-SEC-005 | CT-4 residual hardening (V-55, V-58, V-19), Local lows, launcher lows | 6 | M | L0 READY-NOW | Q-SEC-TBD | 10 (5/23) | N | N | N |
+| T-SEC-005 | CT-4 residual hardening (V-55, V-58, V-19), Local lows, launcher lows | 6 | M | L0 READY-NOW | Q-SEC-001, Q-SEC-002 | 10 (5/23) | N | N | N |
 | T-SEC-006 | Installer exemption patch hash authorization (DP-18) | 8 | C | L0 BLOCKED: Batch-0/owner | DP-18 | 2 (1/5) | N | N | Y |
-| T-UI-001 | UI fidelity closure: F-3 short-height panel, RM-5-F3, RM-8a-1..4, RM-8b, RM-8d, RM-8e, scrol... | 6 | C | L0 READY-NOW | Q-UI-TBD CV-REF baseline status | 56 (30/127) | N | Y | Y: pins via owner label |
+| T-UI-001 | UI fidelity closure: F-3 short-height panel, RM-5-F3, RM-8a-1..4, RM-8b, RM-8d, RM-8e, scrol... | 6 | C | L0 READY-NOW | Q-UI-005 (CV-REF baseline status) | 56 (30/127) | N | Y | Y: pins via owner label |
 | T-UPD-001 | 4.4 signed release pipeline: signing and key custody | 8 | C | L0 BLOCKED: Batch-0/owner | DP-21 | 8 (4/18) | N | N | Y: key custody |
-| T-WIN-007 | 4.5 E10 desktop first-run backend address dialog | 6 | C | L0 READY-NOW | Q-WIN-TBD | 8 (4/18) | N | Y | N |
+| T-WIN-007 | 4.5 E10 desktop first-run backend address dialog | 6 | C | L0 READY-NOW | Q-DSK-002 | 8 (4/18) | N | Y | N |
 | T-WIN-010 | E4-S1 installer layout questions answered; installer ACL decisions | 8 | C | L0 BLOCKED: Batch-0/owner | DP-23 | 2 (1/5) | N | N | Y |
 | T-BKP-001 | 4.3 slice 7 cutover persistence (system migration 0052 proposed) and CUTOVER-ACT activation | 3 | C | L1 AFTER: ADM-002 | DP-16; DP-25 | 14 (8/32) | Y | N | Y: exact SQL + activation |
-| T-IDN-001 | 4.1 S5b lost-authenticator recovery workflow (file, approve with evidence, cancel, execute, ... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-12; Q-IDN-TBD S5 option | 14 (8/32) | Y | N | Y: DP-12 + exact SQL + protected diff |
+| T-IDN-001 | 4.1 S5b lost-authenticator recovery workflow (file, approve with evidence, cancel, execute, ... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-12; Q-IDN-001 (S5 option) | 14 (8/32) | Y | N | Y: DP-12 + exact SQL + protected diff |
 | T-IDN-006 | 4.1 wiring and activation: S5a notices gate (D-575), exact GRANT D-597 mark-read, S6a | 2 | C | L1 AFTER: ADM-002 | DP-12 D-3/D-597 | 6 (3/14) | Y | N | Y: exact GRANT |
 | T-LIC-002 | 4.2 L4a/L4b migrations: licence state (system 0050 proposed, status_token), Trial counter (c... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-13 | 20 (11/45) | Y | N | Y: exact SQL |
 | T-LIC-006 | 4.2 wiring/activation of verifier, gate, state (6 unwired slices) and licensing CI patches (... | 3 | C | L1 AFTER: LIC-001 | DP-19 | 14 (8/32) | N | N | Y: protected workflow patches |
-| T-LNX-002 | Linux TLS/reverse-proxy templates and external PostgreSQL connectivity check | 6 | L | L1 AFTER: LNX-001 | Q-LNX-TBD | 12 (6/27) | N | N | N |
-| T-LNX-003 | Linux health/readiness endpoints (Cloud-owned route reservation) | 6 | M | L1 AFTER: LNX-001 | Q-LNX-TBD | 6 (3/14) | N | N | N |
-| T-LNX-004 | Linux log/audit/attachment path permissions and backup scheduling units | 6 | L | L1 AFTER: LNX-001 | Q-LNX-TBD | 12 (6/27) | N | N | N |
-| T-QA-011 | Human sign-offs and native acceptance: V-3 screen reader, V-5/V-6 Arabic terminology, RM-9/R... | 8 | C | L1 BLOCKED: Batch-0/owner | Q-UI-TBD | 40 (22/90) | N | N | Y: owner/humans |
-| T-WIN-001 | 4.5 E5 secure key and credential generation/storage | 6 | M | L1 AFTER: WIN-010 | DP-23; Q-WIN-TBD | 12 (6/27) | N | N | Y: E4-S1 answers |
+| T-LNX-002 | Linux TLS/reverse-proxy templates and external PostgreSQL connectivity check | 6 | L | L1 AFTER: LNX-001 | Q-LNX-002, Q-SEC-005, Q-SEC-006 | 12 (6/27) | N | N | N |
+| T-LNX-003 | Linux health/readiness endpoints (Cloud-owned route reservation) | 6 | M | L1 AFTER: LNX-001 | Q-LNX-003 | 6 (3/14) | N | N | N |
+| T-LNX-004 | Linux log/audit/attachment path permissions and backup scheduling units | 6 | L | L1 AFTER: LNX-001 | Q-LNX-004, Q-BKP-005 | 12 (6/27) | N | N | N |
+| T-QA-011 | Human sign-offs and native acceptance: V-3 screen reader, V-5/V-6 Arabic terminology, RM-9/R... | 8 | C | L1 BLOCKED: Batch-0/owner | Q-UI-001, Q-UI-002, Q-QA-008 | 40 (22/90) | N | N | Y: owner/humans |
+| T-WIN-001 | 4.5 E5 secure key and credential generation/storage | 6 | M | L1 AFTER: WIN-010 | DP-23; Q-WIN-002, Q-SEC-007 | 12 (6/27) | N | N | Y: E4-S1 answers |
 | T-WIN-008 | 4.5 E11 safe uninstall preserving data: merge installer executors branch, exemption patch, W... | 4 | C | L1 AFTER: SEC-006 | DP-18 | 10 (5/23) | N | N | Y: DP-18 hash + owner Windows run |
 | T-BKP-002 | 4.3 retention apply (4.3-ACT), S8d-3 operations rows (R2), lost-tail accounting review (R3) | 3 | C | L2 AFTER: IDN-001 | DP-16; DP-25 | 10 (5/23) | Y | N | Y |
-| T-QA-006 | SRS 21 scenarios 21.8-21.10 (single-company restore, cascading menus, physical-name drills) | 7 | M | L2 AFTER: BKP-001 | Q-QA-TBD | 14 (8/32) | N | Y | N |
-| T-UI-003 | UI designers (report designer 2, print-template designer 2) and shared print preview | 7 | C | L2 AFTER: RPT-006,PRT-001 | Q-UI-TBD | 32 (17/72) | N | Y | N |
+| T-QA-006 | SRS 21 scenarios 21.8-21.10 (single-company restore, cascading menus, physical-name drills) | 7 | M | L2 AFTER: BKP-001 | Q-QA-004 | 14 (8/32) | N | Y | N |
+| T-UI-003 | UI designers (report designer 2, print-template designer 2) and shared print preview | 7 | C | L2 AFTER: RPT-006,PRT-001 | Q-RPT-007, Q-UI-001 | 32 (17/72) | N | Y | N |
 | T-WIN-002 | 4.5 E6 integrated install/config wizard | 7 | C | L2 AFTER: WIN-001 | DP-23 | 20 (11/45) | N | Y | Y |
-| T-DSK-001 | 4.7 offline drafts: contract, data model, migration (4.7-Q1) | 7 | C | L3 AFTER: AR-002,ADM-002 | Q-DSK-TBD 4.7-Q1 | 8 (4/18) | Y | N | Y |
+| T-DSK-001 | 4.7 offline drafts: contract, data model, migration (4.7-Q1) | 7 | C | L3 AFTER: AR-002,ADM-002 | Q-DSK-001 (4.7-Q1) | 8 (4/18) | Y | N | Y |
 | T-LIC-003 | 4.2 L5 activation flow and Trial counter wiring behind the gate (D-595 option A) | 7 | C | L3 AFTER: LIC-002,ACC-001 | DP-10; DP-13 | 20 (11/45) | N | N | Y |
-| T-UI-002 | UI reports screens (11 units: operational, tax, valuation, statement, ageing, cheque, aggreg... | 7 | C | L3 AFTER: RPT-004,RPT-001 | Q-UI-TBD | 88 (48/199) | N | Y | N |
-| T-UI-004 | UI operations screens (bank reconciliation 2, recurring 1, allocation 1) | 7 | C | L3 AFTER: CASH-006,PRT-002,AR-001 | Q-UI-TBD | 32 (17/72) | N | Y | N |
+| T-UI-002 | UI reports screens (11 units: operational, tax, valuation, statement, ageing, cheque, aggreg... | 7 | C | L3 AFTER: RPT-004,RPT-001 | Q-RPT-001, Q-UI-001 | 88 (48/199) | N | Y | N |
+| T-UI-004 | UI operations screens (bank reconciliation 2, recurring 1, allocation 1) | 7 | C | L3 AFTER: CASH-006,PRT-002,AR-001 | Q-CASH-010, Q-UI-001 | 32 (17/72) | N | Y | N |
 | T-WIN-003 | 4.5 E7 PostgreSQL installation by the installer | 7 | C | L3 AFTER: WIN-002 | DP-23 | 18 (10/41) | N | N | Y |
 | T-WIN-006 | 4.5 hosting wiring: invoke WindowsServiceHost (E2), E3, E4 from installer; Web host headers | 3 | C | L3 AFTER: WIN-002 | DP-23 | 8 (4/18) | N | N | N |
-| T-DSK-002 | 4.7 local store and queue in Tauri adapter | 7 | C | L4 AFTER: DSK-001 | Q-DSK-TBD | 10 (5/23) | N | Y | N |
-| T-LIC-005 | 4.2 L6-L10 remainder (offline activation, transfer, support policy, L10 restore rule) | 7 | C | L4 AFTER: LIC-003 | Q-LIC-TBD | 14 (8/32) | N | N | N |
-| T-SEC-002 | 5.2 independent security review of the hardening head (and final tree) | 7 | C | L4 AFTER: LIC-001,LIC-006,IDN-001,ACC-008 | Q-SEC-TBD | 30 (16/68) | N | N | N |
-| T-SEC-003 | 5.2 activation: SA-08 hosting header with production Web host; SA-09/10 strict mode procedures | 2 | C | L4 AFTER: WIN-006 | Q-SEC-TBD | 6 (3/14) | N | N | N |
-| T-WIN-004 | 4.5 E8 licensing/Trial wizard step | 7 | C | L4 AFTER: WIN-002,LIC-003 | Q-WIN-TBD | 8 (4/18) | N | Y | N |
+| T-DSK-002 | 4.7 local store and queue in Tauri adapter | 7 | C | L4 AFTER: DSK-001 | Q-DSK-001 | 10 (5/23) | N | Y | N |
+| T-LIC-005 | 4.2 L6-L10 remainder (offline activation, transfer, support policy, L10 restore rule) | 7 | C | L4 AFTER: LIC-003 | Q-LIC-008 | 14 (8/32) | N | N | N |
+| T-SEC-002 | 5.2 independent security review of the hardening head (and final tree) | 7 | C | L4 AFTER: LIC-001,LIC-006,IDN-001,ACC-008 | Q-QA-009 | 30 (16/68) | N | N | N |
+| T-SEC-003 | 5.2 activation: SA-08 hosting header with production Web host; SA-09/10 strict mode procedures | 2 | C | L4 AFTER: WIN-006 | Q-QA-009, Q-SEC-005 | 6 (3/14) | N | N | N |
+| T-WIN-004 | 4.5 E8 licensing/Trial wizard step | 7 | C | L4 AFTER: WIN-002,LIC-003 | Q-WIN-003 | 8 (4/18) | N | Y | N |
 | T-WIN-005 | 4.5 E9 signed packages, update, rollback, upgrade tests | 7 | C | L4 AFTER: UPD-001,WIN-003 | DP-21; DP-23 | 20 (11/45) | N | N | Y: certificate |
-| T-WIN-011 | Deployment models: Windows central server and separate application/database servers (service... | 7 | C | L4 AFTER: WIN-003,WIN-006 | DP-23; Q-WIN-TBD server models scope | 14 (8/32) | N | N | Y |
-| T-DSK-003 | 4.7 sync and conflict handling | 7 | C | L5 AFTER: DSK-002 | Q-DSK-TBD | 5 (3/11) | N | Y | N |
+| T-WIN-011 | Deployment models: Windows central server and separate application/database servers (service... | 7 | C | L4 AFTER: WIN-003,WIN-006 | DP-23; Q-WIN-004, Q-WIN-005 (server models scope) | 14 (8/32) | N | N | Y |
+| T-DSK-003 | 4.7 sync and conflict handling | 7 | C | L5 AFTER: DSK-002 | Q-DSK-001 | 5 (3/11) | N | Y | N |
 | T-QA-004 | 5.1 reference-environment run, P95 report (8 vCPU, 32 GB, 500 GB; 60-minute load) | 6 | C | L5 AFTER: QA-005,ACC-004 | DP-24 | 8 (4/18) | N | N | Y: environment |
-| T-QA-007 | User and administrator documentation (RELEASE1-ACCEPTANCE J): installation, backup/restore, ... | 7 | M | L5 AFTER: WIN-005,LIC-003,ADM-004 | Q-QA-TBD | 36 (19/81) | N | N | N |
-| T-UI-005 | UI commercial screens (purchasing 2, sales 2) and cheque write / receivable settlement screens | 7 | C | L5 AFTER: PUR-002,SAL-003,CASH-005 | Q-UI-TBD | 32 (17/72) | N | Y | N |
-| T-UI-006 | UI FX, cheque and inter-branch screens (3.18 g, 3.19 g, 3.22 branch screens) plus NC setting... | 7 | C | L5 AFTER: FX-003,CASH-004,AR-007 | Q-UI-TBD | 24 (13/54) | N | Y | N |
-| T-UPD-002 | 4.4 install integration: apply ports supplied by 4.5, readiness prerequisites (9 unbuilt) | 7 | C | L5 AFTER: WIN-005 | Q-UPD-TBD | 10 (5/23) | N | N | N |
-| T-WIN-009 | Windows validation program: V-1 Tauri launch smoke, V-2 clean install/upgrade on real Window... | 8 | C | L5 BLOCKED: Batch-0/owner | DP-24; Q-WIN-TBD | 90 (49/203) | N | N | Y: owner VM |
+| T-QA-007 | User and administrator documentation (RELEASE1-ACCEPTANCE J): installation, backup/restore, ... | 7 | M | L5 AFTER: WIN-005,LIC-003,ADM-004 | Q-QA-005 | 36 (19/81) | N | N | N |
+| T-UI-005 | UI commercial screens (purchasing 2, sales 2) and cheque write / receivable settlement screens | 7 | C | L5 AFTER: PUR-002,SAL-003,CASH-005 | Q-SAL-001, Q-UI-001 | 32 (17/72) | N | Y | N |
+| T-UI-006 | UI FX, cheque and inter-branch screens (3.18 g, 3.19 g, 3.22 branch screens) plus NC setting... | 7 | C | L5 AFTER: FX-003,CASH-004,AR-007 | Q-FX-008, Q-UI-001 | 24 (13/54) | N | Y | N |
+| T-UPD-002 | 4.4 install integration: apply ports supplied by 4.5, readiness prerequisites (9 unbuilt) | 7 | C | L5 AFTER: WIN-005 | Q-UPD-004 | 10 (5/23) | N | N | N |
+| T-WIN-009 | Windows validation program: V-1 Tauri launch smoke, V-2 clean install/upgrade on real Window... | 8 | C | L5 BLOCKED: Batch-0/owner | DP-24; Q-WIN-005 | 90 (49/203) | N | N | Y: owner VM |
 | T-BKP-003 | 4.3 acceptance items G.1-G.4: production recovery test with offline kit, TLS to DB during ba... | 2 | C | L6 AFTER: BKP-001,WIN-009 | DP-25 | 20 (11/45) | N | N | Y: REL-ACC |
-| T-LNX-005 | Linux upgrade/rollback runbook and smoke script | 7 | L | L6 AFTER: LNX-002,UPD-002 | Q-LNX-TBD | 12 (6/27) | N | N | N |
-| T-UPD-003 | 4.4 update UI contracts | 7 | M | L6 AFTER: UPD-002 | Q-UPD-TBD | 3 (2/7) | N | N | N |
+| T-LNX-005 | Linux upgrade/rollback runbook and smoke script | 7 | L | L6 AFTER: LNX-002,UPD-002 | Q-LNX-002, Q-LNX-003 | 12 (6/27) | N | N | N |
+| T-UPD-003 | 4.4 update UI contracts | 7 | M | L6 AFTER: UPD-002 | Q-UPD-003, Q-UPD-004 | 3 (2/7) | N | N | N |
 | T-LNX-006 | Linux target-platform validation (pre-merge rule): install, upgrade, backup/restore on a rea... | 8 | C | L7 BLOCKED: Batch-0/owner | DP-24 | 10 (5/23) | N | N | Y: environment |
-| T-UI-007 | UI licensing (2), update, security-notice/approval inbox (CT-2-F6), File>Migrate wizard (M11... | 7 | C | L7 AFTER: LIC-003,UPD-003,IDN-006,MIG-008 | Q-UI-TBD | 48 (26/108) | N | Y | N |
+| T-UI-007 | UI licensing (2), update, security-notice/approval inbox (CT-2-F6), File>Migrate wizard (M11... | 7 | C | L7 AFTER: LIC-003,UPD-003,IDN-006,MIG-008 | Q-LIC-005, Q-UI-001 | 48 (26/108) | N | Y | N |
 | T-QA-009 | Final regression, release-candidate checklist and acceptance record (A-J) | 7 | C | L8 AFTER: QA-007,SEC-002,ACC-008,QA-001,QA-002,QA-003,QA-006,QA-004,QA-008,WIN-009,LNX-006,ACC-009,BKP-003,QA-011 | DP-22; DP-25 | 20 (11/45) | N | N | Y: final acceptance |
 
 ### 4.1 What can proceed immediately and what is blocked
@@ -98,9 +98,9 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 
 | Task | Blocked until |
 |---|---|
-| ACC-009 | answer or evidence: DP-22; Q-ACC-TBD specialist and sources |
+| ACC-009 | answer or evidence: DP-22; Q-ACC-017, Q-ACC-016 (specialist and sources) |
 | ADM-002 | answer or evidence: DP-12; DP-13; DP-14 |
-| IDN-001 | answer or evidence: DP-12; Q-IDN-TBD S5 option; prerequisite task(s) ADM-002, SEC-001 |
+| IDN-001 | answer or evidence: DP-12; Q-IDN-001 (S5 option); prerequisite task(s) ADM-002, SEC-001 |
 | IDN-006 | prerequisite task(s) ADM-002 |
 | SEC-001 | answer or evidence: DP-20 |
 | SEC-002 | prerequisite task(s) IDN-001, ACC-008 |
@@ -122,7 +122,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | WIN-005 | prerequisite task(s) UPD-001, WIN-003 |
 | WIN-006 | prerequisite task(s) WIN-002 |
 | WIN-008 | prerequisite task(s) SEC-006 |
-| WIN-009 | answer or evidence: DP-24; Q-WIN-TBD; prerequisite task(s) WIN-005, WIN-008 |
+| WIN-009 | answer or evidence: DP-24; Q-WIN-005; prerequisite task(s) WIN-005, WIN-008 |
 | WIN-011 | prerequisite task(s) WIN-003, WIN-006 |
 | WIN-010 | answer or evidence: DP-23 |
 | SEC-006 | answer or evidence: DP-18 |
@@ -133,7 +133,7 @@ Stated assumption and risk (Codex): UI units in this batch are executed by the U
 | DSK-003 | prerequisite task(s) DSK-002 |
 | QA-007 | prerequisite task(s) WIN-005, LIC-003 |
 | QA-009 | prerequisite task(s) QA-007, SEC-002, ACC-008, QA-001, WIN-009, LNX-006, ACC-009, QA-011 |
-| QA-011 | answer or evidence: Q-UI-TBD |
+| QA-011 | answer or evidence: Q-UI-001, Q-UI-002, Q-QA-008 |
 
 ## 5. Required implementation order (internal milestones)
 

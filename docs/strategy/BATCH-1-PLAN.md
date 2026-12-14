@@ -32,83 +32,83 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 
 | ID | Name | State | Exec | Start condition | Blocked until (Batch-0 / owner) | Effort r (o/c) h | Mig | FE | Owner |
 |---|---|---|---|---|---|---|---|---|---|
-| T-ACC-010 | 3.12 attachments: key-rotation drill, 0072 activation, purge enablement, retention legal bas... | 6 | M | L0 READY-NOW | Q-ACC-TBD D-600 retention basis; DP-25 | 14 (8/32) | N | N | Y: activation |
+| T-ACC-010 | 3.12 attachments: key-rotation drill, 0072 activation, purge enablement, retention legal bas... | 6 | M | L0 READY-NOW | Q-SEC-003, Q-SEC-009 (D-600 retention basis); DP-25 | 14 (8/32) | N | N | Y: activation |
 | T-ADM-001 | Permission, preset and export-code package (LW-M6, M12, M13, M14, allocations, migration.ana... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-01; DP-02; DP-03; DP-05 | 16 (9/36) | Y | N | Y: per-code decisions + preset hash |
 | T-ADM-004 | LW-M15 API reference (about 400 routes), Hasm.Admin CLI reference, permission/error catalogs... | 6 | L | L0 READY-NOW | DP-24 n/a | 40 (22/90) | N | N | N |
-| T-ADM-005 | 4.6 S2 and S8 (diagnostics, operations) | 6 | L | L0 READY-NOW | Q-ADM-TBD | 10 (5/23) | N | N | N |
+| T-ADM-005 | 4.6 S2 and S8 (diagnostics, operations) | 6 | L | L0 READY-NOW | Q-ADM-006, Q-ADM-007 | 10 (5/23) | N | N | N |
 | T-ADM-007 | Close pending Lows of merged Batch-1/Batch-2 (open PR #818, head e64bb245, 31 files, no feat... | 4 | C | L0 activation-gated | none | 2 (1/5) | N | N | N |
-| T-ADM-008 | Local-environment tooling branches: console interactive launch (PR #806, 4a51c1c2) and direc... | 4 | C | L0 BLOCKED: Batch-0/owner | Q-ADM-TBD | 4 (2/9) | N | N | Y: owner Windows/WSL run |
-| T-AR-004 | 3.17 ageing/statement exports remainder and payables views | 6 | L | L0 READY-NOW | Q-AR-TBD | 8 (4/18) | N | N | N |
-| T-AR-005 | 3.22 clearing account mapping and approval rule (AR-35/P11) incl. M-E mapping drafts | 8 | M | L0 BLOCKED: Batch-0/owner | DP-07; Q-AR-TBD P11 status | 8 (4/18) | U | N | Y |
-| T-CASH-001 | 3.14 PA-3 reversal-line guard migration (draft docs/drafts/company-0067-reversal-dimension-g... | 6 | C | L0 READY-NOW | Q-CASH-TBD PA-3 authorization | 6 (3/14) | Y | N | Y: exact SQL |
-| T-CDF-001 | 3.13 effect slices S4d3-5i, 5j, 5k (manual COGS re-creation API contract (j), exact-body 5k ... | 7 | M | L0 BLOCKED: Batch-0/owner | Q-CDF-TBD OQ-A/D-471/ODP-10 re-confirmation; Q-CDF-TBD D-527 | 36 (19/81) | N | N | Y: 5k exact-body review |
-| T-CDF-004 | Notification Center remainder (settings, S8, cheque-alert follow-ups, document activity cont... | 6 | L | L0 READY-NOW | Q-CDF-TBD NC S8 scope (OWNER-2026-12-11-NOTIFICATION-CENTER needs_review) | 22 (12/50) | N | N | N |
-| T-CDF-005 | 3.13 other not-started sub-slices (three batches: contracts, catalog notes, sealed-document ... | 6 | M | L0 READY-NOW | Q-CDF-TBD | 44 (24/99) | N | N | N |
-| T-FX-001 | 3.18 c rate source and closing confirmation (migration Class B) | 6 | M | L0 READY-NOW | Q-FX-TBD rate source evidence (Q-FX-1..3 answered 2026-12-11 per ODR-2026-12-13); DP-22 | 12 (6/27) | Y | N | Y: exact SQL |
-| T-INV-001 | 3.8C S3c expired-stock disposal exit (company expiry-disposal account mapping) | 8 | M | L0 BLOCKED: Batch-0/owner | DP-08; Q-INV-TBD OQ-1 mapping shape | 6 (3/14) | U | N | Y: OQ-1 answer |
-| T-INV-003 | 3.8C reservations contract and slices (D-257) | 6 | M | L0 READY-NOW | Q-INV-TBD D-257 contract | 10 (5/23) | Y | N | Y: schema if any |
-| T-INV-005 | 3.8D CI: real ICompensationJournalWriter | 8 | C | L0 BLOCKED: Batch-0/owner | DP-09; Q-INV-TBD journal writer contract (D-214) | 14 (8/32) | N | N | Y: contract |
+| T-ADM-008 | Local-environment tooling branches: console interactive launch (PR #806, 4a51c1c2) and direc... | 4 | C | L0 BLOCKED: Batch-0/owner | Q-ADM-011 | 4 (2/9) | N | N | Y: owner Windows/WSL run |
+| T-AR-004 | 3.17 ageing/statement exports remainder and payables views | 6 | L | L0 READY-NOW | Q-AR-005, Q-AR-006 | 8 (4/18) | N | N | N |
+| T-AR-005 | 3.22 clearing account mapping and approval rule (AR-35/P11) incl. M-E mapping drafts | 8 | M | L0 BLOCKED: Batch-0/owner | DP-07; Q-ACC-009 (P11 status) | 8 (4/18) | U | N | Y |
+| T-CASH-001 | 3.14 PA-3 reversal-line guard migration (draft docs/drafts/company-0067-reversal-dimension-g... | 6 | C | L0 READY-NOW | Q-CASH-002 (PA-3 authorization) | 6 (3/14) | Y | N | Y: exact SQL |
+| T-CDF-001 | 3.13 effect slices S4d3-5i, 5j, 5k (manual COGS re-creation API contract (j), exact-body 5k ... | 7 | M | L0 BLOCKED: Batch-0/owner | Q-CDF-006 (OQ-A/D-471/ODP-10 re-confirmation); Q-ACC-013 (D-527) | 36 (19/81) | N | N | Y: 5k exact-body review |
+| T-CDF-004 | Notification Center remainder (settings, S8, cheque-alert follow-ups, document activity cont... | 6 | L | L0 READY-NOW | Q-CDF-015, Q-CDF-013 - NC S8 scope (OWNER-2026-12-11-NOTIFICATION-CENTER needs_review) | 22 (12/50) | N | N | N |
+| T-CDF-005 | 3.13 other not-started sub-slices (three batches: contracts, catalog notes, sealed-document ... | 6 | M | L0 READY-NOW | Q-CDF-001, Q-CDF-002, Q-CDF-003 | 44 (24/99) | N | N | N |
+| T-FX-001 | 3.18 c rate source and closing confirmation (migration Class B) | 6 | M | L0 READY-NOW | Q-FX-002, Q-FX-009 - rate source evidence (Q-FX-1..3 answered 2026-12-11 per ODR-2026-12-13); DP-22 | 12 (6/27) | Y | N | Y: exact SQL |
+| T-INV-001 | 3.8C S3c expired-stock disposal exit (company expiry-disposal account mapping) | 8 | M | L0 BLOCKED: Batch-0/owner | DP-08; Q-INV-001 (OQ-1 mapping shape) | 6 (3/14) | U | N | Y: OQ-1 answer |
+| T-INV-003 | 3.8C reservations contract and slices (D-257) | 6 | M | L0 READY-NOW | Q-INV-005, Q-INV-006, Q-INV-002 (D-257 contract) | 10 (5/23) | Y | N | Y: schema if any |
+| T-INV-005 | 3.8D CI: real ICompensationJournalWriter | 8 | C | L0 BLOCKED: Batch-0/owner | DP-09; Q-INV-010 - journal writer contract (D-214) | 14 (8/32) | N | N | Y: contract |
 | T-MIG-001 | 3.27 M2b: snapshot reader, analysis endpoint (fail-closed), system migration 0049 exact SQL | 6 | M | L0 READY-NOW | DP-04; DP-05; DP-14 | 14 (8/32) | Y | N | Y: OQ-1/2 + exact SQL |
-| T-PUR-001 | 3.15 S6 supplier-invoice clearing register: design revision, generator, exact SQL, persistence | 5 | M | L0 BLOCKED: Batch-0/owner | DP-06; DP-15; Q-PUR-TBD Q-CP4a-1..7 | 20 (11/45) | Y | N | Y: exact-SQL hash |
-| T-QA-003 | SRS 19 invariants matrix (C) with concurrency tests | 7 | L | L0 BLOCKED: Batch-0/owner | Q-QA-TBD | 24 (13/54) | N | N | N |
-| T-RPT-002 | 3.23 remaining operational reports, exports, definitions catalog | 6 | L | L0 READY-NOW | Q-RPT-TBD | 10 (5/23) | N | N | N |
-| T-TAX-001 | Authoritative tax source E-2/E-9 for purchase and sales (effective-dated rules, rounding, re... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-06 Q-CP4a-6; DP-22; Q-TAX-TBD | 8 (4/18) | N | N | Y: evidence |
+| T-PUR-001 | 3.15 S6 supplier-invoice clearing register: design revision, generator, exact SQL, persistence | 5 | M | L0 BLOCKED: Batch-0/owner | DP-06; DP-15; Q-PUR-001, Q-PUR-002, Q-PUR-003, Q-PUR-004, Q-PUR-005, Q-PUR-006, Q-PUR-007, Q-PUR-008 (Q-CP4a-1..7) | 20 (11/45) | Y | N | Y: exact-SQL hash |
+| T-QA-003 | SRS 19 invariants matrix (C) with concurrency tests | 7 | L | L0 BLOCKED: Batch-0/owner | Q-QA-004 | 24 (13/54) | N | N | N |
+| T-RPT-002 | 3.23 remaining operational reports, exports, definitions catalog | 6 | L | L0 READY-NOW | Q-RPT-001, Q-RPT-002 | 10 (5/23) | N | N | N |
+| T-TAX-001 | Authoritative tax source E-2/E-9 for purchase and sales (effective-dated rules, rounding, re... | 8 | C | L0 BLOCKED: Batch-0/owner | DP-06 Q-CP4a-6; DP-22; Q-TAX-001, Q-TAX-002 | 8 (4/18) | N | N | Y: evidence |
 | T-ADM-003 | Integration lanes for the core batch: Program.cs wiring, endpoint matrix, error codes, PG re... | 7 | C | L1 AFTER: ADM-001 | DP-01 | 60 (32/136) | N | N | N |
-| T-AR-001 | 3.17 allocation permission codes and routes | 6 | M | L1 AFTER: ADM-001 | DP-01; Q-AR-TBD allocation codes | 12 (6/27) | N | N | Y: codes |
+| T-AR-001 | 3.17 allocation permission codes and routes | 6 | M | L1 AFTER: ADM-001 | DP-01; Q-AR-002 (allocation codes) | 12 (6/27) | N | N | Y: codes |
 | T-AR-006 | 3.22 settlement posting | 7 | M | L1 AFTER: AR-005 | DP-11 | 8 (4/18) | N | N | Y |
-| T-AR-007 | 3.22 branch reports and screens (backend part) | 7 | L | L1 AFTER: AR-005 | Q-AR-TBD | 6 (3/14) | N | N | N |
-| T-CASH-002 | 3.14 S6 completeness pass and PA-1, PA-4, PA-8 offline two-review command | 6 | M | L1 AFTER: CASH-001 | Q-CASH-TBD PA-1/4/8 | 18 (10/41) | N | N | Y: PA owner items |
+| T-AR-007 | 3.22 branch reports and screens (backend part) | 7 | L | L1 AFTER: AR-005 | Q-ACC-010, Q-ACC-011 | 6 (3/14) | N | N | N |
+| T-CASH-002 | 3.14 S6 completeness pass and PA-1, PA-4, PA-8 offline two-review command | 6 | M | L1 AFTER: CASH-001 | Q-CASH-001 (PA-1/4/8) | 18 (10/41) | N | N | Y: PA owner items |
 | T-CASH-007 | 3.20 wiring/activation (0074 activation, presets, statement import 501 removal) | 2 | C | L1 AFTER: ADM-001 | DP-02 | 6 (3/14) | Y | N | Y |
-| T-CDF-002 | 3.13 S4d-8 activation criteria R3-R7 and effects registration design and tests | 7 | M | L1 AFTER: CDF-001 | Q-CDF-TBD activation criteria | 24 (13/54) | N | N | Y: activation instruction |
-| T-CDF-003 | V-12 rounding reconciliation and recovery mechanism for partial-delivery discrepancies | 8 | M | L1 BLOCKED: Batch-0/owner | Q-CDF-TBD V-12 mechanism (D-471, P1-3); Q-ACC-TBD rounding policy | 16 (9/36) | U | N | Y: mechanism choice |
+| T-CDF-002 | 3.13 S4d-8 activation criteria R3-R7 and effects registration design and tests | 7 | M | L1 AFTER: CDF-001 | Q-CDF-008 (activation criteria) | 24 (13/54) | N | N | Y: activation instruction |
+| T-CDF-003 | V-12 rounding reconciliation and recovery mechanism for partial-delivery discrepancies | 8 | M | L1 BLOCKED: Batch-0/owner | Q-ACC-015 - V-12 mechanism (D-471, P1-3); Q-TAX-002 (rounding policy) | 16 (9/36) | U | N | Y: mechanism choice |
 | T-INV-006 | 3.8D P close-probe, compensation repair, audit-verification block | 7 | C | L1 AFTER: INV-005 | DP-09 | 10 (5/23) | N | N | N |
 | T-MIG-002 | 3.27 M4b stage persistence, duty-profile setting, permissions seed | 8 | M | L1 BLOCKED: Batch-0/owner | DP-05 | 12 (6/27) | Y | N | Y |
-| T-PRT-001 | 3.26 print: commercial/operations print sources in production, labels provider, standard tem... | 7 | L | L1 AFTER: ADM-001 | DP-02 N-326; Q-PRT-TBD | 14 (8/32) | N | N | Y |
-| T-PRT-002 | 3.21 recurring: template migration, scheduler hosted service, approval/retry rules | 6 | M | L1 AFTER: ADM-002 | DP-02 N-321-1/2; DP-17; Q-PRT-TBD AR-34 | 20 (11/45) | Y | N | Y: exact SQL |
-| T-PUR-002 | 3.15 S7-S12 matching, wiring, returns, landed cost, E-7 partial-invoice policy, S12 facts | 7 | M | L1 AFTER: PUR-001,TAX-001 | DP-06; DP-07; Q-PUR-TBD | 34 (18/77) | N | N | Y: policies |
+| T-PRT-001 | 3.26 print: commercial/operations print sources in production, labels provider, standard tem... | 7 | L | L1 AFTER: ADM-001 | DP-02 N-326; Q-PRT-001, Q-PRT-005, Q-PRT-007 | 14 (8/32) | N | N | Y |
+| T-PRT-002 | 3.21 recurring: template migration, scheduler hosted service, approval/retry rules | 6 | M | L1 AFTER: ADM-002 | DP-02 N-321-1/2; DP-17; Q-CDF-010, Q-CDF-011, Q-CDF-012 (AR-34) | 20 (11/45) | Y | N | Y: exact SQL |
+| T-PUR-002 | 3.15 S7-S12 matching, wiring, returns, landed cost, E-7 partial-invoice policy, S12 facts | 7 | M | L1 AFTER: PUR-001,TAX-001 | DP-06; DP-07; Q-PUR-009, Q-PUR-010, Q-PUR-011, Q-PUR-013 | 34 (18/77) | N | N | Y: policies |
 | T-RPT-003 | Wire and activate 3.23/3.8E/3.25-3.26-3.20-3.21 delivered APIs (LW-M6, M12, M13): presets, f... | 2 | C | L1 AFTER: ADM-001 | DP-02; DP-03 | 10 (5/23) | N | N | Y |
 | T-RPT-004 | LW-M14 integration: wire 8 route groups (V-85), 14 matrix rows, 53 PG facts registry, error ... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-01 | 20 (11/45) | N | N | Y: DP-01 codes |
-| T-RPT-005 | 3.24 mixed-currency aggregation and three further reports | 8 | M | L1 BLOCKED: Batch-0/owner | Q-FX-TBD; Q-RPT-TBD | 14 (8/32) | N | N | Y |
+| T-RPT-005 | 3.24 mixed-currency aggregation and three further reports | 8 | M | L1 BLOCKED: Batch-0/owner | Q-FX-008; Q-RPT-009 | 14 (8/32) | N | N | Y |
 | T-RPT-006 | 3.25 report designer: persistence migration, catalog codes, remaining backend slices | 7 | M | L1 AFTER: ADM-001,ADM-002 | DP-03; DP-17 | 24 (13/54) | Y | N | Y: exact SQL |
-| T-SAL-001 | 3.16 sales delivery and invoice slices (S5+, price/tax snapshot, credit-limit seam) | 7 | M | L1 AFTER: PUR-001,CDF-005 | Q-SAL-TBD Q-S11/S13/S14; Q-SAL-TBD Q-PT-1..5 | 20 (11/45) | U | N | Y: decisions |
-| T-ACC-001 | D-214 gate: 3.14 cash voucher and transfer posting activation | 2 | C | L2 AFTER: CASH-002 | DP-11; Q-ACC-TBD staged activation order | 14 (8/32) | N | N | Y: explicit activation instruction |
+| T-SAL-001 | 3.16 sales delivery and invoice slices (S5+, price/tax snapshot, credit-limit seam) | 7 | M | L1 AFTER: PUR-001,CDF-005 | Q-SAL-001 (Q-S11/S13/S14); Q-SAL-009 (Q-PT-1..5) | 20 (11/45) | U | N | Y: decisions |
+| T-ACC-001 | D-214 gate: 3.14 cash voucher and transfer posting activation | 2 | C | L2 AFTER: CASH-002 | DP-11; Q-ACC-001 (staged activation order) | 14 (8/32) | N | N | Y: explicit activation instruction |
 | T-ACC-007 | D-214 gate: inter-branch clearing posting activation | 3 | C | L2 AFTER: AR-006 | DP-11; DP-07 | 8 (4/18) | N | N | Y |
-| T-AR-002 | 3.17 allocation posting (voucher to invoice; un-allocation; no second entry) | 7 | M | L2 AFTER: AR-001,FX-001 | DP-11; Q-AR-TBD | 14 (8/32) | N | N | Y |
-| T-AR-003 | 3.17 credit-limit wiring, credit/debit note skeleton wiring, statement entry source (Q-PT-4) | 6 | M | L2 AFTER: SAL-001 | Q-AR-TBD Q-PT-4 | 12 (6/27) | N | N | Y |
-| T-CASH-006 | 3.20 remaining: adjustment documents, close/correction (V-37 design), statement source store... | 7 | M | L2 AFTER: CASH-007 | DP-02 N-320-2..5; Q-CASH-TBD V-37 | 14 (8/32) | Y | N | Y: 0074 activation |
-| T-INV-007 | 3.8D E4/E5 endpoint wiring, DI registration, full-matrix verification (10 unwired slices) | 7 | C | L2 AFTER: INV-005,INV-006 | DP-09; Q-INV-TBD runtime INSERT grant | 10 (5/23) | Y | N | Y: grant, activation |
-| T-MIG-004 | 3.27 M6 opening inventory movements and clearing | 8 | M | L2 BLOCKED: Batch-0/owner | Q-MIG-TBD D-578 | 10 (5/23) | U | N | Y |
-| T-MIG-005 | 3.27 M7 reference history (non-posting) | 7 | L | L2 AFTER: MIG-002 | Q-MIG-TBD | 6 (3/14) | U | N | N |
-| T-MIG-006 | 3.27 M8 encrypted originals, evidence retention, legal hold | 7 | M | L2 AFTER: MIG-002,ACC-010 | Q-MIG-TBD | 8 (4/18) | Y | N | Y |
+| T-AR-002 | 3.17 allocation posting (voucher to invoice; un-allocation; no second entry) | 7 | M | L2 AFTER: AR-001,FX-001 | DP-11; Q-AR-001, Q-AR-004 | 14 (8/32) | N | N | Y |
+| T-AR-003 | 3.17 credit-limit wiring, credit/debit note skeleton wiring, statement entry source (Q-PT-4) | 6 | M | L2 AFTER: SAL-001 | Q-AR-006, Q-AR-009 (Q-PT-4) | 12 (6/27) | N | N | Y |
+| T-CASH-006 | 3.20 remaining: adjustment documents, close/correction (V-37 design), statement source store... | 7 | M | L2 AFTER: CASH-007 | DP-02 N-320-2..5; Q-CASH-012, Q-CASH-011 (V-37) | 14 (8/32) | Y | N | Y: 0074 activation |
+| T-INV-007 | 3.8D E4/E5 endpoint wiring, DI registration, full-matrix verification (10 unwired slices) | 7 | C | L2 AFTER: INV-005,INV-006 | DP-09; Q-INV-007, Q-INV-008 (runtime INSERT grant) | 10 (5/23) | Y | N | Y: grant, activation |
+| T-MIG-004 | 3.27 M6 opening inventory movements and clearing | 8 | M | L2 BLOCKED: Batch-0/owner | Q-MIG-004, Q-MIG-006 (D-578) | 10 (5/23) | U | N | Y |
+| T-MIG-005 | 3.27 M7 reference history (non-posting) | 7 | L | L2 AFTER: MIG-002 | Q-MIG-004 | 6 (3/14) | U | N | N |
+| T-MIG-006 | 3.27 M8 encrypted originals, evidence retention, legal hold | 7 | M | L2 AFTER: MIG-002,ACC-010 | Q-MIG-004, Q-SEC-003 | 8 (4/18) | Y | N | Y |
 | T-MIG-009 | 3.27 wiring of M1, M2a, M3, M4a (5 slices), contracts, third accounting review of revision 3 | 3 | M | L2 AFTER: MIG-002 | DP-05 | 10 (5/23) | N | N | Y |
-| T-PRT-003 | 3.26 designer UI contracts and shared print preview contract (backend side) | 7 | L | L2 AFTER: PRT-001 | Q-PRT-TBD | 4 (2/9) | N | N | N |
-| T-QA-001 | LW-M16 E2E scenarios for newly wired routes, completion of failing PG facts, export tests | 6 | L | L2 AFTER: RPT-004 | Q-QA-TBD | 49 (26/111) | N | N | N |
-| T-RPT-001 | 3.23 reports depending on 3.16/3.17 (customer/supplier invoice movement, statements, ledgers) | 7 | L | L2 AFTER: AR-004,SAL-001 | Q-RPT-TBD | 14 (8/32) | N | N | N |
-| T-SAL-002 | 3.16 sales returns and credit notes | 7 | M | L2 AFTER: SAL-001 | Q-SAL-TBD | 10 (5/23) | U | N | N |
-| T-SAL-003 | 3.16 type registration, activation test composition and review package | 7 | M | L2 AFTER: SAL-001 | Q-SAL-TBD Q-S11 | 10 (5/23) | N | N | Y |
+| T-PRT-003 | 3.26 designer UI contracts and shared print preview contract (backend side) | 7 | L | L2 AFTER: PRT-001 | Q-RPT-006, Q-RPT-007 | 4 (2/9) | N | N | N |
+| T-QA-001 | LW-M16 E2E scenarios for newly wired routes, completion of failing PG facts, export tests | 6 | L | L2 AFTER: RPT-004 | Q-QA-004 | 49 (26/111) | N | N | N |
+| T-RPT-001 | 3.23 reports depending on 3.16/3.17 (customer/supplier invoice movement, statements, ledgers) | 7 | L | L2 AFTER: AR-004,SAL-001 | Q-RPT-001 | 14 (8/32) | N | N | N |
+| T-SAL-002 | 3.16 sales returns and credit notes | 7 | M | L2 AFTER: SAL-001 | Q-SAL-007, Q-SAL-008 | 10 (5/23) | U | N | N |
+| T-SAL-003 | 3.16 type registration, activation test composition and review package | 7 | M | L2 AFTER: SAL-001 | Q-SAL-001 (Q-S11) | 10 (5/23) | N | N | Y |
 | T-ACC-002 | D-214 gate: 3.13 revenue/COGS effects activation | 2 | C | L3 AFTER: CDF-002,ACC-001 | DP-11 | 28 (15/63) | N | N | Y |
 | T-ACC-005 | D-214 gate: receipts, payments and allocation posting activation | 3 | C | L3 AFTER: AR-002,ACC-001 | DP-11 | 14 (8/32) | N | N | Y |
 | T-ACC-008 | Consolidated activation instruction pack: drills, evidence, per-gate review bindings | 7 | C | L3 AFTER: ACC-001,ACC-007 | DP-11 | 10 (5/23) | N | N | Y |
-| T-ADM-006 | 4.6 wiring: SMTP alert sender, bundle, retention (needs 4.5 service paths) | 2 | M | L3 AFTER: WIN-002 | Q-ADM-TBD | 8 (4/18) | N | N | N |
-| T-CASH-003 | 3.19 d links to parties, invoices and receivables | 6 | M | L3 AFTER: AR-003 | Q-CASH-TBD Q-CHQ-4 permission codes | 8 (4/18) | N | N | Y: codes |
-| T-CDF-006 | Production registration of sales and purchase document types beyond purchase_order (types, p... | 7 | M | L3 AFTER: CDF-002,PUR-002,SAL-003 | Q-SAL-TBD Q-S11 activation of quotation/order; Q-PUR-TBD | 8 (4/18) | N | N | Y: activation instruction |
-| T-FX-002 | 3.18 d realized difference at settlement | 7 | M | L3 AFTER: FX-001,AR-002 | Q-FX-TBD | 10 (5/23) | N | N | Y |
-| T-INV-002 | 3.8C S6 returns of tracked goods | 7 | M | L3 AFTER: SAL-002 | Q-INV-TBD OQ-5 (lead decision) | 8 (4/18) | N | N | N |
-| T-INV-008 | 3.8D Q3 revaluation (REVALUATION-CONTRACT RQ-1..16) | 8 | C | L3 BLOCKED: Batch-0/owner | DP-09; Q-INV-TBD RQ-1..16 | 14 (8/32) | U | N | Y |
+| T-ADM-006 | 4.6 wiring: SMTP alert sender, bundle, retention (needs 4.5 service paths) | 2 | M | L3 AFTER: WIN-002 | Q-ADM-006, Q-ADM-007 | 8 (4/18) | N | N | N |
+| T-CASH-003 | 3.19 d links to parties, invoices and receivables | 6 | M | L3 AFTER: AR-003 | Q-CASH-007 (Q-CHQ-4 permission codes) | 8 (4/18) | N | N | Y: codes |
+| T-CDF-006 | Production registration of sales and purchase document types beyond purchase_order (types, p... | 7 | M | L3 AFTER: CDF-002,PUR-002,SAL-003 | Q-SAL-001 (Q-S11 activation of quotation/order); Q-PUR-012 | 8 (4/18) | N | N | Y: activation instruction |
+| T-FX-002 | 3.18 d realized difference at settlement | 7 | M | L3 AFTER: FX-001,AR-002 | Q-FX-007 | 10 (5/23) | N | N | Y |
+| T-INV-002 | 3.8C S6 returns of tracked goods | 7 | M | L3 AFTER: SAL-002 | Q-INV-003 - OQ-5 (lead decision) | 8 (4/18) | N | N | N |
+| T-INV-008 | 3.8D Q3 revaluation (REVALUATION-CONTRACT RQ-1..16) | 8 | C | L3 BLOCKED: Batch-0/owner | DP-09; Q-INV-008 (RQ-1..16) | 14 (8/32) | U | N | Y |
 | T-INV-009 | 3.8D Q4 cost-method conversion and guard diff (B-4) | 8 | C | L3 BLOCKED: Batch-0/owner | DP-09; DP-20 | 12 (6/27) | U | N | Y: protected diff |
-| T-MIG-003 | 3.27 M5 opening receivable/payable open items | 8 | M | L3 BLOCKED: Batch-0/owner | DP-04; Q-MIG-TBD D-578 | 10 (5/23) | U | N | Y |
+| T-MIG-003 | 3.27 M5 opening receivable/payable open items | 8 | M | L3 BLOCKED: Batch-0/owner | DP-04; Q-MIG-004, Q-MIG-001 (D-578) | 10 (5/23) | U | N | Y |
 | T-ACC-003 | D-214 gate: purchase posting (3.15) activation incl. LW-M13 M-D/M-E wiring | 3 | C | L4 AFTER: PUR-002,ACC-002 | DP-11; DP-07 | 18 (10/41) | N | N | Y |
 | T-ACC-004 | D-214 gate: sales posting (3.16) activation incl. M-F wiring | 3 | C | L4 AFTER: SAL-003,ACC-002 | DP-11 | 12 (6/27) | N | N | Y |
-| T-CASH-004 | 3.19 e cheque entries (posting) and policy | 8 | M | L4 BLOCKED: Batch-0/owner | DP-22; Q-CASH-TBD R-01 | 10 (5/23) | N | N | Y: evidence |
-| T-CASH-005 | 3.19 register create/transition routes, policy routes (inert) and activation wiring | 3 | M | L4 AFTER: CASH-003 | Q-CASH-TBD | 14 (8/32) | N | N | Y |
-| T-FX-003 | 3.18 e period-end remeasurement | 7 | C | L4 AFTER: FX-002 | Q-FX-TBD | 12 (6/27) | N | N | Y |
+| T-CASH-004 | 3.19 e cheque entries (posting) and policy | 8 | M | L4 BLOCKED: Batch-0/owner | DP-22; Q-CASH-009, Q-ACC-016 (R-01) | 10 (5/23) | N | N | Y: evidence |
+| T-CASH-005 | 3.19 register create/transition routes, policy routes (inert) and activation wiring | 3 | M | L4 AFTER: CASH-003 | Q-CASH-004, Q-CASH-005, Q-CASH-006, Q-CASH-007 | 14 (8/32) | N | N | Y |
+| T-FX-003 | 3.18 e period-end remeasurement | 7 | C | L4 AFTER: FX-002 | Q-FX-004, Q-FX-005 | 12 (6/27) | N | N | Y |
 | T-INV-004 | 3.8C tracked posting activation per company (gate default OFF; S2a-e, S3a, S4a) | 2 | C | L4 AFTER: ACC-002 | DP-11 | 8 (4/18) | N | N | Y: activation |
-| T-INV-010 | 3.8E cost-of-sales statement | 7 | L | L4 AFTER: ACC-002 | Q-INV-TBD | 6 (3/14) | N | N | N |
-| T-MIG-007 | 3.27 M9 Trial counter integration and anti-circumvention | 7 | M | L4 AFTER: LIC-003 | Q-MIG-TBD | 6 (3/14) | U | N | N |
-| T-QA-002 | SRS 21 scenarios 21.1-21.7 as automated tests (posting, back-dating, voucher allocation, sch... | 7 | L | L4 AFTER: ACC-008 | Q-QA-TBD | 30 (16/68) | N | N | N |
+| T-INV-010 | 3.8E cost-of-sales statement | 7 | L | L4 AFTER: ACC-002 | Q-INV-015 | 6 (3/14) | N | N | N |
+| T-MIG-007 | 3.27 M9 Trial counter integration and anti-circumvention | 7 | M | L4 AFTER: LIC-003 | Q-LIC-007 | 6 (3/14) | U | N | N |
+| T-QA-002 | SRS 21 scenarios 21.1-21.7 as automated tests (posting, back-dating, voucher allocation, sch... | 7 | L | L4 AFTER: ACC-008 | Q-QA-004 | 30 (16/68) | N | N | N |
 | T-ACC-006 | D-214 gate: cheque entries activation | 3 | C | L5 AFTER: CASH-004 | DP-11; DP-22 | 8 (4/18) | N | N | Y |
-| T-FX-004 | 3.18 f year end and carry-forward (replace foreign-balance check) | 7 | C | L5 AFTER: FX-003 | Q-FX-TBD | 10 (5/23) | N | N | Y |
-| T-MIG-008 | 3.27 M10 apply orchestration | 8 | M | L5 BLOCKED: Batch-0/owner | DP-11; Q-MIG-TBD | 12 (6/27) | N | N | Y |
+| T-FX-004 | 3.18 f year end and carry-forward (replace foreign-balance check) | 7 | C | L5 AFTER: FX-003 | Q-FX-011, Q-ACC-021 | 10 (5/23) | N | N | Y |
+| T-MIG-008 | 3.27 M10 apply orchestration | 8 | M | L5 BLOCKED: Batch-0/owner | DP-11; Q-MIG-009, Q-MIG-008 | 12 (6/27) | N | N | Y |
 
 ### 4.1 What can proceed immediately and what is blocked
 
@@ -118,7 +118,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 
 | Task | Blocked until |
 |---|---|
-| CDF-003 | answer or evidence: Q-CDF-TBD V-12 mechanism (D-471, P1-3); Q-ACC-TBD rounding policy |
+| CDF-003 | answer or evidence: Q-ACC-015 - V-12 mechanism (D-471, P1-3); Q-TAX-002 (rounding policy) |
 | CDF-006 | prerequisite task(s) PUR-002 |
 | ACC-001 | prerequisite chain |
 | ACC-002 | prerequisite task(s) ACC-001 |
@@ -128,41 +128,41 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | ACC-006 | prerequisite task(s) CASH-004 |
 | ACC-007 | prerequisite task(s) AR-006 |
 | ACC-008 | prerequisite task(s) ACC-001, ACC-007 |
-| INV-001 | answer or evidence: DP-08; Q-INV-TBD OQ-1 mapping shape |
+| INV-001 | answer or evidence: DP-08; Q-INV-001 (OQ-1 mapping shape) |
 | INV-004 | prerequisite task(s) ACC-002 |
-| INV-005 | answer or evidence: DP-09; Q-INV-TBD journal writer contract (D-214) |
+| INV-005 | answer or evidence: DP-09; Q-INV-010 - journal writer contract (D-214) |
 | INV-006 | prerequisite task(s) INV-005 |
 | INV-007 | prerequisite task(s) INV-005, INV-006 |
-| INV-008 | answer or evidence: DP-09; Q-INV-TBD RQ-1..16; prerequisite task(s) INV-007 |
+| INV-008 | answer or evidence: DP-09; Q-INV-008 (RQ-1..16); prerequisite task(s) INV-007 |
 | INV-009 | answer or evidence: DP-09; DP-20; prerequisite task(s) INV-007, SEC-001 |
 | INV-010 | prerequisite task(s) ACC-002 |
 | PUR-002 | prerequisite task(s) TAX-001 |
-| TAX-001 | answer or evidence: DP-06 Q-CP4a-6; DP-22; Q-TAX-TBD |
+| TAX-001 | answer or evidence: DP-06 Q-CP4a-6; DP-22; Q-TAX-001, Q-TAX-002 |
 | AR-001 | prerequisite task(s) ADM-001 |
 | AR-002 | prerequisite task(s) AR-001 |
-| AR-005 | answer or evidence: DP-07; Q-AR-TBD P11 status |
+| AR-005 | answer or evidence: DP-07; Q-ACC-009 (P11 status) |
 | AR-006 | prerequisite task(s) AR-005 |
 | AR-007 | prerequisite task(s) AR-005 |
 | FX-002 | prerequisite task(s) AR-002 |
 | FX-003 | prerequisite task(s) FX-002 |
 | FX-004 | prerequisite task(s) FX-003 |
-| CASH-004 | answer or evidence: DP-22; Q-CASH-TBD R-01 |
+| CASH-004 | answer or evidence: DP-22; Q-CASH-009, Q-ACC-016 (R-01) |
 | CASH-006 | prerequisite task(s) CASH-007 |
 | CASH-007 | prerequisite task(s) ADM-001 |
 | MIG-002 | answer or evidence: DP-05 |
-| MIG-003 | answer or evidence: DP-04; Q-MIG-TBD D-578; prerequisite task(s) MIG-002, AR-002 |
-| MIG-004 | answer or evidence: Q-MIG-TBD D-578; prerequisite task(s) MIG-002 |
+| MIG-003 | answer or evidence: DP-04; Q-MIG-004, Q-MIG-001 (D-578); prerequisite task(s) MIG-002, AR-002 |
+| MIG-004 | answer or evidence: Q-MIG-004, Q-MIG-006 (D-578); prerequisite task(s) MIG-002 |
 | MIG-005 | prerequisite task(s) MIG-002 |
 | MIG-006 | prerequisite task(s) MIG-002 |
 | MIG-007 | prerequisite task(s) LIC-003 |
-| MIG-008 | answer or evidence: DP-11; Q-MIG-TBD; prerequisite task(s) MIG-003, MIG-004, MIG-005, MIG-006, MIG-007 |
+| MIG-008 | answer or evidence: DP-11; Q-MIG-009, Q-MIG-008; prerequisite task(s) MIG-003, MIG-004, MIG-005, MIG-006, MIG-007 |
 | MIG-009 | prerequisite task(s) MIG-002 |
 | ADM-001 | answer or evidence: DP-01; DP-02; DP-03 |
 | ADM-003 | prerequisite task(s) ADM-001 |
 | ADM-006 | prerequisite task(s) WIN-002 |
 | RPT-003 | prerequisite task(s) ADM-001 |
 | RPT-004 | answer or evidence: DP-01; prerequisite task(s) ADM-001 |
-| RPT-005 | answer or evidence: Q-FX-TBD; Q-RPT-TBD |
+| RPT-005 | answer or evidence: Q-FX-008; Q-RPT-009 |
 | RPT-006 | prerequisite task(s) ADM-001, ADM-002 |
 | PRT-001 | prerequisite task(s) ADM-001 |
 | PRT-002 | prerequisite task(s) ADM-002 |

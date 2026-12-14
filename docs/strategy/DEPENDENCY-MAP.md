@@ -284,70 +284,133 @@ By calendar the dominant constraints are not agent hours but owner cycles: the e
 | DP-24 | Linux scope and 5.1 reference environment | ADM-004 (B1), WIN-009 (B2), LNX-001 (B2), LNX-006 (B2), QA-004 (B2) |
 | DP-25 | Activations and release-time items | ACC-010 (B1), SEC-004 (B2), BKP-001 (B2), BKP-002 (B2), BKP-003 (B2), QA-009 (B2) |
 
-### 6.2 Batch-0 placeholders (`Q-<AREA>-TBD <text>`; to be reconciled by the lead with the real `Q-<AREA>-NNN` ids)
+### 6.2 Batch-0 question ids that replaced the former `Q-<AREA>-TBD` placeholders (reconciled 2026-12-14)
 
-A record that carries only `Q-<AREA>-TBD` means: a Batch-0 question for that area is expected or exists, its id and text were not available to me. A line with text names the open question I identified.
+The first draft of this map carried 58 distinct `Q-<AREA>-TBD <text>` placeholders because the Batch-0 register did not exist yet. Each was matched by meaning (and DP id or source named in the task row) to a real question of [`batch0/QUESTION-REGISTER.md`](batch0/QUESTION-REGISTER.md); two questions had no match and were added (Q-ADM-011, Q-UI-005). The mapping is documented in [`RECONCILIATION-LOG.md`](RECONCILIATION-LOG.md) and is a reviewer-checkable proposal, not a decision. The table below lists, for every register question that a placeholder was replaced by, the tasks that depend on it.
 
-| Batch-0 id (to be reconciled) | Tasks (batch) |
+| Batch-0 question | Tasks (batch) |
 |---|---|
-| Q-ACC-TBD D-600 retention basis | ACC-010 (B1) |
-| Q-ACC-TBD rounding policy | CDF-003 (B1) |
-| Q-ACC-TBD specialist and sources | ACC-009 (B2) |
-| Q-ACC-TBD staged activation order | ACC-001 (B1) |
-| Q-ADM-TBD | ADM-008 (B1), ADM-005 (B1), ADM-006 (B1) |
-| Q-AR-TBD | AR-002 (B1), AR-004 (B1), AR-007 (B1) |
-| Q-AR-TBD P11 status | AR-005 (B1) |
-| Q-AR-TBD Q-PT-4 | AR-003 (B1) |
-| Q-AR-TBD allocation codes | AR-001 (B1) |
-| Q-CASH-TBD | CASH-005 (B1) |
-| Q-CASH-TBD PA-1/4/8 | CASH-002 (B1) |
-| Q-CASH-TBD PA-3 authorization | CASH-001 (B1) |
-| Q-CASH-TBD Q-CHQ-4 permission codes | CASH-003 (B1) |
-| Q-CASH-TBD R-01 | CASH-004 (B1) |
-| Q-CASH-TBD V-37 | CASH-006 (B1) |
-| Q-CDF-TBD | CDF-005 (B1) |
-| Q-CDF-TBD D-527 | CDF-001 (B1) |
-| Q-CDF-TBD NC S8 scope (OWNER-2026-12-11-NOTIFICATION-CENTER needs_review) | CDF-004 (B1) |
-| Q-CDF-TBD OQ-A/D-471/ODP-10 re-confirmation | CDF-001 (B1) |
-| Q-CDF-TBD V-12 mechanism (D-471, P1-3) | CDF-003 (B1) |
-| Q-CDF-TBD activation criteria | CDF-002 (B1) |
-| Q-DSK-TBD | DSK-002 (B2), DSK-003 (B2) |
-| Q-DSK-TBD 4.7-Q1 | DSK-001 (B2) |
-| Q-FX-TBD | FX-002 (B1), FX-003 (B1), FX-004 (B1), RPT-005 (B1) |
-| Q-FX-TBD rate source evidence (Q-FX-1..3 answered 2026-12-11 per ODR-2026-12-13) | FX-001 (B1) |
-| Q-IDN-TBD | IDN-002 (B2), IDN-003 (B2), IDN-004 (B2) |
-| Q-IDN-TBD AD in Release 1 scope? | IDN-005 (B2) |
-| Q-IDN-TBD S5 option | IDN-001 (B2) |
-| Q-INV-TBD | INV-010 (B1) |
-| Q-INV-TBD D-257 contract | INV-003 (B1) |
-| Q-INV-TBD OQ-1 mapping shape | INV-001 (B1) |
-| Q-INV-TBD OQ-5 (lead decision) | INV-002 (B1) |
-| Q-INV-TBD RQ-1..16 | INV-008 (B1) |
-| Q-INV-TBD journal writer contract (D-214) | INV-005 (B1) |
-| Q-INV-TBD runtime INSERT grant | INV-007 (B1) |
-| Q-LIC-TBD | LIC-005 (B2) |
-| Q-LNX-TBD | LNX-002 (B2), LNX-003 (B2), LNX-004 (B2), LNX-005 (B2) |
-| Q-LNX-TBD scope | LNX-001 (B2) |
-| Q-MIG-TBD | MIG-005 (B1), MIG-006 (B1), MIG-007 (B1), MIG-008 (B1) |
-| Q-MIG-TBD D-578 | MIG-003 (B1), MIG-004 (B1) |
-| Q-PRT-TBD | PRT-001 (B1), PRT-003 (B1) |
-| Q-PRT-TBD AR-34 | PRT-002 (B1) |
-| Q-PUR-TBD | CDF-006 (B1), PUR-002 (B1) |
-| Q-PUR-TBD Q-CP4a-1..7 | PUR-001 (B1) |
-| Q-QA-TBD | QA-001 (B1), QA-002 (B1), QA-003 (B1), QA-005 (B2), QA-006 (B2), QA-007 (B2), QA-008 (B2), QA-010 (B2) |
-| Q-RPT-TBD | RPT-001 (B1), RPT-002 (B1), RPT-005 (B1) |
-| Q-SAL-TBD | SAL-002 (B1) |
-| Q-SAL-TBD Q-PT-1..5 | SAL-001 (B1) |
-| Q-SAL-TBD Q-S11 | SAL-003 (B1) |
-| Q-SAL-TBD Q-S11 activation of quotation/order | CDF-006 (B1) |
-| Q-SAL-TBD Q-S11/S13/S14 | SAL-001 (B1) |
-| Q-SEC-TBD | SEC-002 (B2), SEC-003 (B2), SEC-005 (B2) |
-| Q-TAX-TBD | TAX-001 (B1) |
-| Q-UI-TBD | QA-011 (B2), UI-002 (B2), UI-003 (B2), UI-004 (B2), UI-005 (B2), UI-006 (B2), UI-007 (B2) |
-| Q-UI-TBD CV-REF baseline status | UI-001 (B2) |
-| Q-UPD-TBD | UPD-002 (B2), UPD-003 (B2) |
-| Q-WIN-TBD | WIN-001 (B2), WIN-004 (B2), WIN-007 (B2), WIN-009 (B2) |
-| Q-WIN-TBD server models scope | WIN-011 (B2) |
+| Q-ACC-001 | ACC-001 (B1) |
+| Q-ACC-009 | AR-005 (B1) |
+| Q-ACC-010 | AR-007 (B1) |
+| Q-ACC-011 | AR-007 (B1) |
+| Q-ACC-013 | CDF-001 (B1) |
+| Q-ACC-015 | CDF-003 (B1) |
+| Q-ACC-016 | ACC-009 (B2), CASH-004 (B1) |
+| Q-ACC-017 | ACC-009 (B2) |
+| Q-ACC-021 | FX-004 (B1) |
+| Q-ADM-006 | ADM-005 (B1), ADM-006 (B1) |
+| Q-ADM-007 | ADM-005 (B1), ADM-006 (B1) |
+| Q-ADM-011 | ADM-008 (B1) |
+| Q-AR-001 | AR-002 (B1) |
+| Q-AR-002 | AR-001 (B1) |
+| Q-AR-004 | AR-002 (B1) |
+| Q-AR-005 | AR-004 (B1) |
+| Q-AR-006 | AR-003 (B1), AR-004 (B1) |
+| Q-AR-009 | AR-003 (B1) |
+| Q-BKP-002 | IDN-004 (B2) |
+| Q-BKP-005 | LNX-004 (B2) |
+| Q-CASH-001 | CASH-002 (B1) |
+| Q-CASH-002 | CASH-001 (B1) |
+| Q-CASH-004 | CASH-005 (B1) |
+| Q-CASH-005 | CASH-005 (B1) |
+| Q-CASH-006 | CASH-005 (B1) |
+| Q-CASH-007 | CASH-003 (B1), CASH-005 (B1) |
+| Q-CASH-009 | CASH-004 (B1) |
+| Q-CASH-010 | UI-004 (B2) |
+| Q-CASH-011 | CASH-006 (B1) |
+| Q-CASH-012 | CASH-006 (B1) |
+| Q-CDF-001 | CDF-005 (B1) |
+| Q-CDF-002 | CDF-005 (B1) |
+| Q-CDF-003 | CDF-005 (B1) |
+| Q-CDF-006 | CDF-001 (B1) |
+| Q-CDF-008 | CDF-002 (B1) |
+| Q-CDF-010 | PRT-002 (B1) |
+| Q-CDF-011 | PRT-002 (B1) |
+| Q-CDF-012 | PRT-002 (B1) |
+| Q-CDF-013 | CDF-004 (B1) |
+| Q-CDF-015 | CDF-004 (B1) |
+| Q-DSK-001 | DSK-001 (B2), DSK-002 (B2), DSK-003 (B2) |
+| Q-DSK-002 | WIN-007 (B2) |
+| Q-FX-002 | FX-001 (B1) |
+| Q-FX-004 | FX-003 (B1) |
+| Q-FX-005 | FX-003 (B1) |
+| Q-FX-007 | FX-002 (B1) |
+| Q-FX-008 | RPT-005 (B1), UI-006 (B2) |
+| Q-FX-009 | FX-001 (B1) |
+| Q-FX-011 | FX-004 (B1) |
+| Q-IDN-001 | IDN-001 (B2) |
+| Q-IDN-003 | IDN-005 (B2) |
+| Q-IDN-005 | IDN-002 (B2), IDN-003 (B2) |
+| Q-INV-001 | INV-001 (B1) |
+| Q-INV-002 | INV-003 (B1) |
+| Q-INV-003 | INV-002 (B1) |
+| Q-INV-005 | INV-003 (B1) |
+| Q-INV-006 | INV-003 (B1) |
+| Q-INV-007 | INV-007 (B1) |
+| Q-INV-008 | INV-007 (B1), INV-008 (B1) |
+| Q-INV-010 | INV-005 (B1) |
+| Q-INV-015 | INV-010 (B1) |
+| Q-LIC-005 | UI-007 (B2) |
+| Q-LIC-007 | MIG-007 (B1) |
+| Q-LIC-008 | LIC-005 (B2) |
+| Q-LNX-001 | LNX-001 (B2) |
+| Q-LNX-002 | LNX-002 (B2), LNX-005 (B2) |
+| Q-LNX-003 | LNX-003 (B2), LNX-005 (B2) |
+| Q-LNX-004 | LNX-004 (B2) |
+| Q-MIG-001 | MIG-003 (B1) |
+| Q-MIG-004 | MIG-003 (B1), MIG-004 (B1), MIG-005 (B1), MIG-006 (B1) |
+| Q-MIG-006 | MIG-004 (B1) |
+| Q-MIG-008 | MIG-008 (B1) |
+| Q-MIG-009 | MIG-008 (B1) |
+| Q-PRT-001 | PRT-001 (B1) |
+| Q-PRT-005 | PRT-001 (B1) |
+| Q-PRT-007 | PRT-001 (B1) |
+| Q-PUR-001 | PUR-001 (B1) |
+| Q-PUR-002 | PUR-001 (B1) |
+| Q-PUR-003 | PUR-001 (B1) |
+| Q-PUR-004 | PUR-001 (B1) |
+| Q-PUR-005 | PUR-001 (B1) |
+| Q-PUR-006 | PUR-001 (B1) |
+| Q-PUR-007 | PUR-001 (B1) |
+| Q-PUR-008 | PUR-001 (B1) |
+| Q-PUR-009 | PUR-002 (B1) |
+| Q-PUR-010 | PUR-002 (B1) |
+| Q-PUR-011 | PUR-002 (B1) |
+| Q-PUR-012 | CDF-006 (B1) |
+| Q-PUR-013 | PUR-002 (B1) |
+| Q-QA-003 | QA-008 (B2), QA-010 (B2) |
+| Q-QA-004 | QA-001 (B1), QA-002 (B1), QA-003 (B1), QA-005 (B2), QA-006 (B2) |
+| Q-QA-005 | QA-007 (B2) |
+| Q-QA-008 | QA-011 (B2) |
+| Q-QA-009 | SEC-002 (B2), SEC-003 (B2) |
+| Q-RPT-001 | RPT-001 (B1), RPT-002 (B1), UI-002 (B2) |
+| Q-RPT-002 | RPT-002 (B1) |
+| Q-RPT-006 | PRT-003 (B1) |
+| Q-RPT-007 | PRT-003 (B1), UI-003 (B2) |
+| Q-RPT-009 | RPT-005 (B1) |
+| Q-SAL-001 | CDF-006 (B1), SAL-001 (B1), SAL-003 (B1), UI-005 (B2) |
+| Q-SAL-007 | SAL-002 (B1) |
+| Q-SAL-008 | SAL-002 (B1) |
+| Q-SAL-009 | SAL-001 (B1) |
+| Q-SEC-001 | SEC-005 (B2) |
+| Q-SEC-002 | SEC-005 (B2) |
+| Q-SEC-003 | ACC-010 (B1), MIG-006 (B1) |
+| Q-SEC-005 | LNX-002 (B2), SEC-003 (B2) |
+| Q-SEC-006 | LNX-002 (B2) |
+| Q-SEC-007 | IDN-003 (B2), IDN-004 (B2), WIN-001 (B2) |
+| Q-SEC-009 | ACC-010 (B1) |
+| Q-TAX-001 | TAX-001 (B1) |
+| Q-TAX-002 | CDF-003 (B1), TAX-001 (B1) |
+| Q-UI-001 | QA-011 (B2), UI-002 (B2), UI-003 (B2), UI-004 (B2), UI-005 (B2), UI-006 (B2), UI-007 (B2) |
+| Q-UI-002 | QA-011 (B2) |
+| Q-UI-005 | UI-001 (B2) |
+| Q-UPD-003 | UPD-003 (B2) |
+| Q-UPD-004 | UPD-002 (B2), UPD-003 (B2) |
+| Q-WIN-002 | WIN-001 (B2) |
+| Q-WIN-003 | WIN-004 (B2) |
+| Q-WIN-004 | WIN-011 (B2) |
+| Q-WIN-005 | WIN-009 (B2), WIN-011 (B2) |
 
 ## 7. Migration-number order (PROPOSED; allocation belongs to the lead and `docs/INTEGRATION-STATUS.md`)
 
