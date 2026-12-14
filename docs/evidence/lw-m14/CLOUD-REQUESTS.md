@@ -22,5 +22,10 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 - Wiring (after `AddHasmBankReconciliationApi()` and `AddHasmCashAccounts()`): `builder.Services.AddHasmBankReconciliationReport();` / `app.MapBankReconciliationReportEndpoints();`
 - ACTIVATION BOUNDARY: `company.reconciliation.view` (temporary fail-closed, also for exports). Proposed: `company.reconciliation.export` (not privileged, company scope). Open item: list-matches read (NEEDS N-E-1).
 
+## M-F allocation read surface
+- Wiring: `AddHasmAllocationRead()` after `AddHasmReceivablesRead()`; `MapAllocationReadEndpoints()`.
+- ACTIVATION BOUNDARY: `company.receivables.view` (branch) is a temporary fail-closed boundary. Proposed code: `company.allocations.view` (not privileged, branch scope). Routes stay functions only until decided. Production composition gives `allocatableTypes: none` (empty suggestion).
+- Decision for Cloud: the open amount of a voucher or credit document is computed nowhere; the suggestion takes it as an unverified input.
+
 ## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.
