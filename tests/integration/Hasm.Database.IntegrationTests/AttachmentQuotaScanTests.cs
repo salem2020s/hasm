@@ -750,6 +750,26 @@ public class AttachmentQuotaScanTests : InventoryTestBase
     }
 
     [PostgresFact]
+    public async Task An_upload_scanned_clean_writes_the_clean_scan_row_in_its_own_transaction_and_a_later_scanner_outage_does_not_refuse_the_download()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        Svc = Make(on);
+        var id = Ok(await Up([.. Pdf, 61], name: "clean-up.pdf")).Id;                                                 // V-54: scanner ON, clean at upload
+        Assert.Equal((short)2, await ScanState(id));                                                                    // the evidence exists without any download
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{id}'"));      // the scan trigger wrote its history event
+        var scansAfterUpload = Volatile.Read(ref d.Scans);
+        Svc = Make(new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 }); // the scanner is now down
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, id, false)).IsOk);                                       // served on the recorded evidence, no scanner call
+        Assert.Equal(scansAfterUpload, Volatile.Read(ref d.Scans));
+        // scanner OFF: no row is invented (option A: nothing is labelled clean)
+        Svc = Make(new AttachmentScannerOptions());
+        var off = Ok(await Up([.. Pdf, 62], name: "off-up.pdf")).Id;
+        Assert.Null(await ScanState(off));
+    }
+
+    [PostgresFact]
     public async Task A_failed_or_unavailable_scan_records_nothing_and_a_retry_that_succeeds_serves_the_file_once_while_an_infected_result_replaces_nothing_back()
     {
         var d = Daemon(); d.Reply = "stream: OK";
