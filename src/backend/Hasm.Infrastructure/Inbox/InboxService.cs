@@ -106,7 +106,7 @@ public sealed class InboxService(AccessService access, IEnumerable<IApprovalInbo
     public async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, CancellationToken ct = default) =>
         await AlertsAsync(userId, companyId, await access.GetEffectivePermissionsAsync(userId, companyId, ct), ct);
 
-    private async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
+    internal async Task<InboxList<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, EffectivePermissions eff, CancellationToken ct)
     {
         var r = await FanOutAsync(alerts, s => s.Key, (s, t) => s.AlertsAsync(userId, companyId, eff, t), ct);
         return r with { Items = [.. r.Items.OrderBy(a => a.Source, StringComparer.Ordinal).ThenBy(a => a.Source == InboxSources.Cheque ? string.Empty : a.Key, StringComparer.Ordinal)] };   // sources order by source; a cheque alert keeps the due-soon route's own (stable) order: earliest due first, then number, then id; the other sources sort by key
