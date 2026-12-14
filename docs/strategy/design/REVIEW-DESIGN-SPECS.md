@@ -57,3 +57,26 @@ None.
 
 ## Verdict
 REQUEST CHANGES. Not usable as the basis of a UI slice until H-1..H-3 and M-1..M-11 are fixed (Per-task rule: Mediums fixed; Lows fixed or recorded). The specs remain derived documents: even when corrected they do not satisfy G1 by themselves.
+
+## Review disposition (correction pass, 2026-12-14)
+Author of the corrections: a Sonnet agent (not the reviewer). Each finding was checked against its cited evidence before editing. Opened in this pass: `adaptiveLayout.test.ts`, `Imports.tsx` `ImportWizard`, `App.tsx` route, `components.tsx` exports, `bank-reconciliation.md`, `sales-documents.md`, `PHASE-3.15-UI-CONTRACTS-FOR-CODEX.md`, `daily-transaction-report.md`, `commercial-reconciliation.md`, contract status lines, `AccessService.cs` codes, Revision 6 `Lab/lab.js` (installer, languages, prefs, reports), `INSTALLER-LANGUAGE-PLAN.md`, `IMPLEMENTATION-TRACKER.md`, Revision 5 `Lab/lab.js` step definitions (extracted from the zip), `ACCEPTANCE.md`, `DESIGN-FIDELITY-DOD.md`. NOT opened in this pass: any evidence PNG, the labs in a browser, Revision 4 images. Nothing was found to disagree with.
+
+| Finding | Disposition |
+|---|---|
+| H-1 DS-14 | FIXED: section 2 rewritten to the modal `ImportWizard` pattern, no new stepper, no `bounded`, ten-step lab flow with pilot step mapping, Sample column and lab actions, PR-477 review citation corrected. |
+| H-2 missing components | FIXED: DS-00 section 2 table of `NEW SHARED COMPONENT REQUEST (Cloud-owned, packages/ui)` (MultiSelectPicker, ChartView, OutlineTree, ProgressList/StepTimeline, Disclosure) each with a composition fallback; marked in DS-01, 03, 07, 08, 09, 10, 11, 12; README states Local may not create shared components. |
+| H-3 G1 route | FIXED: DS-00 section 7 and README rule 2 define the derived-spec + Cloud Opus fidelity review + acceptance rule, G1 recorded OPEN, never merged design-complete on a derived spec; nearest analogue named in every spec header. |
+| M-1 layout | FIXED: DS-00 section 1 uses the measured S0/tool-column modes, the 640 wide-panel case, 850 px as a journal-lines container query only. |
+| M-2 acceptance | FIXED: A1 uses the three DoD tool states plus navigation states; A9 0.95 width, A10 field width, A11 evidence layers. |
+| M-3 ExportGate | FIXED: removed as a frontend component; primitives listed; export codes via `Banner`, `ConfirmDialog`, `ErrorState`. Note: `ColumnChooser`/`useColumnVisibility` live in `packages/ui` (ListToolbar/ViewPreferences), listed there. |
+| M-4 route status | FIXED: DS-01 registry gains a Route status column; DS-02, 05, 06, 07, 10, 11, 12, 13, 16 carry status lines; unstated statuses are marked UNCONFIRMED. |
+| M-5 DS-02 | FIXED: "several groups", Approve per server state only, live sum removed. |
+| M-6 DS-05 | FIXED: `statement_file_already_imported`. |
+| M-7 DS-04 | FIXED: section 3 labelled PROPOSED, approver rule removed (workflow open). |
+| M-8 DS-01 lang | FIXED: UI language until the Revision 6 output render context lands; deferred requirement reported once (inventory row 26). |
+| M-9 inventory | FIXED: wording corrected, rows 14/15 re-labelled, rows 23-26 added (23, 24 owner-blocked and not specified; 26 deferred; 25 covered by DS-15). |
+| M-10 DS-15 | FIXED: single Revision 6 language step; deployment-naming conflict listed to report once to the owner. |
+| M-11 DS-10 | FIXED: one modal dialog and identical embedded-PDF behaviour on Web and Tauri; adapters confined to Download/Print. |
+| L-1 | FIXED (DS-03 codes). L-2 FIXED (D-477/D-497 and the 100 px shell target in DS-00). L-3 FIXED (DS-08 states the glossary gap). L-4 FIXED (DS-16 member count removed, `cannot_modify_self` and `last_administrator` named). L-5 FIXED (daily-transaction and commercial-reconciliation columns filled from their contracts). L-6 FIXED (README blocker reworded). |
+
+The specs remain derived documents and do not satisfy G1 by themselves; a Cloud Opus fidelity review of each UI slice is still required.

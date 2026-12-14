@@ -1,6 +1,6 @@
 # DS-06 Recurring documents: run management and cycle preview
 
-Label: CONTRACT-DERIVED (`recurring-documents.md`), NEEDS FIDELITY REVIEW. Task: T-UI-004 (1 unit). Limits of the contract (state them in the UI): no template or schedule table exists (migration 0073 holds only `recurring_run`), so there is NO create/edit/skip schedule UI; Retry is DISABLED (`501 recurring_retry_not_available`); `501 recurring_not_enabled` when the engine is off.
+Label: CONTRACT-DERIVED (`recurring-documents.md`), derived, needs fidelity review. Nearest approved analogue: shell/table baseline only (G1 OPEN). Route status: WIRED by the Cloud intake per `recurring-documents.md` line 3 (engine may be off: `501 recurring_not_enabled`). Task: T-UI-004 (1 unit). Limits of the contract (state them in the UI): no template or schedule table exists (migration 0073 holds only `recurring_run`), so there is NO create/edit/skip schedule UI; Retry is DISABLED (`501 recurring_retry_not_available`); `501 recurring_not_enabled` when the engine is off.
 
 ## 1. Screen: run management for one template
 Entry: from the template (route supplied by the recurring template owner) with `templateId`. Width policy `operational`. Tabs (simple, two groups): "Runs" (default) and "Preview".
