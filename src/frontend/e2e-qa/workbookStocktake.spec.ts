@@ -22,7 +22,16 @@ const DOC = { id: DOC_ID, status: 1, branchId: "b", warehouseId: "w1", countDate
   events: [{ id: 1, kind: 1, fromStatus: null, toStatus: 1, actorUserId: "u1", atUtc: STAMP, note: null }] };
 const SUMMARY = { id: DOC_ID, status: 1, number: null, countDate: "2026-03-05", branchId: "b", warehouseId: "w1", reference: "CNT-2026-17", lineCount: 1, countedLines: 1, varianceLines: 1, revision: 2, createdAtUtc: STAMP, updatedAtUtc: STAMP };
 
-async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[]) {
+const TRACKED_DOC = {
+  ...DOC,
+  lines: DOC.lines.map((line) => ({
+    ...line, itemCode: "PHONE-X", isSerial: true, countedQuantity: null,
+    tracking: Array.from({ length: 4 }, (_, i) => ({
+      serialId: `serial-${i}`, serial: `SN-100${i}`, countedQuantity: 1, bookQuantity: 1, variance: 0,
+    })),
+  })),
+};
+async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[], tracked = false) {
   const api = new MockApi("web");
   api.extraPermissions = ["company.stocktake.view", "company.stocktake.create"];
   await makeDeterministic(page);
@@ -36,7 +45,7 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, write
     if (path.endsWith("/capabilities")) return ok(route, { view: ["w1"], create: ["w1"], update: ["w1"], submit: ["w1"], approve: [], cancel: ["w1"] });
     if (path.endsWith("/warehouses")) return ok(route, { warehouses: W });
     if (path.endsWith("/items")) return ok(route, { items: [] });
-    return path.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { stocktakes: [SUMMARY], total: 1 });
+    return path.endsWith(DOC_ID) ? ok(route, tracked ? TRACKED_DOC : DOC) : ok(route, { stocktakes: [SUMMARY], total: 1 });
   });
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
@@ -115,7 +124,6 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const api = await enter(page, locale, t, writes);
       await openSaved(page);
       const sample = async (state: string) => {
-        if (vp.height !== 600) { await shot(page, api, `rm8a-${state}`); return; }
         await measureRestoredEditor(page, "stocktake", locale, state, "stk-header", "stk-line-0", "stk-actions");
         expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
         await expect(page.getByTestId("stk-header")).toBeInViewport({ ratio: 1 });
@@ -156,6 +164,40 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const pickerBox = (await picker.boundingBox())!;
       const actionBox = (await page.getByTestId("stk-actions").boundingBox())!;
       expect(pickerBox.y + pickerBox.height).toBeLessThanOrEqual(actionBox.y + 1);
+      expect(writes).toEqual([]);
+    });
+
+    if (vp.height <= 768) test("V-16: Tab reaches Add in the tracking panel above the action bar", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes, true);
+      await openSaved(page);
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-calculator").click();
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await page.locator("#stk-tracking-0").press("Enter");
+      const tracking = page.getByTestId("stk-tracking-panel");
+      await expect(tracking.locator("h2")).toBeFocused();
+      const lastRemove = tracking.getByRole("button", { name: `${t("stock.tracking_editor.remove")} 4`, exact: true });
+      for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
+      await expect(lastRemove).toBeFocused();
+      await page.keyboard.press("Tab");
+
+      const add = tracking.getByRole("button", { name: t("stock.tracking_editor.add"), exact: true });
+      await expect(add).toBeFocused();
+      await expect(add).toBeInViewport({ ratio: 1 });
+      const measure = () => add.evaluate((node) => {
+        const button = node.getBoundingClientRect();
+        const bar = document.querySelector("[data-testid=stk-actions]")!.getBoundingClientRect();
+        const x = button.left + button.width / 2;
+        const hits = [button.top + 1, button.bottom - 1].every((y) => node.contains(document.elementFromPoint(x, y)));
+        return { buttonBottom: button.bottom, barTop: bar.top, hits };
+      });
+      const geometry = await measure();
+      expect(geometry.buttonBottom).toBeLessThanOrEqual(geometry.barTop + 1);
+      expect(geometry.hits).toBe(true);
+      console.log(`V-16 ${locale} ${vp.name}: ${JSON.stringify(geometry)}`);
+      await noOverflow(page);
+      await shot(page, api, "v16-add-focused");
       expect(writes).toEqual([]);
     });
 

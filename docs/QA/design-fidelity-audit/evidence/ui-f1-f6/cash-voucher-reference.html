@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cash voucher editor reference</title>
+<link rel="stylesheet" href="../../../../../src/frontend/packages/ui/src/tokens.css">
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #172f32; background: #eef4f6; font: 14px/1.45 system-ui, sans-serif }
+.shell { display: grid; grid-template-columns: 182px minmax(0, 1fr); min-block-size: 100dvh }
+nav { background: var(--color-sidebar, #0b474a); color: white; padding: 18px 12px }
+nav strong { display: block; font-size: 22px; margin-block-end: 20px }
+nav span { display: block; padding: 10px 6px }
+nav span.label { display: inline; padding: 0 }
+nav span[aria-current] { border-radius: 6px; background: var(--color-sidebar-active, #0f766e) }
+header, .actions, .card, aside { background: white; border: 1px solid #d5e0e2; border-radius: 7px }
+header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-radius: 0 }
+header a { color: #0b474a }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; padding: 12px }
+article, aside { min-inline-size: 0 }
+aside { align-self: start; padding: 12px }
+.heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 10px }
+h1 { font-size: 20px; margin: 0 }
+h2 { font-size: 15px; margin: 0 0 8px }
+.card { padding: 12px; margin-block-end: 8px }
+.identity { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 8px }
+.identity strong { display: block }
+.badge { border-radius: 999px; padding: 2px 8px; background: #e7f2ef }
+.fields { display: flex; flex-wrap: wrap; gap: 6px 12px }
+label { display: grid; gap: 2px; min-inline-size: 8rem; flex: 1 1 8rem }
+input, button { font: inherit; color: inherit; min-block-size: 32px; border: 1px solid #c5d5d7; border-radius: 6px; background: white; padding: 4px 8px }
+input { inline-size: 100%; min-inline-size: 0 }
+button { cursor: pointer }
+button.primary, button[aria-selected="true"] { background: #0f766e; color: white; border-color: #0f766e }
+[role="tablist"] { display: flex; gap: 7px; margin-block-end: 8px }
+.table { overflow-x: auto }
+table { inline-size: 100%; border-collapse: collapse }
+th, td { padding: 6px; border-block-end: 1px solid #d5e0e2; text-align: start; white-space: nowrap }
+th { background: #f0f5f5 }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; inset-block-end: 0; padding: 8px }
+.calculator { margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid #d5e0e2 }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-block-start: 6px; direction: ltr }
+.keys span { text-align: center; background: #edf4f4; padding: 6px; border-radius: 4px }
+@media (max-width: 1122px) { .shell { grid-template-columns: 56px minmax(0, 1fr) } nav span { padding-inline: 3px } nav span.label, nav strong { display: none } }
+@media (max-height: 680px) { aside { max-block-size: calc(100dvh - 65px); overflow: auto } .keys span { padding: 3px } }
+@media (max-width: 850px) { .workspace { grid-template-columns: minmax(0, 1fr) } aside { max-block-size: none } }
+</style>
+<body>
+<script>
+const ar = new URLSearchParams(location.search).get("lang") === "ar";
+document.documentElement.lang = ar ? "ar" : "en";
+document.documentElement.dir = ar ? "rtl" : "ltr";
+const t = (en, arabic) => ar ? arabic : en;
+const field = (label, value, dir = "auto") => `<label>${label}<input readonly dir="${dir}" value="${value}"></label>`;
+const nav = [[t("Home", "الرئيسية"), "⌂"], [t("Accounting", "المحاسبة"), "▤"], [t("Cash vouchers", "سندات القبض والصرف"), "▣"]];
+document.body.innerHTML = `
+<div class="shell">
+<nav aria-label="${t("Workspace navigation", "التنقل في مساحة العمل")}"><strong>HASM</strong>${nav.map(([text, icon], i) => `<span ${i === 2 ? 'aria-current="page"' : ''}><b aria-hidden="true">${icon}</b> <span class="label">${text}</span></span>`).join("")}</nav>
+<div>
+<header><b>${t("Amal Co", "شركة الأمل")}</b><a href="?lang=${ar ? "en" : "ar"}">${t("العربية", "English")}</a></header>
+<main class="workspace">
+<article>
+<div class="heading"><h1>${t("Cash receipt voucher", "سند قبض نقدي")}</h1><a href="#voucher-list">${t("Back to vouchers", "العودة إلى السندات")}</a></div>
+<section class="card" id="voucher" aria-labelledby="identity">
+<div class="identity"><strong id="identity">${t("Voucher details", "بيانات السند")} · <bdi dir="ltr">RC-0017</bdi></strong><span class="badge">${t("Draft", "مسودة")}</span></div>
+<div class="fields">
+${field(t("Kind", "النوع"), t("Receipt", "قبض"))}
+${field(t("Cash account", "الحساب النقدي"), t("Main cash", "الصندوق الرئيسي"))}
+${field(t("Date", "التاريخ"), '2026-03-31', 'ltr')}
+${field(t("Party", "الطرف"), t("Sample Trading", "شركة نموذج للتجارة"))}
+${field(t("Reference", "المرجع"), 'RC-0017', 'ltr')}
+</div>
+<p><strong>${t("Total", "الإجمالي")}</strong> <bdi dir="ltr">125.003 JOD</bdi></p>
+<details><summary>${t("Note", "ملاحظة")}</summary><p>${t("Receipt recorded for the selected party.", "سُجل القبض للطرف المحدد.")}</p></details>
+</section>
+<div role="tablist" aria-label="${t("Voucher sections", "أقسام السند")}">
+<button id="tab-lines" type="button" role="tab" aria-selected="true" aria-controls="lines">${t("Lines", "الأسطر")}</button>
+<button id="tab-history" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="history">${t("History", "السجل")}</button>
+</div>
+<section class="card" id="lines" role="tabpanel" aria-labelledby="tab-lines">
+<div class="table" tabindex="0" role="region" aria-label="${t("Voucher lines", "بنود السند")}"><table>
+<thead><tr><th scope="col">#</th><th scope="col">${t("Counter account", "الحساب المقابل")}</th><th scope="col">${t("Amount", "المبلغ")}</th><th scope="col">${t("Description", "الوصف")}</th><th scope="col">${t("Actions", "الإجراءات")}</th></tr></thead>
+<tbody><tr><th scope="row">1</th><td>${t("Receivables", "الذمم المدينة")}</td><td><bdi dir="ltr">125.003</bdi></td><td>${t("March payment", "دفعة مارس")}</td><td><button type="button">${t("Remove line 1", "حذف السطر 1")}</button></td></tr></tbody></table></div>
+<p><button type="button">${t("Add a line", "إضافة سطر")}</button></p>
+</section>
+<section class="card" id="history" role="tabpanel" aria-labelledby="tab-history" hidden><details><summary>${t("Activity", "النشاط")}</summary><p>${t("Draft created.", "تم إنشاء المسودة.")}</p></details><p><bdi dir="ltr">2026-03-31 10:00</bdi> · ${t("Created", "إنشاء")}</p></section>
+<div class="actions">
+<button type="button">${t("Close", "إغلاق")}</button>
+<button type="button" class="primary">${t("Save", "حفظ")}</button>
+<button type="button">${t("Submit", "إرسال")}</button>
+<button type="button">${t("Cancel voucher", "إلغاء السند")}</button>
+</div>
+<section class="card" id="voucher-list" aria-labelledby="voucher-list-title">
+<h2 id="voucher-list-title">${t("Cash vouchers", "السندات النقدية")}</h2>
+<div class="table" tabindex="0" role="region" aria-labelledby="voucher-list-title"><table><thead><tr><th scope="col">${t("Number", "الرقم")}</th><th scope="col">${t("Kind", "النوع")}</th><th scope="col">${t("Date", "التاريخ")}</th><th scope="col">${t("Total", "الإجمالي")}</th><th scope="col">${t("Status", "الحالة")}</th></tr></thead>
+<tbody><tr><th scope="row"><bdi dir="ltr">RC-0017</bdi></th><td>${t("Receipt", "قبض")}</td><td><bdi dir="ltr">2026-03-31</bdi></td><td><bdi dir="ltr">125.003 JOD</bdi></td><td>${t("Draft", "مسودة")}</td></tr></tbody></table></div>
+</section>
+</article>
+<aside aria-label="${t("Workspace tools", "أدوات مساحة العمل")}">
+<h2>${t("Workspace tools", "أدوات مساحة العمل")}</h2><p>${t("Panel width", "عرض اللوحة")} · <bdi dir="ltr">320 px</bdi></p>
+<button type="button">${t("Learning Mode", "وضع التعلّم")}</button> <strong>${t("Information Panel", "لوحة المعلومات")}</strong>
+<p>${t("Voucher status", "حالة السند")} · ${t("Draft", "مسودة")}</p>
+<p>${t("Currency", "العملة")} · <bdi dir="ltr">JOD</bdi></p>
+<div class="calculator" aria-label="${t("Calculator placement preview", "معاينة موضع الحاسبة")}"><h2>${t("Calculator", "الحاسبة")}</h2><input aria-label="${t("Calculator display", "شاشة الحاسبة")}" readonly dir="ltr" value="0">
+<div class="keys" aria-hidden="true">${["7","8","9","÷","4","5","6","×","1","2","3","−","0",".","=","+"].map(v=>`<span>${v}</span>`).join("")}</div></div>
+</aside>
+</main></div></div>`;
+const tabList = [...document.querySelectorAll('[role="tab"]')];
+function select(index) {
+  tabList.forEach((tab, i) => {
+    tab.setAttribute("aria-selected", String(i === index));
+    tab.tabIndex = i === index ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = i !== index;
+  });
+}
+tabList.forEach((tab, i) => {
+  tab.addEventListener("click", () => select(i));
+  tab.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i;
+    select(next); tabList[next].focus();
+  });
+});
+</script>
+</body>
+</html>

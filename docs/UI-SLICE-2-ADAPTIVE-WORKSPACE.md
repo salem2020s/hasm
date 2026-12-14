@@ -11,7 +11,7 @@ Scope: `docs/UI-DESIGN-IMPLEMENTATION-ROADMAP.md` row 2. Baseline: the owner-app
 | Responsive rule | One media query, `max-width: 48rem` (viewport). Below it navigation and panels are drawers; above it everything is docked, whatever the real width. |
 | State preservation tests | Existing tests cover region show/hide/collapse and the phone drawer. Nothing exercised the real width or combined tool states. |
 
-## 2. Gap list (what slice 2 implements)
+## 2. Original gaps addressed by slice 2
 
 1. Layout decisions use the viewport, not the width the workspace actually has. With a 320px panel at 960px the editor was about 400px wide and nothing folded.
 2. No navigation fold: the 15rem sidebar always took its width (package: icon rail first).
@@ -25,9 +25,9 @@ Not in scope, recorded: floating / side-docked calculator (package feature; need
 
 ## 3. Rules implemented (pure state machine `packages/ui/src/adaptiveLayout.ts`)
 
-Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus Mode, secondary {visible, collapsed, size}, bottom {visible}. Output: modes of navigation, secondary and bottom. Constants mirror the package: editor preferred 620, minimum 560, folded strip 44, rail 56 (sidebar full is HASM's 15rem = 240).
+Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus Mode, secondary {visible, collapsed, size}, bottom {visible}. Output: modes of navigation, secondary and bottom. Constants mirror the package: editor preferred 620, minimum 560, folded strip 44, rail 56 and expanded navigation 182 CSS px after the F-1 owner decision.
 
-1. Navigation folds first: if `width - 240 - panel < 620` with a panel docked, or `width - 240 < 560` with none (so tablets keep the full sidebar: the mobile-shell contract "768 portrait uses the drawer; 820 and landscape keep the desktop sidebar" is unchanged and pinned by `adaptiveLayout.test.ts` and `e2e/mobile-shell.spec.ts`; the package value 620 applies where a panel competes for width), the sidebar becomes a 56px icon rail. A click on the rail or the top-bar menu button opens the full menu as the existing modal drawer (focus trap, Escape, focus return).
+1. Navigation folds first: if `width - 182 - panel < 620` with a panel docked, or `width - 182 < 560` with none (the 768 px phone cutoff is covered by `e2e/mobile-shell.spec.ts`), the sidebar becomes a 56px icon rail. A click on the rail or the top-bar menu button opens the full menu as the existing modal drawer (focus trap, Escape, focus return).
 2. A docked panel becomes a modal drawer, at its chosen width (max 90vw), when `width - navWidth - panel < 560`. Escape or the backdrop folds it (collapsed strip, state and content kept); the close button hides it.
 3. A folded panel is a 44px strip and never a drawer. The bottom region is always docked under the editor (max 34vh) and never changes the nav/panel decision.
 4. Focus Mode hides navigation and panels (state untouched). Phone viewport (48rem) keeps the previous drawer behaviour unchanged. An unmeasured width (no layout engine, first paint) folds nothing.
@@ -46,8 +46,17 @@ Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus 
 | Drawer is at most 90vw wide (package: 80% of the shell) | The drawer is a viewport-level modal with a backdrop, so the visible strip of the dimmed page is measured against the window, and 640px must stay reachable at 960px. |
 | One content breakpoint (`@container work`, 48rem) instead of the package's 1080px and 850px steps | HASM screens already have one phone rule set; moving them to the container keeps their tested behaviour and only changes what they measure. The two package steps belong with the journal/table reflow slice. |
 | Bottom region is capped at 34vh also at 960x600 (about 204px) | Package rule; the region body scrolls, and the editor keeps two thirds of the height. The user can fold or close it. |
-| Preferred editor width is 620 only beside a panel (560 with none) | The existing tablet contract (820px keeps the sidebar) predates the package; its sidebar is 240px, not 182px, so 620 would have folded it at 820. |
-| Nav width 240px (package 182px) | HASM's existing sidebar token (`--sidebar-width: 15rem`). |
+| Preferred editor width is 620 beside a panel and 560 with none | Docked tools compete for space. The 560 px editor minimum applies before panels adapt. |
+| Adjustable tool column | F-1 supersedes the original slice's splitter-only decision. The tool column defaults to 320 CSS px, and the existing keyboard/pointer width slider retains the 240–640 px range. |
+
+### F-1 and F-3 owner reconciliation
+
+- **Navigation.** The R5 lab used a 154 px expanded navigation and a 128 px reduced navigation. The previous production shell used 240 px expanded. F-1 selects the R3 182 px expanded navigation and 56 px icon rail. At 960×600 with tools docked the workspace uses the rail. The mobile drawer cutoff remains 768 px.
+- **Tools.** The R5 lab used a 205 px tool column and 170 px in its reduced layout. F-1 selects the R3 320 px default and retains the adjustable 240–640 px production slider. Dock and drawer decisions still preserve the 560 px minimum editor width.
+- **Operational content.** At 1920 px without tools, the 182 px navigation yields a 1738 px operational editor and the content fills 100% of it. DF-03 still pins both 1680 px from the previous 240 px navigation and 100% coverage. An owner-authorized width-pin decision is required to reconcile the gate.
+- **Information height.** F-3 supersedes R3 RG-4's fixed 28% height budget. The panel uses spare visible height after reserving the tool bay, with a keyboard-scrollable viewport when its content exceeds the budget. At 1366×768 and 960×600, the docked calculator still causes partial rows at rest. The follow-up is tracked in the evidence record.
+
+[Owner decisions D-610 and D-612](OWNER-DIRECTIVE-RECORD-2026-12-13.md#conflicts-and-escalations) · [AR/EN measurements and comparisons](QA/design-fidelity-audit/evidence/ui-f1-f6/README.md)
 
 ## 4a. Coordination and stability rules (review of PR 416)
 

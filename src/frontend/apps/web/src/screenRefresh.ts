@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { registerScreenAction } from "./commands/screenBinding";
 
 /**
@@ -11,5 +11,15 @@ export function useScreenRefresh(reload: () => unknown, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
     return registerScreenAction("refresh", () => { void Promise.resolve(latest.current()).catch(() => undefined); });
+  }, [enabled]);
+}
+
+/** Exposes the same editor-opening action and availability as the active list's New button. */
+export function useScreenCreate(openEditor: () => void, enabled: boolean): void {
+  const latest = useRef(openEditor);
+  latest.current = openEditor;
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    return registerScreenAction("create", () => latest.current());
   }, [enabled]);
 }

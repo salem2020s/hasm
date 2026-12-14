@@ -1,9 +1,9 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
+import { Tabs, TableViewport, Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -18,7 +18,7 @@ import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDat
  * currency (D-211 Q7); the server and PostgreSQL decide that, the branch permission for BOTH accounts, the active-account rules, optimistic concurrency (If-Match) and idempotent creation. States: draft, submitted, cancelled
  * ONLY: there is no approval, number, journal entry or balance (D-214) and none is offered. A submitted transfer can only be cancelled, with a reason. The screen is a simple form: no tabs.
  */
-type Editor = { mode: "new" } | { mode: "open"; transfer: CashTransfer };
+type Editor = { mode: "new"; session: number } | { mode: "open"; transfer: CashTransfer };
 const P = "company.cashtransfers";
 
 interface Form { fromAccountId: string; toAccountId: string; date: string; amount: string; reference: string; note: string }
@@ -49,6 +49,7 @@ export function CashTransfersPage() {
   const [status, setStatus] = useState<"all" | CashDocStatus>("all");
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const newSession = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<unknown>(null);
   const [linkAttempt, retryLink] = useState(0);
@@ -84,6 +85,8 @@ export function CashTransfersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  const openNew = () => openEditor({ mode: "new", session: ++newSession.current });
+  useScreenCreate(openNew, !!(!editor && !linked && items && lookups && auth.canAny(`${P}.create`) && creatableAccounts(lookups, auth.canOnBranch).length >= 2));
   if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
   if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
   if (linked && !linkLoaded) return <Loading />;
@@ -101,7 +104,7 @@ export function CashTransfersPage() {
       <PageHeader
         title={t("cashx.title")}
         description={t("cashx.subtitle")}
-        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={() => openEditor({ mode: "new" })}>{t("cashx.new")}</button>}
+        actions={canNew && <button type="button" className="primary" disabled={creatable.length < 2} onClick={openNew}>{t("cashx.new")}</button>}
       />
       {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
       {loadError && <Banner kind="error">{loadError}</Banner>}
@@ -155,12 +158,11 @@ export function CashTransfersPage() {
 
       {editor && (
         <TransferForm
-          key={editor.mode === "open" ? editor.transfer.id : "new"}
+          key={editor.mode === "open" ? editor.transfer.id : `new-${editor.session}`}
           initial={editor.mode === "open" ? editor.transfer : null}
           lookups={lookups}
           onClose={() => guard(() => { if (linked) navigate(linked.base); else setEditor(null); })}
           onChanged={changed}
-          onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", transfer: v }); }}
           onNotice={setNotice}
         />
       )}
@@ -168,8 +170,8 @@ export function CashTransfersPage() {
   );
 }
 
-function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotice }: {
-  initial: CashTransfer | null; lookups: CashLookups; onClose: () => void; onChanged: (v: CashTransfer) => void; onCreated: (v: CashTransfer, message: string) => void; onNotice: (m: string | null) => void;
+function TransferForm({ initial, lookups, onClose, onChanged, onNotice }: {
+  initial: CashTransfer | null; lookups: CashLookups; onClose: () => void; onChanged: (v: CashTransfer) => void; onNotice: (m: string | null) => void;
 }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
@@ -230,7 +232,12 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     }
   }
 
+  const linked = useDocumentRoute();
+  const [tab, setTab] = useState(linked ? "history" : "editor");
+  const historyActivity = useHistoryActivity(current, tab === "history");
+
   async function save(e: FormEvent) {
+    setTab("editor");
     e.preventDefault();
     if (!canEdit) return;
     const v = validate();
@@ -241,9 +248,12 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       if (current === null) {
         const saved = await auth.api.createCashTransfer({ ...body(), fromAccountId: form.fromAccountId, toAccountId: form.toAccountId, idempotencyKey: createKey.keyFor(signature(form)) });
         createKey.rotate();
-        onCreated(saved, saved.replayed ? t("cashx.replayed") : t("cashx.created"));
+        apply(saved);
+        onNotice(saved.replayed ? t("cashx.replayed") : t("cashx.created"));
       } else {
-        apply(await auth.api.updateCashTransfer(current.id, { ...body(), fromAccountId: current.fromAccountId, toAccountId: current.toAccountId }, current.revision));
+        const saved = await auth.api.updateCashTransfer(current.id, { ...body(), fromAccountId: current.fromAccountId, toAccountId: current.toAccountId }, current.revision);
+        historyActivity.acknowledgeOwnChange(saved);
+        apply(saved);
         onNotice(t("cashx.updated"));
       }
     } catch (err) { failure(err); } finally { setBusy(false); }
@@ -252,7 +262,11 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
   async function act(call: (v: CashTransfer) => Promise<CashTransfer>, message: string) {
     if (!current) return;
     setBusy(true); setError(null); setConflict(false); onNotice(null);
-    try { apply(await call(current)); onNotice(message); } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
+    try {
+      const updated = await call(current);
+      historyActivity.acknowledgeOwnChange(updated);
+      apply(updated); onNotice(message);
+    } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
   }
 
   async function reloadLatest() {
@@ -272,9 +286,31 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     </Field>
   );
 
+  const editorFields = <>
+    <div className="field-row">
+      {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
+      {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
+    </div>
+    {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
+    {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+    <div className="field-row">
+      <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
+        {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
+      </Field>
+      <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
+        {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}
+      </Field>
+      <Field id="cx-reference" size="M" label={t("cashx.reference")} error={errors.reference}>
+        {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => set("reference", e.target.value)} />}
+      </Field>
+      <Field id="cx-note" size="Fluid" label={t("cashx.note")} error={errors.note}>
+        {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}
+      </Field>
+    </div>
+  </>;
+
   return (
     <Card title={isNew ? t("cashx.form_new") : t("cashx.form_edit")}>
-      {current && <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} />}
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
@@ -285,27 +321,13 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashx.form_section")}>
-        <div className="field-row">
-          {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
-          {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
-        </div>
-        {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
-        {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
-        <div className="field-row">
-          <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
-            {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
-          </Field>
-          <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
-            {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}
-          </Field>
-          <Field id="cx-reference" size="M" label={t("cashx.reference")} error={errors.reference}>
-            {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => set("reference", e.target.value)} />}
-          </Field>
-          <Field id="cx-note" size="Fluid" label={t("cashx.note")} error={errors.note}>
-            {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}
-          </Field>
-        </div>
-        {current && <Card title={t("cashd.history")}><EventsTable events={current.events} format={format} /></Card>}
+        <Tabs hideSingleTab label={t("cashx.form_section")} value={tab} onChange={setTab} testId="cx-tabs" initialFocus={linked ? "history" : undefined} tabs={[
+          { id: "editor", label: t("nc.editor"), dirty, content: editorFields },
+          ...(current ? [{ id: "history", label: t("cashd.history"), activityLabel: historyActivity.label, content: <>
+            <DocumentActivity source="cash_transfer" id={current.id} revision={current.revision} active={tab === "history"} />
+            <Card title={t("cashd.history")}><EventsTable events={current.events} format={format} /></Card>
+          </> }] : []),
+        ]} />
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions">
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>

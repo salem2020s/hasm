@@ -1,0 +1,16 @@
+# December 14 RM-8 review handover
+
+Baseline main is `854c980db58745731275a1da000f3a412d528231`. The [ready register](https://github.com/salem2020s/hasm/blob/docs/rm8-ready/docs/QA/design-fidelity-audit/RM-8-READY-2026-12-14.md) informed the scope. Browser fixtures use synthetic authorized sessions in the production frontend. S0 has no tools, S1 adds Calculator, and S2 adds Learning Mode and Information Panel.
+
+| Requirement | Implementation and evidence |
+|---|---|
+| RM-8a-1/2/3 | Existing Stocktake, Stock Documents and Commercial Documents workbook suites verify header, complete first line, footer reachability and page geometry in both locales at all three viewport sizes. |
+| RM-8b | Chart, Parties and Import History were already within budget at 960×600. Stock Balance advanced filters open via the shared disclosure and start collapsed in a short window. The Cheque Register uses compact vertical filter spacing. In the first baseline run the combined AR stock and cheque row bottoms were 713.1 and 614.9 px. The corresponding EN stock row bottom was 712.0 px. |
+| RM-8d | The geometry workflow on main already runs all 12 tab-strip cases and validates the executed cases. Its workflow and protected pins are identical in the RM-8-only branch. |
+| R5-3b | Recounted 21 Refresh registrations across 20 modules. The 15 list screens with a standard New action share their existing editor opener with the registry. The permission, readiness and editor checks still govern that action. Stock Documents uses its existing primary receipt opener. This binds opening forms, with all saves remaining in their existing flows. |
+| R5-4a | The R5 Find, Calculator and Information Panel controls appear on the wide strip or in the ordered overflow at smaller widths. The user can set an empty order, reorder, reset or pin up to six available commands. Locale-aware arrow navigation and Home/End work in the strip and the existing menu handles overflow navigation. Older command-palette pins keep their original preference behavior. |
+| R5-B4/B6 and File → Import | The approved fixture opens the wizard before checking the source control. The merged per-batch data error view reads status-filtered invalid/conflict rows through `GET /api/v1/company/imports/{id}/rows`. The browser tests exercise it with mocked responses and check authorization-independent presentation, including absence of resolution controls. A consolidated cross-batch error report lacks a verified API. |
+
+[LW-M6 Cloud handoff at 414de2cf](https://github.com/salem2020s/hasm/blob/414de2cfb4e2d9208abafd510a37f51de1037036/docs/evidence/lw-m6/CODEX-UI-HANDOFF.md) was inspected. The handoff branch is 12 commits ahead of the checked main, and the proposed report routes are absent from main. The designer is explicitly held behind 501 and owner decisions. The party statement also has a documented 501 dependency. The existing Cheque Register and open receivables/payables read views stay on their merged contracts. No LW-M6 endpoint bindings were added.
+
+R5-2b snapshot, R5-B3 reviewer queue, R5-4b server persistence, R5-B5 template contract and the other RM-8f prerequisites remain tracked separately. Native Windows/Tauri and PostgreSQL are separate acceptance gates. Browser geometry and accessibility results apply to the production bundle exercised with fixture data.

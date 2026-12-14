@@ -1,12 +1,12 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
-import { TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
+import { Tabs, TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RecordHead, RowAction, requireTotal, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
 import { calcInsertField } from "../calculator/insertTarget";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
@@ -128,6 +128,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const linked = useDocumentRoute();
   const [refused, setRefused] = useState(false);
   const [entry, setEntry] = useState<JournalEntry | null>(null);
+  const [tab, setTab] = useState(linked ? "history" : "editor");
+  const historyActivity = useHistoryActivity(entry?.entry ?? null, tab === "history");
   const [loadError, setLoadError] = useState<string | null>(null);
   const defaultBranch = lookups.branches.find((b) => b.isMain)?.id ?? lookups.branches[0]?.id ?? "";
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -191,6 +193,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   };
 
   async function save(e?: FormEvent) {
+    setTab("editor");
     e?.preventDefault();
     if (!formOk) {
       emit(() => ({ type: "validationRejected", target: "journal.save-draft", code: !date ? "date_missing" : !branchId ? "branch_missing" : lines.length < 2 ? "lines_min_two" : problemCode(problems.find(Boolean) ?? "") }));
@@ -210,13 +213,14 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       }
       // Confirmed by the API: only now does the assistant learn of a save (with the new revision).
       emit(() => ({ type: "draftSaveSucceeded", requestId, status: result.entry.status, revision: result.entry.revision }));
+      historyActivity.acknowledgeOwnChange(result.entry);
       apply(result);
       return result;
     }, t("jrn.saved"));
     if (saved && !entry) onOpen(saved.entry.id);
   }
 
-  const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); apply(r); return r; }, message);
+  const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); historyActivity.acknowledgeOwnChange(r.entry); apply(r); return r; }, message);
 
   const retry = useLoadRetry(load, (!id || !!entry) && !loadError);
   if (linked && refused) return <LinkedDocumentUnavailable base={linked.base} />;
@@ -290,6 +294,40 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
     );
   };
 
+  const linesEditor = (
+    <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
+      <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" stickyHeader={false} columns={[
+        { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account"), className: "jrn-col-acct" }, { key: "description", header: t("jrn.line_description"), className: "jrn-col-desc" }, { key: "currency", header: t("jrn.currency"), className: "jrn-col-currency" },
+        { key: "debit", header: t("jrn.debit"), numeric: true, className: "jrn-col-amt" }, { key: "credit", header: t("jrn.credit"), numeric: true, className: "jrn-col-amt" }, { key: "branch", header: t("jrn.branch"), className: "jrn-col-branch" }, { key: "extras", header: t("jrn.extras") },
+      ]} footer={[...sums.entries()].map(([cur, s]) => (
+        <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num" data-label={t("jrn.debit")}><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num" data-label={t("jrn.credit")}><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
+      ))}>
+        {lines.map(lineView)}
+      </DataTable>
+      {Object.entries(runner.fields).filter(([k]) => k.startsWith("lines")).map(([k, v]) => <p key={k} className="field-error">{k}: {v}</p>)}
+      {editable && (
+        <div className="jrn-metrics" data-testid="jrn-metrics" data-tour="journal.difference">
+          {[...sums.entries()].map(([cur, s]) => {
+            const diff = sumDifference(s.debit, s.credit);
+            return (
+              <span key={cur} className="jrn-metric" data-testid={`jrn-diff-${cur}`}>
+                {(sums.size > 1 || cur !== base) && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
+                {sums.size === 1 && cur === base && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {entry && (
+        <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
+          {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
+        </p>
+      )}
+      {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
+      {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
+    </Card>
+  );
+
   return (
     <>
       <PageHeader title={h ? `${t("jrn.entry")} ${h.number ?? t("jrn.no_number")}` : t("jrn.new")} description={h ? t(`jrn.status.${h.status}`) : t("jrn.new_hint")} actions={<button type="button" onClick={onBack}>{t("jrn.back")}</button>} />
@@ -309,7 +347,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         </Card>
       )}
       <form onSubmit={save} noValidate data-testid="jrn-form">
-        <Card title={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
+        <RecordHead label={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
           <fieldset className="jrn-head-fields field-row" disabled={!editable || runner.busy}>
             <Field id="jrn-date" size="S" tour="journal.date" fieldHelp="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => { mark(() => setDate(e.target.value)); if (e.target.value) emit(() => ({ type: "fieldCommitted", target: "journal.date" })); }} />}</Field>
             <Field id="jrn-branch" size="M" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
@@ -317,38 +355,25 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             </Field>
             <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
-        </Card>
-        <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
-          <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" stickyHeader={false} columns={[
-            { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account"), className: "jrn-col-acct" }, { key: "description", header: t("jrn.line_description"), className: "jrn-col-desc" }, { key: "currency", header: t("jrn.currency"), className: "jrn-col-currency" },
-            { key: "debit", header: t("jrn.debit"), numeric: true, className: "jrn-col-amt" }, { key: "credit", header: t("jrn.credit"), numeric: true, className: "jrn-col-amt" }, { key: "branch", header: t("jrn.branch"), className: "jrn-col-branch" }, { key: "extras", header: t("jrn.extras") },
-          ]} footer={[...sums.entries()].map(([cur, s]) => (
-            <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num" data-label={t("jrn.debit")}><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num" data-label={t("jrn.credit")}><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
-          ))}>
-            {lines.map(lineView)}
-          </DataTable>
-          {Object.entries(runner.fields).filter(([k]) => k.startsWith("lines")).map(([k, v]) => <p key={k} className="field-error">{k}: {v}</p>)}
-          {editable && (
-            <div className="jrn-metrics" data-testid="jrn-metrics" data-tour="journal.difference">
-              {[...sums.entries()].map(([cur, s]) => {
-                const diff = sumDifference(s.debit, s.credit);
-                return (
-                  <span key={cur} className="jrn-metric" data-testid={`jrn-diff-${cur}`}>
-                    {(sums.size > 1 || cur !== base) && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
-                    {sums.size === 1 && cur === base && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-          {entry && (
-            <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
-              {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
-            </p>
-          )}
-          {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
-          {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
-        </Card>
+        </RecordHead>
+        {h ? <Tabs label={t("jrn.entry")} value={tab} onChange={setTab} testId="jrn-tabs" initialFocus={linked ? "history" : undefined} tabs={[
+          { id: "editor", label: t("nc.editor"), dirty, content: linesEditor },
+          { id: "history", label: t("jrn.history"), activityLabel: historyActivity.label, content: <>
+            <DocumentActivity source="journal" id={h.id} revision={h.revision} active={tab === "history"} />
+            {entry && entry.approvals.length > 0 && (
+              <Card title={t("jrn.approvals")}>
+                <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
+                <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
+              </Card>
+            )}
+            {entry && (
+              <Card title={t("jrn.history")}>
+                <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
+                <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
+              </Card>
+            )}
+          </> },
+        ]} /> : linesEditor}
         {runner.error && <Banner kind="error" testId="jrn-error">{runner.error}</Banner>}
         {runner.conflict && <Banner kind="warning" testId="jrn-conflict">{t("common.conflict")}</Banner>}
         {runner.notice && <Banner kind="success" testId="jrn-notice">{runner.notice}</Banner>}
@@ -369,19 +394,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, true, v || null, e.entry.revision), t("jrn.decision_recorded")); }} />}
       {prompt === "reject" && entry && <Prompt title={t("jrn.reject")} label={t("jrn.reject_reason")} confirm={t("jrn.reject")} required kind="text" onCancel={() => setPrompt(null)}
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, false, v, e.entry.revision), t("jrn.decision_recorded")); }} />}
-      {h && <DocumentActivity source="journal" id={h.id} revision={h.revision} />}
-      {entry && entry.approvals.length > 0 && (
-        <Card title={t("jrn.approvals")}>
-          <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-          <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
-        </Card>
-      )}
-      {entry && (
-        <Card title={t("jrn.history")}>
-          <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-          <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
-        </Card>
-      )}
+
     </>
   );
 }
@@ -438,6 +451,8 @@ export function JournalPage() {
 
   const retry = useLoadRetry(load, !!list && !!lookups && !loadError);
   useScreenRefresh(load, screen.kind === "list");   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => setScreen({ kind: "entry", id: null, adjustsId: null });
+  useScreenCreate(openNew, !!(screen.kind === "list" && !loadError && lookups && list?.can.create));
   if (loadError) return <ErrorState title={t("jrn.title")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (!list || !lookups) return <Loading title={t("jrn.title")} />;
 
@@ -452,7 +467,7 @@ export function JournalPage() {
   const summary: ReactNode = summaryParts.length ? summaryParts.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>) : t("common.all");
   return (
     <>
-      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
+      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={openNew}>{t("jrn.new")}</button> : undefined} />
       <Card>
         <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
           <ListToolbar pager={pager} testId="jrn-toolbar" dirty={JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) || JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTERS)} onClear={() => { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }}

@@ -8,7 +8,7 @@ import { LOCALES, OUT, WORKSPACE_VIEWPORTS, makeDeterministic, settle, type Loca
 /**
  * Field size roles (Revision 4, slice R4-1): geometry of the journal header (date S, branch M, description Fluid) in Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600,
  * with the tools closed and with the calculator and the learning panel open. It MEASURES (qa-artifacts/r4-1/<R4_LABEL>-<locale>-<viewport>-<state>.json, plus a viewport PNG) and asserts the
- * contract of the design: one row where it fits, date 168 CSS px and description 612 px (+/- 2) at 1366x768 tools closed, no width change per keystroke, the full long value editable.
+ * contract of the design: one row where it fits, date 168 CSS px and description 670 px (+/- 2) at 1366x768 tools closed, no width change per keystroke, the full long value editable.
  * R4_LABEL=before is used to record the pre-change layout, where the geometry assertions do not apply (R4_MEASURE_ONLY=1).
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
@@ -75,7 +75,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(date && branch && desc).toBeTruthy();
       if (state === "closed" && vp.name === "1366x768") {
         expect(Math.abs(date!.w - 168), `date ${date!.w}`).toBeLessThanOrEqual(2);
-        expect(Math.abs(desc!.w - 612), `description ${desc!.w}`).toBeLessThanOrEqual(2);
+        expect(Math.abs(desc!.w - 670), `description ${desc!.w}`).toBeLessThanOrEqual(2);
       }
       if (state === "closed") {   // date, branch and description in one row (same top within a pixel)
         expect(Math.abs(date!.y - branch!.y)).toBeLessThan(1);

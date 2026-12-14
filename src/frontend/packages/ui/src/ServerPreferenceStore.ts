@@ -314,6 +314,12 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   let canImport = false;
   let loading: Promise<void> | null = null;
 
+  // These presentation settings have no server registry entry. Isolate them per user on
+  // this device and expose them only while that same user is signed in.
+  const profileKeys = [PREFERENCE_KEYS.workspaceDisplay, PREFERENCE_KEYS.reportTabs] as const;
+  const profileKey = (key: string, owner: string | null = userId) =>
+    owner && profileKeys.some((candidate) => candidate === key) ? `profile.${encodeURIComponent(owner)}.${key}` : key;
+
   // Unacknowledged local choices (W1-S6 review 2): the cache keys the user changed whose server write has not been confirmed. Kept in the device cache, so a reload does not lose them.
   // The list belongs to ONE user ({uid, keys}): a list of anybody else is ignored, and only the attached user's changes are ever recorded.
   const pendingKeys = (): Set<string> => {
@@ -424,6 +430,13 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
     let had = false;
     if (typeof owner === "string" && owner !== uid) had = wipeLocal();
     else if (owner === undefined) local.set(PREFERENCE_IMPORT_KEY, uid);
+    // Migrate only a cache known to belong to this user. An unattributed device cache
+    // must not choose personal settings for the next person to sign in.
+    if (owner === uid) for (const key of profileKeys) {
+      const legacy = local.get(key);
+      if (legacy !== undefined && local.get(profileKey(key, uid)) === undefined) local.set(profileKey(key, uid), legacy);
+    }
+    for (const key of profileKeys) local.remove(key);
     local.set(PREFERENCE_OWNER_KEY, uid);
     if (had) notify();
   }
@@ -462,9 +475,9 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
 
   const self: PreferenceStore & PreferenceSync = {
     get status() { return status; },
-    get: (k) => local.get(k),
-    set(k, v) { local.set(k, v); touch(k); },
-    remove(k) { local.remove(k); touch(k); },
+    get: (k) => local.get(profileKey(k)),
+    set(k, v) { local.set(profileKey(k), v); touch(k); },
+    remove(k) { local.remove(profileKey(k)); touch(k); },
     subscribe(l) { listeners.add(l); return () => { listeners.delete(l); }; },
     hintColumns(screen, optional) {
       hints.set(screen, [...optional]);
@@ -483,19 +496,22 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       if (status === "synced" && userId === uid) return Promise.resolve();
       stop("loading"); token++; slots.clear();
       const mine = token;
+      const previous = profileKeys.map((key) => local.get(profileKey(key)));
       transport = t; userId = uid;
       adopt(uid);
+      if (profileKeys.some((key, index) => !same(previous[index], local.get(profileKey(key))))) notify();
       const p = load(t, uid, mine);
       loading = p;
       return p;
     },
     detach() {
+      const hadProfile = profileKeys.some((key) => local.get(profileKey(key)) !== undefined);
       token++; stop("idle"); slots.clear(); transport = null; userId = null; loading = null;
       // The session ended: the cache is wiped and mounted consumers read again (the next user never sees it). The owner marker stays as a non-user sentinel, so the next attach wipes again and never imports.
       const had = wipeLocal();
       local.set(PREFERENCE_OWNER_KEY, "");
       canImport = false;
-      if (had) notify();
+      if (had || hadProfile) notify();
     },
     async flush(key) {
       if (!active()) return false;

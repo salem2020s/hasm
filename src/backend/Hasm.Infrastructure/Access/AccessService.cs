@@ -7,6 +7,7 @@ using Hasm.Infrastructure.Identity;
 using Npgsql;
 using System.Runtime.CompilerServices;
 using A = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
+using Ap = Hasm.Infrastructure.SystemDatabase.SystemSchema.Approval;
 using CCA = Hasm.Infrastructure.SystemDatabase.SystemSchema.CostCenterAssignment;
 using Au = Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit;
 using C = Hasm.Infrastructure.SystemDatabase.SystemSchema.Company;
@@ -106,8 +107,12 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (!result.IsOk) return Denied<T>(result.Code ?? "approval_refused");
         if (approverIsBeneficiary is not null && claim.ApprovedBy is { } approver && await approverIsBeneficiary(approver)) return Denied<T>("approver_is_beneficiary");   // the transaction is never committed: the consumption rolls back
         pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
+        consumedApprovals.AddOrUpdate(tx, requestId);   // review L-1 (5.2 follow-ups): the company-stream events of THIS transaction name the consumed request (additive traceability; the id is no secret)
         return null;
     }
+
+    // The approval request consumed by the transaction being built (set only after a successful claim); read by WriteAuditAsync.
+    private readonly ConditionalWeakTable<NpgsqlTransaction, object> consumedApprovals = new();
 
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
@@ -304,6 +309,16 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         }
     }
 
+    /// <summary>The event detail, followed by <c>approval: &lt;request id&gt;</c> when this transaction consumed an approval (the suffix always survives truncation of the base text).</summary>
+    private string? WithApproval(NpgsqlTransaction tx, string? detail)
+    {
+        if (!consumedApprovals.TryGetValue(tx, out var id)) return detail is null ? null : Truncate(detail);
+        var suffix = $"approval: {(Guid)id:D}";
+        if (string.IsNullOrEmpty(detail)) return suffix;
+        var room = MaxDetailLength - suffix.Length - 2;
+        return (detail.Length <= room ? detail : detail[..(room - 3)] + "...") + "; " + suffix;
+    }
+
     private static string Truncate(string text) => text.Length <= MaxDetailLength ? text : text[..(MaxDetailLength - 3)] + "...";
 
     // Audit receipts of the transaction being built; consumed by CommitAuditedAsync (anchoring happens only after the commit).
@@ -316,7 +331,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     private async Task WriteAuditAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? actor, Guid company, Guid? target, Guid? role, AccessEvent ev, string? detail, CancellationToken ct)
     {
         var now = AuditCanonical.FromMicros(AuditCanonical.ToMicros(clock.GetUtcNow()));   // PostgreSQL precision, identical in both records
-        var text = detail is null ? null : Truncate(detail);
+        var text = WithApproval(tx, detail);
         long legacyId;
         await using (var cmd = new NpgsqlCommand(
             $"INSERT INTO {Au.Table} ({Au.OccurredAtUtc}, {Au.ActorUserId}, {Au.CompanyId}, {Au.TargetUserId}, {Au.RoleId}, {Au.EventCode}, {Au.Detail}) " +
@@ -477,6 +492,11 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (AccessChangeApprovals.RolePermissionsNeedApproval(role.Permissions, perms)
             && await ConsumeApprovalAsync<RoleView>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.RolePermissions(companyId, actorUserId, roleId, perms),
                 approver => HoldsRoleAsync(conn, tx, approver, companyId, roleId, ct), ct) is { } refusedWiden) return refusedWiden;
+        // D-596 M-1 (option B): the approver judged the widening for the holders the role had when the request was FILED. The claim above locked the request row and this transaction holds the company administration lock that every assignment
+        // creation (API and offline grants) also takes, so "a holder appeared after filing" is decided on one serialized state: an assignment committed earlier is seen here, a later one waits and then meets the widened (privileged) role.
+        // A refusal is returned before anything is written, so the consumption rolls back and the request stays unusable for this role; a legitimate widening of a role that gained a holder is filed again.
+        if (!UnapprovedPrivilegedChangesForTests && AccessChangeApprovals.RolePermissionsNeedApproval(role.Permissions, perms) && approvalRequestId is { } filed
+            && await HolderAppearedAfterFilingAsync(conn, tx, companyId, roleId, filed, ct)) return AccessResult<RoleView>.Fail(AccessStatus.Conflict, "role_holders_changed_since_request");
 
         var added = perms.Except(role.Permissions).Order(StringComparer.Ordinal).ToList();
         var removed = role.Permissions.Except(perms).Order(StringComparer.Ordinal).ToList();
@@ -493,6 +513,24 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             $"added: {string.Join(',', added)}; removed: {string.Join(',', removed)}", ct);
         await CommitAuditedAsync(tx, ct);
         return AccessResult<RoleView>.Ok(ToView(role with { Permissions = perms }));
+    }
+
+    /// <summary>The tolerated difference between the clock that stamped the approval request and the clock that stamps assignments (review F-2 of the D-596 branch review).</summary>
+    public static readonly TimeSpan FilingClockSkewAllowance = TimeSpan.FromMinutes(2);
+
+    /// <summary>True when an unrevoked assignment of the role (company table or cost-center table) was granted AFTER the approval request was filed, or when the filing time cannot be read (fail closed).</summary>
+    private static async Task<bool> HolderAppearedAfterFilingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid companyId, Guid roleId, Guid requestId, CancellationToken ct)
+    {
+        // review F-2: the filing time comes from the filing tool's clock and the assignment time from the API's (or offline tool's) clock, two process clocks. An assignment counts as "after filing" from
+        // FilingClockSkewAllowance BEFORE the recorded filing time on (fail closed: a holder granted inside the allowance before filing needs a re-filing too). Hosts must keep their clocks synchronized within it.
+        var filedAt = $"((SELECT {Ap.RequestedAtUtc} FROM {Ap.Table} WHERE {Ap.Id} = @i) - interval '{(int)FilingClockSkewAllowance.TotalSeconds} seconds')";
+        var filedExists = $"(SELECT {Ap.RequestedAtUtc} FROM {Ap.Table} WHERE {Ap.Id} = @i)";
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT {filedExists} IS NULL " +
+            $"OR EXISTS (SELECT 1 FROM {A.Table} WHERE {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.RevokedAtUtc} IS NULL AND {A.GrantedAtUtc} > {filedAt}) " +
+            $"OR EXISTS (SELECT 1 FROM {CCA.Table} WHERE {CCA.CompanyId} = @c AND {CCA.RoleId} = @r AND {CCA.RevokedAtUtc} IS NULL AND {CCA.GrantedAtUtc} > {filedAt})", conn, tx);
+        cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId); cmd.Parameters.AddWithValue("i", requestId);
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     /// <summary>True when the user holds an unrevoked assignment of the role in the company, at any scope (SA-01: such a user may not approve the widening of that role).</summary>
@@ -604,7 +642,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     /// Revokes the membership and, in the same transaction, every active role assignment of the user in this company and the
     /// company selection of the user's sessions. The actor must hold every permission the target holds (cannot remove someone more powerful).
     /// </summary>
-    public async Task<AccessResult<bool>> RevokeMembershipAsync(Guid actorUserId, Guid companyId, Guid targetUserId, CancellationToken ct = default)
+    public async Task<AccessResult<bool>> RevokeMembershipAsync(Guid actorUserId, Guid companyId, Guid targetUserId, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -620,6 +658,11 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         var target = await LoadEffectiveAsync(conn, tx, targetUserId, companyId, requireActiveUser: false, ct);
         if (target.Grants.Any(g => !actor.CanGrant(g.Permissions, new ScopeTarget(g.Scope, g.ScopeId)))) return Denied<bool>("target_has_higher_privileges");
         if (await AdministratorContinuity.WouldRemoveLastAsync(conn, tx, companyId, targetUserId, null, ct)) return AccessResult<bool>.Fail(AccessStatus.Conflict, "last_administrator");
+
+        // D-596 M-3 (review F-1): the membership revocation revokes EVERY assignment, so a user the company MFA policy covers is uncovered afterwards; with a re-grant of the membership and an equivalent uncovered role that is the
+        // role substitution M-3 = B decided needs an independent approval. Coverage is read under the shared company policy lock (lock order: administration, then policy); the claim comes before the first audit event.
+        await MfaPolicyService.LockCompanyPolicyAsync(conn, tx, companyId, exclusive: false, ct);
+        var coveredBefore = await MfaPolicyService.RequiresAsync(conn, tx, targetUserId, companyId, ct);
 
         var now = clock.GetUtcNow();
         int revoked;
@@ -650,6 +693,9 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             await mem.ExecuteNonQueryAsync(ct);
         }
         await SessionRow.ClearCompanyAsync(conn, tx, keys, targetUserId, companyId, now, ct);
+        if (coveredBefore && !await MfaPolicyService.RequiresAsync(conn, tx, targetUserId, companyId, ct)
+            && await ConsumeApprovalAsync<bool>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.MfaCoverageMembershipRemoval(companyId, actorUserId, targetUserId), null, ct) is { } refusedMembership)
+            return refusedMembership;   // before the first audit event; the revocation rolls back
         await WriteAuditAsync(conn, tx, actorUserId, companyId, targetUserId, null, AccessEvent.MembershipRevoked, $"assignments revoked: {revoked}", ct);
         await CommitAuditedAsync(tx, ct);
         return AccessResult<bool>.Ok(true);
@@ -788,7 +834,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
     private static string ScopeText(ScopeTarget scope) => scope.Kind == ScopeKind.Company ? "scope: company" : $"scope: {scope.Kind.ToString().ToLowerInvariant()} {scope.Id}";
 
     /// <summary>Revokes one active assignment of this company. The actor must hold every permission of the assigned role for its scope.</summary>
-    public async Task<AccessResult<bool>> RevokeAssignmentAsync(Guid actorUserId, Guid companyId, Guid assignmentId, CancellationToken ct = default)
+    public async Task<AccessResult<bool>> RevokeAssignmentAsync(Guid actorUserId, Guid companyId, Guid assignmentId, CancellationToken ct = default, Guid? approvalRequestId = null)
     {
         var (conn, tx, actor) = await BeginAdminAsync(actorUserId, companyId, ct);
         await using var _c = conn; await using var _t = tx;
@@ -815,6 +861,15 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             && await AdministratorContinuity.WouldRemoveLastAsync(conn, tx, companyId, null, assignmentId, ct))
             return AccessResult<bool>.Fail(AccessStatus.Conflict, "last_administrator");
 
+        // D-596 M-3 (option B): the revocation that leaves a user covered by the company MFA policy NOT covered (role substitution: a covered user moved to an equivalent uncovered role) is a downgrade and needs an Approved
+        // request. Coverage is evaluated under the company policy lock (shared: ordered against policy changes, lock order company administration then policy, a policy change never takes the administration lock) before and after the write.
+        // Cost-center assignments never count for the policy, so only the company assignment table can change coverage; deactivating a role does not change coverage (the policy covers role ids, not their activity).
+        var coveredBefore = false;
+        if (!costCenterAssignment)
+        {
+            await MfaPolicyService.LockCompanyPolicyAsync(conn, tx, companyId, exclusive: false, ct);
+            coveredBefore = await MfaPolicyService.RequiresAsync(conn, tx, userId, companyId, ct);
+        }
         await using (var rev = new NpgsqlCommand(costCenterAssignment
             ? $"UPDATE {CCA.Table} SET {CCA.RevokedAtUtc} = @t, {CCA.RevokedBy} = @a WHERE {CCA.Id} = @i AND {CCA.RevokedAtUtc} IS NULL"
             : $"UPDATE {A.Table} SET {A.RevokedAtUtc} = @t, {A.RevokedBy} = @a WHERE {A.Id} = @i AND {A.RevokedAtUtc} IS NULL", conn, tx))
@@ -824,6 +879,9 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
             rev.Parameters.AddWithValue("i", assignmentId);
             await rev.ExecuteNonQueryAsync(ct);
         }
+        if (coveredBefore && !await MfaPolicyService.RequiresAsync(conn, tx, userId, companyId, ct)
+            && await ConsumeApprovalAsync<bool>(conn, tx, actorUserId, approvalRequestId, () => AccessChangeApprovals.MfaCoverageRemoval(companyId, actorUserId, assignmentId, userId, roleId), null, ct) is { } refusedCoverage)
+            return refusedCoverage;   // before the first audit event; the revocation rolls back
         await WriteAuditAsync(conn, tx, actorUserId, companyId, userId, roleId, AccessEvent.RoleAssignmentRevoked, ScopeText(new ScopeTarget(kind, scopeId)), ct);
         await CommitAuditedAsync(tx, ct);
         return AccessResult<bool>.Ok(true);
@@ -890,16 +948,34 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         await using var tx = await conn.BeginTransactionAsync(ct);
         await AdministratorContinuity.LockCompanyAsync(conn, tx, companyId, ct);
         if (!LoginName.TryNormalize(login, out var normalized)) return BootstrapStatus.UserNotFound;
+
+        // V-59: the Approved request is consumed BEFORE the first audit event of this transaction (the membership event is written by GrantCoreAsync), so every company-stream event of the grant names it. The same checks
+        // GrantCoreAsync makes (an Active user, a Ready company) come first, in the same order, so the refusals are unchanged; the claim happens only when the assignment will really be inserted (an existing administrator consumes nothing).
+        Guid userId;
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        {
+            find.Parameters.AddWithValue("l", normalized);
+            if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;
+            userId = found;
+        }
+        await using (var ready = new NpgsqlCommand($"SELECT 1 FROM {C.Table} WHERE {C.Id} = @c AND {C.ProvisioningState} = {(short)ProvisioningState.Ready}", conn, tx))
+        {
+            ready.Parameters.AddWithValue("c", companyId);
+            if (await ready.ExecuteScalarAsync(ct) is null) return BootstrapStatus.CompanyUnavailable;
+        }
+        bool alreadyAdministrator;
+        await using (var exists = new NpgsqlCommand(
+            $"SELECT EXISTS (SELECT 1 FROM {A.Table} WHERE {A.UserId} = @u AND {A.CompanyId} = @c AND {A.RoleId} = @r AND {A.ScopeKind} = 0 AND {A.ScopeId} IS NULL AND {A.RevokedAtUtc} IS NULL)", conn, tx))
+        {
+            exists.Parameters.AddWithValue("u", userId); exists.Parameters.AddWithValue("c", companyId); exists.Parameters.AddWithValue("r", PresetRoles.CompanyAdministratorId);
+            alreadyAdministrator = (bool)(await exists.ExecuteScalarAsync(ct))!;
+        }
+        if (!alreadyAdministrator && approval is not null && !await ClaimApprovalAsync(conn, tx, approval, ApprovalPayload.RoleGrant(companyId, PresetRoles.CompanyAdministratorId, userId), ct)) return BootstrapStatus.ApprovalRefused;   // consumed in THIS transaction; a refusal leaves nothing written
+
         var member = await GrantCoreAsync(conn, tx, null, companyId, normalized, ct);
         if (!member.IsOk && member.Code != "already_member")
             return member.Code == "company_unavailable" ? BootstrapStatus.CompanyUnavailable : BootstrapStatus.UserNotFound;
 
-        Guid userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l", conn, tx))
-        {
-            find.Parameters.AddWithValue("l", normalized);
-            userId = (Guid)(await find.ExecuteScalarAsync(ct))!;
-        }
         await using var ins = new NpgsqlCommand(
             $"INSERT INTO {A.Table} ({A.Id}, {A.UserId}, {A.CompanyId}, {A.RoleId}, {A.ScopeKind}, {A.ScopeId}, {A.GrantedAtUtc}, {A.GrantedBy}) VALUES (@i, @u, @c, @r, 0, NULL, @t, NULL) " +
             "ON CONFLICT DO NOTHING", conn, tx);
@@ -909,7 +985,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         ins.Parameters.AddWithValue("r", PresetRoles.CompanyAdministratorId);
         ins.Parameters.AddWithValue("t", clock.GetUtcNow());
         var inserted = await ins.ExecuteNonQueryAsync(ct) == 1;
-        if (inserted && approval is not null && !await ClaimApprovalAsync(conn, tx, approval, ApprovalPayload.RoleGrant(companyId, PresetRoles.CompanyAdministratorId, userId), ct)) return BootstrapStatus.ApprovalRefused;   // consumed in THIS transaction; a refusal rolls the grant back
+        if (inserted == alreadyAdministrator) { if (approval is not null) approval.RefusalCode = "conflict"; return BootstrapStatus.ApprovalRefused; }   // cannot happen under the company lock; fail closed (nothing is committed)
         if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId, PresetRoles.CompanyAdministratorId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append("scope: company; bootstrap", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return inserted ? BootstrapStatus.Granted : BootstrapStatus.AlreadyAdministrator;
@@ -1064,6 +1140,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         var result = await claim.Service.ClaimAsync(conn, tx, claim, ApprovalOperation.RoleGrantSensitive, payload, ct);
         if (!result.IsOk) { claim.RefusalCode = result.Code; return false; }
         pendingReceipts.GetOrCreateValue(tx).Add(result.Value!);
+        consumedApprovals.AddOrUpdate(tx, claim.RequestId);   // review L-1: the offline grant's company-stream events name the request too
         return true;
     }
 

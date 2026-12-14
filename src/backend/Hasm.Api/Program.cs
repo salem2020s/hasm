@@ -12,6 +12,8 @@ using Hasm.Infrastructure.Attachments;
 var serviceMode = WindowsServiceHost.IsServiceMode();
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = serviceMode ? WindowsServiceHost.ServiceArgs(args) : args, ContentRootPath = serviceMode ? AppContext.BaseDirectory : null });
 if (serviceMode) WindowsServiceHost.Configure(builder);
+// Phase 4.6 S2 (P1): every other run mode logs through redacting console/debug providers (no Event Log, no exception objects).
+else RedactingLoggerProvider.ConfigureNonServiceLogging(builder.Logging);
 
 // Production composition: refuse weakening opt-outs and a wildcard host filter (strict in service mode; see ProductionConfigGuard).
 ProductionConfigGuard.Enforce(builder.Configuration, serviceMode);
@@ -72,6 +74,9 @@ builder.Services.AddHasmStockDocuments();
 builder.Services.AddHasmInventoryAccounting();
 builder.Services.AddHasmStockPosting();
 builder.Services.AddHasmStockBalances();
+builder.Services.AddHasmPrintApi();
+builder.Services.AddHasmBankReconciliationApi();
+builder.Services.AddHasmRecurringApi();
 builder.Services.AddHasmStockTracking();
 builder.Services.AddHasmMinStock();
 builder.Services.AddHasmFlowModePolicy();
@@ -145,6 +150,9 @@ app.MapInventoryEndpoints();
 app.MapStockDocumentEndpoints();
 app.MapStockPostingEndpoints();
 app.MapStockBalanceEndpoints();
+app.MapHasmPrintApi();
+app.MapHasmBankReconciliationApi();
+app.MapHasmRecurringApi();
 app.MapStockTrackingEndpoints();
 app.MapMinStockEndpoints();
 app.MapFlowModePolicyEndpoints();
@@ -163,6 +171,7 @@ app.MapJournalEndpoints();
 app.MapCostCenterPolicyEndpoints();
 app.MapFiscalClosingEndpoints();
 app.MapLedgerReportEndpoints();
+app.MapAggregationEndpoints();
 app.MapFinancialStatementEndpoints();
 app.MapImportEndpoints();
 app.MapPartyEndpoints();

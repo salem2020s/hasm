@@ -6,4 +6,5 @@ import type { CommandDefinition } from "./types";
  */
 export const SCREEN_COMMANDS: readonly CommandDefinition[] = [
   { id: "view.refresh", menu: "view", order: 60, labelKey: "cmd.view.refresh", aliasKeys: ["cmd.alias.reload"], access: {}, requiresCapability: "view.refresh", effect: { type: "view", action: "refresh" } },
+  { id: "view.create", menu: "view", order: 61, labelKey: "cmd.view.create", access: {}, requiresCapability: "view.create", effect: { type: "view", action: "create" } },
 ];

@@ -8,6 +8,10 @@ export const MAX_PINS = 6;
 /** Stored list bound: visible pins plus pins of existing commands hidden in the current company (kept so they return in another company). */
 export const MAX_STORED = 64;
 export const DEFAULT_PINS: readonly string[] = ["go.journal", "go.accounts"];
+export const TOOLBAR_DEFAULTS = ["find-commands", "calculator", "info"] as const;
+export const TOOLBAR_GLYPHS: Readonly<Record<string, string>> = {
+  "find-commands": "⌕", calculator: "±", info: "ⓘ", "view.create": "▤", "view.refresh": "↻", "go.reports": "▧", "file.import": "↓",
+};
 const ID = /^[a-z][a-z0-9.-]{0,39}$/;
 
 /** Reads a stored value (untrusted): `{ v: 1, ids }`; anything else is "never chosen" (null = use the defaults). An explicit empty list is kept as empty. */

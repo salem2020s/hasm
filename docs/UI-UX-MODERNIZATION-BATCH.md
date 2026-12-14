@@ -16,30 +16,30 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | A3 | RM-6b journal editor in combined tool states (row + Save visible at 960x600 with tools; DF-04, REQ-JRN-1/2; header <=134 EN/138 AR) | issue 557 | PART | no |
 | A4 | RM-7c-7 sealed existing commercial document G4 at 960x600 (first line row needs page scroll) | roadmap RM-7c-7 | DONE on branch claude/ui-wave2 (PR 758, pending merge): the vertical requirement already held on main; the horizontal fit (Remove cut off, AR quantity 31 px, no tool open) was a real defect, fixed with the lines wrapper as its own container (card layout when the table does not fit) and asserted AR+EN in the three tool states; 1366/1920 unchanged. Evidence `docs/QA/design-fidelity-audit/evidence/ui-wave2-a4/` | no |
 | A5 | RM-7c-6 `CommercialDocuments.tsx` field roles (PR 692 lineage; verify merged/closed) and RM-7c-8 cash movement 960x600 table clip; any remaining RM-7 field-role gaps (G6: every `Field` has a role or recorded exception) | roadmap, COORD | PART: slice 4 on claude/ui-wave2 (PR 758): 6 role-less fields given a role (five pickers L/L/L/L/M, approval stage row S), register of 27 exceptions with exact counts (28 after the AST-based detection of the follow-up branch `claude/ui-wave2-followups`, which found PinnedCommandsDialog.tsx: one checkbox row, registered); pricing quote picker 30 rem (L max); other pickers source-verified only | no |
-| A6 | RM-8a-1..4 document headers at 960x600 (24 baseline samples, 0 met), RM-8a-2 Stock Documents first-paint fit (PR 610 lineage) | issue 559, roadmap | PART | no |
-| A7 | RM-8c shared record-header pattern (after A6) | roadmap | NS | no |
-| A8 | RM-8b/RM-8d remaining R3/R4 discrepancies; R3 tool column rows (column height = content, title "Workspace tools", width slider 240..640, navigation 240 vs 182 px) | roadmap tracker | NS; navigation width and R3-vs-R5 tool column 320/205 are owner choices = BLK-O | no |
+| A6 | RM-8a-1..4 document headers at 960x600 (24 baseline samples, 0 met), RM-8a-2 Stock Documents first-paint fit (PR 610 lineage) | issue 559, roadmap | Wave 3 reverified with shared record-header geometry | no |
+| A7 | RM-8c shared record-header pattern (after A6) | roadmap | Wave 3 implemented and locally verified | no |
+| A8 | RM-8b/RM-8d remaining R3/R4 discrepancies; R3 tool column rows (column height = content, title "Workspace tools", width slider 240..640, navigation 240 vs 182 px) | roadmap tracker | Wave 3 verified content height, title and persisted slider. Navigation 240/182 and tool column 320/205 remain BLK-O. | no |
 | D9/D10 | `access` privileged changes and `PUT access/mfa-policy` (hardening 2, D-574, audit 5.2 SA-01/SA-03) | the clients cannot send `approvalRequestId` yet (`packages/api-client` `putMfaPolicy` sends `{policy, roleIds}`; there is no role/membership/assignment UI): an MFA-policy downgrade and every privileged access change fails closed with `approval_required` until a Codex UI item adds the approval-id input (approvals are filed and approved offline by the administrative tool); the refusal texts exist in both languages (`messages.errors.ts`) | open (UI item for the Codex track; review L-1 of BATCH-4) |
-| A9 | RM-8e R5-B4 routine import wizard (independent feature) | roadmap | NS | verify existing import API (`ImportEndpoints`) |
+| A9 | RM-8e R5-B4 routine import wizard (independent feature) | roadmap | Merged wizard reverified in Wave 3 | verify existing import API (`ImportEndpoints`) |
 | A10 | RM-8f | roadmap | BLK-O (skip) | n/a |
 | A11 | UI-SCROLL-551: accessible bidirectional scrolling everywhere (shared `HorizontalScroll` primitive exists; adopt in remaining tables/forms/reports; scroll regions keyboard reachable with accessible name) | issue 551 | PART | no |
-| A12 | UI-FIX-1 pinned-commands dialog height limit, Save reachable at 1366x768 and 960x600 | issue 563 | verify main (may be fixed) | no |
+| A12 | UI-FIX-1 pinned-commands dialog height limit, Save reachable at 1366x768 and 960x600 | issue 563 | Merged dialog reverified in Wave 3 | no |
 | A13 | Geometry/visual gate pins closed by A2/A3/A4 (`e2e-geometry/known-gaps.json`, `tools/verify/tests/known-gaps.test.js`): separate FINAL commit, flagged; owner applies `ci-change-approved` | COORD (f) | process | no |
 | A14 | SEC-SA-08 (security audit 5.2, Low): Web client hosting headers. The API serves no static files, so the requirement belongs to the Web client delivery (deployment guide/installer hosting config, and a build sidecar `dist-hosting/content-security-policy.txt` plus the `vite preview` header (no index.html meta: it would make Web and Tauri index.html differ)): `Content-Security-Policy` with `default-src 'self'`, `frame-ancestors 'none'` (a meta CSP cannot set `frame-ancestors`, so the header form is required in the guide), `X-Frame-Options: DENY`; the desktop CSP (`tauri.conf.json`) stays. Verify no inline-script/style breakage in the whole Playwright smoke suite | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` SA-08, D-567 | NS | no |
 
 ### B. Learning copy and localization QA
 | ID | Item | Src | Status | New API |
 |---|---|---|---|---|
-| B1 | Issue 639 remaining Lows: re-audit the per-page copy in `learning/pages` (17 pages; review spot-checked 4 of 8 requested); generic intro headings must be ABSENT, not renamed; content starts with what the screen does (owner clarification 2026-12-08); no AI/Academy; contextual field help | issue 639, PR 643 review | PART | no |
+| B1 | Issue 639 remaining Lows: re-audit the per-page copy in `learning/pages` (17 pages; review spot-checked 4 of 8 requested); generic intro headings must be ABSENT, not renamed; content starts with what the screen does (owner clarification 2026-12-08); no AI/Academy; contextual field help | issue 639, PR 643 review | Wave 3 re-audited all 17 bilingual openings | no |
 | B2 | Glossary/language QA of every touched screen, both catalogs, `tools/verify/check-qa.js`; locale-aware numerals/dates | VISUAL-LOCALIZATION-QA | continuous | no |
 
 ### C. Tracking UI follow-ups (issue 628; PR 682 closed; code on main partly)
 | ID | Item | Status | New API |
 |---|---|---|---|
-| C1 | D8 (Medium) 960x600 tracking panel nested in the horizontally scrolling Lines table (render the selected line's editor outside `DataTable`, keep line identity and toggle) | open | no |
-| C2 | D9 Reason/Note inputs collapse at 960x600 in stocktake editor; narrow Note reach (keyboard reach of the scroll region) | open (check vs main) | no |
-| C3 | D3 item picker blank on loaded lines; D5 codes (e.g. PHONE-X) break mid-code in narrow cells (no mid-word breaking) | open (Low) | no |
-| C4 | Fresh AR/EN evidence at 3 sizes incl. gate-off profiles; tracking settings tab, balance and trace views complete against contract (COORD section (i)) | PART | exists (see 2) |
+| C1 | D8 (Medium) 960x600 tracking panel nested in the horizontally scrolling Lines table (render the selected line's editor outside `DataTable`, keep line identity and toggle) | Wave 3 verified the existing external tracking panel and line toggle | no |
+| C2 | D9 Reason/Note inputs collapse at 960x600 in stocktake editor; narrow Note reach (keyboard reach of the scroll region) | Wave 3 verified Reason/Note widths and Note keyboard reach | no |
+| C3 | D3 item picker blank on loaded lines; D5 codes (e.g. PHONE-X) break mid-code in narrow cells (no mid-word breaking) | Wave 3 verified loaded item identification and one-line codes | no |
+| C4 | Fresh AR/EN evidence at 3 sizes incl. gate-off profiles; tracking settings tab, balance and trace views complete against contract (COORD section (i)) | Wave 3 reverified 12 bilingual gate-on/off profiles | exists (see 2) |
 
 ### D. Backend-left UI (feature screens)
 | ID | Item (phase) | Status | Backend state on main / branch |
@@ -50,7 +50,7 @@ Status vocabulary: NS not started; PART partly (code on main, gap named); BLK-B 
 | D4 | Purchase screens S11 (3.15) | BLK-B | purchasing S3-S12 not started in ROADMAP; S5 receipt valuation (company 0067) and S6 matcher only on branches/draft PR 734 (unauthorized): DEFER-MIG |
 | D5 | Report screens 3.23 operational reports; definitions/export | BLK-B | `GET /api/v1/company/reports/definitions|period|trial-balance|general-ledger|reconciliation|cash-movement` and `/statements/*` exist (ReportCenter, LedgerReports, FinancialStatements, CashMovement UIs exist); branch/cost-centre summaries, tax report, export: no endpoint |
 | D6 | Multi-company aggregation reports 3.24 (OD-1: simple aggregation only) | BLK-B | no backend; depends 3.18 and 3.23 |
-| D7 | Cheque register screens 3.19 | DEFER-MIG | `feature/3.19-register-local` company 0071 DRAFT NOT AUTHORIZED |
+| D7 | Cheque register and open items/ageing | Wave 3 read views implemented. Writes remain DEFER-MIG. | Read APIs merged in #757. Cheque registration and transitions are outside the authorized Wave 3 scope. |
 | D8 | Bank reconciliation 3.20, recurring documents 3.21, print-template designer 3.26 | BLK-B | ROADMAP "Not started"; no endpoints |
 | D9 | Identity/security notice screens 4.1 (S4+ approval inbox, second-admin notices) | BLK-B | S4a merged on system 0045 server side; consumer rows and S5-S8 open; `api/v1/access` and `admin/users` exist; no approval-request UI contract recorded |
 | D10 | Update UI 4.4 and installer UI 4.5 | BLK-B | ROADMAP 4.4 not started; 4.5 only E-slices (internal preview); E4 owner questions pending (INTEGRATION-STATUS OWNER-2026-12-10-E4-S1-OPEN-QUESTIONS): BLK-O |
@@ -85,10 +85,10 @@ Rule: the frontend mirrors DTO shapes and refusal codes only and never re-implem
 | D2 | `attachments`: `capabilities`, `usage`, `{id}/content`, `{id}/remove`, `maintenance/*`; `attachment-retention`: `capabilities`, `policies` (+approve/revoke), `holds` (+release), `preview` | quota/alert/malware endpoints: none on main | after 0072 authorized+merged |
 | D3/D4 | `commercial-documents`: list/create/get/types/approvals/update/submit/withdraw/approve/reject/cancel/links/line-quantities/short-close(s); `commercial-accounting` (drafts, versions, effective, cogs-reclass/recreate; contract COORD (j)) | sales/purchase document-type specifics, sales gate, receipt valuation, matcher routes: none merged | after backend merged |
 | D5/D6 | `reports/definitions|period|trial-balance|general-ledger|reconciliation|cash-movement`; `statements/*` | branch/cost-centre summaries, tax report, export, aggregation: none | missing; owner decisions OD-1 apply |
-| D7 | cash vouchers/transfers routes only | cheque register routes: none | after 0071 authorized |
+| D7 | Cheque register, due soon, detail, open items and ageing GET routes | Registration, transitions and receivables writes remain gated | [Merged read contract](api-contracts/cheques-receivables-read.md) |
 | D8 | none | all | not planned |
 | D9/D10 | `admin/users`, `access`, auth routes | approval inbox, update, installer: none | missing |
-| A9 | `ImportEndpoints` (verify shapes) | wizard needs may exceed it | confirm first |
+| A9 | `ImportEndpoints`, including upload, staging, mapping, dry run, approval, application and results | No additional route required for the existing routine wizard | [Wave 3 verification](QA/design-fidelity-audit/evidence/ui-mod-wave3/README.md) |
 | E1-E4 (proposed) | source approve/reject routes; `me/preferences` | NC inbox, summary, my-requests, companies, activity, security notices | Claude writes it (NC S1-S3) before Codex starts; `api-contract` issue |
 Contract gaps total: 9 items without a usable contract on main (D1 partial, D2, D3, D4, D5, D6, D7, D8, D9/D10).
 

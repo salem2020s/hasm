@@ -18,14 +18,14 @@ describe("adaptive layout state machine", () => {
     expect(run({ width: L.navFull + L.minEditor - 1 }).nav).toBe("compact");              // one pixel less: navigation folds first
     expect(run({ width: 820 }).nav).toBe("full");                                         // tablet contract (e2e mobile-shell): no panel, 820px keeps the sidebar
     expect(run({ width: 1024 }).nav).toBe("full");                                        // landscape tablet
-    expect(run({ width: 780 }).nav).toBe("compact");
-    expect(run({ width: 780 }).editorWidth).toBe(780 - L.navCompact);
+    expect(run({ width: 780 }).nav).toBe("full");
+    expect(run({ width: 780 }).editorWidth).toBe(780 - 182);
     expect(run({ width: L.navFull + L.minEditorPreferred - 1, sec: { visible: true, size: 0 + 1 } }).nav).toBe("compact");   // with a panel the preferred 620 applies
   });
 
   it("a docked panel takes width from the editor and folds the navigation before it folds itself", () => {
     const r1366 = run({ width: 1366, sec: { visible: true } });
-    expect(r1366).toMatchObject({ nav: "full", secondary: "docked", secondaryWidth: 320, editorWidth: 1366 - 240 - 320 - L.splitter });
+    expect(r1366).toMatchObject({ nav: "full", secondary: "docked", secondaryWidth: 320, editorWidth: 1366 - 182 - 320 - L.splitter });
     const r1100 = run({ width: 1100, sec: { visible: true } });
     expect(r1100).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 1100 - 56 - 320 - L.splitter });   // navigation folded first, panel still docked
     const r960 = run({ width: 960, sec: { visible: true } });
@@ -119,14 +119,14 @@ describe("adaptive layout state machine", () => {
   const tool = { present: true };
   const VP = { "1920x1080": [1920, 1080], "1366x768": [1366, 768], "960x600": [960, 600] } as const;
 
-  it("S0 no tools: no column, the editor has everything beside the navigation (1680 / 1126 / 720 at 1920 / 1366 / 960)", () => {
-    expect(run({ width: 1920 })).toMatchObject({ secondary: "none", toolBay: false, bottom: "none", nav: "full", editorWidth: 1680 });
-    expect(run({ width: 1366 })).toMatchObject({ secondary: "none", nav: "full", editorWidth: 1126 });
-    expect(run({ width: 960 })).toMatchObject({ secondary: "none", nav: "full", editorWidth: 720 });
+  it("S0 no tools: no column, the editor has everything beside the navigation (1738 / 1184 / 778 at 1920 / 1366 / 960)", () => {
+    expect(run({ width: 1920 })).toMatchObject({ secondary: "none", toolBay: false, bottom: "none", nav: "full", editorWidth: 1738 });
+    expect(run({ width: 1366 })).toMatchObject({ secondary: "none", nav: "full", editorWidth: 1184 });
+    expect(run({ width: 960 })).toMatchObject({ secondary: "none", nav: "full", editorWidth: 778 });
   });
 
-  it("S1 a tool alone opens the column at 320 (R3 default) and occupies the bay; editor 1354 / 800 / 578 with the splitter (nav full, full, compact)", () => {
-    const exp = { "1920x1080": { nav: "full", editor: 1354 }, "1366x768": { nav: "full", editor: 800 }, "960x600": { nav: "compact", editor: 578 } } as const;
+  it("S1 a tool alone opens the column at 320 (R3 default) and occupies the bay; editor 1412 / 858 / 578 with the splitter (nav full, full, compact)", () => {
+    const exp = { "1920x1080": { nav: "full", editor: 1412 }, "1366x768": { nav: "full", editor: 858 }, "960x600": { nav: "compact", editor: 578 } } as const;
     for (const [name, [w]] of Object.entries(VP)) {
       const r = run({ width: w, tool });
       const e = exp[name as keyof typeof exp];

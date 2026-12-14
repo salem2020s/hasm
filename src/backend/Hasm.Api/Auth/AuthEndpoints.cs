@@ -11,7 +11,8 @@ public sealed record MfaStepUpRequest(string? Code);
 public sealed record MfaEnrolConfirmRequest(string? Challenge, string? Code, string? Client);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 public sealed record CreateUserRequest(string? Login, string? DisplayName, string? Password, bool IsIdentityAdministrator);
-public sealed record SetStateRequest(string? State);
+// ApprovalRequestId (D-596 M-2): the Approved request consumed when re-activating a user whose reactivation would revive a privileged grant (`Hasm.Admin approval-request-access user-reactivation`); ignored otherwise.
+public sealed record SetStateRequest(string? State, Guid? ApprovalRequestId = null);
 
 public static class AuthEndpoints
 {
@@ -222,7 +223,10 @@ public static class AuthEndpoints
             _ => null,
         };
         if (state is null || http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession actor) return Error(400, "invalid_request");
-        return await auth.SetUserStateAsync(actor.UserId, id, state.Value, http.RequestAborted) switch
+        // D-596 M-2: the claim names the signed-in user as executor (never the approver or the target). No approval service or no id: no claim (the store then refuses fail closed when an approval is needed).
+        var claim = body?.ApprovalRequestId is { } requestId && requestId != Guid.Empty && http.RequestServices.GetService<Hasm.Infrastructure.Access.AccessService>()?.Approvals is { } approvals
+            ? new Hasm.Infrastructure.Approvals.ApprovalClaim(approvals, requestId, $"user:{actor.UserId:D}") { ExecutorUserId = actor.UserId } : null;
+        return await auth.SetUserStateAsync(actor.UserId, id, state.Value, http.RequestAborted, claim) switch
         {
             AuthService.SetStateStatus.Changed => Results.NoContent(),
             AuthService.SetStateStatus.OwnAccount => Error(409, "cannot_change_own_state"),
@@ -231,7 +235,17 @@ public static class AuthEndpoints
             AuthService.SetStateStatus.ActorNotActive => Error(403, "forbidden"),
             // H2 (Phase 4.1 S4): re-activating an identity administrator is a sensitive grant. Until slice S4b adds the approval endpoints and the request id on this route, it is refused here (fail closed); see docs/PHASE-4.1-S4-PLAN.md section 7.
             AuthService.SetStateStatus.ApprovalRequired or AuthService.SetStateStatus.ApprovalRefused => Error(409, "admin_approval_required"),
+            // review F-4: name the companies so the request can be filed (`Hasm.Admin approval-request-access user-reactivation <login> --executor <login> --companies <ids> --operator <login>`); the caller is an identity administrator
+            AuthService.SetStateStatus.ReactivationApprovalRequired => Results.Json(new { error = "reactivation_approval_required", companies = await auth.PrivilegedReactivationCompaniesAsync(id, http.RequestAborted) }, statusCode: 403),
+            AuthService.SetStateStatus.ReactivationApprovalRefused => Error(403, claim?.RefusalCode is { } refusal && RefusalCodes.Contains(refusal) ? refusal : "approval_refused"),
             _ => Error(404, "not_found"),
         };
     }
+
+    // The stable refusal codes of the claim that may be relayed (all translated); anything else is the generic approval_refused.
+    private static readonly HashSet<string> RefusalCodes = new(StringComparer.Ordinal)
+    {
+        "approval_not_found", "not_approved", "expired", "already_executed", "payload_mismatch", "executor_is_approver", "executor_is_target", "approver_no_longer_eligible", "requester_no_longer_eligible",
+        "cooling_off", "epoch_mismatch", "operation_mismatch", "conflict", "approval_payload_too_large", "executor_required",
+    };
 }

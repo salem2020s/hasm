@@ -39,8 +39,10 @@ export const PREFERENCE_KEYS = {
   calculator: "workspace.calculator",
   /** The widgets the user chose and their order (W2-S6): `{ ids: string[] }`; absent = the default (every available widget). Device-local cache: no server registry key. */
   workspaceWidgets: "workspace.widgets",
-  /** Text size and density `{ textSize, density }` (W1-S5, D-309). Device-local cache: no server registry key yet (follow-up: registry entry `display`). */
+  /** Text size and density `{ textSize, density }` (W1-S5, D-309). Device-local, scoped to the signed-in user. No server registry key yet. */
   workspaceDisplay: "workspace.display",
+  /** Last selected tab of opt-in read-only screens. Device-local and scoped to the signed-in user. */
+  reportTabs: "workspace.reportTabs",
   /** Walkthroughs the user dismissed (W4-S1, owner decision 2026-12-01): `{ dismissed: string[] }` of tour ids only. NOT progress tracking: no completion, step, count or time is stored. A local cache of the server preference `tours` (global scope, a set that only grows). */
   tours: "workspace.tours",
   /** Rows per page of paged lists (UI slice 4c, D-365): one of 25/50/100/200 (absent = 50). A local cache of the server preference `pageSize` (global scope). */

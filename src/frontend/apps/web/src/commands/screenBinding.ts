@@ -3,7 +3,7 @@
  * Module-level and in memory only (no storage, no network): the capability `view.refresh` exists exactly while a screen is mounted and registered it, which is what makes the command available.
  * The handler is the screen's own loader (the same function its Retry button runs): it re-reads through the same authorized API calls, so authorization stays on the server and in the screen.
  */
-export type ScreenAction = "refresh";
+export type ScreenAction = "refresh" | "create";
 const handlers = new Map<ScreenAction, () => void>();
 const listeners = new Set<() => void>();
 
@@ -18,7 +18,7 @@ export function screenCapabilities(): string[] { return [...handlers.keys()].map
 /** The handlers as `CommandPorts.view` entries, read at the moment of choosing. */
 export function screenViewPorts(): Partial<Record<ScreenAction, () => void>> {
   const out: Partial<Record<ScreenAction, () => void>> = {};
-  for (const [a, h] of handlers) out[a] = () => h();
+  for (const action of handlers.keys()) out[action] = () => handlers.get(action)?.();
   return out;
 }
 export function subscribeScreenActions(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }

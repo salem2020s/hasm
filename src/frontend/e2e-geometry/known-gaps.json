@@ -235,7 +235,7 @@
           "viewport": "1920x1080",
           "state": "none",
           "metric": "content.w",
-          "expected": 1680,
+          "expected": 1738,
           "tolerance": 2
         },
         {

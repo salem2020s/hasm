@@ -1,5 +1,5 @@
 import type { Branch, CostCenter, CostCentersResponse } from "@hasm/api-client";
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { TableViewport, Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
@@ -115,13 +115,15 @@ export function CostCentersPage() {
 
   const retry = useLoadRetry(load, !!data && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => open({ mode: "new", parentId: null });
+  useScreenCreate(openNew, !!(!editor && !loadError && data?.can.create));
   if (loadError) return <ErrorState title={t("cc.title")} message={loadError} testId="cc-load-error" {...retry} />;
   if (!data) return <Loading />;
   const can = data.can;
   const open = (e: Editor) => guard(() => { runner.clear(); setEditor(e); });
   return (
     <>
-      <PageHeader title={t("cc.title")} description={t("cc.subtitle")} actions={can.create ? <button type="button" className="primary" onClick={() => open({ mode: "new", parentId: null })}>{t("cc.new")}</button> : undefined} />
+      <PageHeader title={t("cc.title")} description={t("cc.subtitle")} actions={can.create ? <button type="button" className="primary" onClick={openNew}>{t("cc.new")}</button> : undefined} />
       <Banner kind="info">{t("cc.allocation_note")}</Banner>
       {runner.error && <Banner kind="error">{runner.error}</Banner>}
       {runner.conflict && <Banner kind="warning">{t("common.conflict")}</Banner>}

@@ -6,7 +6,7 @@ namespace Hasm.Infrastructure.Approvals;
 
 /// <summary>
 /// The closed enumeration of operations the independent-approval framework covers (Phase 4.1 S4, docs/PHASE-4.1.md section 7, docs/PHASE-4.1-S4-PLAN.md section 5). Persisted values: NEVER renumbered, never reused; the database CHECK
-/// allows 1..8. Only <see cref="RoleGrantSensitive"/> has a consumer in S4a: claiming any other operation is refused <c>operation_not_wired</c> until its slice registers one.
+/// allows 1..8. <see cref="RoleGrantSensitive"/> (S4a) and <see cref="UpdateApply"/> (Phase 4.4 CT-1) have a consumer: claiming any other operation is refused <c>operation_not_wired</c> until its slice registers one.
 /// </summary>
 public enum ApprovalOperation : short
 {
@@ -38,7 +38,7 @@ public sealed record ApprovalOperationPolicy(string Code, bool TargetIsUser, boo
         ApprovalOperation.EmergencyCreate => new("emergency.create", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
         ApprovalOperation.EmergencyRotate => new("emergency.rotate", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
         ApprovalOperation.DrKeysChange => new("dr.keys.change", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
-        ApprovalOperation.UpdateApply => new("update.apply", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), false),
+        ApprovalOperation.UpdateApply => new("update.apply", false, false, TimeSpan.Zero, TimeSpan.FromHours(72), true),   // Phase 4.4 CT-1 (D-232): consumed by ApprovalServiceUpdateGate at the start of update-apply
         _ => throw new ArgumentOutOfRangeException(nameof(operation)),
     };
 }

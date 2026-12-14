@@ -1,0 +1,58 @@
+using System.Globalization;
+using Hasm.Api.Access;
+using Hasm.Api.Auth;
+using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Reporting;
+
+namespace Hasm.Api.Company;
+
+/// <summary>
+/// GET /api/v1/aggregation/trial-balance?from=&amp;to= (Phase 3.24 (a), D-217: aggregation, NOT consolidation). The company list is resolved SERVER-SIDE from the caller's own active memberships (never from the request; there is
+/// no company parameter), minus every company whose MFA policy this session does not satisfy. Each company is then read through the caller's own per-company ledger-report authorization, one company database at a time
+/// (no cross-database SQL), the permission is re-read on every call, and a company the caller may not report on is absent without a trace (the same as a company that does not exist). Mixed base currencies are refused
+/// (409 mixed_base_currency); at most <see cref="AggregationReportService.MaxCompanies"/> companies (400 invalid_selection). Amounts are exact decimal strings; every response is no-store; nothing is written and
+/// no company data appears in an error. A total built from a branch- or cost-centre-limited grant is flagged (isPartialScope / hasPartialScope) and is not a group total.
+/// </summary>
+public static class AggregationEndpoints
+{
+    public static void MapAggregationEndpoints(this WebApplication app)
+    {
+        var g = app.MapGroup("/api/v1/aggregation").RequireAuthorization();
+        g.MapGet("/trial-balance", TrialBalance);
+    }
+
+    private static string M(decimal v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
+    private static string D(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static async Task<IResult> TrialBalance(DateOnly? from, DateOnly? to, HttpContext http, AccessService access, AggregationReportService svc)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (http.Items[AuthDefaults.SessionItemKey] is not AuthenticatedSession session) return AccessEndpoints.Error(401, "unauthenticated");
+        if (http.Request.Query.Keys.Any(k => !string.Equals(k, "from", StringComparison.OrdinalIgnoreCase) && !string.Equals(k, "to", StringComparison.OrdinalIgnoreCase))) return AccessEndpoints.Error(400, "invalid_request");
+        if (from is null || to is null) return AccessEndpoints.Error(400, "invalid_range");
+        // the caller's own active memberships, read ONCE; the MFA policy is then judged on exactly that final list (never on a second membership read), and a company whose policy the session does not satisfy
+        // is omitted like any company the caller may not see. A session that carries the second-factor proof satisfies every company's policy.
+        var ids = (await access.ListAccessibleCompaniesAsync(session.UserId, http.RequestAborted)).Distinct().Order().ToList();
+        if (!(session.MfaState != MfaState.None && session.MfaVerifiedAtUtc is not null))
+        {
+            var policies = http.RequestServices.GetRequiredService<ICompanyMfaPolicyEvaluator>();
+            var allowed = new List<Guid>();
+            foreach (var c in ids) if (!await policies.RequiresMfaAsync(session.UserId, c, http.RequestAborted)) allowed.Add(c);
+            ids = allowed;
+        }
+        if (ids.Count == 0) return AccessEndpoints.Error(403, "forbidden");
+        if (ids.Count > AggregationReportService.MaxCompanies) return AccessEndpoints.Error(400, "invalid_selection");
+        var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
+        return CompanyConfigurationEndpoints.Map(r, v => new
+        {
+            from = D(v.From), to = D(v.To), baseCurrency = v.BaseCurrency, hasPartialScope = v.HasPartialScope,
+            totals = new { opening = M(v.TotalOpening), debit = M(v.TotalDebit), credit = M(v.TotalCredit), closing = M(v.TotalClosing) },
+            companies = v.Companies.Select(c => new
+            {
+                companyId = c.CompanyId, baseCurrency = c.BaseCurrency, isPartialScope = c.IsPartialScope,
+                totals = new { opening = M(c.TotalOpening), debit = M(c.TotalDebit), credit = M(c.TotalCredit), closing = M(c.TotalClosing) },
+            }),
+        });
+    }
+}

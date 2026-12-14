@@ -19,6 +19,9 @@ Status: the owner's `hasm_console_v06.py` (Windows-local, preliminary validation
 | 8b | New `/pg <shard>` (worker mode only): runs one PostgreSQL shard through the broker (`local-sdk-task pg-run`, the root-side drain executes the boundary) | the worker has no shell, so tests are requested by the console |
 | 9 | `--check` keeps every field and adds only `kit_policy_present` and `broker_cli_present` | parity (tested against the v06 output) |
 
+## Supervised mode: fixed PostgreSQL entry (owner decision 2026-12-13)
+`PG_WRAPPER`, `pg_wrapper_args_error`, a `bash` rule in `_cmd_rule` (only `bash scripts/test-pg/local-pg-test.sh` with `--list` or `--class`/`--expect`/`--workers`/`--no-build`), the implemented `pg-test` kind in `approved_argv`, and a 1800 s Bash timeout for that one command in `supervised_guard_async`. No other `bash` form is allowed; see `docs/LOCAL-PG-RUNNER-DESIGN.md`. The unified diff below is the v06 to v07 worker change and is not regenerated for the supervised additions (they are covered by `scripts/ops/local-sdk/tests/console/test_console_v07.py`).
+
 ## Not changed (parity with v06)
 `--check` mode and its fields, `--pilot`, the prompt (green idle, yellow busy, red fault), the toolbar refresh, the queue limit, `/status /cost /queue /clear /interrupt /exit` semantics, exit refusal while busy or queued, Ctrl-C cancels input only, EOF handling, the session-id consistency check, fault handling, `[RESULT n | subtype | error=... | reported cost=...]`, optional explicit `--budget`, no session resume, and the **absence of any lead-lock access**: `tests/console/test_console_v07.py::Static::test_no_lock_state_access_in_v07` greps v07 for session-lock / lead-lock state access (the v06 wording "no lead-lock access" is retained as text only).
 

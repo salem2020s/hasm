@@ -1,6 +1,11 @@
 /** Pinned commands (R5-4a): shown first in the Command Palette, chosen in a dialog opened from it. A distinct label from the Home dashboard card "Quick access" (`dash.quick_access`). */
 export const quickAccessAr: Record<string, string> = {
   "qa.menu": "الأوامر السريعة",
+  "qa.toolbar": "شريط الوصول السريع",
+  "qa.customize_toolbar": "تخصيص الوصول السريع",
+  "qa.toolbar_hint": "اختر ورتّب ما يصل إلى {max} أوامر. يُحفظ الترتيب على هذا الجهاز.",
+  "qa.earlier": "نقل {label} لأعلى",
+  "qa.later": "نقل {label} لأسفل",
   "qa.customize": "تخصيص الأوامر المثبّتة…",
   "qa.pinned_in": "مثبّت · {group}",
   "qa.dialog_title": "تخصيص الأوامر المثبّتة",
@@ -12,6 +17,11 @@ export const quickAccessAr: Record<string, string> = {
 };
 export const quickAccessEn: Record<string, string> = {
   "qa.menu": "Quick commands",
+  "qa.toolbar": "Quick Access Toolbar",
+  "qa.customize_toolbar": "Customize quick access",
+  "qa.toolbar_hint": "Choose and order up to {max} commands. The order is kept on this device.",
+  "qa.earlier": "Move {label} up",
+  "qa.later": "Move {label} down",
   "qa.customize": "Customize pinned commands…",
   "qa.pinned_in": "Pinned · {group}",
   "qa.dialog_title": "Customize pinned commands",

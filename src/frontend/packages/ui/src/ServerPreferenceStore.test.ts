@@ -38,6 +38,32 @@ const layoutWithStatus = (visible: boolean) => ({ secondary: { visible: false, c
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
+it("keeps local presentation choices for the same user without inheriting or syncing them", async () => {
+  const local = createMemoryPreferenceStore();
+  const server = fakeServer();
+  const store = createServerPreferenceStore(local);
+  const display = { density: "comfortable", textSize: "large" };
+  const tabs = { cheques: "due_soon" };
+  await store.attach(server.t, "first");
+  store.set(PREFERENCE_KEYS.workspaceDisplay, display);
+  store.set(PREFERENCE_KEYS.reportTabs, tabs);
+  store.detach();
+  expect(store.get(PREFERENCE_KEYS.workspaceDisplay)).toBeUndefined();
+  expect(store.get(PREFERENCE_KEYS.reportTabs)).toBeUndefined();
+
+  await store.attach(server.t, "second");
+  expect(store.get(PREFERENCE_KEYS.workspaceDisplay)).toBeUndefined();
+  expect(store.get(PREFERENCE_KEYS.reportTabs)).toBeUndefined();
+  store.set(PREFERENCE_KEYS.reportTabs, { receivables: "ageing" });
+  store.detach();
+
+  const reloaded = createServerPreferenceStore(local);
+  await reloaded.attach(server.t, "first");
+  expect(reloaded.get(PREFERENCE_KEYS.workspaceDisplay)).toEqual(display);
+  expect(reloaded.get(PREFERENCE_KEYS.reportTabs)).toEqual(tabs);
+  expect(server.puts()).toEqual([]);
+});
+
 describe("server preference store: load", () => {
   it("applies the server values to the local cache, tells subscribers, and marks the owner", async () => {
     const srv = fakeServer([

@@ -1,10 +1,12 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
-import { DocumentActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
-import { useScreenRefresh } from "../screenRefresh";
+import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { VOUCHERS_PAGE, type VoucherInfo } from "../infoPanel/providers";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
@@ -71,7 +73,7 @@ export function CashVouchersPage() {
 
   const listHeading = useRef<HTMLDivElement>(null);
   const editorRegion = useRef<HTMLElement>(null);
-  const listReturn = useRef<{ trigger: HTMLButtonElement; scrollTop: number } | null>(null);
+  const listReturn = useRef<{ trigger?: HTMLButtonElement; scrollTop: number } | null>(null);
   const editing = editor !== null;
   const editorKey = editor?.mode === "open" ? editor.voucher.id : editor?.mode;
 
@@ -82,7 +84,7 @@ export function CashVouchersPage() {
     } else if (listReturn.current) {
       const { trigger, scrollTop } = listReturn.current;
       listReturn.current = null;
-      const focusTarget = trigger.isConnected ? trigger : listHeading.current;
+      const focusTarget = trigger?.isConnected ? trigger : listHeading.current;
       focusTarget?.focus({ preventScroll: true });
       if (window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop });
     }
@@ -107,6 +109,8 @@ export function CashVouchersPage() {
 
   const retry = useLoadRetry(load, !!items && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
+  const openNew = (event?: MouseEvent<HTMLButtonElement>) => openEditor({ mode: "new" }, event?.currentTarget);
+  useScreenCreate(openNew, !!(!editor && !linked && items && lookups && auth.canAny(`${P}.create`) && creatableAccounts(lookups, auth.canOnBranch).length > 0));
   if (linked && isDocumentUnavailable(linkError)) return <LinkedDocumentUnavailable base={linked.base} />;
   if (linkError) return <ErrorState title={t("nc.document")} message={errorText(t, linkError)} onRetry={() => { setLinkError(null); retryLink((n) => n + 1); }} />;
   if (linked && !linkLoaded) return <Loading />;
@@ -116,7 +120,7 @@ export function CashVouchersPage() {
   const creatable = creatableAccounts(lookups, auth.canOnBranch);
   const canNew = auth.canAny(`${P}.create`);
 
-  function openEditor(next: Editor, trigger: HTMLButtonElement) {
+  function openEditor(next: Editor, trigger?: HTMLButtonElement) {
     guard(() => {
       listReturn.current = { trigger, scrollTop: window.scrollY };
       setNotice(null);
@@ -134,7 +138,7 @@ export function CashVouchersPage() {
   return (
     <>
       {editor && (
-        <section ref={editorRegion} tabIndex={-1} aria-label={t(editor.mode === "new" ? "cashv.form_new" : "cashv.form_edit")}>
+        <section className="voucher-editor" ref={editorRegion} tabIndex={-1} aria-label={t(editor.mode === "new" ? "cashv.form_new" : "cashv.form_edit")}>
           {feedback}
           <VoucherForm
             key={editor.mode === "open" ? editor.voucher.id : "new"}
@@ -147,12 +151,12 @@ export function CashVouchersPage() {
           />
         </section>
       )}
-      <section aria-labelledby="page-title" data-testid="cv-list-workspace">
+      <section className="voucher-list" aria-labelledby="page-title" data-testid="cv-list-workspace">
         <div ref={listHeading} tabIndex={-1} aria-label={t("cashv.title")}>
           <PageHeader
             title={t("cashv.title")}
             description={t("cashv.subtitle")}
-            actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={(event) => openEditor({ mode: "new" }, event.currentTarget)}>{t("cashv.new")}</button>}
+            actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={openNew}>{t("cashv.new")}</button>}
           />
         </div>
         {!editing && feedback}
@@ -189,20 +193,20 @@ export function CashVouchersPage() {
               <caption className="visually-hidden">{t("cashv.list")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t("cashv.col.date")}</th><th scope="col">{t("cashv.col.kind")}</th><th scope="col">{t("cashv.col.account")}</th><th scope="col">{t("cashv.col.reference")}</th>
-                  <th scope="col">{t("cashv.col.total")}</th><th scope="col">{t("cashd.status")}</th><th scope="col">{t("cashd.actions")}</th>
+                  <th scope="col">{t("cashv.col.reference")}</th><th scope="col">{t("cashv.col.kind")}</th><th scope="col">{t("cashv.col.date")}</th>
+                  <th scope="col">{t("cashv.col.total")}</th><th scope="col">{t("cashd.status")}</th><th scope="col">{t("cashv.col.account")}</th><th scope="col">{t("cashd.actions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {items.length === 0 && <tr><td colSpan={7}>{status === "all" && kind === "all" && account === "all" ? t("cashv.none") : t("cashv.none_filtered")}</td></tr>}
                 {items.map((v) => (
                   <tr key={v.id} data-testid={`cv-${v.id}`}>
-                    <td><bdi dir="ltr">{showDate(v.voucherDate, format)}</bdi></td>
+                    <th scope="row">{v.reference ? <bdi>{v.reference}</bdi> : "—"}</th>
                     <td>{t(`cashv.kind.${v.kind}`)}</td>
-                    <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
-                    <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
+                    <td><bdi dir="ltr">{showDate(v.voucherDate, format)}</bdi></td>
                     <td className="num">{showMoney(v.total, v.currency, format, lookups)}</td>
                     <td><StatusChip status={v.status} /></td>
+                    <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
                     <td><RowAction onClick={(event) => openEditor({ mode: "open", voucher: v }, event.currentTarget)}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</RowAction></td>
                   </tr>
                 ))}
@@ -236,7 +240,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [current, setCurrent] = useState<CashVoucher | null>(initial);
   const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
   const [form, setForm] = useState<Form>(() => toForm(initial));
-  const [tab, setTab] = useState("lines");
+  const linked = useDocumentRoute();
+  const [tab, setTab] = useState(linked ? "history" : "lines");
+  const historyActivity = useHistoryActivity(current, tab === "history");
   const [noteOpen, setNoteOpen] = useState(() => toForm(initial).note !== "");   // the Note is a disclosure: closed until it holds text or an error
   const formRef = useRef<HTMLFormElement>(null);
   const [summaryFocus, setSummaryFocus] = useState(0);
@@ -255,6 +261,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const canSubmit = !!current && current.status === "draft" && auth.canOnBranch(`${P}.submit`, current.branchId);
   const canCancel = !!current && current.status !== "cancelled" && auth.canOnBranch(`${P}.cancel`, current.branchId);
   const currency = current?.currency ?? lookups.accounts.find((a) => a.id === form.cashAccountId)?.currency ?? "";
+  const voucherStatus = current?.status ?? "draft";
+  const info = useMemo<VoucherInfo>(() => ({ status: voucherStatus, currency }), [voucherStatus, currency]);
+  useInfoPublisher(VOUCHERS_PAGE, info);
   const dirty = signature(form) !== baseline;
   useReportUnsaved("cash-voucher-form", dirty, t("cashv.form_section"));
 
@@ -323,7 +332,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         createKey.rotate();
         onCreated(saved, saved.replayed ? t("cashv.replayed") : t("cashv.created"));
       } else {
-        apply(await auth.api.updateCashVoucher(current.id, { ...body(), kind: current.kind, cashAccountId: current.cashAccountId }, current.revision));
+        const saved = await auth.api.updateCashVoucher(current.id, { ...body(), kind: current.kind, cashAccountId: current.cashAccountId }, current.revision);
+        historyActivity.acknowledgeOwnChange(saved);
+        apply(saved);
         onNotice(t("cashv.updated"));
       }
     } catch (err) { failure(err); } finally { setBusy(false); }
@@ -332,7 +343,11 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   async function act(call: (v: CashVoucher) => Promise<CashVoucher>, message: string) {
     if (!current) return;
     setBusy(true); setError(null); setConflict(false); onNotice(null);
-    try { apply(await call(current)); onNotice(message); } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
+    try {
+      const updated = await call(current);
+      historyActivity.acknowledgeOwnChange(updated);
+      apply(updated); onNotice(message);
+    } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
   }
 
   async function reloadLatest() {
@@ -344,7 +359,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const counterOptions: ComboboxOption[] = useMemo(() => (counter?.accounts ?? []).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [counter, locale]);
 
   const linesPanel = (
-    <div data-testid="cv-lines">
+    <div className="voucher-lines" data-testid="cv-lines">
       {counter?.denied && canEdit && <Banner kind="warning" testId="counter-denied">{t("cashv.counter_denied")}</Banner>}
       {errors.lines && <p className="field-error" role="alert">{errors.lines}</p>}
       <TableViewport label={t("cashv.lines")}>
@@ -354,7 +369,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           <tbody>
             {form.lines.map((l, n) => (
               <tr key={l.key} data-testid={`cv-line-${n}`}>
-                <td>{n + 1}</td>
+                <th scope="row">{n + 1}</th>
                 <td>
                   <Field id={`cv-l${n}-account`} size="L" label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} labelHidden error={errors[`lines[${n}].accountId`]}>
                     {(aria) => <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={l.accountId} disabled={!canEdit} clearable placeholder={t("cashv.select_account")} options={counterOptions} selectedLabel={l.accountId ? shortId(l.accountId) : undefined} onChange={(v) => setLine(l.key, { accountId: v })} />}
@@ -376,8 +391,10 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           </tbody>
         </table>
       </TableViewport>
-      <p className="hint">{t("cashv.lines_hint")}</p>
-      {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
+      <div className="voucher-line-footer">
+        {canEdit && <button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button>}
+        <p className="hint">{t("cashv.lines_hint")}</p>
+      </div>
     </div>
   );
 
@@ -403,8 +420,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const { barRef, keepFocusAboveBar } = useStickyActionBar(true);   // Save/Cancel stay reachable on every tab (shared with the commercial, stock and stocktake editors)
   const tabs: TabItem[] = [
     { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: linesDirty },
-    ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <>
-      <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} />
+    ...(current ? [{ id: "history", label: t("cashd.tab.history"), activityLabel: historyActivity.label, content: <>
+      <DocumentActivity source="cash_voucher" id={current.id} revision={current.revision} active={tab === "history"} />
       <EventsTable events={current.events} format={format} />
     </> } as TabItem] : []),
   ];
@@ -414,7 +431,10 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
 
   return (
     <>
-      <h2 className="card-title">{t(isNew ? "cashv.form_new" : "cashv.form_edit")}</h2>
+      <div className="voucher-heading">
+        <h2>{t(`cashv.form.${form.kind}`)}</h2>
+        <button type="button" className="ghost" onClick={onClose}>{t("cashv.back_to_list")}</button>
+      </div>
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
@@ -427,7 +447,11 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
       <form onSubmit={(e) => void save(e)} noValidate aria-label={t("cashv.form_section")} ref={formRef} onFocus={keepFocusAboveBar}>
         {/* the identity of the voucher stays visible whichever tab is open: the record header above the tabs (R4-7d, D-406) */}
         <RecordHead label={t("cashv.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} testId="cv-header">
-          <div className="field-row">
+          <div className="voucher-identity">
+            <strong>{t("cashv.header_label")}{current?.reference && <> · <bdi>{current.reference}</bdi></>}</strong>
+            <span data-testid="cv-status"><StatusChip status={current?.status ?? "draft"} /></span>
+          </div>
+          <div className="field-row voucher-fields">
             <Field id="cv-kind" size="S" label={t("cashv.kind_field")}>
               {(aria) => isNew
                 ? <select {...aria} name="kind" value={form.kind} disabled={!canEdit} onChange={(e) => setField("kind", e.target.value as CashVoucherKind)}><option value="receipt">{t("cashv.kind.receipt")}</option><option value="payment">{t("cashv.kind.payment")}</option></select>
@@ -450,26 +474,27 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
               {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => setField("reference", e.target.value)} />}
             </Field>
           </div>
-          <p className="hint" data-testid="cv-meta">
-            {branchId && <span data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>} · </span>}
-            {current && <span data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /> · </span>}
-            <span data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</span>
-          </p>
-          <RecordNote label={t("cashv.note")} open={noteOpen} onOpenChange={setNoteOpen}>
-            <Field id="cv-note" size="Fluid" label={t("cashv.note")} labelHidden error={errors.note}>
-              {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
-            </Field>
-          </RecordNote>
+          <div className="record-foot">
+            <p className="hint" data-testid="cv-meta">
+              <span data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</span>
+              {branchId && <span data-testid="cv-branch"> · {t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</span>}
+            </p>
+            <RecordNote label={t("cashv.note")} open={noteOpen} onOpenChange={setNoteOpen}>
+              <Field id="cv-note" size="Fluid" label={t("cashv.note")} labelHidden error={errors.note}>
+                {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
+              </Field>
+            </RecordNote>
+          </div>
         </RecordHead>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
-        <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
-        <p className="hint">{t("cashd.no_posting")}</p>
-        <div className="actions jrn-actions" data-testid="cv-actions" ref={barRef}>
+        <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" initialFocus={linked ? "history" : undefined} />
+        <div className="actions jrn-actions voucher-actions" data-testid="cv-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("cashd.save")}</button>}
           {canSubmit && <button type="button" disabled={busy || dirty} onClick={() => void act((v) => auth.api.submitCashVoucher(v.id, v.revision), t("cashv.submitted"))}>{t("cashd.submit")}</button>}
           {canCancel && <button type="button" className="danger" disabled={busy} onClick={() => setCancelling(true)}>{t("cashd.cancel_doc")}</button>}
         </div>
+        <p className="hint">{t("cashd.no_posting")}</p>
         {canSubmit && dirty && <p className="hint" data-testid="save-first">{t("cashd.save_first")}</p>}
       </form>
       {cancelling && <CancelDialog busy={busy} onClose={() => setCancelling(false)} onConfirm={(reason) => void act((v) => auth.api.cancelCashVoucher(v.id, reason, v.revision), t("cashv.cancelled"))} />}

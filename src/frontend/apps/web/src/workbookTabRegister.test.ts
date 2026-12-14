@@ -77,6 +77,14 @@ describe("R4-7e workbook tab register guard", () => {
     expect(source("Stocktakes")).toMatch(/\{tabs\.length > 0 && <Tabs label=\{t\("stk\.tabs_label"\)\}/);
   });
 
+  it("F-2: journal and cash transfer retain an Editor and saved-only History", () => {
+    const journal = source("Journal");
+    expect(tabsOf(journal)).toContainEqual(["editor", ""]);
+    expect(tabsOf(journal)).toContainEqual(["history", ""]);
+    expect(journal).toMatch(/\{h \? <Tabs label=\{t\("jrn.entry"\)\}/);
+    expect(tabsOf(source("CashTransfers"))).toEqual([["editor", ""], ["history", "current"]]);
+  });
+
   it("FinancialStatements: the three statement tabs, in order", () => {
     const src = source("FinancialStatements");
     expect(/const KINDS: StatementKind\[\] = \[([^\]]+)\]/.exec(src)?.[1].split(",").map((s) => s.trim().replace(/"/g, ""))).toEqual(STATEMENT_KINDS);

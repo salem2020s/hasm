@@ -31,6 +31,8 @@ export const NAVIGATION_COMMANDS: readonly CommandDefinition[] = [
   { id: "go.cash-vouchers", menu: "go", order: 270, labelKey: "nav.cash_vouchers", access: { anyScope: "company.cashvouchers.view" }, effect: { type: "navigate", path: "/accounting/cash-vouchers" } },
   { id: "go.cash-movement", menu: "go", order: 280, labelKey: "nav.cash_movement", access: { anyScope: "company.cashaccounts.view" }, effect: { type: "navigate", path: "/accounting/cash-movement" } },
   { id: "go.cash-transfers", menu: "go", order: 290, labelKey: "nav.cash_transfers", access: { anyScope: "company.cashtransfers.view" }, effect: { type: "navigate", path: "/accounting/cash-transfers" } },
+  { id: "go.cheques", menu: "go", order: 292, labelKey: "nav.cheques", access: { anyScope: "company.cheques.view" }, effect: { type: "navigate", path: "/accounting/cheques" } },
+  { id: "go.receivables", menu: "go", order: 294, labelKey: "nav.receivables", access: { anyScope: "company.receivables.view" }, effect: { type: "navigate", path: "/accounting/receivables" } },
   { id: "go.report-center", menu: "go", order: 300, labelKey: "nav.report_center", access: { anyScope: "company.ledgerreports.view" }, effect: { type: "navigate", path: "/accounting/report-center" } },
   { id: "go.statements", menu: "go", order: 310, labelKey: "nav.statements", access: { anyScope: "company.financialstatements.view" }, effect: { type: "navigate", path: "/accounting/statements" } },
   { id: "go.statement-mapping", menu: "go", order: 320, labelKey: "nav.statement_mapping", access: { permission: "company.statementmapping.view" }, effect: { type: "navigate", path: "/accounting/statement-mapping" } },

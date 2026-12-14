@@ -97,6 +97,19 @@ describe("in the shell (Parties list)", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it.each(["ar", "en"] as const)("New opens the existing editor only while creation is available (%s)", async (loc) => {
+    await boot(["company.parties.view", "company.parties.create"], loc, {
+      getPartyCapabilities: vi.fn().mockResolvedValue({ ...caps, create: true }),
+    });
+    go("#/company/parties");
+    await screen.findByTestId("pty-toolbar");
+    const input = await openPalette();
+    await userEvent.type(input, catalog[loc]["cmd.view.create"]!);
+    await userEvent.click(await screen.findByTestId("palette-view.create"));
+    await waitFor(() => expect(document.getElementById("pty-code")).toBeInTheDocument());
+    expect(screenCapabilities()).not.toContain("view.create");
+  });
+
   it("leaving the list removes the command", async () => {
     await boot(["company.parties.view", "company.accounts.view"], "en");
     go("#/company/parties");

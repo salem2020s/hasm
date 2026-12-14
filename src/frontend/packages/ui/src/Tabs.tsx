@@ -19,6 +19,8 @@ export interface TabItem {
   invalid?: boolean;
   /** The tab contains unsaved edits: shows a marker. */
   dirty?: boolean;
+  /** Localized indicator for new activity in the panel. */
+  activityLabel?: string;
 }
 
 export interface TabsProps {
@@ -28,12 +30,14 @@ export interface TabsProps {
   defaultValue?: string;
   onChange?: (id: string) => void;
   testId?: string;
+  initialFocus?: string;
+  hideSingleTab?: boolean;
 }
 
 /** Width of the edge fade in app.css (`--tabs-fade-start/end`); an active tab is scrolled clear of it. */
 const FADE_REM = 1.75;
 
-export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: TabsProps) {
+export function Tabs({ tabs, label, value, defaultValue, onChange, testId, initialFocus, hideSingleTab }: TabsProps) {
   const { t, direction } = useI18n();
   const base = useId();
   const [inner, setInner] = useState(defaultValue ?? tabs.find((x) => !x.disabled)?.id ?? tabs[0]?.id ?? "");
@@ -41,6 +45,15 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
   const active = value ?? inner;
   const enabled = tabs.filter((x) => !x.disabled);
   const tabKey = tabs.map((x) => x.id).join("\u0000");
+
+  const focused = useRef(false);
+  useEffect(() => {
+    const target = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!focused.current && initialFocus === active && target) {
+      focused.current = true;
+      target.focus();
+    }
+  }, [active, initialFocus, tabKey]);
 
   // Overflow cue: which edge(s) of the strip hide further tabs. scrollLeft is negative in RTL, so the distance travelled is its absolute value (inline-start = 0).
   const [more, setMore] = useState({ start: false, end: false });
@@ -79,7 +92,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
     if (r.left < l.left + pad) list.scrollLeft -= l.left + pad - r.left;
     else if (r.right > l.right - pad) list.scrollLeft += r.right - (l.right - pad);
   }, []);
-  const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}`).join("\u0000");
+  const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}:${x.activityLabel ?? ""}`).join("\u0000");
   useEffect(() => { reveal(); }, [active, direction, geometryKey, reveal]);
   useEffect(() => {
     const el = listRef.current;
@@ -114,7 +127,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
 
   return (
     <div className="tabs-root" data-testid={testId}>
-      <div className="tabs-strip" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
+      <div hidden={hideSingleTab && tabs.length === 1} className="tabs-strip" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
       <div role="tablist" aria-label={label} className="tabs" ref={listRef}>
         {tabs.map((x) => (
           <button key={x.id} type="button" role="tab" id={`${base}-tab-${x.id}`} data-tab={x.id} aria-selected={active === x.id} aria-controls={`${base}-panel-${x.id}`}
@@ -123,6 +136,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
             {x.label}
             {x.invalid && <><span className="tab-error" aria-hidden="true">!</span><span className="visually-hidden"> ({t("tabs.has_errors")})</span></>}
             {x.dirty && <><span className="tab-dot" aria-hidden="true" /><span className="visually-hidden"> ({t("tabs.unsaved")})</span></>}
+            {x.activityLabel && <span className="chip chip-warn"> {x.activityLabel}</span>}
           </button>
         ))}
       </div>

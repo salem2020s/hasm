@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type BranchesResponse, type BranchInput } from "@hasm/api-client";
 import { TableViewport, Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -70,11 +70,13 @@ export function BranchesPage() {
 
   const retry = useLoadRetry(load, !!data && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const limitReached = !!data && data.limit !== null && data.everCreated !== null && data.everCreated >= data.limit;
+  const openNew = () => openEditor({ mode: "new" });
+  useScreenCreate(openNew, !!(!editor && !confirm && !loadError && !busy && data?.can.create && !limitReached));
   if (loadError) return <ErrorState title={t("branches.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const can = data.can;
-  const limitReached = data.limit !== null && data.everCreated !== null && data.everCreated >= data.limit;
   const anyAction = can.create || can.activate || can.designate || can.update.length > 0;
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
@@ -110,7 +112,7 @@ export function BranchesPage() {
       <PageHeader
         title={t("branches.title")}
         description={t("branches.subtitle")}
-        actions={can.create && <button type="button" className="primary" disabled={limitReached || busy} onClick={() => openEditor({ mode: "new" })}>{t("branches.new")}</button>}
+        actions={can.create && <button type="button" className="primary" disabled={limitReached || busy} onClick={openNew}>{t("branches.new")}</button>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {data.limit !== null && data.everCreated !== null && (
