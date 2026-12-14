@@ -148,13 +148,13 @@ public class DocumentPrintServiceTests : B6TestBase
         var (_, entry) = await Ready();
         foreach (var denied in new[] { new[] { PrintTemplatePermissions.Design }, [PrintTemplatePermissions.Publish], [PrintTemplatePermissions.Retire], Array.Empty<string>() })
         {
-            Who.Current = new PrintTemplatePrincipal(Actor, Company.Id, new HashSet<string>(denied));
+            Who.Current = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string>(denied));
             Fails(await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, null, "en"), ConfigStatus.Forbidden, "permission_denied");
         }
         Who.Current = null;
         Fails(await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, null, "en"), ConfigStatus.Forbidden, "principal_required");
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));
-        Who.Current = new PrintTemplatePrincipal(Actor, Company.Id, new HashSet<string> { PrintTemplatePermissions.Print });
+        Who.Current = new PrintTemplatePrincipal(Admin.Id, Company.Id, new HashSet<string> { PrintTemplatePermissions.Print });
         Ok(await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, null, "en"));
     }
 
@@ -167,7 +167,9 @@ public class DocumentPrintServiceTests : B6TestBase
         var other = await ReadyCompany();
         Who.Current = new PrintTemplatePrincipal(Actor, other.Id, new HashSet<string>(All));
         // the test resolver is bound to the first company's database: the other company's data is unreachable, so every call fails CLOSED with the resolver's exception and no data (physical separation per company, D-029)
-        await Assert.ThrowsAsync<Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException>(() => Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, null, "en"));
+        // printing authorizes through the user's own document view permission FIRST (review H-1 of LW-M12), so the other company is refused either as a missing document (the user holds nothing there) or by the resolver; never with data
+        try { Fails(await Print.PrintAsync(PrintDocumentTypes.JournalEntry, entry, null, "en"), ConfigStatus.NotFound, "print_document_not_found"); }
+        catch (Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException) { /* the resolver refused: also closed */ }
         await Assert.ThrowsAsync<Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException>(() => Svc.ListAsync(other.Id, null));
         await Assert.ThrowsAsync<Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException>(() => Svc.GetSealAsync(other.Id, PrintDocumentTypes.JournalEntry, entry));
         // and the permission/principal of the first company never reaches the other one: the seal of the first company is untouched

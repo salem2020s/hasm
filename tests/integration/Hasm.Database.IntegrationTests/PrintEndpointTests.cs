@@ -117,8 +117,9 @@ public class PrintEndpointTests : B6TestBase
             Assert.Contains("no-store", r.Raw.Headers.CacheControl!.ToString());
         }
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Ps.Table}"));
-        // the production gate: the real catalog does not contain the four codes yet
-        Assert.False(new SessionPrintAccess(null!).Enabled);
+        Assert.True(new SessionPrintAccess(null!).Enabled);
+        // LW-M12 intake: the real catalog now registers the codes (the gate is open), but NO preset role holds any of them: nobody can use the feature until a role is granted
+        Assert.All(All, c => Assert.DoesNotContain(Hasm.Infrastructure.Access.PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
     }
 
     [PostgresFact]

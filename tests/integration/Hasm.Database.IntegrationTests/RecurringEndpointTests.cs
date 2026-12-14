@@ -119,7 +119,9 @@ public class RecurringEndpointTests : B6TestBase
             Assert.Contains("no-store", r.Raw.Headers.CacheControl!.ToString());
         }
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Rr.Table}"));
-        Assert.False(new SessionRecurringAccess(null!).Enabled);
+        Assert.True(new SessionRecurringAccess(null!).Enabled);
+        // LW-M12 intake: the real catalog now registers the codes (the gate is open), but NO preset role holds any of them: nobody can use the feature until a role is granted
+        Assert.All(All, c => Assert.DoesNotContain(Hasm.Infrastructure.Access.PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
     }
 
     [PostgresFact]

@@ -131,6 +131,7 @@ public static class PrintTemplateEndpoints
     {
         var (actor, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
+        if (principals.Current is null || !principals.Current.Permissions.Contains(PrintTemplatePermissions.Publish)) return PrintGate.Error(403, "forbidden");   // before the (up to 1.3 MB) body is read
         if (http.Request.Query.Count > 0) return PrintGate.Invalid(http.Request.Query.Keys.First());
         var (body, bad) = await ReadTemplateBody(http);
         if (bad is not null) return bad;
@@ -147,6 +148,7 @@ public static class PrintTemplateEndpoints
     {
         var (_, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
+        if (principals.Current is null || !principals.Current.Permissions.Contains(PrintTemplatePermissions.Retire)) return PrintGate.Error(403, "forbidden");
         if (http.Request.Query.Count > 0) return PrintGate.Invalid(http.Request.Query.Keys.First());
         if (!CompanyConfigurationEndpoints.TryReadIfMatch(http, out var rev)) return PrintGate.Error(400, "invalid_if_match");
         if (rev is null) return PrintGate.Error(428, "precondition_required");

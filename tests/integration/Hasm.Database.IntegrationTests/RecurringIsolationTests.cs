@@ -89,28 +89,29 @@ public class RecurringIsolationTests : B6TestBase
         Access_.Principal = new RecurringApiPrincipal(Actor, Guid.NewGuid(), new HashSet<string>(All));
         await Assert.ThrowsAnyAsync<Exception>(() => Http.GetAsync($"{B}/templates/{t}/runs"));
         await Assert.ThrowsAnyAsync<Exception>(() => Http.GetAsync($"{B}/runs/{f.Id}"));
-        await Assert.ThrowsAnyAsync<Exception>(() => Retry(f.Id, f.Revision));
+        Assert.Equal(HttpStatusCode.NotImplemented, (await Retry(f.Id, f.Revision)).StatusCode);                  // the disabled retry (review M-3 of LW-M12) answers 501 without touching ANY database, so a foreign company can neither read nor change anything through it
         await Assert.ThrowsAnyAsync<Exception>(() => Http.PostAsJsonAsyncNoBody($"{B}/templates/{t}/preview"));
         Assert.Equal(3, await Sql<int>($"SELECT {Rr.Status}::int FROM {Rr.Table}"));                      // still Failed
         Assert.Equal(0L, await Events(RecurringAuditEvents.RunRetried));
     }
 
     [PostgresFact]
-    public async Task Concurrent_retries_of_one_failed_run_succeed_exactly_once_and_replay_is_refused()
+    public async Task Concurrent_retry_calls_all_answer_501_and_change_nothing_and_a_second_failed_run_stays_untouched()   // contract after review M-3 of LW-M12: retry is disabled (fail closed)
     {
         await Host();
         var f = await Failed(Guid.NewGuid(), 0);
+        var attempt = await Sql<int>($"SELECT {Rr.Attempt} FROM {Rr.Table}");
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Retry(f.Id, f.Revision)));
-        Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.OK));
-        Assert.All(results.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.True((int)r.StatusCode is 409 or 412));
+        Assert.All(results, r => Assert.Equal(HttpStatusCode.NotImplemented, r.StatusCode));
         Assert.All(results, r => Assert.Contains("no-store", r.Headers.CacheControl!.ToString()));
-        Assert.Equal(1L, await Events(RecurringAuditEvents.RunRetried));
-        Assert.Equal(2, await Sql<int>($"SELECT {Rr.Attempt} FROM {Rr.Table}"));
+        Assert.Equal(0L, await Events(RecurringAuditEvents.RunRetried));
+        Assert.Equal(attempt, await Sql<int>($"SELECT {Rr.Attempt} FROM {Rr.Table}"));                    // no attempt consumed, no claim written
+        Assert.Equal(3, await Sql<int>($"SELECT {Rr.Status}::int FROM {Rr.Table}"));                      // still Failed
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {Rr.Table}"));
     }
 
     [PostgresFact]
-    public async Task The_retry_actor_is_the_session_user_and_forged_actor_inputs_are_refused()
+    public async Task Forged_actor_inputs_are_refused_and_the_disabled_retry_never_records_an_actor()
     {
         await Host();
         var f = await Failed(Guid.NewGuid(), 0);
@@ -121,8 +122,9 @@ public class RecurringIsolationTests : B6TestBase
         withBody.Headers.TryAddWithoutValidation("If-Match", $"\"{f.Revision}\"");
         Assert.Equal(HttpStatusCode.BadRequest, (await Http.SendAsync(withBody)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsync($"{B}/runs/{f.Id}/retry?actor={forged}", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Retry(f.Id, f.Revision)).StatusCode);
-        Assert.Equal(other, await Sql<Guid>($"SELECT {Rr.ClaimedBy} FROM {Rr.Table}"));
+        Assert.Equal(HttpStatusCode.NotImplemented, (await Retry(f.Id, f.Revision)).StatusCode);
+        Assert.NotEqual(other, await Sql<Guid>($"SELECT {Rr.ClaimedBy} FROM {Rr.Table}"));               // nothing claimed by the session user or by the forged id
+        Assert.NotEqual(forged, await Sql<Guid>($"SELECT {Rr.ClaimedBy} FROM {Rr.Table}"));
     }
 }
 

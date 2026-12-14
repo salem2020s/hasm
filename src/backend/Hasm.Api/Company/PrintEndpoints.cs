@@ -27,6 +27,7 @@ public static class PrintEndpoints
     {
         var (_, failure) = await PrintGate.Begin(http, access, principals);
         if (failure is not null) return failure;
+        if (principals.Current is null || !principals.Current.Permissions.Contains(PrintTemplatePermissions.Print)) return PrintGate.Error(403, "forbidden");   // before any query, load, export slot or render
         if (PrintGate.Unknown(http.Request, PrintParams) is { } u) return PrintGate.Invalid(u);
         if (await PrintGate.HasBody(http)) return PrintGate.Invalid("body", "not_allowed");
         var q = http.Request.Query;

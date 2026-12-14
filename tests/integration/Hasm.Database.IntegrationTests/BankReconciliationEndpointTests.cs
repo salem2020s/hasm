@@ -147,7 +147,9 @@ public class BankReconciliationEndpointTests : B6TestBase
             Assert.Contains("no-store", r.Raw.Headers.CacheControl!.ToString());
         }
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Bs.Table}"));
-        Assert.False(new SessionReconciliationAccess(null!).Enabled);   // the real catalog does not hold the new codes yet
+        Assert.True(new SessionReconciliationAccess(null!).Enabled);
+        // LW-M12 intake: the real catalog now registers the codes (the gate is open), but NO preset role holds any of them: nobody can use the feature until a role is granted
+        Assert.All(Hasm.Infrastructure.BankReconciliation.Api.ReconciliationApiPermissions.MustBeRegistered, c => Assert.DoesNotContain(Hasm.Infrastructure.Access.PresetRoles.Definitions, d => d.Value.Permissions.Contains(c)));
     }
 
     [PostgresFact]

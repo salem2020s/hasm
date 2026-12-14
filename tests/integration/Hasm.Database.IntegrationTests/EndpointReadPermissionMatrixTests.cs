@@ -90,6 +90,7 @@ public class EndpointReadPermissionMatrixTests : JournalTestBase
             "adapter" => "inventory-units",
             "name" => "template-x",
             "kind" => "balance-sheet",
+            "version" when m.Groups[2].Value == ":int" => "1",   // an int route constraint never matches a guid (the route would 404 before authorization)
             _ => Guid.NewGuid().ToString(),
         });
 
