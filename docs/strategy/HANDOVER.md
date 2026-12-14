@@ -1,10 +1,10 @@
 # Handover: strategy set and repository state (2026-12-14)
 
-Status: documentation only. Filled from repository and GitHub facts read on 2026-12-14 (`git`, `gh api repos/salem2020s/hasm/...`); everything marked **LEAD TO FILL** is unknown to the preparing agent. Nothing here is an owner decision or a verification of anything not named.
+Status: documentation only. Filled from repository and GitHub facts read on 2026-12-14 (`git`, `gh api repos/salem2020s/hasm/...`); the final state was recorded at ~20:12Z after the merge of PR #819. Any remaining **LEAD TO FILL** marker is unknown. Nothing here is an owner decision or a verification of anything not named.
 
 ## 1. Final main SHA
 
-`a5952f7c4082c922d1cab8924831bfa9f80760cd` (merge of PR #818, 2026-12-14T19:18Z) at the time of preparation. `origin/main` was still this SHA at the last fetch before the review fixes. The merge commit of PR #819 is stated by the lead in the final report (**LEAD TO FILL** only if a later docs change needs it).
+**Final state (read 2026-12-14 ~20:12Z):** `origin/main` = `7df6acaa4da9b687b9e0d37c09701e74f8098fc5` (merge of PR #819, the strategy set and state records; its parent chain: #819 head `cbf33c66`, PR #818 merge `a5952f7c4082c922d1cab8924831bfa9f80760cd` at 19:18Z, #817 merge `bdaf9a99`, #816 merge `e8f3a807`). No pull request is open. The preparation documents are on main in `docs/strategy/` at revision `7df6acaa`.
 
 ## 2. Merged PRs (most recent first, GitHub REST `pulls?state=closed`)
 
@@ -56,7 +56,7 @@ Merged to main but not mapped in `Program.cs` or gated off: the LW-M14 report, p
 
 ## 7. Final CI status
 
-- Main `a5952f7c` (the #818 merge) push-run checks read at 2026-12-14 about 19:30Z: `docs-traceability`, `dependency-scan`, `ci-guard`, `guard-selftest`, `errorcodes-parity`, `frontend-build-test`, `secret-scan`, `desktop-build` completed success; `backend-build-test` and `pg-shard` 1, 2, 4 still in progress. At the last read `e2e-fullstack` and `pg-shard` 1-4 were still running. Verdict: **NOT VERIFIED** (the run had not finished). **LEAD TO FILL**: final conclusion of the main push run after the merge and of the strategy PR's exact-head checks (not knowable now).
+- Final CI (VERIFIED by `gh api repos/salem2020s/hasm/actions/runs?head_sha=<sha>` at ~20:12Z): the push runs for main `a5952f7c` (#818 merge) all completed with success (Backend incl. PostgreSQL shards, E2E full-stack, Frontend, Desktop, UI geometry, Verification, Error-code parity, Picomatch validation); the push runs for main `7df6acaa` (#819 merge, documentation only) all completed with success on the same set. No failed run on either. The exact-head checks of PR #819 (`cbf33c66`) were all green and `verify-head` passed before merge. Native Windows/Tauri, Linux-server, real-PostgreSQL-cluster-on-owner-machine and professional accounting validation remain NOT VERIFIED (never claimed).
 - This folder is documentation only. Checks this preparation ran: `node tools/verify/check-docs.js`, `scan-secrets`, and a relative-link check of `docs/strategy/**` (results in section 11). No build, test, PostgreSQL, native or professional run was executed by the preparation.
 
 ## 8. Outstanding Batch 0 questions

@@ -4,7 +4,7 @@ Status: documentation only (prepared and reconciled 2026-12-14). Nothing in `doc
 
 ## 1. Where to begin reading (in this order)
 
-1. This file, then [HANDOVER.md](HANDOVER.md) (state of main, PRs, branches, blockers; sections marked "LEAD TO FILL" are not yet known).
+1. This file, then [HANDOVER.md](HANDOVER.md) (state of main, PRs, branches, blockers; final state recorded after the merge of PR #819, main `7df6acaa`).
 2. `CLAUDE.md` (binding rules) and `docs/DECISIONS.md` plus `docs/INTEGRATION-STATUS.md` (approved decisions and the owner-decision register).
 3. [RECONCILIATION-LOG.md](RECONCILIATION-LOG.md): what the three source branches contradicted and how it was resolved or what needs the owner.
 4. [batch0/README.md](batch0/README.md), then [batch0/OWNER-DECISIONS-OUTSTANDING.md](batch0/OWNER-DECISIONS-OUTSTANDING.md) (what only the owner can decide) and the register [batch0/QUESTION-REGISTER.md](batch0/QUESTION-REGISTER.md).
