@@ -26,7 +26,7 @@ Exactly the lines the ledger reports use (`LedgerReportService` lines query): li
 - `net` = debit minus credit per branch; `total` = sum across the branches the caller may see. Decimals are exact strings with 4 places. A non-zero total is shown, never adjusted.
 - Order: account id, then currency (ordinal); branches by id.
 - `noActivityAccounts`: requested accounts with no posted line in the range (no currency can be named for them; never invented as zero).
-- **Partial scope:** when the caller's grants cover only some branches (or cost centres), `partialScope` is `true` and `netsToZero` is `null` (NOT asserted either way): the cross-branch total is not computable from a partial view. `byBranch` then names only branches the caller may see. A company-wide holder gets `partialScope: false` and `netsToZero` per account and currency.
+- **Partial scope:** when the caller's grants cover only some branches (or cost centres), `partialScope` is `true` and `netsToZero` is `null` (NOT asserted either way): the cross-branch total is not computable from a partial view. `byBranch` names the branches that appear in the lines the caller may see. For a viewer with cost-centre-only grants this can include branch ids of lines of other branches whose allocation share falls in the grant (the shared ledger lines query counts the in-grant share; same behaviour as the existing ledger reports). A company-wide holder gets `partialScope: false` and `netsToZero` per account and currency.
 
 ## Errors
 401 `unauthenticated`, 409 `company_not_selected`, 403 `forbidden`, 400 `validation_failed` (fields as above), 405 for any method other than GET.

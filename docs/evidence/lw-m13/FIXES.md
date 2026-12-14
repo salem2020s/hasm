@@ -1,5 +1,7 @@
 # LW-M13 corrective fixes (owner validation of HEAD ce3508d9: 29 PG executed, 18 passed, 11 failed)
 
+> RECONCILED by Cloud (review record aeeab58f, M-1) to the final state: final local head 6f11d606, code commit 826b7794; Infra 5327 passed, Api 443 passed, non-PG 204 passed, PG 29/29 LOCAL EVIDENCE only (uncommitted gate overlay; not a Cloud validation), foundation guards 24/24. Statements below marked SUPERSEDED describe an earlier state; git history is the truth for later edits.
+
 | # | Failure | Root cause | Fix (commit) | Test or code? |
 |---|---|---|---|---|
 | 1 | `CommercialReconciliationEndpointTests` x4 `cannot_grant_permission` | `company.reconciliation.view` is privileged: the admin grant API (`AccessService`, `actor.CanGrant`) refuses it by design. The tests used `Member(...)` (grant API). | tests seed the code by direct role rows (`CookieOfDirect` / `DirectHolder`, the same fixture as the other privileged-code tests). Privileged classification untouched. (fix-1) | test fixture |
@@ -11,4 +13,4 @@
 | 6 | `MigrationTemplateEndpointTests` expected 2231 actual 2230 | NOT an audit code. The failing line compared `MigrationTemplateWriter.TemplateXlsx(t).Length` with the HTTP body length; the xlsx package is not byte-stable between two builds (zip metadata): 2229 vs 2228 here. No audit event is involved (grep of 2230/2231 in src/backend: only unrelated column names). | the test judges CONTENT: a zip with exactly one `xl/worksheets/sheet*.xml`; the writer is unchanged (header and format are covered by the unit tests). Also fixed a test bug (`Content-Disposition` is a content header). (fix-3) | test expectation |
 | 7 | expected `validation_failed`, actual `invalid_request` | Same host-wide NUL guard as 1b, for `?format=%00` (every other bad format still returns `validation_failed` field `format`, as the contract states). | NUL case asserted separately as `invalid_request`/`format`. (fix-3) | test expectation |
 
-Unit failures `PurchaseFoundationUnitTests` and `SalesFoundationUnitTests`: Cloud-owned guards, not edited (see CLOUD-REQUESTS.md).
+SUPERSEDED: the two guards were corrected by commit 8e58ea7d (Cloud-reviewed) and the endpoint files restructured by 826b7794 so they hold exactly one type; both guard facts pass (24/24).

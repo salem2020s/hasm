@@ -1,5 +1,7 @@
 # LW-M13 final local validation (2026-12-14)
 
+> RECONCILED by Cloud (review record aeeab58f, M-1) to the final state: final local head 6f11d606, code commit 826b7794; Infra 5327 passed, Api 443 passed, non-PG 204 passed, PG 29/29 LOCAL EVIDENCE only (uncommitted gate overlay; not a Cloud validation), foundation guards 24/24. Statements below marked SUPERSEDED describe an earlier state; git history is the truth for later edits.
+
 Validated HEAD: 826b7794fc50ed1d9f120aef231a9c2e052e1fb8
 
 LOCAL EVIDENCE only (not a Cloud validation). The working tree at validation time equals that commit plus the uncommitted, never-staged overlay `scripts/test-pg/local-pg-gate.js`.

@@ -11,7 +11,7 @@ Base path `/api/v1/company/purchase-accounting`. Authentication: session cookie;
 | `POST /drafts` (201, `ETag`, `Location`), `PUT /drafts/{id}`, `POST /drafts/{id}/submit`, `POST /drafts/{id}/cancel` | `company.purchasemappings.configure` |
 | `POST /drafts/{id}/approve`, `POST /drafts/{id}/reject` (body `{ "reason": "..." }`) | `company.purchasemappings.approve` |
 
-A caller without the permission gets `403 forbidden` before any body or id is examined (a bad body never reveals more than a good one). View, configure and approve do not imply each other.
+A caller without the permission gets `403 forbidden` before any body is examined (a bad body never reveals more than a good one). Exception: `400 invalid_if_match` and the canonical-id check (`400 validation_failed`, field `id`) are transport checks answered before the permission check; no data is revealed. View, configure and approve do not imply each other.
 
 ## Draft body (strict)
 `{ note, grniAccountId, returnClearingAccountId, chargeClearingAccountId, taxes: [{ taxId, recoverability, inputTaxAccountId }] }`. Unknown, duplicate or mistyped fields are refused (`400 validation_failed`, `fields:[{field, code}]`, codes `unknown_field`, `duplicate_field`, `invalid`, `required`, `invalid_json`, `too_many`); content type must be JSON (`415 unsupported_media_type`); the body is limited to 64 KB (`413 payload_too_large`). Ids are guids in `D` format. At most 200 taxes. `recoverability`: 1 fully recoverable (input tax account required), 2 zero-rated/exempt (no account); 3 and 4 are refused with `tax_recoverability_not_supported`.

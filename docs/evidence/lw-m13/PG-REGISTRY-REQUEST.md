@@ -1,6 +1,10 @@
 # PG REGISTRY REQUEST
 
-IMPORTANT: NONE of these classes was EXECUTED by Local (NEEDS N-1: the local PG gate does not discover classes under `Lw13/`). The counts are SOURCE-derived (`PostgresFact` occurrences per class). Cloud must run each class and confirm executed == expected before registering.
+> RECONCILED by Cloud (review record aeeab58f, M-1) to the final state: final local head 6f11d606, code commit 826b7794; Infra 5327 passed, Api 443 passed, non-PG 204 passed, PG 29/29 LOCAL EVIDENCE only (uncommitted gate overlay; not a Cloud validation), foundation guards 24/24. Statements below marked SUPERSEDED describe an earlier state; git history is the truth for later edits.
+
+STATUS: APPLIED by the Cloud commit `protected(registry):` of PR 815 (10 classes, +29, total 3426). Local later executed all 29 (29 of 29 passed, LOCAL EVIDENCE only); the Cloud validation via `cloud-validate.sh` is still to be run.
+
+SUPERSEDED (see VALIDATION.md: executed 29/29 later). At the time of writing NONE of these classes was EXECUTED by Local (NEEDS N-1: the local PG gate does not discover classes under `Lw13/`). The counts are SOURCE-derived (`PostgresFact` occurrences per class). Cloud must run each class and confirm executed == expected before registering.
 
 | Class | File (under `tests/integration/Hasm.Database.IntegrationTests/Lw13/`) | Expected |
 |---|---|---|

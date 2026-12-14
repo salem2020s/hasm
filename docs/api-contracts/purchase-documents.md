@@ -6,7 +6,7 @@ The DOCUMENT is created and moved through its life by the existing `/api/v1/comp
 
 ## Authorization (inside `PurchaseDocumentManagementService`; company from the session only)
 - read: `company.purchasing.view`; header: `company.purchasing.update`; prices: `company.purchasing.update` AND `company.purchasing.pricing.update`. All BRANCH scoped, held by no preset role (grant by role assignment).
-- No permission anywhere = `403 forbidden`. A document of another branch, of a non-purchase type, or an unknown id = `404 purchase_document_not_found` (indistinguishable). The permission and the branch are judged BEFORE the body is looked at (a caller who may not write learns nothing from a bad body).
+- No permission anywhere = `403 forbidden`. A document of another branch, of a non-purchase type, or an unknown id = `404 purchase_document_not_found` (indistinguishable). The permission and the branch are judged BEFORE the body is looked at (a caller who may not write learns nothing from a bad body). Exception: the transport checks `400 invalid_if_match` and, for the `{id}` segment, the canonical-id check (`400 validation_failed`, field `id`) are answered BEFORE the permission check; no data is revealed.
 - Responses: `Cache-Control: no-store`; JSON bodies only (`415 unsupported_media_type` otherwise); body limit 64 KB.
 
 ## `GET /api/v1/company/purchase-documents/{id}`
