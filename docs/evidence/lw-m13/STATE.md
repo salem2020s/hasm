@@ -8,7 +8,7 @@
 - BLOCKER N-1 (NEEDS.md): the local PG gate does not discover classes under `Lw13/`; all PG classes are authored, compiled, NOT executed.
 
 ## Done
-- M-A: commit 8001cbe7. M-B: committed (see git log).
+- M-A 8001cbe7, M-B 82e394c7, M-C f16b930a, M-D 10526f29, M-E (see git log).
 
 ## Current
-- Milestone: M-C (clearing balance report)
+- Milestone: M-F (sales documents header endpoints), then M-G consolidation.
