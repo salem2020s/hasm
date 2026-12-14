@@ -159,7 +159,7 @@ public class AccessPolicyD596Tests
     [Fact]
     public void The_filing_clock_skew_allowance_is_two_minutes_so_a_removal_or_a_change_of_sign_is_noticed()
     {
-        // G-2: the allowance only widens the "granted after filing" window (fail closed); the database tests pin both boundaries
+        // G-2 (review L-3): this unit test only guards the constant; the REAL pin of the boundary and its direction is the PostgreSQL test M1_a_holder_granted_inside_the_clock_skew_allowance_before_filing_is_refused_and_one_beyond_it_is_not (1/60/119 s refused, 120 s accepted). The allowance only widens the "granted after filing" window (fail closed); the database tests pin both boundaries
         Assert.Equal(TimeSpan.FromMinutes(2), Access.AccessService.FilingClockSkewAllowance);
         Assert.True(Access.AccessService.FilingClockSkewAllowance > TimeSpan.Zero);
     }
