@@ -17,6 +17,9 @@ public sealed record AggregationView(string BaseCurrency, DateOnly From, DateOnl
 public sealed class AggregationReportService(Func<Guid, Guid, DateOnly, DateOnly, CancellationToken, Task<ConfigResult<ScopedTrialBalance>>> trialBalance)
 {
     public const int MaxCompanies = 50;
+    /// <summary>Upper bound on candidate companies examined per call (V-26): the cap of <see cref="MaxCompanies"/> applies to the companies the caller may REPORT on, so a member of many companies is not refused for those it cannot report on; the permission probe itself stays bounded.</summary>
+    public const int MaxCandidates = 500;
+    public const string UnavailableCode = "company_database_unavailable";
 
     public AggregationReportService(LedgerReportManagementService ledger) : this((user, company, from, to, ct) => ledger.TrialBalanceScopedAsync(user, company, from, to, ct)) { }
 
@@ -24,13 +27,18 @@ public sealed class AggregationReportService(Func<Guid, Guid, DateOnly, DateOnly
     {
         var ids = companyIds?.Distinct().ToList() ?? [];
         // a reversed range is NOT refused here: each company judges it AFTER its own permission check, so a caller who may see nothing gets 403 before any 400 (no oracle)
-        if (ids.Count == 0 || ids.Count > MaxCompanies) return ConfigResult<AggregationView>.Invalid([new("companyIds", "invalid_selection")]);
+        if (ids.Count == 0 || ids.Count > MaxCandidates) return ConfigResult<AggregationView>.Invalid([new("companyIds", "invalid_selection")]);
         var rows = new List<AggregationCompanyRow>();
         foreach (var id in ids)
         {
-            var r = await trialBalance(userId, id, from, to, ct);
+            ConfigResult<ScopedTrialBalance> r;
+            // an unavailable company database is a translated 503 for the whole request (nothing is summed from a partial set), never an unhandled 500 (V-26 L5)
+            try { r = await trialBalance(userId, id, from, to, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return ConfigResult<AggregationView>.Fail(ConfigStatus.Conflict, UnavailableCode); }
             if (r.Status == ConfigStatus.Forbidden || r.Status == ConfigStatus.NotFound) continue;   // excluded without a trace
             if (!r.IsOk) return new ConfigResult<AggregationView>(r.Status, r.Code, default, r.Fields);
+            // the cap counts only companies the caller may report on (V-26 L2): filter by permission first, then cap
+            if (rows.Count >= MaxCompanies) return ConfigResult<AggregationView>.Invalid([new("companyIds", "invalid_selection")]);
             var v = r.Value!.View;
             rows.Add(new AggregationCompanyRow(id, v.BaseCurrency, v.TotalOpening, v.TotalDebit, v.TotalCredit, v.TotalClosing, r.Value.IsPartialScope));
         }

@@ -2,6 +2,7 @@ using System.Globalization;
 using Hasm.Api.Access;
 using Hasm.Api.Auth;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.Reporting;
 
@@ -42,8 +43,17 @@ public static class AggregationEndpoints
             ids = allowed;
         }
         if (ids.Count == 0) return AccessEndpoints.Error(403, "forbidden");
-        if (ids.Count > AggregationReportService.MaxCompanies) return AccessEndpoints.Error(400, "invalid_selection");
+        // admission control (V-26, as the exports): bounded concurrent runs and per-user rate, refused before any company database is read
+        var (admission, slot, retryAfter) = http.RequestServices.GetRequiredService<ExportGate>().TryEnter(session.UserId);
+        if (slot is null)
+        {
+            http.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+            return AccessEndpoints.Error(429, admission == ExportAdmission.RateLimited ? "export_rate_limited" : "export_busy");
+        }
+        using var _ = slot;
+        // the cap of 50 is applied by the service AFTER the per-company permission filter (a member of 51+ companies who may report on fewer is not refused)
         var r = await svc.TrialBalanceAsync(session.UserId, ids, from.Value, to.Value, http.RequestAborted);
+        if (r.Status == ConfigStatus.Conflict && r.Code == AggregationReportService.UnavailableCode) return AccessEndpoints.Error(503, AggregationReportService.UnavailableCode);
         return CompanyConfigurationEndpoints.Map(r, v => new
         {
             from = D(v.From), to = D(v.To), baseCurrency = v.BaseCurrency, hasPartialScope = v.HasPartialScope,
