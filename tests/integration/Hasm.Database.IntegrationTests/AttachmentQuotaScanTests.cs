@@ -279,6 +279,9 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var unscannable = Ok(await Up([.. Pdf, 50], name: "una.pdf")).Id;
         Assert.Equal("attachment_quarantined", (await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).Code);   // scanner off (owner decision A-1 Q3=B): no scan evidence, so refused; nothing claimed or recorded
         Assert.Null(await ScanState(legacy));
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.DownloadRefused));                                // V-55: the refusal is a business audit event, code only
+        Assert.Contains("code=attachment_quarantined", await LastDetail(AttachmentAuditEvents.DownloadRefused));
+        Assert.DoesNotContain("legacy.pdf", await LastDetail(AttachmentAuditEvents.DownloadRefused));
         Svc = Make(on);                                                                                       // scanning is now enabled
         Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // scanned now, clean, served
         Assert.Equal((short)2, await ScanState(legacy));
@@ -290,6 +293,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var down = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 };
         Svc = Make(down);
         Assert.Equal("scan_unavailable", (await Svc.OpenAsync(Admin.Id, Company.Id, unscannable, false)).Code);     // scanner down: refused, nothing recorded, never served unscanned
+        Assert.Contains("code=scan_unavailable", await LastDetail(AttachmentAuditEvents.DownloadRefused));   // V-55
         Assert.Null(await ScanState(unscannable));
         Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false)).IsOk);                       // an already clean file needs no scanner
         // after a restore: every row without evidence becomes pending and is scanned (or stays blocked) the same way
@@ -633,9 +637,14 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Null(await ScanState(plain.Id));                                                                             // nothing is written: never labelled clean, no pending row
         Assert.Equal(0L, await Events(AttachmentAuditEvents.ScanRecorded));                                               // no scan result is claimed
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {EVN.Table}"));
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.UnscannedDownloaded));                                        // V-55: the not-scanned download is audited (code, kind and record only)
+        Assert.Contains("not scanned kind=local_party", await LastDetail(AttachmentAuditEvents.UnscannedDownloaded));
+        Assert.DoesNotContain("plain.pdf", await LastDetail(AttachmentAuditEvents.UnscannedDownloaded));
         var secret = Ok(await Up(Encoding.ASCII.GetBytes("%PDF-1.4 SECRET pay"), sensitive: true, name: "pay.pdf"));
         Assert.True(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, secret.Id, true)).Unscanned);
         Assert.Equal(1L, await Events(AttachmentAuditEvents.SensitiveDownloaded));                                         // the existing download audit is kept
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.UnscannedDownloaded));                                        // V-55: a sensitive download is audited once (1602), not twice
+        Assert.Equal(0L, await Events(AttachmentAuditEvents.DownloadRefused));                                            // nothing refused so far
         Fails(await Svc.OpenAsync(Admin.Id, Company.Id, secret.Id, false), ConfigStatus.Forbidden, "forbidden");           // and the sensitive permission still applies
         Assert.Equal(0, await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {AttachmentAuditEvents.Uploaded} AND {Audit_.Detail} LIKE '%scan=clean%'"));
         // an upload scanned CLEAN while scanning was on, then scanning switched off: still served (it was stored under the policy), with the clean row its upload scan wrote (V-54)

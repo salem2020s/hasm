@@ -68,6 +68,8 @@ public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAl
             $"WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@types) AND d.{CDA.TotalGross} IS NOT NULL AND (@party::uuid IS NULL OR d.{CD.PartyId} = @party) AND (@branch::uuid IS NULL OR d.{CD.BranchId} = @branch) AND (@visible::uuid[] IS NULL OR d.{CD.BranchId} = ANY(@visible))), " +
             "x AS (SELECT *, (cur IS NULL OR length(btrim(cur)) <> 3 OR gross < 0 OR alloc IS NULL OR alloc < 0 OR alloc > gross) AS broken FROM b) ";
         await using var conn = await resolver.OpenAsync(companyId, ct);
+        // V-19 follow-up: the statistics and the page are read under ONE snapshot, so a concurrent allocation can never make Total and the page disagree (this method issues no writes; the transaction is plain RepeatableRead, not declared READ ONLY)
+        await using var snapshot = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         void Bind(NpgsqlCommand q)
         {
             q.Parameters.AddWithValue("types", documentTypes.ToArray());
@@ -76,7 +78,7 @@ public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAl
             q.Parameters.Add(new NpgsqlParameter("visible", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid) { Value = visibleBranches is null ? DBNull.Value : visibleBranches.ToArray() });
         }
         long total; Guid? brokenId;
-        await using (var s = new NpgsqlCommand(cte + "SELECT count(*) FILTER (WHERE NOT broken AND gross - alloc > 0), (SELECT id FROM x WHERE broken ORDER BY due NULLS LAST, num, id LIMIT 1) FROM x", conn))
+        await using (var s = new NpgsqlCommand(cte + "SELECT count(*) FILTER (WHERE NOT broken AND gross - alloc > 0), (SELECT id FROM x WHERE broken ORDER BY due NULLS LAST, num, id LIMIT 1) FROM x", conn, snapshot))
         {
             Bind(s);
             await using var r = await s.ExecuteReaderAsync(ct);
@@ -87,7 +89,7 @@ public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAl
         var items = new List<OpenItem>();
         if (offset < total)
         {
-            await using var q = new NpgsqlCommand(cte + "SELECT id, doc_type, num, party, branch, cur, doc_date, due, gross, alloc FROM x WHERE gross - alloc > 0 ORDER BY due NULLS LAST, num, id OFFSET @off LIMIT @lim", conn);
+            await using var q = new NpgsqlCommand(cte + "SELECT id, doc_type, num, party, branch, cur, doc_date, due, gross, alloc FROM x WHERE gross - alloc > 0 ORDER BY due NULLS LAST, num, id OFFSET @off LIMIT @lim", conn, snapshot);
             Bind(q); q.Parameters.AddWithValue("off", offset); q.Parameters.AddWithValue("lim", limit);
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
@@ -98,6 +100,7 @@ public sealed class OpenItemReader(CompanyDatabaseResolver resolver, IOpenItemAl
                 items.Add(item);
             }
         }
+        await snapshot.CommitAsync(ct);
         return (items, total);
     }
 }
