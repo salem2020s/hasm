@@ -52,7 +52,10 @@ public class AggregationReportTests
     public async Task More_than_the_maximum_number_of_companies_is_refused_and_a_reversed_range_is_judged_only_after_the_permission_check()
     {
         var many = Enumerable.Range(0, AggregationReportService.MaxCompanies + 1).Select(_ => Guid.NewGuid()).ToList();
-        Assert.Equal(ConfigStatus.Invalid, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), many, F, T)).Status);
+        // V-26 L2: the cap counts companies the caller may REPORT on (filter, then cap): 51 candidates none of which is reportable are Forbidden, not Invalid
+        Assert.Equal(ConfigStatus.Forbidden, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), many, F, T)).Status);
+        var over = await Svc(many.ToDictionary(x => x, _ => ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 1m)))).TrialBalanceAsync(Guid.NewGuid(), many, F, T);
+        Assert.Equal((ConfigStatus.Invalid, "invalid_selection", null), (over.Status, over.Code, over.Fields));
         Assert.True((await Svc(many.Take(AggregationReportService.MaxCompanies).ToDictionary(x => x, _ => ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 1m)))).TrialBalanceAsync(Guid.NewGuid(), many.Take(AggregationReportService.MaxCompanies).ToList(), F, T)).IsOk);
         // nothing authorized: 403 whatever the range (no 400 before the permission decision)
         Assert.Equal(ConfigStatus.Forbidden, (await Svc([]).TrialBalanceAsync(Guid.NewGuid(), [Guid.NewGuid()], T, F)).Status);
@@ -70,5 +73,45 @@ public class AggregationReportTests
         var r = await s.TrialBalanceAsync(Guid.NewGuid(), [a, b], F, T);
         Assert.Equal((ConfigStatus.Conflict, "base_currency_not_set"), (r.Status, r.Code));
         Assert.Null(r.Value);
+    }
+
+    [Fact]
+    public async Task A_member_of_more_than_the_cap_who_may_report_on_fewer_gets_the_total_of_those()
+    {
+        var many = Enumerable.Range(0, AggregationReportService.MaxCompanies + 10).Select(_ => Guid.NewGuid()).ToList();
+        var reportable = many.Skip(5).Take(7).ToList();
+        var s = Svc(reportable.ToDictionary(x => x, _ => ConfigResult<TrialBalanceView>.Ok(Tb("JOD", 2m))));
+        var r = await s.TrialBalanceAsync(Guid.NewGuid(), many, F, T);
+        Assert.True(r.IsOk);
+        Assert.Equal(7, r.Value!.Companies.Count);
+        Assert.Equal(14m, r.Value.TotalDebit);
+        // above the candidate bound the request is refused without probing
+        var tooMany = Enumerable.Range(0, AggregationReportService.MaxCandidates + 1).Select(_ => Guid.NewGuid()).ToList();
+        var refused = await Svc([]).TrialBalanceAsync(Guid.NewGuid(), tooMany, F, T);
+        Assert.Equal((ConfigStatus.Invalid, "invalid_selection", null), (refused.Status, refused.Code, refused.Fields));   // M1: plain code, no fields (wire shape 400 {error})
+    }
+
+    [Fact]
+    public async Task An_unavailable_company_database_is_a_stable_code_not_an_exception()
+    {
+        Guid a = Guid.NewGuid();
+        foreach (Exception down in new Exception[] { new Npgsql.NpgsqlException("db down"), new TimeoutException(), new IOException(), new Hasm.Infrastructure.CompanyDatabase.CompanyDatabaseException("x") })
+        {
+            var s = new AggregationReportService((u, c, f, t, ct) => throw down);
+            var r = await s.TrialBalanceAsync(Guid.NewGuid(), [a], F, T);
+            Assert.Equal((ConfigStatus.Conflict, AggregationReportService.UnavailableCode), (r.Status, r.Code));
+        }
+        // M5: a server SQL error is an outage only for connection-type SQLSTATEs
+        foreach (var st in new[] { "08006", "08001", "3D000", "57P01", "57P03", "53300" })
+            Assert.True(AggregationReportService.IsDatabaseUnavailable(new Npgsql.PostgresException("m", "ERROR", "ERROR", st)), st);
+        foreach (var st in new[] { "42P01", "42703", "23505", "22012", "XX000" })
+            Assert.False(AggregationReportService.IsDatabaseUnavailable(new Npgsql.PostgresException("m", "ERROR", "ERROR", st)), st);
+        var sqlDefect = new AggregationReportService((u, c, f, t, ct) => throw new Npgsql.PostgresException("m", "ERROR", "ERROR", "42P01"));
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => sqlDefect.TrialBalanceAsync(Guid.NewGuid(), [a], F, T));
+        // M4: a programming defect is NOT relabelled as an outage; it propagates
+        var defect = new AggregationReportService((u, c, f, t, ct) => throw new InvalidOperationException("bug"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => defect.TrialBalanceAsync(Guid.NewGuid(), [a], F, T));
+        var cancelled = new AggregationReportService((u, c, f, t, ct) => throw new OperationCanceledException());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled.TrialBalanceAsync(Guid.NewGuid(), [a], F, T));
     }
 }

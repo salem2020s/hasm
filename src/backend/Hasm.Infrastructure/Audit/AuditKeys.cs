@@ -101,7 +101,7 @@ public sealed class AuditKeyHandle
 /// <summary>Versioned audit keys, looked up by identifier so historical records stay verifiable after rotation.</summary>
 public abstract class AuditKeyRing
 {
-    private static readonly Regex KeyIdPattern = new("^[a-z0-9][a-z0-9-]{0,31}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex KeyIdPattern = new("^[a-z0-9][a-z0-9-]{0,31}\\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     public static bool IsValidKeyId(string id) => KeyIdPattern.IsMatch(id);
 
     /// <summary>The key for new records. Throws <see cref="AuditUnavailableException"/> when missing or unusable.</summary>

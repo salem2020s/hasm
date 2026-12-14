@@ -150,7 +150,8 @@ public class PrintEndpointTests : B6TestBase
 
         var refused = await Call(HttpMethod.Post, $"{T}/{id}/versions", new { body = JsonDocument.Parse("{\"v\":1,\"nodes\":[{\"t\":\"text\",\"text\":\"{{doc.secret}}\"}]}").RootElement });
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
-        Assert.StartsWith("print_template_body_invalid:placeholder_not_allowed", Err(refused.Json));
+        Assert.Equal("print_template_body_invalid", Err(refused.Json));
+        Assert.Equal("placeholder_not_allowed", refused.Json.GetProperty("fields")[0].GetProperty("code").GetString());
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Pv.Table}"));
 
         var pub = await Call(HttpMethod.Post, $"{T}/{id}/versions", Valid());

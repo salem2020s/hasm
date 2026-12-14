@@ -68,6 +68,14 @@ public sealed class PrintTemplateLifecycle(IPrintTemplatePort port, IPrintTempla
 
     private static ConfigResult<T> Refuse<T>(ConfigStatus s, string code) => ConfigResult<T>.Fail(s, code);
 
+    /// <summary>LW-M3 L4: a client code is ALWAYS a single stable code (so the message catalog and the client-code scan can see it); the specific validator issue travels in <c>fields</c>, never appended to the code.</summary>
+    private static ConfigResult<T> BodyInvalid<T>(string code, string issue) => new(ConfigStatus.Invalid, code, default, [new FieldError("body", issue)]);
+
+    private static ConfigResult<string> RenderRefusal(string error) =>
+        error.StartsWith(RenderIssuePrefix, StringComparison.Ordinal) ? BodyInvalid<string>("template_invalid", error[RenderIssuePrefix.Length..]) : Refuse<string>(ConfigStatus.Invalid, error);
+
+    private const string RenderIssuePrefix = "template_invalid:";
+
     /// <summary>Pure draft check: the issues of a body for a document type (a type without a registered dictionary has one issue and nothing else is examined).</summary>
     public IReadOnlyList<PrintTemplateIssue> Check(string documentType, string? body) =>
         dictionaries.For(documentType) is { } d ? PrintTemplateValidator.Validate(body, d, _limits) : [new("document_type_not_registered", "")];
@@ -78,7 +86,7 @@ public sealed class PrintTemplateLifecycle(IPrintTemplatePort port, IPrintTempla
         if (p is null) return Refuse<string>(ConfigStatus.Forbidden, why!);
         if (dictionaries.For(documentType) is not { } d) return Refuse<string>(ConfigStatus.Invalid, "document_type_not_registered");
         var r = html ? PrintTemplateRenderer.RenderHtml(body, d, data, _limits) : PrintTemplateRenderer.RenderText(body, d, data, _limits);
-        return r.IsOk ? ConfigResult<string>.Ok(r.Output!) : Refuse<string>(ConfigStatus.Invalid, r.Error!);
+        return r.IsOk ? ConfigResult<string>.Ok(r.Output!) : RenderRefusal(r.Error!);
     }
 
     public async Task<ConfigResult<PrintTemplateVersionView>> PublishAsync(Guid templateId, string body, CancellationToken ct = default)
@@ -91,7 +99,7 @@ public sealed class PrintTemplateLifecycle(IPrintTemplatePort port, IPrintTempla
         if (!t.IsActive) return Refuse<PrintTemplateVersionView>(ConfigStatus.Conflict, "print_template_inactive");
         if (dictionaries.For(t.DocumentType) is not { } d) return Refuse<PrintTemplateVersionView>(ConfigStatus.Invalid, "document_type_not_registered");
         var issues = PrintTemplateValidator.Validate(body, d, _limits);
-        if (issues.Count > 0) return Refuse<PrintTemplateVersionView>(ConfigStatus.Invalid, "print_template_body_invalid:" + issues[0].Code);
+        if (issues.Count > 0) return BodyInvalid<PrintTemplateVersionView>("print_template_body_invalid", issues[0].Code);
         return await port.AddVersionAsync(p.UserId, p.CompanyId, templateId, body, ct);
     }
 
@@ -142,6 +150,6 @@ public sealed class PrintTemplateLifecycle(IPrintTemplatePort port, IPrintTempla
         if (!string.Equals(PrintTemplateService.BodyHash(v.Body), seal.BodySha256, StringComparison.Ordinal) || !string.Equals(v.BodySha256, seal.BodySha256, StringComparison.Ordinal))
             return Refuse<string>(ConfigStatus.Conflict, "sealed_body_integrity_failed");
         var r = html ? PrintTemplateRenderer.RenderHtml(v.Body, d, data, _limits) : PrintTemplateRenderer.RenderText(v.Body, d, data, _limits);
-        return r.IsOk ? ConfigResult<string>.Ok(r.Output!) : Refuse<string>(ConfigStatus.Invalid, r.Error!);
+        return r.IsOk ? ConfigResult<string>.Ok(r.Output!) : RenderRefusal(r.Error!);
     }
 }

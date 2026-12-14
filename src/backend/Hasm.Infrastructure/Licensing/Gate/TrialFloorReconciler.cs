@@ -73,20 +73,25 @@ public static class TrialFloorReconciler
         var byLineage = new Dictionary<Guid, SystemLineageRecord>();
         foreach (var r in registry)
         {
-            if (r.LineageId == Guid.Empty || r.HighWater < 0) { findings.Add(new(TrialFindings.CounterNegative, r.CompanyId, r.LineageId, true)); continue; }
+            // an empty lineage id is a missing lineage (its own code), a negative high-water mark a negative counter (LW-M2 F5)
+            if (r.LineageId == Guid.Empty) { findings.Add(new(TrialFindings.LineageMissing, r.CompanyId, null, true)); continue; }
+            if (r.HighWater < 0) { findings.Add(new(TrialFindings.CounterNegative, r.CompanyId, r.LineageId, true)); continue; }
             if (byLineage.TryGetValue(r.LineageId, out var prior)) { findings.Add(new(TrialFindings.LineageDuplicate, r.CompanyId ?? prior.CompanyId, r.LineageId, true)); byLineage[r.LineageId] = prior with { HighWater = Math.Max(prior.HighWater, r.HighWater) }; }
             else byLineage[r.LineageId] = r;
         }
 
         var companies = input.Companies ?? [];
-        var floor = Math.Max(0, input.LocalFloor ?? 0);
+        // a negative local floor is a blocking finding, never silently clamped (LW-M2 F5); the floor itself still only rises from zero
+        if (input.LocalFloor is < 0) findings.Add(new(TrialFindings.CounterNegative, null, null, true));
+        long? localFloor = input.LocalFloor is null ? null : Math.Max(0, input.LocalFloor.Value);
+        var floor = Math.Max(0, localFloor ?? 0);
         foreach (var r in byLineage.Values) floor = Math.Max(floor, r.HighWater);
         var seenLineages = new HashSet<Guid>();
         var own = new Dictionary<Guid, long>();
         foreach (var c in companies)
         {
             if (c.Counter < 0 || c.Events < 0) { findings.Add(new(TrialFindings.CounterNegative, c.CompanyId, c.LineageId, true)); continue; }
-            long ownEffective = TrialEffectiveCount.Compute(c.Counter, c.Events, c.LineageId is { } l && byLineage.TryGetValue(l, out var rec) ? rec.HighWater : null, input.LocalFloor);
+            long ownEffective = TrialEffectiveCount.Compute(c.Counter, c.Events, c.LineageId is { } l && byLineage.TryGetValue(l, out var rec) ? rec.HighWater : null, localFloor);
             own[c.CompanyId] = ownEffective;
             floor = Math.Max(floor, ownEffective);
             if (c.LineageId is not { } lineage || lineage == Guid.Empty) { findings.Add(new(TrialFindings.LineageMissing, c.CompanyId, null, true)); continue; }
@@ -106,7 +111,7 @@ public static class TrialFloorReconciler
         var registryRaises = new Dictionary<Guid, long>();
         foreach (var c in companies.Where(c => c.LineageId is { } l && byLineage.ContainsKey(l) && own.ContainsKey(c.CompanyId)))
             if (own[c.CompanyId] > byLineage[c.LineageId!.Value].HighWater) registryRaises[c.LineageId!.Value] = own[c.CompanyId];
-        long? localRaise = floor > (input.LocalFloor ?? 0) ? floor : null;
+        long? localRaise = floor > (localFloor ?? 0) ? floor : null;
 
         // time: never go back (a rolled-back clock cannot lower the effective time); rollback beyond the tolerance is reported
         var tolerance = input.ClockTolerance ?? DefaultClockTolerance;
@@ -143,7 +148,8 @@ public sealed class TrialStartupReconciler(ITrialLineageRegistry registry, ILoca
         {
             var failed = false;
             foreach (var (lineage, value) in result.RegistryRaises) if (!registry.TryRaise(lineage, value)) failed = true;
-            if ((result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) && !local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise)) failed = true;
+            // LW-M2 F5 / CT-4 M3: a NEGATIVE local floor is tamper evidence; the local file is NOT rewritten while it exists (rewriting would erase the evidence after one start and make the next start consistent): the block persists until the file is repaired
+            if (input.LocalFloor is not < 0 && (result.LocalFloorRaise is not null || result.LocalTimeRaise is not null) && !local.TryRaise(result.LocalFloorRaise ?? Math.Max(0, input.LocalFloor ?? 0), result.LocalTimeRaise)) failed = true;
             // a monotone raise that could not be persisted must not leave the evidence marked consistent (a later company drop could lose that floor)
             if (failed) return result with { Findings = [.. result.Findings, new(TrialFindings.ReconciliationUnavailable, null, null, true)] };
         }

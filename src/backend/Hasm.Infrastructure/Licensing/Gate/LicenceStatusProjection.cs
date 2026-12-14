@@ -30,7 +30,7 @@ public static class LicenceStatusProjection
         if (!usage.TrialEvidenceConsistent) notices.Add(new("trial_evidence_inconsistent", Empty));
         if (reconciliation is not null)
             foreach (var f in reconciliation.Findings.Where(f => f.Blocking || f.Code == TrialFindings.ClockRollback).Select(f => f.Code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-                notices.Add(new("trial_" + f, Empty));
+                notices.Add(new(f.StartsWith("trial_", StringComparison.Ordinal) ? f : "trial_" + f, Empty));   // one stable prefix (LW-M2 F6): never trial_trial_*
         if (state.Capability == Capability.Full && state.Basis != EntitlementBasis.Trial && selection is not null)
         {
             var existing = selection.ExistingCompanies();

@@ -322,7 +322,8 @@ public class AttachmentQuotaScanTests : InventoryTestBase
 
         // an UNAVAILABLE file: scanner down -> state 4 through the pending row, then a successful re-scan files the release request of the acting user
         d.Reply = "stream: OK";
-        var u = Ok(await Up([.. Pdf, 51], name: "u.pdf")).Id;
+        // V-54: a clean upload with scanning ON now writes its own clean row, so the pending row this test injects needs a file stored WITHOUT one (scanner-off upload); the re-scan workflow under test is unchanged
+        var u = Ok(await Make(new AttachmentScannerOptions()).UploadAsync(Admin.Id, Company.Id, "local_party", party, "u.pdf", "application/pdf", [.. Pdf, 51], false)).Id;
         await Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{u}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
         await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{u}'");
         d.Reply = "stream: OK";
@@ -342,7 +343,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
         await Prepare(); Svc = Make(on);
         var other = Guid.NewGuid();
-        var u = Ok(await Up(name: "u.pdf")).Id;
+        var u = Ok(await Make(new AttachmentScannerOptions()).UploadAsync(Admin.Id, Company.Id, "local_party", party, "u.pdf", "application/pdf", Pdf, false)).Id;                                                  // stored without a scan row (V-54: a scanner-ON upload would already have its own clean row)
         await Sql($"INSERT INTO {SCN.Table} ({SCN.AttachmentId}, {SCN.State}, {SCN.CreatedBy}, {SCN.CreatedAtUtc}, {SCN.UpdatedBy}, {SCN.UpdatedAtUtc}) VALUES ('{u}', 1, '{Admin.Id}', now(), '{Admin.Id}', now())");
         await Sql($"UPDATE {SCN.Table} SET {SCN.State} = 4, {SCN.QuarantineState} = 4, {SCN.ScannedAtUtc} = now() - interval '1 hour', {SCN.Revision} = 2, {SCN.UpdatedBy} = '{Admin.Id}', {SCN.UpdatedAtUtc} = now() WHERE {SCN.AttachmentId} = '{u}'");
         Assert.Equal(5, Ok(await Svc.RescanAsync(Admin.Id, Company.Id, u)).State);                           // a successful re-scan and a release request
@@ -637,10 +638,12 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal(1L, await Events(AttachmentAuditEvents.SensitiveDownloaded));                                         // the existing download audit is kept
         Fails(await Svc.OpenAsync(Admin.Id, Company.Id, secret.Id, false), ConfigStatus.Forbidden, "forbidden");           // and the sensitive permission still applies
         Assert.Equal(0, await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {AttachmentAuditEvents.Uploaded} AND {Audit_.Detail} LIKE '%scan=clean%'"));
-        // an upload scanned CLEAN while scanning was on, then scanning switched off: still served (it was stored under the policy), still without a clean row of its own
+        // an upload scanned CLEAN while scanning was on, then scanning switched off: still served (it was stored under the policy), with the clean row its upload scan wrote (V-54)
         var scanned = Ok(await Make(on).UploadAsync(Admin.Id, Company.Id, "local_party", party, "s.pdf", "application/pdf", [.. Pdf, 90], false));
         Assert.EndsWith(" scan=clean", await LastDetail(AttachmentAuditEvents.Uploaded));
-        Assert.True(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, scanned.Id, false)).Unscanned);
+        // V-54 (deliberate change of this assertion): the clean upload scan now leaves its own clean row, so the file is served AS SCANNED (not "Unscanned") from the recorded evidence, even with scanning switched off
+        Assert.False(Ok(await Svc.OpenAsync(Admin.Id, Company.Id, scanned.Id, false)).Unscanned);
+        Assert.Equal((short)2, await ScanState(scanned.Id));
         // a LEGACY file (no scan= field in its upload event) stays refused with scanning off (Q3=B), and an integrity failure is still detected before any scan decision
         var legacy = await Legacy([.. Pdf, 91], "legacy.pdf");
         Fails(await Svc.OpenAsync(Admin.Id, Company.Id, legacy, false), ConfigStatus.Conflict, "attachment_quarantined");
@@ -747,6 +750,26 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Fails(await Make(on).OpenAsync(Admin.Id, Company.Id, later, false), ConfigStatus.Conflict, "attachment_quarantined");   // found infected at the download: recorded, final
         Fails(await Make(off).OpenAsync(Admin.Id, Company.Id, later, false), ConfigStatus.Conflict, "attachment_quarantined");  // and still blocked after scanning is switched off again
         Assert.Equal((short)3, await ScanState(later));
+    }
+
+    [PostgresFact]
+    public async Task An_upload_scanned_clean_writes_the_clean_scan_row_in_its_own_transaction_and_a_later_scanner_outage_does_not_refuse_the_download()
+    {
+        var d = Daemon(); d.Reply = "stream: OK";
+        var on = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        Svc = Make(on);
+        var id = Ok(await Up([.. Pdf, 61], name: "clean-up.pdf")).Id;                                                 // V-54: scanner ON, clean at upload
+        Assert.Equal((short)2, await ScanState(id));                                                                    // the evidence exists without any download
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {EVN.Table} WHERE {EVN.AttachmentId} = '{id}'"));      // the scan trigger wrote its history event
+        var scansAfterUpload = Volatile.Read(ref d.Scans);
+        Svc = Make(new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5 }); // the scanner is now down
+        Assert.True((await Svc.OpenAsync(Admin.Id, Company.Id, id, false)).IsOk);                                       // served on the recorded evidence, no scanner call
+        Assert.Equal(scansAfterUpload, Volatile.Read(ref d.Scans));
+        // scanner OFF: no row is invented (option A: nothing is labelled clean)
+        Svc = Make(new AttachmentScannerOptions());
+        var off = Ok(await Up([.. Pdf, 62], name: "off-up.pdf")).Id;
+        Assert.Null(await ScanState(off));
     }
 
     [PostgresFact]

@@ -13,7 +13,7 @@ Permissions (registered in no preset; `publish` and `retire` are privileged): `c
 | `GET /templates/{id}` | any | template or `404 print_template_not_found` |
 | `GET /templates/{id}/versions/{n}` | any | `{templateId, version, body, bodySha256, createdBy, createdAtUtc}`; `body` is the stored JSON object |
 | `POST /templates/{id}/check` | design | body `{body:{...}}`; draft check, NOTHING is stored; `{valid, issues:[{code, where}]}` |
-| `POST /templates/{id}/versions` | publish | body `{body:{...}}`; validated against the template's document type dictionary, then stored as the next immutable version; `201` + `Location`; `400 print_template_body_invalid:<issue code>`; `409 print_template_inactive`; versions can never be edited or deleted |
+| `POST /templates/{id}/versions` | publish | body `{body:{...}}`; validated against the template's document type dictionary, then stored as the next immutable version; `201` + `Location`; `400 print_template_body_invalid` with `fields[0] = {field:"body", code:<issue code>}` (single stable code, CT-4 L4); `409 print_template_inactive`; versions can never be edited or deleted |
 | `POST /templates/{id}/retire` | retire | header `If-Match: "<revision>"` required (`428` without, `412 revision_conflict` when stale); no body; retired = no new version, no new seal; already sealed documents keep reproducing their version |
 | `POST /templates/{id}/reactivate` | retire | same rules |
 
