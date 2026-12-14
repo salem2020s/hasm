@@ -14,4 +14,9 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 ## M-C print sources I
 - Wiring: `builder.Services.AddHasmPrintSources();` immediately AFTER `AddHasmPrintApi()` (no route is added; the print route already serves every registered type).
 - ACTIVATION BOUNDARY: `company.printtemplates.print` + each family's own view permission and scope (temporary, fail-closed). Proposed optional codes: a print code per family (`company.stockdocs.print`, `company.stocktake.print`, `company.cashtransfers.print`; warehouse/warehouse/branch scope; not privileged) if the owner wants separate control.
+## M-D print sources II
+- Wiring (after `AddHasmPrintSources()`): `builder.Services.AddHasmCommercialPrintSource();` and `app.MapPrintStandardTemplateEndpoints();`
+- ACTIVATION BOUNDARY: `company.printtemplates.print` + document view (print); `company.printtemplates.design` (catalogue); master-data view permissions decide names (id only otherwise). Temporary fail-closed boundary. No new code strictly needed; the optional per-family print codes of M-C apply. Label-resolver default (N-326-10) needs Cloud security review.
+
+## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.
