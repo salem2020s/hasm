@@ -27,5 +27,10 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 - ACTIVATION BOUNDARY: `company.receivables.view` (branch) is a temporary fail-closed boundary. Proposed code: `company.allocations.view` (not privileged, branch scope). Routes stay functions only until decided. Production composition gives `allocatableTypes: none` (empty suggestion).
 - Decision for Cloud: the open amount of a voucher or credit document is computed nowhere; the suggestion takes it as an unverified input.
 
+## M-G tracking reports and expiry register
+- Wiring: `AddHasmTrackingReports()` after `AddHasmStockTracking()`; `MapTrackingReportEndpoints()`.
+- ACTIVATION BOUNDARY: `company.stocktracking.view` (read) + `company.stockbalance.export` (export, warehouse scope) is a temporary fail-closed boundary. Proposed code: `company.stocktracking.export` (privileged, warehouse scope). Routes stay functions only until decided.
+- D-048 default for review: the warehouses concerned by an export = requested or all, intersected with the caller's export warehouses; `X-Hasm-Partial-Scope` header and notice when anything is excluded.
+
 ## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.

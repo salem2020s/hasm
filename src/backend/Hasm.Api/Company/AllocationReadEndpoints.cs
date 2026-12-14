@@ -60,8 +60,9 @@ public static class AllocationReadEndpoints
         if (!Lw14Http.TryGuid(v[1], out var source) || source is null) return Lw14Http.Bad("sourceId", v[1] is null ? "required" : "invalid");
         if (!Lw14Http.TryGuid(v[2], out var party)) return Lw14Http.Bad("partyId");
         if (v[3] is { } c && (c.Length != 3 || !c.All(char.IsAsciiLetter))) return Lw14Http.Bad("currency");
-        if (v[4] is null) return Lw14Http.Bad("sourceOpenAmount", "required");
-        if (v[4].Length > 40 || !decimal.TryParse(v[4], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var amount)) return Lw14Http.Bad("sourceOpenAmount");
+        var amountText = v[4];
+        if (amountText is null) return Lw14Http.Bad("sourceOpenAmount", "required");
+        if (amountText.Length > 40 || !decimal.TryParse(amountText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var amount)) return Lw14Http.Bad("sourceOpenAmount");
         var r = await svc.SuggestAsync(actor.UserId, actor.CompanyId, new AllocationSuggestionRequest(kind, source.Value, party, v[3]?.ToUpperInvariant(), amount), http.RequestAborted);
         return Hasm.Api.Company.CompanyConfigurationEndpoints.Map(r, s => new
         {
