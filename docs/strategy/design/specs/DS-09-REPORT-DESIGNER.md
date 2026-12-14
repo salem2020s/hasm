@@ -13,4 +13,4 @@ Layout: 1920 workbench left (60%) + live preview right; 1366 preview below as a 
 Formula validity, limits, sharing and ownership: the client shows counts against limits but the server decides; `412 revision_conflict` banner with `currentRevision` and "reload"; another user's private design = 404 page.
 
 ## 4. Acceptance
-No formula evaluated in the browser; exports go through the shared export admission (`429`/`409` messages); preview rows use `kind` detail/subtotal/total with distinct text styles (not colour only); AR/EN titles both required to be able to save? (contract: titles optional per column; formulas need both) enforce exactly the contract; keyboard reorder; both locales at three sizes.
+No formula evaluated in the browser; exports go through the shared export admission (`429`/`409` messages); preview rows use `kind` detail/subtotal/total with distinct text styles (not colour only); column titles are optional (`titleAr?`, `titleEn?`) but formulas need both AR and EN titles: the UI marks exactly what the contract requires; keyboard reorder; both locales at three sizes.

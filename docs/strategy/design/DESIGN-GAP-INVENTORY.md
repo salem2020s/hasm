@@ -34,7 +34,7 @@ Status: documentation only, prepared 2026-12-14 on the batch-0 consolidation bas
 | 22 | Print preview inside document screens (reuse of DS-10 contract) | T-UI-003 | `print-templates.md` | M | covered by DS-10 | DS-10 |
 
 ## 3. Counts
-22 rows: 16 specs produced (DS-01..DS-16, rows 1-16 and 22 via DS-10) plus DS-00 common patterns; 2 rows missing and not specifiable (17 backup UI, 18 offline drafts), 1 owner-blocked (21 tax), 3 already covered by approved Revision 5 / audit roadmap (19, 20) with no new design. Every produced spec is `NEEDS FIDELITY REVIEW`; DS-14 additionally derives from an approved Revision 5 direction.
+22 rows: rows 1-16 and 22 are covered by 16 specs (DS-01..DS-16; row 22 is folded into DS-10) plus the common-patterns file DS-00; 2 rows missing and not specifiable (17 backup UI, 18 offline drafts), 1 owner-blocked (21 tax), 3 already covered by approved Revision 5 / audit roadmap (19, 20) with no new design. Every produced spec is `NEEDS FIDELITY REVIEW`; DS-14 additionally derives from an approved Revision 5 direction.
 
 ## 4. Missing artifacts (named)
 1. Screen-level approved Codex design for any of rows 1-13 (none exists in `revision-5/`, `revision-6/`, `revision-4/`).

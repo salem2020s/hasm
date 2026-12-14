@@ -12,4 +12,4 @@ A warning strip in the customer document editor header when the server returns w
 Parameters: from `S`, to `S`, accounts multi-select (1..20 distinct accounts, `SearchPicker` L chips). Result: per account and currency a card or row: total (4 decimals), `netsToZero` badge (text + icon: "Nets to zero" / "Does not net to zero"), expandable per-branch net rows; `noActivityAccounts` listed collapsed; `partialScope` banner "not a company total". Report-only banner "No posting, no mapping stored". DS-01 pattern applies; width `operational`.
 
 ## 4. Acceptance
-No allocation can be created from this UI; amounts exact strings; `netsToZero:false` rows sort first? NO (order is contract order; highlighting only); permission-denied hides existence of branches the caller lacks; both locales and three sizes.
+No allocation can be created from this UI; amounts exact strings; row order is the contract order (no client re-sorting; `netsToZero:false` is a text-and-icon badge only); permission-denied hides existence of branches the caller lacks; both locales and three sizes.
