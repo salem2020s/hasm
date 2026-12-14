@@ -59,4 +59,38 @@ public class AttachmentRefusalAuditBoundTests
         var bound = new RefusalAuditBound(new TestClock(), null);
         await Assert.ThrowsAsync<OperationCanceledException>(() => bound.RecordAsync(Co, User, File, () => throw new OperationCanceledException(), default));
     }
+
+    [Fact]
+    public void At_the_hard_cap_new_keys_are_dropped_not_tracked_and_the_sweep_runs_once_per_window()
+    {
+        var clock = new TestClock(); var log = new CaptureLogger(); var bound = new RefusalAuditBound(clock, log);
+        for (var i = 0; i < RefusalAuditBound.MaxEntries; i++) Assert.True(bound.TryAcquire(Co, User, Guid.NewGuid()));
+        Assert.Equal(RefusalAuditBound.MaxEntries, bound.TrackedKeys);
+        for (var i = 0; i < 500; i++) Assert.False(bound.TryAcquire(Co, User, Guid.NewGuid()));
+        Assert.Equal(RefusalAuditBound.MaxEntries, bound.TrackedKeys);
+        Assert.Equal(500, bound.DroppedAtCap);
+        Assert.Equal(1, bound.SweepCount);
+        Assert.Contains(log.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public void Expiry_frees_capacity_after_the_window()
+    {
+        var clock = new TestClock(); var bound = new RefusalAuditBound(clock, null);
+        for (var i = 0; i < RefusalAuditBound.MaxEntries; i++) bound.TryAcquire(Co, User, Guid.NewGuid());
+        Assert.False(bound.TryAcquire(Co, User, Guid.NewGuid()));
+        clock.Now += RefusalAuditBound.Window;
+        Assert.True(bound.TryAcquire(Co, User, Guid.NewGuid()));
+        Assert.Equal(2, bound.SweepCount);
+        Assert.True(bound.TrackedKeys < RefusalAuditBound.MaxEntries);
+    }
+
+    [Fact]
+    public async Task A_dropped_audit_never_runs_the_write_and_never_throws()
+    {
+        var bound = new RefusalAuditBound(new TestClock(), null); var writes = 0;
+        for (var i = 0; i < RefusalAuditBound.MaxEntries; i++) bound.TryAcquire(Co, User, Guid.NewGuid());
+        await bound.RecordAsync(Co, User, Guid.NewGuid(), () => { writes++; return Task.CompletedTask; }, default);
+        Assert.Equal(0, writes);
+    }
 }
