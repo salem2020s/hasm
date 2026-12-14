@@ -16,7 +16,7 @@ public sealed class AuditEpochsTests
     {
         var s = E(1, "m0");
         Assert.Equal("hasm-epoch-start\n1\nbusiness:co\n1\n0\n40\nh40\nm0\n11111111-1111-1111-1111-111111111111\n22222222-2222-2222-2222-222222222222\nVerified\n", Encoding.UTF8.GetString(s.Canonical()));
-        Assert.Equal(64, s.Mac(Key).Length);
+        Assert.Equal("d8bc06ca57c200b8f727c9d41a8ce966341a3c1d8f90fbc0fe727398dcb26c35", s.Mac(Key));
         Assert.Equal(s.Mac(Key), s.Mac(Key));
         Assert.NotEqual(s.Mac(Key), (s with { RestoredSeq = 41 }).Mac(Key));
         Assert.NotEqual(s.Mac(Key), s.Mac(Encoding.UTF8.GetBytes("other-key")));

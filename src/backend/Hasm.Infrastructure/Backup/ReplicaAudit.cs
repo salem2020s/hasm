@@ -30,24 +30,26 @@ public sealed record ReplicaAuditState(IReadOnlyDictionary<(string Destination, 
     /// Walks the 2015 and 2016 facts of one destination and run in stream order and pairs them: a 2016 that names a status closes the newest still-open 2015 with THAT status; a 2016 without one (the resume and
     /// recovery path names only the run) closes ONLY the newest still-open 2015, whatever its status (review A2 of PR 232: it never closes older open starts). Returns every start with the sequence of the 2016 that closed it, or null.
     /// </summary>
-    private IEnumerable<(long StartSeq, string Status, long? ClosedBySeq)> Pairs(string destination, string run)
+    private IEnumerable<(long StartSeq, string Status, long? ClosedBySeq, bool NotStarted)> Pairs(string destination, string run)
     {
-        var starts = new List<(long Seq, string Status, long? Closed)>();
+        var starts = new List<(long Seq, string Status, long? Closed, bool NotStarted)>();
         foreach (var f in Facts(destination, run))
         {
-            if (f.Kind == BackupAuditEvents.DeletionStarted) { starts.Add((f.Seq, f.Status!, null)); continue; }
+            if (f.Kind == BackupAuditEvents.DeletionStarted) { starts.Add((f.Seq, f.Status!, null, false)); continue; }
+            // L-FG3: a 2017 deletion_not_started closes the newest open 2015 of ITS status (it always names one) as NOT started; it is never a completed deletion
+            var notStarted = f.Kind == BackupAuditEvents.DeletionRefused;
             for (var i = starts.Count - 1; i >= 0; i--)
-                if (starts[i].Closed is null && (f.Status is null || f.Status == starts[i].Status)) { starts[i] = starts[i] with { Closed = f.Seq }; break; }
+                if (starts[i].Closed is null && (notStarted ? f.Status == starts[i].Status : f.Status is null || f.Status == starts[i].Status)) { starts[i] = starts[i] with { Closed = f.Seq, NotStarted = notStarted }; break; }
         }
-        return starts;
+        return starts.Select(x => (x.Seq, x.Status, x.Closed, x.NotStarted));
     }
 
     /// <summary>The newest completed 2015+2016 pair of this destination and run for the status hash: its 2015 sequence, or null. A 2016 of the recovery path (<c>recovered=audit</c>) counts only together with its 2015.</summary>
     public long? CompletedPairSeq(string destination, string run, string statusSha256)
     {
         long? best = null;
-        foreach (var (start, status, closed) in Pairs(destination, run))
-            if (closed is not null && status == statusSha256 && (best is null || start > best)) best = start;
+        foreach (var (start, status, closed, notStarted) in Pairs(destination, run))
+            if (closed is not null && !notStarted && status == statusSha256 && (best is null || start > best)) best = start;
         return best;
     }
 
@@ -55,13 +57,13 @@ public sealed record ReplicaAuditState(IReadOnlyDictionary<(string Destination, 
     public long? OpenStartSeq(string destination, string run, string statusSha256)
     {
         long? open = null;
-        foreach (var (start, status, closed) in Pairs(destination, run))
+        foreach (var (start, status, closed, _) in Pairs(destination, run))
             if (closed is null && status == statusSha256 && (open is null || start > open)) open = start;
         return open;
     }
 
     /// <summary>Any 2015 of this destination and run for the status hash (the database knows HASM began such a deletion).</summary>
-    public bool HasStart(string destination, string run, string statusSha256) => Facts(destination, run).Any(f => f.Kind == BackupAuditEvents.DeletionStarted && f.Status == statusSha256);
+    public bool HasStart(string destination, string run, string statusSha256) => Pairs(destination, run).Any(p => p.Status == statusSha256 && !p.NotStarted);
 
     /// <summary>A 2040 for this destination and run with a sequence above <paramref name="seq"/> (the copy was published again after the deletion).</summary>
     public bool CopiedAfter(string destination, string run, long seq) => LastReplicaVerifiedSeq.TryGetValue((destination, run), out var s) && s > seq;
@@ -100,16 +102,18 @@ public static class ReplicaAuditReader
         var beforeCopy = new Dictionary<(string, string), long?>();
         foreach (var (seq, type, detail, at) in rows)
         {
-            if (type is BackupAuditEvents.DeletionStarted or BackupAuditEvents.Deleted)
+            if (type is BackupAuditEvents.DeletionStarted or BackupAuditEvents.Deleted or BackupAuditEvents.DeletionRefused)
             {
-                var phrase = type == BackupAuditEvents.DeletionStarted ? "backup deletion started " : "backup deleted ";
+                // 2017 counts ONLY as the L-FG3 closure (reason=deletion_not_started with the status it closes); every other refusal is not a deletion fact
+                if (type == BackupAuditEvents.DeletionRefused && (!detail.StartsWith("backup deletion refused ", StringComparison.Ordinal) || Token(detail, "reason") != "deletion_not_started" || Token(detail, "status") is null)) continue;
+                var phrase = type == BackupAuditEvents.DeletionStarted ? "backup deletion started " : type == BackupAuditEvents.Deleted ? "backup deleted " : "backup deletion refused ";
                 if (!detail.StartsWith(phrase, StringComparison.Ordinal)) continue;
                 var delRun = Token(detail, "run");
                 if (delRun is null || !BackupRunFiles.IsRunId(delRun)) continue;
                 var delDestination = Token(detail, "destination") ?? PrimaryId;
                 var status = Token(detail, "status");
                 if (status is not null && !IsSha256(status)) continue;
-                if (type == BackupAuditEvents.DeletionStarted && status is null) continue;                       // a 2015 always names the status it protects
+                if (type is BackupAuditEvents.DeletionStarted or BackupAuditEvents.DeletionRefused && status is null) continue;                       // a 2015 always names the status it protects
                 var key2 = (delDestination, delRun);
                 if (!deletions.TryGetValue(key2, out var list)) deletions[key2] = list = [];
                 list.Add(new DeletionFact(seq, type, status, Token(detail, "recovered") == "audit"));
@@ -154,7 +158,7 @@ public static class ReplicaAuditReader
 
     private static bool IsSha256(string v) => v.Length == 64 && v.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
-    private static readonly short[] EventTypes = [BackupAuditEvents.DeletionStarted, BackupAuditEvents.Deleted, BackupAuditEvents.ReplicaVerified, BackupAuditEvents.ReplicaFailed, BackupAuditEvents.ReplicaCorrupt];
+    private static readonly short[] EventTypes = [BackupAuditEvents.DeletionStarted, BackupAuditEvents.Deleted, BackupAuditEvents.DeletionRefused, BackupAuditEvents.ReplicaVerified, BackupAuditEvents.ReplicaFailed, BackupAuditEvents.ReplicaCorrupt];
 
     private static async Task<List<(long Seq, short Type, string Detail, DateTimeOffset At)>> ReadRowsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, long? throughSeq, CancellationToken ct)
     {

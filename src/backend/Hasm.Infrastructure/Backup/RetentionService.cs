@@ -29,6 +29,8 @@ public static partial class RetentionInventory
     public const string RetentionFolder = ".retention";
     public const string TombstonesFolder = "tombstones";
     public const string DeletedMarker = "deleted.json";
+    /// <summary>L-FG3 (S8d-2): written after the 2017 <c>deletion_not_started</c> that closes an orphan 2015; the retirement report allows it and its crash leftover.</summary>
+    public const string NotStartedMarker = "not-started.json";
     /// <summary>Written into a tombstone after audit 2016, so a deletion whose 2016 was lost by a crash is detected and completed (review L2 of #134).</summary>
     public const string CompletedMarker = "completed.json";
     [GeneratedRegex(@"^(run\.status\.json(\.sig)?|manifest\.json\.hbe(\.sig)?|canary\.hbe|ciphertext\.digests\.json(\.sig)?|recovery-test\.json|system/(database\.dump\.hbe|manifest\.json\.hbe(\.sig)?)|companies/[0-9a-f]{32}/(database\.dump\.hbe|manifest\.json\.hbe(\.sig)?|attachments/[0-9a-f]{32}\.att\.hbe))$", RegexOptions.CultureInvariant)]
@@ -375,7 +377,7 @@ public sealed class RetentionService
         {
             var status = BackupRunStatus.Evaluate(BackupRunStatus.List(resolved, trust), clock.GetUtcNow(), BackupRunStatus.DefaultMaxAge);
             return await RetentionExecutor.ExecuteAsync(new RetentionExecutor.Context(resolved, retention, clock.GetUtcNow(), status.Code,
-                c => ReadInputsAsync(resolved, trust, c), audit, operatorName, DeletedRecordedAsync) { Destination = destinationLabel }, seam, ct);
+                c => ReadInputsAsync(resolved, trust, c), audit, operatorName, DeletedRecordedAsync) { Destination = destinationLabel, NotStartedRecorded = (run, status, c) => NotStartedRecordedAsync(run, status, destinationLabel, c) }, seam, ct);
         }
         finally
         {
@@ -395,6 +397,20 @@ public sealed class RetentionService
         cmd.Parameters.AddWithValue("s", AuditStream.SystemKey);
         cmd.Parameters.AddWithValue("t", BackupAuditEvents.Deleted);
         cmd.Parameters.AddWithValue("d", "% run=" + runId + " %");
+        return (long)(await cmd.ExecuteScalarAsync(ct))! > 0;
+    }
+
+    /// <summary>True when the system stream already holds a 2017 <c>deletion_not_started</c> for the run, status and destination (idempotency only; it authorises nothing).</summary>
+    internal async Task<bool> NotStartedRecordedAsync(string runId, string status, string destination, CancellationToken ct)
+    {
+        if (!BackupRunFiles.IsRunId(runId)) throw new BackupException("invalid_run_id");
+        await using var conn = new NpgsqlConnection(options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT count(*) FROM {AE.Table} WHERE {AE.StreamKey} = @s AND {AE.EventType} = @t AND {AE.Detail} LIKE @d", conn);
+        cmd.Parameters.AddWithValue("s", AuditStream.SystemKey);
+        cmd.Parameters.AddWithValue("t", BackupAuditEvents.DeletionRefused);
+        cmd.Parameters.AddWithValue("d", $"% run={runId} reason=deletion_not_started status={status} destination={destination}");
         return (long)(await cmd.ExecuteScalarAsync(ct))! > 0;
     }
 
@@ -464,6 +480,8 @@ internal static class RetentionExecutor
         internal string Destination { get; init; } = "primary";
         /// <summary>S8d-2 (4B): true only when an AUTHENTICATED audit 2015 exists for this run at this root. Without it no resume happens (<c>resume_unverified</c>); only the test seam may resume on the file marker alone.</summary>
         internal Func<string, CancellationToken, Task<bool>>? DeletionStartedAuthenticated { get; init; }
+        /// <summary>True when a 2017 <c>deletion_not_started</c> for this run and status already exists (so a crash between the event and its marker never writes it twice, L6).</summary>
+        internal Func<string, string, CancellationToken, Task<bool>>? NotStartedRecorded { get; init; }
     }
 
     private sealed record Tombstone(int Version, string RunId, DateTimeOffset DeletedUtc, string StatusSha256);
@@ -509,8 +527,17 @@ internal static class RetentionExecutor
             if (inputs.DeletingFolders.Any(f => f.StartsWith(runId + ".deleting-", StringComparison.Ordinal))) continue;   // the resume above handled it
             if (Directory.Exists(Path.Combine(ctx.Root, runId)))
             {
-                // L-FG3 (5.6): the 2015 was written but the folder was never renamed (a crash before the rename). It is an ORPHAN: closed with 2017 deletion_not_started, never a resume or recovery
-                await Refuse(runId, "deletion_not_started");
+                // L-FG3 (5.6): the 2015 was written but the folder was never renamed (a crash before the rename). It is an ORPHAN only when ALL hold: the authenticated 2015 exists (4B), the run folder is
+                // present, verifies and is clean, and its signed status hash equals the one the tombstone (written after the 2015) names. Then it is closed with 2017 deletion_not_started (run, status
+                // hash, destination), never resumed. Otherwise nothing is closed and it is reported as resume_unverified.
+                var tombStatus = TombstoneStatus(ctx.Root, runId);
+                var run = inputs.Runs.FirstOrDefault(r => r.RunId == runId);
+                var authentic = ctx.DeletionStartedAuthenticated is null ? seam is not null : await ctx.DeletionStartedAuthenticated(runId, ct);
+                if (!authentic || run is not { Verified: true, Clean: true, StatusSha256: not null } || tombStatus is null || !string.Equals(run.StatusSha256, tombStatus, StringComparison.Ordinal))
+                { await Refuse(runId, "resume_unverified"); continue; }
+                skipped.Add((runId, "deletion_not_started"));
+                var recorded = ctx.NotStartedRecorded is not null && await ctx.NotStartedRecorded(runId, tombStatus, ct);
+                if (!recorded) await ctx.Audit(BackupAuditEvents.DeletionRefused, $"backup deletion refused operator={ctx.Operator} run={runId} reason=deletion_not_started status={tombStatus} destination={ctx.Destination}", ct);
                 MarkNotStarted(ctx.Root, runId);
                 continue;
             }
@@ -587,7 +614,7 @@ internal static class RetentionExecutor
         Hasm.Infrastructure.Audit.AuditFilePermissions.CreateOwnerOnlyDirectory(dir);
         foreach (var name in new[] { SignedDocuments.RunStatusFileName, SignedDocuments.RunStatusFileName + SignedDocuments.SignatureSuffix })
             if (!File.Exists(Path.Combine(dir, name))) BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(dir, name), File.ReadAllBytes(Path.Combine(root, runId, name)));
-        File.Delete(Path.Combine(dir, NotStartedMarker));                                                    // our own marker: a new genuine deletion of this run supersedes the orphan closure
+        File.Delete(Path.Combine(dir, RetentionInventory.NotStartedMarker));                                                    // our own marker: a new genuine deletion of this run supersedes the orphan closure
         if (!File.Exists(Path.Combine(dir, RetentionInventory.DeletedMarker)))
             BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(dir, RetentionInventory.DeletedMarker), JsonSerializer.SerializeToUtf8Bytes(new Tombstone(1, runId, now, statusSha256), Json));
     }
@@ -600,7 +627,7 @@ internal static class RetentionExecutor
         return new DirectoryInfo(dir).EnumerateDirectories()
             .Where(d => d.LinkTarget is null && BackupRunFiles.IsRunId(d.Name)
                         && File.Exists(Path.Combine(d.FullName, RetentionInventory.DeletedMarker)) && !File.Exists(Path.Combine(d.FullName, RetentionInventory.CompletedMarker))
-                        && !File.Exists(Path.Combine(d.FullName, NotStartedMarker)))
+                        && !File.Exists(Path.Combine(d.FullName, RetentionInventory.NotStartedMarker)))
             .Select(d => d.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
     }
 
@@ -660,16 +687,26 @@ internal static class RetentionExecutor
     }
 
     /// <summary>The D-230 check as part of the lowest-level routine's first statement (S8d-2): nothing is removed without a sufficient, fresh protection result, except through the test seam.</summary>
-    private static void RequireProtection(ProtectionResult? protection, RetentionGateOverride? seam)
+    internal static void RequireProtection(ProtectionResult? protection, RetentionGateOverride? seam)
     {
-        if (seam is null && protection is not { Sufficient: true }) throw new BackupException("destination_protection_missing");
+        // an insufficient result refuses ALWAYS, the test seam included; a missing result refuses unless the test seam stands in for the (not yet wired) evidence readers
+        if (protection is { Sufficient: false } || (protection is null && seam is null)) throw new BackupException("destination_protection_missing");
     }
 
-    private const string NotStartedMarker = "not-started.json";
+    /// <summary>The status hash the tombstone's deletion marker names (written after audit 2015), or null when unreadable.</summary>
+    private static string? TombstoneStatus(string root, string runId)
+    {
+        try
+        {
+            var t = JsonSerializer.Deserialize<Tombstone>(File.ReadAllBytes(Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, runId, RetentionInventory.DeletedMarker)), Json);
+            return string.IsNullOrEmpty(t?.StatusSha256) ? null : t.StatusSha256;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
 
     /// <summary>L-FG3: marks an orphan 2015 as closed so it is reported once; a later genuine deletion of the run removes the marker.</summary>
     private static void MarkNotStarted(string root, string runId) =>
-        BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, runId, NotStartedMarker), JsonSerializer.SerializeToUtf8Bytes(new Completion(1, runId), Json));
+        BackupRunFiles.WriteOwnerOnlyAtomically(Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, runId, RetentionInventory.NotStartedMarker), JsonSerializer.SerializeToUtf8Bytes(new Completion(1, runId), Json));
 
     private static void RequireGate(RetentionOptions options, RetentionGateOverride? seam)
     {

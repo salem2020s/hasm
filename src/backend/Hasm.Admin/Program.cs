@@ -1481,7 +1481,7 @@ static async Task<IReadOnlyList<CheckedDestination>> CheckedDestinationsAsync(st
     catch (BackupException ex) when (ex.Code is "destination_config_invalid" or "retention_below_minimum" or "symbolic_link_refused" or "destination_duplicate" or "destination_overlaps_source")
     {
         // D-188: a refused destination is audited (best effort: the command is refused anyway and nothing was written); the cause names an id, never a path
-        var id = ex.Cause is { } c && c.StartsWith("destination ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(c[12..], "^[a-z0-9-]{1,32}$") ? c[12..] : null;
+        var id = ex.Cause is { } c && c.StartsWith("destination ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(c[12..], @"^[a-z0-9-]{1,32}\z") ? c[12..] : null;
         try { await new SystemReplicaEvents(systemConnection, trail).RefusedAsync(id, ex.Code, CancellationToken.None); }
         catch (Exception audit) when (audit is AuditConfigurationException or AuditUnavailableException or NpgsqlException or InvalidOperationException) { Console.Error.WriteLine("The system audit event 2043 could not be written; the refusal stands."); }
         throw;
@@ -1690,7 +1690,7 @@ bool ParseRetentionApplyFlags()
         if (i + 1 >= args.Length) return false;
         switch (args[i])
         {
-            case "--destination" when retentionDestination is null && System.Text.RegularExpressions.Regex.IsMatch(args[i + 1], "^[a-z0-9-]{1,32}$"): retentionDestination = args[i + 1]; break;
+            case "--destination" when retentionDestination is null && args[i + 1].Length is >= 1 and <= 64 && args[i + 1].All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_'): retentionDestination = args[i + 1]; break;   // the same id rule as backup-retention-plan
             default: return false;
         }
     }
@@ -1706,7 +1706,7 @@ bool ParseReplicateArgs()
         switch (args[i])
         {
             case "--run" when replicateRun is null && value is not null && BackupRunFiles.IsRunId(value): replicateRun = value; i++; break;
-            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9-]{1,32}$"): replicateDestination = value; i++; break;
+            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z0-9-]{1,32}\z"): replicateDestination = value; i++; break;
             case "--newest-first" when !replicateNewestFirst: replicateNewestFirst = true; break;
             default: return false;
         }
@@ -1722,7 +1722,7 @@ bool ParseVerifyArgs()
         var value = i + 1 < args.Length ? args[i + 1] : null;
         switch (args[i])
         {
-            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9-]{1,32}$"): replicateDestination = value; i++; break;
+            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z0-9-]{1,32}\z"): replicateDestination = value; i++; break;
             case "--all" when !verifyAll: verifyAll = true; break;
             default: return false;
         }
@@ -1877,6 +1877,17 @@ static async Task<int> RetentionCommandAsync(string command, string[] args, Hasm
             }
             default: // backup-retention-apply
             {
+                if (destinationId is not null)
+                {
+                    // L2: the destination must be CONFIGURED and the root given must be that destination's folder; anything else is refused before the (closed) apply is even attempted
+                    IReadOnlyList<BackupDestination> configuredDestinations;
+                    try { configuredDestinations = BackupDestinations.FromConfiguration(configuration); }
+                    catch (BackupException ex) { Console.Error.WriteLine($"backup-retention-apply refused ({ex.Code}). Fix Hasm__Backup__Destinations."); return BadConfig; }
+                    var wanted = configuredDestinations.FirstOrDefault(d => string.Equals(d.Id, destinationId, StringComparison.Ordinal));
+                    if (wanted is null) { Console.Error.WriteLine("backup-retention-apply refused (destination_unknown); nothing was deleted."); return BadConfig; }
+                    if (!string.Equals(Path.GetFullPath(args[1]).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(wanted.Path).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+                    { Console.Error.WriteLine("backup-retention-apply refused (destination_root_mismatch); nothing was deleted."); return BadConfig; }
+                }
                 var r = await service.ApplyAsync(args[1], BackupMaterialLoader.ServerTrust(backupOptions), backupOptions, trail, BackupAudit.Operator(), default, destinationId);
                 foreach (var id in r.Deleted) Console.WriteLine($"  deleted {id}");
                 foreach (var (id, code) in r.Skipped) Console.WriteLine($"  [SKIPPED] {id} {code}");

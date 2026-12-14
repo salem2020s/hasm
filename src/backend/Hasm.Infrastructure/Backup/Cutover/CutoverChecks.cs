@@ -57,6 +57,8 @@ public static class NumberingComparison
     /// <summary>Default REFUSED on ANY difference (a series only in live counts as advanced; a number voided in the lost tail would come back un-voided).</summary>
     public static CutoverRefusal? Compare(IReadOnlyList<NumberSeries> live, IReadOnlyList<NumberSeries> copy)
     {
+        if (live.Select(s => s.Key).Distinct(StringComparer.Ordinal).Count() != live.Count || copy.Select(s => s.Key).Distinct(StringComparer.Ordinal).Count() != copy.Count)
+            return new("numbers_issued_after_restore_point", "duplicate series key");                  // an ambiguous input refuses, never throws
         var l = live.ToDictionary(s => s.Key, StringComparer.Ordinal);
         var c = copy.ToDictionary(s => s.Key, StringComparer.Ordinal);
         foreach (var key in l.Keys.Union(c.Keys, StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal))
@@ -78,6 +80,8 @@ public static class FiscalComparison
 {
     public static CutoverRefusal? Compare(IReadOnlyList<FiscalFact> live, IReadOnlyList<FiscalFact> copy)
     {
+        if (live.Select(f => (f.Kind, f.Id)).Distinct().Count() != live.Count || copy.Select(f => (f.Kind, f.Id)).Distinct().Count() != copy.Count)
+            return new("fiscal_state_differs", "duplicate fact");
         var l = live.ToDictionary(f => (f.Kind, f.Id));
         var c = copy.ToDictionary(f => (f.Kind, f.Id));
         if (l.Count != c.Count) return new("fiscal_state_differs", "different number of facts");
@@ -97,16 +101,23 @@ public static class CutoverPayload
         typedCompanyId == companyId.ToString("D") && typedRunId == runId && typedPhrase == AcknowledgementPhrase ? null : new("acknowledgement_mismatch");
 
     public static string AcknowledgementHash(string typedCompanyId, string typedRunId, string typedPhrase) =>
-        Sha(Encoding.UTF8.GetBytes($"ack\n{typedCompanyId}\n{typedRunId}\n{typedPhrase}"));
+        HasBreak(typedCompanyId, typedRunId, typedPhrase) ? throw new ArgumentException("payload_field_invalid") : Sha(Encoding.UTF8.GetBytes($"ack\n{typedCompanyId}\n{typedRunId}\n{typedPhrase}"));
 
     public sealed record Facts(Guid CompanyId, string ManifestSha256, string RunId, string CopyDatabaseTag, int CopyMigrationLevel, long RestoredHeadSeq, string RestoredHeadHash,
         string LiveVerdict, long LiveHeadSeq, string LiveHeadHash, string LostTailInventory, string AcknowledgementSha256);
 
     /// <summary>Canonical text (fixed field order, LF separators, invariant formatting) and its SHA-256 (<c>restore.execute</c> payload hash).</summary>
-    public static string Canonical(Facts f) => string.Join('\n',
+    public static string Canonical(Facts f) => HasBreak(f.ManifestSha256, f.RunId, f.CopyDatabaseTag, f.RestoredHeadHash, f.LiveVerdict, f.LiveHeadHash, f.LostTailInventory, f.AcknowledgementSha256)
+        ? throw new ArgumentException("payload_field_invalid") : string.Join('\n',
         "restore.execute/v1", f.CompanyId.ToString("D"), f.ManifestSha256, f.RunId, f.CopyDatabaseTag, f.CopyMigrationLevel.ToString(System.Globalization.CultureInfo.InvariantCulture),
         f.RestoredHeadSeq.ToString(System.Globalization.CultureInfo.InvariantCulture), f.RestoredHeadHash, f.LiveVerdict, f.LiveHeadSeq.ToString(System.Globalization.CultureInfo.InvariantCulture),
         f.LiveHeadHash, f.LostTailInventory, f.AcknowledgementSha256);
+
+    /// <summary>A field with a line break would make the canonical text ambiguous: refused (<c>payload_field_invalid</c>) before any hash is computed.</summary>
+    public static CutoverRefusal? CheckFacts(Facts f) =>
+        HasBreak(f.ManifestSha256, f.RunId, f.CopyDatabaseTag, f.RestoredHeadHash, f.LiveVerdict, f.LiveHeadHash, f.LostTailInventory, f.AcknowledgementSha256) ? new("payload_field_invalid") : null;
+
+    private static bool HasBreak(params string[] fields) => fields.Any(x => x.Contains('\n') || x.Contains('\r'));
 
     public static string Hash(Facts f) => Sha(Encoding.UTF8.GetBytes(Canonical(f)));
 

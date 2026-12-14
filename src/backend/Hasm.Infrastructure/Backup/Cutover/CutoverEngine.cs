@@ -66,6 +66,7 @@ public static class CutoverEngine
     {
         CutoverGate.Require(seam);                                          // first statement of every entry point: nothing is claimed, blocked or touched while the gate is closed
         var done = new List<CutoverStep>();
+        var epochDone = false;
 
         async Task<CutoverResult?> Run(CutoverStep step, Func<Task<string?>> action, bool reverseSwitchOnFailure = false)
         {
@@ -79,6 +80,7 @@ public static class CutoverEngine
             }
             await journal.RecordAsync(step, true, ct);
             done.Add(step);
+            if (step == CutoverStep.EpochStarted) epochDone = true;
             return null;
         }
 
@@ -88,22 +90,38 @@ public static class CutoverEngine
         if (claim is not null) return new(CutoverOutcome.Refused, claim, done);
         await journal.RecordAsync(CutoverStep.Claimed, true, ct); done.Add(CutoverStep.Claimed);
 
-        if (await Run(CutoverStep.CompanyBlocked, () => ops.BlockCompanyAsync(ct)) is { } r1) return r1;
-        if (await Run(CutoverStep.LiveChainVerified, () => ops.VerifyLiveChainAsync(ct)) is { } r2) return r2;
-        if (await Run(CutoverStep.SafetyBackup, () => ops.SafetyBackupAsync(ct)) is { } r3) return r3;              // cannot be taken: stop before anything is switched
-        if (await Run(CutoverStep.QuiescedChecks, () => ops.QuiescedChecksAsync(ct)) is { } r4) return r4;
-        if (await Run(CutoverStep.InertAssignmentsRevoked, () => ops.RevokeInertAssignmentsAsync(ct)) is { } r5) return r5;
+        try
+        {
+            if (await Run(CutoverStep.CompanyBlocked, () => ops.BlockCompanyAsync(ct)) is { } r1) return r1;
+            if (await Run(CutoverStep.LiveChainVerified, () => ops.VerifyLiveChainAsync(ct)) is { } r2) return r2;
+            if (await Run(CutoverStep.SafetyBackup, () => ops.SafetyBackupAsync(ct)) is { } r3) return r3;              // cannot be taken: stop before anything is switched
+            if (await Run(CutoverStep.QuiescedChecks, () => ops.QuiescedChecksAsync(ct)) is { } r4) return r4;
+            if (await Run(CutoverStep.InertAssignmentsRevoked, () => ops.RevokeInertAssignmentsAsync(ct)) is { } r5) return r5;
 
-        foreach (var step in SwitchSteps)
-            if (await Run(step, () => ops.SwitchAsync(step, ct), reverseSwitchOnFailure: true) is { } rs) return rs;
-        if (await Run(CutoverStep.RuntimeGranted, () => ops.GrantRuntimeAsync(ct), reverseSwitchOnFailure: true) is { } r6) return r6;
-        if (await Run(CutoverStep.PostChecks, () => ops.PostChecksAsync(ct), reverseSwitchOnFailure: true) is { } r7) return r7;
-        if (await Run(CutoverStep.EpochStarted, () => ops.StartEpochAsync(ct), reverseSwitchOnFailure: true) is { } r8) return r8;
+            foreach (var step in SwitchSteps)
+                if (await Run(step, () => ops.SwitchAsync(step, ct), reverseSwitchOnFailure: true) is { } rs) return rs;
+            if (await Run(CutoverStep.RuntimeGranted, () => ops.GrantRuntimeAsync(ct), reverseSwitchOnFailure: true) is { } r6) return r6;
+            if (await Run(CutoverStep.PostChecks, () => ops.PostChecksAsync(ct), reverseSwitchOnFailure: true) is { } r7) return r7;
+            if (await Run(CutoverStep.EpochStarted, () => ops.StartEpochAsync(ct), reverseSwitchOnFailure: true) is { } r8) return r8;
 
-        await journal.RecordAsync(CutoverStep.Ready, false, ct);
-        await ops.MarkReadyAsync(ct);
-        await journal.RecordAsync(CutoverStep.Ready, true, ct); done.Add(CutoverStep.Ready);
-        return new(CutoverOutcome.Completed, null, done);
+            await journal.RecordAsync(CutoverStep.Ready, false, ct);
+            await ops.MarkReadyAsync(ct);
+            await journal.RecordAsync(CutoverStep.Ready, true, ct); done.Add(CutoverStep.Ready);
+            return new(CutoverOutcome.Completed, null, done);
+        }
+        catch (Exception) when (!epochDone)
+        {
+            // an operation or journal call THREW before the epoch rotation: best-effort reversal of the switch steps done so far and unblock (never cancelled), then the exception propagates; resume decides from
+            // the observed state if even this cleanup fails. After the epoch the cutover is FORWARD-only and is left to resume.
+            try
+            {
+                var switched = done.Where(s => SwitchSteps.Contains(s)).ToList();
+                if (switched.Count > 0) await ops.ReverseSwitchAsync(switched, CancellationToken.None);
+                await ops.UnblockAsync(CancellationToken.None);
+            }
+            catch (Exception) { /* resume handles what could not be cleaned here */ }
+            throw;
+        }
     }
 
     /// <summary>Resume (<c>restore-cutover-resume</c>): decides BACK or FORWARD from the observed state. Gate first, like every entry point.</summary>

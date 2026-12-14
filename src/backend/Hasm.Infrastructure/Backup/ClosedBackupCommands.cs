@@ -14,8 +14,8 @@ public sealed record ClosedCommand(string Command, string RefusalCode, short Aud
 /// </summary>
 public static partial class ClosedBackupCommands
 {
-    [GeneratedRegex("^[a-z0-9-]{1,32}$", RegexOptions.CultureInvariant)] private static partial Regex DestinationId();
-    [GeneratedRegex("^[A-Za-z0-9._@:\\-]{1,64}$", RegexOptions.CultureInvariant)] private static partial Regex Token();
+    [GeneratedRegex(@"^[a-z0-9-]{1,32}\z", RegexOptions.CultureInvariant)] private static partial Regex DestinationId();
+    [GeneratedRegex(@"^[A-Za-z0-9._@:\-]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex Token();
 
     public static readonly IReadOnlyList<string> Names =
     [

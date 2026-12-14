@@ -257,15 +257,30 @@ public sealed class RetentionExecutorTests : IDisposable
     }
 
     [Fact]
-    public void The_lowest_level_routine_refuses_without_sufficient_protection_unless_the_test_seam_is_used()
+    public void The_gate_is_checked_first_and_the_closed_gate_leaves_the_folder_alone()
     {
         var deleting = Path.Combine(root, "20260301T020000Z-0000abcd.deleting-0123456789abcdef");
         Directory.CreateDirectory(deleting);
         File.WriteAllText(Path.Combine(deleting, "x"), "x");
-        var open = Opt();
-        // production shape: the gate is closed, so the first statement refuses before the protection is even considered
-        Assert.Equal("retention_deletion_inactive", Assert.Throws<BackupException>(() => RetentionExecutor.DeleteRunFolder(deleting, open, null, null, Sufficient())).Code);
+        Assert.Equal("retention_deletion_inactive", Assert.Throws<BackupException>(() => RetentionExecutor.DeleteRunFolder(deleting, Opt(), null, null, Sufficient())).Code);
         Assert.True(Directory.Exists(deleting));
+    }
+
+    [Fact]
+    public void The_lowest_level_routine_refuses_an_insufficient_protection_even_through_the_seam_and_deletes_nothing()
+    {
+        // reaches RequireProtection (the gate is passed through the seam): removing the call from DeleteRunFolder makes this test fail
+        var deleting = Path.Combine(root, "20260301T020000Z-0000abcd.deleting-0123456789abcdef");
+        Directory.CreateDirectory(deleting);
+        File.WriteAllText(Path.Combine(deleting, "x"), "x");
+        var seam = RetentionGateOverride.ForTests();
+        Assert.Equal("destination_protection_missing", Assert.Throws<BackupException>(() => RetentionExecutor.DeleteRunFolder(deleting, Opt(), seam, null, Insufficient("protection_unverified"))).Code);
+        Assert.True(File.Exists(Path.Combine(deleting, "x")));
+        Assert.Throws<BackupException>(() => RetentionExecutor.RequireProtection(null, null));                       // production shape: no result
+        RetentionExecutor.RequireProtection(null, seam);                                                              // the seam stands in for the unwired readers
+        RetentionExecutor.RequireProtection(Sufficient(), null);
+        RetentionExecutor.DeleteRunFolder(deleting, Opt(), seam, null, Sufficient());
+        Assert.False(Directory.Exists(deleting));
     }
 
     [Fact]
@@ -308,22 +323,90 @@ public sealed class RetentionExecutorTests : IDisposable
         Assert.Equal(1, (await RetentionExecutor.ExecuteAsync(genuine, RetentionGateOverride.ForTests(), default)).Resumed);
     }
 
-    [Fact]
-    public async Task L_FG3_an_orphan_2015_with_the_run_folder_present_is_closed_not_resumed_and_reported_once()
+    private void Orphan(string runId, string status)
     {
-        var runs = Runs(25);
-        var runId = runs[0].RunId;
         var tomb = Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, runId);
         Directory.CreateDirectory(tomb);
-        File.WriteAllText(Path.Combine(tomb, RetentionInventory.DeletedMarker), "{}");
-        var r1 = await RetentionExecutor.ExecuteAsync(Ctx(runs, status: "recovery_untested"), RetentionGateOverride.ForTests(), default);
-        Assert.Contains((runId, "deletion_not_started"), r1.Skipped);
+        File.WriteAllText(Path.Combine(tomb, RetentionInventory.DeletedMarker), "{\"version\":1,\"runId\":\"" + runId + "\",\"deletedUtc\":\"2026-03-01T03:00:00+00:00\",\"statusSha256\":\"" + status + "\"}");
+    }
+
+    private RetentionExecutor.Context WithAuth(RetentionExecutor.Context c, bool authentic, Func<string, string, CancellationToken, Task<bool>>? recorded = null) =>
+        new(c.Root, c.Options, c.Now, c.BackupStatusCode, c.Read, c.Audit, c.Operator, c.DeletedRecorded) { Destination = "nas", DeletionStartedAuthenticated = (_, _) => Task.FromResult(authentic), NotStartedRecorded = recorded };
+
+    [Fact]
+    public async Task L_FG3_an_authenticated_matching_orphan_is_closed_with_exact_tokens_never_resumed_and_reported_once()
+    {
+        var runs = Runs(25);
+        var run = runs[0];
+        Orphan(run.RunId, run.StatusSha256!);
+        var r1 = await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), true), RetentionGateOverride.ForTests(), default);
+        Assert.Contains((run.RunId, "deletion_not_started"), r1.Skipped);
         Assert.Equal(0, r1.Resumed);
-        Assert.True(Directory.Exists(Path.Combine(root, runId)));
-        audit.Clear();
-        var r2 = await RetentionExecutor.ExecuteAsync(Ctx(runs, status: "recovery_untested"), RetentionGateOverride.ForTests(), default);
-        Assert.DoesNotContain(r2.Skipped, x => x.Item2 == "deletion_not_started");                                   // reported once
+        Assert.True(Directory.Exists(Path.Combine(root, run.RunId)));
+        // T7: the exact tokens: operator, run id, reason, the status hash and the destination id
+        var closure = Assert.Single(audit, a => a.Code == BackupAuditEvents.DeletionRefused && a.Detail.Contains("reason=deletion_not_started"));
+        Assert.Equal($"backup deletion refused operator=os:test run={run.RunId} reason=deletion_not_started status={run.StatusSha256} destination=nas", closure.Detail);
         Assert.Empty(RetentionExecutor.IncompleteTombstones(root));
+        audit.Clear();
+        var r2 = await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), true), RetentionGateOverride.ForTests(), default);
+        Assert.DoesNotContain(r2.Skipped, x => x.Item2 == "deletion_not_started");                                   // reported once
+        Assert.DoesNotContain(audit, a => a.Detail.Contains("deletion_not_started"));
+    }
+
+    [Fact]
+    public async Task L_FG3_is_not_closed_without_the_authenticated_2015_a_matching_status_or_a_verifying_run()
+    {
+        var runs = Runs(25);
+        var good = runs[0]; var wrong = runs[1];
+        Orphan(good.RunId, good.StatusSha256!);                                                                       // not authenticated below
+        var r1 = await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), false), RetentionGateOverride.ForTests(), default);
+        Assert.Contains((good.RunId, "resume_unverified"), r1.Skipped);
+        Assert.DoesNotContain(audit, a => a.Detail.Contains("deletion_not_started"));
+        Assert.Single(RetentionExecutor.IncompleteTombstones(root));                                                   // nothing was closed
+        File.WriteAllText(Path.Combine(root, good.RunId, "stray.txt"), "x");                                          // an unclean run does not "verify"
+        var c = Ctx(runs, status: "recovery_untested");
+        var unclean = new RetentionExecutor.Context(c.Root, c.Options, c.Now, c.BackupStatusCode,
+            _ => Task.FromResult(new RetentionInputs([.. runs.Select(r => r.RunId == good.RunId ? r with { Clean = false } : r)], [Company()], [], [], [])), c.Audit, c.Operator, c.DeletedRecorded)
+        { DeletionStartedAuthenticated = (_, _) => Task.FromResult(true) };
+        audit.Clear();
+        var r3 = await RetentionExecutor.ExecuteAsync(unclean, RetentionGateOverride.ForTests(), default);
+        Assert.Contains((good.RunId, "resume_unverified"), r3.Skipped);
+        Assert.DoesNotContain(audit, a => a.Detail.Contains($"run={good.RunId} reason=deletion_not_started"));
+        Orphan(wrong.RunId, new string('0', 64));                                                                      // authenticated but another status than the run's
+        audit.Clear();
+        var r2 = await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), true), RetentionGateOverride.ForTests(), default);
+        Assert.Contains((wrong.RunId, "resume_unverified"), r2.Skipped);
+        Assert.DoesNotContain(audit, a => a.Detail.Contains($"run={wrong.RunId} reason=deletion_not_started"));
+    }
+
+    [Fact]
+    public async Task L_FG3_a_crash_between_the_2017_and_its_marker_does_not_repeat_the_2017()
+    {
+        var runs = Runs(25);
+        var run = runs[0];
+        Orphan(run.RunId, run.StatusSha256!);
+        // the 2017 already exists in the stream (written before a crash that prevented the marker): only the marker is written
+        var r = await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), true, (_, _, _) => Task.FromResult(true)), RetentionGateOverride.ForTests(), default);
+        Assert.Contains((run.RunId, "deletion_not_started"), r.Skipped);
+        Assert.DoesNotContain(audit, a => a.Detail.Contains("deletion_not_started"));
+        Assert.Empty(RetentionExecutor.IncompleteTombstones(root));
+    }
+
+    [Fact]
+    public async Task A_new_genuine_deletion_of_a_closed_orphan_supersedes_the_marker()
+    {
+        var runs = Runs(12);
+        foreach (var r in runs) Orphan(r.RunId, r.StatusSha256!);
+        await RetentionExecutor.ExecuteAsync(WithAuth(Ctx(runs, status: "recovery_untested"), true), RetentionGateOverride.ForTests(), default);
+        string Tomb(string id) => Path.Combine(root, RetentionInventory.RetentionFolder, RetentionInventory.TombstonesFolder, id);
+        Assert.All(runs, r => Assert.True(File.Exists(Path.Combine(Tomb(r.RunId), RetentionInventory.NotStartedMarker))));
+        var result = await RetentionExecutor.ExecuteAsync(Ctx(runs), RetentionGateOverride.ForTests(), default);
+        Assert.NotEmpty(result.Deleted);
+        Assert.All(result.Deleted, id =>
+        {
+            Assert.False(File.Exists(Path.Combine(Tomb(id), RetentionInventory.NotStartedMarker)));
+            Assert.True(File.Exists(Path.Combine(Tomb(id), RetentionInventory.CompletedMarker)));
+        });
     }
 
     [Fact]
@@ -386,7 +469,7 @@ public sealed class RetentionExecutorTests : IDisposable
         // and a tombstone whose run folder still exists (a crash before the rename) is NOT a completed deletion
         var notYet = runs.First(r => Directory.Exists(Path.Combine(root, r.RunId))).RunId;
         Directory.CreateDirectory(Path.Combine(tombs, notYet));
-        File.WriteAllText(Path.Combine(tombs, notYet, RetentionInventory.DeletedMarker), "{\"version\":1,\"runId\":\"" + notYet + "\",\"deletedUtc\":\"2026-03-01T03:00:00+00:00\",\"statusSha256\":\"x\"}");
+        File.WriteAllText(Path.Combine(tombs, notYet, RetentionInventory.DeletedMarker), "{\"version\":1,\"runId\":\"" + notYet + "\",\"deletedUtc\":\"2026-03-01T03:00:00+00:00\",\"statusSha256\":\"" + runs.First(r => r.RunId == notYet).StatusSha256 + "\"}");
         audit.Clear();
         var recovered = await RetentionExecutor.ExecuteAsync(Ctx(runs), RetentionGateOverride.ForTests(), default);
         Assert.Equal(1, recovered.Resumed);

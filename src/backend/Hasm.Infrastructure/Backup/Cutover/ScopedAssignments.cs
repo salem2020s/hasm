@@ -19,7 +19,7 @@ public static class ScopedAssignmentRevocation
 {
     public static RevocationPlan Plan(IReadOnlyList<ScopedAssignment> assignments, IReadOnlyList<ScopeEntity>? live)
     {
-        if (live is null) return new([], [], new("live_epoch_unreadable"));
+        if (live is null || live.Select(e => (e.Kind, e.Id)).Distinct().Count() != live.Count) return new([], [], new("live_epoch_unreadable"));      // unreadable or ambiguous: refuse, never "nothing to protect"
         var byKey = live.ToDictionary(e => (e.Kind, e.Id));
         var revoke = new List<Guid>(); var details = new List<(Guid, long, long?)>();
         foreach (var a in assignments.Where(a => !a.Revoked).OrderBy(a => a.Id))
@@ -33,8 +33,10 @@ public static class ScopedAssignmentRevocation
     /// <summary>The effective assignments of a company against ONE database: not revoked, entity present and active, recorded epoch equal.</summary>
     public static IReadOnlySet<Guid> Effective(IReadOnlyList<ScopedAssignment> assignments, IReadOnlyList<ScopeEntity> entities)
     {
-        var byKey = entities.ToDictionary(e => (e.Kind, e.Id));
-        return assignments.Where(a => !a.Revoked && byKey.TryGetValue((a.Kind, a.EntityId), out var e) && e.Active && e.Epoch == a.RecordedEpoch).Select(a => a.Id).ToHashSet();
+        var byKey = new Dictionary<(ScopeKind, Guid), ScopeEntity>();
+        var ambiguous = new HashSet<(ScopeKind, Guid)>();
+        foreach (var e in entities) if (!byKey.TryAdd((e.Kind, e.Id), e)) ambiguous.Add((e.Kind, e.Id));       // a duplicated entity is never effective (fail closed)
+        return assignments.Where(a => !a.Revoked && !ambiguous.Contains((a.Kind, a.EntityId)) && byKey.TryGetValue((a.Kind, a.EntityId), out var e) && e.Active && e.Epoch == a.RecordedEpoch).Select(a => a.Id).ToHashSet();
     }
 
     /// <summary>
@@ -54,6 +56,7 @@ public static class ScopedAssignmentRevocation
     /// </summary>
     public static CutoverRefusal? CostCenterWidening(IReadOnlyList<ScopedAssignment> remaining, IReadOnlyList<ScopeEntity> live, IReadOnlyList<ScopeEntity> copy)
     {
+        if (live.Select(e => (e.Kind, e.Id)).Distinct().Count() != live.Count || copy.Select(e => (e.Kind, e.Id)).Distinct().Count() != copy.Count) return new("cost_center_scope_widened", "duplicate entity");
         var effective = Effective(remaining, live);
         foreach (var a in remaining.Where(a => a.Kind == ScopeKind.CostCenter && effective.Contains(a.Id)))
         {

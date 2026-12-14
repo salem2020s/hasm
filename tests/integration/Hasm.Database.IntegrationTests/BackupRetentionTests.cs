@@ -615,7 +615,17 @@ public class BackupRetentionTests : PostgresTestBase
         var retire = await AdminTool.RunWith(Options, Env(), "backup-destination-retire-request", "--destination", "nas", "--reason", "decommissioned");
         Assert.Equal(3, retire.Exit);
         Assert.Contains("destination_retirement_unavailable", retire.Err);
-        var apply = await AdminTool.RunWith(Options, Env(), "backup-retention-apply", Root, "--destination", "nas");
+        var nas = Path.Combine(work, "nas-dest");
+        Directory.CreateDirectory(nas);
+        var withNas = new Dictionary<string, string?>(Env()) { ["Hasm__Backup__Destinations__0__Id"] = "nas", ["Hasm__Backup__Destinations__0__Path"] = nas, ["Hasm__Backup__Destinations__0__Kind"] = "local" };
+        // an unconfigured destination, or a root that is not the destination's folder, is refused before anything is attempted (no audit event)
+        var unknown = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", nas, "--destination", "other");
+        Assert.Equal(3, unknown.Exit);
+        Assert.Contains("destination_unknown", unknown.Err);
+        var wrongRoot = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", Root, "--destination", "nas");
+        Assert.Equal(3, wrongRoot.Exit);
+        Assert.Contains("destination_root_mismatch", wrongRoot.Err);
+        var apply = await AdminTool.RunWith(Options, withNas, "backup-retention-apply", nas, "--destination", "nas");
         Assert.Equal(3, apply.Exit);
         Assert.Contains("retention_deletion_inactive", apply.Err);
         Assert.Equal(1, await AuditEvents(BackupAuditEvents.CutoverRefused));
