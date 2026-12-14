@@ -36,5 +36,9 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 - Wiring: `AddHasmNumberingRegister()` (needs the ledger setup's `NumberingService`); `MapNumberingRegisterEndpoints()`.
 - ACTIVATION BOUNDARY: `company.numbering.view` is a temporary fail-closed boundary (also for exports). Proposed code: `company.numbering.export` (not privileged, company scope). Routes stay functions only until decided.
 
+## M-I document flow
+- Wiring: `AddHasmDocumentFlow()` after the commercial setup; `MapDocumentFlowEndpoints()`.
+- ACTIVATION BOUNDARY: `company.commercialdocs.view` (+ purchasing/sales view per type) is a temporary fail-closed boundary. Optional proposed code: `company.commercialdocs.flow` (not privileged, branch scope). Routes stay functions only until decided.
+
 ## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.
