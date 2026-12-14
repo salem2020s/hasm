@@ -76,6 +76,7 @@ function createStubApi(opts = {}) {
       if (m[2] === "submit") { if (x.status !== 1) return json(409, { error: "invalid_state" }); x.status = 2; } else { if (x.status !== 2) return json(409, { error: "invalid_state" }); x.status = 3; }
       x.revision++; return json(200, x, etag(x.revision));
     }
+    if (p === "/api/v1/company/reports/general-ledger") return json(200, { rows: [] });
     if (p === "/api/v1/company/reports/trial-balance") {
       let d = 0, c = 0; const byAcc = new Map();
       for (const e of st.journals.filter((j) => j.status === "posted")) for (const l of e.lines) { d += l.debit; c += l.credit; const r = byAcc.get(l.accountId) || { accountId: l.accountId, debit: 0, credit: 0, isGroup: false }; r.debit += l.debit; r.credit += l.credit; byAcc.set(l.accountId, r); }

@@ -80,4 +80,57 @@ COMMANDS.writes = {
   },
 };
 
-module.exports = { COMMANDS, endInvariants, runTagOf, listArg };
+const soak = require("../soak");
+const { hostFacts } = require("../soakreport");
+const M = require("./mixed");
+
+const MIXED_IDS = [...M.SEARCH, ...M.SCREEN, ...M.REPORT].map((m) => m.id).concat(Object.keys(SCENARIOS).map((id) => `mixed_${id}`));
+
+/** Soak options for the mixed workload: the soak parser with the mixed defaults (50 sessions, mean think 1000 ms, exponential), plus --ratio and --bucket-seconds. */
+function mixedOptions(a) {
+  const opts = soak.parseSoakArgs({ vus: "50", "think-ms": "1000", ...a }, MIXED_IDS);
+  const ratio = M.parseRatio(a.ratio);
+  const bucketMs = intArg(a, "bucket-seconds", 60, 1, 3600) * 1000;
+  intArg(a, "verify-sample", 20, 0, 1000); intArg(a, "year", 2026, 1990, 2100);
+  return { opts, ratio, bucketMs };
+}
+
+/** The shared body of mixed/step/endurance/growth: builds contexts, runs the mixed workload, then the end-of-run invariants. */
+async function mixedOnce({ a, first, measured, clientFactory, approverFactory, now, seed, year, signal, clock, onLog, optsOverride = {} }) {
+  const { opts: base, ratio, bucketMs } = mixedOptions(a);
+  const opts = { ...base, ...optsOverride };
+  const approver = approverFactory ? await approverFactory() : null;
+  const writeCtx = await buildWriteContext({ first, approver, seed, year, runTag: runTagOf(`${seed}${opts.vus}${opts.durationMs}`, now) });
+  const readCtx = await M.buildReadContext({ first, year, measured });
+  const run = await M.runMixed({ clientFactory, readCtx, writeCtx, writeScenarios: selectWrites(null), readMembers: [...M.SEARCH, ...M.SCREEN, ...M.REPORT], opts, ratio, seed, signal, clock,
+    onProgress: ({ elapsedMs, samples }) => onLog && onLog(`progress: ${Math.round(elapsedMs / 1000)}s, ${samples} operations`) });
+  const sum = M.summarizeMixed(run.samples, { warmupMs: opts.warmupMs, bucketMs, durationMs: Math.min(run.elapsedMs, opts.durationMs) });
+  return { opts, ratio, bucketMs, run, sum, writeCtx };
+}
+
+const f3 = (v) => (v === null || v === undefined ? "-" : String(v));
+function classSection(perClass) {
+  return ["## Per class (milliseconds; nearest-rank percentiles over 2xx operations after warm-up)", "", "| class | operations | ok | refused | errors | service p95 | corrected p50 | corrected p95 | corrected p99 | max |", "|---|---|---|---|---|---|---|---|---|---|",
+    ...perClass.map((c) => `| ${c.cls} | ${c.requests} | ${c.ok} | ${c.refused} | ${c.errors} | ${f3(c.service.p95)} | ${f3(c.corrected.p50)} | ${f3(c.corrected.p95)} | ${f3(c.corrected.p99)} | ${f3(c.corrected.max)} |`), ""];
+}
+
+/** mixed: read/write/report ratio (default 70/25/5, PROPOSED), 50 sessions, ramp, warm-up, exponential think, per-class P95, end invariants. */
+COMMANDS.mixed = {
+  validate(a) { mixedOptions(a); },
+  async run(ctx) {
+    const startedAtUtc = ctx.now().toISOString();
+    const volumes = await measureVolumes(ctx.first);
+    const { opts, ratio, bucketMs, run, sum, writeCtx } = await mixedOnce(ctx);
+    const readBack = await verifyEffects(ctx.first, run.effects, intArg(ctx.a, "verify-sample", 20, 0, 1000));
+    const invariants = [{ id: "read_back", ...readBack }, ...await endInvariants(ctx.first, ctx.year)];
+    const validity = validityFlags({ measured: flatten(volumes), elapsedMs: run.elapsedMs, plannedDurationMs: opts.durationMs, stopReason: run.stopReason, invariants });
+    const report = baseReport({ command: "mixed", commit: ctx.commit, seed: ctx.seed, startedAtUtc, finishedAtUtc: ctx.now().toISOString(), environment: hostFacts(), volumes, validity,
+      notVerified: [...(opts.durationMs < 3600 * 1000 ? [`NOT VERIFIED: the 60-minute acceptance run (planned duration of this run: ${opts.durationMs / 1000} s)`] : []), ...(run.stopReason !== "duration_elapsed" ? [`NOT VERIFIED: stopped early (${run.stopReason})`] : []),
+        ...NOT_IMPLEMENTED.map((n) => `NOT VERIFIED: scenario ${n.id} did not run (${n.reason})`)],
+      extra: { planDigest: run.plan.digest, configuration: { vus: opts.vus, plannedDurationSeconds: opts.durationMs / 1000, rampUpSeconds: opts.rampUpMs / 1000, warmupSeconds: opts.warmupMs / 1000, thinkMs: opts.thinkMs, thinkDistribution: opts.thinkDistribution, ratio, readSplit: M.READ_SPLIT, bucketSeconds: bucketMs / 1000, ratioIsProposal: true },
+        run: { stopReason: run.stopReason, elapsedSeconds: Math.round(run.elapsedMs) / 1000 }, classes: sum.perClass, scenarios: sum.aggregate.perScenario, overall: sum.aggregate.overall, throughput: sum.aggregate.throughput, members: run.members, invariants, writeRunTag: writeCtx.runTag } });
+    return { report, sections: classSection(sum.perClass) };
+  },
+};
+
+module.exports = { COMMANDS, endInvariants, runTagOf, listArg, mixedOnce, mixedOptions, classSection, MIXED_IDS };
