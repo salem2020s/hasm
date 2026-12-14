@@ -22,7 +22,7 @@ function createStubApi(opts = {}) {
     if (O.onRequest) { const o = O.onRequest({ method, path: p, body, state: st }); if (o) return json(o.status, o.body || { error: "injected" }); }
     if (O.latencyMs) await new Promise((r) => setTimeout(r, O.latencyMs));
     let m;
-    if (p === "/api/v1/auth/login" && method === "POST") { st.logins++; if (body.password !== O.password) return json(401, { error: "invalid_credentials" }); st.tokens.add(O.token); return json(200, { token: O.token }); }
+    if (p === "/api/v1/auth/login" && method === "POST") { st.logins++; if (body.password !== O.password && !(O.extraPasswords || []).includes(body.password)) return json(401, { error: "invalid_credentials" }); st.tokens.add(O.token); return json(200, { token: O.token }); }
     if (!headers.get("authorization")) return json(401, { error: "unauthenticated" });
     if (p === "/api/v1/session/company" && method === "POST") return json(200, {});
     if (p === "/api/v1/company/accounts") return json(200, { accounts });
@@ -36,7 +36,7 @@ function createStubApi(opts = {}) {
     }
     if ((m = /^\/api\/v1\/company\/inventory\/items\/([^/]+)$/.exec(p))) {
       const x = st.items.find((i) => i.id === m[1]); if (!x) return json(404, { error: "item_not_found" });
-      if (method === "PUT") { if (ifMatch(headers) !== x.revision) return json(412, { error: "revision_conflict" }); Object.assign(x, body, { revision: x.revision + 1 }); return json(200, x, etag(x.revision)); }
+      if (method === "PUT") { if (ifMatch(headers) !== x.revision) return json(412, { error: "revision_conflict" }); if (!O.corrupt.lostUpdate) Object.assign(x, body); x.revision += 1; return json(200, x, etag(x.revision)); }
       return json(200, x, etag(x.revision));
     }
     if (p === "/api/v1/company/parties") {

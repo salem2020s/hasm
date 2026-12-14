@@ -24,10 +24,13 @@ async function execute({ command, a, env = process.env, fetchImpl, ClientClass =
   const clientFactory = clientFactoryFor(a, creds, ClientClass, fetchImpl);
   const first = await clientFactory();
   await loadTestOnly(first);   // refuses a company holding data that is not load-test data, before anything is measured or written
-  const out = await cmd.run({ a, env, seed, year, first, clientFactory, signal, clock, now, commit, onLog, creds });
+  // an optional SECOND user (separation of duties: stock documents are approved by someone other than the maker), credentials from the environment only
+  const approverCreds = env.HASM_LT_APPROVER_LOGIN && env.HASM_LT_APPROVER_PASSWORD ? { login: env.HASM_LT_APPROVER_LOGIN, password: env.HASM_LT_APPROVER_PASSWORD } : null;
+  const approverFactory = approverCreds ? clientFactoryFor(a, approverCreds, ClientClass, fetchImpl) : null;
+  const out = await cmd.run({ a, env, seed, year, first, clientFactory, approverFactory, signal, clock, now, commit, onLog, creds });
   const markdown = toMarkdown(out.report, out.sections || []);
   let files = null;
-  if (writeFiles) files = writeReport({ dir: a["out-dir"] || "loadtest-results", name: `stage3-${command}`, stamp: out.report.startedAtUtc.replace(/[:.]/g, "-"), report: out.report, markdown, secrets: [creds.password, creds.login, env.HASM_LT_APPROVER_PASSWORD] });
+  if (writeFiles) files = writeReport({ dir: a["out-dir"] || "loadtest-results", name: `stage3-${command}`, stamp: out.report.startedAtUtc.replace(/[:.]/g, "-"), report: out.report, markdown, secrets: [creds.password, creds.login, env.HASM_LT_APPROVER_PASSWORD, env.HASM_LT_APPROVER_LOGIN] });
   return { report: out.report, markdown, files };
 }
 
