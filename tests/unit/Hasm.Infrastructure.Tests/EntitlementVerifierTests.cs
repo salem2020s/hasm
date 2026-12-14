@@ -505,13 +505,16 @@ public class EntitlementVerifierTests
     private static string[] AllowedLicensingPaths(string root) =>
         AllowedLicensingFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", n))
             .Concat(AllowedIdentityFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "Identity", n)))
-            .Concat(AllowedStateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "State", n))).ToArray();
+            .Concat(AllowedStateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "State", n)))
+            .Concat(AllowedGateFiles.Select(n => Path.Combine(root, "src", "backend", "Hasm.Infrastructure", "Licensing", "Gate", n))).ToArray();
 
     private static readonly string[] AllowedLicensingFiles = ["EntitlementCodec.cs", "EntitlementVerifier.cs", "StatusTokenVerifier.cs"];
     // slice L2 (installation identity) lives in its own named subfolder of the licensing folder; its own inert/wiring scan is InstallationIdentityTests
     private static readonly string[] AllowedIdentityFiles = ["InstallationIdentity.cs", "InstallationProof.cs", "LinuxFileKeyStore.cs", "ProtectedKeyStore.cs", "WindowsCngKeyStore.cs"];
     // slice L4a (licence state, enforcement policy, Trial counter logic) lives in its own named subfolder; its own inert/wiring scan is LicenceStateTests
     private static readonly string[] AllowedStateFiles = ["LicenceEnforcement.cs", "LicenceStateModel.cs", "LicenceStateService.cs", "TrialCounter.cs"];
+    // slice L4b/L4c (counted-action gate, option A selection, floor reconciliation, status projection; D-595) lives in its own named subfolder (exact file list, never "anything under Licensing"); its own inert/wiring scan is LicenceStateTests
+    private static readonly string[] AllowedGateFiles = ["CountedActionGate.cs", "LicenceStatusProjection.cs", "OverLimitSelection.cs", "TrialFloorReconciler.cs"];
 
     [Fact]
     public void Nothing_outside_the_licensing_folder_references_its_types_or_namespace_anywhere_in_src()
@@ -530,8 +533,9 @@ public class EntitlementVerifierTests
         var dir = Path.Combine(Root(), "src", "backend", "Hasm.Infrastructure", "Licensing");
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
         Assert.Equal(AllowedLicensingFiles.OrderBy(x => x, StringComparer.Ordinal), files);
-        Assert.Equal(["Identity", "State"], Directory.EnumerateDirectories(dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
+        Assert.Equal(["Gate", "Identity", "State"], Directory.EnumerateDirectories(dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
         Assert.Equal(AllowedStateFiles.OrderBy(x => x, StringComparer.Ordinal), Directory.EnumerateFiles(Path.Combine(dir, "State"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
+        Assert.Equal(AllowedGateFiles.OrderBy(x => x, StringComparer.Ordinal), Directory.EnumerateFiles(Path.Combine(dir, "Gate"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
         Assert.Equal(AllowedIdentityFiles.OrderBy(x => x, StringComparer.Ordinal), Directory.EnumerateFiles(Path.Combine(dir, "Identity"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList());
         foreach (var f in Directory.EnumerateFiles(dir, "*.cs"))
         {

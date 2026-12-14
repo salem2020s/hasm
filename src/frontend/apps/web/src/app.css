@@ -1010,8 +1010,9 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 
 /* ---- Record header above the tabs (Revision 4, R4-7a; shared by the workbook "Merge into header" screens) ----
    The required identity fields of a record sit in one sized `.field-row` above the Tabs, so they are reachable from every tab with no tab change; the Note is a disclosure below them. Sizes come from the field roles. */
-.record-head { position: relative; margin-block-end: var(--space-2); min-inline-size: 0; }
-.record-head .field-row, .record-head > .record-head-summary { padding-inline-end: var(--space-5); }   /* room for the collapse button (the corner of the first row); the seal line and the Note use the full width */
+.record-head { min-inline-size: 0; }
+.record-head-collapsible { position: relative; margin-block-end: var(--space-2); }
+.record-head-collapsible .field-row, .record-head > .record-head-summary { padding-inline-end: var(--space-5); }   /* room for the collapse button (the corner of the first row); the seal line and the Note use the full width */
 .record-head-toggle { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 1.5rem; block-size: 1.5rem; min-block-size: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .record-head-chevron { inline-size: 0.75rem; block-size: 0.5rem; background: currentColor; clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%); }   /* open: a V pointing down. Left-right SYMMETRIC clip, so it never mirrors in RTL (an expand/collapse glyph is vertical) */
 .record-head-collapsed .record-head-chevron { transform: rotate(180deg); }   /* collapsed: points up, expand */
@@ -1020,8 +1021,8 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .record-link-btn { background: none; border: 0; padding: 0 var(--space-1); min-block-size: 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 .field-label-row { display: flex; align-items: center; gap: var(--space-1); }
 .field-help-btn { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; padding: 0; border-radius: 50%; font-size: var(--text-label); line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-.record-head .field { margin-block-end: var(--space-1); }
-.record-head .field .field { margin-block-end: 0; }   /* a picker that wraps its own Field */
+.record-head-collapsible .field { margin-block-end: var(--space-1); }
+.record-head-collapsible .field .field { margin-block-end: 0; }   /* a picker that wraps its own Field */
 .record-head dl.details { display: flex; flex-wrap: wrap; column-gap: var(--space-4); margin-block: 0 var(--space-1); font-size: var(--text-label); }   /* seal metadata: one wrapping line of label/value pairs */
 .record-head dl.details > div { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }   /* a pair never splits across lines */
 .record-head dl.details dt { color: var(--color-text-muted); }
@@ -1139,6 +1140,32 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .workspace-panel-width { grid-area: 2 / 1 / auto / -1; display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; font-size: var(--text-xs); }
 .workspace-panel-width input { inline-size: min(45%, 8rem); min-inline-size: 0; padding: 0; margin: 0; accent-color: var(--color-primary); }
 
+/* Read-only document detail keeps its Close control above the scrollable content. */
+.read-detail-heading { margin-block-end: 0; }
+.read-detail-body { min-block-size: 0; min-inline-size: 0; overflow-y: auto; overflow-wrap: anywhere; padding-block-start: var(--space-2); }
+.read-detail-body > .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2) var(--space-4); margin-block: 0; }
+.read-detail-body > .details dt { color: var(--color-text-muted); font-size: var(--text-label); }
+.read-detail-body > .details dd { margin: 0; }
+.read-detail-total { grid-column: 1 / -1; }
+.read-detail-total dd { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.read-detail-total .amount { white-space: nowrap; }
+.read-report-detail { display: flex; flex-direction: column; min-inline-size: 0; }
+dialog.read-report-detail { inline-size: min(36rem, calc(100dvw - var(--space-6))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-6)); border: 0; }
+dialog.read-report-detail:not([open]) { display: none; }
+.read-report-detail::backdrop { background: color-mix(in srgb, var(--color-navy) 55%, transparent); }
+@media (min-width: 76rem) {
+  .read-report-with-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 34%); gap: var(--space-3); align-items: start; }
+  aside.read-report-detail { max-block-size: min(70dvh, 42rem); }
+}
+
+.read-report-table .num, .read-history-table .nowrap { white-space: nowrap; overflow-wrap: normal; }
+.read-history-table .history-note { min-inline-size: 7rem; max-inline-size: 16rem; }
+.read-report-table-scroll + .horizontal-scroll-rail {
+  scrollbar-color: var(--color-text-muted) var(--color-surface);
+  border-block-start: 1px solid var(--color-border);
+}
+.read-detail-body .workspace-table-scroll > .horizontal-scroll-rail { inset-block-end: 0; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -1174,4 +1201,3 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
-

@@ -6,7 +6,7 @@ import { useScreenRefresh } from "../screenRefresh";
 import { TableViewport, Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RecordHead, RowAction, requireTotal, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
 import { calcInsertField } from "../calculator/insertTarget";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
@@ -309,7 +309,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         </Card>
       )}
       <form onSubmit={save} noValidate data-testid="jrn-form">
-        <Card title={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
+        <RecordHead label={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
           <fieldset className="jrn-head-fields field-row" disabled={!editable || runner.busy}>
             <Field id="jrn-date" size="S" tour="journal.date" fieldHelp="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => { mark(() => setDate(e.target.value)); if (e.target.value) emit(() => ({ type: "fieldCommitted", target: "journal.date" })); }} />}</Field>
             <Field id="jrn-branch" size="M" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
@@ -317,7 +317,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             </Field>
             <Field id="jrn-desc" size="Fluid" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
-        </Card>
+        </RecordHead>
         <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
           <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" stickyHeader={false} columns={[
             { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account"), className: "jrn-col-acct" }, { key: "description", header: t("jrn.line_description"), className: "jrn-col-desc" }, { key: "currency", header: t("jrn.currency"), className: "jrn-col-currency" },

@@ -15,9 +15,14 @@ export const APPROVAL_ROUTES = {
 } satisfies Record<ApprovalSource, string>;
 
 const DOCUMENT_SOURCES = ["journal", "commercial", "stock_document", "stocktake", "cash_voucher", "cash_transfer", "import"] as const;
+const CHEQUE_ROUTE = "/accounting/cheques";
 const GUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 export function linkedDocument(path: string) {
+  if (path.startsWith(`${CHEQUE_ROUTE}/`)) {
+    const id = path.slice(CHEQUE_ROUTE.length + 1);
+    return GUID.test(id) ? { source: "cheque_due" as const, base: CHEQUE_ROUTE, id } : null;
+  }
   for (const source of DOCUMENT_SOURCES) {
     const base = APPROVAL_ROUTES[source];
     if (!path.startsWith(`${base}/`)) continue;
@@ -29,6 +34,7 @@ export function linkedDocument(path: string) {
 
 /** Never navigate to an arbitrary href from an API response. */
 export function inboxDestination(source: InboxSource, link: string, id?: string): string | null {
+  if (source === "cheque_due") return link === "/cheques" && id && GUID.test(id) ? `${CHEQUE_ROUTE}/${id}` : null;
   if (source === "low_stock") return link === "/inventory/stock-balances" ? link : null;
   if (!Object.hasOwn(APPROVAL_ROUTES, source)) return null;
   const base = APPROVAL_ROUTES[source];
