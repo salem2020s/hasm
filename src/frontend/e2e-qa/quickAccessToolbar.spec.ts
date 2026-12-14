@@ -32,7 +32,9 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     } else {
       await expect(toolbar).toHaveCount(0);
       await overflow.press("Enter");
-      await page.getByTestId("quick-access").getByRole("menuitemcheckbox", { name: t("calc.title") }).press("Enter");
+      const calcItem = page.getByTestId("quick-access").getByRole("menuitemcheckbox", { name: t("calc.title") });
+      await expect(page.getByTestId("quick-access").locator("[role=menuitem], [role=menuitemcheckbox]").first()).toBeFocused();
+      await calcItem.press("Enter");
     }
     await expect(page.getByTestId("calculator")).toBeVisible();
     await recorder(page, api, locale, viewport)("quick-access", "toolbar");
