@@ -25,3 +25,9 @@ Code is validated on the platform it runs on BEFORE it is merged. Mock tests and
 - Adds to, never weakens, existing gates (independent review, exact-head CI, protected-file rules, database safety).
 - Windows-only validation by the owner is a manual step; agents never claim it was done without the owner's reported result.
 - Records of results go in the PR description and `docs/LOCAL-WORKER-P0-VALIDATION.md`-style evidence files, with environment versions.
+
+## Owner clarifications (2026-12-14, authorization of the protected patch sha256 f11f561d...b8d7)
+- Inert, disabled or feature-flagged code is NOT an automatic exemption from target-platform validation: code that will run on a target platform is validated there before merge (a gated code path is exercised with its gate opened in the test environment).
+- Target-platform testing, independent review and hosted CI run in parallel wherever possible; failures are corrected on the same branch before merge.
+- Use verified local or hosted target-platform runners (WSL worker, local PostgreSQL runner, hosted CI, a Windows runner once one is verified) to minimize owner intervention; the owner is asked only for what no verified runner can provide.
+- All existing security and accounting gates are unchanged.
