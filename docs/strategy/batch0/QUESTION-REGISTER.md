@@ -98,6 +98,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: A for Release 1, B recorded as a compliance gap for V-13 review; C contradicts SRS 19.5 for Final Closed periods.
 - **ChatGPT review:** CONDITIONAL — Recommend B, subject to owner approval and V-13: preserve Final Closed ledger immutability, post a separately controlled correction and provide reproducible presentation-only retrospective comparatives for material errors when IAS 8 applies; if unavailable, disclose and block claims of IAS 8 compliance. Never reopen the closed year by default. IAS 8 official summary: https://www.ifrs.org/issued-standards/list-of-standards/ias-8-basis-of-preparation-of-financial-statements/ . Test a material prior-year error, restated opening equity/comparatives, reconciliation to immutable ledger, and impracticability disclosure.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: validation · Needed at: REL (compliance claim) / IMPL for B · Responsible: Specialist (V-13), Owner (scope of B in Release 1), Cloud (design). Binding conditions: Owner approval of B; V-13 specialist; closed year never reopened by default; presentation-only; reconcile to immutable ledger; if unavailable disclose and block any IAS 8 compliance claim; tests: material prior-year error, restated opening equity/comparatives, impracticability disclosure Evidence to close: Recorded V-13 view + owner scope decision + passing reconciliation tests
+- **Owner decision (2026-12-14):** D1: Retain current-period controlled correction and disclosure for Beta; include presentation-only restated comparatives as a Release 1 target where the qualified specialist confirms applicability; never reopen or modify Final Closed ledger periods; no IAS 8 compliance claim without supporting functionality and evidence. T-RPT-007 target is conditional on the specialist's confirmation of applicability. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 8 (text not recorded as read in S-2 for this point: PENDING-EVIDENCE); Syrian applicability R-01.
 - **Dependencies:** Q-ACC-017.
 
@@ -266,6 +267,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: obtain R-02 (Companies Law 29/2011 financial-statement articles) and R-03 (Law 33/2009) texts; then the specialist confirms (Q-ACC-017). PENDING-EVIDENCE.
 - **ChatGPT review:** OPEN — Keep legal applicability pending. IFRS Foundation Syria profile explicitly reports full IFRS for commission-supervised entities and no IFRS for SMEs adoption, but the profile is historical and cannot establish current law for every unlisted trader. Source: https://www.ifrs.org/use-around-the-world/use-of-ifrs-standards-by-jurisdiction/view-jurisdiction/syria/ . Continue IFRS-informed design; obtain current consolidated Laws 29/2011 and 33/2009, relevant decrees and specialist determination by entity type; no universal IFRS compliance claim.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: REL · Responsible: Owner (obtain texts), Specialist. Binding conditions: Legal applicability stays pending; no universal IFRS compliance claim; profile is historical (2016), internally inconsistent about unlisted entities (F-1), and not current law Evidence to close: Current consolidated laws R-02/R-03 + specialist determination by entity type
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** F-1 (IFRS Syria profile, 2016), R-01..R-03.
 - **Dependencies:** Q-ACC-017, Q-FX-003.
 
@@ -280,6 +282,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: A; Cloud prepares the consolidated package (about 24 agent-hours, audit B-08).
 - **ChatGPT review:** CONDITIONAL — Recommend engaging a qualified Syrian accountant early, with legal/tax counsel where required; Cloud prepares V-13/V-48 evidence and examples. No engagement or signature is claimed; commercial release remains gated.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: release · Needed at: REL · Responsible: Owner (procurement), Cloud (package). Binding conditions: No engagement or signature claimed; commercial release gated Evidence to close: Signed specialist report on file
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** RESEARCH-PLAN.md RP-01.
 - **Dependencies:** most ACCT-RESEARCH questions.
 
@@ -477,6 +480,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: B (meets "automatic" without bypassing approvals, satisfies 21.7); C conflicts with D-212 for vouchers.
 - **ChatGPT review:** RECOMMEND — Recommend B: drafts default; optional submission to ordinary approval, never automatic bypass of required independent approval or posting gates. Idempotent runs and failure alerts.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.21 · Responsible: PO (scope note) + Lead. Binding conditions: R-2 recorded by the owner before any 3.21 posting design is frozen; drafts default; optional submission into ordinary approval; never bypass required independent approval or posting gates; automatic approval/posting only per R-2 option (i); idempotent runs; failure alerts (a run failing the approval, separation-of-duties or period rules fails and keeps the reason, SRS 21.7) Evidence to close: tests
+- **Owner decision (2026-12-14):** D4: Approve option (i) with submit-into-approval as default; automatic posting only for eligible document types where approved policy, permissions, segregation of duties and open-period requirements permit; D-212 and mandatory independent approval rules remain binding. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 12.2, 21.7.
 - **Dependencies:** Q-CDF-011, Q-CDF-012.
 
@@ -646,6 +650,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: A (SRS 9.1 is mandatory); the owner is asked because it reverses an accepted default.
 - **ChatGPT review:** RECOMMEND — Recommend A and explicitly supersede the interim refusal only after owner approves the scope change: Release 1 must support tracked sales, deliveries and returns with explicit valid lot/serial allocation, expiry checks, quantity and traceability. Keep unavailable until tested. No change to costing policy by implication.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R2`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: implementation · Needed at: M-3.16 + 3.8C S2d/S2f · Responsible: PO (scope) + Lead. Binding conditions: explicit owner supersession of the Q-S9 default (not by implication; D-530 explicitly declined option B); explicit valid lot/serial naming (CQ-7, server never picks); expired dispatch refused (CQ-4/5); D-256 CQ-10/11: goods whose required treatment the model cannot represent are identified as unsupported (answers the AR-04 cost-formula-versus-lot-identity concern); D-488 quantity-only acknowledgement stays the activation prerequisite; the reserved-stock part of Q-S9 and the tracked-item refusal in reservations (Q-R3, Q-INV-005) are NOT changed by R-1; no costing-policy change; tracked posting stays behind the per-company gate and unavailable until tested Evidence to close: owner record; new task (Part 5); PG facts
+- **Owner decision (2026-12-14):** D3: Approved: tracked-item sales, deliveries and returns are in Release 1; the previous refusal is an interim restriction not a permanent exclusion; preserve explicit lot/serial allocation, expiry protection, traceability, quantity and costing requirements; activation remains subject to existing gates. T-SAL-004 is now owner-approved scope; activation stays gated (D-530 refusal remains in force until the tracked-sales slice passes its gates and per-company activation). (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 9.1; D-219.
 - **Dependencies:** Q-INV-003, Q-INV-001.
 
@@ -1224,6 +1229,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: research Syrian Civil Code set-off (المقاصة) articles; refusal stays.
 - **ChatGPT review:** OPEN — Recommend eventual explicitly authorized set-off workflow, not automatic netting. Civil Code reproduction art 360 indicates mutual due, undisputed, judicially enforceable same-kind debts: https://www.bunud.ai/sy/laws/civil-code (secondary reproduction, current official text not verified). IAS 32 requires enforceable set-off right and net/simultaneous settlement intent for presentation: https://www.ifrs.org/issued-standards/list-of-standards/ias-32-financial-instruments-presentation/ . Keep existing refusal until Syrian specialist validates applicable conditions/exceptions and separate reviewed posting design.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: IMPL (only if R1 includes set-off) · Responsible: Owner (obtain texts), Specialist. Binding conditions: Refusal stays; no automatic netting; set-off only via specialist-validated, separately reviewed, explicitly authorized workflow Evidence to close: Official Civil Code text + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-01 (Civil Code).
 - **Dependencies:** Q-ACC-016.
 
@@ -1479,6 +1485,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** APPROVED (configurable rate types); the legally required source for Syrian entities remains PENDING-EVIDENCE (RP-06).
 - **ChatGPT review:** PRESERVE — Retain the cited existing decision without reopening it. Any remaining implementation, authorization, applicability or validation condition in the original entry remains binding.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-APPROVED · Blocks: validation · Needed at: REL (rate source evidence) · Responsible: Cloud (implementation). Binding conditions: Original implementation/authorization conditions in the entry stay binding Evidence to close: n/a for the decision; implementation evidence per entry
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 21.8, 21.26.
 - **Dependencies:** Q-FX-003, Q-FX-006.
 
@@ -1493,6 +1500,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: research and specialist view (RP-07); interim: unsupported, fail closed, disclosed.
 - **ChatGPT review:** OPEN — Do not treat as optional risk: Deloitte IAS Plus October 2026-based assessment lists Syria as widely considered hyperinflationary for periods ending on/after 31 Dec 2026; https://www.iasplus.com/en-gb/resources/topics/hyperinflationary-economies . IAS 29 applies when functional currency is hyperinflationary, with quantitative and qualitative indicators: https://www.ifrs.org/issued-standards/list-of-standards/ias-29-financial-reporting-in-hyperinflationary-economies/ . Recommend explicit Release 1 applicability assessment, documented unsupported status where restatement unavailable, and no IFRS-compliant statement claims for affected entities. Specialist determines effective applicability and index source; owner decides whether to add full restatement or restrict market scope.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: REL · Responsible: Specialist (RP-07), Owner (scope), Cloud (assessment note). Binding conditions: Release-1 applicability assessment mandatory; unsupported status disclosed and fail closed; NO IFRS-compliant-statement claim for affected entities; specialist decides applicability and index source; owner decides full restatement scope vs market restriction Evidence to close: Specialist applicability determination + owner scope decision
+- **Owner decision (2026-12-14):** D2: Continue Release 1 with documented IAS 29 limitations; obtain specialist confirmation of applicability and authoritative index sources; no unsupported IFRS compliance claims; unrelated development continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 29 paras 3-4 indicators (not read); IAS 21.42-43.
 - **Dependencies:** Q-ACC-016, Q-ACC-017.
 
@@ -1535,6 +1543,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: the configurable rate type and evidence fields of Q-FX-002 hold the user's choice; the estimation rule is a specialist question (RP-06).
 - **ChatGPT review:** OPEN — Recommend configurable documented rate types, exchangeability assessment and approved estimated spot rate where IAS 21 requires it; no invented rate or automatic selection among official/parallel rates. IASB amendment effective annual periods beginning 1 Jan 2025: https://www.ifrs.org/news-and-events/news/2023/08/iasb-sets-out-accounting-requirements-for-when-currency-not-exchangeable/ . Local legally acceptable sources and estimation method still pending specialist; fail closed if evidence insufficient.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: REL · Responsible: Specialist (RP-06), Owner. Binding conditions: Configurable documented rate type + exchangeability assessment; estimated spot rate only where IAS 21 requires and approved; no invented/automatic rate; fail closed on insufficient evidence Evidence to close: Specialist estimation rule + legal rate-source evidence
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** IAS 21.19A-19F (2023 amendment; not read).
 - **Dependencies:** Q-FX-002.
 
@@ -1621,6 +1630,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: research R-04 (RP-02). Note: the engine is rule-configurable (SRS 6.1); HASM must not ship invented rates (V-44).
 - **ChatGPT review:** OPEN — Source lead: Ministry of Finance updated implementing instructions for consumption expenditure Decree 11/2015 as amended by Law 15/2024, announced 1 July 2026: https://sana.sy/economy/2515968/ . This announcement is not the complete operative text/rate schedule. Obtain current instruments, category rates, tax point, base, exemptions, e-invoicing applicability and effective dates; keep configurable engine and no invented default. Tax activation remains blocked until verified.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: ACT · Responsible: Owner (obtain texts), Specialist. Binding conditions: Tax activation blocked until operative instruments verified; no default rates; no invented citation Evidence to close: Operative instruments (rates, tax point, base, exemptions, e-invoicing applicability, effective dates) + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04, R-05.
 - **Dependencies:** Q-TAX-002, Q-PUR-008.
 
@@ -1635,6 +1645,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: keep configurable modes with no claimed legal default; research R-04.
 - **ChatGPT review:** OPEN — Recommend configurable line/document rounding and currency increment, effective-dated and sealed in each transaction; no Syrian default until operative instructions verified. Test inclusive/exclusive discounts, partial invoices, credit notes and exact cumulative residuals. Same source lead as Q-TAX-001, not proof of rounding.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: activation · Needed at: ACT · Responsible: Owner, Specialist. Binding conditions: Configurable, effective-dated, sealed per transaction; no claimed legal default Evidence to close: Operative rule + exact tests
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04.
 - **Dependencies:** Q-TAX-001, Q-ACC-015.
 
@@ -1663,6 +1674,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: out of Release 1 (localization module later); research R-05 to know what is excluded.
 - **ChatGPT review:** CONDITIONAL — Recommend no automatic withholding module in Release 1 only as an explicit scope limitation. Confirm applicable obligations by entity and transaction before market release; do not imply absence of withholding or enable incorrect postings.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: none · Needed at: REL · Responsible: Owner (scope statement), Specialist. Binding conditions: Explicit scope limitation only; do not imply absence of withholding; no incorrect postings; confirm obligations before market release Evidence to close: Research R-05 result or documented exclusion in release notes
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** Income Tax Law 24/2003 (L-2 read for accounting rules only).
 - **Dependencies:** Q-TAX-001.
 
@@ -1932,6 +1944,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: official documents print account and party names regardless of the printer's master-data permission when the printer may print the document (the document itself is authorized); internal reports keep the permission-aware rule. Security review decides.
 - **ChatGPT review:** RECOMMEND — Recommend document-scoped authorized snapshot labels where legally/business necessary, not unrestricted lookup. Keep cost, confidential fields and cross-branch/company data protected on print/export. Security review must verify no inference/leak through templates.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: ACT · Responsible: Cloud security review (Opus). Binding conditions: Security review decides; no leak of cost/confidential fields or cross-branch/company data through templates; ACCEPTED only as direction pending that review Evidence to close: Security review record on exact head
+- **Owner decision (2026-12-14):** D7: Keep the existing permission-aware print-label default unless an independent security review identifies a genuine need for change. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 19.4.
 - **Dependencies:** Q-PRT-001.
 
@@ -1960,6 +1973,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: research R-04; templates editable by the company meanwhile.
 - **ChatGPT review:** OPEN — Recommend configurable templates with identity, document number/date, parties, line quantities/prices, totals and applicable tax fields as baseline, not a statutory certification. Current Syrian mandatory particulars/e-invoicing rules remain pending full instructions under Q-TAX-001; announcement https://sana.sy/economy/2515968/ .
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R1`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: REL · Responsible: Owner (texts), Specialist. Binding conditions: Templates editable by company; baseline field set is not statutory certification Evidence to close: Operative particulars list + specialist view
+- **Owner decision (2026-12-14):** D9: Prepare the consolidated professional accounting and legal research package; actual specialist engagement, legal applicability confirmation and professional sign-off remain outstanding and must not be marked complete; unaffected implementation continues. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** R-04.
 - **Dependencies:** Q-TAX-001, Q-CDF-004.
 
@@ -2159,6 +2173,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: A.
 - **ChatGPT review:** RECOMMEND — Recommend balanced configurable defaults: mandatory independent approval for vouchers per D-212 and other existing mandatory gates; manual journals, reversals, adjustments/disposals and valuation changes conservative approval; ordinary sales/purchase and returns according to explicit company policy. Never bypass existing mandatory controls, including small companies. Cloud must validate exact seeded matrix before activation.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: Sitting A/B · Responsible: Owner; Cloud. Binding conditions: Mandatory D-212 voucher approval never bypassed incl. small companies; seeded matrix validated before activation; D-141 digit-in-document-type limit still owner-open; the seeded matrix is data delivered by a migration: exact-hash authorization before activation Evidence to close: Approved seed matrix; tests per document type
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 4.3.
 - **Dependencies:** Q-CDF-016.
 
@@ -2270,6 +2285,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: owner act; nothing proposed beyond A or B. Until answered the branches stay unmerged and no product task depends on them.
 - **ChatGPT review:** OPEN — Recommend C: leave non-product tooling branches unmerged unless owner explicitly requests validation; existing functioning environments remain unchanged. Do not make tooling a product-release blocker without a demonstrated dependency. No Windows/WSL run claimed.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: none · Responsible: Owner. Binding conditions: No Windows/WSL run claimed; not a release blocker without demonstrated dependency Evidence to close: Owner choice A/B/C recorded
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/PRE-MERGE-TARGET-VALIDATION.md; docs/strategy/REMAINING-WORK-INVENTORY.md section 6.
 - **Dependencies:** none.
 
@@ -2372,6 +2388,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: Cloud prepares the V-50 proposal; owner decides once before RC.
 - **ChatGPT review:** OPEN — Keep V-50 open: existing governance and protected gates remain unchanged, no new orchestration or protection layer. Cloud documents minimum viable independent approver mechanism within existing policy, with verified identity separation; do not assert independence or approve an unknown mechanism.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner; Cloud prepares V-50. Binding conditions: No independence asserted until mechanism verified; protected-file rules unchanged Evidence to close: Owner decision + verified identity separation
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/CI-GATE-HARDENING.md.
 - **Dependencies:** none.
 
@@ -2428,6 +2445,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: A (works offline), with renewal reminders through the operations alerts.
 - **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: A (works offline), with renewal reminders through the operations alerts.. Lead confirms compatibility with approved requirements and current code before implementation.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: implementation · Needed at: before slice starts · Responsible: Lead (D-048); owner (D-279 (4) confirmation, R3-7). Binding conditions: Option A supersedes the D-279 (4) proposal only once recorded in docs/DECISIONS.md with the CRL/revocation handling; lead confirms against code before implementation Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D6: Support trusted certificates and enterprise CA certificates; for standalone customer deployments support a securely managed local CA approach where appropriate with documented trust installation, renewal, revocation and key protection; reconcile explicitly with D-279; never disable TLS certificate validation. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 17.1.
 - **Dependencies:** Q-WIN-003.
 
@@ -2470,6 +2488,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: Defender command-line scan on Windows, ClamAV daemon on Linux, both behind the existing scanner port; unavailable scanner keeps the approved policy.
 - **ChatGPT review:** RECOMMEND — Recommend customer-operated external scanner via existing scanner port, not mandatory HASM-bundled antivirus. Defender/ClamAV can be supported integrations where customer provides/configures them. Maintain existing approved fail-closed/unavailable policy and audit; any relaxation is an explicit owner scope change, not implicitly approved. Review D-223/D-627 and customer model before implementation.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before 0072 activation · Responsible: Owner (scope), Cloud. Binding conditions: Accepted part: customer-operated scanner behind the existing scanner port, D-627 behaviour unchanged (scan off = served as not scanned, never labelled clean; scan on + scanner failure never clean; infected stays blocked). The Defender adapter part of the accepted line is NOT accepted: D-627 ("develops no other AV provider") governs; it is reported to the owner once, only if the owner wants a scope change (R3-2) Evidence to close: Owner decision on Defender adapter; V-54/V-55/V-58 closed
+- **Owner decision (2026-12-14):** D5: Retain D-627: customer-managed external scanning; no mandatory Windows Defender adapter, no bundled antivirus; existing scanner policy and activation requirements preserved. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/ATTACHMENT-SCANNING-CUSTOMER-MODEL.md.
 - **Dependencies:** Q-SEC-009.
 
@@ -2514,6 +2533,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: adopt the section 8 recommendation; key generation in Key Vault (non-exportable), issuance by HASM support only.
 - **ChatGPT review:** RECOMMEND — Recommend Azure architecture in existing proposal as design direction, not actual provisioning or expenditure. Verify hosting cost, region, licensing and non-exportable production signing key configuration; owner remains custodian/authorizes spend.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: activation · Needed at: before hosting · Responsible: Owner. Binding conditions: Design direction only (accepted review line): no provisioning, spend or key generation (D-569); owner custodian; owner authorizes any spend, hosting provider, cost and region before provisioning Evidence to close: Owner provider/cost/region decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/LICENSING-AZURE-OPTIONS.md.
 - **Dependencies:** Q-UPD-002.
 
@@ -2570,6 +2590,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN.
 - **ChatGPT review:** OPEN — Recommend configurable catalog with no invented final prices or hard-coded currency/rates. Use clearly marked non-production test fixtures; actual selling prices, upgrade terms and tax treatment require owner commercial decision before sales. No implementation blocker for configurable catalog.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before sales · Responsible: Owner. Binding conditions: No invented prices/currency; test fixtures marked Evidence to close: Owner price/upgrade decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 15.1.
 - **Dependencies:** Q-LIC-002.
 
@@ -2755,6 +2776,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: owner names the custodian; Cloud provides the ceremony runbook.
 - **ChatGPT review:** OPEN — Recommend owner as accountable custodian with documented offline recovery and dedicated update key; Cloud prepares existing ceremony runbook. No real key generation, custody or signature claimed; actual owner appointment and ceremony remain required.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner. Binding conditions: No key generated or custody claimed Evidence to close: Named custodian + ceremony record
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md.
 - **Dependencies:** Q-UPD-002.
 
@@ -2769,6 +2791,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN (commercial); recommendation to consider a cloud HSM-backed signing service so no private key sits on a build machine.
 - **ChatGPT review:** OPEN — Recommend evaluate supported HSM/cloud signing service vs certificate with protected private key, based on legal entity eligibility, cost and Windows trust. Separate update and Authenticode keys. Do not procure or claim signing until owner selects provider and actual validation passes.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: before RC · Responsible: Owner. Binding conditions: No procurement; separate update and Authenticode keys Evidence to close: Provider selection + signing run
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** D-231 (separate keys per purpose).
 - **Dependencies:** Q-LIC-002.
 
@@ -2783,6 +2806,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: authenticated download area of the licensing portal, plus offline media through support.
 - **ChatGPT review:** RECOMMEND — Recommend the existing proposed answer: authenticated download area of the licensing portal, plus offline media through support.. Lead confirms compatibility with approved requirements and current code before implementation.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-RECOMMENDED · Blocks: release · Needed at: RC · Responsible: Lead (D-048). Binding conditions: Lead confirms against code before implementation; portal download presupposes the undecided hosting choice (Q-LIC-002) Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 16.5.
 - **Dependencies:** Q-LIC-002.
 
@@ -3015,6 +3039,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: recommended to combine with the accounting specialist engagement; terms needing a decision include specific identification (V-15).
 - **ChatGPT review:** OPEN — Recommend same qualified Arabic-speaking accounting specialist where suitable, otherwise separate reviewer; use approved glossary, review actual screens and help. Human signature and evidence remain pending.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: No human sign-off claimed Evidence to close: Signed review
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/UI-JOURNAL-TERMINOLOGY-MAP.md; R-07.
 - **Dependencies:** Q-ACC-017, Q-UI-002.
 
@@ -3057,6 +3082,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN.
 - **ChatGPT review:** OPEN — Recommend existing Codex access/role only, UI design/fidelity support within Batch 2, no third development track or new activation tooling. Actual access/availability remains owner/lead evidence.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: implementation · Needed at: before slice starts · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/COORDINATION.md.
 - **Dependencies:** none.
 
@@ -3071,6 +3097,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN: owner choice between A and B; no proposal beyond the two options.
 - **ChatGPT review:** OPEN — Recommend A: use an owner-approved standalone reference if available; otherwise production evidence can demonstrate behavior but not claim visual fidelity to nonexistent artwork. Cloud/Codex prepares a proposed reference using existing design system; owner approval and AR/EN geometry evidence remain required.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: validation · Needed at: RC1 validation · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/OWNER-DECISION-PACKAGE-2026-12-13.md; docs/DESIGN-FIDELITY-DOD.md.
 - **Dependencies:** none.
 
@@ -3087,6 +3114,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: a rented cloud VM matching the spec is acceptable for the reference run if the owner agrees; by RC.
 - **ChatGPT review:** CONDITIONAL — Recommend existing matching reference environment, local or rented VM only if needed and owner authorizes cost. No new development infrastructure. Measure real 50-concurrent-session scenarios per approved SRS; no performance claim without execution.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: validation · Needed at: RC · Responsible: Owner. Binding conditions: Owner authorizes cost; no performance claim without run Evidence to close: Executed run report
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** SRS 18.
 - **Dependencies:** Q-QA-002.
 
@@ -3115,6 +3143,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** PROPOSED: confirm as written; the owner is the only signatory.
 - **ChatGPT review:** CONDITIONAL — Recommend the existing proposed answer: confirm as written; the owner is the only signatory.. Preserve all exact-head, independent-review, legal/professional and activation prerequisites; no authorization or evidence is asserted.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** ACCEPTED-CONDITIONAL · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: Confirm as written: the owner is the only signatory of final acceptance (owner-reserved); no agent, reviewer or CI result substitutes for it Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** docs/RELEASE1-ACCEPTANCE.md.
 - **Dependencies:** none.
 
@@ -3157,6 +3186,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN.
 - **ChatGPT review:** OPEN — Recommend internal synthetic-data Beta first, then opt-in pilot only with explicit customer agreement, lawful data handling, backups and scope limits. No pilot customer identified or contacted; real-data use remains open.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: Beta · Responsible: Owner. Binding conditions: No pilot contacted; production customer data not authorized Evidence to close: Owner decision
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** none.
 - **Dependencies:** Q-MIG-005.
 
@@ -3185,6 +3215,7 @@ Base: 7df6acaa4da9b687b9e0d37c09701e74f8098fc5. This review covers every existin
 - **Answer:** OPEN (owner arranges; Cloud provides the script of screens).
 - **ChatGPT review:** OPEN — Recommend qualified tester using NVDA/Narrator on Web and Tauri, JAWS where required/available; use existing test script, capture versions and reproducible evidence. No accessibility sign-off claimed.
 - **Reconciled (Cloud, 2026-12-14, `reconciliation/R3`; independent review recorded in `reconciliation/REVIEW-*.md`):** OPEN · Blocks: release · Needed at: RC · Responsible: Owner. Binding conditions: Remains open; acceptance closes nothing Evidence to close: Recorded decision/answer + tests
+- **Owner decision (2026-12-14):** D8: Defer commercial pricing, procurement, certificate purchases, hosting expenditure and customer Beta commitments to their milestones; continue independent implementation; Codex availability is not a blocker; keep existing Local tooling branches unmerged unless a genuine product dependency requires them. (recorded once in D-634 and `OWNER-DECISIONS-OUTSTANDING.md`; nothing here authorizes exact SQL, activation, spending or sign-off.)
 - **References:** WCAG 2.2 AA.
 - **Dependencies:** Q-DSK-004.
 

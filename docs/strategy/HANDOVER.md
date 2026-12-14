@@ -105,5 +105,6 @@ Claude Local is IDLE: LW-M14 was delivered and integrated unwired (merged in PRs
 - Register: 223 entries reconciled: APPROVED 54, RECOMMENDED 79, CONDITIONAL 65, OPEN 25; residual owner decisions D1-D9 in batch0/OWNER-DECISIONS-OUTSTANDING.md; independent Opus reviews recorded in batch0/reconciliation/REVIEW-*.md, design/REVIEW-*.md, local-worker/REVIEW-LW-BATCH1-PACKAGE.md (all findings fixed).
 - Allocation: ALLOCATION-V2.md (Local about 35 percent; owner rejected the UI pilot gate; design baseline = Revision 5 + packages/ui + design/PAGE-PATTERNS.md).
 - Local package: docs/local-worker/ASSIGNMENT-LW-BATCH1.md, LOCAL-STARTUP-PROMPT-BATCH1.md, BATCH1-DEPENDENCY-PREREQUISITES.md. Local NOT started. Batch 1 and Batch 2 implementation start only after the Product Owner approves the final plans.
-- Next: owner approval; documentation PR; Cloud milestone C0 (Sitting-A permissions package, Q-ADM-010 migration-number allocation, shared-package prerequisites SP-1..SP-8).
+- 2026-12-14 (later): Batch 0 approved by the Product Owner; docs PR authorised (final plans, allocation, UI approach, Local package, C0-C5 milestones; D1-D9 decided; D-634). Hosted CI is deferred: no intermediate implementation PRs, comprehensive hosted CI only after both coding scopes are complete and integrated.
+- Next (before approval): owner approval; documentation PR; Cloud milestone C0 (Sitting-A permissions package, Q-ADM-010 migration-number allocation, shared-package prerequisites SP-1..SP-8).
 - Head when written: ed1b32793.

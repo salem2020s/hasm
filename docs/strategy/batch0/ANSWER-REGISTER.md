@@ -242,3 +242,5 @@ Generated-style index: every row is derived from the entry of the same id in [QU
 | Q-QA-007 | Upgrade path from preview installations | PROPOSED | ACCEPTED-RECOMMENDED | Y | PRODUCT-BEHAVIOUR | validation | BATCH-2 [WS-PLAT] | - | [entry](QUESTION-REGISTER.md#q-qa-007-upgrade-path-from-preview-installations) |
 | Q-QA-008 | Screen-reader evidence (V-3) | OPEN | OPEN | Y | PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE | release | BATCH-2 [WS-UI] | - | [entry](QUESTION-REGISTER.md#q-qa-008-screen-reader-evidence-v-3) |
 | Q-QA-009 | Security review closure for release (5.2) | PROPOSED | ACCEPTED-RECOMMENDED | N | TECH | release | BATCH-2 [WS-SEC] | - | [entry](QUESTION-REGISTER.md#q-qa-009-security-review-closure-for-release-52) |
+
+Note (2026-12-14, after the final owner decisions D1-D9, D-634): the counts above are unchanged by design; the per-entry "Owner decision (2026-12-14)" lines in the register record the decisions for 31 entries, and the "Owner decision needed" column is not re-derived (specialist engagement, authoritative sources, exact-hash authorizations and commercial items remain outstanding, see `OWNER-DECISIONS-OUTSTANDING.md` section 2a).

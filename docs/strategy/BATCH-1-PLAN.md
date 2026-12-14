@@ -71,7 +71,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-RPT-004 | LW-M14 integration: wire 8 route groups (V-85), 14 matrix rows, 53 PG facts registry, error ... | 8 | C | L1 BLOCKED: Batch-0/owner | DP-01 | 20 (11/45) | N | N | Y: DP-01 codes |
 | T-RPT-005 | 3.24 mixed-currency aggregation and three further reports | 8 | M | L1 BLOCKED: Batch-0/owner | Q-FX-008; Q-RPT-009 | 14 (8/32) | N | N | Y |
 | T-RPT-006 | 3.25 report designer: persistence migration, catalog codes, remaining backend slices | 7 | M | L1 AFTER: ADM-001,ADM-002 | DP-03; DP-17 | 24 (13/54) | Y | N | Y: exact SQL |
-| T-RPT-007 | Presentation-only restated comparatives for statements (NEW, R1; never posts into Final Closed periods) | 8 | M | L3 AFTER: RPT-001,RPT-002; owner R-1 of R1 | Q-ACC-004 (R-1), V-13 specialist | 12 (6/27) | N | N | Y: R-1 |
+| T-RPT-007 | Presentation-only restated comparatives for statements (NEW, R1; never posts into Final Closed periods) | 8 | M | L3 AFTER: RPT-001,RPT-002; D1 (target conditional on specialist) | Q-ACC-004 (D1), V-13 specialist | 12 (6/27) | N | N | Y: R-1 |
 | T-SAL-001 | 3.16 sales delivery and invoice slices (S5+, price/tax snapshot, credit-limit seam) | 7 | M | L1 AFTER: PUR-001,CDF-005 | Q-SAL-001 (Q-S11/S13/S14); Q-SAL-009 (Q-PT-1..5) | 20 (11/45) | U | N | Y: decisions |
 | T-ACC-001 | D-214 gate: 3.14 cash voucher and transfer posting activation | 2 | C | L2 AFTER: CASH-002 | DP-11; Q-ACC-001 (staged activation order) | 14 (8/32) | N | N | Y: explicit activation instruction |
 | T-ACC-007 | D-214 gate: inter-branch clearing posting activation | 3 | C | L2 AFTER: AR-006 | DP-11; DP-07 | 8 (4/18) | N | N | Y |
@@ -88,7 +88,7 @@ State = audit category (see inventory); Exec: L Local-executable, M mixed (Local
 | T-RPT-001 | 3.23 reports depending on 3.16/3.17 (customer/supplier invoice movement, statements, ledgers) | 7 | L | L2 AFTER: AR-004,SAL-001 | Q-RPT-001 | 14 (8/32) | N | N | N |
 | T-SAL-002 | 3.16 sales returns and credit notes | 7 | M | L2 AFTER: SAL-001 | Q-SAL-007, Q-SAL-008 | 10 (5/23) | U | N | N |
 | T-SAL-003 | 3.16 type registration, activation test composition and review package | 7 | M | L2 AFTER: SAL-001 | Q-SAL-001 (Q-S11) | 10 (5/23) | N | N | Y |
-| T-SAL-004 | 3.16 tracked-item (lot/serial) sales and delivery lines into the merged 3.8C S2d issue path (NEW, R2) | 8 | L | L2 AFTER: SAL-001; owner R-1 | Q-SAL-004 (R-1, owner-reserved reversal of D-530 Q-S9) | 16 (9/36) | N | N | Y: R-1 |
+| T-SAL-004 | 3.16 tracked-item (lot/serial) sales and delivery lines into the merged 3.8C S2d issue path (NEW, R2) | 8 | L | L2 AFTER: SAL-001; D3 approved | Q-SAL-004 (D3 approved 2026-12-14) | 16 (9/36) | N | N | Y: R-1 |
 | T-ACC-002 | D-214 gate: 3.13 revenue/COGS effects activation | 2 | C | L3 AFTER: CDF-002,ACC-001 | DP-11 | 28 (15/63) | N | N | Y |
 | T-ACC-005 | D-214 gate: receipts, payments and allocation posting activation | 3 | C | L3 AFTER: AR-002,ACC-001 | DP-11 | 14 (8/32) | N | N | Y |
 | T-ACC-008 | Consolidated activation instruction pack: drills, evidence, per-gate review bindings | 7 | C | L3 AFTER: ACC-001,ACC-007 | DP-11 | 10 (5/23) | N | N | Y |
@@ -252,7 +252,7 @@ Local (about 505 h of executable scope in the whole batch; on day 0 only the `L0
 
 Documentation only. Codex is not a dependency of any task in this batch; nothing here is an owner approval.
 
-**16.1 New tasks and where they sit.** `T-SAL-004` (milestone M3, after `T-SAL-001`; Local; owner-gated by R2 R-1: reverses the D-530 refusal of tracked items in sales; T-SAL-001 must not freeze Q-S9 in code before R-1); `T-RPT-007` (M6; design only until R1 R-1 is answered; recommended default A: correction in the current period with disclosure and no IAS 8 claim); `T-CASH-008` (M4; Cloud drafts three forward-fix requests against merged migration 0071; the write routes of `T-CASH-005` can be coded against in-memory ports meanwhile). Sections 5 and 9 apply otherwise unchanged.
+**16.1 New tasks and where they sit.** `T-SAL-004` (milestone M3, after `T-SAL-001`; Local; owner-approved scope since 2026-12-14 (D3, D-634: the D-530 refusal is an interim restriction, tracked-item sales, deliveries and returns are in Release 1; activation stays gated); T-SAL-001 must not freeze Q-S9 in code); `T-RPT-007` (M6; D1 decided 2026-12-14, D-634: current-period correction and disclosure for Beta; the restated-comparatives target is conditional on the qualified specialist confirming applicability; Final Closed periods never reopened; no IAS 8 claim without functionality and evidence); `T-CASH-008` (M4; Cloud drafts three forward-fix requests against merged migration 0071; the write routes of `T-CASH-005` can be coded against in-memory ports meanwhile). Sections 5 and 9 apply otherwise unchanged.
 
 **16.2 Shared contracts this batch must keep stable for the UI (Local-executed T-UI-002..006 consume them without Cloud mediation):** `docs/api-contracts/*` (32 files) are the interface; every field, filter, refusal code and permission code a design spec DS-01..DS-08 cites must exist in the contract and in both message catalogs before the screen starts; a gap is filed as a contract request (not edited in the spec); new permission codes are catalogue-only lead work (D-048) and preset placement only through D-254 exact-hash.
 

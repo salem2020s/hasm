@@ -106,3 +106,5 @@ Revision = the merge commit of PR #819 (see the PR page); the links below follow
 | batch0/OWNER-DECISIONS-OUTSTANDING.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/OWNER-DECISIONS-OUTSTANDING.md` |
 | batch0/RESEARCH-PLAN.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/RESEARCH-PLAN.md` |
 | owner decision package | `https://github.com/salem2020s/hasm/blob/main/docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` |
+
+Status update 2026-12-14: Batch 0 approved; docs PR authorised. Final plans, allocation (total 2,347 h, Local 815 h, Cloud 1,532 h), D1-D9 and the non-authorizations are recorded in `docs/DECISIONS.md` D-634.

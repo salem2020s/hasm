@@ -88,7 +88,7 @@ Design continuity (Cloud): UI work does not depend on Codex or any external prov
 | T-UPD-003 | 4.4 update UI contracts | 7 | M | L6 AFTER: UPD-002 | Q-UPD-003, Q-UPD-004 | 3 (2/7) | N | N | N |
 | T-LNX-006 | Linux target-platform validation (pre-merge rule): install, upgrade, backup/restore on a rea... | 8 | C | L7 BLOCKED: Batch-0/owner | DP-24 | 10 (5/23) | N | N | Y: environment |
 | T-UI-007 | UI licensing (2), update, security-notice/approval inbox (CT-2-F6), File>Migrate wizard (M11... | 7 | C | L7 AFTER: LIC-003,UPD-003,IDN-006,MIG-008 | Q-LIC-005, Q-UI-001 | 48 (26/108) | N | Y | N |
-| T-UI-008 | Access administration page (roles, members, policy tabs; DS-16) (NEW) | 7 | C | L1 AFTER: UI-009,ADM-001 | Sitting A (preset content only); D-254; D-096 | 24 (13/54) | N | Y | Y: preset content |
+| T-UI-008 | Access administration page (roles, members, policy tabs; DS-16) (NEW; confirmed in scope by the owner 2026-12-14, D-634: access/role/preset administration page using the approved reusable administration page patterns, no visual redesign) | 7 | C | L1 AFTER: UI-009,ADM-001 | Sitting A (preset content only); D-254; D-096 | 24 (13/54) | N | Y | Y: preset content |
 | T-UI-009 | Shared UI component and pattern requests from the design specs (dialog, banner slot, stepper, grouped checklist, print-preview frame; candidates verified by the lead first) (NEW) | 6 | C | L0 READY-NOW | none | 16 (9/36) | N | Y | N |
 | T-QA-009 | Final regression, release-candidate checklist and acceptance record (A-J) | 7 | C | L8 AFTER: QA-007,SEC-002,ACC-008,QA-001,QA-002,QA-003,QA-006,QA-004,QA-008,WIN-009,LNX-006,ACC-009,BKP-003,QA-011 | DP-22; DP-25 | 20 (11/45) | N | N | Y: final acceptance |
 
@@ -216,7 +216,7 @@ Documentation only; nothing here is an owner approval. Codex is not a dependency
 | P1 | Q-LNX-001/002 accepted (R3); sitting A is NOT needed for P1 | LNX-001 start |
 | P2 | R3-5 exact-artifact authorizations (Q-IDN-001/002, Q-LIC-003/004, Q-BKP-001/002, Q-WIN-001, Q-SEC-002 hashes), preset matrix and migration (Q-ADM-001/003, one D-254 authorization); Q-ADM-010 allocation; DP-20 protected diffs; R3-7 (D-279 (4) certificate model, Q-SEC-005) | ADM-002, IDN-001, SEC-001, LIC-002, BKP-001/002, SEC-006 |
 | P3 | R3-6 signing certificate and key custodian (Q-UPD-001/002; gates release only, development continues unsigned); licensing hosting and prices (Q-LIC-002/006; T-LIC-004 stays design-only until decided); DP-23 installer layout | WIN, UPD, LIC |
-| P4 | Sitting A preset content for T-UI-008; Q-SAL-004 R-1 for tracked-line entry (DS-03); Q-FX-008 and the FX contract (DS-08); cheque write routes (DS-04) | UI-005/006/008 |
+| P4 | Sitting A preset content for T-UI-008; Q-SAL-004 (D3 approved 2026-12-14; backend T-SAL-004) for tracked-line entry (DS-03); Q-FX-008 and the FX contract (DS-08); cheque write routes (DS-04) | UI-005/006/008 |
 | P5 | Q-SEC-009 (0072), Q-BKP-004 (4.3-ACT, CUTOVER-ACT, REL-ACC), Q-BKP-003, Q-WIN-002 (D-544 acceptance), owner VM (Q-ADM-011 choice A/B/C), V-3/V-5/V-6 evidence, final acceptance signatory (Q-QA-003), professional accounting validation (V-13/V-48, R1 R-1/R-2 questions added to `T-ACC-009`) | WIN-009, LNX-006, QA-004, QA-009 |
 
 **16.3 Authorizations required (none granted here):** exact-hash SQL for each system/company migration of the batch, protected-file diffs (sitting D: DP-18/19/20), signing, activation instructions; platform validations by the owner on real Windows and real Linux (NOT VERIFIED until evidenced).
