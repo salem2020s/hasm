@@ -1,6 +1,8 @@
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Inventory;
 using Mode = Hasm.Database.IntegrationTests.EndpointConstraintMatrixPart2Tests.Mode;
+using XC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemExpiryCorrection;
 using SA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustment;
 using SAP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustmentPosting;
 using SAR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustmentReversal;
@@ -124,5 +126,23 @@ public class EndpointConstraintMatrixPart2StockTests : NegativeStockTestBase
 
         races.AssertNoFindings();
         races.AssertRan(EndpointConstraintMatrixPart2Tests.Shares[nameof(Stocktakes_and_stock_adjustments_end_in_a_mapped_4xx_never_a_5xx)]);
+    }
+
+    [PostgresFact]
+    public async Task Expiry_corrections_end_in_a_mapped_4xx_never_a_5xx()
+    {
+        await Start();
+        await TrackingGateTestSupport.SetAsync(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName), true);
+        var lot = Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput("XCLOT", null, "XCLOT", 1, Fifo.GroupId, Pcs.Id, null, null, true, false, true, null, [])));
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-01", new StockLineInput(lot.Id, Pcs.Id, 3m, null, [new StockTrackingInput("X1", 3m, "2026-11-10", null, null)]))), Amounts(30m)));
+        var corrector = await SignIn((await Member([PermissionCatalog.Codes.StockExpiryCorrect], ScopeKind.Company, null)).User);
+
+        // a correction names the effective date it saw: of several identical requests exactly one wins and every other sees a changed date (stale) or, once committed, the new date as unchanged
+        const string Url = "/api/v1/company/stock-tracking/expiry-corrections";
+        await Race("expiry correction", ["409:expiry_correction_stale"], HttpMethod.Post, Url, new { itemId = lot.Id, lotCode = "X1", newExpiry = "2027-03-01", reason = "matrix", expectedExpiry = "2026-11-10" }, caller: corrector);
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {XC.Table}"));
+
+        races.AssertNoFindings();
+        races.AssertRan(EndpointConstraintMatrixPart2Tests.Shares[nameof(Expiry_corrections_end_in_a_mapped_4xx_never_a_5xx)]);
     }
 }
