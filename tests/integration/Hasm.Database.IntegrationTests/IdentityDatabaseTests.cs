@@ -44,7 +44,7 @@ public abstract class IdentityTestBase : PostgresTestBase
     protected async Task Start()
     {
         await new SystemDatabaseInitializer(Options).InitializeAsync();
-        Store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, keys: SessionKeys);
+        Store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, keys: SessionKeys) { UnapprovedReactivationsForTests = true };   // D-596 M-2: the pre-existing tests are not about the reactivation approval (AccessPolicyD596Tests is)
         Auth = new AuthService(Store, Passwords, AuthSettings);
     }
 

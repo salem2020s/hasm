@@ -263,6 +263,7 @@ public class AccessChangeApprovalTests : AccessTestBase
         var holder = await Eligible("holder");
         Ok(await Access.GrantMembershipAsync(admin.Id, company, holder.User.Login));
         await SeedAssignment(holder.User.Id, company, role);
+        await Exec($"UPDATE {Ra.Table} SET {Ra.GrantedAtUtc} = @t WHERE {Ra.UserId} = @u", ("t", Clock.GetUtcNow() - TimeSpan.FromDays(1)), ("u", holder.User.Id));   // D-596 M-1: the holder existed long before the filing (the seed stamps the database clock, the test clock is older)
         var payload = AccessChangeApprovals.RolePermissions(company, admin.Id, role, [Ordinary, Privileged]);
         var (byHolder, _) = await Approved(payload, holder);
         Refused(await Gated.SetRolePermissionsAsync(admin.Id, company, role, [Ordinary, Privileged], default, byHolder), "approver_is_beneficiary");

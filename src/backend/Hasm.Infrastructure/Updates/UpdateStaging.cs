@@ -4,9 +4,13 @@ using System.Security.Cryptography;
 namespace Hasm.Infrastructure.Updates;
 
 /// <summary>A refusal of the update apply machinery (staging, journal, engine; Phase 4.4 D-175/D-176). The code is a stable identifier; no path or package text is echoed.</summary>
-public class UpdateApplyException(string code) : Exception("The update could not be applied.")
+public class UpdateApplyException : Exception
 {
-    public string Code { get; } = code;
+    public UpdateApplyException(string code) : base("The update could not be applied.") { Code = code; }
+    /// <summary>With a DIAGNOSTIC (operation, exception type, PostgreSQL SqlState and scrubbed server text): never a connection string, password or path. The stable <see cref="Code"/> stays what the tool prints.</summary>
+    public UpdateApplyException(string code, string diagnostic, Exception? inner) : base("The update could not be applied. [" + diagnostic + "]", inner) { Code = code; Diagnostic = diagnostic; }
+    public string Code { get; }
+    public string? Diagnostic { get; }
 }
 
 public sealed record UpdateStagingResult(UpdateManifest Manifest, string SigningKeyId, string StagingDirectory, IReadOnlyList<string> Files);

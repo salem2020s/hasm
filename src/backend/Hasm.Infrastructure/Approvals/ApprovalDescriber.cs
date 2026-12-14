@@ -8,6 +8,7 @@ using C = Hasm.Infrastructure.SystemDatabase.SystemSchema.Company;
 using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicy;
 using MR = Hasm.Infrastructure.SystemDatabase.SystemSchema.MfaPolicyRole;
 using R = Hasm.Infrastructure.SystemDatabase.SystemSchema.Role;
+using RA = Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment;
 using RP = Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
 
@@ -69,7 +70,21 @@ public static class ApprovalDescriber
         if (G("company") is { } company) lines.Add($"Company:           {await CompanyAsync(conn, company, ct)}");
         if (G("executor") is { } executor) lines.Add($"Executor:          {await LoginAsync(conn, executor, ct)} (the only person who can perform this change through the API)");
         if (G("user") is { } user) lines.Add($"User (target):     {await LoginAsync(conn, user, ct)}");
+        if (kind == "update-apply") lines.Add($"Effect:            applies the signed update package with SHA-256 {S("package")} for platform {S("platform")}: the runtime roles are blocked, the databases are copied and migrated, and the installation switches version (single use)");
         if (kind == "administrator-reactivation") lines.Add("Effect:            re-activates the identity administrator above (restores central privilege)");
+        if (kind == AccessChangeApprovals.KindUserReactivation)
+        {
+            lines.Add("Effect:            re-activates the user above; every company listed below holds a PRIVILEGED effective grant that becomes effective again");
+            if (root.TryGetProperty("companies", out var companyList) && companyList.ValueKind == JsonValueKind.Array)
+                foreach (var e in companyList.EnumerateArray())
+                    lines.Add("  - " + (Guid.TryParse(e.GetString(), out var cid) ? await CompanyAsync(conn, cid, ct) : "(unreadable company id)"));
+            else lines.Add("  (the payload carries NO company list: refuse to approve a request whose companies cannot be read)");
+        }
+        if (kind == AccessChangeApprovals.KindMfaCoverageRemoval)
+        {
+            lines.Add("Effect:            revokes the role assignment below; the user is covered by the company MFA policy now and will NOT be covered afterwards (downgrade by role substitution)");
+            if (G("assignment") is { } assignment) lines.Add($"Assignment:        {assignment}");
+        }
         if (S("name") is { } roleName) lines.Add($"New role name:     {roleName}");
         if (G("role") is { } roleId && G("company") is { } roleCompany)
         {
@@ -77,6 +92,7 @@ public static class ApprovalDescriber
             lines.Add($"Role:              {name ?? "(role not found)"} [{roleId}]{(roleId == PresetRoles.CompanyAdministratorId ? " (Company Administrator preset: PRIVILEGED)" : "")}");
             if (kind == AccessChangeApprovals.KindRolePermissions && current is not null)
             {
+                await foreach (var holderLine in HolderLinesAsync(conn, roleId, roleCompany, ct)) lines.Add(holderLine);   // review F-3: the CURRENT holders, disabled ones included, are what the widening reaches
                 var currentPrivileged = AccessChangeApprovals.PrivilegedOf(current);
                 lines.Add($"Role today holds {current.Count} permission(s), {currentPrivileged.Count} privileged.");
                 if (root.TryGetProperty("privileged", out var proposed) && proposed.ValueKind == JsonValueKind.Array)
@@ -139,6 +155,20 @@ public static class ApprovalDescriber
         await using var cmd = new NpgsqlCommand($"SELECT {R.Name} FROM {R.Table} WHERE {R.Id} = @i AND ({R.CompanyId} IS NULL OR {R.CompanyId} = @c)", conn);
         cmd.Parameters.AddWithValue("i", roleId); cmd.Parameters.AddWithValue("c", companyId);
         return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
+    private static async IAsyncEnumerable<string> HolderLinesAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var holders = new List<string>();
+        await using (var cmd = new NpgsqlCommand(
+            $"SELECT u.{U.Login}, u.{U.State} FROM {RA.Table} a JOIN {U.Table} u ON u.{U.Id} = a.{RA.UserId} WHERE a.{RA.CompanyId} = @c AND a.{RA.RoleId} = @r AND a.{RA.RevokedAtUtc} IS NULL ORDER BY u.{U.Login}", conn))
+        {
+            cmd.Parameters.AddWithValue("c", companyId); cmd.Parameters.AddWithValue("r", roleId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) holders.Add($"  holder: {r.GetString(0)} ({(r.GetInt16(1) == 0 ? "active" : "NOT ACTIVE: would be widened when re-activated")})");
+        }
+        yield return $"Current holders of the role ({holders.Count}; cost-center assignments are not listed):";
+        foreach (var h in holders) yield return h;
     }
 
     private static async Task<(string? Name, List<string>? Permissions)> RoleAsync(NpgsqlConnection conn, Guid roleId, Guid companyId, CancellationToken ct)
