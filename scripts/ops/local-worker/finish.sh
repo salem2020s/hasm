@@ -31,6 +31,11 @@ git merge-base --is-ancestor "$BASE" HEAD || refuse "base is not an ancestor of 
 while IFS= read -r a; do [ "$a" = "Claude Local <claude-local@hasm.invalid>" ] || refuse "commit author/committer not the fixed identity: $a"; done < <(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..HEAD" | sort -u)
 PROTECTED='^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(/|$)'
 mapfile -t ALLOWED < <(grep -v '^[[:space:]]*$' "$KA" || true)
+# the new-files-only, deny and add-only lists are MANDATORY (they may be empty): a workspace prepared by an older revision has none and is refused, never silently exempted
+KN="${KIT}/tasks/${TASK}.newonly"; KD="${KIT}/tasks/${TASK}.deny"; KAO="${KIT}/tasks/${TASK}.addonly"; KE="${KIT}/tasks/${TASK}.editable"
+for f in "$KN" "$KD" "$KAO"; do [ -f "$f" ] && [ ! -L "$f" ] || refuse "scope file missing: ${f} (workspace prepared by an older launcher: re-prepare it; it is not deleted)"; done
+mapfile -t NEWONLY < <(grep -v '^[[:space:]]*$' "$KN" || true); mapfile -t DENY < <(grep -v '^[[:space:]]*$' "$KD" || true); mapfile -t ADDONLY < <(grep -v '^[[:space:]]*$' "$KAO" || true)
+EDITABLE=(); if [ -f "$KE" ] && [ ! -L "$KE" ]; then mapfile -t EDITABLE < <(grep -v '^[[:space:]]*$' "$KE" || true); fi
 EXEC=(); if [ -f "$KX" ] && [ ! -L "$KX" ]; then mapfile -t EXEC < <(grep -v '^[[:space:]]*$' "$KX" || true); fi
 [ ${#ALLOWED[@]} -gt 0 ] || refuse "empty allow-list"
 n=0
@@ -41,6 +46,23 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' p; do
   [[ "$p" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$p" != *..* ]] || refuse "unsafe path: $(printf '%q' "$p")"
   ok=no; for g in "${ALLOWED[@]}"; do case "$p" in $g) ok=yes;; esac; done
   [ "$ok" = yes ] || refuse "path outside the allowed list: $p"
+  for g in "${DENY[@]}"; do case "$p" in $g) refuse "path claimed by another package (deny $g): $p";; esac; done
+  if [ "$st" = M ]; then
+    ed=no; for e in "${EDITABLE[@]}"; do [ "$e" = "$p" ] && ed=yes; done
+    if [ "$ed" = no ]; then for g in "${NEWONLY[@]}"; do case "$p" in $g) refuse "modification of an existing file in a new-files-only area ($g): $p";; esac; done; fi
+  fi
+  for e in "${ADDONLY[@]}"; do if [ "$e" = "$p" ]; then
+    # strict add-only: (1) the real diff of the file has NO removed or changed line, so every original line is present unchanged and in order; (2) every ADDED line, on its own, is exactly one
+    # registration call (app./builder.Services./services. + Map.../Add... + identifier-only arguments) and nothing else: no quote, comment, brace, second statement or line continuation; (3) at most 12 lines
+    [ "$st" = M ] || refuse "an add-only file may only be modified, not added: $p"
+    nrem="$(diff <(git show "${BASE}:${p}") <(git show "HEAD:${p}") | grep -c '^<' || true)"; [ "$nrem" = 0 ] || refuse "add-only file: $nrem original line(s) removed or changed: $p"
+    nadd=0
+    while IFS= read -r l; do
+      nadd=$((nadd+1)); l="${l%$'\r'}"
+      printf '%s' "$l" | grep -Eq '^[[:space:]]*(app|builder\.Services|services)\.(Map|Add)[A-Za-z0-9]*(<[A-Za-z0-9_.]+>)?\(([A-Za-z0-9_., ]*)\);[[:space:]]*$' || refuse "add-only file: an added line is not a single Map.../Add... registration call: $p"
+    done < <(diff <(git show "${BASE}:${p}") <(git show "HEAD:${p}") | grep '^>' | sed 's/^> \{0,1\}//' || true)
+    [ "$nadd" -le 12 ] || refuse "add-only file: more than 12 added lines ($nadd): $p"
+  fi; done
   [ "$nm" != 120000 ] || refuse "symlink in the change: $p"
   [ "$nm" != 160000 ] && [ "$om" != 160000 ] || refuse "gitlink (submodule) in the change: $p"
   [ "$st" = A ] || [ "$om" = "$nm" ] || refuse "file mode change ($om -> $nm): $p"

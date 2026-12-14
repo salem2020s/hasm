@@ -34,11 +34,11 @@ test('setup: isolated clone, no push path, no credential helper, no hooks, fixed
   assert.deepEqual(fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8').trim().split('\n'), ['tests/ops/*.test.js', 'docs/evidence/t1/*']);
   assert.ok(!fs.existsSync(path.join(d, '.claude')), 'no Claude Code CLI settings: the SDK console guard replaces them');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, '.local-worker/commands.json'), 'utf8')).commands, [{ id: 'test-1', kind: 'node-test', argv: ['node', '--test', 'tests/ops/a.test.js'], timeout_s: 600, network: false }]);
-  assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish.sh'));
+  assert.equal(fs.readFileSync(path.join(d, '.local-worker/FINISH'), 'utf8').trim(), path.join(f.root, 'kit/finish-v2.sh'));
   assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.allowed'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/allowed-paths.txt'), 'utf8'), 'review M2: kit copy outside the clone');
   assert.equal(fs.readFileSync(path.join(f.root, 'kit/tasks/T1.base'), 'utf8'), fs.readFileSync(path.join(d, '.local-worker/BASE_SHA'), 'utf8'));
   assert.match(fs.readFileSync(path.join(KIT, 'setup.sh'), 'utf8'), /'claude-agent-sdk==\d+\.\d+\.\d+' 'prompt_toolkit==\d+\.\d+\.\d+'/, 'review L3: pinned versions');
-  for (const k of ['finish.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
+  for (const k of ['finish-v2.sh', 'hasm_console_v07.py']) assert.ok(fs.existsSync(path.join(f.root, 'kit', k)), k);
   assert.ok(fs.existsSync(path.join(d, '.local-worker/TASK.md')));
   assert.match(fs.readFileSync(path.join(d, '.local-worker/STARTED_AT'), 'utf8'), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
   assert.match(r.stdout, /\$env:WSLENV='ANTHROPIC_API_KEY\/u'; wsl\.exe -d \S+ --cd \S+ --exec \S+\/\.venv\/bin\/python \S+\/kit\/hasm_console_v07\.py --supervised --workdir \S+T1/);
@@ -105,4 +105,55 @@ test('setup --pg-class writes fixed pg-test entries after the node tests; unsafe
   assert.equal(x.status, 2); assert.match(x.stderr, /unsafe --pg-class/);
   const h = fixture(); const y = sh('setup.sh', ['--task', 'T7', '--origin', h.origin, '--root', h.root, '--allowed', 'tests/ops/*.test.js', '--pg-class', 'OnlyPg', '--no-venv'], { home: h.t });
   assert.equal(y.status, 0, y.stderr); JSON.parse(fs.readFileSync(path.join(h.root, 'T7/.local-worker/commands.json'), 'utf8'));
+});
+
+// ---------- review 2: mandatory scope files, deny list, editable and add-only files ----------
+const kitf = (f, task, ext) => path.join(f.root, 'kit', 'tasks', task + '.' + ext);
+const addOrigin = (f, rel, content) => { fs.mkdirSync(path.dirname(path.join(f.origin, rel)), { recursive: true }); fs.writeFileSync(path.join(f.origin, rel), content); git(f.origin, 'add', '.'); git(f.origin, 'commit', '-q', '-m', 'add ' + rel); git(f.origin, 'update-ref', 'refs/remotes/origin/main', 'HEAD'); };
+test('N-H1: finish refuses a workspace whose .newonly, .deny or .addonly scope file is missing (never a silent skip)', () => {
+  for (const ext of ['newonly', 'deny', 'addonly']) {
+    const f = fixture(); assert.equal(setup(f).status, 0); const d = path.join(f.root, 'T1'); commit(d, 'tests/ops/a.test.js', 'ok\n');
+    assert.equal(sh('finish.sh', ['--dir', d, '--transfer', f.transfer]).status, 0, 'baseline');
+    fs.rmSync(kitf(f, 'T1', ext), { force: true }); const r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer + '2']); assert.equal(r.status, 1, ext); assert.match(r.stderr, /scope file missing.*older launcher/, ext);
+  }
+});
+test('finish: the deny list refuses a path claimed by another package; an exact editable file may be modified inside a new-files-only area', () => {
+  const f = fixture(); addOrigin(f, 'tests/ops/old.test.js', 'old\n'); addOrigin(f, 'docs/api-contracts/keep.md', 'x\n');
+  assert.equal(setup(f, 'T1', ['--newonly', 'tests/ops/*', '--newonly', 'docs/api-contracts/*', '--allowed', 'docs/api-contracts/*', '--editable', 'docs/api-contracts/keep.md']).status, 0); const d = path.join(f.root, 'T1');
+  commit(d, 'tests/ops/old.test.js', 'changed\n'); let r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); assert.equal(r.status, 1); assert.match(r.stderr, /new-files-only area/);
+  git(d, 'reset', '-q', '--hard', 'HEAD~1'); commit(d, 'docs/api-contracts/keep.md', 'edited\n'); commit(d, 'docs/api-contracts/new.md', 'new\n');
+  r = sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); assert.equal(r.status, 0, r.stderr);
+  const f2 = fixture(); assert.equal(setup(f2).status, 0); fs.writeFileSync(kitf(f2, 'T1', 'deny'), 'tests/ops/x*\n'); const d2 = path.join(f2.root, 'T1'); commit(d2, 'tests/ops/x1.test.js', 'ok\n');
+  r = sh('finish.sh', ['--dir', d2, '--transfer', f2.transfer]); assert.equal(r.status, 1); assert.match(r.stderr, /claimed by another package \(deny tests\/ops\/x\*\)/);
+});
+test('finish: an add-only file (Program.cs) accepts only added Map.../Add... registration lines', () => {
+  const mkf = () => { const f = fixture(); addOrigin(f, 'src/Program.cs', 'var app = Build();\napp.MapOld();\n'); assert.equal(setup(f, 'T1', ['--allowed', 'src/Program.cs', '--addonly', 'src/Program.cs']).status, 0); return f; };
+  const edit = (f, fn) => { const d = path.join(f.root, 'T1'); const p = path.join(d, 'src/Program.cs'); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'p'); return sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); };
+  let f = mkf(); let r = edit(f, (t) => t + 'app.MapReportEndpoints();\nbuilder.Services.AddReportDesigner();\n'); assert.equal(r.status, 0, r.stderr);
+  f = mkf(); r = edit(f, (t) => t + 'Console.WriteLine("x");\n'); assert.equal(r.status, 1); assert.match(r.stderr, /not a single Map/);
+  f = mkf(); r = edit(f, (t) => t.replace('app.MapOld();', 'app.MapNew();')); assert.equal(r.status, 1); assert.match(r.stderr, /removed or changed/);
+  f = mkf(); r = edit(f, (t) => t + Array.from({ length: 13 }, (_, i) => `app.MapN${i}Endpoints();\n`).join('')); assert.equal(r.status, 1); assert.match(r.stderr, /more than 12/);
+});
+
+test('R3-M1: the add-only check is strict: multi-statement lines, block comments spanning existing lines, verbatim strings, comments, indentation tricks and fuzz cases are refused; plain registrations pass', () => {
+  const mkf = () => { const f = fixture(); addOrigin(f, 'src/Program.cs', 'var app = Build();\napp.UseAuthentication();\napp.UseAuthorization();\napp.MapOld();\n'); assert.equal(setup(f, 'T1', ['--allowed', 'src/Program.cs', '--addonly', 'src/Program.cs']).status, 0); return f; };
+  const edit = (f, fn) => { const d = path.join(f.root, 'T1'); const p = path.join(d, 'src/Program.cs'); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'p'); return sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); };
+  const insertAfter = (line, add) => (t) => t.replace(line + '\n', line + '\n' + add);
+  const bad = [
+    ['two statements', (t) => t + 'app.MapX(); System.IO.File.Delete("/x");\n'],
+    ['block comment around existing line', insertAfter('app.UseAuthentication();', 'app.MapA(1 /* );\n') ],
+    ['verbatim string', (t) => t + 'app.MapB(@"x);\n'],
+    ['line comment', (t) => t + 'app.MapC(); // x\n'], ['quote argument', (t) => t + 'app.MapD("x");\n'], ['brace', (t) => t + 'app.MapE(() => { });\n'], ['no call', (t) => t + 'var x = 1;\n'],
+    ['unknown receiver', (t) => t + 'evil.MapF();\n'], ['continuation', (t) => t + 'app.MapG(\n'], ['semicolon inside', (t) => t + 'app.MapH(a;b);\n'], ['use middleware', (t) => t + 'app.UseHttpsRedirection();\n'],
+    ['changed line', (t) => t.replace('app.MapOld();', 'app.MapNew();')], ['removed line', (t) => t.replace('app.UseAuthorization();\n', '')],
+    ['block comment pair', (t) => t.replace('app.UseAuthorization();\n', 'app.MapJ(1 /* );\napp.UseAuthorization();\napp.MapK(*/ 0);\n')],
+  ];
+  for (const [name, fn] of bad) { const r = edit(mkf(), fn); assert.equal(r.status, 1, name + ': ' + r.stdout); assert.match(r.stderr, /add-only file/, name); }
+  const good = edit(mkf(), (t) => t + 'app.MapReportEndpoints();\n  builder.Services.AddReportDesigner(builder.Configuration);\napp.MapGroupX<Foo.Bar>(a, b);\n'); assert.equal(good.status, 0, good.stderr);
+  // fuzz: random single added lines built from hostile characters never pass unless they are the plain call form
+  const chars = ['app.Map', 'Add', '(', ')', ';', '"', '/', '*', '@', '{', '}', ' ', 'x', '1', '=', '>', '\\'];
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  const plain = /^[ \t]*(app|builder\.Services|services)\.(Map|Add)[A-Za-z0-9]*(<[A-Za-z0-9_.]+>)?\(([A-Za-z0-9_., ]*)\);[ \t]*$/; let ran = 0;
+  for (let i = 0; i < 24; i++) { let line = ''; const n = 3 + rnd(8); for (let k = 0; k < n; k++) line += chars[rnd(chars.length)]; if (plain.test(line) || !line.trim()) continue; const r = edit(mkf(), (t) => t + line + '\n'); assert.equal(r.status, 1, 'accepted: ' + JSON.stringify(line)); ran++; }
+  assert.ok(ran >= 15);
 });
