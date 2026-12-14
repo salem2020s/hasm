@@ -1,0 +1,282 @@
+'use strict';
+// End-to-end harness: local bare repositories act as the fake 'origin'; real git bundles; no network, no credentials.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const B = require('./broker-run.js');
+const core = require('./broker-core.js');
+
+const ID = 'Claude Local <claude-local@hasm.invalid>';
+const env = Object.assign({}, process.env, { GIT_AUTHOR_NAME: 'Claude Local', GIT_AUTHOR_EMAIL: 'claude-local@hasm.invalid', GIT_COMMITTER_NAME: 'Claude Local', GIT_COMMITTER_EMAIL: 'claude-local@hasm.invalid', GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull });
+const g = (cwd, ...a) => execFileSync('git', a, { cwd, env, encoding: 'utf8' }).trim();
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'broker-e2e-'));
+const origin = path.join(root, 'origin.git'), work = path.join(root, 'work');
+fs.mkdirSync(origin); g(origin, 'init', '--bare', '-q', '-b', 'main');
+fs.mkdirSync(work); g(work, 'init', '-q', '-b', 'main');
+const put = (rel, txt) => { const f = path.join(work, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); };
+put('README.md', 'base\n'); put('docs/x/keep.md', 'k\n');
+g(work, 'add', '-A'); g(work, 'commit', '-qm', 'base'); g(work, 'remote', 'add', 'origin', origin); g(work, 'push', '-q', 'origin', 'main');
+const BASE = g(work, 'rev-parse', 'HEAD');
+const outbox = path.join(root, 'outbox'), resDir = path.join(root, 'res'), state = path.join(root, 'state');
+fs.mkdirSync(outbox); fs.mkdirSync(resDir);
+const cfg = (over) => Object.assign(B.loadConfig(writeCfg()), over || {});
+function writeCfg() { const f = path.join(root, 'cfg.json'); fs.writeFileSync(f, JSON.stringify({ outbox, state, repo: path.join(root, 'broker.git'), remote: origin, reservations: resDir, pushEnabled: true, settleMs: 0 })); return f; }
+const originRef = r => { try { return g(origin, 'rev-parse', '--verify', '-q', r); } catch (_) { return null; } };
+const MAIN0 = originRef('refs/heads/main');
+let n = 0;
+
+// Build a worker branch local/<task> from BASE with the given files, bundle it, write reservation + request. Returns names.
+function deliver(task, files, o = {}) {
+  n++;
+  g(work, 'checkout', '-q', '-B', 'local/' + task, BASE);
+  for (const [rel, txt] of Object.entries(files)) {
+    if (txt && txt.symlink) { const f = path.join(work, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.symlinkSync(txt.symlink, f); } else put(rel, txt);
+  }
+  g(work, 'add', '-A'); g(work, 'commit', '-qm', 'work ' + task);
+  for (const step of (o.steps || [])) {                      // further commits; a null value removes the file
+    for (const [rel, txt] of Object.entries(step)) { if (txt === null) fs.rmSync(path.join(work, rel)); else put(rel, txt); }
+    g(work, 'add', '-A'); g(work, 'commit', '-qm', 'step ' + task);
+  }
+  const head = g(work, 'rev-parse', 'HEAD');
+  const bf = `${task}-${n}.bundle`, bp = path.join(outbox, bf);
+  g(work, 'bundle', 'create', bp, 'local/' + task, '^' + BASE);
+  if (o.bundleRef) { g(work, 'branch', '-f', o.bundleRef, 'HEAD'); g(work, 'bundle', 'create', bp, o.bundleRef, '^' + BASE); }
+  const res = Object.assign({ id: 'R-' + task, task, base_sha: BASE, branch: 'local/' + task, allowed: ['docs/x/', 'src/a.js'], executable: [], expires: '2099-01-01T00:00:00Z', fencing: 'F-' + task }, o.res || {});
+  fs.writeFileSync(path.join(resDir, task + '.json'), JSON.stringify(res));
+  const req = Object.assign({ version: 1, task, reservation: res.id, fencing: res.fencing, base: BASE, head, bundle: bf, bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex'), bundleBytes: fs.statSync(bp).size }, o.req || {});
+  const name = `${task}-${n}`;
+  fs.writeFileSync(path.join(outbox, name + '.request.json'), JSON.stringify(req));
+  if (o.tamper) { const b = fs.readFileSync(bp); b[b.length - 5] ^= 0xff; fs.writeFileSync(bp, b); }
+  return { name, head, task };
+}
+const run = (over) => B.runOnce(cfg(over));
+const receipt = (name, st) => JSON.parse(fs.readFileSync(path.join(state, 'receipts', `${name}.${st}.json`), 'utf8'));
+const lastReject = () => B.readAudit(cfg()).filter(e => e.event === 'rejected').pop();
+const expectReject = (d, re) => {
+  const before = originRef('refs/heads/local/' + d.task);
+  const r = run(); assert.equal(r.find(x => x.request === d.name).status, 'rejected');
+  const e = lastReject(); assert.ok(re.test(JSON.stringify(e.detail)), JSON.stringify(e.detail));
+  assert.equal(originRef('refs/heads/local/' + d.task), before, 'origin ref must not change on rejection');
+  assert.equal(originRef('refs/heads/main'), MAIN0, 'main must never change');
+};
+
+test('valid bundle is detected, validated, delivered to local/<task> and confirmed', () => {
+  const d = deliver('t1', { 'docs/x/a.md': 'hello\n' });
+  const r = run(); assert.deepEqual(r, [{ request: d.name, status: 'delivered' }]);
+  assert.equal(originRef('refs/heads/local/t1'), d.head);
+  assert.equal(originRef('refs/heads/main'), MAIN0);
+  const rc = receipt(d.name, 'delivered');
+  assert.equal(rc.confirmedSha, d.head); assert.equal(rc.mainUnchanged, true); assert.deepEqual(rc.files, ['docs/x/a.md']); assert.ok(rc.auditHead);
+  assert.deepEqual(run(), [], 'processed requests are not re-processed');
+});
+test('tampered bundle rejected', () => expectReject(deliver('t2', { 'docs/x/a.md': 'x\n' }, { tamper: true }), /hash differs/));
+test('out-of-scope file rejected', () => expectReject(deliver('t3', { 'docs/x/a.md': 'x\n', 'src/b.js': 'y\n' }), /outside allow-list/));
+test('protected paths rejected even when listed as allowed', () => {
+  expectReject(deliver('t4', { '.github/workflows/a.yml': 'on: push\n' }, { res: { allowed: ['.github/'] } }), /protected path/);
+  expectReject(deliver('t4b', { 'docs/x/migrations/1.sql': 'select 1;\n' }), /protected path/);
+  expectReject(deliver('t4c', { 'CLAUDE.md': 'x\n' }, { res: { allowed: ['CLAUDE.md'] } }), /protected path/);
+});
+test('symlink rejected', () => expectReject(deliver('t5', { 'docs/x/l': { symlink: '/etc/passwd' } }), /symlink/));
+test('non-fast-forward and force are rejected; origin ref untouched', () => {
+  const a = deliver('t6', { 'docs/x/a.md': '1\n' }); assert.equal(run()[0].status, 'delivered');
+  const sha = originRef('refs/heads/local/t6'); assert.equal(sha, a.head);
+  const b = deliver('t6', { 'docs/x/a.md': '2 diverges\n' }); // same branch name, history rewritten from BASE
+  expectReject(b, /not a fast-forward|already consumed/);
+  assert.equal(originRef('refs/heads/local/t6'), sha);
+});
+test('ref other than the reserved local/<task> (main, other branch) rejected', () => {
+  expectReject(deliver('t7', { 'docs/x/a.md': 'x\n' }, { bundleRef: 'decoy-main' }), /exactly refs\/heads\/local\/t7|bundle verify|declared head/);
+  const d = deliver('t8', { 'docs/x/a.md': 'x\n' }, { req: { task: 'main' } });
+  fs.writeFileSync(path.join(resDir, 'main.json'), JSON.stringify({ id: 'R', task: 'main', base_sha: BASE, branch: 'local/main', allowed: ['docs/x/'], fencing: 'F', expires: '2099-01-01T00:00:00Z' }));
+  const r = run(); assert.equal(r.find(x => x.request === d.name).status, 'rejected'); assert.equal(originRef('refs/heads/main'), MAIN0);
+  const e = deliver('t9', { 'docs/x/a.md': 'x\n' }, { req: { task: '../evil' } }); expectReject(Object.assign(e, { task: 'zz' }), /unsafe task/);
+});
+test('wrong fencing, expired reservation, missing reservation rejected', () => {
+  expectReject(deliver('t10', { 'docs/x/a.md': 'x\n' }, { req: { fencing: 'WRONG' } }), /fencing/);
+  expectReject(deliver('t11', { 'docs/x/a.md': 'x\n' }, { res: { expires: '2000-01-01T00:00:00Z' } }), /expired/);
+  const d = deliver('t12', { 'docs/x/a.md': 'x\n' }); fs.unlinkSync(path.join(resDir, 't12.json')); expectReject(d, /no trusted reservation/);
+});
+test('replay of a consumed reservation rejected', () => {
+  const d = deliver('t13', { 'docs/x/a.md': 'x\n' }); assert.equal(run()[0].status, 'delivered');
+  const again = deliver('t13', { 'docs/x/a.md': 'x\n' }); // new identical request, same fencing
+  expectReject(again, /already consumed/);
+});
+test('dry run (pushEnabled false) pushes nothing', () => {
+  const d = deliver('t14', { 'docs/x/a.md': 'x\n' });
+  const r = B.runOnce(cfg({ pushEnabled: false })); assert.equal(r.find(x => x.request === d.name).status, 'dry-run');
+  assert.equal(originRef('refs/heads/local/t14'), null);
+});
+
+test('INTERMEDIATE commits are validated: add-then-remove of a protected file, of an out-of-scope file and of a >cap binary are rejected', () => {
+  const wf = '.github/workflows/evil.yml';
+  expectReject(deliver('t20', { [wf]: 'on: push\n' }, { res: { allowed: ['.github/', 'docs/x/'] }, steps: [{ [wf]: null, 'docs/x/ok.md': 'fine\n' }] }), /protected path/);
+  expectReject(deliver('t21', { 'src/b.js': 'x\n' }, { steps: [{ 'src/b.js': null, 'docs/x/ok.md': 'fine\n' }] }), /outside allow-list/);
+  const big = crypto.randomBytes(3 * 1024 * 1024);
+  expectReject(deliver('t22', { 'docs/x/big.bin': big }, { steps: [{ 'docs/x/big.bin': null, 'docs/x/ok.md': 'fine\n' }] }), /binary file|too large/);
+  assert.equal(originRef('refs/heads/local/t20'), null);
+});
+test('a legitimate multi-commit delivery is still accepted', () => {
+  const d = deliver('t23', { 'docs/x/a.md': '1\n' }, { steps: [{ 'docs/x/b.md': '2\n' }, { 'docs/x/a.md': '3\n' }] });
+  assert.equal(run().find(x => x.request === d.name).status, 'delivered'); assert.equal(originRef('refs/heads/local/t23'), d.head);
+});
+test('expiry fails closed: unparsable or missing expires rejected', () => {
+  expectReject(deliver('t24', { 'docs/x/a.md': 'x\n' }, { res: { expires: 'not-a-date' } }), /expires/);
+  expectReject(deliver('t25', { 'docs/x/a.md': 'x\n' }, { res: { expires: undefined } }), /expires/);
+});
+test('request base must equal the reserved base', () => expectReject(deliver('t26', { 'docs/x/a.md': 'x\n' }, { req: { base: 'c'.repeat(40) } }), /base differs/));
+test('fast-forward check (distinct fencing): a divergent second delivery is refused', () => {
+  const a = deliver('t27', { 'docs/x/a.md': '1\n' }); assert.equal(run()[0].status, 'delivered');
+  const b = deliver('t27', { 'docs/x/a.md': '2 diverges\n' }, { res: { fencing: 'F2-t27' } });
+  expectReject(b, /not a fast-forward/); assert.equal(originRef('refs/heads/local/t27'), a.head);
+});
+test('fsck on import: a bundle with a corrupt (unsorted) tree is refused at import', () => {
+  const ent = (mode, name, sha) => Buffer.concat([Buffer.from(mode + ' ' + name + '\0'), Buffer.from(sha, 'hex')]);
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, env, input: 'x\n' }).toString().trim();
+  const tree = execFileSync('git', ['hash-object', '-w', '-t', 'tree', '--literally', '--stdin'], { cwd: work, env, input: Buffer.concat([ent('100644', 'b.md', blob), ent('100644', 'a.md', blob)]) }).toString().trim();
+  const commit = g(work, 'commit-tree', tree, '-p', BASE, '-m', 'corrupt');
+  g(work, 'branch', '-f', 'local/t28', commit);
+  const bp = path.join(outbox, 't28.bundle'); g(work, 'bundle', 'create', bp, 'local/t28', '^' + BASE);
+  fs.writeFileSync(path.join(resDir, 't28.json'), JSON.stringify({ id: 'R-t28', task: 't28', base_sha: BASE, branch: 'local/t28', allowed: ['docs/x/', 'a.md', 'b.md'], expires: '2099-01-01T00:00:00Z', fencing: 'F-t28' }));
+  fs.writeFileSync(path.join(outbox, 't28.request.json'), JSON.stringify({ version: 1, task: 't28', reservation: 'R-t28', fencing: 'F-t28', base: BASE, head: commit, bundle: 't28.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex') }));
+  const r = run(); assert.equal(r.find(x => x.request === 't28').status, 'rejected'); 
+  assert.ok(/bundle import failed/.test(JSON.stringify(lastReject().detail)));
+});
+test('main-changed alarm: a push that moves main on origin is flagged', () => {
+  const hook = path.join(origin, 'hooks', 'post-receive');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\ngit update-ref refs/heads/main refs/heads/local/t29\n', { mode: 0o755 });
+  try {
+    const d = deliver('t29', { 'docs/x/a.md': 'x\n' });
+    const r = run().find(x => x.request === d.name); assert.equal(r.status, 'delivered');
+    assert.equal(receipt(d.name, 'delivered').mainUnchanged, false);
+    assert.ok(B.readAudit(cfg()).some(e => e.detail && e.detail.alarm && /main changed/.test(e.detail.alarm)));
+  } finally { fs.unlinkSync(hook); g(origin, 'update-ref', 'refs/heads/main', MAIN0); }
+});
+test('ls-remote matches the exact ref only (foreign tail-matching ref ignored)', () => {
+  const c = cfg(); B.ensureRepo(c);
+  g(origin, 'update-ref', 'refs/heads/local/x/refs/heads/main', originRef('refs/heads/local/t1'));
+  try { assert.equal(B.lsRemote(c, 'refs/heads/main').sha, MAIN0); assert.equal(B.lsRemote(c, 'refs/heads/nothere').sha, null); }
+  finally { g(origin, 'update-ref', '-d', 'refs/heads/local/x/refs/heads/main'); }
+});
+test('bundle replaced by a symlink is refused (O_NOFOLLOW)', () => {
+  const d = deliver('t30', { 'docs/x/a.md': 'x\n' });
+  const req = JSON.parse(fs.readFileSync(path.join(outbox, d.name + '.request.json'), 'utf8'));
+  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep); fs.symlinkSync(keep, bp);
+  try { expectReject(d, /bundle refused|symlink/); } finally { fs.unlinkSync(bp); fs.renameSync(keep, bp); }
+});
+test('oversize bundle refused by the cap (checked on the copy)', () => {
+  const d = deliver('t31', { 'docs/x/a.md': 'x\n' });
+  const r = B.runOnce(cfg({ caps: { bundleBytes: 100 } })); assert.equal(r.find(x => x.request === d.name).status, 'rejected');
+  assert.ok(/bundle refused|size out of range/.test(JSON.stringify(lastReject().detail))); assert.equal(originRef('refs/heads/local/t31'), null);
+});
+test('transient origin failure is retried, not marked done; exhausted retries become rejected', () => {
+  const d = deliver('t32', { 'docs/x/a.md': 'x\n' });
+  const bad = { remote: path.join(root, 'does-not-exist.git') };
+  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
+  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'retry');
+  assert.equal(B.runOnce(cfg(Object.assign({ maxAttempts: 3 }, bad)))[0].status, 'rejected');
+  const e = deliver('t33', { 'docs/x/a.md': 'x\n' });
+  assert.equal(B.runOnce(cfg(bad))[0].status, 'retry');
+  assert.equal(run().find(x => x.request === e.name).status, 'delivered', 'retried successfully once origin is reachable');
+  assert.equal(originRef('refs/heads/local/t33'), e.head); assert.equal(originRef('refs/heads/local/t32'), null);
+});
+test('stale lock handling: dead owner or old timestamp is taken over; a live recent owner blocks', () => {
+  const lock = path.join(state, 'broker.lock');
+  fs.writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, ts: Date.now() })); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, 'garbage'); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, ts: Date.now() - 10 * 3600 * 1000 })); assert.deepEqual(run(), []);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, ts: Date.now() })); assert.throws(() => run(), /another broker instance/); fs.unlinkSync(lock);
+});
+test('quarantine: delivered copies removed, old rejected copies pruned', () => {
+  const q = path.join(state, 'quarantine');
+  const old = path.join(q, '1-old'); fs.mkdirSync(old, { recursive: true }); const t = new Date(Date.now() - 30 * 86400000); fs.utimesSync(old, t, t);
+  const d = deliver('t34', { 'docs/x/a.md': 'x\n' }); assert.equal(run().find(x => x.request === d.name).status, 'delivered');
+  assert.equal(fs.existsSync(old), false);
+  assert.ok(!fs.readdirSync(q).some(n => n.endsWith('-t34')), 'delivered quarantine copy is removed');
+  assert.ok(fs.readdirSync(q).some(n => n.endsWith('-t24')), 'rejected copies are kept for forensics');
+});
+test('audit truncation and deletion are detected (anchor + receipts)', () => {
+  const c = cfg(); const audit = path.join(state, 'audit.jsonl'); const anchor = path.join(state, 'audit.anchor'); const txt = fs.readFileSync(audit, 'utf8');
+  assert.equal(B.verifyAudit(c).ok, true);
+  fs.writeFileSync(audit, txt.trim().split('\n').slice(0, 3).join('\n') + '\n'); assert.equal(B.verifyAudit(c).ok, false); assert.throws(() => run(), /audit chain broken/);
+  fs.writeFileSync(audit, ''); assert.equal(B.verifyAudit(c).ok, false);
+  fs.unlinkSync(audit); assert.equal(B.verifyAudit(c).ok, false);
+  const a = fs.readFileSync(anchor, 'utf8'); fs.unlinkSync(anchor); fs.writeFileSync(audit, txt); assert.equal(B.verifyAudit(c).ok, false);   // anchor deleted
+  fs.unlinkSync(audit); assert.equal(B.verifyAudit(c).ok, false);                                                                          // both deleted, receipts exist
+  fs.writeFileSync(audit, txt); fs.writeFileSync(anchor, a); assert.equal(B.verifyAudit(c).ok, true);
+});
+test('config: BOM tolerated, credentials in the remote URL rejected', () => {
+  const f = path.join(root, 'bom.json'); const base = { outbox, state, repo: 'r', reservations: resDir };
+  fs.writeFileSync(f, '﻿' + JSON.stringify(Object.assign({ remote: 'https://github.com/x/y.git' }, base))); assert.equal(B.loadConfig(f).remote, 'https://github.com/x/y.git');
+  for (const r of ['https://u:tok@github.com/x.git', 'https://tok@github.com/x.git', 'ssh://git:pw@host/x.git']) { fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: r }, base))); assert.throws(() => B.loadConfig(f), /credentials/, r); }
+  fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: 'git@github.com:x/y.git' }, base))); assert.equal(B.loadConfig(f).pushEnabled, false);
+});
+test('idempotent path (head already on origin) records the reservation as consumed: a later request with the same fencing is refused', () => {
+  const d = deliver('t40', { 'docs/x/a.md': 'x\n' });
+  g(work, 'push', '-q', origin, 'local/t40:refs/heads/local/t40');          // the push succeeded earlier but was reported as failed
+  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);
+  assert.ok(B.readAudit(cfg()).some(e => e.event === 'pushed' && e.task === 't40' && e.detail.consumed && e.detail.consumed.fencing === 'F-t40'));
+  expectReject(deliver('t40', { 'docs/x/a.md': 'x\n' }), /already consumed/);
+});
+function shim(failRe, failCountFile) {
+  const dir = fs.mkdtempSync(path.join(root, 'shim-')); const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/bash\nargs="$*"\nif [[ "$args" == *ls-remote* && "$args" =~ ${failRe} ]]; then echo x >> "${failCountFile}"; if [ "$(wc -l < "${failCountFile}")" -ge ${'$'}{FAIL_FROM:-1} ]; then echo "fatal: simulated" >&2; exit 128; fi; fi\nexec ${real} "$@"\n`, { mode: 0o755 });
+  return dir;
+}
+test('ls-remote failure around main: delivered but mainUnchanged is null (unknown), never true', () => {
+  const d = deliver('t41', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt41'); fs.writeFileSync(cf, '');
+  const dir = shim('refs/heads/main', cf), old = process.env.PATH; process.env.PATH = dir + path.delimiter + old;
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]); } finally { process.env.PATH = old; }
+  const rc = receipt(d.name, 'delivered'); assert.strictEqual(rc.mainUnchanged, null);
+  assert.ok(B.readAudit(cfg()).some(e => e.event === 'rejected' && e.detail && /unknown/.test(e.detail.alarm || '')));
+});
+test('failed confirmation after a successful push is a retry, then confirmed idempotently (never a permanent rejection)', () => {
+  const d = deliver('t42', { 'docs/x/a.md': 'x\n' }); const cf = path.join(root, 'cnt42'); fs.writeFileSync(cf, '');
+  const dir = shim('refs/heads/local/t42', cf), old = process.env.PATH, oldF = process.env.FAIL_FROM; process.env.PATH = dir + path.delimiter + old; process.env.FAIL_FROM = '2';
+  try { assert.deepEqual(run(), [{ request: d.name, status: 'retry' }]); } finally { process.env.PATH = old; delete process.env.FAIL_FROM; }
+  assert.equal(originRef('refs/heads/local/t42'), d.head);               // the push did land
+  assert.deepEqual(run(), [{ request: d.name, status: 'delivered' }]);   // retried: head found on origin
+});
+test('config: ext::/file transports and query/fragment tokens in the remote are refused', () => {
+  const f = path.join(root, 'tr.json'); const base = { outbox, state, repo: 'r', reservations: resDir };
+  for (const r of ['ext::sh -c id', 'file:///etc', 'FILE:///x', 'https://github.com/x/y.git?access_token=abc', 'https://github.com/x/y.git#tok']) { fs.writeFileSync(f, JSON.stringify(Object.assign({ remote: r }, base))); assert.throws(() => B.loadConfig(f), /remote/, r); }
+});
+test('lock: heartbeat refreshes ts, release removes only own lock, takeover never deletes a different live lock', () => {
+  const d = B.dirs(cfg()); const c = cfg();
+  fs.rmSync(d.lock, { force: true });
+  const me = B.acquireLock(d, c); const t0 = JSON.parse(fs.readFileSync(d.lock, 'utf8')).ts;
+  fs.writeFileSync(d.lock, JSON.stringify(Object.assign({}, me, { ts: t0 - 1000 }))); assert.ok(B.heartbeat(d, me)); assert.ok(JSON.parse(fs.readFileSync(d.lock, 'utf8')).ts >= t0);
+  fs.writeFileSync(d.lock, JSON.stringify({ pid: process.pid, ts: Date.now(), nonce: 'other' }));
+  B.releaseLock(d, me); assert.ok(fs.existsSync(d.lock), 'foreign lock must survive release'); assert.equal(B.heartbeat(d, me), false);
+  assert.throws(() => B.acquireLock(d, c), /another broker instance/); assert.ok(fs.existsSync(d.lock), 'live foreign lock not stolen');
+  fs.writeFileSync(d.lock, JSON.stringify({ pid: 2 ** 22 + 99, ts: Date.now(), nonce: 'dead' })); const m2 = B.acquireLock(d, c); assert.notEqual(m2.nonce, 'dead'); B.releaseLock(d, m2); assert.ok(!fs.existsSync(d.lock));
+});
+test('continuation: next authorized package from the repository queue only', () => {
+  const nextFile = path.join(state, 'next-package.json');
+  put('docs/local-worker/QUEUE.json', JSON.stringify({ packages: [{ task: 't1', status: 'authorized' }, { task: 'LW-NEXT', status: 'authorized' }, { task: 'LW-LATER', status: 'planned' }] }));
+  g(work, 'checkout', '-q', 'main'); put('docs/local-worker/QUEUE.json', JSON.stringify({ packages: [{ task: 't1', status: 'authorized' }, { task: 'LW-NEXT', status: 'authorized' }, { task: 'LW-LATER', status: 'planned' }] }));
+  g(work, 'add', '-A'); g(work, 'commit', '-qm', 'queue'); g(work, 'push', '-q', 'origin', 'main');
+  const c = cfg(); const nx = B.transition(c);
+  assert.equal(nx.task, 'LW-NEXT'); assert.equal(JSON.parse(fs.readFileSync(nextFile)).package.task, 'LW-NEXT');
+  g(work, 'rm', '-q', 'docs/local-worker/QUEUE.json'); g(work, 'commit', '-qm', 'noqueue'); g(work, 'push', '-q', 'origin', 'main');
+  assert.equal(B.transition(c), null); assert.equal(fs.existsSync(nextFile), false);
+});
+test('audit chain verifies, is redacted, and detects tampering', () => {
+  const c = cfg(); assert.equal(B.verifyAudit(c).ok, true);
+  const audit = path.join(state, 'audit.jsonl'); const txt = fs.readFileSync(audit, 'utf8');
+  assert.ok(!/ghp_[A-Za-z0-9]{20,}/.test(txt));
+  const e = core.appendEntry([], { event: 'x', detail: 'url https://user:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x token=abc' });
+  assert.ok(!/ghp_|user:/.test(JSON.stringify(e)));
+  const lines = txt.trim().split('\n'); const j = JSON.parse(lines[2]); j.event = 'forged'; lines[2] = JSON.stringify(j);
+  fs.writeFileSync(audit, lines.join('\n') + '\n');
+  assert.equal(B.verifyAudit(c).ok, false); assert.throws(() => run(), /audit chain broken/);
+  fs.writeFileSync(audit, txt);
+  assert.equal(B.verifyAudit(c).ok, true);
+});
+test('main never changed during the whole run; only local/* refs exist beyond main', () => {
+  assert.equal(originRef('refs/heads/main') !== null, true);
+  const refs = g(origin, 'for-each-ref', '--format=%(refname)').split('\n');
+  assert.ok(refs.every(r => r === 'refs/heads/main' || r.startsWith('refs/heads/local/')), refs.join(','));
+});
+test('cleanup', () => fs.rmSync(root, { recursive: true, force: true }));

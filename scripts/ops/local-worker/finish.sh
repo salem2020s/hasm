@@ -29,7 +29,7 @@ HEAD_SHA="$(git rev-parse HEAD)"; [ "$HEAD_SHA" != "$BASE" ] || refuse "no commi
 git merge-base --is-ancestor "$BASE" HEAD || refuse "base is not an ancestor of HEAD"
 [ -z "$(git rev-list --merges "$BASE..HEAD")" ] || refuse "merge commits are not allowed (linear history only)"
 while IFS= read -r a; do [ "$a" = "Claude Local <claude-local@hasm.invalid>" ] || refuse "commit author/committer not the fixed identity: $a"; done < <(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..HEAD" | sort -u)
-PROTECTED='^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker)(/|$)'
+PROTECTED='^(CLAUDE\.md|\.github(/|$)|tools/verify(/|$)|tools/schema(/|$)|\.claude(/|$)|docs/SESSION-ROTATION\.md|docs/CLAUDE-OPERATIONS-REFERENCE\.md|\.gitattributes$|\.gitmodules$|src/backend/Hasm\.Infrastructure/(CompanyDatabase|SystemDatabase)/Migrations(/|$))|(^|/)(migrations|\.local-worker|CODEOWNERS|\.gitattributes|\.gitmodules|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.claude)(/|$)'
 mapfile -t ALLOWED < <(grep -v '^[[:space:]]*$' "$KA" || true)
 EXEC=(); if [ -f "$KX" ] && [ ! -L "$KX" ]; then mapfile -t EXEC < <(grep -v '^[[:space:]]*$' "$KX" || true); fi
 [ ${#ALLOWED[@]} -gt 0 ] || refuse "empty allow-list"
