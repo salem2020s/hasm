@@ -169,9 +169,6 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "branch_limit_reached", "challenge_invalid", "company_limit_reached", "license_downgraded", "license_expectation_invalid", "license_key_invalid", "license_key_revoked", "license_malformed", "license_not_yet_valid", "license_operation_unknown", "license_read_only", "license_signature_invalid", "license_unknown_key", "license_verification_error", "license_window_invalid", "license_wrong_activation", "license_wrong_deployment", "license_wrong_edition", "license_wrong_installation", "license_wrong_key_binding", "license_wrong_product", "module_not_licensed", "proof_invalid", "trial_limit_reached", "user_limit_reached", "warehouse_limit_reached",
   ].map((c) => [c, "licence verification and state service (Licensing/, Phase 4.2 L4a, D-577): inert, no Hasm.Api endpoint exists yet (the status endpoint slice translates); translate when an endpoint is added"])),
-  ...Object.fromEntries([
-    "facts_unknown", "listing_unreadable", "program_root_not_directory", "refused_", "refused_reparse_point", "service_state_unknown", "tombstone_exists", "tombstone_path_invalid",
-  ].map((c) => [c, "installer and uninstaller executors (Installer/Execution, Installer/Uninstall, Phase 4.3/LW-M11): step-failure and refusal reasons recorded in the install journal and printed by operator tooling; no Hasm.Api endpoint exists and the ports are not wired (Windows adapters pending); translate when a client surface is added"])),
   unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
 };
 
