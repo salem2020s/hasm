@@ -92,3 +92,13 @@ F. Preconditions that are process, not configuration: no PR, not even a Draft, f
 2. Hosted-runner capacity and cost behaviour for an unusually large run is not measurable here (R6, R9).
 3. The file-count and PostgreSQL-count projections (R1, R2) are linear extrapolations from small samples; they must be re-measured on the integration branch.
 4. `linux-verification.yml` scheduled runs show `skipped` or `startup_failure`; I did not investigate it (it is not a required check).
+
+## Re-verification before implementation (2026-12-14, Batch 0 consolidation session)
+
+Method: the `on:` block of every file in `.github/workflows/` on `origin/main` `edfe3889` was parsed (YAML) and read. Result (VERIFIED):
+
+- 13 of 16 workflows trigger on `push` only for `branches: [main]`; none triggers on a push to `claude/*`, `local/*`, `feature/*`, `docs/*`, `batch/*` or `codex/*`.
+- Every `pull_request` trigger targets `main` (merge-gate and verification workflows on all PRs to `main`; the others path-filtered). `desktop-package.yml` lists `pull_request` paths without a branch filter: it still fires only for a PR event. No `pull_request_target`, no `create`/`delete`, no `workflow_run` chain on branch pushes.
+- `windows-test-*`, `windows-upgrade-rehearsal` and `desktop-package` are `workflow_dispatch` (manual); `linux-verification` has a weekly schedule on the default branch and a `main` push trigger.
+- Therefore the deferred-hosted-CI policy of the master directive (no hosted CI for intermediate pushes, no intermediate or draft PRs) holds with the current configuration; NO protected CI change is needed. The `CLAUDE.md` sentences that call for a Draft PR per phase and per-push CI monitoring are superseded for Batch 1/2 by the Local-First workflow section (no PR and no hosted CI per small task); no conflict needing owner resolution was found.
+- Unchanged: opening the single batch PR to `main` starts every required check; exact-head `verify-head`, independent full-diff review and the pre-merge target-platform validation apply as before. Post-merge `main` runs continue. Not verified here: that GitHub ruleset or repository settings add other triggers (the settings are not readable from the repository).
