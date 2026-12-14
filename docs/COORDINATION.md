@@ -238,3 +238,7 @@ Next tasks (Codex, in order): (1) Wave 0 re-verification of every batch row agai
 | 3.21 recurring run service | Claude Local | `src/backend/Hasm.Infrastructure/Recurring/*` (run service on 0073) | LW-M1 | RESERVED, starts after migrations 0072 to 0075 merge |
 | 3.26 print/document designer backend | Claude Local | print template service on 0075, rendering engine, print endpoints | LW-M1 | RESERVED, starts after the same merge |
 | 3.20 binding conditions V-36, 5.1 stage 3 | Claude Local | `BankReconciliation/*` service layer, `tools/loadtest/*` | LW-M1 | RESERVED |
+
+## Owner decisions 2026-12-14
+
+Recorded in `docs/INTEGRATION-STATUS.md` (ODR-2026-12-14-DF-03, -F-4, -F-3). The owner-blocked status of F-3 (dynamic content-based Information Panel height, replacing the fixed 28%), F-4 (the cash-voucher reference `docs/QA/design-fidelity-audit/evidence/ui-f1-f6/cash-voucher-reference.html` is the authoritative baseline for receipt and payment vouchers) and DF-03 (pin `content.w` 1680 -> 1738 at 1920x1080, PR `claude/df03-pin`, needs the owner-applied `ci-change-approved` label) is REMOVED. Fidelity of the implementations is not claimed: short-height gaps stay OPEN until verified and corrected, and the RM-8 ready note on `origin/docs/rm8-ready` is not edited.
