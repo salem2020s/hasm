@@ -114,7 +114,7 @@ public sealed class DrResetService : IAsyncDisposable
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.StateChanged, null, target.Id, null, $"mfa state {from} -> EnrolmentRequired (DrReset)"), ct),
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.StateChanged, null, target.Id, null, "one-time enrolment code issued"), ct),
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(DrAuditEvents.ResetExecuted, null, target.Id, null,
-                OfflineOperator.Append($"operation: mfa.dr.reset; signers: {signers}; nonce: {EmergencyText.Safe(verdict.Nonce)}; secrets_revoked: {secrets}; sessions_revoked: {sessions}; executor: {executedBy}", null)), ct),
+                OfflineOperator.Append($"operation: mfa.dr.reset; signers: {signers}; nonce: {EmergencyText.SafeNonce(verdict.Nonce)}; secrets_revoked: {secrets}; sessions_revoked: {sessions}; executor: {executedBy}", null)), ct),
         };
         await audit.CommitAsync(tx, receipts, ct);
         var delivered = await AlertAsync(receipts[^1], target.Id, ct);

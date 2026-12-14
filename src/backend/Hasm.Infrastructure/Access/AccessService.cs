@@ -953,7 +953,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         // V-59: the Approved request is consumed BEFORE the first audit event of this transaction (the membership event is written by GrantCoreAsync), so every company-stream event of the grant names it. The same checks
         // GrantCoreAsync makes (an Active user, a Ready company) come first, in the same order, so the refusals are unchanged; the claim happens only when the assignment will really be inserted (an existing administrator consumes nothing).
         Guid userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", normalized);
             if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;
@@ -1024,7 +1024,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         if (!member.IsOk && member.Code != "already_member")
             return member.Code == "company_unavailable" ? BootstrapStatus.CompanyUnavailable : BootstrapStatus.UserNotFound;
         Guid userId;
-        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0", conn, tx))
+        await using (var find = new NpgsqlCommand($"SELECT {U.Id} FROM {U.Table} WHERE {U.Login} = @l AND {U.State} = 0 AND NOT {EF.IsEmergency}", conn, tx))
         {
             find.Parameters.AddWithValue("l", normalized);
             if (await find.ExecuteScalarAsync(ct) is not Guid found) return BootstrapStatus.UserNotFound;

@@ -222,6 +222,15 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     /// <summary>TEST SUPPORT ONLY (internal; never configuration; the pattern of <c>AccessService.UnapprovedPrivilegedChangesForTests</c>): lets the pre-existing identity and access tests re-activate users without the D-596 M-2 approval so they keep testing what they test. Production code never sets it (pinned by <c>PrivilegeRoutingTests</c>).</summary>
     internal bool UnapprovedReactivationsForTests { get; set; }
 
+    /// <summary>Audits (event 1358, own transaction) a refused state change of the emergency account.</summary>
+    private async Task AuditEmergencyProtectedAsync(Guid userId, Guid? actor, UserState requested, CancellationToken ct)
+    {
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var receipt = await AuditAsync(conn, tx, Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Refused, actor, userId, $"operation: user.state.change; cause: emergency_account_protected; requested: {requested}", ct);
+        await audit.CommitAsync(tx, receipt, ct);
+    }
+
     /// <summary>
     /// Changes the lifecycle state; any non-Active state revokes all of the user's sessions atomically. Moving a user out of
     /// Active is refused when it would leave a Ready company without a usable Company Administrator
@@ -232,14 +241,6 @@ public sealed class IdentityStore(Func<string> connectionStringFactory, TimeProv
     /// actor must still be Active inside the lock (mutual disabling by two administrators cannot both succeed).
     /// Re-activating an identity administrator needs an Approved request, and so does re-activating any other user who would regain a privileged grant (D-596 M-2); otherwise re-activation is not blocked. A company that already has no administrator does not block anything.
     /// </summary>
-    private async Task AuditEmergencyProtectedAsync(Guid userId, Guid? actor, UserState requested, CancellationToken ct)
-    {
-        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
-        var receipt = await AuditAsync(conn, tx, Hasm.Infrastructure.Approvals.EmergencyAuditEvents.Refused, actor, userId, $"operation: user.state.change; cause: emergency_account_protected; requested: {requested}", ct);
-        await audit.CommitAsync(tx, receipt, ct);
-    }
-
     public async Task<SetStateOutcome> SetStateAsync(Guid? actorUserId, Guid userId, UserState state, CancellationToken ct = default, Hasm.Infrastructure.Approvals.ApprovalClaim? approval = null)
     {
         var companyLocks = new SortedSet<string>(StringComparer.Ordinal);
