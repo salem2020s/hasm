@@ -257,6 +257,15 @@ public class CountedActionGateTests
         Assert.Equal("trial_limit_reached", gate.Admit(new(LicensedOperation.DocumentApproval, a, GateFixtures.Actor)).Code);
         Assert.Equal(1, reads);                                                                                      // exactly one read per decision
         Assert.True(gate.Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Allowed);
+        // E1 of the delta-2 review: the ADMITTED path (policy, then scope) is where a second read would be the real D4 race; every scoped write must also cost exactly one read.
+        var licensed = GateFixtures.Licensed(5, 5); var lu = GateFixtures.Usage(); var lreads = 0;
+        var admitted = new LicenceWriteScopeGate(() => { lreads++; return (licensed, lu); }, new GateFixtures.Selection([a], [a], [GateFixtures.Actor], [GateFixtures.Actor]));
+        foreach (var op in ScopedWrites)
+        {
+            lreads = 0;
+            Assert.True(admitted.Admit(new(op, a, GateFixtures.Actor)).Allowed, op.ToString());
+            Assert.Equal(1, lreads);
+        }
         var ro = new LicenceWriteScopeGate(() => (GateFixtures.ReadOnly(), GateFixtures.Usage()), new GateFixtures.Selection([a], [a], [GateFixtures.Actor], [GateFixtures.Actor]));
         foreach (var op in ScopedWrites) Assert.Equal("license_read_only", ro.Admit(new(op, a, GateFixtures.Actor)).Code);
     }
@@ -297,7 +306,7 @@ public class CountedActionGateTests
         Assert.Equal(OverLimitSelection.SeatNotAssigned, seatless.Admit(new(LicensedOperation.CreateCompany, Guid.Empty, GateFixtures.Actor)).Code);
         var trial = LicenceStateDerivation.Trial("license_absent", GateFixtures.Usage(), GateFixtures.Now);
         Assert.True(WGate(trial, new GateFixtures.Selection([], [], [], []), GateFixtures.Usage()).Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Allowed);
-        Assert.Null(new LicenceWriteScopeGate(() => null, new GateFixtures.Selection([], [], [], [])).Admit(new(LicensedOperation.Read, a, GateFixtures.Actor)).Code is "allowed" ? null : "");   // reads never need the state
+        Assert.True(new LicenceWriteScopeGate(() => null, new GateFixtures.Selection([], [], [], [])).Admit(new(LicensedOperation.Read, a, GateFixtures.Actor)).Allowed);   // reads never need the state
         Assert.Equal("license_read_only", new LicenceWriteScopeGate(() => null, new GateFixtures.Selection([], [], [], [])).Admit(new(LicensedOperation.MasterDataWrite, a, GateFixtures.Actor)).Code);   // D4: no state, no write
         Assert.Equal("license_operation_unknown", within.Admit(null!).Code);
         Assert.Equal("license_operation_unknown", within.Admit(new((LicensedOperation)999, a, GateFixtures.Actor)).Code);

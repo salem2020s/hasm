@@ -400,6 +400,13 @@ public sealed class RetentionService
         return (long)(await cmd.ExecuteScalarAsync(ct))! > 0;
     }
 
+    /// <summary>The LIKE pattern of <see cref="NotStartedRecordedAsync"/> with every LIKE wildcard and the escape character of the values (and of the literal text) escaped, so only an exact match counts (N2 of the backup delta review; the values are validated today, this keeps it exact if that ever changes).</summary>
+    internal static string NotStartedLikePattern(string runId, string status, string destination)
+    {
+        static string E(string v) => v.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        return "% run=" + E(runId) + " reason=deletion\\_not\\_started status=" + E(status) + " destination=" + E(destination);
+    }
+
     /// <summary>True when the system stream already holds a 2017 <c>deletion_not_started</c> for the run, status and destination (idempotency only; it authorises nothing).</summary>
     internal async Task<bool> NotStartedRecordedAsync(string runId, string status, string destination, CancellationToken ct)
     {
@@ -410,7 +417,7 @@ public sealed class RetentionService
             $"SELECT count(*) FROM {AE.Table} WHERE {AE.StreamKey} = @s AND {AE.EventType} = @t AND {AE.Detail} LIKE @d", conn);
         cmd.Parameters.AddWithValue("s", AuditStream.SystemKey);
         cmd.Parameters.AddWithValue("t", BackupAuditEvents.DeletionRefused);
-        cmd.Parameters.AddWithValue("d", $"% run={runId} reason=deletion_not_started status={status} destination={destination}");
+        cmd.Parameters.AddWithValue("d", NotStartedLikePattern(runId, status, destination));
         return (long)(await cmd.ExecuteScalarAsync(ct))! > 0;
     }
 
