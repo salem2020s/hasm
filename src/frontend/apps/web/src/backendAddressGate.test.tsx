@@ -2,6 +2,7 @@ import { I18nProvider } from "@hasm/ui";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthLayout } from "./App";
 import { BackendAddressGate } from "./BackendAddressGate";
 import { apiBaseUrl } from "./config";
 import { catalog } from "./messages";
@@ -79,5 +80,36 @@ describe("desktop first-run backend address (E10)", () => {
     show("en");
     expect(await screen.findByTestId("backend-unavailable")).toBeTruthy();
     expect(screen.queryByTestId("app")).toBeNull();
+  });
+
+  it("AR: every Latin protocol literal in the address strings is an LTR isolate, so it cannot be reordered by the RTL sentence", () => {
+    for (const k of ["backend.hint", "backend.error.scheme"]) {
+      const text = catalog.ar[k];
+      const bare = text.replace(/\u2066[^\u2069]*\u2069/g, "");
+      expect(bare, k).not.toMatch(/[A-Za-z]/);
+      expect(text, k).toMatch(/\u2066https/);
+    }
+  });
+
+  it("desktop with a stored address: the sign-in layout offers Change server; it prefills, can be cancelled, and stores the replacement", async () => {
+    tauri();
+    native.invoke.mockImplementation(async (cmd: string) => (cmd === "get_backend_origin" ? "https://old.example.com" : undefined));
+    render(<I18nProvider catalog={catalog} defaultLocale="en"><BackendAddressGate><AuthLayout><p data-testid="app">login</p></AuthLayout></BackendAddressGate></I18nProvider>);
+    await userEvent.click(await screen.findByTestId("change-server"));
+    const input = await screen.findByRole("textbox", { name: /Server address/ });
+    expect((input as HTMLInputElement).value).toBe("https://old.example.com");
+    await userEvent.click(screen.getByTestId("backend-cancel"));
+    expect(await screen.findByTestId("app")).toBeTruthy();
+    await userEvent.click(screen.getByTestId("change-server"));
+    const again = await screen.findByRole("textbox", { name: /Server address/ });
+    await userEvent.clear(again);
+    await userEvent.type(again, "https://new.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("set_backend_origin", { origin: "https://new.example.com" }));
+  });
+
+  it("the web build never offers Change server", () => {
+    render(<I18nProvider catalog={catalog} defaultLocale="en"><BackendAddressGate><AuthLayout><p>login</p></AuthLayout></BackendAddressGate></I18nProvider>);
+    expect(screen.queryByTestId("change-server")).toBeNull();
   });
 });

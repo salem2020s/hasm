@@ -32,4 +32,8 @@ describe("validateBackendAddress (E10)", () => {
     expect(code("https://")).toBe("invalid");
     expect(code("https://exa mple.com")).toBe("invalid");
   });
+  it("matches the native validator on hosts it refuses (shared vectors with backend_origin.rs)", () => {
+    for (const s of ["https://[2001:db8::1]", "https://hasm.example.com.", "https://my_host.example.com", "https://hasm.example.com:0", "https://" + "a".repeat(250) + ".com", "https://-bad.example.com", "http://[2001:db8::1]"]) expect(code(s), s).not.toMatch(/^ok:/);
+    expect(code("https://" + "a".repeat(60) + ".example.com")).toMatch(/^ok:/);
+  });
 });

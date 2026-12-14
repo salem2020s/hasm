@@ -1,9 +1,10 @@
 import { Field, useI18n } from "@hasm/ui";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AuthLayout } from "./App";
 import { validateBackendAddress } from "./backendAddress";
 import { Banner, Loading } from "./components";
-import { configureApiBaseUrl } from "./config";
+import { BackendChangeContext } from "./backendContext";
+import { apiBaseUrl, configureApiBaseUrl } from "./config";
 import { readStoredBackendOrigin, storeBackendOrigin } from "./desktopBackend";
 import { isTauri } from "./platform";
 
@@ -14,24 +15,29 @@ import { isTauri } from "./platform";
 export function BackendAddressGate({ children }: { children: ReactNode }) {
   const desktop = isTauri();
   const [state, setState] = useState<"checking" | "ask" | "ready">(desktop ? "checking" : "ready");
+  const [changing, setChanging] = useState(false);
+  const [stored, setStored] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     if (!desktop) return;
     let live = true;
     readStoredBackendOrigin().then(
-      (origin) => { if (!live) return; if (origin) { configureApiBaseUrl(origin); setState("ready"); } else setState("ask"); },
+      (origin) => { if (!live) return; if (origin) { configureApiBaseUrl(origin); setStored(origin); setState("ready"); } else setState("ask"); },
       () => { if (live) { setUnavailable(true); setState("ask"); } },
     );
     return () => { live = false; };
   }, [desktop]);
-  if (state === "ready") return <>{children}</>;
+  const change = useCallback(() => { setChanging(true); setState("ask"); }, []);
+  const cancel = useCallback(() => { setChanging(false); setState("ready"); }, []);
+  const ctx = useMemo(() => (stored ? { current: stored, change } : null), [stored, change]);
+  if (state === "ready") return <BackendChangeContext.Provider value={ctx}>{children}</BackendChangeContext.Provider>;
   if (state === "checking") return <AuthLayout language={false}><Loading /></AuthLayout>;
-  return <AuthLayout><BackendAddressForm unavailable={unavailable} /></AuthLayout>;
+  return <AuthLayout><BackendAddressForm unavailable={unavailable} initial={changing ? apiBaseUrl : ""} onCancel={changing ? cancel : undefined} /></AuthLayout>;
 }
 
-function BackendAddressForm({ unavailable }: { unavailable: boolean }) {
+function BackendAddressForm({ unavailable, initial, onCancel }: { unavailable: boolean; initial: string; onCancel?: () => void }) {
   const { t } = useI18n();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -54,6 +60,7 @@ function BackendAddressForm({ unavailable }: { unavailable: boolean }) {
         {(p) => <input {...p} type="url" dir="ltr" inputMode="url" autoComplete="off" spellCheck={false} autoFocus value={value} onChange={(e) => setValue(e.target.value)} />}
       </Field>
       <button type="submit" className="primary block" disabled={saving}>{saving ? t("backend.saving") : t("backend.connect")}</button>
+      {onCancel && <button type="button" className="block" disabled={saving} onClick={onCancel} data-testid="backend-cancel">{t("cancel")}</button>}
     </form>
   );
 }

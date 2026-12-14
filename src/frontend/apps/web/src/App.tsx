@@ -1,10 +1,11 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
 import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem, contentLanguageOf, widthPolicyAttrs, type WidthPolicy } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
+import { BackendChangeContext } from "./backendContext";
 import { Banner, Loading } from "./components";
 import { apiBaseUrl } from "./config";
 import { isTauri } from "./platform";
@@ -383,6 +384,8 @@ function AuthDecor() {
 
 /** Pre-sign-in layout (login, company selection): centred card on the brand backdrop, language switch always reachable. */
 export function AuthLayout({ children, language = true }: { children: ReactNode; language?: boolean }) {
+  const { t } = useI18n();
+  const server = useContext(BackendChangeContext);
   return (
     <div className="auth-page">
       <AuthDecor />
@@ -390,6 +393,7 @@ export function AuthLayout({ children, language = true }: { children: ReactNode;
       <main className="auth-card">
         <div className="auth-brand"><Brand /></div>
         {children}
+        {server && <p className="hint"><bdi dir="ltr">{server.current}</bdi> <button type="button" className="link" data-testid="change-server" onClick={server.change}>{t("backend.change")}</button></p>}
       </main>
     </div>
   );

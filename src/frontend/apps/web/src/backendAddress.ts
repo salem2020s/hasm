@@ -8,6 +8,12 @@ export type BackendAddressResult = { ok: true; origin: string } | { ok: false; c
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** Same host rules as the native validator (backend_origin.rs): lower-case letters, digits, dots and hyphens (punycode for IDN), no leading or trailing dot or hyphen (so no trailing-dot FQDN), at most 253 characters; the only IPv6 literal is loopback. */
+function validHost(host: string): boolean {
+  if (host === "[::1]") return true;
+  return host.length > 0 && host.length <= 253 && /^[a-z0-9.-]+$/.test(host) && !/^[.-]|[.-]$/.test(host);
+}
+
 export function validateBackendAddress(input: string): BackendAddressResult {
   const text = input.trim();
   if (text === "") return { ok: false, code: "empty" };
@@ -17,7 +23,7 @@ export function validateBackendAddress(input: string): BackendAddressResult {
   try { url = new URL(text); } catch { return { ok: false, code: "invalid" }; }
   if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.has(url.hostname))) return { ok: false, code: "scheme" };
   if (url.username !== "" || url.password !== "") return { ok: false, code: "credentials" };
-  if (url.hostname === "") return { ok: false, code: "invalid" };
+  if (!validHost(url.hostname) || url.port === "0") return { ok: false, code: "invalid" };
   if ((url.pathname !== "" && url.pathname !== "/") || url.search !== "" || url.hash !== "") return { ok: false, code: "path" };
   return { ok: true, origin: url.origin };
 }

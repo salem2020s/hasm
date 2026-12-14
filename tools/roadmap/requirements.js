@@ -1,6 +1,6 @@
 // Requirement mapping. status: M merged, P partial, N not started, R in review (branch), X not mandatory in Release 1 / extension point, C process/continuous constraint
 // [id, capability, phases[], status, evidence, remaining]
-// Refreshed 2026-12-14 against main e1da17897 (T-QA-008): N rows re-evidenced from docs/ROADMAP-RECONCILIATION-2026-12-13.md and endpoint wiring; P rows not listed there keep their earlier evidence (NOT VERIFIED as current). Merged-but-inert code is PARTIAL here, never MERGED.
+// Refreshed 2026-12-14 against main e1da17897 (T-QA-008): 60 rows re-evidenced from docs/ROADMAP-RECONCILIATION-2026-12-13.md and endpoint wiring; P rows not listed there keep their earlier evidence (NOT VERIFIED as current). Merged-but-inert code is PARTIAL here, never MERGED.
 module.exports = [
 ["2.1","Shared React + TypeScript frontend for Web and Desktop",["4.8"],"P","UI-1 (PR #12); apps/web, packages/ui, packages/api-client; frontend.yml","Continuous rule for every phase; final audit of Web/Desktop parity in 4.8 and 5.3"],
 ["2.2","Tauri 2 Windows desktop client",["4.5"],"P","src/desktop; desktop.yml builds a debug binary on every change","Signed installable package, auto-start, native adapters only where required (4.5)"],
