@@ -12,6 +12,9 @@
 param(
   [switch]$Launch,
   [switch]$Interactive,
+  [switch]$Resume,
+  [string]$ConsoleRef = 'origin/main',
+  [string]$ConsoleSha256 = '',
   [string]$Package = 'LW-M1',
   [string]$BriefRef = 'origin/main',
   [string]$SourceDistro = 'Ubuntu-24.04',
@@ -316,6 +319,25 @@ echo WORKSPACE_READY
   }
 }
 
+# Installs the interactive-launch console (supports --initial-prompt-file / --resume) from the in-distro kit clone at -ConsoleRef, pinned by -ConsoleSha256 (a mismatch refuses; nothing is launched).
+# The workspace step is not repeated on a later launch, so without this a previously prepared worker keeps an older console. Runs only after Assert-WorkerIdle.
+function Install-Console {
+  if ($ConsoleSha256 -notmatch '^[0-9a-f]{64}$') { Fail 'launch needs -ConsoleSha256 <64 hex> (the pinned sha256 of hasm_console_v07.py given by Cloud)' }
+  if ($ConsoleRef -notmatch '^[A-Za-z0-9._/-]{1,100}$') { Fail 'unsafe -ConsoleRef' }
+  $sc = @'
+set -e
+git -C ~/hasm-kit fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+git -C ~/hasm-kit show "__REF__:scripts/ops/local-sdk/console/hasm_console_v07.py" > /tmp/hasm_console_v07.py.new
+if [ "$(sha256sum /tmp/hasm_console_v07.py.new | cut -d' ' -f1)" != "__SHA__" ]; then echo CONSOLE_HASH_MISMATCH; rm -f /tmp/hasm_console_v07.py.new; exit 4; fi
+grep -q -- '--initial-prompt-file' /tmp/hasm_console_v07.py.new
+mkdir -p ~/hasm-local/kit
+install -m 0644 /tmp/hasm_console_v07.py.new ~/hasm-local/kit/hasm_console_v07.py
+rm -f /tmp/hasm_console_v07.py.new
+echo CONSOLE_INSTALLED
+'@
+  Write-Host (Wsl-Script $sc.Replace('__REF__', $ConsoleRef).Replace('__SHA__', $ConsoleSha256) $U)
+}
+
 # ---------- launch mode ----------
 if ($Launch) {
   foreach ($s in 'imported', 'configured', 'scrubbed', 'hardened') { if (-not (Done $s)) { Fail ('setup is not complete (missing step: ' + $s + '); run the setup command first') } }
@@ -323,18 +345,23 @@ if ($Launch) {
   Verify-Isolation
   Prepare-Package
   Normalize-Runtime
-  $run = $py + ' ' + $console + ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
-  Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). /finish delivers.')
+  Install-Console
+  # INTERACTIVE LAUNCH (fix of the "[Input closed; waiting for the pending work to finish]" defect): the first assignment is NEVER piped into the console.
+  # It is written to a file and the console queues it internally (--initial-prompt-file) while its stdin stays this terminal, so wsl.exe gives the console a real tty:
+  # the HASM prompt stays usable while the agent works. The old shape `echo <script> | base64 -d | bash` with `(printf ..; cat) | python` made bash read its SCRIPT from
+  # stdin, so `cat` hit EOF at once and the console saw a closed pipe.
+  $flags = ' --supervised --workdir ' + $ws + ' --autocontinue unlimited'
+  if ($Resume) { $flags = $flags + ' --resume' }
+  elseif (-not $Interactive) {
+    $fmFile = '/home/' + $U + '/hasm-local/kit/first-message-' + $Package + '.txt'
+    $fmB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($FirstMessage + "`n"))
+    Wsl-Script ('echo ' + $fmB64 + ' | base64 -d > ' + $fmFile + ' && chmod 0600 ' + $fmFile) $U | Out-Null
+    $flags = $flags + ' --initial-prompt-file ' + $fmFile
+  }
+  Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). Type at the HASM prompt at any time; /finish delivers.')
   $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
   try {
-    if ($Interactive) {
-      & wsl.exe -d $Worker --cd $ws --exec $py $console --supervised --workdir $ws --autocontinue unlimited
-    } else {
-      $fm = $FirstMessage.Replace("'", '')
-      $cmd = "(printf '%s\n' '" + $fm + "'; cat) | " + $run
-      $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
-      & wsl.exe -d $Worker --cd $ws --exec bash -c ('echo ' + $b64 + ' | base64 -d | bash')
-    }
+    & wsl.exe -d $Worker --cd $ws --exec $py $console ($flags.Trim() -split ' ')   # no pipe, no redirection: the console inherits the owner's terminal
   } finally { $env:WSLENV = $old }
   exit $LASTEXITCODE
 }
