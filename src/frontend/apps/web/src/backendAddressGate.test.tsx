@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
 const tauri = () => { (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}; };
 
 const show = (locale: "ar" | "en") => {
-  localStorage.setItem("hasm.lang", locale);
+  localStorage.setItem("hasm.locale", locale);
   return render(<I18nProvider catalog={catalog} defaultLocale={locale}><BackendAddressGate><p data-testid="app">app</p></BackendAddressGate></I18nProvider>);
 };
 
