@@ -15,7 +15,7 @@ Design continuity (Cloud): UI work does not depend on Codex or any external prov
 | Tasks | 63 (of 143; +T-UI-008, T-UI-009) |
 | Open slices consumed / slices to wire or activate | 33 of 129 / 35 of 185 |
 | Agent-hours realistic (optimistic / conservative) | 1,182 (635 / 2,674); includes 12 h of T-IDN-005, which is outside Release 1 (D-080 (7), do not start) |
-| Of which executed by Local (ALLOCATION-V2: T-UI-002..006 208 h, T-LNX-002/004/005 36 h, test/document parts of T-QA-005..008 about 40 h: the residual share of the mixed tasks) | about 304 h (class L 264 h plus the 40 h residual share of class M); the remaining about 878 h are Cloud-owned |
+| Of which executed by Local (ALLOCATION-V2: T-UI-002..006 208 h, T-LNX-002/004/005 36 h, the other class-L tasks 20 h, plus a 40 h residual Local share of the mixed tasks incl. the test/document parts of T-QA-005..008) | about 304 h (class L 264 h plus the 40 h residual share of class M); the remaining about 878 h are Cloud-owned |
 | Tasks needing a migration or exact-SQL authorization (Y) | 7 |
 | Startable at once (rows labelled `L0 READY-NOW`, excluding T-IDN-005, see sections 4 and 4.1) | 11 tasks, 196 h (the former 9 plus T-LNX-001, unblocked by the accepted Linux direction, and T-UI-009) |
 | Of the hours: agent preparation of owner-run or human evidence (Windows VM runs, sign-offs, specialist package) | about 180 h; the owner's and specialists' own time is NOT counted |
