@@ -80,5 +80,229 @@ Notes are quoted or paraphrased from the catalog comments only. "No preset" mean
 | `company.printtemplates` | company | design, publish, retire, print | no preset; publish and retire are privileged (`:219-221`) |
 | `company.commercialaccounting` | company | view, configure, approve, recreate | privileged; no preset; `recreate` is the manual re-creation of a cancelled cost-of-goods-sold reclassification journal (`:222-226`) |
 
+## Per-code table
+
+One row per permission code of the catalog. Columns:
+- Privileged: `yes` when `PrivilegedAccess.IsPrivilegedPermission` is true (resource listed as privileged, individually listed, resource not listed as ordinary, or one of the actions approve, override, reopen, finalclose, negativeexception).
+- Presets: the preset role keys of `PresetRoles.Definitions` that contain the code; `none` when no preset contains it. The Company Administrator preset is every catalog code except the exclusion list in `PresetRoles`.
+- Documented routes: the route-table files of this reference whose rows name the code, with the number of rows, as `folder/file.md (n)`; `none documented` when no row names it. A route that enforces the code through a service that this reference did not read is not counted.
+- The catalog has no per-code description text (only per-resource comments, quoted in the table above).
+
+| Code | Privileged | Presets | Documented routes |
+|---|---|---|---|
+| `access.members.view` | yes | company-administrator, access-manager, access-auditor | company/access.md (1) |
+| `access.members.create` | yes | company-administrator, access-manager | company/access.md (1) |
+| `access.members.delete` | yes | company-administrator, access-manager | company/access.md (1) |
+| `access.roles.view` | yes | company-administrator, access-manager, access-auditor | company/access.md (2) |
+| `access.roles.create` | yes | company-administrator | company/access.md (1) |
+| `access.roles.update` | yes | company-administrator | company/access.md (1) |
+| `access.roles.delete` | yes | company-administrator | company/access.md (1) |
+| `access.assignments.view` | yes | company-administrator, access-manager, access-auditor | company/access.md (1) |
+| `access.assignments.create` | yes | company-administrator, access-manager | company/access.md (1) |
+| `access.assignments.delete` | yes | company-administrator, access-manager | company/access.md (1) |
+| `access.audit.view` | yes | company-administrator, access-auditor | company/access.md (1) |
+| `access.mfapolicy.view` | yes | company-administrator | company/access.md (1) |
+| `access.mfapolicy.update` | yes | company-administrator | company/access.md (1) |
+| `company.profile.view` | no | company-administrator | company/company-configuration.md (1) |
+| `company.profile.update` | no | company-administrator | company/company-configuration.md (2) |
+| `company.settings.view` | yes | company-administrator | company/company-configuration.md (2) |
+| `company.settings.update` | yes | company-administrator | company/company-configuration.md (1) |
+| `company.currencies.view` | no | company-administrator | company/company-configuration.md (2) |
+| `company.currencies.update` | no | company-administrator | company/company-configuration.md (1) |
+| `company.config.view` | no | company-administrator, access-auditor | company/company-configuration.md (1) |
+| `company.branches.view` | no | company-administrator | company/branches.md (2) |
+| `company.branches.update` | no | company-administrator | company/branches.md (1) |
+| `company.branchstructure.create` | no | company-administrator | company/branches.md (1) |
+| `company.branchstructure.activate` | no | company-administrator | company/branches.md (2) |
+| `company.branchstructure.designate` | no | company-administrator | company/branches.md (2) |
+| `company.warehouses.view` | no | company-administrator | inventory/warehouses-and-min-stock.md (2) |
+| `company.warehouses.update` | no | company-administrator | inventory/warehouses-and-min-stock.md (1) |
+| `company.warehousestructure.create` | no | company-administrator | inventory/warehouses-and-min-stock.md (1) |
+| `company.warehousestructure.activate` | no | company-administrator | inventory/warehouses-and-min-stock.md (2) |
+| `company.fiscalyears.view` | no | company-administrator, fiscal-approver | ledger/fiscal.md (2) |
+| `company.fiscalyears.create` | no | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalyears.close` | no | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalperiods.close` | no | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalperiods.finalclose` | yes | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalperiods.reopen` | yes | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalreopen.view` | no | company-administrator, fiscal-approver | ledger/fiscal.md (1) |
+| `company.fiscalreopen.create` | no | company-administrator | ledger/fiscal.md (3) |
+| `company.fiscalreopen.approve` | yes | fiscal-approver | ledger/fiscal.md (2) |
+| `company.accounts.view` | no | company-administrator | ledger/accounts.md (2) |
+| `company.accounts.create` | no | company-administrator | ledger/accounts.md (2) |
+| `company.accounts.update` | no | company-administrator | ledger/accounts.md (1) |
+| `company.accounts.activate` | no | company-administrator | ledger/accounts.md (2) |
+| `company.accounts.recode` | no | company-administrator | ledger/accounts.md (1) |
+| `company.accounts.restructure` | no | company-administrator | ledger/accounts.md (1) |
+| `company.accounts.configure` | no | company-administrator | ledger/accounts.md (1) |
+| `company.numbering.view` | no | company-administrator | ledger/rates-and-numbering.md (1) |
+| `company.numbering.configure` | no | company-administrator | ledger/rates-and-numbering.md (1) |
+| `company.exchangerates.view` | no | company-administrator | ledger/rates-and-numbering.md (3) |
+| `company.exchangerates.create` | no | company-administrator | ledger/rates-and-numbering.md (1) |
+| `company.costcenters.view` | no | company-administrator | company/cost-centers.md (2) |
+| `company.costcenters.create` | no | company-administrator | company/cost-centers.md (1) |
+| `company.costcenters.update` | no | company-administrator | company/cost-centers.md (1) |
+| `company.costcenters.activate` | no | company-administrator | company/cost-centers.md (2) |
+| `company.costcenters.recode` | no | company-administrator | company/cost-centers.md (1) |
+| `company.costcenters.restructure` | no | company-administrator | company/cost-centers.md (1) |
+| `company.approvalpolicies.view` | yes | company-administrator | company/approval-policies.md (2) |
+| `company.approvalpolicies.create` | yes | company-administrator | company/approval-policies.md (1) |
+| `company.approvalpolicies.update` | yes | company-administrator | company/approval-policies.md (1) |
+| `company.approvalpolicies.activate` | yes | company-administrator | company/approval-policies.md (2) |
+| `company.journal.view` | no | company-administrator, journal-approver | ledger/journal.md (3) |
+| `company.journal.create` | no | company-administrator | ledger/fiscal.md (2), ledger/journal.md (2) |
+| `company.journal.update` | no | company-administrator | ledger/journal.md (3) |
+| `company.journal.submit` | no | company-administrator | ledger/journal.md (2) |
+| `company.journal.approve` | yes | journal-approver | ledger/journal.md (1) |
+| `company.journal.post` | no | company-administrator | ledger/journal.md (1) |
+| `company.journal.reverse` | no | company-administrator | ledger/journal.md (1) |
+| `company.journalsoftclosed.post` | yes | company-administrator | cash/cash-vouchers.md (1), ledger/journal.md (1) |
+| `company.journalrate.override` | yes | company-administrator | none documented |
+| `company.ledgersettings.view` | yes | company-administrator | ledger/journal.md (1) |
+| `company.ledgersettings.configure` | yes | company-administrator | ledger/journal.md (1) |
+| `company.ledgerreports.view` | no | company-administrator | ledger/reports.md (4) |
+| `company.ledgerreports.export` | no | company-administrator | ledger/reports.md (3) |
+| `company.costcenterpolicies.view` | yes | company-administrator | company/cost-center-policies.md (4) |
+| `company.costcenterpolicies.configure` | yes | company-administrator | company/cost-center-policies.md (2) |
+| `company.fiscalclosing.view` | no | company-administrator | ledger/fiscal.md (3) |
+| `company.fiscalclosing.configure` | no | company-administrator | ledger/fiscal.md (1) |
+| `company.fiscalclosing.create` | no | company-administrator | ledger/fiscal.md (2) |
+| `company.fiscalclosing.reverse` | no | company-administrator | ledger/fiscal.md (2) |
+| `company.imports.view` | no | company-administrator, import-approver | company/imports.md (12) |
+| `company.imports.upload` | no | company-administrator | company/imports.md (9) |
+| `company.imports.configure` | yes | company-administrator | company/imports.md (3) |
+| `company.imports.submit` | no | company-administrator | company/imports.md (2) |
+| `company.imports.approve` | yes | import-approver | company/imports.md (2) |
+| `company.imports.apply` | no | company-administrator | company/imports.md (1) |
+| `company.imports.cancel` | no | company-administrator | company/imports.md (1) |
+| `company.financialstatements.view` | no | company-administrator | ledger/statements.md (1) |
+| `company.financialstatements.export` | no | company-administrator | ledger/statements.md (1) |
+| `company.statementmapping.view` | no | company-administrator | ledger/statements.md (3) |
+| `company.statementmapping.configure` | no | company-administrator | ledger/statements.md (1) |
+| `company.units.view` | no | company-administrator | inventory/master-data.md (1) |
+| `company.units.create` | no | company-administrator | inventory/master-data.md (1) |
+| `company.units.update` | no | company-administrator | inventory/master-data.md (1) |
+| `company.units.activate` | no | company-administrator | inventory/master-data.md (2) |
+| `company.itemgroups.view` | no | company-administrator | inventory/master-data.md (1) |
+| `company.itemgroups.create` | no | company-administrator | inventory/master-data.md (1) |
+| `company.itemgroups.update` | no | company-administrator | inventory/master-data.md (1) |
+| `company.itemgroups.activate` | no | company-administrator | inventory/master-data.md (2) |
+| `company.items.view` | no | company-administrator | inventory/master-data.md (7) |
+| `company.items.create` | no | company-administrator | inventory/master-data.md (1) |
+| `company.items.update` | no | company-administrator | inventory/master-data.md (1), inventory/warehouses-and-min-stock.md (2) |
+| `company.items.activate` | no | company-administrator | inventory/master-data.md (2) |
+| `company.barcodes.create` | no | company-administrator | inventory/master-data.md (1) |
+| `company.barcodes.activate` | no | company-administrator | inventory/master-data.md (2) |
+| `company.inventorysettings.view` | no | company-administrator | inventory/master-data.md (1), inventory/negative-stock.md (2) |
+| `company.inventorysettings.configure` | no | company-administrator | inventory/master-data.md (1), inventory/negative-stock.md (4) |
+| `company.inventoryaccounting.view` | no | company-administrator | inventory/inventory-accounting.md (2), inventory/negative-stock.md (1) |
+| `company.inventoryaccounting.configure` | no | company-administrator | inventory/inventory-accounting.md (1), inventory/negative-stock.md (1) |
+| `company.stockdocs.view` | no | company-administrator | inventory/negative-stock.md (3), inventory/stock-documents.md (2), inventory/stock-posting-and-adjustments.md (4) |
+| `company.stockdocs.create` | no | company-administrator | inventory/stock-documents.md (1), inventory/stock-posting-and-adjustments.md (1), inventory/stocktakes.md (1) |
+| `company.stockdocs.update` | no | company-administrator | inventory/stock-documents.md (2) |
+| `company.stockdocs.submit` | no | company-administrator | inventory/stock-documents.md (1) |
+| `company.stockdocs.approve` | yes | company-administrator | inventory/stock-documents.md (2) |
+| `company.stockdocs.cancel` | no | company-administrator | inventory/stock-documents.md (1) |
+| `company.stockdocs.post` | no | company-administrator | inventory/stock-posting-and-adjustments.md (2) |
+| `company.stockdocs.reverse` | no | company-administrator | inventory/stock-posting-and-adjustments.md (2) |
+| `company.stockdocs.negativeexception` | yes | company-administrator | inventory/negative-stock.md (1) |
+| `company.stockbalance.view` | no | company-administrator | inventory/stock-balances.md (6), inventory/warehouses-and-min-stock.md (4) |
+| `company.stockbalance.export` | no | none | inventory/stock-balances.md (1) |
+| `company.stockexpiry.correct` | yes | none | none documented |
+| `company.stocktracking.view` | yes | none | inventory/stock-tracking.md (5) |
+| `company.stocktracking.configure` | yes | none | inventory/stock-tracking.md (1) |
+| `company.stockreassignment.view` | yes | none | none documented |
+| `company.stockreassignment.create` | yes | none | none documented |
+| `company.stockreassignment.submit` | yes | none | none documented |
+| `company.stockreassignment.approve` | yes | none | none documented |
+| `company.compensationplans.create` | yes | none | none documented |
+| `company.compensationplans.approve` | yes | none | none documented |
+| `company.compensationplans.execute` | yes | none | none documented |
+| `company.stocktake.view` | no | company-administrator | inventory/stock-posting-and-adjustments.md (2), inventory/stocktakes.md (3) |
+| `company.stocktake.create` | no | company-administrator | inventory/stocktakes.md (1) |
+| `company.stocktake.update` | no | company-administrator | inventory/stocktakes.md (3) |
+| `company.stocktake.submit` | no | company-administrator | inventory/stocktakes.md (1) |
+| `company.stocktake.approve` | yes | company-administrator | inventory/stocktakes.md (2) |
+| `company.stocktake.cancel` | no | company-administrator | inventory/stocktakes.md (1) |
+| `company.parties.view` | no | company-administrator | parties/parties.md (2) |
+| `company.parties.create` | no | company-administrator | parties/parties.md (1) |
+| `company.parties.update` | no | company-administrator | parties/parties.md (1) |
+| `company.parties.submit` | no | company-administrator | parties/parties.md (1) |
+| `company.parties.configure` | no | company-administrator | parties/parties.md (2) |
+| `company.tax.view` | no | company-administrator | parties/taxes.md (7) |
+| `company.tax.configure` | no | company-administrator | parties/taxes.md (10) |
+| `company.partyroles.view` | no | company-administrator | parties/party-roles.md (1) |
+| `company.partyroles.configure` | no | company-administrator | parties/party-roles.md (2) |
+| `company.salesreps.view` | no | company-administrator | parties/party-roles.md (1) |
+| `company.salesreps.configure` | no | company-administrator | parties/party-roles.md (2) |
+| `company.pricing.view` | no | company-administrator | parties/pricing.md (7) |
+| `company.pricing.configure` | no | company-administrator | parties/pricing.md (10) |
+| `company.pricing.override` | yes | company-administrator | parties/pricing.md (1) |
+| `company.commercialdocs.view` | no | company-administrator, commercial-approver, commercial-document-closer | commercial/commercial-documents.md (7) |
+| `company.commercialdocs.create` | no | company-administrator | commercial/commercial-documents.md (2) |
+| `company.commercialdocs.update` | no | company-administrator | commercial/commercial-documents.md (2) |
+| `company.commercialdocs.submit` | no | company-administrator | commercial/commercial-documents.md (2) |
+| `company.commercialdocs.approve` | yes | commercial-approver | commercial/commercial-documents.md (2) |
+| `company.commercialdocs.cancel` | no | company-administrator | commercial/commercial-documents.md (1) |
+| `company.commercialdocs.close` | no | commercial-document-closer | commercial/commercial-documents.md (1) |
+| `company.attachments.view` | no | company-administrator | company/attachments.md (2) |
+| `company.attachments.upload` | no | company-administrator | company/attachments.md (1) |
+| `company.attachments.delete` | no | company-administrator | company/attachments.md (1) |
+| `company.attachmentssensitive.view` | yes | company-administrator | company/attachments.md (1) |
+| `company.attachmentssensitive.upload` | yes | company-administrator | company/attachments.md (5) |
+| `company.attachmentquota.configure` | yes | none | none documented |
+| `company.attachmentretention.view` | yes | company-administrator, retention-approver | company/attachment-retention.md (3) |
+| `company.attachmentretention.configure` | yes | company-administrator | company/attachment-retention.md (1) |
+| `company.attachmentretention.hold` | yes | company-administrator | company/attachment-retention.md (1) |
+| `company.attachmentretention.approve` | yes | retention-approver | company/attachment-retention.md (3) |
+| `company.attachmentretention.execute` | yes | company-administrator | none documented |
+| `company.cashaccounts.view` | no | cash-account-manager, cash-account-sensitive-viewer | cash/cash-accounts.md (3), ledger/reports.md (1) |
+| `company.cashaccounts.create` | no | cash-account-manager | cash/cash-accounts.md (2) |
+| `company.cashaccounts.update` | yes | cash-account-manager | cash/cash-accounts.md (3) |
+| `company.cashaccounts.activate` | yes | cash-account-manager | cash/cash-accounts.md (2) |
+| `company.cashaccountssensitive.view` | yes | cash-account-sensitive-viewer | cash/cash-accounts.md (1) |
+| `company.cashvouchers.view` | no | cash-approver | cash/cash-vouchers.md (2) |
+| `company.cashvouchers.create` | no | none | cash/cash-vouchers.md (1) |
+| `company.cashvouchers.update` | yes | none | cash/cash-vouchers.md (1) |
+| `company.cashvouchers.submit` | no | none | cash/cash-vouchers.md (1) |
+| `company.cashvouchers.approve` | yes | cash-approver | cash/cash-vouchers.md (1) |
+| `company.cashvouchers.cancel` | no | none | cash/cash-vouchers.md (1) |
+| `company.cashvouchers.reverse` | yes | cash-approver | cash/cash-vouchers.md (1) |
+| `company.cashtransfers.view` | no | cash-approver | cash/cash-transfers.md (2) |
+| `company.cashtransfers.create` | no | none | cash/cash-transfers.md (1) |
+| `company.cashtransfers.update` | yes | none | cash/cash-transfers.md (1) |
+| `company.cashtransfers.submit` | no | none | cash/cash-transfers.md (1) |
+| `company.cashtransfers.approve` | yes | cash-approver | cash/cash-transfers.md (1) |
+| `company.cashtransfers.cancel` | no | none | cash/cash-transfers.md (1) |
+| `company.cashtransfers.reverse` | yes | cash-approver | cash/cash-transfers.md (1) |
+| `company.purchasing.view` | no | none | none documented |
+| `company.purchasing.update` | yes | none | none documented |
+| `company.purchasing.pricing.update` | yes | none | none documented |
+| `company.sales.view` | no | none | none documented |
+| `company.sales.update` | yes | none | none documented |
+| `company.purchasemappings.view` | yes | none | none documented |
+| `company.purchasemappings.configure` | yes | none | none documented |
+| `company.purchasemappings.approve` | yes | none | none documented |
+| `company.cheques.view` | no | none | none documented |
+| `company.receivables.view` | no | none | none documented |
+| `company.flowmode.view` | yes | none | commercial/flow-mode.md (4) |
+| `company.flowmode.configure` | yes | none | commercial/flow-mode.md (4) |
+| `company.flowmode.approve` | yes | none | commercial/flow-mode.md (2) |
+| `company.reconciliation.view` | yes | none | none documented |
+| `company.reconciliation.import` | yes | none | none documented |
+| `company.reconciliation.match` | yes | none | none documented |
+| `company.reconciliation.review` | yes | none | none documented |
+| `company.reconciliation.acknowledge` | yes | none | none documented |
+| `company.recurring.view` | yes | none | none documented |
+| `company.recurring.retry` | yes | none | none documented |
+| `company.printtemplates.design` | no | none | none documented |
+| `company.printtemplates.publish` | yes | none | none documented |
+| `company.printtemplates.retire` | yes | none | none documented |
+| `company.printtemplates.print` | no | none | none documented |
+| `company.commercialaccounting.view` | yes | none | commercial/commercial-accounting.md (4) |
+| `company.commercialaccounting.configure` | yes | none | commercial/commercial-accounting.md (4) |
+| `company.commercialaccounting.approve` | yes | none | commercial/commercial-accounting.md (2) |
+| `company.commercialaccounting.recreate` | yes | none | commercial/commercial-accounting.md (1) |
+
 ## Sources
 - `src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs:1-227`
