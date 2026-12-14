@@ -57,8 +57,8 @@ public static class CountedActionCatalogue
 /// </summary>
 public sealed record CountedActionRequest(CountedAction Action, Guid CompanyId, Guid DocumentId, int PostingOccurrence, Guid ActorUserId, PostingChannel Channel, Guid? CorrectsDocumentId = null, int CorrectsOccurrence = 0);
 
-/// <summary>The answer. <see cref="Fact"/> is the posting fact the call site must hand to the counter (null when refused).</summary>
-public sealed record CountedActionDecision(bool Allowed, string Code, PostingFact? Fact)
+/// <summary>The answer. <see cref="Fact"/> is the posting fact the call site must hand to the counter (null when refused). <see cref="TrialLimit"/> is the counter's <c>limit</c> argument taken from the SAME snapshot the gate decided on (review L3): the Trial limit under Trial rules, null when a licence lifts it; a call site never supplies its own limit.</summary>
+public sealed record CountedActionDecision(bool Allowed, string Code, PostingFact? Fact, long? TrialLimit = null)
 {
     public static CountedActionDecision Refuse(string code) => new(false, code, null);
 }
@@ -118,14 +118,11 @@ public sealed class LicenceCountedActionGate(ILicenceEnforcementGate enforcement
             if (!decision.Allowed) return CountedActionDecision.Refuse(decision.Code);
             var state = snapshot();
             if (state is null) return CountedActionDecision.Refuse("license_read_only");
-            if (state.Capability == Capability.Full && state.Basis != EntitlementBasis.Trial)
-            {
-                var c = OverLimitSelection.EvaluateCompany(state.Limits.Companies, selection.ExistingCompanies(), selection.WritableCompanies(), request.CompanyId);
-                if (!c.Writable) return CountedActionDecision.Refuse(c.Code);
-                var u = OverLimitSelection.EvaluateUser(state.Limits.Users, selection.EnabledUsers(), selection.SeatedUsers(), request.ActorUserId);
-                if (!u.Writable) return CountedActionDecision.Refuse(u.Code);
-            }
-            return new(true, "allowed", fact);
+            if (state.Capability == Capability.ReadOnly) return CountedActionDecision.Refuse("license_read_only");   // the state changed between the two reads: never admit
+            var scope = WriteScope.Check(state, selection, spec.Operation, request.CompanyId, request.ActorUserId);
+            if (!scope.Writable) return CountedActionDecision.Refuse(scope.Code);
+            long? limit = state.Basis == EntitlementBasis.Trial ? (state.Limits.TrialTransactions ?? 0) : null;
+            return new(true, "allowed", fact, limit);
         }
         catch (Exception) { return CountedActionDecision.Refuse("license_read_only"); }
     }

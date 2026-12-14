@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Access;
 using System.Text.Json;
 using Hasm.Infrastructure.Inbox;
 using Hasm.Infrastructure.Ledger;
@@ -216,5 +217,21 @@ public class NotificationCenterUnitTests
         Assert.Equal("overdue", overdue.Fields["status"]); Assert.Equal("-2", overdue.Fields["daysToDue"]);
         Assert.Equal("dueSoon", soon.Fields["status"]);
         Assert.Equal("12.500", soon.Fields["amount"]); Assert.Equal("2026-12-10", soon.Fields["dueDate"]); Assert.Null(soon.Fields["partyId"]);
+    }
+
+    private sealed class FakeAlertSource(string key, params string[] keys) : IInboxAlertSource
+    {
+        public string Key => key;
+        public Task<InboxSourceResult<InboxAlert>> AlertsAsync(Guid userId, Guid companyId, EffectivePermissions permissions, CancellationToken ct) =>
+            Task.FromResult(new InboxSourceResult<InboxAlert>([.. keys.Select(k => new InboxAlert(key, k, "/x", new Dictionary<string, string?>()))], false));
+    }
+
+    [Fact]
+    public async Task Alerts_order_by_source_keep_the_cheque_sources_own_order_and_sort_the_other_sources_by_key()
+    {
+        // S7 review Low: the tie order was only covered by the PostgreSQL test. The cheque source returns its keys earliest-due-first (NOT key order); low_stock returns keys unsorted.
+        var svc = new InboxService(null!, [], [new FakeAlertSource(InboxSources.Cheque, "ff", "11", "aa"), new FakeAlertSource(InboxSources.LowStock, "c", "a", "b")], null, TimeProvider.System);
+        var r = await svc.AlertsAsync(Guid.NewGuid(), Guid.NewGuid(), null!, default);
+        Assert.Equal(["cheque_due:ff", "cheque_due:11", "cheque_due:aa", "low_stock:a", "low_stock:b", "low_stock:c"], r.Items.Select(a => a.Source + ":" + a.Key));
     }
 }

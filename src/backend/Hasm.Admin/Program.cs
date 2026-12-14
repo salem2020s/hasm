@@ -62,7 +62,7 @@ using Npgsql;
 //   Hasm.Admin backup-signing-keygen  (Phase 4.3 slice 5: a new ECDSA P-256 backup signing key in Hasm__Backup__SigningKeyDirectory, owner-only, never overwrites; audited 2013)
 //   Hasm.Admin backup-keys <destination-dir>  (Phase 4.3 slice 5: every key directory as ONE encrypted, signed export; signing PUBLIC keys only; audited 2012)
 //   Hasm.Admin backup-retention-plan <root> [--destination <id>] [--json <file>]  (Phase 4.3 slice 6: the D-086 retention preview with every run's keep reasons; reads the databases; deletes nothing; audited 2014)
-//   Hasm.Admin backup-retention-apply <root>  (Phase 4.3 slice 6: automatic deletion, INACTIVE (D-137): refuses with retention_deletion_inactive, audited 2017)
+//   Hasm.Admin backup-retention-apply <root> [--destination <id>]  (Phase 4.3 slice 6: automatic deletion, INACTIVE (D-137): refuses with retention_deletion_inactive, audited 2017)
 //   Hasm.Admin backup-hold-place (--run <run-id> | --company <id> [--from <date>] [--to <date>]) --reason <text>  (a backup legal hold; never released by this tool; audited 2018)
 //   Hasm.Admin backup-hold-list
 //   Hasm.Admin encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>]
@@ -189,7 +189,10 @@ var validUsage = command switch
     "backup-signing-keygen" => args.Length == 1,
     "backup-keys" => args.Length == 2 && Path.IsPathFullyQualified(args[1]),
     "backup-retention-plan" => Path.IsPathFullyQualified(args.Length > 1 ? args[1] : "") && ParseRetentionPlanFlags(),
-    "backup-retention-apply" => args.Length == 2 && Path.IsPathFullyQualified(args[1]),
+    "backup-retention-apply" => Path.IsPathFullyQualified(args.Length > 1 ? args[1] : "") && ParseRetentionApplyFlags(),
+    // Owner-reserved workflows (CUTOVER-ACT, S8d-3): strictly parsed, then ALWAYS refused and audited (ClosedBackupCommands); nothing is read, filed or changed
+    "restore-cutover-request" or "restore-cutover-execute" or "restore-cutover-resume" or "backup-destination-retire-request" or "backup-destination-retire-approve"
+        or "backup-destination-attest" or "backup-destination-attest-revoke" or "backup-destination-confirm-independence" => ClosedBackupCommands.Parse(args, BackupAudit.Operator()) is not null,
     "backup-hold-place" => ParseHoldFlags(),
     "backup-hold-list" => args.Length == 1,
     "encryption-key-retirement-report" => ParseRetirementArgs(),
@@ -202,7 +205,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-approval-request <package.hup> --platform <p> --operator <administrator-login> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade|mfa-coverage-removal|mfa-coverage-membership-removal|mfa-coverage-offline-removal|user-reactivation> <company-id> --executor <login> [kind options; mfa-coverage-offline-removal takes --user --role and NO --executor] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> [--approval <id>] | revoke-journal-approver <login> <company-id> [--approval <id>] | revoke-fiscal-approver <login> <company-id> [--approval <id>] | revoke-cash-account-manager <login> <company-id> [--approval <id>] | revoke-cash-account-sensitive-viewer <login> <company-id> [--approval <id>] | revoke-commercial-document-closer <login> <company-id> [--approval <id>] | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin audit-export <system|company-id|business:company-id> --out <absolute file> [--from-seq N] [--to-seq M] | audit-export-verify <export file> [--checkpoint-dir <dir>] | audit-copy <export file> --dest <absolute dir> [--allow-incomplete] | audit-retention-report <stream> | audit-retention-preview <stream> --keep-days N | update-status --state-dir <abs> | update-approval-request <package.hup> --platform <p> --operator <administrator-login> | update-apply <package.hup> --trust <file> --state-dir <abs> --install-dir <abs> --platform <p> [--installed-version V] [--operator <administrator-login> --approval <request-id> --backup-root <abs>] | update-rollback --state-dir <abs> --install-dir <abs> | update-preflight <package.hup> --trust <file> [same stated facts as update-verify] [--install-dir <absolute dir>] [--db-space-ack <text>] | update-verify <package.hup> --trust <file> [--installed-version V] [--platform P] [--postgres-major N] [--system-level N] [--company-level N] [--desktop-version V] [--api-level N] | key-rotation-check [--max-age-days N] | support-bundle --out <dir> [--log-dir <dir>] [--passphrase-stdin] | layout-check --root <data-root> [--program-root <dir>] [--service-name N] [--service-account A] [--service-account-sid S] [--acl-json <file>] | init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | bootstrap-second-admin <target-login> --operator <first-administrator-login> | approval-request <login> <company-id> --role <company-admin|fiscal-approver|journal-approver|import-approver|cash-account-manager|cash-account-sensitive-viewer> --operator <administrator-login> | approval-request-access <role-create|role-permissions|membership|role-assignment|mfa-policy-downgrade|mfa-coverage-removal|mfa-coverage-membership-removal|mfa-coverage-offline-removal|user-reactivation> <company-id> --executor <login> [kind options; mfa-coverage-offline-removal takes --user --role and NO --executor] --operator <administrator-login> | approval-show <request-id> | approval-approve <request-id> --operator <administrator-login> [--confirm-hash <hash>] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> [--approval <id>] | revoke-journal-approver <login> <company-id> [--approval <id>] | revoke-fiscal-approver <login> <company-id> [--approval <id>] | revoke-cash-account-manager <login> <company-id> [--approval <id>] | revoke-cash-account-sensitive-viewer <login> <company-id> [--approval <id>] | revoke-commercial-document-closer <login> <company-id> [--approval <id>] | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> [--destination <id>] | restore-cutover-request|restore-cutover-execute|restore-cutover-resume and backup-destination-retire-request|retire-approve|attest|attest-revoke|confirm-independence (closed: they refuse and audit) | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 // H2 (Phase 4.1 S4): a command nobody classified (docs/PHASE-4.1-S4-PLAN.md section 7) is refused; PrivilegeRoutingTests fails for a command missing from ApprovalRouting.AdminCommands
@@ -920,6 +923,22 @@ try
             return await BackupKeyCommandAsync(command!, args, options, configuration, auditOptions);
         case "encryption-key-retirement-report":
             return await KeyRetirementCommandAsync(retirementRoots, retirementScopeAttested, options, configuration, planJson);
+        case "restore-cutover-request":
+        case "restore-cutover-execute":
+        case "restore-cutover-resume":
+        case "backup-destination-retire-request":
+        case "backup-destination-retire-approve":
+        case "backup-destination-attest":
+        case "backup-destination-attest-revoke":
+        case "backup-destination-confirm-independence":
+        {
+            // CUTOVER-ACT / S8d-3: closed. The refusal is the audited result; exit 3 like every closed gate.
+            var closed = ClosedBackupCommands.Parse(args, BackupAudit.Operator())!;
+            var closedTrail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
+            Console.Error.WriteLine($"{closed.Command} refused ({closed.RefusalCode}); nothing was read, filed or changed. This workflow is not activated.");
+            await TryAuditAsync(options.BuildSystemConnectionString(admin: true), closedTrail, closed.AuditEvent, closed.AuditDetail);
+            return 3;
+        }
         case "backup-retention-plan":
         case "backup-retention-apply":
         case "backup-hold-place":
@@ -1462,7 +1481,7 @@ static async Task<IReadOnlyList<CheckedDestination>> CheckedDestinationsAsync(st
     catch (BackupException ex) when (ex.Code is "destination_config_invalid" or "retention_below_minimum" or "symbolic_link_refused" or "destination_duplicate" or "destination_overlaps_source")
     {
         // D-188: a refused destination is audited (best effort: the command is refused anyway and nothing was written); the cause names an id, never a path
-        var id = ex.Cause is { } c && c.StartsWith("destination ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(c[12..], "^[a-z0-9-]{1,32}$") ? c[12..] : null;
+        var id = ex.Cause is { } c && c.StartsWith("destination ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(c[12..], @"^[a-z0-9-]{1,32}\z") ? c[12..] : null;
         try { await new SystemReplicaEvents(systemConnection, trail).RefusedAsync(id, ex.Code, CancellationToken.None); }
         catch (Exception audit) when (audit is AuditConfigurationException or AuditUnavailableException or NpgsqlException or InvalidOperationException) { Console.Error.WriteLine("The system audit event 2043 could not be written; the refusal stands."); }
         throw;
@@ -1663,6 +1682,21 @@ bool ParseRetentionPlanFlags()
     return true;
 }
 
+bool ParseRetentionApplyFlags()
+{
+    // backup-retention-apply <root> [--destination <id>]: the id is a label for the audit tokens; the gate stays closed (S8d-2), so nothing is read or deleted either way
+    for (var i = 2; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length) return false;
+        switch (args[i])
+        {
+            case "--destination" when retentionDestination is null && args[i + 1].Length is >= 1 and <= 64 && args[i + 1].All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_'): retentionDestination = args[i + 1]; break;   // the same id rule as backup-retention-plan
+            default: return false;
+        }
+    }
+    return true;
+}
+
 bool ParseReplicateArgs()
 {
     if (args.Length < 2 || !Path.IsPathFullyQualified(args[1])) return false;
@@ -1672,7 +1706,7 @@ bool ParseReplicateArgs()
         switch (args[i])
         {
             case "--run" when replicateRun is null && value is not null && BackupRunFiles.IsRunId(value): replicateRun = value; i++; break;
-            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9-]{1,32}$"): replicateDestination = value; i++; break;
+            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z0-9-]{1,32}\z"): replicateDestination = value; i++; break;
             case "--newest-first" when !replicateNewestFirst: replicateNewestFirst = true; break;
             default: return false;
         }
@@ -1688,7 +1722,7 @@ bool ParseVerifyArgs()
         var value = i + 1 < args.Length ? args[i + 1] : null;
         switch (args[i])
         {
-            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, "^[a-z0-9-]{1,32}$"): replicateDestination = value; i++; break;
+            case "--destination" when replicateDestination is null && value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"^[a-z0-9-]{1,32}\z"): replicateDestination = value; i++; break;
             case "--all" when !verifyAll: verifyAll = true; break;
             default: return false;
         }
@@ -1843,7 +1877,18 @@ static async Task<int> RetentionCommandAsync(string command, string[] args, Hasm
             }
             default: // backup-retention-apply
             {
-                var r = await service.ApplyAsync(args[1], BackupMaterialLoader.ServerTrust(backupOptions), backupOptions, trail, BackupAudit.Operator());
+                if (destinationId is not null)
+                {
+                    // L2: the destination must be CONFIGURED and the root given must be that destination's folder; anything else is refused before the (closed) apply is even attempted
+                    IReadOnlyList<BackupDestination> configuredDestinations;
+                    try { configuredDestinations = BackupDestinations.FromConfiguration(configuration); }
+                    catch (BackupException ex) { Console.Error.WriteLine($"backup-retention-apply refused ({ex.Code}). Fix Hasm__Backup__Destinations."); return BadConfig; }
+                    var wanted = configuredDestinations.FirstOrDefault(d => string.Equals(d.Id, destinationId, StringComparison.Ordinal));
+                    if (wanted is null) { Console.Error.WriteLine("backup-retention-apply refused (destination_unknown); nothing was deleted."); return BadConfig; }
+                    if (!string.Equals(Path.GetFullPath(args[1]).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(wanted.Path).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+                    { Console.Error.WriteLine("backup-retention-apply refused (destination_root_mismatch); nothing was deleted."); return BadConfig; }
+                }
+                var r = await service.ApplyAsync(args[1], BackupMaterialLoader.ServerTrust(backupOptions), backupOptions, trail, BackupAudit.Operator(), default, destinationId);
                 foreach (var id in r.Deleted) Console.WriteLine($"  deleted {id}");
                 foreach (var (id, code) in r.Skipped) Console.WriteLine($"  [SKIPPED] {id} {code}");
                 return r.Skipped.Count > 0 ? 8 : Ok;

@@ -405,8 +405,8 @@ public class LicenceStateTests
         Assert.Same(s1.EntitlementFile, PersistedLicenceState.Advance(s1, "HLIC2.a", Act, 3, Now)!.EntitlementFile);
         var s2 = PersistedLicenceState.Advance(s1, "HLIC2.c", Act, 4, Now.AddDays(-9))!;
         Assert.Equal(Now, s2.HighWater);                                // an earlier t_eff never lowers the stored high-water
-        var tok = new StatusTokenInfo(Now, Now, Now, Now, "good");
-        Assert.Same(tok, PersistedLicenceState.Advance(s1 with { VerifiedToken = tok }, "HLIC2.c", Act, 4, Now)!.VerifiedToken);
+        const string tok = "HSTS2.x";
+        Assert.Same(tok, PersistedLicenceState.Advance(s1 with { SignedStatusToken = tok }, "HLIC2.c", Act, 4, Now)!.SignedStatusToken);
     }
 
     // ------------------------------------------------------------------ enforcement policy

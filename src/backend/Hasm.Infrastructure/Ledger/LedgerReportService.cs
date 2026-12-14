@@ -487,10 +487,14 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
     {
         var list = new List<(Hasm.Infrastructure.Reporting.ReportDefinition, bool)>();
         foreach (var d in Hasm.Infrastructure.Reporting.ReportDefinitions.All)
-            if ((await ScopeAsync(userId, companyId, d.ViewPermission, ct)).Allowed && (d.AlsoRequiresView is null || (await ScopeAsync(userId, companyId, d.AlsoRequiresView, ct)).Allowed))
+            if ((await ScopeAsync(userId, companyId, d.ViewPermission, ct)).Allowed && await AlsoAllowedAsync(d, userId, companyId, ct))
                 list.Add((d, (await ScopeAsync(userId, companyId, d.ExportPermission, ct)).Allowed));
         return list;
     }
+
+    /// <summary>True when the definition has no second permission, or the caller holds at least one of its alternatives (L-1 of the LW-M14 review: a '|' list was once treated as one unknown code).</summary>
+    private async Task<bool> AlsoAllowedAsync(Hasm.Infrastructure.Reporting.ReportDefinition d, Guid userId, Guid companyId, CancellationToken ct)
+        => await d.AlsoAllowedAsync(async code => (await ScopeAsync(userId, companyId, code, ct)).Allowed);
 
     private async Task<ConfigResult<Hasm.Infrastructure.Reporting.ResolvedPeriod>> ResolveCoreAsync(Guid companyId, Hasm.Infrastructure.Reporting.ReportPeriodRequest request, CancellationToken ct)
     {

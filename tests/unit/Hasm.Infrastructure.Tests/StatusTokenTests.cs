@@ -305,16 +305,63 @@ public class StatusTokenTests
     public void WithToken_is_monotone()
     {
         var info = new StatusTokenInfo(Now, Now, Now, Now, "good");
-        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, info));
-        Assert.Null(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, info), info with { Status = "suspended" })); // equal time, different content
-        Assert.NotNull(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, info), info));                             // identical re-import
-        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, null!));
-        var st = new PersistedLicenceState("HLIC2.x", Act, 1, Now.AddDays(10), info);
-        Assert.Null(PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddSeconds(-1) }));
-        var n = PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddDays(1) })!;
+        const string Sg = "HSTS2.x";
+        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, Sg, info, null));
+        Assert.Null(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, Sg), Sg, info with { Status = "suspended" }, info)); // equal time, different content
+        Assert.NotNull(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now, Sg), Sg, info, info));                             // identical re-import
+        Assert.Null(PersistedLicenceState.WithToken(PersistedLicenceState.Empty, Sg, null!, null));
+        Assert.Null(PersistedLicenceState.WithToken(new PersistedLicenceState("HLIC2.x", Act, 1, Now), "", info, null));
+        var st = new PersistedLicenceState("HLIC2.x", Act, 1, Now.AddDays(10), Sg);
+        Assert.Null(PersistedLicenceState.WithToken(st, Sg, info with { ServerTime = Now.AddSeconds(-1) }, info));
+        var n = PersistedLicenceState.WithToken(st, Sg, info with { ServerTime = Now.AddDays(1) }, info)!;
         Assert.Equal(Now.AddDays(10), n.HighWater);
-        Assert.Equal(Now.AddDays(20), PersistedLicenceState.WithToken(st, info with { ServerTime = Now.AddDays(20) })!.HighWater);
+        Assert.Equal(Now.AddDays(20), PersistedLicenceState.WithToken(st, Sg, info with { ServerTime = Now.AddDays(20) }, info)!.HighWater);
     }
+
+    // review N1 (D-569): the stored token is the SIGNED string and is re-verified on every evaluation; a hand-edited row can never extend a subscription.
+    [Fact]
+    public void A_hand_edited_stored_token_cannot_turn_an_expired_subscription_back_to_full()
+    {
+        var r = new Rig(); var s = r.Svc(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        Assert.True(s.Import(r.Ent(Sub(5, Now.AddDays(20)))).Accepted);
+        r.C.T = Now.AddDays(400); s.Invalidate();
+        Assert.Equal(Capability.ReadOnly, s.Current(u).Capability);                 // expired
+        var edited = r.St.Value!;
+        string[] forged = [
+            "HSTS2.x",                                                                  // garbage
+            r.Tok(Tp("good", Now.AddDays(399), Now.AddDays(3000)), "lic-2026-1", ECDsa.Create(ECCurve.NamedCurves.nistP256)), // validly shaped, signed by an attacker key
+            r.Tok(Tp("good", Now.AddDays(399), Now.AddDays(3000)), "lic-unknown-9"),   // unknown key id
+        ];
+        foreach (var f in forged)
+        {
+            r.St.Value = edited with { SignedStatusToken = f }; s.Invalidate();
+            Assert.Equal(Capability.ReadOnly, s.Current(u).Capability);
+        }
+        // the genuine signed token (signed by the real key) IS honoured, which proves the path is live and the rejection above is the signature
+        r.St.Value = edited with { SignedStatusToken = r.Tok(Tp("good", Now.AddDays(399), Now.AddDays(3000))) }; s.Invalidate();
+        Assert.Equal(Capability.Full, s.Current(u).Capability);
+    }
+
+    [Fact]
+    public void A_stored_token_of_a_compromised_key_is_treated_as_absent_and_an_unsigned_row_shape_is_not_well_formed()
+    {
+        // D3: the ENTITLEMENT is signed by key A (stays valid), the TOKEN by key B; only B is later marked compromised, so the only thing that can change the outcome is the compromised-key rule for tokens
+        var r = new Rig(); var keyB = ECDsa.Create(ECCurve.NamedCurves.nistP256); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
+        EntitlementPublicKey[] both = [new("lic-2026-1", r.Key.ExportSubjectPublicKeyInfo()), new("lic-2026-2", keyB.ExportSubjectPublicKeyInfo())];
+        var s0 = new LicenceStateService(Build1, AppEditionCatalogue.Release1, both, new Binding(), r.St, r.C);
+        Assert.True(s0.Import(r.Ent(Sub(5, Now.AddDays(20)))).Accepted);
+        Assert.True(s0.ImportStatusToken(r.Tok(Tp("suspended"), "lic-2026-2", keyB)).Accepted);
+        Assert.Equal(SubscriptionState.Suspended, s0.Current(u).SubscriptionState);
+        EntitlementPublicKey[] compromised = [both[0], new("lic-2026-2", keyB.ExportSubjectPublicKeyInfo(), true)];
+        var comp = new LicenceStateService(Build1, AppEditionCatalogue.Release1, compromised, new Binding(), r.St, r.C);
+        var after = comp.Current(u);
+        Assert.Equal(Basis(after), EntitlementBasis.Subscription);                    // the entitlement (key A) still verifies
+        Assert.Equal(SubscriptionState.RenewalNotice, after.SubscriptionState);       // the compromised key's token is absent: the entitlement's own state, not Suspended
+        Assert.False((r.St.Value! with { EntitlementFile = null, ActivationId = null, HighestSerial = 0 }).IsWellFormed); // a token without an entitlement
+        Assert.False((r.St.Value! with { SignedStatusToken = "not-a-token" }).IsWellFormed);
+    }
+
+    private static EntitlementBasis Basis(LicenceSnapshot s) => s.Basis;
 
     [Fact]
     public void Activation_response_is_accepted_atomically_with_entitlement_and_token()
@@ -322,7 +369,7 @@ public class StatusTokenTests
         var r = new Rig(); var s = r.Svc();
         var res = s.AcceptActivationResponse(new(Act, Lic, r.Ent(Sub()), r.Tok(Tp("good"))));
         Assert.True(res.Accepted, res.Code); Assert.Equal(1, r.St.Saves);
-        Assert.NotNull(r.St.Value!.VerifiedToken); Assert.Equal(Act, r.St.Value.ActivationId);
+        Assert.NotNull(r.St.Value!.SignedStatusToken); Assert.Equal(Act, r.St.Value.ActivationId);
         Assert.Equal(Capability.Full, s.Current(new UsageSnapshot(1, 1, 1, 1, 0, true)).Capability);
     }
 
@@ -389,9 +436,9 @@ public class StatusTokenTests
         // the verifier fills the binding from the signed payload
         var v = V(r, r.Tok(Tp("good")));
         Assert.Equal((Lic, Act, Thumb), (v.Info!.LicenceId, v.Info.ActivationId, v.Info.InstallationKey));
-        // a stored token of another licence (hand-edited row) is ignored on read: the service shows the entitlement's own state, not Suspended
+        // a stored token of another licence (a real signed token for a different licence) is ignored on read: the service shows the entitlement's own state, not Suspended
         var (rr, s) = Imported(); var u = new UsageSnapshot(1, 1, 1, 1, 0, true);
-        rr.St.Value = rr.St.Value! with { VerifiedToken = new StatusTokenInfo(Now, Now.AddDays(300), Now.AddDays(30), Now.AddDays(90), "suspended", "lic-other-1", Act, Thumb) };
+        rr.St.Value = rr.St.Value! with { SignedStatusToken = rr.Tok(Tp("suspended") with { LicenceId = "lic-other-1" }) };
         s.Invalidate();
         Assert.Equal(SubscriptionState.Active, s.Current(u).SubscriptionState);
     }

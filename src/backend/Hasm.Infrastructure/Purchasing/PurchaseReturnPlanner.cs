@@ -61,7 +61,7 @@ public sealed record PurchaseReturnPlanResult(PurchaseReturnPlan? Plan, string? 
 /// </summary>
 public static class PurchaseReturnPlanner
 {
-    public static PurchaseReturnPlanResult Plan(PurchaseReturnOriginal? o, PurchaseReturnInput r, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount)
+    public static PurchaseReturnPlanResult Plan(PurchaseReturnOriginal? o, PurchaseReturnInput r, IReadOnlyDictionary<Guid, TaxDeclaration> taxes, Guid? grniAccountId, ValidatedSupplierLiabilityAccount? supplierControlAccount, bool? forcedInvoiced = null)
     {
         if (o is null) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.OriginalRequired);
         if (r.Quantity <= 0m) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.NonPositiveQuantity);
@@ -81,7 +81,13 @@ public static class PurchaseReturnPlanner
         var invoicedAvailable = o.QuantityInvoiced - o.ReturnedInvoicedQuantity;
         if (r.Quantity > uninvoicedAvailable + invoicedAvailable) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.QuantityExceedsReturnable);
         bool invoiced;
-        if (uninvoicedAvailable >= r.Quantity) invoiced = false;
+        if (forcedInvoiced is bool forced)
+        {
+            // E-1 (D-601): the pool is chosen by explicit lineage (PurchaseReturnLineageResolver), never by a built-in order; the chosen pool must hold the whole quantity
+            invoiced = forced;
+            if (r.Quantity > (forced ? invoicedAvailable : uninvoicedAvailable)) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.QuantityExceedsReturnable);
+        }
+        else if (uninvoicedAvailable >= r.Quantity) invoiced = false;
         else if (uninvoicedAvailable <= 0m) invoiced = true;
         else return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SpansInvoicedAndUninvoiced);
         if (supplierControlAccount is null && invoiced) return PurchaseReturnPlanResult.Refuse(PurchaseReturnRefusal.SupplierControlAccountMissing);
