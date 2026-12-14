@@ -8,6 +8,8 @@ Status: PERMANENT shared register (owner directive 2026-12-06, D-461). The bindi
 | `track:claude` | Claude (Technical Lead, integration and merge authority) | architecture, roadmap, backend, APIs, accounting, inventory, schema and migrations, security, installation and deployment, CI, independent review of every Codex PR, merging | waits for Codex on unrelated work |
 | `track:codex` | Codex (UI/UX Design and Implementation Engineer) | production UI/UX implementation of assigned tasks, design fidelity, shell and workspace, calculator presentation, field sizing, tables and navigation, report presentation, localization/accessibility, visual and geometry tests | merges its own PR; edits protected files without the owner label process; touches files reserved by Claude |
 
+**Responsibility redistribution (owner directive 2026-12-13; a redistribution, not a waiver of any test or gate).** Codex focuses on UI/UX design, frontend implementation, design fidelity, frontend unit tests, mock-API tests, Playwright UI tests, accessibility and geometry validation, and may PREPARE real-backend E2E scenarios (ids, role, preconditions, expected outcomes) and exact-head handover evidence. Claude owns PostgreSQL provisioning, Docker/disposable-database infrastructure, database integration and migration tests, heavy real-backend E2E execution (via the approved validation infrastructure, `docs/CLOUD-PG-VALIDATION.md`), independent review, final CI and merging. Codex does not troubleshoot PostgreSQL, provisioning, Docker or storage; it labels branch-scoped browser evidence as mock transport until Claude posts the real-backend result for the exact head. Codex continues dependency-ready UI work without waiting for that validation. Documentation-only main merges may reuse suite evidence when tree equality of every validation input is shown (both SHAs and the diff command stated); hosted CI and the independent review still run on the exact head. The lead selects and schedules tasks and prevents overlap.
+
 Neither track needs routine owner approval for its own work; Claude's independent review of every Codex PR is mandatory and is not an approval Codex or the owner must give. Protected files and the never-self-merged list are unchanged (CLAUDE.md, Autonomous merge policy).
 
 ## (b) How each agent discovers work (a GitHub comment does not start a session)
@@ -192,6 +194,7 @@ Status: S2c (D-478) SERVES the RECEIPT part and S2d (D-479) the ISSUE and TRANSF
 ## (h) Change log
 | Date | Change |
 |---|---|
+| 2026-12-13 | Responsibility redistribution (owner directive): real-backend E2E and PostgreSQL/Docker infrastructure are Claude's; Wave 3 real-backend validation transferred (issue 741). |
 | 2026-12-06 | Register created (D-461). Rows reflect main 0d6c20f3 and the open PRs read via REST. |
 | 2026-12-06 | PR 550 review fixes: reviewer rule, audit trigger, merged rows refreshed, main CI step, pin-closing procedure, pagination. |
 | 2026-12-06 | Phase 3.8C S2.0: section (i) added (S2 tracked-item API contract, Claude-owned, contract only; D-467). |
@@ -225,3 +228,13 @@ Next tasks (Codex, in order): (1) Wave 0 re-verification of every batch row agai
 **Register sync 2026-12-13 (3; lead; GitHub state at main `8c461e4a`).** PR 762 (`702d27de`, head `c3331a4f`), PR 763 (`b6c3e9d9`, head `324ba2b8`) and PR 764 (`8c461e4a`, head `adb824c8`): MERGED. The lead reservation of the Wave 2 follow-up files (`fieldRoleEligibility.test.ts`, `PinnedCommandsDialog.tsx` register entry, the `--commercial-card-columns` block in `apps/web/src/app.css`, `e2e-qa/sealedCardGeometry.spec.ts`, tracker rows A5/L11-QTY) is RELEASED because #762 merged. UI-MOD-WAVE3 gains T4b per the [#741 comment 7666794650](https://github.com/salem2020s/hasm/issues/741#issuecomment-7666794650) (notification renderer for cheque alerts, required before the NC-S7 branch `claude/nc-s7-cheques` can merge); status IN_PROGRESS per issue 741. Post-merge main CI: `702d27de` and `b6c3e9d9` VERIFIED (b6c3e9d9 after one re-run: flaky NC_T_12, V-24); `8c461e4a` NOT VERIFIED (in progress when read).
 
 **Register sync 2026-12-13 (later; lead; GitHub state at main `7d159597`).** UI-MOD-WAVE1 and NC-D1 rows are MERGED (PR #756, PR #751 merged as 9c9b876d). UI-MOD-WAVE3 assigned to Codex (row above; base `7d159597`; status ASSIGNED, IN_PROGRESS is recorded by Codex on #741 on start). The Wave 2 follow-ups branch `claude/ui-wave2-followups` (PR #762, open, head `c3331a4f`) holds lead-reserved files until it merges. Post-merge main CI: `8afdad7a` all runs completed success or skipped (verified via `gh api actions/runs`); `7d159597` Backend and E2E full-stack were still in progress when read, so NOT VERIFIED.
+
+## (l) Claude Local reservations (owner directive 2026-12-13; policy: `docs/LOCAL-WORKER-ALLOCATION.md`)
+| Phase | Owner | Code areas reserved (other tracks do not start overlapping work) | Package | State |
+|---|---|---|---|---|
+| 3.8E inventory reports and cost-of-sales | Claude Local | `src/backend/Hasm.Infrastructure/Reporting/*`, inventory report services, `src/backend/Hasm.Api/Company/*Report*`, new tests, `docs/evidence/lw-m1/3.8E/*` | LW-M1 | RESERVED |
+| 3.23 operational reports (not depending on 3.17) | Claude Local | same Reporting areas for branch, cost-centre and tax reports, `docs/evidence/lw-m1/3.23/*` | LW-M1 | RESERVED |
+| 4.4 signed manual updates (apply/rollback) | Claude Local | `src/backend/Hasm.Infrastructure/Updates/*`, new Admin command files, `docs/PHASE-4.4.md`, `docs/evidence/lw-m1/4.4/*` | LW-M1 | RESERVED |
+| 3.21 recurring run service | Claude Local | `src/backend/Hasm.Infrastructure/Recurring/*` (run service on 0073) | LW-M1 | RESERVED, starts after migrations 0072 to 0075 merge |
+| 3.26 print/document designer backend | Claude Local | print template service on 0075, rendering engine, print endpoints | LW-M1 | RESERVED, starts after the same merge |
+| 3.20 binding conditions V-36, 5.1 stage 3 | Claude Local | `BankReconciliation/*` service layer, `tools/loadtest/*` | LW-M1 | RESERVED |

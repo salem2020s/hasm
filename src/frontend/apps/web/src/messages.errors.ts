@@ -132,6 +132,15 @@ const ar2 = dual({
   counter_account_not_postable: "الحساب المقابل حساب مجموعة ولا يقبل الترحيل.",
   counter_account_inactive: "الحساب المقابل غير نشط.",
   counter_account_currency_not_base: "الحساب المقابل يجب أن يكون بالعملة الأساسية.",
+  // attachment scan evidence and storage quota (Phase 3.12, company 0072; owner Q3=B: a file without positive scan evidence is never served)
+  attachment_quarantined: "تعذّر تنزيل الملف لأنه لم يثبت بعد أنه سليم من البرمجيات الخبيثة؛ يبقى محجوباً إلى أن يؤكد الفحص سلامته.",
+  scanner_not_enabled: "فحص البرمجيات الخبيثة غير مفعّل، فلا يمكن إعادة فحص الملف.",
+  no_release_request: "لا يوجد طلب إفراج مفتوح لهذا الملف.",
+  positive_required: "يجب أن تكون القيمة أكبر من صفر.",
+  quota_request_refused: "رُفض طلب زيادة حصة التخزين.",
+  quota_decision_refused: "رُفض قرار طلب حصة التخزين.",
+  quota_lower_refused: "رُفض تخفيض حصة التخزين.",
+  quota_request_not_found: "طلب حصة التخزين غير موجود.",
 });
 
 const en2 = dual({
@@ -254,6 +263,15 @@ const en2 = dual({
   counter_account_not_postable: "The counter account is a group account and cannot be posted to.",
   counter_account_inactive: "The counter account is not active.",
   counter_account_currency_not_base: "The counter account must be in the base currency.",
+  // attachment scan evidence and storage quota (Phase 3.12, company 0072; owner Q3=B: a file without positive scan evidence is never served)
+  attachment_quarantined: "The file cannot be downloaded because it has not been confirmed free of malware. It stays blocked until a scan confirms it is safe.",
+  scanner_not_enabled: "Malware scanning is not enabled, so the file cannot be rescanned.",
+  no_release_request: "There is no open release request for this file.",
+  positive_required: "The value must be greater than zero.",
+  quota_request_refused: "The storage quota increase request was refused.",
+  quota_decision_refused: "The decision on the storage quota request was refused.",
+  quota_lower_refused: "The storage quota reduction was refused.",
+  quota_request_not_found: "The storage quota request was not found.",
 });
 
 export const serviceErrorsAr: Record<string, string> = {
@@ -294,6 +312,7 @@ export const serviceErrorsAr: Record<string, string> = {
   "error.operation_mismatch": "الموافقة صدرت لنوع آخر من الإجراءات.",
   "error.epoch_mismatch": "الموافقة صدرت قبل استعادة سابقة للنظام ولم تعد صالحة.",
   "error.approver_no_longer_eligible": "لم يعد الموافق مؤهلًا لمنح هذه الموافقة.",
+  "error.requester_no_longer_eligible": "لم يعد مقدّم الطلب مؤهلًا؛ لا يمكن تنفيذ هذه الموافقة.",
   "error.approval_integrity_failed": "فشل التحقق من سلامة طلب الموافقة، فلم يُنفَّذ الإجراء. سُجّل ذلك في سجل التدقيق.",
   "error.approval_key_unavailable": "مفتاح التحقق من الموافقات غير متاح على الخادم، فلم يُنفَّذ الإجراء.",
   "error.cooling_off": "ما زالت فترة الانتظار المطلوبة بعد الموافقة جارية؛ أعد المحاولة لاحقًا.",
@@ -379,6 +398,7 @@ export const serviceErrorsEn: Record<string, string> = {
   "error.operation_mismatch": "The approval was granted for another kind of action.",
   "error.epoch_mismatch": "The approval predates an earlier restore of the system and is no longer valid.",
   "error.approver_no_longer_eligible": "The approver is no longer eligible to give this approval.",
+  "error.requester_no_longer_eligible": "The requester is no longer eligible; this approval cannot be carried out.",
   "error.approval_integrity_failed": "The approval request failed its integrity check, so the action was not carried out. This is recorded in the audit trail.",
   "error.approval_key_unavailable": "The key that verifies approvals is not available on the server, so the action was not carried out.",
   "error.cooling_off": "The waiting period required after approval is still running; try again later.",

@@ -641,6 +641,7 @@ public class MigrationGuardTests
         Assert.Null(analysis.Violation);
         Assert.Equal([(TrackingEntryTable, "c_f3e0bb7a"), (TrackingEntryTable, "c_f03579cb")], analysis.DroppedNotNull);
         Assert.Null(MigrationGuard.NotNullDropProblem(MigrationGuard.ApprovedNotNullDrops, m.Name, m.Checksum, analysis));
+        Assert.Null(MigrationGuard.NotNullDropProblem(MigrationGuard.ApprovedNotNullDrops, m.Name, m.Checksum, analysis, MigrationSet.Company, 61));
         MigrationScript.Validate(MigrationScript.LoadEmbeddedCompany());
     }
 
@@ -699,17 +700,17 @@ public class MigrationGuardTests
     public void Every_other_drop_and_every_other_form_of_the_not_null_drop_stays_refused(string sql) => Assert.Throws<MigrationException>(() => P(sql));
 
     [Fact]
-    public void A_not_null_drop_text_inside_a_real_comment_is_ignored()
+    public void A_not_null_drop_text_inside_a_line_comment_is_ignored_and_inside_a_block_comment_is_refused_V14_L1()
     {
         P("-- ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;\nCREATE TABLE x (a int);");
-        P("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);");
+        Assert.Contains("not a whole top-level statement", Refused("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);"));
     }
 
     [Fact]
     public void The_problem_check_is_bound_to_migration_checksum_table_and_column_each_on_its_own()
     {
         var analysis = MigrationGuard.Analyze("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;");
-        var entry = new GuardNotNullDrop("0002_x.sql", "abc", "t_a", "c_a", "test");
+        var entry = new GuardNotNullDrop(MigrationSet.Company, 2, "0002_x.sql", "abc", "t_a", "c_a", "test");
         Assert.Null(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis));
         Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0003_x.sql", "abc", analysis));
         Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abd", analysis));
@@ -717,5 +718,35 @@ public class MigrationGuardTests
         Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Column = "c_b" }], "0002_x.sql", "abc", analysis));
         Assert.NotNull(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", analysis));
         Assert.Null(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", MigrationGuard.Analyze("SELECT 1;")));
+    }
+
+    [Fact]
+    public void V14_L2_the_entry_is_bound_to_set_and_version_when_they_are_known()
+    {
+        var analysis = MigrationGuard.Analyze("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;");
+        var entry = new GuardNotNullDrop(MigrationSet.Company, 2, "0002_x.sql", "abc", "t_a", "c_a", "test");
+        Assert.Null(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.System, 2));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Unspecified, 2));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis, MigrationSet.Company, 3));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Set = MigrationSet.System }], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Version = 9 }], "0002_x.sql", "abc", analysis, MigrationSet.Company, 2));
+    }
+
+    [Fact]
+    public void V14_L2_the_same_approved_text_under_another_set_or_number_is_refused_in_the_ordered_set()
+    {
+        var m = Embedded(61);
+        Assert.Throws<MigrationException>(() => MigrationGuard.EnsureAcceptableSet([m with { Set = MigrationSet.System }]));
+        Assert.Throws<MigrationException>(() => MigrationGuard.EnsureAcceptableSet([m with { Set = MigrationSet.Company, Version = 62 }]));
+    }
+
+    [Theory]
+    [InlineData("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;")]
+    [InlineData("SELECT 'ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL'; ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;")]
+    [InlineData("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);")]
+    public void V14_L1_a_raw_not_null_drop_text_that_is_not_an_accepted_statement_is_refused(string sql)
+    {
+        Assert.NotNull(MigrationGuard.Analyze(sql).Violation);
     }
 }

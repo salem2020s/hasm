@@ -383,7 +383,28 @@ try {
     };
     approvalBroker = createServer((req, res) => {
       const answer = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-      if (req.method !== "POST" || req.url !== "/approve" || req.headers["x-broker-token"] !== brokerToken) return answer(403, { error: "forbidden" });
+      if (req.method !== "POST" || !["/approve", "/seed-fixture-role-permissions"].includes(req.url) || req.headers["x-broker-token"] !== brokerToken) return answer(403, { error: "forbidden" });
+      if (req.url === "/seed-fixture-role-permissions") {
+        // TEST-ONLY fixture seeding (E2E-017). company.cheques.view / company.receivables.view are in NO preset (not even Company Administrator, fail-closed) and the API refuses to create or edit a role
+        // with a permission its actor does not hold company-wide (cannot_grant_permission), so no API path can ever grant them. The harness - the disposable-database owner, never the API or the specs -
+        // adds exactly these two codes to a NON-PRESET role of company A that the spec already created and assigned through the real API (so the assignment, scope epoch and membership are genuine).
+        // No production guard, endpoint or permission is touched; the production runtime role stays unprivileged.
+        let rawSeed = "";
+        req.on("data", (d) => { rawSeed += d; if (rawSeed.length > 1024) req.destroy(); });
+        req.on("end", () => {
+          let roleId;
+          try { roleId = JSON.parse(rawSeed).roleId; } catch { return answer(400, { error: "invalid_json" }); }
+          if (typeof roleId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roleId)) return answer(400, { error: "invalid_request" });
+          const sql = `WITH r AS (SELECT c_59b19fa5 AS id FROM t_359332ac WHERE c_59b19fa5 = '${roleId}' AND c_0f3f541d = '${companies.a}' AND c_65735af7 IS NULL),\n`
+            + `ins AS (INSERT INTO t_3e3d4119 (c_0258a1a8, c_27be2f9e) SELECT r.id, p FROM r, unnest(ARRAY['company.cheques.view','company.receivables.view']) AS p ON CONFLICT DO NOTHING RETURNING 1)\n`
+            + `SELECT count(*) FROM r;\n`;
+          const r = run("psql", ["-h", pgAdmin.host, "-p", pgAdmin.port, "-U", pgAdmin.user, "-d", S.sysDb, "-v", "ON_ERROR_STOP=1", "-X", "-q", "-t", "-A"], {
+            env: { PATH: process.env.PATH, PGPASSWORD: pgAdmin.password }, input: sql, logName: "psql" });
+          if (r.status !== 0) return answer(500, { error: "seed_failed" });
+          return r.stdout.trim() === "1" ? answer(200, { seeded: true }) : answer(404, { error: "role_not_found" });
+        });
+        return;
+      }
       let raw = "";
       req.on("data", (d) => { raw += d; if (raw.length > 8192) req.destroy(); });
       req.on("end", () => {

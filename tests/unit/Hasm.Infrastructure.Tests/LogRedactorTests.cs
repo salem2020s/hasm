@@ -265,9 +265,16 @@ public class LogRedactorTests
         var sep = Path.DirectorySeparatorChar;
         var hits = Directory.EnumerateFiles(Path.Combine(root!, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains(sep + "obj" + sep) && !p.Contains(sep + "bin" + sep) && !p.EndsWith("LogRedactor.cs"))
-            .Where(p => re.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName).ToList();
-        // S2 adoption (file log sink) and S5 (support bundle); Admin Program.cs references SupportBundle only. A new user must be added here deliberately after review.
-        Assert.Equal(new[] { "SupportBundle.cs", "WindowsServiceHost.cs" }, hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
+            .Where(p => re.IsMatch(File.ReadAllText(p))).Select(p => Path.GetRelativePath(Path.Combine(root!, "src", "backend"), p).Replace('\\', '/')).ToList();
+        // Intent of this pin: it tracks exactly which production files may depend on the redactor, so that every new user (and every
+        // change in who relies on its guarantees) is added here deliberately after review, never silently.
+        // Users: WindowsServiceHost.cs (S2 service-mode file sink), RedactingLoggerProvider.cs (S2 P1, every non-service run mode of
+        // Hasm.Api), SupportBundle.cs (S5), Program.cs = Hasm.Admin/Program.cs (S2 P3: printed failure messages; Hasm.Api/Program.cs
+        // references it only for the redacted startup-failure line, PR 783 review Low (1)); S6/S5 (LW-47, reviewed in docs/review-records/LW-47-review.md M-4):
+        // AlertChannel.cs and SmtpAlertSender.cs (alert message and mail body), SupportBundleSections.cs (health and schema sections).
+        // compared by path under src/backend (PR 783 review Low (5)), so Hasm.Api/Program.cs cannot stand in for Hasm.Admin/Program.cs
+        Assert.Equal(new[] { "Hasm.Admin/Program.cs", "Hasm.Api/Hosting/RedactingLoggerProvider.cs", "Hasm.Api/Hosting/WindowsServiceHost.cs", "Hasm.Infrastructure/Alerts/AlertChannel.cs", "Hasm.Infrastructure/Alerts/SmtpAlertSender.cs", "Hasm.Infrastructure/Diagnostics/SupportBundle.cs", "Hasm.Infrastructure/Diagnostics/SupportBundleSections.cs" },
+            hits.OrderBy(h => h, StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
@@ -284,5 +291,31 @@ public class LogRedactorTests
         Assert.DoesNotContain("Cnry-Fw", LogRedactor.RedactText("password\uA789 Cnry-Fw-1a2b3c4d"));
         // ordinary timestamps and prose are not pgpass lines
         Assert.Equal("2026-12-12 10:30:15 started", LogRedactor.RedactText("2026-12-12 10:30:15 started"));
+    }
+
+    [Fact]
+    public void Startup_failure_line_is_redacted_and_has_no_stack_trace_PR783()
+    {
+        var line = LogRedactor.DescribeFailure(new InvalidOperationException("bind failed password=Cnry-Start-1a2b3c4d"));
+        Assert.DoesNotContain("Cnry-Start", line);
+        Assert.Contains("InvalidOperationException", line);
+        Assert.DoesNotContain("\n", line);
+    }
+
+    [Fact]
+    public void A_split_name_fragment_that_is_a_long_sensitive_word_run_is_found_LW47_Q1()
+    {
+        Assert.DoesNotContain("ZZVAL1", LogRedactor.RedactText("oauth2clientpass\nword=ZZVAL1"));
+        Assert.DoesNotContain("ZZVAL1", LogRedactor.RedactText("PrimaryDatabase1Pass\nword=ZZVAL1"));
+        // the P-1 protection stays: a hex run is still not folded into a name
+        var hex = new string('a', 8) + "1234567890abcdef" + "0123";
+        Assert.DoesNotContain(hex + "token", LogRedactor.RedactText("id " + hex + "\ntoken: 1"));
+    }
+
+    private static string FindRoot()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "backend", "Hasm.slnx"))) root = Path.GetDirectoryName(root);
+        return root!;
     }
 }
