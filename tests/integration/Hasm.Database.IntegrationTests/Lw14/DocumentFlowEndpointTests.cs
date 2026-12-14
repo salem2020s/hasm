@@ -13,9 +13,10 @@ public abstract class DocumentFlowTestBase : Lw14TestBase
 {
     protected static readonly string[] View = [PermissionCatalog.Codes.CommercialView];
     protected Guid BranchA, BranchB, Party, Approver;
-    protected CommercialDocumentView Order = null!, D1 = null!, D2 = null!, Inv = null!, Ret = null!;
+    protected CommercialDocumentView Order = null!, D1 = null!, D2 = null!, Ret = null!;
+    protected new CommercialDocumentView Inv = null!;
 
-    protected Task Start() => StartLw14Async(s => s.AddHasmDocumentFlow(), e => e.MapDocumentFlowEndpoints());
+    protected new Task Start() => StartLw14Async(s => s.AddHasmDocumentFlow(), e => e.MapDocumentFlowEndpoints());
 
     private static DocumentLinkInput Link(Guid from, Guid to, decimal qty, string key, CommercialLinkKind kind) => new(from, 1, to, 1, (int)kind, qty, key);
 

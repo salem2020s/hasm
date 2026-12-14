@@ -29,6 +29,7 @@ public sealed class UpdateDatabaseStepsTests : IDisposable
         // an autovacuum worker on the live database is a superuser backend: signalling it gives 42501 (hosted CI flake); only client sessions are terminated
         Assert.Contains("backend_type = 'client backend'", NpgsqlUpdateDatabaseOps.TerminateClientBackendsSql, StringComparison.Ordinal);
         Assert.Contains("datname = @d", NpgsqlUpdateDatabaseOps.TerminateClientBackendsSql, StringComparison.Ordinal);
+        Assert.Contains("pid <> pg_backend_pid()", NpgsqlUpdateDatabaseOps.TerminateClientBackendsSql, StringComparison.Ordinal);   // the rename path (TerminateDatabaseSessionsAsync) uses this same constant (review Low)
     }
 
     // ---------------------------------------------------------------- fixtures

@@ -23,7 +23,7 @@ public class DocumentMovementEndpointTests : Lw14TestBase
     private Guid A, B, C1, C2, Sup, I1, U1, I2, U2, WhA, Approver;
     private CommercialDocumentView S1 = null!, S2 = null!, R1 = null!, P1 = null!, P2 = null!;
 
-    private Task Start() => StartLw14Async(s => s.AddHasmDocumentMovementReport(), e => e.MapDocumentMovementEndpoints());
+    private new Task Start() => StartLw14Async(s => s.AddHasmDocumentMovementReport(), e => e.MapDocumentMovementEndpoints());
 
     private static decimal Vat(decimal net) => Math.Round(net * 0.16m, 2, MidpointRounding.AwayFromZero);
 
@@ -105,7 +105,7 @@ public class DocumentMovementEndpointTests : Lw14TestBase
         Assert.Equal(1, Total(sales, "sales_invoice").GetProperty("documents").GetInt32());
         Assert.DoesNotContain(S2.Id.ToString(), (await Get(Q("sales"), onlyA)).Body);
         Assert.Equal(Money(22m), Total(J((await Get(Q("purchase"), onlyA)).Body), "supplier_invoice").GetProperty("net").GetString());
-        Assert.False(J((await Get(Q("purchase"), onlyA)).Body).GetProperty("totals").EnumerateArray().Any(t => t.GetProperty("docType").GetString() == "purchase_return"));
+        Assert.DoesNotContain(J((await Get(Q("purchase"), onlyA)).Body).GetProperty("totals").EnumerateArray(), t => t.GetProperty("docType").GetString() == "purchase_return");
         // asking for a branch the caller cannot see yields nothing (never the other branch's figures)
         Assert.Equal(0, J((await Get(Q("sales", $"&branchId={B}"), onlyA)).Body).GetProperty("totals").GetArrayLength());
         // sales view only: the purchase family is refused (403); commercial view alone is refused for both
@@ -192,12 +192,12 @@ public class DocumentMovementEndpointTests : Lw14TestBase
         var p = J((await Get(Q("purchase"), cookie)).Body);
         Assert.False(p.GetProperty("complete").GetBoolean());
         Assert.Equal([P1.Id], p.GetProperty("unverifiedDocumentIds").EnumerateArray().Select(x => x.GetGuid()).ToList());
-        Assert.False(p.GetProperty("totals").EnumerateArray().Any(t => t.GetProperty("docType").GetString() == "supplier_invoice"));
+        Assert.DoesNotContain(p.GetProperty("totals").EnumerateArray(), t => t.GetProperty("docType").GetString() == "supplier_invoice");
         // a tampered pricing snapshot of a sales line is detected as well
         await Sql($"ALTER TABLE {CL.Table} DISABLE TRIGGER USER; UPDATE {CL.Table} SET {CDS.PricingHash} = repeat('b', 64) WHERE {CL.DocumentId} = '{R1.Id}'; ALTER TABLE {CL.Table} ENABLE TRIGGER USER;");
         var s2 = J((await Get(Q("sales"), cookie)).Body);
         Assert.Contains(R1.Id, s2.GetProperty("unverifiedDocumentIds").EnumerateArray().Select(x => x.GetGuid()));
-        Assert.False(s2.GetProperty("totals").EnumerateArray().Any(t => t.GetProperty("docType").GetString() == "sales_return"));
+        Assert.DoesNotContain(s2.GetProperty("totals").EnumerateArray(), t => t.GetProperty("docType").GetString() == "sales_return");
     }
 
     [PostgresFact]

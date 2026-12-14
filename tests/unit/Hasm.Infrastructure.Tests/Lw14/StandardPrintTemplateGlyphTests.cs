@@ -53,7 +53,7 @@ public class StandardPrintTemplateGlyphTests
                     foreach (var rune in run.Text.EnumerateRunes())
                     {
                         if (rune.Value == ' ') continue;
-                        Assert.True(face.ContainsGlyph(rune.Value), $"'{run.Text}' ({tag}, {type}/{paper}/{language}, bold={bold}, run={run.Kind}): U+{rune.Value:X4} has no glyph in the engine face and would render as a box");
+                        Assert.True(new SkiaSharp.SKFont(face).GetGlyph(rune.Value) != 0, $"'{run.Text}' ({tag}, {type}/{paper}/{language}, bold={bold}, run={run.Kind}): U+{rune.Value:X4} has no glyph in the engine face and would render as a box");
                         checkedAny++;
                     }
                 }

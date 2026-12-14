@@ -13,7 +13,7 @@ public class DocumentMovementIsolationTests : Lw14TestBase
     private const string R = "/api/v1/company/document-reports/movement";
     private static readonly string[] Codes = [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.SalesView, PermissionCatalog.Codes.PurchasingView];
 
-    private Task Start() => StartLw14Async(s => s.AddHasmDocumentMovementReport(), e => e.MapDocumentMovementEndpoints());
+    private new Task Start() => StartLw14Async(s => s.AddHasmDocumentMovementReport(), e => e.MapDocumentMovementEndpoints());
 
     [PostgresFact]
     public async Task A_session_never_reads_another_company_and_selecting_a_foreign_company_is_refused()

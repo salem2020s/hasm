@@ -29,7 +29,7 @@ While the per-company tracked-posting gate is OFF (its default; nothing in this 
 - `PUT /{id}` body (max 4 KB): `{ reference?, reason }`, `If-Match` = revision. Draft only; lines, warehouse and date are never edited (cancel and create anew).
 - `POST /{id}/submit`, `POST /{id}/approve`: no body, `If-Match` required. Approve posts the quantities (one audit event 1197).
 - `POST /{id}/cancel` body `{ reason }`; `POST /{id}/reject` body `{ note }`; `If-Match` required.
-- `GET /{id}` -> document; `GET /?status=1..5&skip&take` -> `{ items: [document] }` newest first (take 1..200, default 50). A mistyped `status`, `skip` or `take` is `400 invalid_value`, never dropped.
+- `GET /{id}` -> document; `GET /?status=1..5&skip&take` -> `{ items: [document] }` newest first (take 1..200, default 50). A `status` outside 1..5 and a `skip` or `take` that is not an unsigned integer (including a negative one) is `400 invalid_value`, never dropped; an unsigned `take` outside 1..200 (0 or above 200) is CLAMPED by the service to 1..200, not refused.
 
 ## Refusals (stable codes, both locales in `messages.stock.ts`)
 - `400 invalid_if_match` (malformed header); `400 validation_failed` with `fields[]` (`required`, `too_long`, `invalid_characters`, `invalid_quantity`, `too_many_lines`, and the field codes `warehouse_not_found` (field `warehouseId`) and `item_not_found` (field `lines[i].itemId`)); malformed JSON is a framework `400`. Unknown JSON members are ignored (the same binding as the expiry correction).

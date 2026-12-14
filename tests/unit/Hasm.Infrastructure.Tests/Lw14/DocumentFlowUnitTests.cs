@@ -41,7 +41,7 @@ public class DocumentFlowUnitTests
         var chain = Enumerable.Range(1, 12).Select(i => L(i, i, i + 1)).ToList();
         var cut = await Build(1, 3, chain);
         Assert.Equal(4, cut.Nodes.Count); Assert.True(cut.Truncated); Assert.Equal(3, cut.Edges.Count);
-        Assert.Equal(1, (await Build(1, 0, chain)).Nodes.Count);
+        Assert.Single((await Build(1, 0, chain)).Nodes);
         Assert.Equal(9, (await Build(1, 8, chain)).Nodes.Count);      // depth is clamped to 8 even when more is asked
         Assert.Equal(8, (await Build(1, 99, chain)).MaxDepth);
     }

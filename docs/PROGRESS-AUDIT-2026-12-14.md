@@ -518,7 +518,7 @@ Totals: Cloud 1,125 h (incl. 94 overhead), Local 160 h, UI 288 h = 1,573 h reali
 | CP-7a (4.2 licensing D-569 remediation) | STARTED and delivered on `claude/pkg-lic` `f6cdd271`; NOT merged; D-569 NOT cleared (B1 to B9) | section 20.4 |
 | CP-8a (3.27 M2b code, fail-closed option C) | FINISHED as code on `claude/pkg-m2b` `90be46c2`; NOT merged, unwired | section 20.4 |
 | CP-9a (4.3 slice 7 cutover engine, 8d-2, 8d-3 closed workflows) | FINISHED as code on `claude/pkg-backup` `b7f55d22`; NOT merged; inert | section 20.4 |
-| LP-14 (Local, LW-M14) | FINISHED by Claude Local on `origin/local/LW-M14` `b0daaab8` (validated code head `419c6d73`); NOT merged, NOT wired, review pending | section 20.3 |
+| LP-14 (Local, LW-M14) | FINISHED by Claude Local on `origin/local/LW-M14` `b0daaab8` (validated code head `419c6d73`); NOT wired; CORRECTION (L-B4 of `docs/review-records/batch-2-review.md`): reviewed in `docs/review-records/lw-m14-review.md` and its fixes landed in the batch-2 integration (PR #817) | section 20.3 |
 | CP-2, CP-3, CP-5, CP-6, CP-10, LP-15, LP-16, UP-1 to UP-5 | NOT started (no branch found) | `git ls-remote` |
 | Next to start (no owner answer needed): CP-2 items 1 and 3 to 6, CP-7 items 6 to 9 (4.1 recovery, blocked until the S5 request is answered, see 20.8), CP-5 items 1 and 3, CP-6 item 3 (design), CP-1 milestone 8 (integrate LW-M14 and the four package branches as Batch-2), UP-1 (UI lane), LP-16 | |
 
@@ -617,7 +617,7 @@ Branch heads that matter now (`git rev-parse origin/<ref>`, 8 characters):
 | `origin/claude/pkg-m2b` | `90be46c2` | CP-8a, 3.27 M2b code |
 | `origin/claude/pkg-purch` | `703d50da` | CP-4a, 3.15 S6 revision 6 |
 | `origin/claude/pkg-backup` | `b7f55d22` | CP-9a, 4.3 slice 7 and closed workflows |
-| `origin/claude/pkg-lic` | `f6cdd271` | CP-7a, 4.2 licensing (Opus delta approval was recorded at `40e38bea`, two commits before this head; the head `f6cdd271` itself adds Lows D1 to D5 and has no review recorded that I could read: UNVERIFIED) |
+| `origin/claude/pkg-lic` | `f6cdd271` | CP-7a, 4.2 licensing (Opus delta approval was recorded at `40e38bea`, two commits before this head; the head `f6cdd271` itself adds Lows D1 to D5 and has no review recorded that I could read: UNVERIFIED when written; CORRECTION (L-B4): `docs/review-records/licensing-delta2-review.md` approves `f6cdd271`) |
 | `origin/docs/4-1-s5-owner-request` | `cc0cf943` | merged into main (ancestor of `e8f3a807`, VERIFIED `git merge-base --is-ancestor`) |
 | `origin/claude/lw-m12-installer` | `2521a5fe` (as in 2.3; not re-read) | installer executors, still awaits the owner's exact hash |
 
@@ -759,7 +759,7 @@ Counts after the update: the 15 rows of section 15 plus 4 new (19); items that n
 
 1. The split of Batch-1 slices into categories 1 to 3 rests on grep of `Program.cs` and the endpoint registration files (VERIFIED for wiring) and on my reading of "fail-closed" (ESTIMATE for operational status: whether any wired route answers with data for a preset role is not verified).
 2. LW-M14 figures are Local's own; the branch has NOT been built or tested by me or by Cloud; overlap with Batch-1 is unchecked; "local cost 14.40 USD" is the lead's figure.
-3. The package branches' review approvals are the lead's statement; I did not read the records. `pkg-lic` head `f6cdd271` is two commits after the recorded delta approval.
+3. The package branches' review approvals are the lead's statement; I did not read the records. `pkg-lic` head `f6cdd271` is two commits after the recorded delta approval (CORRECTION, L-B4: `docs/review-records/licensing-delta2-review.md` later approved exactly `f6cdd271`).
 4. The category assignment of the four package slices (3 backup, 1 M2b) and the S6 in-progress slice is my ESTIMATE; the first version's per-slice register has no enumerated identity for them.
 5. The forecast is a model, not a measurement: the evening shows hours moving by about 4 to 5% and calendar dates not moving at all; the 12-19 Codex return is the biggest single swing (about plus 3 days if Codex stays absent, as in section 12.2).
 6. Still no native Windows, Linux server, screen-reader or professional accounting evidence exists (VERIFIED absent).
