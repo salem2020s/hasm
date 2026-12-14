@@ -1,6 +1,6 @@
 # Bank reconciliation API (phase 3.20, LW-M12 M-B, no close)
 
-Base `/api/v1/company/bank-reconciliation`. Company and actor come only from the server session; no body or query field can name them. Every response is `Cache-Control: no-store`. Unknown query or body properties: `400 invalid_request` with `fields[{field,code}]`. JSON bodies max 64 KiB. Status: INERT until wired; `501 reconciliation_not_enabled` while the permissions `company.reconciliation.import|match|review|acknowledge` are not registered. Close, decide-line, MT940/CAMT and correction/reopen do NOT exist (owner/lead-reserved).
+Base `/api/v1/company/bank-reconciliation`. Company and actor come only from the server session; no body or query field can name them. Every response is `Cache-Control: no-store`. Unknown query or body properties: `400 invalid_request` with `fields[{field,code}]`. JSON bodies max 64 KiB. Status: WIRED by the Cloud intake (nobody holds the permissions until a role is granted); `501 reconciliation_not_enabled` while the permissions `company.reconciliation.import|match|review|acknowledge` are not registered. Close, decide-line, MT940/CAMT and correction/reopen do NOT exist (owner/lead-reserved).
 
 | Method and path | Permission | Notes |
 |---|---|---|

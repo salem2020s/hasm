@@ -64,6 +64,17 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
     /// <summary>The ceiling of a route listed in <see cref="LargerScalarBodies"/>: the master-data class limit. A body without any collection is never document-sized.</summary>
     private const long ScalarBodyCeiling = 64 * 1024;
 
+    /// <summary>
+    /// Routes whose body IS a document or a file although the bound type has no collection (a template body string, a raw statement file): the EXACT limit each must carry, never a ceiling and never a path word. Entries must be real
+    /// routes whose limit equals the listed value (checked below); anything else stays under the default-deny rules.
+    /// </summary>
+    private static readonly Dictionary<string, long> DocumentSizedBodies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["POST /api/v1/company/print/templates/{id:guid}/check"] = 1_300_000,
+        ["POST /api/v1/company/print/templates/{id:guid}/versions"] = 1_300_000,
+        ["POST /api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements"] = 10L * 1024 * 1024,
+    };
+
     private const string BankJson = "LW-M12 intake: bank reconciliation command read by a bounded JSON reader (ReconGate.MaxJsonBytes, 64 KiB): keeps the 64 KiB ceiling of its class";
     private const string MasterData = "master-data create with several free-text fields (codes, Arabic and English names, notes): keeps the 64 KiB limit of its class, the same as its PUT; not a state transition";
 
@@ -150,7 +161,7 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
         Assert.True(small.Count > 110, $"Only {small.Count} small-body routes found; the rule is not applied to the real set.");
         Assert.Contains(small, r => r.Endpoint.Metadata.GetMetadata<IAcceptsMetadata>() is null);
         Assert.Contains(small, r => r.Endpoint.Metadata.GetMetadata<IAcceptsMetadata>() is not null);
-        var tooLarge = small.Where(r => Limit(r.Endpoint) is { } l && l > (r.Pattern.Contains("/print/templates/") && r.Pattern.EndsWith("/check") || r.Pattern.Contains("/print/templates/") && r.Pattern.EndsWith("/versions") ? 1_300_000 : r.Pattern.EndsWith("/statements") && r.Pattern.Contains("bank-reconciliation") ? 10L * 1024 * 1024 : LargerScalarBodies.ContainsKey($"{r.Method} {r.Pattern}") ? ScalarBodyCeiling : SmallLimit(r.Pattern)))
+        var tooLarge = small.Where(r => Limit(r.Endpoint) is { } l && l > (DocumentSizedBodies.TryGetValue($"{r.Method} {r.Pattern}", out var exact) ? exact : LargerScalarBodies.ContainsKey($"{r.Method} {r.Pattern}") ? ScalarBodyCeiling : SmallLimit(r.Pattern)))
             .Select(r => $"{r.Method} {r.Pattern} = {Limit(r.Endpoint)}").ToList();
         Assert.True(tooLarge.Count == 0, $"{tooLarge.Count} routes without a document payload carry a limit above {ActionLimit} bytes ({ImportActionLimit} under the imports; {ScalarBodyCeiling} when listed in LargerScalarBodies). " +
             "Use .WithMetadata(RequestLimits.Action):\n" + string.Join("\n", tooLarge));
@@ -212,5 +223,16 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
         var tooLarge = BodyRoutes().Where(r => Limit(r.Endpoint) is { } l && l > 1024 * 1024 && !r.Pattern.Contains("/import") && !r.Pattern.Contains("/attachments") && !LargeLimits.ContainsKey($"{r.Method} {r.Pattern}"))
             .Select(r => $"{r.Method} {r.Pattern} = {Limit(r.Endpoint)}").ToList();
         Assert.True(tooLarge.Count == 0, "limits above 1 MiB outside uploads and imports:\n" + string.Join("\n", tooLarge));
+    }
+
+    [Fact]
+    public void The_document_sized_body_list_has_only_real_routes_carrying_exactly_the_listed_limit()
+    {
+        var all = BodyRoutes().ToDictionary(r => $"{r.Method} {r.Pattern}", r => r, StringComparer.OrdinalIgnoreCase);
+        var stale = DocumentSizedBodies.Keys.Where(k => !all.ContainsKey(k)).ToList();
+        Assert.True(stale.Count == 0, "entries that are not routes (removed or renamed):\n" + string.Join("\n", stale));
+        var wrong = DocumentSizedBodies.Where(e => Limit(all[e.Key].Endpoint) != e.Value).Select(e => $"{e.Key}: listed {e.Value}, actual {Limit(all[e.Key].Endpoint)}").ToList();
+        Assert.True(wrong.Count == 0, "the route's limit must equal the listed value:\n" + string.Join("\n", wrong));
+        Assert.True(DocumentSizedBodies.Count == 3 && LargeLimits.Keys.Intersect(DocumentSizedBodies.Keys, StringComparer.OrdinalIgnoreCase).Count() == 3, "every document-sized body is also a documented large limit");
     }
 }

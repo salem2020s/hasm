@@ -40,6 +40,17 @@ public sealed class PrintDocumentDictionaries : IPrintDataDictionaryProvider
         return new(PrintDocumentTypes.JournalEntry, h.Id, h.Number, h.Number is not null && h.Status is JournalStatus.Posted or JournalStatus.Reversed, data, status);
     }
 
+    /// <summary>The printed status of a voucher from its DERIVED accounting state (review L-3 of LW-M12): voided and reversed are marked, a reversal still pending or an inconsistent state is marked as such and never printed as valid.</summary>
+    internal static string? VoucherStatus(CashVoucherApprovalView? approval, string? number, bool arabic) => approval?.AccountingState switch
+    {
+        CashVoucherAccountingState.Voided => arabic ? "ملغى" : "VOID",
+        CashVoucherAccountingState.Reversed => arabic ? "معكوس" : "REVERSED",
+        CashVoucherAccountingState.ReversalPending => arabic ? "العكس قيد الانتظار" : "REVERSAL PENDING",
+        CashVoucherAccountingState.Inconsistent => arabic ? "قيد المراجعة" : "UNDER REVIEW",
+        CashVoucherAccountingState.Pending or CashVoucherAccountingState.Posted => arabic ? "معتمد" : "Approved",
+        _ => approval?.Void is { } voided ? (voided.Kind == 1 ? (arabic ? "ملغى" : "VOID") : (arabic ? "معكوس" : "REVERSED")) : number is not null ? (arabic ? "معتمد" : "Approved") : null,
+    };
+
     public static PrintDocumentData FromVoucher(CashVoucherView v, bool arabic)
     {
         var number = v.Approval?.OfficialNumber;
@@ -47,7 +58,7 @@ public sealed class PrintDocumentDictionaries : IPrintDataDictionaryProvider
         {
             ["line_no"] = l.LineNo.ToString(CultureInfo.InvariantCulture), ["account"] = l.AccountId.ToString("D"), ["description"] = l.Description, ["amount"] = Money(l.Amount),
         }).ToList();
-        var status = v.Approval?.Void is { } voided ? (voided.Kind == 1 ? (arabic ? "ملغى" : "VOID") : (arabic ? "معكوس" : "REVERSED")) : number is not null ? (arabic ? "معتمد" : "Approved") : null;
+        var status = VoucherStatus(v.Approval, number, arabic);
         var kind = v.Kind == CashVoucherKind.Receipt ? (arabic ? "سند قبض" : "Receipt voucher") : (arabic ? "سند صرف" : "Payment voucher");
         var scalars = new Dictionary<string, string?>
         {

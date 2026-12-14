@@ -8,7 +8,7 @@ namespace Hasm.Infrastructure.PrintTemplates.Documents;
 /// Phase 3.26 P3: prints a document as PDF. First print: picks the ONE active template of the document type and paper size, seals its latest version to the document (once; PostgreSQL refuses a second seal) and renders. Reprint: ALWAYS the sealed version,
 /// after <see cref="PrintTemplateLifecycle.RenderSealedAsync"/> re-verified the stored body against the seal hash and the current allow-list (a missing, tampered or no-longer-valid version fails closed with a named code); a template retired after
 /// sealing still reproduces its documents. Concurrent first prints seal exactly one version and both use it. Printed figures are exactly those of the source services. Only final documents are printed (assumption N-326-9). The actor and company come from the authenticated principal only.
-/// INERT: constructed by <c>AddHasmPrintApi</c> only.
+/// Constructed by <c>AddHasmPrintApi</c> only (wired by the host; nobody holds the permissions until a role is granted).
 /// </summary>
 public sealed class DocumentPrintService(IPrintTemplatePort port, IPrintTemplateCatalog catalog, IPrintDocumentSource source, PrintTemplateLifecycle lifecycle, IPrintTemplatePrincipalSource principals, IPrintDataDictionaryProvider dictionaries, PrintTemplateLimits? limits = null)
 {
@@ -43,7 +43,7 @@ public sealed class DocumentPrintService(IPrintTemplatePort port, IPrintTemplate
             if (candidate is null) return Fail(ConfigStatus.NotFound, "print_template_version_not_found");
             var dry = PrintPdfRenderer.Render(candidate.Body, dict, doc.Render, new PrintLayoutOptions(candidates[0].Paper, arabic, thermalWidthMm, MaxPages: 200), _limits);
             if (!dry.IsOk) return Fail(ConfigStatus.Invalid, "print_layout_failed:" + dry.Error);
-            var sealed1 = await lifecycle.SealAsync(documentType, documentId, candidates[0].Id, null, ct);
+            var sealed1 = await lifecycle.SealAsync(documentType, documentId, candidates[0].Id, candidate.Version, ct);   // the version that was laid out, never "latest" re-read at seal time (review L-1)
             if (sealed1.IsOk) { seal = sealed1.Value; firstPrint = true; }
             else if (sealed1.Code == "document_already_sealed") seal = await port.GetSealAsync(p.CompanyId, documentType, documentId, ct);   // a concurrent first print won: use ITS version
             else return Fail(sealed1.Status, sealed1.Code ?? "print_seal_failed");

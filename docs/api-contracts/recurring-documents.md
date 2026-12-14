@@ -1,6 +1,6 @@
 # Recurring run management API (phase 3.21, LW-M12 M-B)
 
-Base `/api/v1/company/recurring`. Company and actor only from the server session. `no-store`. Unknown query/body properties: `400 invalid_request`. INERT until wired; `501 recurring_not_enabled` while `company.recurring.view` and `company.recurring.retry` are not registered.
+Base `/api/v1/company/recurring`. Company and actor only from the server session. `no-store`. Unknown query/body properties: `400 invalid_request`. WIRED by the Cloud intake (nobody holds the permissions until a role is granted); `501 recurring_not_enabled` while `company.recurring.view` and `company.recurring.retry` are not registered.
 
 There is NO template or schedule table (migration 0073 holds only `recurring_run`), so the API has no "list schedules", no "skip" and no route that claims a cycle, produces a document or posts. Run statuses: `claimed`, `produced`, `failed`.
 

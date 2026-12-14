@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hasm.Infrastructure.Cash;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.PrintTemplates;
@@ -20,6 +21,7 @@ public class PrintDocumentServiceTests
         public readonly Dictionary<(Guid, int), PrintTemplateVersionView> Versions = [];
         public readonly Dictionary<(string, Guid), PrintTemplateSealView> Seals = [];
         public int SealCalls;
+        public readonly List<int?> SealedVersions = [];
         public Task<PrintTemplateView?> GetAsync(Guid c, Guid id, CancellationToken ct) => Task.FromResult(Templates.FirstOrDefault(t => t.Id == id));
         public Task<IReadOnlyList<PrintTemplateView>> ListAsync(Guid c, string? dt, CancellationToken ct) => Task.FromResult<IReadOnlyList<PrintTemplateView>>(Templates.Where(t => dt is null || t.DocumentType == dt).ToList());
         public Task<ConfigResult<PrintTemplateVersionView>> AddVersionAsync(Guid actor, Guid c, Guid id, string body, CancellationToken ct) => throw new NotSupportedException();
@@ -27,7 +29,7 @@ public class PrintDocumentServiceTests
         public Task<ConfigResult<PrintTemplateView>> ReactivateAsync(Guid actor, Guid c, Guid id, long rev, CancellationToken ct) => throw new NotSupportedException();
         public Task<ConfigResult<PrintTemplateSealView>> SealDocumentAsync(Guid actor, Guid c, string type, Guid doc, Guid tid, int? version, CancellationToken ct)
         {
-            SealCalls++;
+            SealCalls++; SealedVersions.Add(version);
             if (Seals.ContainsKey((type, doc))) return Task.FromResult(ConfigResult<PrintTemplateSealView>.Fail(ConfigStatus.Conflict, "document_already_sealed"));
             var v = Versions[(tid, version!.Value)];
             var s = new PrintTemplateSealView(type, doc, tid, v.Version, v.BodySha256, actor, DateTimeOffset.UnixEpoch);
@@ -142,6 +144,32 @@ public class PrintDocumentServiceTests
     {
         Assert.Contains("doc.status", PrintDocumentDictionaries.Journal.Scalars);
         Assert.Contains("doc.status", PrintDocumentDictionaries.Voucher.Scalars);
+    }
+
+    [Fact]
+    public async Task TheSealedVersionIsTheOneThatWasLaidOutEvenWhenANewerOneIsPublishedMeanwhile()   // review L-1 of LW-M12
+    {
+        var id = Guid.NewGuid();
+        var (svc, port, _) = Build(_ => Doc(id));
+        var t = port.AddTemplate(); port.AddVersion(t, Body("{{doc.number}}"));
+        var r = await svc.PrintAsync(PrintDocumentTypes.JournalEntry, id, null, "en");
+        Assert.True(r.IsOk, r.Code);
+        Assert.Equal((int?)1, port.SealedVersions.Single());                               // an explicit version is passed to the seal, never null ("latest")
+    }
+
+    [Fact]
+    public void VoucherStatusIsDerivedFromTheAccountingStateAndNeverPrintsAReversalInProgressAsValid()   // review L-3 of LW-M12
+    {
+        static CashVoucherApprovalView A(CashVoucherAccountingState s, short? voidKind = null) => new(Guid.NewGuid(), DateTimeOffset.UnixEpoch, 1, "CV-1", Guid.NewGuid(), 4, s, voidKind is { } k ? new CashVoucherVoidView(k, "r", Guid.NewGuid(), DateTimeOffset.UnixEpoch, null) : null);
+        string? S(CashVoucherAccountingState s, bool ar = false, short? k = null) => PrintDocumentDictionaries.VoucherStatus(A(s, k), "CV-1", ar);
+        Assert.Equal("Approved", S(CashVoucherAccountingState.Pending));
+        Assert.Equal("Approved", S(CashVoucherAccountingState.Posted));
+        Assert.Equal("VOID", S(CashVoucherAccountingState.Voided, k: 1));
+        Assert.Equal("REVERSED", S(CashVoucherAccountingState.Reversed, k: 2));
+        Assert.Equal("REVERSAL PENDING", S(CashVoucherAccountingState.ReversalPending, k: 2));
+        Assert.Equal("UNDER REVIEW", S(CashVoucherAccountingState.Inconsistent));
+        Assert.Equal("ملغى", S(CashVoucherAccountingState.Voided, true, 1));
+        Assert.Null(PrintDocumentDictionaries.VoucherStatus(null, null, false));
     }
 
     [Fact]
