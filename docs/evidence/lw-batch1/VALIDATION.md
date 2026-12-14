@@ -16,3 +16,18 @@ Date: 2026-12-14 (clock command not available to the console; date taken from th
 Lw15 filtered runs: Hasm.Api.Tests `FullyQualifiedName~ReferenceConformance` 5 passed; Hasm.Infrastructure.Tests `FullyQualifiedName~Reference` 183 passed.
 
 Validated HEAD: 494f99b2d9f819d9c7b737507f42b61b4044dd09
+
+## LW-M17 (M-A..M-D; inert code, no PostgreSQL class authored: step 4 not applicable; no UI)
+
+Date: 2026-12-14 (session date). Base SHA c0f0b6facb042c3aa3a07bd2d130217794754334.
+
+| step | command | result |
+|---|---|---|
+| 1 | `dotnet build src/backend/Hasm.slnx --no-restore -c Release -v q` | Build succeeded (summary of the incremental re-run: 0 warnings, 0 errors; the first run printed only warnings in files outside this milestone) |
+| 2 | `dotnet test tests/unit/Hasm.Infrastructure.Tests --no-restore --no-build -c Release` | total 5942, passed 5942, failed 0, skipped 0 (9 new: Lw17 OpenItemsReportDocumentsTests 5, NegativeStockObligationAlertSourceTests 4) |
+| 3 | `dotnet test tests/integration/Hasm.Api.Tests --no-restore -c Release` | total 449, passed 449, failed 0, skipped 0 |
+| 4 | PostgreSQL | not applicable: no class authored or touched (OpenItemsExportService has no PG test yet, listed as a gap) |
+
+Gap: the SQL path of `OpenItemsExportService` (branch scope) is not covered by a PostgreSQL class.
+
+Validated HEAD: 4140c0cbfbe675006eafb47a9ba1355d6559e0e2
