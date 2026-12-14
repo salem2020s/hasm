@@ -40,7 +40,7 @@ public sealed record ReceiptLineFacts(Guid ReceiptDocumentId, int LineNo, Guid S
     decimal QuantityReturned = 0m, decimal AmountReturned = 0m, decimal TaxReturned = 0m);
 
 /// <summary>An invoice line in BASE currency (any dated-rate conversion belongs to the commercial snapshot, never here). The matcher is base-currency only: a document or receipt in any other currency is refused.</summary>
-public sealed record SupplierInvoiceLine(Guid ReceiptDocumentId, int ReceiptLineNo, decimal Quantity, decimal BaseNet, decimal BaseTax);
+public sealed record SupplierInvoiceLine(Guid ReceiptDocumentId, int ReceiptLineNo, decimal Quantity, decimal BaseNet, decimal BaseTax, int InvoiceLineNo = 0);
 
 /// <summary><c>BaseMinorUnits</c> are the minor units of the BASE currency (all amounts here are base amounts; the matcher refuses every non-base-currency document).</summary>
 public sealed record SupplierInvoiceInput(Guid SupplierId, string CurrencyCode, decimal? ExchangeRate, int BaseMinorUnits, IReadOnlyList<SupplierInvoiceLine> Lines);
