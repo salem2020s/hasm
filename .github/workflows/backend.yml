@@ -487,7 +487,7 @@ jobs:
                 # Release 1 accounting acceptance (gap items 4-5): stock posting racing a period close (race and deterministic), stocktake approval in closed periods (no migration).
                 "InventoryPeriodInvariantTests": 3,
                 # Phase 4.3 slice 6: retention preview, backup legal holds, inactive automatic deletion, the deletion engine through the test seam, run/restore locks (one system migration).
-                "BackupRetentionTests": 12,
+                "BackupRetentionTests": 13,
                 # Phase 4.3 slice 8 (multiple backup destinations; no migration): S8a destination configuration, safety checks and the per-destination status; S8b the copy engine, backup-replicate and replication at the end of backup-run (audit 2040, 2041, 2043).
                 "BackupReplicationTests": 3, "BackupReplicaCopyTests": 10, "BackupReplicaVerifyTests": 8, "ReplicaAuditVerifiedReadTests": 5, "ReplicaRetentionPlanTests": 3,
                 # Release 1 acceptance evidence for owner item 11 (D-088): real encrypted backup, trial restore with the recovery key, tampering and downgrade refusals, key rotation, key-export round trip (no migration).

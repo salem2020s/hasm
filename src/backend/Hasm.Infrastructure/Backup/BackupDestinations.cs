@@ -33,7 +33,7 @@ public static partial class BackupDestinations
     public const int MaximumAgeHours = 8760;
     private static readonly HashSet<string> Fields = new(StringComparer.OrdinalIgnoreCase) { "Id", "Path", "Kind", "DailyKeep", "WeeklyKeep", "MaxAgeHours" };
 
-    [GeneratedRegex("^[a-z0-9-]{1,32}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9-]{1,32}\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
     /// <summary>
