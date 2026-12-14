@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryGroup, type InventorySettings, type ValuationMethodCode } from "@hasm/api-client";
 import { TableViewport, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -48,6 +48,8 @@ export function InventoryGroupsPage() {
 
   const retry = useLoadRetry(load, !!groups && !!caps && !loadError);
   useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => guard(() => { setNotice(null); setEditor({ mode: "new" }); });
+  useScreenCreate(openNew, !!(!editor && !loadError && groups && caps?.groupsCreate && !busy));
   if (loadError) return <ErrorState title={t("inv.groups.title")} message={loadError} {...retry} />;
   if (!groups || !caps) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : t("inv.valuation.undecided"));
@@ -69,7 +71,7 @@ export function InventoryGroupsPage() {
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("inv.groups.title")} description={t("inv.groups.subtitle")}
-        actions={<>{auth.can("company.imports.upload") && auth.can("company.itemgroups.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-groups")))}>{t("inv.import")}</button>}{caps.groupsCreate && <button type="button" className="primary" disabled={busy} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("inv.groups.new")}</button>}</>} />
+        actions={<>{auth.can("company.imports.upload") && auth.can("company.itemgroups.create") && <button type="button" disabled={busy} onClick={() => guard(() => navigate(importPath("inventory-groups")))}>{t("inv.import")}</button>}{caps.groupsCreate && <button type="button" className="primary" disabled={busy} onClick={openNew}>{t("inv.groups.new")}</button>}</>} />
       {!caps.groupsCreate && !caps.groupsUpdate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="conflict">{t("inv.error.revision_conflict")} <button type="button" onClick={() => { setConflict(false); void load(); }}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error">{error}</Banner>}

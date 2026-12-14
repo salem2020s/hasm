@@ -61,6 +61,7 @@ const openEntry = async () => {
   await go("#/accounting/journal");
   const row = await screen.findByTestId("jrn-row-j1");
   await userEvent.click(row.querySelector("button")!);
+  await userEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${catalog.ar["jrn.history"]}$|^${catalog.en["jrn.history"]}$`) }));
 };
 
 describe("journal history lifecycle text (QA-12 defect 2)", () => {

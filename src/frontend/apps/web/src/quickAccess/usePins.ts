@@ -1,13 +1,40 @@
 import { PREFERENCE_KEYS, usePreferenceStore } from "@hasm/ui";
-import { useCallback, useEffect, useState } from "react";
-import { effectivePins } from "./model";
+import { useEffect, useState } from "react";
+import { effectivePins, readPins } from "./model";
 
-/** The pinned command ids of this device/session (device-local preference `workspace.quickAccess`; no server key yet, see D-428). */
-export function usePins(): { pins: string[]; save(ids: string[]): void; reset(): void } {
+interface PinPreference {
+  v: 1;
+  ids?: string[];
+  toolbarIds?: string[];
+}
+
+function readPreference(raw: unknown): PinPreference {
+  const toolbar = typeof raw === "object" && raw !== null
+    ? readPins({ v: (raw as PinPreference).v, ids: (raw as PinPreference).toolbarIds }) : null;
+  return { v: 1, ids: readPins(raw) ?? undefined, toolbarIds: toolbar ?? undefined };
+}
+
+/** The palette and the toolbar have independent layouts in the same device-local preference. */
+export function usePins() {
   const store = usePreferenceStore();
-  const [raw, setRaw] = useState<unknown>(() => { try { return store?.get(PREFERENCE_KEYS.quickAccess); } catch { return undefined; } });
-  useEffect(() => store?.subscribe?.(() => { try { setRaw(store.get(PREFERENCE_KEYS.quickAccess)); } catch { /* best effort */ } }), [store]);
-  const save = useCallback((ids: string[]) => { try { store?.set(PREFERENCE_KEYS.quickAccess, { v: 1, ids }); } catch { /* best effort */ } setRaw({ v: 1, ids }); }, [store]);
-  const reset = useCallback(() => { try { store?.remove(PREFERENCE_KEYS.quickAccess); } catch { /* best effort */ } setRaw(undefined); }, [store]);
-  return { pins: effectivePins(raw), save, reset };
+  const read = () => {
+    try { return readPreference(store?.get(PREFERENCE_KEYS.quickAccess)); }
+    catch { return readPreference(undefined); }
+  };
+  const [raw, setRaw] = useState(read);
+  useEffect(() => store?.subscribe?.(() => setRaw(read())), [store]);
+  const write = (value: PinPreference) => {
+    try {
+      if (value.ids === undefined && value.toolbarIds === undefined) store?.remove(PREFERENCE_KEYS.quickAccess);
+      else store?.set(PREFERENCE_KEYS.quickAccess, value);
+    } catch { /* best effort */ }
+    setRaw(value);
+  };
+  return {
+    pins: effectivePins(raw), toolbarIds: raw.toolbarIds ?? null,
+    save: (ids: string[]) => write({ ...raw, ids }),
+    reset: () => write({ ...raw, ids: undefined }),
+    saveToolbar: (toolbarIds: string[]) => write({ ...raw, toolbarIds }),
+    resetToolbar: () => write({ ...raw, toolbarIds: undefined }),
+  };
 }

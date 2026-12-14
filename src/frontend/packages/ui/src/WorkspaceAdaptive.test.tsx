@@ -201,7 +201,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace (%s, 
   it("the folded navigation rail opens the full menu as a modal drawer without touching the document, and Escape returns focus to the menu button", async () => {
     const user = userEvent.setup();
     setup(loc);
-    resizeTo(780);
+    resizeTo(741);
     expect(navMode()).toBe("compact");
     const draft = screen.getByLabelText("draft") as HTMLInputElement;
     await user.type(draft, "x1");
@@ -278,12 +278,12 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace: coor
   it("closing the two drawers in either order never leaves the page scroll locked", async () => {
     const user = userEvent.setup();
     setup(loc);
-    resizeTo(780);
+    resizeTo(741);
     await user.click(screen.getByTestId("drawer-toggle"));
     expect(document.body.style.overflow).toBe("hidden");
     await user.keyboard("{Escape}");
     expect(document.body.style.overflow).toBe("");
-    act(() => api.show("secondary"));                            // 780: drawer
+    act(() => api.show("secondary"));                            // 741: drawer
     expect(document.body.style.overflow).toBe("hidden");
     act(() => api.hide("secondary"));
     expect(document.body.style.overflow).toBe("");

@@ -1,4 +1,4 @@
-import { useScreenRefresh } from "../screenRefresh";
+import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
 import { Combobox, CollapsibleFilters, ColumnChooser, TableViewport, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
@@ -144,6 +144,8 @@ export function ChartOfAccountsPage() {
   }, [highlightId]);
 
   useScreenRefresh(load, !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
+  const openNew = () => openEditor({ mode: "new", parentId: null });
+  useScreenCreate(openNew, !!(!editor && !loadError && !busy && data?.can.create));
   if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" busy={retrying} attempt={attempt} onRetry={() => { retried.current = true; setRetrying(true); void load().finally(() => { setRetrying(false); setAttempt((n) => n + 1); }); }} />;
   if (!data) return <Loading title={t("accounts.title")} />;
 
@@ -295,7 +297,7 @@ export function ChartOfAccountsPage() {
         description={t("accounts.subtitle")}
         actions={<>
           {auth.can("company.imports.upload") && auth.can("company.accounts.create") && <button type="button" disabled={busy} data-testid="accounts-import" onClick={() => guard(() => navigate(importPath("chart-of-accounts")))}>{t("imp.contextual")}</button>}
-          {can.create && <button type="button" className="primary" data-tour="account.new" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: null })}>{t("accounts.new")}</button>}
+          {can.create && <button type="button" className="primary" data-tour="account.new" disabled={busy} onClick={openNew}>{t("accounts.new")}</button>}
         </>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}

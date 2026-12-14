@@ -28,6 +28,29 @@ body {
 .app-menu-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 0; }
 /* The bar's buttons sit closer together than the other header controls (a menu strip): View + Go + Help stay in the same header row as before the bar at 960px and at every documented phone width (360, 390, 412 px; e2e/mobile-header.spec.ts). Height stays the 44 px control height. */
 .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); }
+/* Cash voucher reference: shared field roles, record footer and scroll rail. */
+.voucher-heading, .voucher-identity, .voucher-line-footer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+}
+.voucher-heading { justify-content: space-between; margin-block-end: var(--space-1); }
+.voucher-heading h2 { margin: 0; font-size: var(--text-xl); }
+.voucher-editor .record-head {
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+}
+.voucher-editor .record-head-toggle { inset-block-start: var(--space-1); inset-inline-end: var(--space-1); }
+.voucher-identity { justify-content: space-between; padding-inline-end: var(--space-6); margin-block-end: var(--space-1); }
+.voucher-identity strong { overflow-wrap: anywhere; }
+.voucher-editor .voucher-fields { padding-inline-end: 0; column-gap: var(--space-2); }
+.voucher-lines .data-table .field { margin-block-end: 0; }
+.voucher-line-footer { margin-block-start: var(--space-1); }
+.voucher-actions { padding-inline: var(--space-2); }
+.voucher-list .data-table tbody th { background: var(--color-card); letter-spacing: normal; text-transform: none; }
+@media (max-height: 42rem) {
+  .voucher-editor .voucher-fields .field[data-field-size] { flex-basis: var(--fs-min); }
+  .voucher-editor .voucher-fields .field { margin-block-end: var(--space-1); }
+}
+
 /* Phone widths: the bar's buttons flow as direct items of the header row (as View and Help did before the bar), so a wider font wraps them one by one instead of moving the whole group to a new row. The toolbar role stays on the element (Chromium keeps the semantics of display: contents). */
 @media (max-width: 48rem) { .app-menu-bar { display: contents; } .app-topbar .header-tools { column-gap: 0; } .app-topbar .header-tools button { padding-inline: var(--space-2); } .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); } }
 
@@ -131,6 +154,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+.fields-readable { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--field-l-min)), 1fr)); }
 /* RM-3 stretch guard (G6): the column logic is unchanged (same column count as before RM-3 at every width); instead each unroled field is capped at the M role maximum and start-aligned, so a wide operational workspace adds columns and never stretches an input. Fields with a role (data-field-size) and full-row fields keep their own rules. */
 .fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { inline-size: 100%; max-inline-size: var(--field-m-max); justify-self: start; }
 /* RM-3 fallback guard (G6) for operational screens until RM-7 gives every field a role: an unroled field outside a .fields grid never grows beyond the Fluid role maximum (64rem, below the 72rem column those screens had before RM-3); fields inside tables keep filling their cell. */
@@ -337,7 +361,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
 .app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
-/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens use the available workspace. Other screens, including a missing or unknown value, stay bounded. */
 .app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
 .app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
@@ -475,7 +499,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .jrn-grid thead th { position: sticky; inset-block-start: 0; z-index: 2; }
   .jrn-grid :is(input, select, button) { scroll-margin-block-start: 4rem; }
 }
-@container journal-lines (850px < width <= 1020px) {
+@container journal-lines (850px < width <= 1080px) {
   .jrn-grid .jrn-col-no { width: 3.75rem; }
   .jrn-grid .jrn-col-acct { width: 15%; }
   .jrn-grid .jrn-col-desc { width: 9%; }
@@ -735,9 +759,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .workspace-toolbay .calc-actions button { min-block-size: 1.75rem; }
   .workspace-toolbay .calc-display { padding-block: 0; }
   .workspace-toolbay .calc-target { line-height: 1.25; }
-  .workspace-secondary.has-bay .workspace-tabsection { max-block-size: min(7.5rem, 28vh); padding-block: var(--space-1); }
+  .workspace-secondary.has-bay .workspace-tabsection { padding-block: var(--space-1); min-block-size: min(7.5rem, var(--workspace-column-room)); }  /* the short empty-state panel keeps the usable 7.5rem area the RM-4 gate expects */
   .workspace-tabsection .info-heading { margin-block: 0; }
-  .workspace-tabsection .info-panel:has(.info-list) > .info-heading { /* The active tab already names this panel. */
+  .workspace-tabsection .info-panel > .info-heading { /* The active tab already names this panel (F-A: also for the empty states, whose heading would otherwise push the sentence out of the 8rem scroll area; the heading stays in the accessibility tree). */
     position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .workspace-tabsection .info-row { padding-block: 0; }
@@ -818,7 +842,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .workspace-main { container: work / inline-size; }           /* ... and, while a panel is docked, to the narrower editor column (display: contents otherwise: no box, no container) */
 
 /* 1. Navigation folds first: a 56px icon rail; any click on it (or the top-bar menu button) opens the full menu as the modal drawer. */
-.app-shell.is-compact-nav { --sidebar-width: 3.5rem; }
+.app-shell.is-compact-nav { --sidebar-width: var(--sidebar-rail-width); }
 .is-compact-nav .app-main { grid-column: 2; }
 .is-compact-nav .app-sidebar:not(.is-open) { overflow: hidden; }
 .is-compact-nav .app-sidebar:not(.is-open) .sidebar-brand { padding-inline: 0.25rem; display: flex; justify-content: center; }
@@ -887,6 +911,16 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .commercial-lines-sealed .commercial-remove-icon { display: inline; }
   .commercial-lines-sealed .commercial-remove-line { min-inline-size: var(--space-5); padding-inline: var(--space-1); }
 }
+/* Keep short quantities compact. Wider values expand the cell; the existing table viewport owns any horizontal scrolling. */
+.commercial-line-quantity input { font-variant-numeric: tabular-nums; }
+.commercial-lines .commercial-line-quantity[data-expanded-quantity] {
+  min-inline-size: calc(var(--commercial-quantity-digits) * 1ch + 2 * var(--space-3) + 2 * var(--space-2) + 2px);
+  grid-area: 2 / 2 / 3 / 4;
+}
+.commercial-line-quantity[data-expanded-quantity] > .field { max-inline-size: 100%; }
+.commercial-lines tr:has(.commercial-line-quantity[data-expanded-quantity]) .commercial-line-net { grid-area: 3 / 3; }
+.commercial-lines tr:has(.commercial-line-quantity[data-expanded-quantity]) .commercial-line-actions { grid-area: 3 / 4; }
+
 .dt-comfortable { --table-pad-y: var(--space-2); }
 .dt .dt-sort { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; white-space: nowrap; cursor: pointer; }
 .dt .dt-sort:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
@@ -1038,11 +1072,24 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
 
 /* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
-   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height shows its content in the bay instead. ---- */
-.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
-.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
-.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
-/* L3-CLIP (UI Wave 2 slice 2): the section keeps its approved 28vh cap (RG-4) and scrolls; a line cut at the cap is the visible cue, so a scroll shadow (tokens only; `local` layers cover it at the scroll ends) marks the edge that still has content and the cut reads as scrolling, not as a defect. No geometry change. */
+   The tab section uses the space left by the measured column header and tools. At short heights a compact scroll area remains usable and the containing column can scroll to the tools. ---- */
+.workspace-secondary {
+  --workspace-column-room: calc(100dvh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px));
+}
+.workspace-secondary:not(.is-drawer) { max-block-size: var(--workspace-column-room); }
+.workspace-secondary.is-drawer { --workspace-column-room: 100dvh; }
+.workspace-secondary.has-bay .workspace-region-body,
+.workspace-secondary .workspace-region-body:has(> .workspace-tabsection) { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-secondary .workspace-region-body[hidden],
+.workspace-secondary.has-bay .workspace-region-body[hidden] { display: none; }
+.workspace-tabsection {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  max-block-size: clamp(min(8rem, var(--workspace-column-room)), calc(var(--workspace-column-room) - var(--workspace-column-reserved, 0px)), var(--workspace-column-room));
+  overflow: auto;
+  padding: var(--space-3);
+}
+/* L3-CLIP: local layers cover the scroll shadows when that edge has no more content. */
 .workspace-tabsection {
   background:
     linear-gradient(var(--color-card) var(--space-1), transparent) center top / 100% var(--space-4) no-repeat local,
@@ -1050,7 +1097,7 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
     linear-gradient(to bottom, var(--color-border), transparent) center top / 100% var(--space-2) no-repeat scroll,
     linear-gradient(to top, var(--color-border), transparent) center bottom / 100% var(--space-2) no-repeat scroll;
 }
-.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-toolbay { flex: 0 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
 .workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
 .workspace-toolbay-tool { min-inline-size: 0; }
 .workspace-toolbay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-inline-size: 0; }
@@ -1114,6 +1161,9 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 
 
 /* Keep quick commands in the same header row when the full navigation is open. */
+.quick-access, .quick-access-strip { display: inline-flex; align-items: center; }
+.quick-access-strip button { min-inline-size: 1.75rem; padding-inline: var(--space-1); }
+.quick-access-strip button[aria-pressed="true"] { color: var(--color-primary); background: var(--color-surface); }
 .quick-commands-icon { display: none; }
 @media (max-width: 70rem) {
   .quick-commands-label { display: none; }
