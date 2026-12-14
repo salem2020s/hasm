@@ -59,12 +59,12 @@ public class ApprovalFrameworkUnitTests
     }
 
     [Fact]
-    public void The_operation_enumeration_is_closed_pinned_and_only_the_role_grant_has_a_consumer()
+    public void The_operation_enumeration_is_closed_pinned_and_only_the_role_grant_and_the_update_apply_have_a_consumer()
     {
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], Enum.GetValues<ApprovalOperation>().Select(o => (int)o).Order());
         Assert.Equal(["mfa.recovery", "role.grant.sensitive", "encryption.key.retire", "restore.execute", "emergency.create", "emergency.rotate", "dr.keys.change", "update.apply"],
             Enum.GetValues<ApprovalOperation>().OrderBy(o => (int)o).Select(o => ApprovalOperationPolicy.For(o).Code));
-        Assert.Equal([ApprovalOperation.RoleGrantSensitive], Enum.GetValues<ApprovalOperation>().Where(o => ApprovalOperationPolicy.For(o).Wired));
+        Assert.Equal([ApprovalOperation.RoleGrantSensitive, ApprovalOperation.UpdateApply], Enum.GetValues<ApprovalOperation>().Where(o => ApprovalOperationPolicy.For(o).Wired));
         Assert.True(ApprovalOperationPolicy.For(ApprovalOperation.MfaRecovery).EvidenceRequired);         // the approver enters the identity evidence (S5)
         Assert.All(Enum.GetValues<ApprovalOperation>(), o => Assert.True(ApprovalOperationPolicy.For(o).CoolingOff < ApprovalOperationPolicy.For(o).Lifetime));
         Assert.Throws<ArgumentOutOfRangeException>(() => ApprovalOperationPolicy.For((ApprovalOperation)99));

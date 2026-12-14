@@ -70,6 +70,7 @@ public static class ApprovalDescriber
         if (G("company") is { } company) lines.Add($"Company:           {await CompanyAsync(conn, company, ct)}");
         if (G("executor") is { } executor) lines.Add($"Executor:          {await LoginAsync(conn, executor, ct)} (the only person who can perform this change through the API)");
         if (G("user") is { } user) lines.Add($"User (target):     {await LoginAsync(conn, user, ct)}");
+        if (kind == "update-apply") lines.Add($"Effect:            applies the signed update package with SHA-256 {S("package")} for platform {S("platform")}: the runtime roles are blocked, the databases are copied and migrated, and the installation switches version (single use)");
         if (kind == "administrator-reactivation") lines.Add("Effect:            re-activates the identity administrator above (restores central privilege)");
         if (kind == AccessChangeApprovals.KindUserReactivation)
         {
