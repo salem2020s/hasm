@@ -4,7 +4,7 @@ Status: documentation only. Filled from repository and GitHub facts read on 2026
 
 ## 1. Final main SHA
 
-`a5952f7c4082c922d1cab8924831bfa9f80760cd` (merge of PR #818, 2026-12-14T19:18Z) at the time of preparation. If main has moved: **LEAD TO FILL** the final SHA after the strategy PR merges: `<sha>`.
+`a5952f7c4082c922d1cab8924831bfa9f80760cd` (merge of PR #818, 2026-12-14T19:18Z) at the time of preparation. `origin/main` was still this SHA at the last fetch before the review fixes. The merge commit of PR #819 is stated by the lead in the final report (**LEAD TO FILL** only if a later docs change needs it).
 
 ## 2. Merged PRs (most recent first, GitHub REST `pulls?state=closed`)
 
@@ -15,18 +15,18 @@ Status: documentation only. Filled from repository and GitHub facts read on 2026
 | #816 | 12-14 16:54 | e8f3a807 | Batch-1 integration: NC S7 cheques, CT-4 Batch-D Lows, LW-M13, LW-M6 (includes #811, #812, #814, #815) |
 | #810 | 12-14 14:44 | 8a7f5373 | CT-2 Lows |
 | #813 | 12-14 14:13 | 5cfffc8e | Docs: 3.27 M2b design revision 3 and owner decision package |
-| #808 / #799 | 12-14 13:44 | c67bb138 | UI F-1..F-6 integration; DF-03 geometry pin (protected) |
+| #808 | 12-14 13:44 | c67bb138 | UI F-1..F-6 integration with the DF-03 geometry pin (protected; owner-authorized); #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood) |
 | #807 | 12-14 12:58 | b743ce5a | docs: state sync after the 2026-12-14 merges |
 | #809 | 12-14 11:42 | 3c2edbfe | Local PG gate: recursive test-class discovery |
 | #802 | 12-14 11:20 | c367d00c | LW-M12 Cloud integration |
 | #805, #803, #801, #798, #800 | 12-14 | various | CI serialization, pre-merge target validation rule, Broker delivery, Batch E update-apply, console input fix |
 
-Earlier merges (for example #796 Batch D, #775/#776 UI Wave 3) are in the GitHub list; the full ordered list is **LEAD TO FILL** if needed for the final record.
+Earlier merges (for example #796 Batch D, #775/#776 UI Wave 3) are in the GitHub list; the full ordered list is available through `gh api repos/salem2020s/hasm/pulls?state=closed`.
 
 ## 3. Open PRs and blockers
 
 - Open PRs at the time of preparation: **none** (REST `pulls?state=open` returned an empty list).
-- Closed unmerged: #806 `claude/console-interactive-launch` and #797 `claude/batch-f` (both closed 2026-12-14T18:31Z, branches kept).
+- Closed unmerged: #806 `claude/console-interactive-launch` and #797 `claude/batch-f` (both closed 2026-12-14T18:31Z, branches kept) and #804 `claude/broker-windows-compat` (closed 10:45Z). #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood).
 - Blockers: see section 9 and [batch0/OWNER-DECISIONS-OUTSTANDING.md](batch0/OWNER-DECISIONS-OUTSTANDING.md); licensing activation blocker D-569 (compromised-signing-key allow-list) stays until all High and Medium findings are fixed and an independent exact-head re-review exists; D-214 posting gates closed; protected migrations need exact-hash authorization.
 
 ## 4. Completed but unmerged (branches on origin; commits ahead of main counted on 2026-12-14)
@@ -39,9 +39,9 @@ Earlier merges (for example #796 Batch D, #775/#776 UI Wave 3) are in the GitHub
 | `claude/batch-f` | `3205c419` | 21 | Windows Broker (credential-free); frozen, Broker discontinued 2026-12-14 | none (out of scope) |
 | `docs/lw-m15-package` | `d9c5af9a` | 19 | prepared (NOT launched) LW-M15 assignment: API/CLI reference package | launch as T-ADM-004 under Batch 1 |
 | `local/LW-M12`, `LW-M13`, `LW-M14`, `LW-M6` | | 0 | merged (ancestors of main) | none; branches may be retired by the lead |
-| `local/LW-M1`, `LW-M2`, `LW-M3`, `LW-46`, `LW-47` | | not checked | older Local branches | **LEAD TO FILL** (merged status) |
-| `codex/*` (`file-import-visual-fixture`, `nc-d1-frontend`, `privileged-approval-read-design`, `rm8-frontend`, `ui-f1-f6`, `ui-f1-f6-design-review`, `ui-mod-wave1`, `ui-mod-wave3`) | | not checked | Codex UI branches (latest push 2026-12-14); Codex is out of usage until 2026-12-19 per the lead (UNVERIFIED) | **LEAD TO FILL** (which are merged or superseded) |
-| `docs/strategy-final` | see section 11 | | this reconciled set | merge by PR (lead opens it) |
+| `local/LW-M1`, `LW-M2`, `LW-M3`, `LW-46`, `LW-47` | | 0 | older Local branches | merged (0 commits ahead of main) |
+| `codex/*` | | see right | Codex UI branches (pushes up to 2026-12-14); Codex out of usage until 2026-12-19 per the lead (UNVERIFIED) | `nc-d1-frontend`, `rm8-frontend`, `ui-f1-f6`, `ui-mod-wave1`: 0 ahead of main (merged); `file-import-visual-fixture`, `privileged-approval-read-design`, `ui-f1-f6-design-review`: 1 commit ahead each; `ui-mod-wave3` does not exist on origin |
+| `docs/strategy-final` (merged into the delivery branch `docs/strategy-and-state`, PR #819) | e056e9be | | this reconciled set plus the end-of-day state records | merged by PR #819 |
 
 ## 5. Implemented but unwired or inert
 
@@ -56,7 +56,7 @@ Merged to main but not mapped in `Program.cs` or gated off: the LW-M14 report, p
 
 ## 7. Final CI status
 
-- Main `a5952f7c` (the #818 merge) push-run checks read at 2026-12-14 about 19:30Z: `docs-traceability`, `dependency-scan`, `ci-guard`, `guard-selftest`, `errorcodes-parity`, `frontend-build-test`, `secret-scan`, `desktop-build` completed success; `backend-build-test` and `pg-shard` 1, 2, 4 still in progress. Verdict: **NOT VERIFIED** (the run had not finished). **LEAD TO FILL**: final conclusion of the main push run and of the strategy PR's exact-head checks.
+- Main `a5952f7c` (the #818 merge) push-run checks read at 2026-12-14 about 19:30Z: `docs-traceability`, `dependency-scan`, `ci-guard`, `guard-selftest`, `errorcodes-parity`, `frontend-build-test`, `secret-scan`, `desktop-build` completed success; `backend-build-test` and `pg-shard` 1, 2, 4 still in progress. At the last read `e2e-fullstack` and `pg-shard` 1-4 were still running. Verdict: **NOT VERIFIED** (the run had not finished). **LEAD TO FILL**: final conclusion of the main push run after the merge and of the strategy PR's exact-head checks (not knowable now).
 - This folder is documentation only. Checks this preparation ran: `node tools/verify/check-docs.js`, `scan-secrets`, and a relative-link check of `docs/strategy/**` (results in section 11). No build, test, PostgreSQL, native or professional run was executed by the preparation.
 
 ## 8. Outstanding Batch 0 questions
@@ -77,16 +77,16 @@ Merged to main but not mapped in `Program.cs` or gated off: the LW-M14 report, p
 
 ## 10. Current Local status
 
-**LEAD TO FILL** (state of the Claude Local worker, active reservations in `docs/COORDINATION.md` section (l), whether `local_workers_enabled` was activated). Known from the repository: `local/LW-M6`, `LW-M12`, `LW-M13`, `LW-M14` are merged into main (PRs #811, #802, #815, #816/#817); the prepared LW-M15 package is NOT launched; the recommendation is BATCH-1 to Local (ASSIGNMENT-RECOMMENDATION.md), not yet accepted.
+Claude Local is IDLE: LW-M14 was delivered and integrated unwired (merged in PRs #816/#817); LW-M15 (API/CLI reference, T-ADM-004) is prepared on `docs/lw-m15-package` and NOT launched; no active reservation is recorded for Local; the recommendation (BATCH-1 to Local) is not yet accepted. Known from the repository: `local/LW-M6`, `LW-M12`, `LW-M13`, `LW-M14` are merged into main (PRs #811, #802, #815, #816/#817); the prepared LW-M15 package is NOT launched; the recommendation is BATCH-1 to Local (ASSIGNMENT-RECOMMENDATION.md), not yet accepted.
 
 ## 11. Locations and revisions
 
 | Item | Location | Revision |
 |---|---|---|
-| This set | branch `docs/strategy-final` | **LEAD TO FILL** head after push (see the PR) |
+| This set | branches `docs/strategy-final` (e056e9be) and `docs/strategy-and-state` (delivery branch of PR #819) | head of the PR: see the PR page |
 | Source: register | `origin/docs/strategy-batch0-questions` | `e4245bca` |
 | Source: plans | `origin/docs/strategy-batches` | `e894ebe8` |
 | Source: owner package | `origin/docs/owner-decision-package-2026-12-14` | `adc326b9` |
 | Main when reconciled | `origin/main` | `a5952f7c4082c922d1cab8924831bfa9f80760cd` |
-| Permalinks | [README.md](README.md) section 9 | **PERMALINKS TO BE FILLED AT MERGE** |
+| Permalinks | [README.md](README.md) section 9 | stable links on `main` (revision = merge commit of PR #819) |
 | Docs checks | `node tools/verify/check-docs.js`, `scan-secrets`, link check | recorded in the final report of the preparing agent (not claimed here before they were run) |

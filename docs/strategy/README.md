@@ -39,7 +39,7 @@ Neither batch starts until (a) its scope in the plan is reviewed and accepted by
 
 ## 6. Policy summary (applies only to future Batch work, NOT retroactive)
 
-- Pushes to non-PR branches (`claude/*`, `local/*`, `feature/*`, `docs/*`, `batch/*`, `codex/*`) trigger no hosted CI (verified by the `on:` blocks of all workflows). Open the single PR to `main` only when BOTH batches are complete and integrated; then every required check, the independent full-diff review and the exact-head gates apply unchanged. Three measurable risks (3000-file cap of `verify-head`, 45-minute PostgreSQL shard timeout, 45-minute merge-gate wait) are measured first; a minimum owner-approved change is requested only if a threshold is hit. Details and numbers: CI-AND-PUSH-ASSESSMENT.md. No workflow, tool or check is modified by this set.
+- Pushes to non-PR branches (`claude/*`, `local/*`, `feature/*`, `docs/*`, `batch/*`, `codex/*`) trigger no hosted CI (verified by the `on:` blocks of all workflows). Open the single PR to `main` only when BOTH batches are complete and integrated; then every required check, the independent full-diff review and the exact-head gates apply unchanged. The standing exceptions of `CLAUDE.md` (Local-First section) are unchanged: separate PRs remain permitted for protected or owner-authorized migrations, sensitive accounting changes needing their own Opus review, urgent security fixes, unavoidable dependencies and excessive review size. Three measurable risks (3000-file cap of `verify-head`, 45-minute PostgreSQL shard timeout, 45-minute merge-gate wait) are measured first; a minimum owner-approved change is requested only if a threshold is hit. Details and numbers: CI-AND-PUSH-ASSESSMENT.md. No workflow, tool or check is modified by this set.
 - The existing working model is unchanged: existing open and merged PRs finished under the old rules, the Autonomous merge policy, independent reviews, protected-file rules and the pre-merge target-platform validation (`docs/PRE-MERGE-TARGET-VALIDATION.md`) continue to apply.
 
 ## 7. Hard rules (reminders; the sources are CLAUDE.md and the cited documents)
@@ -72,28 +72,28 @@ Neither batch starts until (a) its scope in the plan is reviewed and accepted by
 
 ## 9. Locations and revisions
 
-Main at the time of writing: `a5952f7c4082c922d1cab8924831bfa9f80760cd`. Source branch revisions merged into this set: `docs/strategy-batch0-questions` `e4245bca`, `docs/strategy-batches` `e894ebe8`, `docs/owner-decision-package-2026-12-14` `adc326b9`. Working branch: `docs/strategy-final` (head recorded in HANDOVER.md). Permalinks after the set is on main:
+Main at the time of writing: `a5952f7c4082c922d1cab8924831bfa9f80760cd`. Source branch revisions merged into this set: `docs/strategy-batch0-questions` `e4245bca`, `docs/strategy-batches` `e894ebe8`, `docs/owner-decision-package-2026-12-14` `adc326b9`. Working branch: `docs/strategy-final`; delivery branch: `docs/strategy-and-state`, PR #819 (which also carries the end-of-day state records). Stable links (the revision is the merge commit of PR #819, see the PR page):
 
-### PERMALINKS TO BE FILLED AT MERGE
+### Document links (stable, `main`)
 
-Form: `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/<file>`. The lead replaces `<sha>` with the merge commit of the PR that brings this set to `main`.
+Revision = the merge commit of PR #819 (see the PR page); the links below follow `main`.
 
 | Document | Permalink |
 |---|---|
-| README.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/README.md` |
-| HANDOVER.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/HANDOVER.md` |
-| RECONCILIATION-LOG.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/RECONCILIATION-LOG.md` |
-| REMAINING-WORK-INVENTORY.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/REMAINING-WORK-INVENTORY.md` |
-| DEPENDENCY-MAP.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/DEPENDENCY-MAP.md` |
-| BATCH-1-PLAN.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/BATCH-1-PLAN.md` |
-| BATCH-2-PLAN.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/BATCH-2-PLAN.md` |
-| ASSIGNMENT-RECOMMENDATION.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/ASSIGNMENT-RECOMMENDATION.md` |
-| CROSS-BATCH-DEPENDENCIES.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/CROSS-BATCH-DEPENDENCIES.md` |
-| VALIDATION-AND-RELEASE-REMAINING.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/VALIDATION-AND-RELEASE-REMAINING.md` |
-| CI-AND-PUSH-ASSESSMENT.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/CI-AND-PUSH-ASSESSMENT.md` |
-| batch0/README.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/batch0/README.md` |
-| batch0/QUESTION-REGISTER.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/batch0/QUESTION-REGISTER.md` |
-| batch0/ANSWER-REGISTER.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/batch0/ANSWER-REGISTER.md` |
-| batch0/OWNER-DECISIONS-OUTSTANDING.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/batch0/OWNER-DECISIONS-OUTSTANDING.md` |
-| batch0/RESEARCH-PLAN.md | `https://github.com/salem2020s/hasm/blob/<sha>/docs/strategy/batch0/RESEARCH-PLAN.md` |
-| owner decision package | `https://github.com/salem2020s/hasm/blob/<sha>/docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` |
+| README.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/README.md` |
+| HANDOVER.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/HANDOVER.md` |
+| RECONCILIATION-LOG.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/RECONCILIATION-LOG.md` |
+| REMAINING-WORK-INVENTORY.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/REMAINING-WORK-INVENTORY.md` |
+| DEPENDENCY-MAP.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/DEPENDENCY-MAP.md` |
+| BATCH-1-PLAN.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/BATCH-1-PLAN.md` |
+| BATCH-2-PLAN.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/BATCH-2-PLAN.md` |
+| ASSIGNMENT-RECOMMENDATION.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/ASSIGNMENT-RECOMMENDATION.md` |
+| CROSS-BATCH-DEPENDENCIES.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/CROSS-BATCH-DEPENDENCIES.md` |
+| VALIDATION-AND-RELEASE-REMAINING.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/VALIDATION-AND-RELEASE-REMAINING.md` |
+| CI-AND-PUSH-ASSESSMENT.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/CI-AND-PUSH-ASSESSMENT.md` |
+| batch0/README.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/README.md` |
+| batch0/QUESTION-REGISTER.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/QUESTION-REGISTER.md` |
+| batch0/ANSWER-REGISTER.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/ANSWER-REGISTER.md` |
+| batch0/OWNER-DECISIONS-OUTSTANDING.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/OWNER-DECISIONS-OUTSTANDING.md` |
+| batch0/RESEARCH-PLAN.md | `https://github.com/salem2020s/hasm/blob/main/docs/strategy/batch0/RESEARCH-PLAN.md` |
+| owner decision package | `https://github.com/salem2020s/hasm/blob/main/docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` |

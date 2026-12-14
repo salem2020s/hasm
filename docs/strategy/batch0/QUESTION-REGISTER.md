@@ -2031,12 +2031,12 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **References:** docs/CI-GATE-HARDENING.md.
 - **Dependencies:** none.
 
-### Q-SEC-002 Consolidated protected diffs (C-1, C-3 SA-04/SA-05, C-5, C-6, DF-03 pin, stage-3 tests)
+### Q-SEC-002 Consolidated protected diffs (C-1, C-3 SA-04/SA-05, C-5, C-6, stage-3 tests)
 - **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-GOV] · **DP:** DP-20 (audit OD-11)
 - **Phase/task:** 5.2, CI gates, MigrationGuard.
 - **Question:** Authorize each exact diff (sha256 presented by the lead) and apply the `ci-change-approved` label.
 - **Why:** Approved in principle; bytes not authorized.
-- **Decisions:** D-588, D-590, D-592, D-593 (in principle; V-38).
+- **Decisions:** D-588, D-590, D-592, D-593 (in principle; V-38). The DF-03 pin was authorized by the owner and merged in #808; it is no longer asked here.
 - **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-38).
 - **Options:** per diff.
 - **Answer:** PROPOSED: one sitting with every exact diff and hash.

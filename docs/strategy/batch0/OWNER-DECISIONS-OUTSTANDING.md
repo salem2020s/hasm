@@ -83,7 +83,7 @@ Template for each: "I authorize exact bytes sha256 `<hash>` of `<path>` (`<commi
 - Q-MIG-009 [implementation] M4b-M11 financial-writing slices.
 
 ### Sitting D: protected files and CI (the owner applies the `ci-change-approved` label; about 20 minutes)
-- Q-SEC-002 (DP-20) [activation] C-1, C-3 (SA-04/SA-05), C-5, C-6, DF-03 pin, stage-3 node tests.
+- Q-SEC-002 (DP-20) [activation] C-1, C-3 (SA-04/SA-05), C-5, C-6, stage-3 node tests (the DF-03 pin was authorized and merged in #808).
 - Q-LIC-004 (DP-19) [activation] licensing CI patch 1 now, patch 2 after a green main run.
 - Q-WIN-001 (DP-18) [implementation] installer exemption patch `fb900110...e86e`.
 - Q-WIN-002 (DP-23) [implementation] accept the S1b solutions for installer Q4/Q6/Q9/Q11 (direction D-544 already given).
