@@ -1,5 +1,7 @@
 # Independent design-fidelity review of `docs/strategy/design/**` (DS-00..DS-16, gap inventory, README)
 
+Note (2026-12-14, patterns pass): this record is historical. DS-04, DS-06, DS-07, DS-08, DS-11, DS-12, DS-13 and DS-16 were later folded into `PAGE-PATTERNS.md` section 4 (rows 5, 6a/6b, 9-13, 16) with their corrected facts preserved, and DS-01 became `DS-01-REPORT-REGISTRY.md`; findings citing them apply to those rows.
+
 Reviewer: separate Claude agent (Opus family), independent of the author (a Sonnet agent). Base: `origin/docs/batch0-consolidation` at `dd3fc05da`. Documentation review only; no spec under review was edited. Date 2026-12-14.
 
 ## What I inspected myself (and what I did not)
