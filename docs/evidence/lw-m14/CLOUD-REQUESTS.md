@@ -18,5 +18,9 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 - Wiring (after `AddHasmPrintSources()`): `builder.Services.AddHasmCommercialPrintSource();` and `app.MapPrintStandardTemplateEndpoints();`
 - ACTIVATION BOUNDARY: `company.printtemplates.print` + document view (print); `company.printtemplates.design` (catalogue); master-data view permissions decide names (id only otherwise). Temporary fail-closed boundary. No new code strictly needed; the optional per-family print codes of M-C apply. Label-resolver default (N-326-10) needs Cloud security review.
 
+## M-E bank reconciliation report
+- Wiring (after `AddHasmBankReconciliationApi()` and `AddHasmCashAccounts()`): `builder.Services.AddHasmBankReconciliationReport();` / `app.MapBankReconciliationReportEndpoints();`
+- ACTIVATION BOUNDARY: `company.reconciliation.view` (temporary fail-closed, also for exports). Proposed: `company.reconciliation.export` (not privileged, company scope). Open item: list-matches read (NEEDS N-E-1).
+
 ## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.
