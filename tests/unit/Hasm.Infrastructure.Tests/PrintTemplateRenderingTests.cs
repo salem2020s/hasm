@@ -368,7 +368,8 @@ public class PrintTemplateRenderingTests
     {
         var (l, port, _) = Lc(P(PrintTemplatePermissions.Publish));
         var bad = await l.PublishAsync(Tpl, Body("{\"t\":\"el\",\"tag\":\"script\"}"));
-        Assert.Equal((ConfigStatus.Invalid, "print_template_body_invalid:tag_not_allowed"), (bad.Status, bad.Code));
+        Assert.Equal((ConfigStatus.Invalid, "print_template_body_invalid"), (bad.Status, bad.Code));
+        Assert.Equal([("body", "tag_not_allowed")], bad.Fields!.Select(f => (f.Field, f.Code)));   // single stable code, the issue travels in fields (LW-M3 L4)
         Assert.DoesNotContain("AddVersion", port.Calls);
         var ok = await l.PublishAsync(Tpl, Body(Text("{{doc.number}}")));
         Assert.True(ok.IsOk);
@@ -491,7 +492,9 @@ public class PrintTemplateRenderingTests
         var html = l.Preview("sales_invoice", Body(Text("{{doc.number}}")), Data(), true);
         Assert.Equal("INV-1", html.Value);
         Assert.Equal("INV-1", l.Preview("sales_invoice", Body(Text("{{doc.number}}")), Data(), false).Value);
-        Assert.StartsWith("template_invalid:", l.Preview("sales_invoice", Body("{\"t\":\"el\",\"tag\":\"iframe\"}"), Data(), true).Code);
+        var refused = l.Preview("sales_invoice", Body("{\"t\":\"el\",\"tag\":\"iframe\"}"), Data(), true);
+        Assert.Equal("template_invalid", refused.Code);   // never composite (LW-M3 L4)
+        Assert.Equal([("body", "tag_not_allowed")], refused.Fields!.Select(f => (f.Field, f.Code)));
         Assert.Equal("document_type_not_registered", l.Preview("nope", Body(Text("x")), Data(), true).Code);
         Assert.Empty(port.Calls);
     }
