@@ -1,6 +1,33 @@
-# Batch 0 question register (WORK IN PROGRESS)
+# Batch 0: central question register (single source of truth for questions AND answers)
 
-Incomplete checkpoint; see README.md when complete.
+Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-12-14 on `origin/main` `bdaf9a996e02c44a602d6ae9555453079d28e5a8` (merge of PR #817). Documentation only. NOTHING in this file is an owner decision, an authorization, an activation or a professional accounting sign-off. Every answer marked PROPOSED is the preparing agent's recommendation from the cited sources; only the Product Owner (or, for TECH items, the lead under D-048) turns it into a decision, recorded in `docs/DECISIONS.md` / the owner-decision register of `docs/INTEGRATION-STATUS.md` through a later PR. How to answer: `README.md` in this folder.
+
+## Conventions
+
+- **Id:** `Q-<AREA>-<NNN>`; areas ACC, CDF, SAL, PUR, INV, AR, CASH, FX, TAX, RPT, PRT, MIG, ADM, IDN, SEC, LIC, BKP, UPD, WIN, LNX, DSK, UI, QA (scheme fixed with the companion batch document). Ids are never reused or renumbered.
+- **The 13 owner fields** map to each entry as: (1) heading id; (2) Phase/task; (3) Question; (4) Why; (5) Decisions; (6) Evidence; (7) Options; (8) Answer; (9) References; (10) Dependencies; (11) PO approval; (12) Blocks; (13) Batch. Classification and status are on the first line.
+- **Status:** APPROVED = an existing decision answers it (cited; not reopened, D-619); PROPOSED = a recommended answer is given here, not yet decided; OPEN = no responsible proposal is possible without evidence or an owner act.
+- **Class:** TECH (Claude can resolve under D-048), ACCT-RESEARCH, LEGAL-REG-RESEARCH, PRODUCT-BEHAVIOUR, COMMERCIAL, OWNER-AUTHORIZATION (exact SQL/diff hash, activation instruction, protected change), PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE.
+- **PO approval:** Y = the Product Owner must decide or authorize (or confirm a finding); N = answered already or resolvable by the lead.
+- **Blocks:** implementation / activation / validation / release / none (answered or deferrable).
+- **Batch:** `TBD [WS-x]`. The two implementation batches (neutral names BATCH-1 and BATCH-2) and their Local/Cloud mapping are defined by the companion document, NOT here. Each entry carries a workstream tag so the companion document can map workstreams to batches in one table: WS-POST (posting chain 3.13-3.17, 3.19, 3.22), WS-INV (3.8C/3.8D/3.8E), WS-FX (3.18, 3.24), WS-RPT (3.23, 3.25, 3.26, report/print reads), WS-OPS (3.20, 3.21, Notification Center), WS-MIG (3.27), WS-SEC (4.1, 5.2, 3.12), WS-LIC (4.2), WS-PLAT (4.3-4.6, Windows, Linux), WS-DSK (desktop, 4.7), WS-UI (4.8, UI scope), WS-REL (5.1, 5.3, validation), WS-GOV (CI, protected files, identity governance, numbering registers).
+- **DP:** cross-reference to `docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` (branch `origin/docs/owner-decision-package-2026-12-14`, not on main at the time of writing) and to audit ids OD-n of `docs/PROGRESS-AUDIT-2026-12-14.md` section 15/20.8. Every DP-01..DP-25 is absorbed by at least one entry (index in OWNER-DECISIONS-OUTSTANDING.md).
+- **Labels:** VERIFIED(path) = read today in that file on main (or the named ref); PROPOSED = recommendation; UNVERIFIED = not confirmed. Professional or legal points that need external evidence are marked PENDING-EVIDENCE, like V-13/V-48/R-01.
+
+## Findings while building the register (tracker contradictions; no decision is reopened)
+
+1. **3.8D revaluation RQ-1..RQ-16 are ANSWERED** by D-255 (2026-11-22; also listed as decided in `docs/OWNER-DECISION-REPORT-2026-12-13.md` line 205), but DP-09 and audit OD-10 present them as open. Only the RQ-9 pre-implementation evidence and the Q4 guard diff remain (Q-INV-007, Q-INV-008).
+2. **AR-35 / P11 inter-branch clearing mapping is ANSWERED** by row P11 of `docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md` (explicit company mapping, maker-checker, no preset grants); the "still open" remark of the 2026-12-14 register row contradicts it. A one-line owner confirmation of the governing record is requested (Q-ACC-009).
+3. **Q-FX-1..3 are ANSWERED** (2026-12-11 consolidated), but `docs/PHASE-3.18.md` still lists them as owner-reserved and F10 still describes "one rate per currency and date" although configurable rate types were decided (Q-FX-001, Q-FX-002). The 3.18 (c) design must follow the decision.
+4. **Installer layout Q1-Q12 have an owner direction** (D-544, 2026-12-10); DP-23 and the register row describe them as undecided. What remains is acceptance of the S1b concrete solutions for Q4/Q6/Q9/Q11 and real-Windows verification (Q-WIN-002).
+5. **S3e zero-amount receipt is ANSWERED** by D-608 (E-8 = A, "answers register row S3E-ZERO-AMOUNT-2026-12-04") but `hasm-query owner-open` still lists the row as open (Q-CDF-017). Same pattern: OWNER-2026-12-11-L4A-LICENSED-OVER-LIMIT is listed open although D-595 decided it.
+6. **AD/Kerberos is deferred beyond Release 1** by D-080 (7); audit B-13 and CP-7 item 9 still list "AD sign-in" as remaining work (Q-IDN-003).
+7. **Late landed cost (DP-06 item 5 / Q-CP4a-5)** was answered by D-258 LQ-8 (no early capitalization; reviewed amendment first) (Q-PUR-005).
+8. **ODP-22 (3.27 twelve topics)** was kept pending by D-529 and later answered by the 2026-12-11 topics 1-12 (Q-MIG-004).
+9. **"LW-M15" naming:** the audit's LW-M15 is a Linux package; the actual LW-M15 package on `origin/docs/lw-m15-package` is an API/CLI reference package. Linux scope is still unconfirmed (Q-LNX-001).
+10. **Material unresolved requirement:** the accepted default Q-S9 (refuse tracked items in sales) would leave SRS 9.1 lots/serials unusable for sales in Release 1 (Q-SAL-004).
+11. **Material usability gap:** no operational preset roles exist (only administrator/approver presets), and D-254 forbids widening Company Administrator, so wired features stay unusable without a preset matrix (Q-ADM-001). Related: SRS 4.2 cost and date permissions have no catalogue codes (Q-ADM-002, Q-ACC-008).
+12. **Default approval coverage:** with D-141 an unmatched document needs no approval; new companies get no seeded policy (Q-ADM-003).
 
 ## ACC: accounting, journal posting, reversals, periods, closing
 
@@ -74,7 +101,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** A every unresolved item blocks (zero threshold), with one consolidated close-readiness report; B a configurable materiality threshold per company; C warning only.
 - **Answer:** PROPOSED: A, consistent with the zero tolerances already decided; B would be a new accounting policy and is not recommended.
 - **References:** SRS 5.5; IAS 1/IAS 8 materiality (not read: PENDING-EVIDENCE).
-- **Dependencies:** Q-CDF-013 (V-12), Q-FX-001, Q-CASH-012.
+- **Dependencies:** Q-ACC-015 (V-12), Q-FX-001, Q-CASH-012.
 
 ### Q-ACC-007 Year-end carry-forward of inventory layers, open items and open documents
 - **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
@@ -122,7 +149,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** A clearing lines only for explicitly cross-branch documents (transfers and cross-branch settlement), manual journals must balance per branch; B automatic clearing lines for any journal whose lines span branches; C no automatic lines, users post clearing manually.
 - **Answer:** PROPOSED: A (deterministic, auditable, no hidden lines in manual journals); B only if the owner wants per-branch balanced trial balances for every journal (see Q-ACC-011).
 - **References:** AR-35 (ENG proposal only).
-- **Dependencies:** Q-ACC-009, Q-ACC-011, Q-INV-012.
+- **Dependencies:** Q-ACC-009, Q-ACC-011, Q-INV-011.
 
 ### Q-ACC-011 Must each branch have a self-balancing trial balance
 - **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
@@ -303,7 +330,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** none until evidence.
 - **Answer:** OPEN: research R-04/R-06; current behaviour (gaps explained by the register) stays.
 - **References:** Commercial Law 33/2007 (L-1, books), R-04, R-06.
-- **Dependencies:** Q-PRT-010.
+- **Dependencies:** Q-PRT-007.
 
 ### Q-CDF-005 Direct versus separate stock-effect mode
 - **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
@@ -327,7 +354,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** authorize the hash / request changes.
 - **Answer:** PROPOSED: authorize after independent review of the generated file and the full PostgreSQL run.
 - **References:** docs/MIGRATION-GUARD.md.
-- **Dependencies:** Q-TAX-009 (second replacement for tax).
+- **Dependencies:** Q-TAX-006 (second replacement for tax).
 
 ### Q-CDF-007 Production registration of sales and purchase document types
 - **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
@@ -423,7 +450,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** authorize / change.
 - **Answer:** PROPOSED: draft after Q-CDF-010; authorize exact bytes after independent review.
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
-- **Dependencies:** Q-CDF-010, Q-QA-014 (migration numbering).
+- **Dependencies:** Q-CDF-010, Q-ADM-010 (migration numbering).
 
 ### Q-CDF-015 Notification Center external channels
 - **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-OPS]
@@ -471,7 +498,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** 404 everywhere / 403 everywhere.
 - **Answer:** PROPOSED: 404 for both reads (does not reveal existence); align `GetAsync` when wiring.
 - **References:** none.
-- **Dependencies:** Q-RPT-008.
+- **Dependencies:** Q-RPT-003.
 ## SAL: sales
 
 ### Q-SAL-001 Phase 3.16 defaults Q-S1 to Q-S10
@@ -506,9 +533,9 @@ Incomplete checkpoint; see README.md when complete.
 - **Decisions:** D-530 ODP-17 (interim); OD-14.
 - **Evidence:** VERIFIED(docs/PHASE-3.17.md R4 "policy enum WarnOnly default, Refuse named but selected by nothing"; Q-R6 row).
 - **Options:** A per-company setting warn / require approval / block, default "require approval" through the policy engine; B warn only; C block only. Base: open receivables plus approved uninvoiced orders plus incoming cheques not yet collected, in base currency.
-- **Answer:** PROPOSED: A with default "require approval"; exposure base as listed; mixed-currency exposures converted at the latest rate for the check only (Indeterminate today, see Q-AR-012).
+- **Answer:** PROPOSED: A with default "require approval"; exposure base as listed; mixed-currency exposures converted at the latest rate for the check only (Indeterminate today, see Q-AR-009).
 - **References:** SRS 7.1, 10.1; OD-14.
-- **Dependencies:** Q-AR-012, Q-CASH-006.
+- **Dependencies:** Q-AR-009, Q-CASH-009.
 
 ### Q-SAL-004 Sales of lot-, serial- or expiry-tracked items
 - **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV]
@@ -642,7 +669,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** n/a for Release 1 direction.
 - **Answer:** APPROVED: stays refused until the reviewed amendment exists. FINDING: DP-06 item 5 re-asks a question D-258 already answered; only the amendment design (TECH, Opus) is open.
 - **References:** IAS 2.10-11; docs/PHASE-3.15-LANDED-COST-CONTRACT.md.
-- **Dependencies:** Q-INV-009.
+- **Dependencies:** Q-INV-008.
 
 ### Q-PUR-006 Switch receipt-share arithmetic to the exact derivation (Q-CP4a-7)
 - **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
@@ -1174,7 +1201,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** A store as an encrypted company file under the attachment storage (same key management, retention per D-221), hash in the session row; B database blob.
 - **Answer:** PROPOSED: A; MT940/CAMT parsers keep the raw record text (no fabricated evidence) when those adapters are built later.
 - **References:** D-221.
-- **Dependencies:** Q-SEC-009.
+- **Dependencies:** Q-SEC-007.
 
 ### Q-CASH-012 Correction of a reviewed reconciliation (V-37)
 - **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-OPS]
@@ -1235,7 +1262,7 @@ Incomplete checkpoint; see README.md when complete.
 - **Options:** n/a (direction answered).
 - **Answer:** APPROVED (configurable rate types); the legally required source for Syrian entities remains PENDING-EVIDENCE (RP-06).
 - **References:** IAS 21.8, 21.26.
-- **Dependencies:** Q-FX-003, Q-FX-010.
+- **Dependencies:** Q-FX-003, Q-FX-006.
 
 ### Q-FX-003 Hyperinflation (IAS 29) and the Syrian pound
 - **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-FX]
@@ -1442,3 +1469,1251 @@ Incomplete checkpoint; see README.md when complete.
 - **Answer:** APPROVED: refuse; immutable snapshot; e-invoicing excluded.
 - **References:** SRS 6.
 - **Dependencies:** none.
+## RPT: reporting and exports
+
+### Q-RPT-001 Mandatory Release 1 report list
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.3, 3.8E, 3.14 S5, 3.17, 3.23, LW-M6, LW-M14.
+- **Question:** Which reports are mandatory?
+- **Why:** Acceptance A/J and traceability.
+- **Decisions:** SRS 13.1; REPORTING-REQUIREMENTS sections 1 and 3A (reports 1-12, owner checklist binding); OD-5..OD-9.
+- **Evidence:** VERIFIED(docs/REPORTING-REQUIREMENTS.md sections 1, 3A).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED: the twelve requirement groups of REPORTING-REQUIREMENTS plus the SRS 13.1 families (tax, banks, cheques, branches, cost centres). Traceability refresh (audit B-43) is TECH.
+- **References:** SRS 13.1-13.2.
+- **Dependencies:** Q-RPT-002.
+
+### Q-RPT-002 Net-profit report with expense allocation
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.23 (REPORTING-REQUIREMENTS section 5 item 7).
+- **Question:** Is a net-profit report (beyond gross profitability report 7) wanted, which requires an owner-approved expense-allocation method?
+- **Why:** Unresolved detail recorded for implementation time.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/REPORTING-REQUIREMENTS.md section 5 item 7).
+- **Options:** not in Release 1 / in Release 1 with an approved allocation method.
+- **Answer:** PROPOSED: not in Release 1; report 7 shows gross profitability only; the P&L by cost centre covers net results where costs are posted to cost centres.
+- **References:** none.
+- **Dependencies:** none.
+
+### Q-RPT-003 LW-M14 export and view permission codes
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-01
+- **Phase/task:** LW-M14 wiring (V-85, V-86).
+- **Question:** Per code (`company.documentreports.export`, `company.reconciliation.export`, `company.stocktracking.export`, `company.numbering.export`, `company.allocations.view`, optional `company.commercialdocs.flow`, optional per-family print codes): new, keep the temporary existing rule, or drop; privileged or not.
+- **Why:** Eight route groups stay unmapped.
+- **Decisions:** D-254; D-528 ODP-03 C; D-096.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-85, V-86).
+- **Options:** per DP-01.
+- **Answer:** PROPOSED: dedicated codes in no existing preset, `stocktracking.export` privileged, per-family print codes not created now; placed in the operational presets of Q-ADM-001.
+- **References:** D-339, D-355 (export permission precedent).
+- **Dependencies:** Q-ADM-001.
+
+### Q-RPT-004 LW-M12 presets (print templates, reconciliation, recurring)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-02
+- **Phase/task:** 3.20, 3.21, 3.26 wired APIs.
+- **Question:** Preset choice for the eight codes in no preset (dedicated presets, existing roles, or unassigned).
+- **Why:** Wired routes answer 403 to everyone.
+- **Decisions:** D-254; ODP-03 C.
+- **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md section 3).
+- **Options:** A dedicated presets; B existing roles; C unassigned.
+- **Answer:** PROPOSED: A; recurring, publish/retire and reconciliation review privileged; the preset migration is its own exact-hash request.
+- **References:** D-096.
+- **Dependencies:** Q-ADM-001, Q-CASH-014.
+
+### Q-RPT-005 Report designer permission codes
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-03
+- **Phase/task:** 3.25 designer backend (fail-closed).
+- **Question:** Confirm `company.reportdesigner.{design,run,share}` (company scope) in no preset.
+- **Why:** Designer routes answer 403 before 501.
+- **Decisions:** D-254.
+- **Evidence:** VERIFIED(docs/owner-requests/LW-M6-CATALOG-REQUEST.md).
+- **Options:** as requested / fold into a preset.
+- **Answer:** PROPOSED: as requested; running also requires the base report's own permission (enforced by producers).
+- **References:** SRS 13.3.
+- **Dependencies:** Q-RPT-006.
+
+### Q-RPT-006 Report designer persistence migration
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT] · **DP:** DP-17
+- **Phase/task:** 3.25 (`ReportDesign`, `ReportDesignVersion`; audit ids 1114-1119).
+- **Question:** Authorize the exact company migration when drafted (Class A candidate: new tables only).
+- **Why:** Designer answers 501 without persistence.
+- **Decisions:** D-528 ODP-01 (Class A with independent review).
+- **Evidence:** VERIFIED(docs/owner-requests/LW-M6-MIGRATION-REQUEST-1.md).
+- **Options:** authorize / change.
+- **Answer:** PROPOSED: if classified Class A, it proceeds with independent review under ODP-01 without an individual hash; if any permission or audit function is touched it is Class B and needs the hash. Lead classifies.
+- **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
+- **Dependencies:** Q-ADM-010.
+
+### Q-RPT-007 Minimum scope of the "advanced visual report designer"
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-UI]
+- **Phase/task:** 3.25 UI (UP-3), backend formula grammar exists.
+- **Question:** SRS 13.3 requires fields, filters, grouping, formulas, charts and PDF/XLSX export. What is the acceptance minimum: a structured (form-based) designer over registered report definitions, or a free-form canvas? Which chart types?
+- **Why:** The UI is not started; without a minimum the UI and acceptance cannot be planned.
+- **Decisions:** SRS 13.3; D-025.
+- **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Reporting/Designer/Formula.cs closed grammar; ReportDesign.cs mentions chart). UNVERIFIED: supported chart kinds.
+- **Options:** A structured designer (choose source definition, fields, filters, grouping, closed-grammar formulas, bar/line/pie charts, export PDF/XLSX); B free-form canvas.
+- **Answer:** PROPOSED: A for Release 1.
+- **References:** SRS 13.3.
+- **Dependencies:** Q-RPT-005.
+
+### Q-RPT-008 Large report reads and export admission
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** LW-M14 (V-81), OD-7 limits.
+- **Question:** Rebuild-and-verify of up to 50,000 documents on every page: cache, SQL paging, or admission gate?
+- **Why:** Resource risk before wiring.
+- **Decisions:** OD-7 (synchronous exports, limits; revisit after 5.1).
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-81).
+- **Options:** cache / page / gate.
+- **Answer:** PROPOSED: SQL paging of the verified result with the export admission gate for exports.
+- **References:** OD-7.
+- **Dependencies:** Q-QA-003.
+
+### Q-RPT-009 Aggregation cap and unavailable company databases
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Phase/task:** 3.24 (V-26 L2/L5).
+- **Question:** Count the 50-company cap after the permission filter; answer 503 with a translated code when one company database is unavailable?
+- **Why:** Review follow-ups.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-26).
+- **Options:** fix / keep.
+- **Answer:** PROPOSED: cap after filter; partial results never silently, explicit per-company "unavailable" marker or 503.
+- **References:** SRS 3.7.
+- **Dependencies:** none.
+
+### Q-RPT-010 Numerals and language of exported files
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-UI]
+- **Phase/task:** exports and print (N-326-3).
+- **Question:** Arabic-Indic or Western digits in PDF/XLSX/print?
+- **Why:** Print engine formats with invariant digits.
+- **Decisions:** D-340, D-358 (number-formatting policy, owner approved).
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-358 title; docs/evidence/lw-m12/M-A/NEEDS.md N-326-3).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED per docs/NUMBER-FORMATTING-POLICY.md; print engine to be checked against it (TECH).
+- **References:** docs/NUMBER-FORMATTING-POLICY.md.
+- **Dependencies:** none.
+
+## PRT: printing and templates
+
+### Q-PRT-001 Which document types ship standard print templates in Release 1
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 data dictionaries (N-326-2), LW-M14 print sources I/II.
+- **Question:** Which documents need a registered data dictionary and a standard A4 template (and which A5/thermal)?
+- **Why:** Only journal entries and cash vouchers are registered; commercial and stock sources exist unwired.
+- **Decisions:** SRS 13.4; D-026.
+- **Evidence:** VERIFIED(docs/api-contracts/print-templates.md "Document types registered: journal_entry, cash_voucher").
+- **Options:** list.
+- **Answer:** PROPOSED: A4 for quotation, sales order, sales invoice, delivery note, sales return, purchase order, goods receipt, supplier invoice, purchase return, receipt/payment voucher, cash transfer, stock documents, stocktake sheet, cheque, customer/supplier statement, journal entry; thermal 80 mm for sales invoice and receipt voucher; A5 for vouchers.
+- **References:** SRS 13.4.
+- **Dependencies:** Q-PRT-002, Q-PRT-006.
+
+### Q-PRT-002 Printing of drafts and pro-forma documents
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 (N-326-9 "only FINAL documents print").
+- **Question:** Quotations and orders are usually printed for the customer before or after approval; may a non-final document print with a "DRAFT/PRO-FORMA" watermark?
+- **Why:** Final-only is an assumption, not a decision.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/api-contracts/print-sources-operations.md "Only FINAL documents print (assumption N-326-9)").
+- **Options:** A final-only; B watermarked non-final print without sealing a template version, final print after approval.
+- **Answer:** PROPOSED: B for quotations and orders, A for invoices, vouchers and stock documents.
+- **References:** none.
+- **Dependencies:** Q-PRT-003.
+
+### Q-PRT-003 Reprints: copy marking and audit
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 reprint (sealed template version, hash re-check).
+- **Question:** Are reprints marked "COPY" with a counter and audited?
+- **Why:** Prevents duplicate original invoices; legal particulars may require it (Q-PRT-007).
+- **Decisions:** SRS 13.4 (historical template versions).
+- **Evidence:** VERIFIED(docs/evidence/lw-m3/NEEDS.md N-326-5 "reprint re-checks the hash").
+- **Options:** mark / no mark.
+- **Answer:** PROPOSED: first print "ORIGINAL", later prints "COPY n", each audited.
+- **References:** none.
+- **Dependencies:** Q-PRT-007.
+
+### Q-PRT-004 Barcode symbologies and QR codes
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 (N-326-8; QR not built).
+- **Question:** Code 128 and EAN-13 only, or also QR, and a first-class barcode node?
+- **Why:** SRS 13.4 names barcodes, not types.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/evidence/lw-m12/M-A/NEEDS.md N-326-8; P2 PLAN "QR not built").
+- **Options:** keep two / add QR.
+- **Answer:** PROPOSED: Code 128 and EAN-13 in Release 1 (item labels and documents); QR only if a localization module requires it later.
+- **References:** SRS 9.1 (barcodes on items).
+- **Dependencies:** none.
+
+### Q-PRT-005 Account labels on printed lines (N-326-10)
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26, LW-M14 M-D permission-aware label resolver.
+- **Question:** Confirm the permission-aware label default (names shown only to holders of the master-data view permission) after security review.
+- **Why:** Flagged for Cloud security review.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/api-contracts/print-sources-commercial.md "Label rules (answers N-326-10; decided default, flagged for Cloud security review)").
+- **Options:** confirm / always print names on an official document.
+- **Answer:** PROPOSED: official documents print account and party names regardless of the printer's master-data permission when the printer may print the document (the document itself is authorized); internal reports keep the permission-aware rule. Security review decides.
+- **References:** SRS 19.4.
+- **Dependencies:** Q-PRT-001.
+
+### Q-PRT-006 Thermal paper widths and Arabic rendering in PDF
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 renderer (V-80 missing glyph in RTL runs).
+- **Question:** Which thermal widths (58/80 mm) and which fonts guarantee Arabic shaping and neutral punctuation in PDF output?
+- **Why:** V-80 shows missing glyphs with merged font fallback.
+- **Decisions:** SRS 13.4.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-80).
+- **Options:** widths and bundled fonts.
+- **Answer:** PROPOSED: 80 mm and 58 mm; bundle one Arabic/Latin font family with complete punctuation; visual check in both locales.
+- **References:** docs/VISUAL-LOCALIZATION-QA.md.
+- **Dependencies:** none.
+
+### Q-PRT-007 Legally required invoice particulars
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 standard templates.
+- **Question:** Which particulars must a Syrian sales invoice carry (tax number, address, sequential number, tax breakdown, wording)?
+- **Why:** Standard templates must not omit mandatory fields.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-04 "required invoice particulars").
+- **Options:** none until evidence.
+- **Answer:** OPEN: research R-04; templates editable by the company meanwhile.
+- **References:** R-04.
+- **Dependencies:** Q-TAX-001, Q-CDF-004.
+
+### Q-PRT-008 Company logo and HASM logo on printouts
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Phase/task:** 3.26 templates.
+- **Question:** May a company upload its own logo for documents; does the HASM logo appear on customer documents?
+- **Why:** SRS 13.7 protects the official HASM logo; documents usually carry the customer company's logo.
+- **Decisions:** SRS 13.7; D-028.
+- **Evidence:** VERIFIED(docs/SRS.md 13.7).
+- **Options:** company logo allowed / not.
+- **Answer:** PROPOSED: company logo as a company image asset (validated, size-limited); the HASM logo never altered and not printed on customer documents by default.
+- **References:** D-028.
+- **Dependencies:** none.
+## MIG: data migration and opening balances
+
+### Q-MIG-001 Control account named by an opening receivable line (M2b OQ-1)
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-04 (audit OD-3)
+- **Phase/task:** 3.27 M2b (code on main via #817, unwired), M4b.
+- **Question:** Customer role control account (A), commercial-mapping receivable account (B), or both required equal for every receivable-creating type (C)?
+- **Why:** Invoices debit only the mapping account; the role account guards cash vouchers only.
+- **Decisions:** 3.27 topic 4 (one authoritative GL control balance); D-571 (payable account per supplier role).
+- **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 1).
+- **Options:** A, B, C.
+- **Answer:** PROPOSED: C (strictest, fails closed; companies align the two settings before importing receivable opening lines).
+- **References:** docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md section 6 (tier 3 proposals).
+- **Dependencies:** Q-MIG-002.
+
+### Q-MIG-002 Preset of `company.migration.analyze` (M2b OQ-2)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-05
+- **Phase/task:** 3.27 M2b.
+- **Question:** (a) dedicated privileged preset `migration-analyst`, (a2) same not privileged, (b) Company Administrator.
+- **Why:** The permission SQL depends on it.
+- **Decisions:** D-254; D-096; D-578.
+- **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 2).
+- **Options:** (a), (a2), (b).
+- **Answer:** PROPOSED: (a).
+- **References:** docs/owner-requests/3.27-M2B-PERMISSION-SQL-REQUEST.md.
+- **Dependencies:** Q-MIG-003.
+
+### Q-MIG-003 System migration 0049 (M2b permission seed) exact hash
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-14
+- **Phase/task:** 3.27 M2b.
+- **Question:** Authorize the re-issued hash after OQ-2 = (a), number allocation and the generator (draft `80c90237...2dee36` is not presentable).
+- **Why:** No analysis permission can exist without it.
+- **Decisions:** D-528 ODP-01 (Class B).
+- **Evidence:** VERIFIED(docs/PHASE-3.27-M2B-DESIGN.md section 10 decision 3).
+- **Options:** authorize / waive generator and authorize hand-written text.
+- **Answer:** PROPOSED: generator first, then authorize the re-issued hash.
+- **References:** docs/MIGRATION-GUARD.md.
+- **Dependencies:** Q-MIG-002, Q-ADM-010.
+
+### Q-MIG-004 The twelve data-migration topics (ODP-22, P1-15)
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27 M1-M11.
+- **Question:** Formats, cutover, scope, AR/AP/inventory method, FX, tax, references, Trial counting, duties, evidence retention, backup before apply, corrections.
+- **Why:** D-529 kept ODP-22 pending; later decisions answered it.
+- **Decisions:** 2026-12-11 consolidated topics 1-12; D-578 (duty profiles).
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topics 1-12); VERIFIED(docs/OWNER-DECISION-REPORT-2026-12-13.md line 205 "3.27 topics 1-12 ... decided").
+- **Options:** n/a (answered).
+- **Answer:** APPROVED: canonical XLSX/CSV first; one cutover at the first day of an open period; opening-only first; one GL control balance with traceable opening open items and migration inventory movements; preserve FC amounts and base carrying values; informational historical tax; preserve source references; opening imports do not consume Trial; separate duties (two- or four-person profile); retain encrypted originals; verified backup before applying; post-cutover corrections only through accounting documents. Professional validation still required (P1-15, V-13).
+- **References:** docs/PHASE-3.27-DATA-MIGRATION-DESIGN.md.
+- **Dependencies:** Q-MIG-005.
+
+### Q-MIG-005 Which legacy products need export profiles in Release 1
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27 topic 1 (versioned reviewed export profiles later).
+- **Question:** Are profiles for specific legacy accounting products required for Release 1 customers, or are canonical templates enough?
+- **Why:** Topic 1 defers profiles; the target customers' current software is not recorded.
+- **Decisions:** topic 1 of 2026-12-11.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 1). UNVERIFIED: which products customers use.
+- **Options:** canonical only / named profiles.
+- **Answer:** PROPOSED: canonical templates only in Release 1; the owner names any product for a later versioned profile.
+- **References:** none.
+- **Dependencies:** none.
+
+### Q-MIG-006 Opening inventory layers: one layer or dated legacy layers
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27 inventory opening (topic 4), M6 costing review.
+- **Question:** For FIFO items, may the import create several dated cost layers per item and warehouse from legacy data, or one opening layer at the opening cost?
+- **Why:** FIFO results after cutover depend on it; topic 4 says "correct quantities/cost layers".
+- **Decisions:** topic 4 of 2026-12-11; D-017, D-018.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 4; docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md section 6.4 "Cost evidence, FIFO/MovingAverage layers ... belong to the M6 costing review").
+- **Options:** A one layer per item x warehouse at opening cost (moving-average items always one); B optional dated layers when the source supplies them, totals reconciled to the GL inventory balance.
+- **Answer:** PROPOSED: B with A as default; M6 costing review confirms.
+- **References:** IAS 2.25-27 (cost formulas; not re-read).
+- **Dependencies:** Q-INV-016.
+
+### Q-MIG-007 Post-dated cheques at cutover
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27 with 3.19.
+- **Question:** How are cheques in portfolio or under collection at cutover imported: as register rows linked to opening items without a journal (GL balance via the opening entry), or not at all?
+- **Why:** Not among the twelve topics; cheques are central in the target market (SRS 11).
+- **Decisions:** OD-13; topic 4, 12.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topics; no cheque topic).
+- **Options:** A opening cheque rows in their current state with the cheque accounts' opening balance in the opening entry; B re-enter manually after cutover.
+- **Answer:** PROPOSED: A.
+- **References:** SRS 11.1, 14.1.
+- **Dependencies:** Q-CASH-009.
+
+### Q-MIG-008 Open orders and other open documents at cutover
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27.
+- **Question:** Are open sales/purchase orders and quotations migrated?
+- **Why:** Not among the twelve topics.
+- **Decisions:** topic 3 (opening-only first).
+- **Evidence:** VERIFIED(topic 3 of 2026-12-11).
+- **Options:** migrate / re-enter.
+- **Answer:** PROPOSED: re-entered by users in Release 1 (no financial effect; avoids a new import adapter).
+- **References:** none.
+- **Dependencies:** none.
+
+### Q-MIG-009 Exact SQL for financial-writing migration slices M4b to M11
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Phase/task:** 3.27 M4b-M11; audit B-30.
+- **Question:** Authorize each slice's exact SQL when presented (duty-profile setting store in M4).
+- **Why:** Class B per slice.
+- **Decisions:** D-528 ODP-01; D-578.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md topic 9 "setting store = slice M4 (separate SQL authorization)").
+- **Options:** authorize per slice.
+- **Answer:** PROPOSED: present per slice after independent accounting review.
+- **References:** none.
+- **Dependencies:** Q-ADM-010.
+
+### Q-MIG-010 Permission for the migration-template download
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Phase/task:** LW-M13 M-B (V-68).
+- **Question:** Keep `company.imports.upload` as the gate of the static template download, or move to `company.migration.*` when M4 lands?
+- **Why:** D-048 default pending confirmation.
+- **Decisions:** D-048.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-68).
+- **Options:** keep / replace.
+- **Answer:** PROPOSED: keep until M4, then replace with the migration view code.
+- **References:** none.
+- **Dependencies:** Q-MIG-002.
+
+## ADM: administration, permissions, presets, approval flows
+
+### Q-ADM-001 Operational preset roles shipped with Release 1
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Phase/task:** cross-cutting; PA-7 preset slice; every wired-but-unassigned API.
+- **Question:** Which business presets ship (for example Accountant, Cashier, Sales clerk, Purchasing clerk, Storekeeper, Read-only auditor, Report designer), and which codes each holds?
+- **Why:** Presets today are administrative/approver roles only (Company Administrator, Access Manager, Access Auditor, Fiscal/Journal/Import/Commercial/Retention/Cash approvers, Cash account manager, sensitive viewer, document closer); D-254 forbids widening Company Administrator; new codes sit in no preset, so wired features are unusable without hand-built roles.
+- **Decisions:** D-254; D-528 ODP-03 = C (dedicated least-privilege presets); D-096; PA-7.
+- **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs lines 443-458 preset ids).
+- **Options:** A a published preset matrix (one migration per batch, Class B) reviewed with the owner; B ship none, administrators build roles.
+- **Answer:** PROPOSED: A; Cloud drafts the matrix (code by preset) as one owner sitting, then one preset migration per release batch.
+- **References:** SRS 4.2.
+- **Dependencies:** Q-RPT-003, Q-RPT-004, Q-AR-002, Q-CASH-007.
+
+### Q-ADM-002 Cost and price visibility permissions
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Phase/task:** sales, inventory reports, margin.
+- **Question:** SRS 4.2 requires permissions over price and cost. Must users without a "view cost" permission be prevented from seeing unit cost, COGS and margin in documents and reports?
+- **Why:** No cost-visibility code exists in the catalogue (only price override is planned per Q-S4).
+- **Decisions:** SRS 4.2; Q-S4 default.
+- **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs: no cost-view code found by search).
+- **Options:** A a company-scope `company.cost.view` that masks cost fields server-side; B rely on report permissions only.
+- **Answer:** PROPOSED: A (server-side masking, never client-only).
+- **References:** SRS 4.2.
+- **Dependencies:** Q-ADM-001.
+
+### Q-ADM-003 Default approval policies for new companies
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Phase/task:** 3.2C policy engine; 3.13 S5a (no matching policy = empty plan, D-141).
+- **Question:** Which policies does a new company get by default (independent approval for vouchers is mandatory per D-212; what about journals, invoices, returns, stock documents)?
+- **Why:** D-141 means unmatched documents need no approval; a new company would approve its own invoices unless a policy is seeded.
+- **Decisions:** D-141; D-212; SRS 4.3.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-141 "a submitted commercial document that no policy matches has an EMPTY plan").
+- **Options:** A seed a conservative default policy set (independent approval for every posting document type), editable by administrators; B no defaults.
+- **Answer:** PROPOSED: A.
+- **References:** SRS 4.3.
+- **Dependencies:** Q-CDF-016.
+
+### Q-ADM-004 Chart-of-accounts templates
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Phase/task:** 3.2A-2 (done).
+- **Question:** Which templates ship?
+- **Why:** Reference.
+- **Decisions:** owner approval 2026-11-14 (templates `service`, `retail`, `wholesale`).
+- **Evidence:** VERIFIED(docs/PROPOSAL-COA-TEMPLATES.md header "APPROVED and IMPLEMENTED").
+- **Options:** n/a (answered).
+- **Answer:** APPROVED. Later modules must check that the templates contain the accounts they need (advances, cheques, rounding, bad debt) (TECH).
+- **References:** SRS 5.1.
+- **Dependencies:** Q-AR-003, Q-AR-008.
+
+### Q-ADM-005 Audit event code ranges and migration number allocation
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-GOV]
+- **Phase/task:** 3.16 Q-S12 (2500-2599), backup cutover block 2020-2029, designer 1114-1119.
+- **Question:** Who records audit-code ranges and is there one register?
+- **Why:** Collisions inside batches (D-631 to D-632, V-ids) already happened.
+- **Decisions:** D-048.
+- **Evidence:** VERIFIED(docs/PHASE-3.16.md Q-S12); VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md 20.9 item 3).
+- **Options:** one register in docs/INTEGRATION-STATUS.md / per phase.
+- **Answer:** PROPOSED: one range table in docs/INTEGRATION-STATUS.md maintained by the lead.
+- **References:** none.
+- **Dependencies:** Q-ADM-010.
+
+### Q-ADM-006 Support access and support-bundle recipient
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.6 (4.6-Q2).
+- **Question:** Who receives support bundles and audit copies?
+- **Why:** Reference.
+- **Decisions:** 4.6 row of 2026-12-11 (destinations configured by installation admins, recipient-controlled encryption, no automatic transmission).
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.6).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** SRS 17.6.
+- **Dependencies:** none.
+
+### Q-ADM-007 Support bundle reading the system database (TR-4.6-BUNDLE-AUDIT-APPROVAL)
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT] · **DP:** DP-02
+- **Phase/task:** 4.6 support bundle (Admin wiring patch not applied).
+- **Question:** May the support-bundle command read schema levels from the system database?
+- **Why:** Recorded as an owner item in the LW-M12 requests.
+- **Decisions:** 4.6 row of 2026-12-11.
+- **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md row TR-4.6-BUNDLE-AUDIT-APPROVAL).
+- **Options:** yes (read-only, redacted) / no.
+- **Answer:** PROPOSED: yes, read-only schema-level metadata only, redacted, audited.
+- **References:** D-568.
+- **Dependencies:** none.
+
+### Q-ADM-008 Named security operator per customer installation
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** identity integrity rollout (D-240..D-247); installer E6.
+- **Question:** Production rollout of the identity-integrity fix is blocked per installation until its owner designates a named, authenticated operator. Is that designation a mandatory installer/first-run step?
+- **Why:** Otherwise every customer installation stays blocked.
+- **Decisions:** D-240..D-247 (SEC-RT-SESSION OD-1..8).
+- **Evidence:** VERIFIED(`hasm-query owner-open` needs_review excerpt SEC-RT-SESSION-OD "production rollout ... stays blocked for each real installation until its installation owner designates the named...").
+- **Options:** installer step / post-install admin command.
+- **Answer:** PROPOSED: a mandatory step of the E6 wizard (and a CLI equivalent for Linux).
+- **References:** docs/IDENTITY-INTEGRITY-PLAN.md.
+- **Dependencies:** Q-WIN-003, Q-LNX-003.
+
+### Q-ADM-009 Trial and module restrictions for "basic modules only"
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 Trial enforcement.
+- **Question:** SRS 15.6 lists exclusions (designers, multi-currency, cheques, company aggregation). Are bank reconciliation, recurring documents, lots/serials/expiry, landed costs, approvals inbox and data migration available in Trial?
+- **Why:** "Basic modules only" is not enumerated; the gate needs a closed list.
+- **Decisions:** SRS 15.6; D-036; D-566.
+- **Evidence:** VERIFIED(docs/SRS.md 15.6).
+- **Options:** closed allow-list per module.
+- **Answer:** PROPOSED: Trial includes everything except the four listed exclusions plus bank reconciliation imports (bank-file feature) and recurring auto-submission; lots/serials, approvals and migration (opening-only) allowed.
+- **References:** SRS 15.6.
+- **Dependencies:** Q-LIC-007.
+
+### Q-ADM-010 Allocation of system and company migration numbers for pending SQL
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-GOV]
+- **Phase/task:** system 0049 conflict (M2b vs licensing L4a), 4.1 S5, backup R1, company 0076-0079.
+- **Question:** Record the allocation once in docs/INTEGRATION-STATUS.md before any hash is presented.
+- **Why:** Renumbering voids hashes; system 0049 is contested.
+- **Decisions:** CLAUDE.md integration rule (allocated in docs/INTEGRATION-STATUS.md by the lead).
+- **Evidence:** VERIFIED(docs/owner-requests DP package section 5 proposal on origin/docs/owner-decision-package-2026-12-14).
+- **Options:** the DP section 5 table / another order.
+- **Answer:** PROPOSED: the DP section 5 order (0049 M2b, 0050 L4a, 0051 4.1 S5, 0052 backup R1; company 0076 Trial counter, 0077 S6, 0078 recurring, 0079 designer), recorded by the lead.
+- **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
+- **Dependencies:** Q-MIG-003, Q-LIC-003, Q-IDN-001, Q-BKP-001.
+## IDN: identity and authentication
+
+### Q-IDN-001 Session-revoke reason for MFA recovery (4.1 S5)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-SEC] · **DP:** DP-12 (audit OD-16)
+- **Phase/task:** 4.1 S5 lost-authenticator recovery (P-IDENT), S8, NC S4.
+- **Question:** A widen CHECK `k_47a2a2e9` to 0..3 (system migration plus a protected MigrationGuard change allowing one named DROP CONSTRAINT); B reuse reason 1 with a recorded spec deviation; C hard delete; D nothing.
+- **Why:** The spec requires a new reason `MfaRecovery`; no code was written.
+- **Decisions:** D-080 (3); D-485 (shape of a narrow guard exception).
+- **Evidence:** VERIFIED(docs/owner-requests/4.1-S5-MFA-RECOVERY-REQUEST.md; `SystemDatabase/MigrationGuard.cs` has no DROP CONSTRAINT path per that request).
+- **Options:** A, B, C, D.
+- **Answer:** PROPOSED: A, after independent review of the real generated draft; guard change with V-14 L-1/L-2 hardening (C-5) in the same protected diff.
+- **References:** docs/PHASE-4.1.md section 6.
+- **Dependencies:** Q-ADM-010, Q-SEC-002.
+
+### Q-IDN-002 Least-privilege mechanism for security-notice mark-read (D-597)
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 4.1 S5a notice reads (wired, D-575 gate closed); V-40.
+- **Question:** Which exact GRANT or protected change lets the runtime insert read receipts bound to the user and a permitted notice?
+- **Why:** Approved in principle; no mechanism or evidence exists yet.
+- **Decisions:** D-597; D-575.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-40 "Determine the privilege mechanism").
+- **Options:** not yet drafted.
+- **Answer:** OPEN: Cloud drafts the mechanism; then exact authorization.
+- **References:** D-597.
+- **Dependencies:** Q-ADM-010.
+
+### Q-IDN-003 Active Directory / Kerberos sign-in
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 4.1.
+- **Question:** Is AD/Kerberos integration in Release 1?
+- **Why:** SRS 4.1 names it as an option; the progress audit (B-13, CP-7 item 9) lists "AD sign-in" as remaining work.
+- **Decisions:** D-080 (7): optional AD/Kerberos deferred beyond Release 1, never blocks native authentication.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-080; docs/PHASE-4.1.md lines 22, 130 "no slice").
+- **Options:** n/a (answered).
+- **Answer:** APPROVED: deferred beyond Release 1. FINDING: the audit backlog items that include AD sign-in contradict D-080 (7) and should be corrected.
+- **References:** SRS 4.1.
+- **Dependencies:** none.
+
+### Q-IDN-004 Password policy
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 4.1 (PasswordPolicy exists).
+- **Question:** Is the minimum-length policy final (configurable complexity, expiry, history, breached-password list)?
+- **Why:** Commercial customers may ask for configurable rules.
+- **Decisions:** SRS 17.2 (secure hash); D-048.
+- **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/Identity/PasswordPolicy.cs; AuthService.cs lines 408, 494).
+- **Options:** fixed / configurable.
+- **Answer:** PROPOSED: keep length-based policy without forced periodic expiry (current guidance), add an optional company/installation minimum above the default; record as D-048.
+- **References:** NIST SP 800-63B (not read here).
+- **Dependencies:** none.
+
+### Q-IDN-005 Emergency account, DR custodians and second-administrator bootstrap
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 4.1 emergency account, mfa-dr-reset, S7b (B-13).
+- **Question:** Rules of the emergency account, DR custodians and the offline second-administrator bootstrap.
+- **Why:** Implementation remains.
+- **Decisions:** D-080 (4)(5); D-100; D-101 (3 custodians, 2 of 3); D-103; D-542 (offline-only bootstrap; final Class B SQL of PR 704 separately authorized); D-557 (ECDSA P-256 DR token).
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-100, D-101, D-542, D-557). UNVERIFIED: whether the PR 704 Class B SQL was later authorized.
+- **Options:** n/a (answered).
+- **Answer:** APPROVED; only exact SQL authorizations remain where a slice needs one.
+- **References:** docs/RUNBOOK-IDENTITY-APPROVALS.md.
+- **Dependencies:** Q-IDN-001.
+
+### Q-IDN-006 Session idle/absolute timeouts and concurrent-seat lease
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.1 sessions; 4.2 concurrent seats (heartbeat, lease).
+- **Question:** Default idle and absolute session timeouts, seat heartbeat interval and lease timeout.
+- **Why:** SRS 15.2 and 20 make heartbeat and lease configurable technical values.
+- **Decisions:** SRS 20; D-236 (unsaved input on expiry).
+- **Evidence:** VERIFIED(docs/SRS.md 15.2, 20).
+- **Options:** values.
+- **Answer:** PROPOSED: heartbeat 60 s, lease 5 min, idle 30 min, absolute 12 h; all configurable, recorded as D-048 defaults and measured in 5.1.
+- **References:** SRS 15.2.
+- **Dependencies:** none.
+
+## SEC: security, encryption, audit
+
+### Q-SEC-001 Independent approver identity and workflow-file protection (V-10, V-11)
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-GOV] · **DP:** DP-25
+- **Phase/task:** release governance (V-50 proposal).
+- **Question:** Which mechanism provides an approver identity independent of the development identity and protects workflow and verify files, given that a second account and an organization were rejected on 2026-12-04?
+- **Why:** Release-blocking (D-599, ODP-23).
+- **Decisions:** D-599; D-528 ODP-23; ODP-23 of 2026-12-11.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-10, V-11, V-50).
+- **Options:** to be proposed in V-50.
+- **Answer:** OPEN: Cloud prepares the V-50 proposal; owner decides once before RC.
+- **References:** docs/CI-GATE-HARDENING.md.
+- **Dependencies:** none.
+
+### Q-SEC-002 Consolidated protected diffs (C-1, C-3 SA-04/SA-05, C-5, C-6, DF-03 pin, stage-3 tests)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-GOV] · **DP:** DP-20 (audit OD-11)
+- **Phase/task:** 5.2, CI gates, MigrationGuard.
+- **Question:** Authorize each exact diff (sha256 presented by the lead) and apply the `ci-change-approved` label.
+- **Why:** Approved in principle; bytes not authorized.
+- **Decisions:** D-588, D-590, D-592, D-593 (in principle; V-38).
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-38).
+- **Options:** per diff.
+- **Answer:** PROPOSED: one sitting with every exact diff and hash.
+- **References:** docs/CLAUDE-OPERATIONS-REFERENCE.md.
+- **Dependencies:** Q-IDN-001.
+
+### Q-SEC-003 Legal retention basis for records, attachments and audit (D-600)
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 3.12 purge, 4.3 month/year-end backups, 4.6 audit retention, licensing records.
+- **Question:** Which Syrian retention periods apply to books, invoices, attachments and audit data?
+- **Why:** Everything is preserved indefinitely until evidence exists; purge features stay disabled.
+- **Decisions:** D-221; D-225; D-530 ODP-19; D-600; licensing Q-6.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-600).
+- **Options:** none until evidence.
+- **Answer:** OPEN: research R-06 and Commercial Law book-retention articles (RP-08); indefinite preservation is safe meanwhile.
+- **References:** L-1 (Commercial Law 33/2007 books).
+- **Dependencies:** Q-BKP-004.
+
+### Q-SEC-004 Audit retention and deletion
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 4.6 S4 (4.6-Q1).
+- **Question:** May audit rows be purged?
+- **Why:** Reference.
+- **Decisions:** 4.6 row of 2026-12-11 (deletion and auto purge disabled pending retention policy and legal evidence).
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.6).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED: no deletion.
+- **References:** SRS 17.3.
+- **Dependencies:** Q-SEC-003.
+
+### Q-SEC-005 Server TLS certificate for LAN installations
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E6 wizard ("إعداد الشهادات"), desktop trust (D-279).
+- **Question:** Who issues the API server certificate on a customer LAN: an installation-local CA created by the installer, or a customer-provided certificate, and how do desktop clients and browsers trust it?
+- **Why:** SRS 2.6 and 17.1 require TLS; browsers warn on unknown CAs.
+- **Decisions:** D-279 (certificate lifecycle for desktop).
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-279 title).
+- **Options:** A installer-generated local CA plus server certificate, CA exported for client installation, customer certificate import supported; B customer certificate mandatory.
+- **Answer:** PROPOSED: A (works offline), with renewal reminders through the operations alerts.
+- **References:** SRS 17.1.
+- **Dependencies:** Q-WIN-003.
+
+### Q-SEC-006 TLS between backend and PostgreSQL on a single machine
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E3/E7.
+- **Question:** SRS 17.1 requires TLS to the database. Is TLS mandatory on loopback in the all-in-one model?
+- **Why:** Simplifies setup if not; SRS wording is general.
+- **Decisions:** SRS 17.1.
+- **Evidence:** VERIFIED(docs/SRS.md 17.1).
+- **Options:** always / split-server only.
+- **Answer:** PROPOSED: always (one rule, no exception path to review).
+- **References:** SRS 17.1.
+- **Dependencies:** Q-WIN-004.
+
+### Q-SEC-007 Installation key custody (E5): attachment KEK, audit keys, TOTP ring, licence installation key
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E5 (design only now), 4.1 D-240..D-247, 4.2 installation key pair.
+- **Question:** Where are installation secrets generated and protected on Windows (DPAPI machine scope, TPM) and Linux (file permissions, optional passphrase), and how are they backed up (D-087 backup-keys)?
+- **Why:** E5 is design-only; installer and licensing need it.
+- **Decisions:** D-240 (key custody), D-087, D-093, D-566.
+- **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E5).
+- **Options:** design.
+- **Answer:** PROPOSED: Windows DPAPI-machine wrapped key files under the protected secrets directory (TPM-backed where available), Linux root-owned 0600 files, both exported only encrypted to the offline recovery key; Opus security review.
+- **References:** SRS 17.1.
+- **Dependencies:** Q-LNX-004.
+
+### Q-SEC-008 Malware scanner integration
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 3.12 scanning (0072 on main, inactive).
+- **Question:** Which locally deployable scanner is supported (Windows Defender/AMSI command line, ClamAV on Linux)?
+- **Why:** D-223 requires a local integration without SaaS.
+- **Decisions:** D-223; D-627; Q-6 and 0072 Q1-Q8 of 2026-12-11.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-223, D-627 title).
+- **Options:** per platform.
+- **Answer:** PROPOSED: Defender command-line scan on Windows, ClamAV daemon on Linux, both behind the existing scanner port; unavailable scanner keeps the approved policy.
+- **References:** docs/ATTACHMENT-SCANNING-CUSTOMER-MODEL.md.
+- **Dependencies:** Q-SEC-009.
+
+### Q-SEC-009 Activation of attachment quotas and scanning (0072)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 3.12 (0072 rev8 authorized, D-586; activation not authorized).
+- **Question:** Instruct activation after V-35, V-54, V-55 items are closed.
+- **Why:** Migration exists; activation is an owner instruction.
+- **Decisions:** D-586; D-618.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-35, V-54, V-55).
+- **Options:** activate / defer.
+- **Answer:** PROPOSED: activate once the open Lows are fixed and evidenced.
+- **References:** D-223.
+- **Dependencies:** Q-SEC-008.
+
+## LIC: licensing and editions
+
+### Q-LIC-001 D-569 activation blocker: remediation and independent exact-head re-review
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 (B1, B2, B7); CLAUDE.md licensing blocker (compromised signing-key allow-list).
+- **Question:** Schedule of the remaining remediation and the independent exact-head security re-review of the integrated licensing code (L1, L2, L3a, HSTS2, L4a, L4b/L4c).
+- **Why:** Licensing activation is blocked until every High/Medium is resolved and re-reviewed.
+- **Decisions:** D-569; licensing blockers row of 2026-12-11.
+- **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md rows B1, B2, B7).
+- **Options:** n/a (gate).
+- **Answer:** PROPOSED: Opus re-review after B3 SQL drafts exist, with review records folded onto main (B2).
+- **References:** docs/PHASE-4.2-LICENSING-ARCHITECTURE.md.
+- **Dependencies:** Q-LIC-003, Q-LIC-004.
+
+### Q-LIC-002 Hosting of the central licensing service and key custody
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-LIC] · **DP:** DP-21 (audit OD-7)
+- **Phase/task:** 4.2 L5 onward; B5.
+- **Question:** Adopt the Azure proposal (one Linux App Service plan, PostgreSQL, Key Vault managed signing, Entra for the portal) or another host; who holds production signing keys and issues customer licences?
+- **Why:** Nothing is deployed; production deployment needs the owner.
+- **Decisions:** D-566; D-035.
+- **Evidence:** VERIFIED(docs/LICENSING-AZURE-OPTIONS.md section 8 recommendation, status PROPOSAL).
+- **Options:** adopt / modify / other host.
+- **Answer:** PROPOSED: adopt the section 8 recommendation; key generation in Key Vault (non-exportable), issuance by HASM support only.
+- **References:** docs/LICENSING-AZURE-OPTIONS.md.
+- **Dependencies:** Q-UPD-002.
+
+### Q-LIC-003 Licensing migrations (L4a status token, Trial counter, L4b selection tables, service schema)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-LIC] · **DP:** DP-13 (audit OD-17)
+- **Phase/task:** 4.2 B3, B6 (int32 serial).
+- **Question:** Agree the sequence (generators, opaque names and grants, re-review), then authorize each exact hash; decide the 64-bit serial change with B3.
+- **Why:** Design-stage hashes are not requests.
+- **Decisions:** D-528 ODP-01; D-569.
+- **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B3, B6).
+- **Options:** agree sequence / other.
+- **Answer:** PROPOSED: agree the sequence now; widen the serial to 64-bit in the same request.
+- **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
+- **Dependencies:** Q-ADM-010.
+
+### Q-LIC-004 Licensing service tests in hosted CI
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-GOV] · **DP:** DP-19
+- **Phase/task:** 4.2 B4.
+- **Question:** Authorize patch 1 (new workflow) now and patch 2 (required check) after the first green main run.
+- **Why:** The licensing service suite runs in no hosted check.
+- **Decisions:** D-591 (C-4 approved in principle).
+- **Evidence:** VERIFIED(docs/PROTECTED-CHANGE-REQUEST-LICENSING-CI.md on main).
+- **Options:** authorize / defer.
+- **Answer:** PROPOSED: authorize in sequence; hashes computed by the lead on the exact head.
+- **References:** none.
+- **Dependencies:** none.
+
+### Q-LIC-005 Over-limit selection before any company is chosen; scope of writes (B8, W-2 to W-4)
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC] · **DP:** DP-10
+- **Phase/task:** 4.2 L4b wiring (V-41).
+- **Question:** Behaviour of D-595 option A before any selection exists; free re-selection or cooldown; branch/warehouse creation company-scoped; user creation scope; restore of a non-selected company's own backup.
+- **Why:** Wiring questions recorded once.
+- **Decisions:** D-595; D-577.
+- **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B8 and D5 W-2..W-4).
+- **Options:** per item.
+- **Answer:** PROPOSED: fail closed until a selection exists, with a guided selection screen; re-selection allowed once per 30 days with audit (prevents rotating writable companies); W-2 company-scoped; W-3 system-level users counted against seats, company memberships against selection; W-4 restore of own backup allowed (D-595 "backupable", no hostage data).
+- **References:** docs/PHASE-4.2-LICENSING-ARCHITECTURE.md 3.3.
+- **Dependencies:** Q-LIC-001.
+
+### Q-LIC-006 Price values and upgrade pricing
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 catalogue (Q-1: prices configurable, no values in code).
+- **Question:** Actual prices, currencies and upgrade pricing for Named, Concurrent, Perpetual and Subscription.
+- **Why:** Needed for the admin portal catalogue and commercial release, not for code.
+- **Decisions:** Q-1 of 2026-12-11 (configurable).
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md licensing Q-1..Q-7).
+- **Options:** owner's commercial decision.
+- **Answer:** OPEN.
+- **References:** SRS 15.1.
+- **Dependencies:** Q-LIC-002.
+
+### Q-LIC-007 Trial counting along a commercial chain and opening-data criteria
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 counter wiring (architecture section 13 Q-7 remainder, "O-4 readings").
+- **Question:** Does an order, its delivery and its invoice count as one Trial transaction (one chain) or one per posted document; which imports count as "genuine opening data"?
+- **Why:** Implemented meanwhile as one count per document posting; D-215 forbids double counting one transaction through stock, invoice and ledger effects.
+- **Decisions:** D-215; D-577; topic 8 and Q-7 of 2026-12-11.
+- **Evidence:** VERIFIED(docs/PHASE-4.2-LICENSING-ARCHITECTURE.md section 13 Q-7 "Still open: the opening-data criteria and one count per commercial chain").
+- **Options:** A one count per user-originated posted document (delivery and invoice of the same sale count separately); B one count per chain.
+- **Answer:** PROPOSED: A for documents with their own financial or stock effect, but the reconciliation of an invoice against an already-counted delivery (no new revenue, separate mode) does not count again; opening data = imports through the 3.27 opening workflow with the opening flag before the first ordinary posting.
+- **References:** SRS 15.6.
+- **Dependencies:** Q-ADM-009.
+
+### Q-LIC-008 Licence plan defaults, grace periods, transfers and record retention
+- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 L5-L10.
+- **Question:** Q-2, Q-3, Q-5, Q-6 of the licensing architecture.
+- **Why:** Reference.
+- **Decisions:** Q-2, Q-3, Q-5, Q-6 of 2026-12-11; D-595.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row "Licensing Q-1..Q-7").
+- **Options:** n/a (answered).
+- **Answer:** APPROVED: one installation per entitlement, 12 months initial maintenance as catalogue default; subscription 30/60/30/30 days; 2 free transfers per 12 months then manual review; CLS retention per reviewed legal evidence (open, Q-SEC-003).
+- **References:** SRS 15.
+- **Dependencies:** Q-SEC-003.
+
+### Q-LIC-009 Numeric Trial attachment quota
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 (OD-10; SRS 15.7, 20).
+- **Question:** The configurable default value.
+- **Why:** SRS 20 leaves it to the implementation.
+- **Decisions:** OD-10.
+- **Evidence:** VERIFIED(docs/ROADMAP.md OD-10).
+- **Options:** value.
+- **Answer:** PROPOSED: 500 MB per Trial installation, configurable in the licence policy; documented and tested.
+- **References:** SRS 15.7.
+- **Dependencies:** none.
+
+### Q-LIC-010 Edition identifiers
+- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 catalogue.
+- **Question:** Which editions exist in Release 1?
+- **Why:** Reference.
+- **Decisions:** licensing edition row of 2026-12-11 (`standard` only, "HASM Standard"; edition, licence model and deployment model separate).
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md later answers).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** none.
+- **Dependencies:** none.
+
+### Q-LIC-011 Two-person approvers of licence operations (L3a) as verified principals
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 central service (B6).
+- **Question:** Approvers are caller-supplied strings today; bind them to authenticated portal identities?
+- **Why:** Security finding of the blocker audit.
+- **Decisions:** D-566.
+- **Evidence:** VERIFIED(docs/PHASE-4.2-D569-BLOCKER-AUDIT.md B6).
+- **Options:** bind / keep.
+- **Answer:** PROPOSED: bind to Entra-authenticated portal identities with distinct-person check.
+- **References:** none.
+- **Dependencies:** Q-LIC-002.
+## BKP: backup and restore
+
+### Q-BKP-001 Restore cutover persistence migration (R1)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-16
+- **Phase/task:** 4.3 slice 7 (engine merged inert via #817).
+- **Question:** Authorize the exact system SQL (`restore_cutover`, `Restoring` registry state, retention-pin kind 3) when drafted.
+- **Why:** `RestoreSafeguards.CutoverAvailable` stays false without it.
+- **Decisions:** D-081; D-143..D-153; D-229.
+- **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R1).
+- **Options:** authorize / change.
+- **Answer:** PROPOSED: authorize exact bytes after generation and database-safety review.
+- **References:** docs/PHASE-4.3.md slice 7.
+- **Dependencies:** Q-ADM-010, Q-BKP-002.
+
+### Q-BKP-002 Approval operations for destination retirement and attestation (R2)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-16
+- **Phase/task:** 4.3 S8d-3 (closed commands refuse today).
+- **Question:** Add `backup.destination.retire|attest|confirm_independence` to the closed approval-operation set and authorization rows (privileged, no preset).
+- **Why:** The closed workflows cannot run otherwise.
+- **Decisions:** D-264; D-265; D-096.
+- **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R2).
+- **Options:** authorize / change.
+- **Answer:** PROPOSED: authorize after a number is allocated (if a data row is needed).
+- **References:** none.
+- **Dependencies:** Q-ADM-010.
+
+### Q-BKP-003 Lost-tail events at cutover: accounting review (R3)
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.3 slice 7.
+- **Question:** When a company is restored to an earlier point, which events after the backup point (the "lost tail") are non-accounting, and must numbering "advance and void" and closed periods be re-applied?
+- **Why:** `KnownNonAccountingTypes` is empty, so every lost event refuses cutover.
+- **Decisions:** D-081; D-153.
+- **Evidence:** VERIFIED(docs/owner-requests/CP-9A-BACKUP-OWNER-REQUESTS.md R3).
+- **Options:** A classify a closed list of non-accounting events; accounting events always block, numbering advances past lost numbers and voids them; B allow loss with acknowledgement.
+- **Answer:** PROPOSED: A (no silent loss of posted accounting events; SRS 19.3).
+- **References:** SRS 16.2, 21.8.
+- **Dependencies:** Q-BKP-001.
+
+### Q-BKP-004 Activation instructions 4.3-ACT, CUTOVER-ACT and REL-ACC
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT] · **DP:** DP-25 (audit OD-12)
+- **Phase/task:** 4.3 slices 6, 7; release acceptance G.
+- **Question:** When to instruct automatic backup deletion, live company restore cutover, and accept encrypted-backup evidence for release?
+- **Why:** All three stay fail-closed by decision.
+- **Decisions:** D-227, D-229, D-088.
+- **Evidence:** VERIFIED(`hasm-query owner-open` rows 4.3-ACT, CUTOVER-ACT, REL-ACC).
+- **Options:** instruct / defer.
+- **Answer:** PROPOSED: defer to Beta preparation; deletion only with an approved retention policy per installation.
+- **References:** SRS 16.
+- **Dependencies:** Q-SEC-003, Q-BKP-003.
+
+### Q-BKP-005 How scheduled backups are triggered
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.3 slice 4 (D-069 operator scheduling), installer.
+- **Question:** SRS 16.1 requires scheduled backups; D-069 relies on the operator's OS scheduler. Does the installer register the schedule (Windows Task Scheduler / systemd timer) and does the UI show status?
+- **Why:** Customers will not configure OS schedulers by hand.
+- **Decisions:** D-069; D-071.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-069 title).
+- **Options:** installer-registered schedule / manual.
+- **Answer:** PROPOSED: installer registers a daily default schedule; status visible to administrators; changing the schedule through an admin command.
+- **References:** SRS 16.1.
+- **Dependencies:** Q-WIN-003, Q-LNX-003.
+
+### Q-BKP-006 Offline recovery key generation and custody at installation
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.3 slice 5 (D-085, D-087, D-089); installer.
+- **Question:** Is generation of the offline recovery key pair and an acknowledged custody step mandatory before the first backup of a production installation?
+- **Why:** Unencrypted sets are DEV/TEST only (D-088).
+- **Decisions:** D-085, D-087, D-088.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-085, D-088).
+- **Options:** mandatory / optional.
+- **Answer:** PROPOSED: mandatory wizard step with export to removable media and an acknowledgement recorded in audit.
+- **References:** SRS 16.1.
+- **Dependencies:** Q-WIN-003.
+
+### Q-BKP-007 RPO/RTO and retention defaults
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.3.
+- **Question:** Are RPO/RTO promised values?
+- **Why:** Reference.
+- **Decisions:** SRS 16.4; D-073 (measured, not promised); D-086 (daily at least 7, weekly at least 4, month/year-end per legal policy).
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-073, D-086).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** SRS 16.4.
+- **Dependencies:** none.
+
+## UPD: updates
+
+### Q-UPD-001 Update-signing key generation ceremony and custodian
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.4 signing; audit B-36.
+- **Question:** Who generates the dedicated publisher update-signing key, when, and where is it kept offline?
+- **Why:** D-231 sets the rule; the act and the custodian are owner matters.
+- **Decisions:** D-231.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-231).
+- **Options:** owner act.
+- **Answer:** OPEN: owner names the custodian; Cloud provides the ceremony runbook.
+- **References:** docs/RUNBOOK-KEY-ROTATION-AND-SUPPORT-BUNDLE.md.
+- **Dependencies:** Q-UPD-002.
+
+### Q-UPD-002 Code-signing certificate for installers and the desktop app
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT] · **DP:** DP-21
+- **Phase/task:** 4.5 E9, 4.4.
+- **Question:** Procurement of an Authenticode certificate (OV/EV), issuing entity, and signing location.
+- **Why:** "An owner matter" (E9); unsigned installers trigger SmartScreen warnings.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E9).
+- **Options:** OV / EV / cloud signing service.
+- **Answer:** OPEN (commercial); recommendation to consider a cloud HSM-backed signing service so no private key sits on a build machine.
+- **References:** D-231 (separate keys per purpose).
+- **Dependencies:** Q-LIC-002.
+
+### Q-UPD-003 Distribution channel for update packages
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.4.
+- **Question:** Where do customers download signed packages (licensing portal, website, support delivery on media)?
+- **Why:** SRS 16.5 requires download or offline transfer; no channel is defined.
+- **Decisions:** D-033; D-233.
+- **Evidence:** VERIFIED(docs/SRS.md 16.5).
+- **Options:** portal / website / media.
+- **Answer:** PROPOSED: authenticated download area of the licensing portal, plus offline media through support.
+- **References:** SRS 16.5.
+- **Dependencies:** Q-LIC-002.
+
+### Q-UPD-004 Who applies updates; entitlement; rollback
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.4.
+- **Question:** Reference.
+- **Why:** Reference.
+- **Decisions:** D-232 (named MFA admin plus independent approval); D-233 (entitlement); D-231 Q3 (no automatic rollback after reopening); D-177.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-231..D-233).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** SRS 16.5.
+- **Dependencies:** none.
+
+## WIN: Windows standalone and server installation
+
+### Q-WIN-001 Installer exemption patch exact hash
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-18 (audit OD-5)
+- **Phase/task:** 4.5 installer executors (`claude/lw-m12-installer`).
+- **Question:** Authorize sha256 `fb900110...e86e` (revision 3); merge only after a passing Windows run.
+- **Why:** The installer PR cannot be assembled otherwise.
+- **Decisions:** PRE-MERGE-TARGET-VALIDATION (CLAUDE.md).
+- **Evidence:** VERIFIED(`hasm-query owner-open` row OWNER-2026-12-14-INSTALLER-EXEMPTION-PATCH).
+- **Options:** authorize / reject / revise.
+- **Answer:** PROPOSED: authorize.
+- **References:** docs/review-records/installer-exemption-patch-review.md.
+- **Dependencies:** Q-WIN-005.
+
+### Q-WIN-002 Installer layout questions Q1-Q12: acceptance of the concrete S1b solutions
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-23
+- **Phase/task:** 4.5 E4-S1/S1b.
+- **Question:** D-544 answered the direction and required concrete tested solutions for Q4, Q6, Q9, Q11 "before finalizing their implementation". Accept the S1b solutions (program-tree inheritance broken, preserved-set marker and journal chain, ancestor CreateChild rule, Logs strictness)?
+- **Why:** DP-23 presents Q1-Q12 as undecided; D-544 already decided the direction.
+- **Decisions:** D-544; D-531.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-544; docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md section 12 S1b).
+- **Options:** accept / request changes.
+- **Answer:** PROPOSED: accept, real-Windows verification still required. FINDING: DP-23 understates D-544.
+- **References:** docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md.
+- **Dependencies:** Q-WIN-005.
+
+### Q-WIN-003 Scope of the installation wizard (E6)
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E6-E8, E10.
+- **Question:** Which steps are mandatory: PostgreSQL (bundled or existing), system database, first administrator with MFA, first company, TLS certificate, recovery key, named security operator, backup schedule, licence/Trial step, desktop connection info?
+- **Why:** SRS 2.6 lists wizard capabilities; several steps come from later decisions.
+- **Decisions:** SRS 2.6; D-273 (wizard supports licensing); D-080; D-085.
+- **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md rows E6-E8).
+- **Options:** list.
+- **Answer:** PROPOSED: all listed steps, with Trial as the default licence path and a resumable, audited setup journal.
+- **References:** SRS 2.6.
+- **Dependencies:** Q-SEC-005, Q-BKP-006, Q-ADM-008.
+
+### Q-WIN-004 Bundling PostgreSQL in the installer (E7)
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E7 (deferred; existing PostgreSQL via E3 first).
+- **Question:** Bundle a pinned PostgreSQL build (which major version) or require an existing installation?
+- **Why:** SRS 2.6 supports local or external PostgreSQL; standalone customers need a bundled path.
+- **Decisions:** SRS 2.6; D-084 (client/server version assertion).
+- **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E7). V-2 targets PostgreSQL 18.6 (docs/VERIFICATION-BACKLOG.md V-2).
+- **Options:** bundle / existing only.
+- **Answer:** PROPOSED: bundle the official PostgreSQL Windows binaries of one pinned major version (PostgreSQL License permits redistribution; licence review recorded), existing installations supported through E3.
+- **References:** PostgreSQL License (not re-read).
+- **Dependencies:** Q-SEC-006.
+
+### Q-WIN-005 Windows support matrix and validation environment
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** V-1, V-2, B-17; Windows CI job (owner instruction needed for the workflow).
+- **Question:** Which Windows versions are supported (Windows 10/11, Server 2019/2022/2025), who provides the clean VMs, and is a Windows CI job instructed?
+- **Why:** No native evidence exists; pre-merge target validation requires real Windows.
+- **Decisions:** D-626 (native acceptance at RC1); PRE-MERGE-TARGET-VALIDATION.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-1, V-2 NOT VERIFIED).
+- **Options:** matrix and environment.
+- **Answer:** PROPOSED: Windows 11 and Server 2022 as tested targets, Windows 10 and Server 2019 best effort; owner VM for V-2 plus an instructed hosted Windows job for installer smoke tests.
+- **References:** SRS 2.2.
+- **Dependencies:** Q-QA-001.
+
+### Q-WIN-006 Service account and data preservation on uninstall
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.5 E4, E11.
+- **Question:** Reference.
+- **Why:** Reference.
+- **Decisions:** D-544 (no data removal in Release 1, no user-profile roots, least privilege, handle-based deletion); D-531.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-544).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** none.
+- **Dependencies:** none.
+
+## LNX: Linux server installation
+
+### Q-LNX-001 Linux server in Release 1 scope
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-24 (audit OD-14)
+- **Phase/task:** 4.5; audit B-18 (the existing LW-M15 package is an API-reference package, not Linux).
+- **Question:** SRS 2.4 places PostgreSQL on Windows Server or Linux Server; ARCHITECTURE section 2 says Windows Server and Linux Server support running the backend and databases "in suitable scenarios". Is a packaged, supported Linux backend deployment a Release 1 deliverable, or only Linux-hosted PostgreSQL?
+- **Why:** No unit file, package or setup path exists; the audit treats it as "scope to confirm".
+- **Decisions:** SRS 2.4; D-005; ARCHITECTURE 2.
+- **Evidence:** VERIFIED(docs/SRS.md 2.4; docs/ARCHITECTURE.md line 39; docs/DECISIONS.md D-005 "Windows/Linux للسيرفر حسب الحاجة"). UNVERIFIED: absence of Linux packaging re-checked today (audit grep of 2026-12-14).
+- **Options:** A backend and PostgreSQL on Linux supported (package plus systemd); B only PostgreSQL on Linux, backend on Windows.
+- **Answer:** PROPOSED: A, since the approved documents name Linux for the backend; scope kept minimal (Q-LNX-002).
+- **References:** SRS 2.4.
+- **Dependencies:** Q-LNX-002.
+
+### Q-LNX-002 Linux distributions and packaging format
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** Linux deployment package.
+- **Question:** Which distributions (Ubuntu LTS, RHEL-compatible) and which format (tarball plus systemd unit, .deb, .rpm)?
+- **Why:** Determines build and test effort.
+- **Decisions:** none.
+- **Evidence:** none in repository.
+- **Options:** tarball / deb / rpm.
+- **Answer:** PROPOSED: self-contained tarball plus a systemd unit and setup command, tested on Ubuntu 24.04 LTS and one RHEL-compatible release.
+- **References:** none.
+- **Dependencies:** Q-LNX-003.
+
+### Q-LNX-003 Setup equivalence on Linux (no graphical wizard)
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** Linux deployment.
+- **Question:** Is a scripted command-line setup with the same steps and checks as the Windows wizard acceptable for SRS 2.6?
+- **Why:** SRS 2.6 asks for a setup wizard without naming the platform.
+- **Decisions:** SRS 2.6.
+- **Evidence:** VERIFIED(docs/SRS.md 2.6).
+- **Options:** CLI setup / web-based first-run setup.
+- **Answer:** PROPOSED: CLI setup reusing `Hasm.Admin` commands, same mandatory steps as Q-WIN-003.
+- **References:** SRS 2.6.
+- **Dependencies:** Q-WIN-003.
+
+### Q-LNX-004 Key protection and licence installation binding on Linux
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Phase/task:** 4.2 installation key pair (OS/TPM protection on Windows), E5.
+- **Question:** Without DPAPI, how are installation keys protected and what binds a licence to a Linux installation (machine-id, TPM2 where present)?
+- **Why:** The licensing architecture names OS/TPM protection designed for Windows.
+- **Decisions:** D-566.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-566 "installation key pair with proof of possession and OS/TPM protection").
+- **Options:** design.
+- **Answer:** PROPOSED: root-owned key file 0600 (TPM2 sealing if available), binding by installation key pair (not hardware fingerprint), transfers via support (D-035).
+- **References:** none.
+- **Dependencies:** Q-SEC-007.
+
+## DSK: desktop (Tauri)
+
+### Q-DSK-001 Offline drafts (4.7) and their migration
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Phase/task:** 4.7 (no code).
+- **Question:** Which drafts may be created offline and how are unsynced drafts retained?
+- **Why:** Reference; the needed migration is not authorized.
+- **Decisions:** 4.7 row of 2026-12-11 (Q1 compatible sales/purchase/quotation/order/journal drafts, never offline approval, numbering, posting or stock change; Q2 encrypted retention until sync or discard, per user and company, revoke lost-device access, no remote-wipe claims); D-040.
+- **Evidence:** VERIFIED(docs/OWNER-DECISIONS-2026-12-11-CONSOLIDATED.md row 4.7).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED; the migration needs a later exact authorization.
+- **References:** SRS 19.6.
+- **Dependencies:** Q-ADM-010.
+
+### Q-DSK-002 First-run backend address and the desktop CSP (E10)
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Phase/task:** 4.5 E10.
+- **Question:** How does a desktop client learn the server address without weakening the build-time `connect-src` policy?
+- **Why:** Central-server deployments need it; a security design is pending.
+- **Decisions:** D-279.
+- **Evidence:** VERIFIED(docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md row E10).
+- **Options:** A first-run dialog storing one validated HTTPS origin, CSP generated from it in the native layer; B installer-time configuration only.
+- **Answer:** PROPOSED: A with B as the managed-deployment option; security review.
+- **References:** SRS 2.5.
+- **Dependencies:** Q-SEC-005.
+
+### Q-DSK-003 Printing from the desktop client
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Phase/task:** 3.26 print UI.
+- **Question:** Server-rendered PDF opened in the OS viewer/print dialog, or direct printing (thermal printers)?
+- **Why:** Thermal receipts often print directly.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(src/backend/Hasm.Infrastructure/PrintTemplates/Layout/PrintLayoutModel.cs has thermal layout).
+- **Options:** PDF / direct.
+- **Answer:** PROPOSED: PDF in Release 1 for every paper size; direct thermal printing as a later platform adapter.
+- **References:** CLAUDE.md platform adapters (printing allowed as adapter).
+- **Dependencies:** Q-PRT-006.
+
+### Q-DSK-004 Native acceptance timing
+- **Status:** APPROVED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-DSK]
+- **Phase/task:** RM-9/RM-10, V-3.
+- **Question:** When is owner native Windows/Tauri acceptance performed?
+- **Why:** Reference.
+- **Decisions:** D-626 (at RC1; automated native and hosted tests stay mandatory).
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-626).
+- **Options:** n/a (answered).
+- **Answer:** APPROVED.
+- **References:** none.
+- **Dependencies:** Q-QA-001.
+
+## UI: user interface and localization
+
+### Q-UI-001 Human Arabic terminology and content sign-off (V-5, V-6)
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-UI]
+- **Phase/task:** 4.8; learning content.
+- **Question:** Who (an accountant fluent in Arabic) reviews terminology, field help and lessons, and when?
+- **Why:** Only model reviews exist; nothing ships as reviewed without human sign-off.
+- **Decisions:** D-338 (owner-approved Arabic list); glossary decisions D-359.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-5, V-6, V-15).
+- **Options:** same specialist as Q-ACC-017 / separate reviewer.
+- **Answer:** OPEN: recommended to combine with the accounting specialist engagement; terms needing a decision include specific identification (V-15).
+- **References:** docs/UI-JOURNAL-TERMINOLOGY-MAP.md; R-07.
+- **Dependencies:** Q-ACC-017, Q-UI-002.
+
+### Q-UI-002 Authoritative Arabic IFRS terminology source (R-07)
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-UI]
+- **Phase/task:** 3.13 screens and reports labels.
+- **Question:** Obtain the official Arabic IFRS translation terms (revenue, contract asset, cost formulas, monetary item, exchange difference).
+- **Why:** Host refused; terms are needed for consistent labels.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md R-07).
+- **Options:** none until source.
+- **Answer:** OPEN: owner or ChatGPT supplies R-07 (RP-09).
+- **References:** R-07.
+- **Dependencies:** Q-UI-001.
+
+### Q-UI-003 German interface in Release 1
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-UI]
+- **Phase/task:** Revision 6 (D-424, D-426, D-436, D-438).
+- **Question:** Does Release 1 ship a German interface language, or only Arabic and English (SRS 1, 13.5)?
+- **Why:** Revision 6 production implementation was authorized (2026-12-05), but only AR and EN are bundled; shipping German adds translation, QA and support scope.
+- **Decisions:** owner directive 2026-12-05 point (2); D-438 (bundled languages only).
+- **Evidence:** VERIFIED(docs/INTEGRATION-STATUS.md row OWNER-2026-12-05-SESSION-DIRECTIVES; docs/DECISIONS.md D-438).
+- **Options:** AR/EN only / AR/EN/DE.
+- **Answer:** PROPOSED: AR and EN only for Release 1; German stays prepared and unbundled.
+- **References:** SRS 1, 13.5.
+- **Dependencies:** none.
+
+### Q-UI-004 Codex repository access and activation (V-52)
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-UI]
+- **Phase/task:** UI capacity (Codex out of usage until 2026-12-19 per the lead, UNVERIFIED).
+- **Question:** Confirm Codex's access form and whether any activation mechanism is enabled.
+- **Why:** The UI lane is the binding calendar constraint in the audit model.
+- **Decisions:** D-617.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-52).
+- **Options:** owner act.
+- **Answer:** OPEN.
+- **References:** docs/COORDINATION.md.
+- **Dependencies:** none.
+
+## QA: testing, performance, release acceptance
+
+### Q-QA-001 Reference environment and data for performance validation (5.1)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-REL] · **DP:** DP-24
+- **Phase/task:** 5.1 real run (B-33).
+- **Question:** Who provides the 8 vCPU / 32 GB / 500 GB SSD environment and when?
+- **Why:** No reference run exists; stage-3 thresholds have no verdict.
+- **Decisions:** SRS 18.1-18.3; D-038.
+- **Evidence:** VERIFIED(docs/owner-requests/LW-M12-OWNER-REQUESTS.md OD-PERF).
+- **Options:** owner hardware / rented cloud VM of the same size.
+- **Answer:** PROPOSED: a rented cloud VM matching the spec is acceptable for the reference run if the owner agrees; by RC.
+- **References:** SRS 18.
+- **Dependencies:** Q-QA-002.
+
+### Q-QA-002 Performance thresholds of the load harness (OD-PERF)
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-REL]
+- **Phase/task:** 5.1 stage 3.
+- **Question:** Which P95 thresholds judge the run?
+- **Why:** Stage-3 thresholds are labelled proposals.
+- **Decisions:** SRS 18.3 (search < 1 s, screen < 2 s, save/post invoice < 3 s, report < 5 s); D-038.
+- **Evidence:** VERIFIED(docs/SRS.md 18.3).
+- **Options:** n/a (answered by the SRS).
+- **Answer:** APPROVED: the SRS values; harness thresholds must equal them.
+- **References:** SRS 18.3.
+- **Dependencies:** Q-QA-001.
+
+### Q-QA-003 Milestone definitions and the acceptance signatory
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Phase/task:** 5.3.
+- **Question:** Confirm the Internal Alpha / Customer Beta / RC / Production definitions (assumed from docs/RELEASE-FORECAST-2026-12-04.md) and who signs Release 1 acceptance.
+- **Why:** The audit marks the milestone definitions as an ASSUMPTION.
+- **Decisions:** owner-reserved final acceptance (CLAUDE.md).
+- **Evidence:** VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md section 11 "ASSUMPTION that they are still the owner's milestones").
+- **Options:** confirm / redefine.
+- **Answer:** PROPOSED: confirm as written; the owner is the only signatory.
+- **References:** docs/RELEASE1-ACCEPTANCE.md.
+- **Dependencies:** none.
+
+### Q-QA-004 Mapping of SRS scenarios 21.1-21.10 to automated tests
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Phase/task:** 5.3 acceptance B.
+- **Question:** Which existing E2E/PostgreSQL tests prove each scenario and which need new tests or drills?
+- **Why:** Mapping not verified.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/PROGRESS-AUDIT-2026-12-14.md section 16 row B).
+- **Options:** n/a.
+- **Answer:** PROPOSED: a traceability table in docs/RELEASE1-ACCEPTANCE.md maintained by Cloud.
+- **References:** SRS 21.
+- **Dependencies:** none.
+
+### Q-QA-005 User and administrator documentation
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Phase/task:** acceptance J.
+- **Question:** Languages, format (PDF, in-app help, web) and minimum content (installation, backup/restore, licensing, updates, daily operations).
+- **Why:** Acceptance J is not met; no guide exists.
+- **Decisions:** none.
+- **Evidence:** VERIFIED(docs/RELEASE1-ACCEPTANCE.md section J).
+- **Options:** format choices.
+- **Answer:** PROPOSED: Arabic and English PDF guides plus the existing in-app assistance; human sign-off per Q-UI-001.
+- **References:** SRS 13.5.
+- **Dependencies:** Q-UI-001.
+
+### Q-QA-006 Beta customers and real data
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Phase/task:** Customer Beta milestone.
+- **Question:** Is there a pilot customer for Beta, with which data and deployment model?
+- **Why:** "Customer Beta" assumes a customer; migration and Windows validation depend on real data.
+- **Decisions:** none.
+- **Evidence:** none in the repository (UNVERIFIED).
+- **Options:** owner act.
+- **Answer:** OPEN.
+- **References:** none.
+- **Dependencies:** Q-MIG-005.
+
+### Q-QA-007 Upgrade path from preview installations
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-PLAT]
+- **Phase/task:** 4.4/4.5; Windows preview (docs/WINDOWS-PREVIEW*.md).
+- **Question:** Must existing internal preview installations upgrade in place to 1.0, or are they reinstalled?
+- **Why:** Upgrade tests are mandatory (SRS 18.4); preview data may be test data only.
+- **Decisions:** SRS 18.4; D-302.
+- **Evidence:** VERIFIED(docs/DECISIONS.md D-302 title "Windows internal-preview upgrade helper").
+- **Options:** upgrade / reinstall.
+- **Answer:** PROPOSED: previews are reinstalled; upgrade tests run from the first released version onward plus one rehearsal from the last preview.
+- **References:** SRS 18.4.
+- **Dependencies:** Q-WIN-005.
+
+### Q-QA-008 Screen-reader evidence (V-3)
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-UI]
+- **Phase/task:** 4.8, RC.
+- **Question:** Who performs NVDA/JAWS/Narrator testing on Web and Tauri (WebView2)?
+- **Why:** Only axe scans exist.
+- **Decisions:** D-379, D-413.
+- **Evidence:** VERIFIED(docs/VERIFICATION-BACKLOG.md V-3).
+- **Options:** owner / external tester.
+- **Answer:** OPEN (owner arranges; Cloud provides the script of screens).
+- **References:** WCAG 2.2 AA.
+- **Dependencies:** Q-DSK-004.
+
+### Q-QA-009 Security review closure for release (5.2)
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** TBD [WS-SEC]
+- **Phase/task:** 5.2 independent review of the hardening head.
+- **Question:** When is the independent 5.2 review run (on which head) and what is its scope?
+- **Why:** Acceptance H requires no open Critical/High and a closed review.
+- **Decisions:** D-039; "Security" row of 2026-12-11 (fix every Critical/High and security-relevant Medium before affected activation).
+- **Evidence:** VERIFIED(docs/RELEASE1-ACCEPTANCE.md section H).
+- **Options:** n/a.
+- **Answer:** PROPOSED: on the RC head after SA-04/SA-05 and licensing re-review; Opus.
+- **References:** docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md.
+- **Dependencies:** Q-SEC-002, Q-LIC-001.
