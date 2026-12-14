@@ -4,7 +4,7 @@
 // Linux/WSL, no dependency, no network, no credential. Every lock is a KERNEL flock(2) held by a helper process that the owner keeps alive through a pipe:
 // the lock is released by the kernel when the owner dies (no stale state, no takeover path, so no check-then-act race). Lock files are never unlinked or renamed.
 // A process is only ever signalled when it is the recorded child of the caller's own slot (never by name, never another slot).
-//   multi-agent.js start --package P [--slot 0..4] --allowed GLOB... [--root R] [--coordination FILE] [--repo DIR [--ref REF] | --tree FILE] [--] CMD ARGS...
+//   multi-agent.js start --package P [--slot 0..4] --allowed GLOB... [--root R] [--coordination FILE] [--table packages.json] [--repo DIR [--ref REF] | --tree FILE] [--] CMD ARGS...
 //   multi-agent.js status [--root R] [--json|--count-active|--terminate-safe]
 //   multi-agent.js stop --package P [--root R]            (SIGTERM to that agent's recorded child only)
 //   multi-agent.js with-lock --kind heavy|pg|prep [--package P] [--root R] [--slot N] [--] CMD ARGS...   (global mutex; waits by polling)
@@ -117,13 +117,13 @@ function loadTree(o) {
 
 // docs/COORDINATION.md section (l): | Phase | Owner | Code areas (backticked globs) | Package | State |; rows of OTHER packages that are not released reserve their areas.
 // Fail closed: a given but unreadable file, or one without section (l), is an error (the caller refuses the launch).
-function coordinationAreas(file, pkg) {
+function coordinationAreas(file, pkg, retired) { // retired: Set of package names whose status in packages.json is retired (delivered/closed): their rows reserve nothing
   const out = []; if (!file) return out; let txt; try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { throw new Error('reservation table unreadable: ' + file + ' (' + e.code + ')'); }
   const i = txt.indexOf('## (l)'); if (i < 0) throw new Error('reservation table has no section (l): ' + file);
   const rest = txt.slice(i + 6); const j = rest.search(/\n## /); const sec = j < 0 ? rest : rest.slice(0, j);
   for (const row of sec.split('\n')) {
     const c = row.split('|').map((s) => s.trim()); if (c.length < 7 || !/^LW-|^[A-Z]{2,}-/.test(c[4] || '')) continue;
-    if (c[4] === pkg || /RELEASED|MERGED|DONE/i.test(c[5])) continue;
+    if (c[4] === pkg || /RELEASED|MERGED|DONE|DELIVERED|CLOSED|RETIRED/i.test(c[5]) || (retired && retired.has(c[4]))) continue;
     for (const m of c[3].matchAll(/`([^`]+)`/g)) out.push({ pkg: c[4], glob: m[1].trim() });
   }
   return out;
@@ -196,7 +196,7 @@ function parse(argv) {
     if (a === '--') { o.cmd = argv.slice(i + 1); break; }
     const v = () => { if (i + 1 >= argv.length) die('missing value for ' + a); return argv[++i]; };
     if (a === '--root') o.root = v(); else if (a === '--package') o.package = v(); else if (a === '--slot') o.slot = Number(v());
-    else if (a === '--allowed') o.allowed.push(v()); else if (a === '--coordination') o.coordination = v(); else if (a === '--kind') o.kind = v();
+    else if (a === '--allowed') o.allowed.push(v()); else if (a === '--coordination') o.coordination = v(); else if (a === '--table') o.table = v(); else if (a === '--kind') o.kind = v();
     else if (a === '--newonly') o.newonly.push(v()); else if (a === '--editable') o.editable.push(v()); else if (a === '--addonly') o.addonly.push(v()); else if (a === '--require-scope') o.requireScope = true;
     else if (a === '--repo') o.repo = v(); else if (a === '--ref') o.ref = v(); else if (a === '--tree') o.tree = v();
     else if (a === '--json') o.json = true; else if (a === '--count-active') o.count = true; else if (a === '--terminate-safe') o.termSafe = true; else die('unknown argument: ' + a);
@@ -207,6 +207,8 @@ function parse(argv) {
   for (const g of o.allowed) if (!g || g[0] === '/' || g.includes('..')) die('unsafe allowed glob: ' + g);
   return o;
 }
+// packages.json (status active|retired|gated): retired packages are excluded from the overlap checks; running agents and legacy consoles of them stay protected (they are scanned, not read from the table)
+function retiredSet(file) { if (!file) return null; const t = readJson(file); if (!t || !Array.isArray(t.packages)) throw new Error('package table unreadable: ' + file); return new Set(t.packages.filter((p) => p.status === 'retired').map((p) => p.name)); }
 // overlap of `mine` against every other ACTIVE package (managed incl. orphans, and legacy) and the coordination register; returns { refusal, deny } (throws when it cannot be decided)
 function checkOverlap(o, scan, managed) {
   const hit = cloudOwnedHit(o.allowed); if (hit) return { refusal: `${hit[0]} would allow ${hit[1]}, a Cloud-owned integration point (Local writes a request or note instead)`, deny: [] };
@@ -217,7 +219,7 @@ function checkOverlap(o, scan, managed) {
     if (!l.allowed) return { refusal: `legacy agent ${l.package || '?'} (pid ${l.pid}) has no readable allow-list (kit/tasks/${l.package}.allowed): fail closed`, deny: [] };
     others.push({ globs: l.allowed, fmt: (x, y) => `${x} overlaps ${y} of running legacy agent ${l.package} (pid ${l.pid})` });
   }
-  let areas; try { areas = coordinationAreas(o.coordination, o.package); } catch (e) { return { refusal: e.message + ' (fail closed)', deny: [] }; }
+  let areas; try { areas = coordinationAreas(o.coordination, o.package, retiredSet(o.table)); } catch (e) { return { refusal: e.message + ' (fail closed)', deny: [] }; }
   for (const r of areas) others.push({ globs: [r.glob], fmt: (x, y) => `${x} overlaps ${y} reserved for ${r.pkg} in section (l)` });
   for (const t of others) for (const b of t.globs) for (const a of [...o.allowed, ...o.editable]) {
     const rel = globRelation(a, b);

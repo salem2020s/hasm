@@ -256,7 +256,7 @@ test('launcher: no unconditional terminate; M3 refresh on every launch; L4 prep 
   assert.doesNotMatch(PS1.replace(/#.*$/gm, ''), /--terminate \$Worker \| Out-Null\s*\n\s*Normalize-Runtime/);
   assert.doesNotMatch(PS1, /if \(-not \(Done \('kit' \+ \$sfx\)\)\)/, 'the kit/core refresh is not skipped once recorded');
   assert.match(PS1, /KIT_READY/); assert.match(PS1, /ln -sfn "core-/); assert.match(PS1, /prep-__PKG__\.lock/); assert.match(PS1, /flock -n 5 \|\| \{ echo "PACKAGE_ACTIVE/);
-  assert.match(PS1, /'LW-M6' = @\{ Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M6\.md'; Allowed = \$AllowedM6; Editable = @\('docs\/api-contracts\/operational-reports\.md', 'docs\/api-contracts\/stock-valuation-export\.md'\); AddOnly = @\('src\/backend\/Hasm\.Api\/Program\.cs'\); Phases = '\(P1-P4 report endpoints\/exports 3\.23 3\.8E 3\.17 3\.19, P5 3\.25 report designer backend, P6 e2e scenarios\)'; Dir = 'lw-m6' \}/);
+  assert.match(PS1, /'LW-M6' = @\{ Status = 'retired'; Brief = 'docs\/local-worker\/ASSIGNMENT-LW-M6\.md'; Allowed = \$AllowedM6; Editable = @\('docs\/api-contracts\/operational-reports\.md', 'docs\/api-contracts\/stock-valuation-export\.md'\); AddOnly = @\('src\/backend\/Hasm\.Api\/Program\.cs'\); Phases = '\(P1-P4 report endpoints\/exports 3\.23 3\.8E 3\.17 3\.19, P5 3\.25 report designer backend, P6 e2e scenarios\)'; Dir = 'lw-m6' \}/);
   assert.match(PS1, /'LW-M8'[^\n]*Gated = \$true/); assert.match(PS1, /'LW-M9'[^\n]*Gated = \$true/); assert.match(PS1, /if \(\$Pk\.Gated\) \{ Fail/);
   assert.ok(!/PermissionCatalog|errorCodes|backend\.yml/.test(PS1.replace(/#.*$/gm, '')), 'no Cloud-owned file in the launcher tables');
   assert.match(PS1, /hasm-iso-test-' \+ \[guid\]/); assert.ok(!/exec [789]>"/.test(PS1), 'no truncating lock open');
