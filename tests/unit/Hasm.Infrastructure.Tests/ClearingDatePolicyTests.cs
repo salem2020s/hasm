@@ -43,5 +43,5 @@ public class ClearingDatePolicyTests
         Assert.Equal(ids[0], r.RefusedReceiptDocumentId);
     }
 
-    [Fact] public void A_clearing_date_outside_its_period_is_a_caller_error() => Assert.Throws<ArgumentException>(() => ClearingDatePolicy.Evaluate(new(2026, 4, 1), P(3), []));
+    [Fact] public void A_clearing_date_outside_its_period_is_a_stable_refusal_not_an_exception() => Assert.Equal(ClearingDateRefusal.ClearingDateOutsidePeriod, ClearingDatePolicy.Evaluate(new(2026, 4, 1), P(3), []).RefusalCode);
 }

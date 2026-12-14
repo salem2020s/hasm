@@ -23,8 +23,7 @@ public sealed record ReturnLineageResult(bool? Invoiced, string? RefusalCode)
 
 /// <summary>
 /// E-1 / V-43: decides which pool of a receipt line a return consumes from explicit lineage only. Rules (no universal invoiced-first or uninvoiced-first order): (1) a lineage that names another line than the original is refused; (2) a named
-/// pool must hold the whole returned quantity; an INVOICED target must name the invoice line, an UNINVOICED target must not; (3) without lineage, a pool is chosen ONLY when exactly one pool has returnable quantity at all (nothing to choose
-/// between); when both pools have returnable quantity and no lineage is given the return is ambiguous and refused. Whether the invoice line named for an invoiced return really holds the quantity is checked by the wiring against the register
+/// pool must hold the whole returned quantity; an INVOICED target must name the invoice line, an UNINVOICED target must not; (3) without lineage, the UNINVOICED pool is chosen only when it is the only pool with returnable quantity; an invoiced return always needs the invoice line (M-2); when both pools have returnable quantity and no lineage is given the return is ambiguous and refused. Whether the invoice line named for an invoiced return really holds the quantity is checked by the wiring against the register
 /// (not modelled here). INERT.
 /// </summary>
 public static class PurchaseReturnLineageResolver
@@ -36,7 +35,8 @@ public static class PurchaseReturnLineageResolver
         if (lineage is null)
         {
             if (uninvoiced > 0m && invoiced > 0m) return new(null, ReturnLineageRefusal.Ambiguous);
-            if (invoiced > 0m) return quantity <= invoiced ? new(true, null) : new(null, ReturnLineageRefusal.TargetCannotTakeQuantity);
+            // review M-2: an INVOICED return always names the supplier invoice line (which invoice and credit note it relates to is otherwise unsubstantiated when a receipt line was cleared by several invoice lines)
+            if (invoiced > 0m) return new(null, ReturnLineageRefusal.IncompleteInvoicedLineage);
             return quantity <= uninvoiced ? new(false, null) : new(null, ReturnLineageRefusal.TargetCannotTakeQuantity);
         }
         if (lineage.OriginalDocumentId != o.DocumentId || lineage.OriginalLineNo != o.LineNo) return new(null, ReturnLineageRefusal.DoesNotMatchOriginal);

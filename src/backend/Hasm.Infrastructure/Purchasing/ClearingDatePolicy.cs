@@ -11,6 +11,8 @@ public static class ClearingDateRefusal
     public const string ClearingPeriodNotOpen = "clearing_period_not_open";
     /// <summary>No receipt recognition journal date is known for a cleared receipt: fail closed, a missing date is never treated as "early enough".</summary>
     public const string ReceiptRecognitionUnknown = "receipt_recognition_unknown";
+    /// <summary>The clearing date is not inside the period the caller named: refused (a stable code, never an exception).</summary>
+    public const string ClearingDateOutsidePeriod = "clearing_date_outside_period";
 }
 
 /// <summary>A fiscal period as the date rule needs it (start and end date inclusive, open for posting or not).</summary>
@@ -39,7 +41,7 @@ public static class ClearingDatePolicy
 {
     public static ClearingDateResult Evaluate(DateOnly clearingDate, ClearingPeriod clearingPeriod, IReadOnlyList<ReceiptRecognitionFact> receipts)
     {
-        if (!clearingPeriod.Contains(clearingDate)) throw new ArgumentException("the clearing date is outside its period", nameof(clearingPeriod));
+        if (!clearingPeriod.Contains(clearingDate)) return ClearingDateResult.Refuse(ClearingDateRefusal.ClearingDateOutsidePeriod, Guid.Empty);
         foreach (var r in receipts.OrderBy(x => x.ReceiptDocumentId))
         {
             if (r.EffectiveDate is null || r.Period is null) return ClearingDateResult.Refuse(ClearingDateRefusal.ReceiptRecognitionUnknown, r.ReceiptDocumentId);

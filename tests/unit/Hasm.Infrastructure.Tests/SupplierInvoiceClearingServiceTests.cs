@@ -18,7 +18,7 @@ public class SupplierInvoiceClearingServiceTests
         return r;
     }
     private static SupplierInvoiceClearingRequest Q(Guid inv, Guid doc, decimal qty, decimal net, decimal tax = 0m, DateOnly? clearing = null) =>
-        new(inv, new(Sup, "USD", null, 2, [new(doc, 1, qty, net, tax)]), new(2026, 3, 1), clearing ?? new(2026, 3, 10), March, new(2026, 3, 10), Grni, CtlV, NoTaxes, "USD");
+        new(inv, new(Sup, "USD", null, 2, [new(doc, 1, qty, net, tax, 1)]), new(2026, 3, 1), clearing ?? new(2026, 3, 10), March, new(2026, 3, 10), Grni, CtlV, NoTaxes, "USD");
 
     [Fact]
     public void Final_invoice_is_planned_and_written_once()
@@ -36,7 +36,7 @@ public class SupplierInvoiceClearingServiceTests
     {
         var reg = Reg(out var doc);
         Assert.Equal(ClearingServiceRefusal.PartialInvoicePolicyNotVerified, new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(Guid.NewGuid(), doc, 4m, 400m)).RefusalCode);
-        Assert.True(new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource(), PartialInvoiceMode.UntaxedVerified).Plan(Q(Guid.NewGuid(), doc, 4m, 400m)).Accepted);
+        Assert.True(SupplierInvoiceClearingService.ForUnverifiedPartialModeTestsOnly(reg, new UnconfiguredExpectedTaxSource()).Plan(Q(Guid.NewGuid(), doc, 4m, 400m)).Accepted);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class SupplierInvoiceClearingServiceTests
     {
         var tax = Guid.NewGuid(); var acc = Guid.NewGuid(); var reg = Reg(out var doc, tax: 150m, taxId: tax);
         var q = Q(Guid.NewGuid(), doc, 4m, 400m, 60m) with { Taxes = new Dictionary<Guid, TaxDeclaration> { [tax] = new(TaxRecoverability.FullyRecoverable, acc) } };
-        var r = new SupplierInvoiceClearingService(reg, new AgreeingSource(), PartialInvoiceMode.UntaxedVerified).Plan(q);
+        var r = SupplierInvoiceClearingService.ForUnverifiedPartialModeTestsOnly(reg, new AgreeingSource()).Plan(q);
         Assert.Equal(ClearingServiceRefusal.PartialInvoiceTaxPolicyUnresolved, r.RefusalCode);
     }
 
@@ -78,7 +78,7 @@ public class SupplierInvoiceClearingServiceTests
     [Fact]
     public void Two_plans_from_the_same_facts_cannot_both_write()
     {
-        var reg = Reg(out var doc); var svc = new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource(), PartialInvoiceMode.UntaxedVerified);
+        var reg = Reg(out var doc); var svc = SupplierInvoiceClearingService.ForUnverifiedPartialModeTestsOnly(reg, new UnconfiguredExpectedTaxSource());
         var a = svc.Plan(Q(Guid.NewGuid(), doc, 6m, 600m)).Plan!; var b = svc.Plan(Q(Guid.NewGuid(), doc, 6m, 600m)).Plan!;
         Assert.True(reg.Append(a.ToRows(Guid.NewGuid()), a.Snapshots).Appended);
         Assert.Equal(ClearingServiceRefusal.RegisterChangedConcurrently, reg.Append(b.ToRows(Guid.NewGuid()), b.Snapshots).RefusalCode);
@@ -90,7 +90,7 @@ public class SupplierInvoiceClearingServiceTests
     [Fact]
     public void Parallel_writers_of_the_same_snapshot_commit_exactly_one()
     {
-        var reg = Reg(out var doc); var svc = new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource(), PartialInvoiceMode.UntaxedVerified);
+        var reg = Reg(out var doc); var svc = SupplierInvoiceClearingService.ForUnverifiedPartialModeTestsOnly(reg, new UnconfiguredExpectedTaxSource());
         var plans = Enumerable.Range(0, 16).Select(_ => svc.Plan(Q(Guid.NewGuid(), doc, 10m, 1000m)).Plan!).ToList();
         var ok = 0; Parallel.ForEach(plans, p => { if (reg.Append(p.ToRows(Guid.NewGuid()), p.Snapshots).Appended) Interlocked.Increment(ref ok); });
         Assert.Equal(1, ok); Assert.Equal(1000m, reg.Rows.Sum(x => x.GrniDebit));
@@ -103,7 +103,7 @@ public class SupplierInvoiceClearingServiceTests
         Assert.Equal(ClearingServiceRefusal.KindNotEnabled, reg.Append([ret], []).RefusalCode);
         reg.ReturnKindEnabled = true;
         Assert.True(reg.Append([ret], []).Appended);
-        var svc = new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource(), PartialInvoiceMode.UntaxedVerified);
+        var svc = SupplierInvoiceClearingService.ForUnverifiedPartialModeTestsOnly(reg, new UnconfiguredExpectedTaxSource());
         Assert.Equal(SupplierInvoiceRefusal.QuantityExceedsReceived, svc.Plan(Q(Guid.NewGuid(), doc, 7m, 700m)).RefusalCode);
         var ok = svc.Plan(Q(Guid.NewGuid(), doc, 6m, 600m));
         Assert.True(ok.Accepted); Assert.True(ok.Plan!.Clearing.Lines[0].IsFinalResidual); Assert.Equal(600m, ok.Plan.Clearing.Lines[0].GrniDebit);
@@ -138,9 +138,22 @@ public class SupplierInvoiceClearingServiceTests
     {
         var reg = new InMemoryClearingRegister(); var a = Guid.Parse("00000001-0000-0000-0000-000000000000"); var b = Guid.Parse("00000000-0001-0000-0000-000000000000");
         foreach (var d in new[] { a, b }) reg.Add(new(d, 1, Sup, 1m, 10m, 0m, null, new ReceiptRecognitionFact(d, new(2026, 3, 1), March)));
-        var q = new SupplierInvoiceClearingRequest(Guid.NewGuid(), new(Sup, "USD", null, 2, [new(a, 1, 1m, 10m, 0m), new(b, 1, 1m, 10m, 0m)]), new(2026, 3, 1), new(2026, 3, 10), March, new(2026, 3, 10), Grni, CtlV, NoTaxes, "USD");
+        var q = new SupplierInvoiceClearingRequest(Guid.NewGuid(), new(Sup, "USD", null, 2, [new(a, 1, 1m, 10m, 0m, 1), new(b, 1, 1m, 10m, 0m, 2)]), new(2026, 3, 1), new(2026, 3, 10), March, new(2026, 3, 10), Grni, CtlV, NoTaxes, "USD");
         var p = new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource()).Plan(q).Plan!;
         Assert.True(reg.Append(p.ToRows(Guid.NewGuid()), p.Snapshots).Appended);
-        Assert.Equal([b, a], reg.Rows.Select(r => r.ReceiptDocumentId).ToArray()); // b (00000000-0001...) sorts before a (00000001-...) in uuid order
+        Assert.Equal([b, a], reg.Rows.Select(r => r.ReceiptDocumentId).ToArray()); Assert.Equal([2, 1], reg.Rows.Select(r => r.ClearingLineNo).ToArray()); // the real invoice line numbers travel with the rows (L-2) // b (00000000-0001...) sorts before a (00000001-...) in uuid order
+    }
+
+    [Fact] public void Unverified_partial_mode_cannot_be_selected_by_the_public_constructor() =>
+        Assert.Throws<ArgumentException>(() => new SupplierInvoiceClearingService(Reg(out _), new UnconfiguredExpectedTaxSource(), PartialInvoiceMode.UntaxedVerified));
+
+    [Fact]
+    public void Invoice_line_numbers_must_be_positive_and_unique()
+    {
+        var reg = Reg(out var doc); var svc = new SupplierInvoiceClearingService(reg, new UnconfiguredExpectedTaxSource());
+        var zero = Q(Guid.NewGuid(), doc, 10m, 1000m) with { Invoice = new(Sup, "USD", null, 2, [new(doc, 1, 10m, 1000m, 0m)]) };
+        Assert.Equal(ClearingServiceRefusal.InvoiceLineNumberInvalid, svc.Plan(zero).RefusalCode);
+        var dup = Q(Guid.NewGuid(), doc, 10m, 1000m) with { Invoice = new(Sup, "USD", null, 2, [new(doc, 1, 5m, 500m, 0m, 1), new(Guid.NewGuid(), 1, 5m, 500m, 0m, 1)]) };
+        Assert.Equal(ClearingServiceRefusal.InvoiceLineNumberInvalid, svc.Plan(dup).RefusalCode);
     }
 }

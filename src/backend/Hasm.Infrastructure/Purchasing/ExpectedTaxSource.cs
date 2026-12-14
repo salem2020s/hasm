@@ -5,6 +5,8 @@ public static class ExpectedTaxRefusal
 {
     /// <summary>No authoritative tax source is configured. The legal expected tax of a supplier invoice line is NOT derivable from the sealed order tax or a proportional receipt share (E-2), so the matching refuses instead of guessing.</summary>
     public const string SourceNotConfigured = "expected_tax_source_not_configured";
+    /// <summary>A configured authoritative source disagrees with the invoice tax (E-2: the sealed order tax is not the authority, so this is NOT <c>tax_differs_from_order</c>).</summary>
+    public const string DiffersFromExpectedSource = "tax_differs_from_expected_source";
 }
 
 /// <summary>What the source is asked about: one cleared receipt line of one supplier invoice line.</summary>
@@ -47,7 +49,7 @@ public static class ExpectedTaxGate
             if (!taxed) continue;
             var a = source.Resolve(new(l.ReceiptDocumentId, l.ReceiptLineNo, r?.TaxId, l.BaseNet, l.BaseTax, taxPoint));
             if (!a.Resolved) return a.RefusalCode ?? ExpectedTaxRefusal.SourceNotConfigured;
-            if (a.ExpectedTax != l.BaseTax) return SupplierInvoiceRefusal.TaxDiffersFromOrder;
+            if (a.ExpectedTax != l.BaseTax) return ExpectedTaxRefusal.DiffersFromExpectedSource;
         }
         return null;
     }

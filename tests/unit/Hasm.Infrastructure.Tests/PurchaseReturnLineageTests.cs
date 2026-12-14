@@ -17,7 +17,18 @@ public class PurchaseReturnLineageTests
 
     [Fact] public void Both_pools_open_and_no_lineage_is_ambiguous() => Assert.Equal(ReturnLineageRefusal.Ambiguous, PurchaseReturnLineageResolver.Resolve(O(4m, 400m), 1m, null).RefusalCode);
     [Fact] public void Only_uninvoiced_open_needs_no_lineage() => Assert.False(PurchaseReturnLineageResolver.Resolve(O(0m, 0m), 2m, null).Invoiced);
-    [Fact] public void Only_invoiced_open_needs_no_lineage() => Assert.True(PurchaseReturnLineageResolver.Resolve(O(10m, 1000m), 2m, null).Invoiced);
+    [Fact] public void Invoiced_return_without_the_invoice_line_is_refused_even_when_only_invoiced_quantity_is_open() =>
+        Assert.Equal(ReturnLineageRefusal.IncompleteInvoicedLineage, PurchaseReturnLineageResolver.Resolve(O(10m, 1000m), 2m, null).RefusalCode);
+
+    [Fact]
+    public void Receipt_line_cleared_by_two_invoices_needs_the_invoice_line_named()
+    {
+        // 6 units cleared by invoice A, 4 by invoice B: the original line shows 10 invoiced; without a named invoice line the credit note target is unsubstantiated
+        var o = O(10m, 1000m);
+        Assert.Equal(ReturnLineageRefusal.IncompleteInvoicedLineage, PurchaseReturnLineageResolver.Resolve(o, 1m, null).RefusalCode);
+        Assert.True(PurchaseReturnLineageResolver.Resolve(o, 1m, new(Doc, 1, ReturnTarget.Invoiced, InvDoc, 1)).Invoiced);
+        Assert.True(PurchaseReturnLineageResolver.Resolve(o, 1m, new(Doc, 1, ReturnTarget.Invoiced, Guid.NewGuid(), 2)).Invoiced);
+    }
 
     [Fact]
     public void Explicit_invoiced_target_wins_even_when_uninvoiced_quantity_exists()

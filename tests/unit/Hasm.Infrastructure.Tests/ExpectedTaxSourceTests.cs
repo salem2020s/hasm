@@ -16,5 +16,5 @@ public class ExpectedTaxSourceTests
     [Fact] public void Sealed_order_tax_alone_is_not_authoritative() => Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, ExpectedTaxGate.Check(Inv(0m), [Facts(15m, Tax)], new UnconfiguredExpectedTaxSource(), new(2026, 1, 1)));
     [Fact] public void A_declared_tax_id_alone_needs_a_source() => Assert.Equal(ExpectedTaxRefusal.SourceNotConfigured, ExpectedTaxGate.Check(Inv(0m), [Facts(0m, Tax)], new UnconfiguredExpectedTaxSource(), new(2026, 1, 1)));
     [Fact] public void A_configured_source_that_agrees_passes() => Assert.Null(ExpectedTaxGate.Check(Inv(15m), [Facts(15m, Tax)], new Fixed(15m), new(2026, 1, 1)));
-    [Fact] public void A_configured_source_that_disagrees_refuses_without_capping() => Assert.Equal(SupplierInvoiceRefusal.TaxDiffersFromOrder, ExpectedTaxGate.Check(Inv(16m), [Facts(15m, Tax)], new Fixed(15m), new(2026, 1, 1)));
+    [Fact] public void A_configured_source_that_disagrees_refuses_without_capping() => Assert.Equal(ExpectedTaxRefusal.DiffersFromExpectedSource, ExpectedTaxGate.Check(Inv(16m), [Facts(15m, Tax)], new Fixed(15m), new(2026, 1, 1)));
 }
