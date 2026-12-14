@@ -330,7 +330,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (3396 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (3397 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -645,6 +645,7 @@ jobs:
                 # D-596 access policy (audit 5.2 M-1, M-2, M-3, V-59; no migration; DP-02 raise-only): holder race on a role widening, user reactivation approval, MFA coverage removal approval, approval suffix on pre-claim events (24 [PostgresFact] by source, no theories; NOT YET EXECUTED: the lead runs them via cloud-validate.sh --trusted-ref and corrects this line if discovery differs)
                 "AccessPolicyApprovalDatabaseTests": 24,
                 # LW-M12 intake (raise-only DP-02 registry bookkeeping): new PostgreSQL classes of the Local delivery LW-M12, counts from source ([PostgresFact], no theories): DocumentPrintServiceTests 9+1 (review H-1 test), PrintEndpointTests 7, BankReconciliationEndpointTests 9, RecurringEndpointTests 6, ReconciliationIsolationTests 4, RecurringIsolationTests 3, SupportBundleDataSourceDatabaseTests 5. NOT YET EXECUTED by Cloud (Local evidence only).
-                "DocumentPrintServiceTests": 10, "PrintEndpointTests": 7, "BankReconciliationEndpointTests": 9, "RecurringEndpointTests": 6, "ReconciliationIsolationTests": 4, "RecurringIsolationTests": 3, "SupportBundleDataSourceDatabaseTests": 5,
+                # Review L-2 of the LW-M12 integration review (raise-only DP-02): PrintVoucherBranchAuthorizationTests 1 (cross-branch cash voucher print denial; counts from source, [PostgresFact]; NOT YET EXECUTED).
+                "DocumentPrintServiceTests": 10, "PrintEndpointTests": 7, "BankReconciliationEndpointTests": 9, "RecurringEndpointTests": 6, "ReconciliationIsolationTests": 4, "RecurringIsolationTests": 3, "SupportBundleDataSourceDatabaseTests": 5, "PrintVoucherBranchAuthorizationTests": 1,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
