@@ -799,17 +799,24 @@ def describe_tool_result(b):
 
 # ---- interactive launch helpers: initial prompt without a pipe, session id for --resume, collapsed repeated refusals ----
 MAX_INITIAL_PROMPT = 32768
-SESSION_ID_RE = re.compile(r'[A-Za-z0-9-]{8,64}')
+SESSION_ID_RE = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')   # the SDK session id is a UUID; anything else (leading dash, option-like text) is refused on save and on read
 
 def read_initial_prompt(path):
-    """Text of --initial-prompt-file (a regular, non-symlink file, <= 32 KiB, UTF-8), control sequences removed, newlines kept. Raises RuntimeError (fail closed)."""
+    """Text of --initial-prompt-file (a regular file opened WITHOUT following a symlink, bounded read of at most 32 KiB, UTF-8), control sequences removed per line, newlines kept. Raises RuntimeError (fail closed). A line starting with / is sent to the model as plain text, never run as a console command."""
     try:
-        if os.path.islink(path) or not os.path.isfile(path): raise RuntimeError('REFUSED: --initial-prompt-file must be a regular file (no symlink)')
-        if os.path.getsize(path) > MAX_INITIAL_PROMPT: raise RuntimeError(f'REFUSED: --initial-prompt-file is larger than {MAX_INITIAL_PROMPT} bytes')
-        raw = open(path, 'rb').read().decode('utf-8', 'replace')
-    except OSError as exc: raise RuntimeError(f'REFUSED: --initial-prompt-file unreadable: {exc.__class__.__name__}')
-    st = ControlStripper(); text = st.feed(raw); st.finish()
-    text = text.replace('\r', '').strip()
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NDELAY', 0)   # no symlink; a FIFO never waits for a writer
+        fd = os.open(path, flags)
+        try:
+            import stat
+            if not stat.S_ISREG(os.fstat(fd).st_mode): raise RuntimeError('REFUSED: --initial-prompt-file must be a regular file (no symlink)')
+            with os.fdopen(fd, 'rb', closefd=False) as f: raw = f.read(MAX_INITIAL_PROMPT + 1)
+        finally: os.close(fd)
+    except OSError as exc: raise RuntimeError(f'REFUSED: --initial-prompt-file unreadable or a symlink: {exc.__class__.__name__}')
+    if len(raw) > MAX_INITIAL_PROMPT: raise RuntimeError(f'REFUSED: --initial-prompt-file is larger than {MAX_INITIAL_PROMPT} bytes')
+    lines = []
+    for ln in re.split(r'\r\n|\n|\r', raw.decode('utf-8', 'replace')):
+        st = ControlStripper(); t = st.feed(ln); st.finish(); lines.append(t.replace('\r', ''))
+    text = '\n'.join(lines).strip()
     if not text: raise RuntimeError('REFUSED: --initial-prompt-file is empty')
     return text
 

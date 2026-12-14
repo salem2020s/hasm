@@ -395,7 +395,6 @@ if ($Launch) {
   Prepare-Package
   Ensure-Reservation
   Normalize-Runtime
-  Install-Console
   # INTERACTIVE LAUNCH (fix of the "[Input closed; waiting for the pending work to finish]" defect): the first assignment is NEVER piped into the console.
   # It is written to a file and the console queues it internally (--initial-prompt-file) while its stdin stays this terminal, so wsl.exe gives the console a real tty:
   # the HASM prompt stays usable while the agent works (/status /cost /queue, more prompts). The old shape `echo <script> | base64 -d | bash` with `(printf ..; cat) | python` made
@@ -405,9 +404,11 @@ if ($Launch) {
   elseif (-not $Interactive) {
     $fmFile = '/home/' + $U + '/hasm-local/kit/first-message-' + $Package + '.txt'
     $fmB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($FirstMessage + "`n"))
-    Wsl-Script ('echo ' + $fmB64 + ' | base64 -d > ' + $fmFile + ' && chmod 0600 ' + $fmFile) $U | Out-Null
+    # the file is removed first (a planted file or symlink is never followed) and created exclusively (noclobber)
+    Wsl-Script ('set -e; rm -f -- ' + $fmFile + '; umask 077; set -C; echo ' + $fmB64 + ' | base64 -d > ' + $fmFile) $U | Out-Null
     $flags = $flags + ' --initial-prompt-file ' + $fmFile
   }
+  Install-Console
   Info ('starting Claude Local on ' + $Package + ' (unlimited auto-continue, no application-level budget cap; the only bound is your key limit). Type at the HASM prompt at any time; /finish delivers.')
   $old = $env:WSLENV; $env:WSLENV = 'ANTHROPIC_API_KEY/u'
   try {

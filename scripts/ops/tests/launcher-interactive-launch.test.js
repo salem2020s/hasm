@@ -19,5 +19,5 @@ test('launch mode starts the console without a pipe and with the initial-prompt 
 });
 test('the console is installed from the pinned broker worktree and checked by hash before launch', () => {
   assert.ok(/function Install-Console/.test(code) && /Get-FileHash -LiteralPath \$src/.test(code));
-  assert.ok(code.indexOf('  Install-Console\n') > code.indexOf('  Verify-Isolation\n'), 'install after the idle check and isolation verification');
+  assert.ok(code.indexOf('  Install-Console\n') > code.indexOf('  Verify-Isolation\n') && code.indexOf('rm -f -- ') > 0 && code.indexOf('rm -f -- ') < code.indexOf('  Install-Console\n'), 'install after the idle check and isolation verification');
 });

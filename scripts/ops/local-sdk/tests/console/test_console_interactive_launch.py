@@ -24,16 +24,18 @@ class Units(SupBase):
         with self.assertRaises(RuntimeError): self.m.read_initial_prompt(self.prompt_file('  \n'))
         with self.assertRaises(RuntimeError): self.m.read_initial_prompt(str(Path(self.tmp) / 'missing'))
         with self.assertRaises(RuntimeError): self.m.read_initial_prompt(self.prompt_file('x' * (self.m.MAX_INITIAL_PROMPT + 1)))
+        self.assertEqual(self.m.read_initial_prompt(self.prompt_file('/finish\nok')), '/finish\nok')   # slash lines are plain text for the model
         ln = Path(self.tmp) / 'ln'; ln.symlink_to(self.prompt_file('ok'))
         with self.assertRaises(RuntimeError): self.m.read_initial_prompt(str(ln))
     def test_session_id_roundtrip_and_validation(self):
         s = self.s(); self.assertIsNone(self.m.load_session_id(s))
-        self.assertTrue(self.m.save_session_id(s, 'sess-12345678')); self.assertEqual(self.m.load_session_id(s), 'sess-12345678')
-        self.assertFalse(self.m.save_session_id(s, 'bad id; rm -rf')); self.assertEqual(self.m.load_session_id(s), 'sess-12345678')
+        self.assertTrue(self.m.save_session_id(s, '123e4567-e89b-12d3-a456-426614174000')); self.assertEqual(self.m.load_session_id(s), '123e4567-e89b-12d3-a456-426614174000')
+        for bad in ('-123e4567-e89b-12d3-a456-42661417400', '--resume', '123E4567-E89B-12D3-A456-426614174000', 'sess-12345678'): self.assertFalse(self.m.save_session_id(s, bad), bad)
+        self.assertFalse(self.m.save_session_id(s, '-bad id; rm -rf')); self.assertEqual(self.m.load_session_id(s), '123e4567-e89b-12d3-a456-426614174000')
         (Path(self.wd) / '.local-worker/SESSION_ID').write_text('../../etc\n'); self.assertIsNone(self.m.load_session_id(s))
     def test_session_id_refused_through_symlinked_directory(self):
         s = self.s(); lw = Path(self.wd) / '.local-worker'; import shutil; shutil.rmtree(lw); lw.symlink_to(self.outside)
-        self.assertFalse(self.m.save_session_id(s, 'sess-12345678')); self.assertFalse((self.outside / 'SESSION_ID').exists())
+        self.assertFalse(self.m.save_session_id(s, '123e4567-e89b-12d3-a456-426614174000')); self.assertFalse((self.outside / 'SESSION_ID').exists())
     def test_collapser_prints_identical_consecutive_lines_once_with_count(self):
         c = self.m.RepeatCollapser(); buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -44,14 +46,15 @@ class Units(SupBase):
         T.PromptSession.lines = [lambda: T.SCRIPT['results'] >= 1, '/exit']; T.SCRIPT['turns'] = [{'cost': 0.1, 'in': 1, 'out': 1, 'text': 'done'}]
         a = self.m.parse_args(['--supervised', '--workdir', self.wd, '--initial-prompt-file', self.prompt_file('assignment A\nsecond line')])
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf): rc = __import__('asyncio').run(self.m.pilot(a))
+        import asyncio
+        with contextlib.redirect_stdout(buf): rc = asyncio.run(asyncio.wait_for(self.m.pilot(a), 30))   # bounded: fails instead of hanging
         self.assertEqual(rc, 0); self.assertEqual(T.SCRIPT['prompts'], ['assignment A\nsecond line']); self.assertIn('Initial prompt queued', buf.getvalue())
     def test_resume_passes_saved_session_and_refuses_without_one(self):
         a = self.m.parse_args(['--supervised', '--workdir', self.wd, '--resume'])
         with self.assertRaises(RuntimeError), contextlib.redirect_stdout(io.StringIO()): __import__('asyncio').run(self.m.pilot(a))
-        self.m.save_session_id(self.s(), 'sess-12345678'); T.PromptSession.lines = ['/exit']
-        with contextlib.redirect_stdout(io.StringIO()): __import__('asyncio').run(self.m.pilot(a))
-        self.assertEqual(T.SCRIPT['options'].kw.get('resume'), 'sess-12345678')
+        self.m.save_session_id(self.s(), '123e4567-e89b-12d3-a456-426614174000'); T.PromptSession.lines = ['/exit']
+        with contextlib.redirect_stdout(io.StringIO()): __import__('asyncio').run(__import__('asyncio').wait_for(self.m.pilot(a), 30))
+        self.assertEqual(T.SCRIPT['options'].kw.get('resume'), '123e4567-e89b-12d3-a456-426614174000')
     def test_protected_sets_untouched(self):
         txt = V07.read_text(); self.assertIn('PROTECTED', txt)   # the byte-identity mirror tests live in test_console_v07 and still run
 
@@ -143,9 +146,9 @@ class RealPty(SupBase):
     def test_resume_in_a_fresh_console_after_the_first_one_exited(self):
         self.start('--initial-prompt-file', self.prep_first(), turn='0.3')
         self.assertTrue(self.wait_for(r'RESULT 1')); self.pump(0.5); self.send('/exit\r'); self.assertEqual(self.exit_status(15), 0)
-        self.assertEqual(self.m.load_session_id(self.s()), 'sess-12345678')
-        self.start('--resume', turn='0.3'); self.assertTrue(self.wait_for(r'Resuming the saved SDK session sess-12345678'), self.buf[-600:])
-        self.send('continue please\r'); self.assertTrue(self.wait_for(r'RESULT 1'), self.buf[-600:]); self.assertIn('OPTIONS resume=sess-12345678', self.logtxt())
+        self.assertEqual(self.m.load_session_id(self.s()), '123e4567-e89b-12d3-a456-426614174000')
+        self.start('--resume', turn='0.3'); self.assertTrue(self.wait_for(r'Resuming the saved SDK session 123e4567-e89b-12d3-a456-426614174000'), self.buf[-600:])
+        self.send('continue please\r'); self.assertTrue(self.wait_for(r'RESULT 1'), self.buf[-600:]); self.assertIn('OPTIONS resume=123e4567-e89b-12d3-a456-426614174000', self.logtxt())
 
     def test_old_pipe_launch_shape_reproduces_the_defect(self):
         """Documents the root cause: bash reads its script from stdin, so the inner `cat` gets EOF immediately and the console (pipe input) reports it."""

@@ -32,5 +32,5 @@ class ClaudeSDKClient:
         await asyncio.sleep(float(os.environ.get('FAKE_TURN_S', '1.5')))
         yield AssistantMessage([TextBlock('answered: ' + self.last[:30]), ToolUseBlock()])
         yield UserMessage([ToolResultBlock('refused: git push is not allowed') for _ in range(3)])
-        yield ResultMessage('success', False, 'sess-12345678', 0.1, {'input_tokens': 1, 'output_tokens': 1})
+        yield ResultMessage('success', False, '123e4567-e89b-12d3-a456-426614174000', 0.1, {'input_tokens': 1, 'output_tokens': 1})
     async def interrupt(self): pass
