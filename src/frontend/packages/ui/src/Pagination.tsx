@@ -104,12 +104,13 @@ function Arrow({ d }: { d: string }) {
  * (keyboard operable); the current page carries `aria-current`; the range is announced politely; focus moves to the current page after a user-driven change so that a button that
  * became disabled never drops it. If the total shrinks below the current page (rows removed elsewhere) the control moves to the last page that exists.
  */
-export function Pagination({ pager, total, loading = false, testId = "paging" }: { pager: Pager; total: number; loading?: boolean; testId?: string }) {
+export function Pagination({ pager, total, loading = false, maxOffset, testId = "paging" }: { pager: Pager; total: number; loading?: boolean; maxOffset?: number; testId?: string }) {
   const { t } = useI18n();
   const id = useId();
   const root = useRef<HTMLElement>(null);
   const { offset, limit, page, goToPage, reset, focusRequest } = pager;
-  const pages = pageCount(total, limit);
+  const availablePages = pageCount(total, limit);
+  const pages = maxOffset === undefined ? availablePages : Math.min(availablePages, Math.floor(maxOffset / limit) + 1);
   useEffect(() => {
     if (loading) return;
     if (total === 0 && offset > 0) reset();

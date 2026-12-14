@@ -133,3 +133,15 @@ export async function approvedAccessChange(args: string[]): Promise<string> {
     await api.dispose();
   }
 }
+
+/** TEST-ONLY (E2E-017): the harness adds company.cheques.view and company.receivables.view to a non-preset role of company A the spec already created and assigned through the API
+ * (no API path can grant these two permissions: they are in no preset and the creator-holds guard refuses them; see harness/orchestrate.mjs). */
+export async function seedChequesReceivablesViewPermissions(roleId: string): Promise<void> {
+  const api = await pwRequest.newContext();
+  try {
+    const r = await api.post(`${state.approvalBroker.url}/seed-fixture-role-permissions`, { headers: { "x-broker-token": state.approvalBroker.token }, data: { roleId }, timeout: 60_000 });
+    expect(r.status(), `fixture seeding: ${await r.text()}`).toBe(200);
+  } finally {
+    await api.dispose();
+  }
+}
