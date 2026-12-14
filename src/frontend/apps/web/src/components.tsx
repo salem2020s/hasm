@@ -102,18 +102,32 @@ export function RowAction({ children, className, type = "button", ...rest }: But
 /** `Field` lives in `packages/ui` (D-435); re-exported so every screen keeps importing it from here. */
 export { Field, type FieldProps } from "@hasm/ui";
 
+interface RecordHeadProps {
+  label: string;
+  summary?: ReactNode;
+  forceOpen?: boolean;
+  compactInitialHeader?: boolean;
+  testId?: string;
+  className?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
 /**
- * Record header above the tabs (R4-7a/7b; shared by every workbook "Merge into header" screen). The identity fields stay on screen from every tab; the header can be collapsed to a one-line `summary`
- * to give the lines the room (D-400: a button, not a scroll trigger, so a scroll never moves a control under the pointer). The body stays mounted (`hidden`), so typed input is never lost, and it is
- * forced open while the screen shows errors so the error summary can focus a header control.
+ * Record identity fields share the same header layout. A summary enables collapse above document tabs
+ * while keeping the body mounted. A titled card keeps the journal's short, always-open header.
  */
-export function RecordHead({ label, summary, forceOpen, compactInitialHeader = false, testId, children }: { label: string; summary: ReactNode; forceOpen?: boolean; compactInitialHeader?: boolean; testId?: string; children: ReactNode }) {
+export function RecordHead({ label, summary, forceOpen, compactInitialHeader = false, testId, className = "", actions, children }: RecordHeadProps) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(() => compactInitialHeader && !!window.matchMedia?.("(max-height: 42rem)").matches);
+  if (summary === undefined) {
+    return <Card className={`record-head ${className}`.trim()} title={label} actions={actions}>{children}</Card>;
+  }
+
   const open = !collapsed || !!forceOpen;
   const bodyId = `${testId ?? "record-head"}-body`;
   return (
-    <section className={`record-head${open ? "" : " record-head-collapsed"}`} aria-label={label} data-testid={testId}>
+    <section className={`record-head record-head-collapsible${open ? "" : " record-head-collapsed"}`} aria-label={label} data-testid={testId}>
       <button type="button" className="record-head-toggle" aria-expanded={open} aria-controls={bodyId} disabled={!!forceOpen}
         aria-label={open ? t("form.header_collapse") : t("form.header_expand")} title={open ? t("form.header_collapse") : t("form.header_expand")} data-testid="record-head-toggle" onClick={() => setCollapsed((c) => !c)}>
         <span aria-hidden="true" className="record-head-chevron" />

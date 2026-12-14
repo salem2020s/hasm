@@ -26,7 +26,7 @@ Status: slice (a) backend implemented (no migration, read model only). Slice (b)
 
 ## 3.24 (a): same-currency aggregation engine (backend done, inert)
 - `AggregationReportService` (`src/backend/Hasm.Infrastructure/Reporting/AggregationReport.cs`): trial-balance TOTALS per authorized company and their sum; each company goes through the caller's own per-company authorization (`LedgerReportManagementService`); a company the caller cannot see is absent without a trace; mixed base currencies are refused (`mixed_base_currency`); at most 50 companies. Accounts are NOT merged across companies (no approved mapping), no elimination, no translation: "aggregation, not consolidation" (D-217). Tests: `AggregationReportTests` (unit, 2).
-- Needs a Opus authorization-boundary review before any endpoint (plan); the endpoint must resolve the caller's company list server-side. Not wired to HTTP.
+- HTTP endpoint (this slice): `GET /api/v1/aggregation/trial-balance`, contract in `docs/api-contracts/aggregation.md`; the company list is resolved server-side from the caller's own memberships (no company parameter), MFA-hidden companies omitted, permission re-read per call. No migration, no SQL, no UI. Needs the Opus authorization-boundary review before merge. Tests: `AggregationReportTests` (unit, 5), `AggregationEndpointTests` (PostgreSQL, 8: sums, invisible company, 403-before-400, per-call re-read, partial scope and mixed currency, MFA filter for a non-selected company, MFA refusal with the protected company selected, role revocation plus route-table check).
 
 ## 3.25 (a): engine design
 - NOT started (design slice, no code defined by the plan); blocked on the 3.23 definitions and the UI track.
