@@ -33,6 +33,7 @@ public static class PurchaseAccountingEndpoints
     public static void MapPurchaseAccountingEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup(Root).RequireAuthorization();
+        g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
         g.MapGet("/versions", Versions);
         g.MapGet("/effective", Effective);
         g.MapGet("/drafts", Drafts);

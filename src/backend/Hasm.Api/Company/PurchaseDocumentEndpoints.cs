@@ -22,6 +22,21 @@ public static class StrictJson
     public const int MaxBytes = 64 * 1024;
     public sealed record Failure(string Field, string Code);
 
+    /// <summary>
+    /// Endpoint filter for every route with an <c>{id}</c> segment: the id must be the canonical 36-character "D" form. The framework's <c>:guid</c> constraint also accepts braces, parentheses and the 32-digit form, which a
+    /// strict API must not; those answer <c>400 validation_failed</c> field <c>id</c> before any service call.
+    /// </summary>
+    public static ValueTask<object?> CanonicalIdFilter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        if (http.Request.RouteValues.TryGetValue("id", out var raw) && !(Convert.ToString(raw, CultureInfo.InvariantCulture) is { Length: 36 } s && Guid.TryParseExact(s, "D", out _)))
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return ValueTask.FromResult<object?>(Results.Json(new { error = "validation_failed", fields = new[] { new { field = "id", code = "invalid" } } }, statusCode: 400));
+        }
+        return next(context);
+    }
+
     /// <summary>A field name that is safe to put in a response (short, ASCII letters, digits, dot, brackets, underscore); anything else is reported as <c>body</c>.</summary>
     public static string SafeField(string name) => name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '[' or ']') ? name : "body";
 
@@ -136,6 +151,7 @@ public static class PurchaseDocumentEndpoints
     public static void MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup(Root).RequireAuthorization();
+        g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
         g.MapGet("/{id:guid}", Get);
         g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(new BodyLimit());
         g.MapPut("/{id:guid}/prices", SetPrices).WithMetadata(new BodyLimit());

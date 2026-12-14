@@ -34,6 +34,7 @@ public static class SalesDocumentEndpoints
     public static void MapSalesDocumentEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup(Root).RequireAuthorization();
+        g.AddEndpointFilter(StrictJson.CanonicalIdFilter);
         g.MapGet("/{id:guid}", Get);
         g.MapPut("/{id:guid}/header", SaveHeader).WithMetadata(new BodyLimit());
     }
@@ -65,12 +66,15 @@ public static class SalesDocumentEndpoints
         return (new SalesHeaderInput(reference, customer, rep), null);
     }
 
-    private static async Task<IResult> Get(Guid id, HttpContext http, AccessService access, SalesDocumentManagementService svc)
+    private static async Task<IResult> Get(Guid id, HttpContext http, AccessService access, SalesDocumentManagementService svc, ICommercialDocumentTypeRegistry types)
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         http.Response.Headers.CacheControl = "no-store";
-        return CompanyConfigurationEndpoints.Map(await svc.GetAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted), Body, Revision);
+        var result = await svc.GetAsync(actor!.UserId, actor.CompanyId, id, http.RequestAborted);
+        // fail closed (INERT until activation): a document whose type the host's registry does not register is not served as a sales document, exactly like the write path (the service reads by the type list, not the registry)
+        if (result.Status == ConfigStatus.Ok && !types.IsRegistered(result.Value!.DocType)) return CompanyConfigurationEndpoints.Error(404, "sales_document_not_found");
+        return CompanyConfigurationEndpoints.Map(result, Body, Revision);
     }
 
     private static async Task<IResult> SaveHeader(Guid id, HttpContext http, AccessService access, SalesDocumentManagementService svc)

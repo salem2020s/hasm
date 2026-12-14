@@ -92,7 +92,7 @@ public abstract class Lw13SalesHttpTestBase : Lw13HttpTestBase
         await StartLw13(s =>
         {
             s.AddHasmSalesDocuments();
-            if (salesTypes) s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([.. SalesDocumentTypes.All]));   // later registration wins over the production registry
+            if (salesTypes) s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([.. SalesDocumentTypes.All], SalesComposition.LinkPairs, null, SalesComposition.SkeletonRoles));   // the REAL sales composition roles (test only; production registers none); later registration wins over the production registry
         }, b => b.MapSalesDocumentEndpoints());
         var tx = new CompanyAuditedTransactions(Resolver, Audit, Clock);
         SDocs = new CommercialDocumentService(Resolver, tx, Clock, new CommercialDocumentTypeRegistry([.. SalesDocumentTypes.All, .. PurchaseDocumentTypes.All]), Pricing, Tax);   // the TEST side may create any type; the HTTP host keeps its own registry
