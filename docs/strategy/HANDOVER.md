@@ -1,0 +1,92 @@
+# Handover: strategy set and repository state (2026-12-14)
+
+Status: documentation only. Filled from repository and GitHub facts read on 2026-12-14 (`git`, `gh api repos/salem2020s/hasm/...`); everything marked **LEAD TO FILL** is unknown to the preparing agent. Nothing here is an owner decision or a verification of anything not named.
+
+## 1. Final main SHA
+
+`a5952f7c4082c922d1cab8924831bfa9f80760cd` (merge of PR #818, 2026-12-14T19:18Z) at the time of preparation. `origin/main` was still this SHA at the last fetch before the review fixes. The merge commit of PR #819 is stated by the lead in the final report (**LEAD TO FILL** only if a later docs change needs it).
+
+## 2. Merged PRs (most recent first, GitHub REST `pulls?state=closed`)
+
+| PR | Merged (UTC) | Merge commit | Title |
+|---|---|---|---|
+| #818 | 12-14 19:18 | a5952f7c | Lows cleanup: close pending low review findings of Batch-1/Batch-2 |
+| #817 | 12-14 18:40 | bdaf9a99 | Batch-2 integration (part 1): M2b analysis code, purchasing S6 rev6 design, backup, licensing |
+| #816 | 12-14 16:54 | e8f3a807 | Batch-1 integration: NC S7 cheques, CT-4 Batch-D Lows, LW-M13, LW-M6 (includes #811, #812, #814, #815) |
+| #810 | 12-14 14:44 | 8a7f5373 | CT-2 Lows |
+| #813 | 12-14 14:13 | 5cfffc8e | Docs: 3.27 M2b design revision 3 and owner decision package |
+| #808 | 12-14 13:44 | c67bb138 | UI F-1..F-6 integration with the DF-03 geometry pin (protected; owner-authorized); #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood) |
+| #807 | 12-14 12:58 | b743ce5a | docs: state sync after the 2026-12-14 merges |
+| #809 | 12-14 11:42 | 3c2edbfe | Local PG gate: recursive test-class discovery |
+| #802 | 12-14 11:20 | c367d00c | LW-M12 Cloud integration |
+| #805, #803, #801, #798, #800 | 12-14 | various | CI serialization, pre-merge target validation rule, Broker delivery, Batch E update-apply, console input fix |
+
+Earlier merges (for example #796 Batch D, #775/#776 UI Wave 3) are in the GitHub list; the full ordered list is available through `gh api repos/salem2020s/hasm/pulls?state=closed`.
+
+## 3. Open PRs and blockers
+
+- Open PRs at the time of preparation: **none** (REST `pulls?state=open` returned an empty list).
+- Closed unmerged: #806 `claude/console-interactive-launch` and #797 `claude/batch-f` (both closed 2026-12-14T18:31Z, branches kept) and #804 `claude/broker-windows-compat` (closed 10:45Z). #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood).
+- Blockers: see section 9 and [batch0/OWNER-DECISIONS-OUTSTANDING.md](batch0/OWNER-DECISIONS-OUTSTANDING.md); licensing activation blocker D-569 (compromised-signing-key allow-list) stays until all High and Medium findings are fixed and an independent exact-head re-review exists; D-214 posting gates closed; protected migrations need exact-hash authorization.
+
+## 4. Completed but unmerged (branches on origin; commits ahead of main counted on 2026-12-14)
+
+| Branch | Head | Ahead of main | What | Remaining |
+|---|---|---|---|---|
+| `claude/lw-m12-installer` | `2521a5fe` | 4 | InstallExecutor, InstallPorts, UninstallExecutor and tests; exemption request (patch rev 3, sha256 `fb900110a3b8d13368cc4007a365467e92c0a0e636bbb50bdaee88d50d1ee86e`) | merge main in, the owner's exact hash (Q-WIN-001), a real-Windows run: T-WIN-008 |
+| `claude/local-direct-push` | `5cbec2a0` | 5 | direct push through one fixed console command | owner Windows/WSL run (Q-ADM-011), T-ADM-008 |
+| `claude/console-interactive-launch` | `4a51c1c2` | 3 | interactive console launch fix (PR #806 closed) | same |
+| `claude/batch-f` | `3205c419` | 21 | Windows Broker (credential-free); frozen, Broker discontinued 2026-12-14 | none (out of scope) |
+| `docs/lw-m15-package` | `d9c5af9a` | 19 | prepared (NOT launched) LW-M15 assignment: API/CLI reference package | launch as T-ADM-004 under Batch 1 |
+| `local/LW-M12`, `LW-M13`, `LW-M14`, `LW-M6` | | 0 | merged (ancestors of main) | none; branches may be retired by the lead |
+| `local/LW-M1`, `LW-M2`, `LW-M3`, `LW-46`, `LW-47` | | 0 | older Local branches | merged (0 commits ahead of main) |
+| `codex/*` | | see right | Codex UI branches (pushes up to 2026-12-14); Codex out of usage until 2026-12-19 per the lead (UNVERIFIED) | `nc-d1-frontend`, `rm8-frontend`, `ui-f1-f6`, `ui-mod-wave1`: 0 ahead of main (merged); `file-import-visual-fixture`, `privileged-approval-read-design`, `ui-f1-f6-design-review`: 1 commit ahead each; `ui-mod-wave3` does not exist on origin |
+| `docs/strategy-final` (merged into the delivery branch `docs/strategy-and-state`, PR #819) | e056e9be | | this reconciled set plus the end-of-day state records | merged by PR #819 |
+
+## 5. Implemented but unwired or inert
+
+Merged to main but not mapped in `Program.cs` or gated off: the LW-M14 report, print, allocation, numbering, tracking, daily-transaction and flow endpoint classes (grep of the `Map...Endpoints` extensions in `Program.cs`: 0 references, 2026-12-14); `pkg-m2b` analysis code (system migration 0049 not authorized); `pkg-purch` S6 revision 6 design (register SQL not authorized); `pkg-backup`, `pkg-lic` and Batch E update-apply (inert); 3.14, 3.15, 3.16, 3.17, 3.19, 3.22 posting paths (D-214 closed). Per the inventory state column 11 tasks are "inert/unwired" and 9 "wired-gated". Wiring and activation are tasks T-ADM-003, T-RPT-003 and the T-ACC activation program.
+
+## 6. Remaining tasks per batch
+
+- BATCH-1 (proposed Local, 77 tasks): READY-NOW and dependency order in BATCH-1-PLAN.md sections 4, 4.1 and 5. State counts (inventory): startable 17, tech-blocked 29, owner-blocked 15, inert/unwired 7, wired-gated 6, in progress 1, complete 2 (T-ADM-007 merged, T-ADM-008 unmerged).
+- BATCH-2 (proposed Cloud, 61 tasks): BATCH-2-PLAN.md. State counts: startable 14, tech-blocked 24, owner-blocked 14 (incl. T-LNX-001), out of Release 1 1 (T-IDN-005, D-080), inert/unwired 4, wired-gated 3, complete-unmerged 1 (T-WIN-008).
+- Estimated effort (ESTIMATE, plus or minus 30 to 50 percent): about 1,125 h and 1,142 h realistic (about 2,267 h in total).
+- Nothing starts before the scope and Batch 0 prerequisites of README.md section 5 are reviewed and approved.
+
+## 7. Final CI status
+
+- Main `a5952f7c` (the #818 merge) push-run checks read at 2026-12-14 about 19:30Z: `docs-traceability`, `dependency-scan`, `ci-guard`, `guard-selftest`, `errorcodes-parity`, `frontend-build-test`, `secret-scan`, `desktop-build` completed success; `backend-build-test` and `pg-shard` 1, 2, 4 still in progress. At the last read `e2e-fullstack` and `pg-shard` 1-4 were still running. Verdict: **NOT VERIFIED** (the run had not finished). **LEAD TO FILL**: final conclusion of the main push run after the merge and of the strategy PR's exact-head checks (not knowable now).
+- This folder is documentation only. Checks this preparation ran: `node tools/verify/check-docs.js`, `scan-secrets`, and a relative-link check of `docs/strategy/**` (results in section 11). No build, test, PostgreSQL, native or professional run was executed by the preparation.
+
+## 8. Outstanding Batch 0 questions
+
+223 questions: APPROVED 54, PROPOSED 144, OPEN 25. 112 need the Product Owner (sittings A-G in [batch0/OWNER-DECISIONS-OUTSTANDING.md](batch0/OWNER-DECISIONS-OUTSTANDING.md)); one-line confirmations of the findings first (RECONCILIATION-LOG sections B and C: C-05, C-06, C-08, C-10, C-13, C-14). 46 entries need research or professional validation ([batch0/RESEARCH-PLAN.md](batch0/RESEARCH-PLAN.md)).
+
+## 9. Blocker summary
+
+| Blocker | Affects | Needs |
+|---|---|---|
+| D-214 posting gates closed | all T-ACC activation tasks, T-AR-002, T-INV-005 and others | owner instruction after the independent exact-head reviews (Q-ACC-001) |
+| Exact-hash SQL authorizations (system 0049-0052, company 0076-0079, guard replacements) | T-CASH-001, T-MIG-*, T-PUR-001, T-IDN-001, BKP-001, LIC, PRT-002 | allocation in INTEGRATION-STATUS (Q-ADM-010), generated bytes, the owner's hash |
+| Permission and preset package (Sitting A) | T-ADM-001 and every wiring task | owner decisions (Q-ADM-001, Q-ADM-002, Q-RPT-003 ...) |
+| Accounting specialist and sources (V-13/V-48, R-01) | T-ACC-009, T-TAX-001, release | owner engages specialist (Q-ACC-016, Q-ACC-017) |
+| Licensing activation blocker D-569 | T-LIC-* | remediation and independent re-review (Q-LIC-001) |
+| Real Windows/WSL/Linux evidence | T-WIN-009, T-ADM-008, installer | owner machine (pre-merge target validation) |
+| Codex capacity for UI | BATCH-2 UI tasks | stated assumption: out until 2026-12-19, UNVERIFIED |
+
+## 10. Current Local status
+
+Claude Local is IDLE: LW-M14 was delivered and integrated unwired (merged in PRs #816/#817); LW-M15 (API/CLI reference, T-ADM-004) is prepared on `docs/lw-m15-package` and NOT launched; no active reservation is recorded for Local; the recommendation (BATCH-1 to Local) is not yet accepted. Known from the repository: `local/LW-M6`, `LW-M12`, `LW-M13`, `LW-M14` are merged into main (PRs #811, #802, #815, #816/#817); the prepared LW-M15 package is NOT launched; the recommendation is BATCH-1 to Local (ASSIGNMENT-RECOMMENDATION.md), not yet accepted.
+
+## 11. Locations and revisions
+
+| Item | Location | Revision |
+|---|---|---|
+| This set | branches `docs/strategy-final` (e056e9be) and `docs/strategy-and-state` (delivery branch of PR #819) | head of the PR: see the PR page |
+| Source: register | `origin/docs/strategy-batch0-questions` | `e4245bca` |
+| Source: plans | `origin/docs/strategy-batches` | `e894ebe8` |
+| Source: owner package | `origin/docs/owner-decision-package-2026-12-14` | `adc326b9` |
+| Main when reconciled | `origin/main` | `a5952f7c4082c922d1cab8924831bfa9f80760cd` |
+| Permalinks | [README.md](README.md) section 9 | stable links on `main` (revision = merge commit of PR #819) |
+| Docs checks | `node tools/verify/check-docs.js`, `scan-secrets`, link check | recorded in the final report of the preparing agent (not claimed here before they were run) |

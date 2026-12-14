@@ -763,3 +763,13 @@ Counts after the update: the 15 rows of section 15 plus 4 new (19); items that n
 4. The category assignment of the four package slices (3 backup, 1 M2b) and the S6 in-progress slice is my ESTIMATE; the first version's per-slice register has no enumerated identity for them.
 5. The forecast is a model, not a measurement: the evening shows hours moving by about 4 to 5% and calendar dates not moving at all; the 12-19 Codex return is the biggest single swing (about plus 3 days if Codex stays absent, as in section 12.2).
 6. Still no native Windows, Linux server, screen-reader or professional accounting evidence exists (VERIFIED absent).
+
+## Final update (end of day 2026-12-14)
+
+Recorded after the audit text above; the tables above are NOT rewritten. Source: `gh api repos/salem2020s/hasm/pulls/N` and `git log origin/main`.
+
+1. **Final main SHA of the day: `a5952f7c4082c922d1cab8924831bfa9f80760cd`** (merge of #818, 2026-12-14T19:18Z). Open pull requests: none.
+2. **Correction of facts above:** the five package branches (CP-8a M2b analysis code, CP-4a purchasing S6 rev6 design and inert logic, CP-9a backup/cutover inert engines, CP-7a licensing N1/N2 and Lows) and LW-M14 (Claude Local package, merged UNWIRED, with Cloud fixes) were CONTAINED in Batch-2 PR #817 (`bdaf9a99`), and Batch-1 (#811, #812, #814, #815, tracking reassignment API, update-ops flake fix, progress audit, S5 owner request) in #816 (`e8f3a807`); the Lows cleanup is #818. Statements above that these were "not yet merged" or "pending" describe the state at the time of writing and are superseded.
+3. **Closed unmerged today:** #797 (frozen/discontinued Broker batch F), #804 and #806 (branches preserved; #806 must not merge before the owner's Windows validation); #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood).
+4. **Planning:** the strategy documents under `docs/strategy/` (once merged; `docs/strategy/README.md`) supersede the forecast sections of this audit for planning. This update claims nothing about their implementation.
+5. Post-merge main CI of the day's merges: NOT VERIFIED by this record.

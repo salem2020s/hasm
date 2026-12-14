@@ -1,5 +1,6 @@
 # Unwired and inactive component inventory 2026-12-13
 
+**UPDATE 2026-12-14 (end of day; main `a5952f7c`; entries below by source/register reading, NOT re-verified by `git grep` here):** (1) LW-M14 (Claude Local package, merged in #817 UNWIRED) adds eight UNWIRED route groups, listed in the section "LW-M14 route groups" at the end; (2) the tracking reassignment routes (3.8C S4b, P-STOCK, D-632 PROPOSED, #816) are WIRED but gated (every write refuses `reassignment_tracking_not_active` while the per-company gate is OFF), as the 3.8C S4b row says; (3) the LW-M13 and LW-M6 report endpoints (clearing balance, operational reports, stock valuation, statements, cheque report; #815/#811 via #816) are wired in Batch-1, so the report rows marked "Local (LW-M6 P1/P2)" or "Local/Cloud (report endpoint)" below are OUTDATED in that respect (the stamp below is the 2026-12-13 reading); the report designer answers 501 until its persistence migration and codes are decided. Nothing was activated by these merges.
 Stamp: `origin/main` `152851e2` (PR 796), verified 2026-12-13 by source (`git grep`, file reads), not by tracker text. Machine-readable evidence: `docs/roadmap-evidence.json` (refresh incrementally with `node scripts/ops/roadmap-evidence-refresh.js --base <stamp sha>`). Method and totals: `docs/ROADMAP-RECONCILIATION-2026-12-13.md` section 17. Procedure and vocabulary: `docs/PRE-ASSIGNMENT-AUDIT.md` (on `origin/docs/pre-assignment-audit`).
 
 Definitions. UNWIRED = production class with tests exists on `main`, and nothing in `Hasm.Api` or `Hasm.Admin` references it (no `Map...`, DI registration, command or caller). INACTIVE = wired, but fail-closed, flag/gate-gated or awaiting an owner authorization. "Who" names who may do the wiring/activation work within the existing rules (Cloud = Claude Cloud lead and agents; Local = Claude Local worker, non-protected, no migration, no accounting policy; Codex = shared UI). Protected files, migrations and owner-reserved decisions stay with the owner and Cloud as in `CLAUDE.md`. "Carried" rows belong to phases outside the 14 re-verified on 2026-12-13; their class comes from section 16.2 of the reconciliation, with the grep re-run in this pass (two corrections: 4.4 is INACTIVE through `Hasm.Admin`, not UNWIRED; 3.12 Q3=B is merged).
@@ -59,6 +60,19 @@ How to read the "what is missing" column: for UNWIRED the work is the thin wirin
 | 4.2 L4bc (carried) | UNWIRED | Infra/Licensing/Gate/CountedActionGate.cs:67<br>Infra/Licensing/Gate/CountedActionGate.cs:108 | no reference in Hasm.Api or Hasm.Admin: needs endpoint/DI registration or command, permission and tests | D-569 activation blocker | Cloud (security) |
 | 4.4 apply (carried) | INACTIVE | Infra/Updates/UpdateApplyCommands.cs:105<br>Admin/Program.cs:169 | activation: ports supplied by 4.5; update_apply_not_wired until then; signing owner-reserved | ports supplied by 4.5; update_apply_not_wired until then; signing owner-reserved | Cloud (operator/owner activation); no coding |
 | 4.6 S6 (carried) | UNWIRED | Infra/Alerts/SmtpAlertSender.cs:215<br>Infra/Alerts/AlertChannel.cs:17 | no reference in Hasm.Api or Hasm.Admin: needs endpoint/DI registration or command, permission and tests | none | Local/Cloud (needs 4.5 service paths) |
+
+## LW-M14 route groups (added 2026-12-14; UNWIRED, fail-closed; plan V-85, permission requests V-86 in `docs/VERIFICATION-BACKLOG.md`)
+
+| Route group | Class | Registration / map (not registered) | What is missing | Blocker | Who |
+|---|---|---|---|---|---|
+| Document movement report | UNWIRED | `AddHasmDocumentMovementReport()`, `MapDocumentMovementEndpoints` | registration, map, matrix rows, PostgreSQL facts | export permission codes (V-86; DP-01) | Cloud |
+| Daily transactions report | UNWIRED | `AddHasmDailyTransactionReport()`, `MapDailyTransactionEndpoints` | same | same | Cloud |
+| Print sources and standard templates | UNWIRED | `AddHasmPrintSources()`, `AddHasmCommercialPrintSource()`, `MapPrintStandardTemplateEndpoints` | registration order after `AddHasmPrintApi()`; permission-aware label resolver | same | Cloud |
+| Bank reconciliation report | UNWIRED | `AddHasmBankReconciliationReport()`, `MapBankReconciliationReportEndpoints` | registration, map, rows | same | Cloud |
+| Allocation read | UNWIRED | `AddHasmAllocationRead()`, `MapAllocationReadEndpoints` | registration, map, rows | `company.allocations.view` decision | Cloud |
+| Tracking reports and exports | UNWIRED | `AddHasmTrackingReports()`, `MapTrackingReportEndpoints` | registration, map, rows | `company.stocktracking.export` decision | Cloud |
+| Numbering register | UNWIRED | `AddHasmNumberingRegister()`, `MapNumberingRegisterEndpoints` | registration (needs `NumberingService`), map, rows | `company.numbering.export` decision | Cloud |
+| Document flow | UNWIRED | `AddHasmDocumentFlow()`, `MapDocumentFlowEndpoints` | registration, map, rows | flow permission decision | Cloud |
 
 ## Wiring candidates without an owner blocker (feeds Cloud/Local assignments; ordered by value and low risk)
 
