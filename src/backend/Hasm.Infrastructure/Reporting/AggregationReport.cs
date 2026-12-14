@@ -27,7 +27,14 @@ public sealed class AggregationReportService(Func<Guid, Guid, DateOnly, DateOnly
     public AggregationReportService(LedgerReportManagementService ledger, ILogger<AggregationReportService>? logger = null) : this((user, company, from, to, ct) => ledger.TrialBalanceScopedAsync(user, company, from, to, ct), logger) { }
 
     /// <summary>Only connectivity-class failures are an "unavailable database" (V-26 L5); a programming defect, a cancellation or any other exception is NOT relabelled and propagates to the global handler (logged as a 500).</summary>
-    internal static bool IsDatabaseUnavailable(Exception ex) => ex is NpgsqlException or CompanyDatabaseException or CompanyCredentialException or TimeoutException or System.IO.IOException;
+    internal static bool IsDatabaseUnavailable(Exception ex) => ex switch
+    {
+        // a server-reported SQL error is an outage ONLY for connection-type SQLSTATEs: class 08 (connection), 3D000 (database missing), 57P01-57P03 (admin shutdown, crash, cannot connect now), class 53 (insufficient resources); any other PostgresException is a defect and propagates
+        PostgresException pg => pg.SqlState is { } st && (st.StartsWith("08", StringComparison.Ordinal) || st.StartsWith("53", StringComparison.Ordinal) || st is "3D000" or "57P01" or "57P02" or "57P03"),
+        NpgsqlException => true,   // transport-level (not a server SQL error): connection refused, broken pipe, timeout
+        CompanyDatabaseException or CompanyCredentialException or TimeoutException or System.IO.IOException => true,
+        _ => false,
+    };
 
     public async Task<ConfigResult<AggregationView>> TrialBalanceAsync(Guid userId, IReadOnlyList<Guid> companyIds, DateOnly from, DateOnly to, CancellationToken ct = default)
     {

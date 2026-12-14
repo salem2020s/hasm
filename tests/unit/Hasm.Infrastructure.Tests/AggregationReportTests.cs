@@ -101,6 +101,13 @@ public class AggregationReportTests
             var r = await s.TrialBalanceAsync(Guid.NewGuid(), [a], F, T);
             Assert.Equal((ConfigStatus.Conflict, AggregationReportService.UnavailableCode), (r.Status, r.Code));
         }
+        // M5: a server SQL error is an outage only for connection-type SQLSTATEs
+        foreach (var st in new[] { "08006", "08001", "3D000", "57P01", "57P03", "53300" })
+            Assert.True(AggregationReportService.IsDatabaseUnavailable(new Npgsql.PostgresException("m", "ERROR", "ERROR", st)), st);
+        foreach (var st in new[] { "42P01", "42703", "23505", "22012", "XX000" })
+            Assert.False(AggregationReportService.IsDatabaseUnavailable(new Npgsql.PostgresException("m", "ERROR", "ERROR", st)), st);
+        var sqlDefect = new AggregationReportService((u, c, f, t, ct) => throw new Npgsql.PostgresException("m", "ERROR", "ERROR", "42P01"));
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => sqlDefect.TrialBalanceAsync(Guid.NewGuid(), [a], F, T));
         // M4: a programming defect is NOT relabelled as an outage; it propagates
         var defect = new AggregationReportService((u, c, f, t, ct) => throw new InvalidOperationException("bug"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => defect.TrialBalanceAsync(Guid.NewGuid(), [a], F, T));
