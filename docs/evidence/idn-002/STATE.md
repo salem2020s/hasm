@@ -8,3 +8,5 @@ admin commands emergency-approval-request, emergency-create, emergency-activate,
 notice codes 8-10 appended to SecurityNoticeCatalog, ApprovalOperation EmergencyCreate/EmergencyRotate now wired (consumed by the emergency commands), runbook sections 10-11.
 Security shape: the DR verifier is NOT selectable (single public ctor uses UnavailableDrTokenVerifier); the wiring scan was extended BY NAME to the two new seam consumers (EmergencyAccount.cs, DrReset.cs), still banning the real verifier/registry/nonce store everywhere else.
 Blocked on owner/lead: REQUESTS.md R-1 (persistent DR stores: registering DrTokenVerifier), R-2 (revocation reasons), R-3 (window end + session flag), R-4 (API allow-list mapping), R-5 (access-layer guard), R-6 (PG run via --trusted-ref).
+
+Review fix round (Opus review c944f01c): H-1, M-1, M-2 (nonce), M-3, L-1, L-2, L-4, L-5 fixed; L-3, L-6, login alerts and failed-attempt counting are tracker rows (REQUESTS.md R-7). 12 PostgreSQL facts compiled, NOT RUN.

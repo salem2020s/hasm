@@ -306,6 +306,9 @@ public class DrTokenVerifierTests
         {
             var name = System.IO.Path.GetFileName(path);
             if (name == "DrTokenVerifier.cs") continue;
+            // no production type may IMPLEMENT the seam outside DrTokenVerifier.cs, except the fail-closed UnavailableDrTokenVerifier in FirstGrant.cs (review M-1: an accept-all nested verifier in a seam consumer)
+            foreach (System.Text.RegularExpressions.Match impl in System.Text.RegularExpressions.Regex.Matches(text, @"(?:class|record|struct)\s+(\w+)[^{;=]*:\s*[^{;=]*(?<![A-Za-z0-9_])IDrTokenVerifier(?![A-Za-z0-9_])"))
+                if (!(name == "FirstGrant.cs" && impl.Groups[1].Value == "UnavailableDrTokenVerifier")) res.Add(name + ": implements IDrTokenVerifier (" + impl.Groups[1].Value + ")");
             foreach (var m in banned.Matches(text).Cast<System.Text.RegularExpressions.Match>()) res.Add(name + ": " + m.Value);
             if (!SeamConsumers.Contains(name) && System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![A-Za-z0-9_])(IDrTokenVerifier|UnavailableDrTokenVerifier)(?![A-Za-z0-9_])")) res.Add(name + ": seam type used outside the reviewed seam consumers");
         }
@@ -327,6 +330,18 @@ public class DrTokenVerifierTests
     }
 
     [Fact]
+    public void The_public_constructors_hold_exactly_the_unavailable_verifier_and_no_other_production_type_implements_the_seam()
+    {
+        var audit = (Hasm.Infrastructure.Audit.AuditTrail)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Hasm.Infrastructure.Audit.AuditTrail));
+        var keys = new Hasm.Infrastructure.Security.IdentityKeys(new Hasm.Infrastructure.Security.InMemoryKekRing("k1", new byte[32]));
+        Assert.IsType<UnavailableDrTokenVerifier>(new EmergencyAccountService("Host=x", TimeProvider.System, audit, keys, new Hasm.Infrastructure.Identity.TotpSecretProtector(new Hasm.Infrastructure.Security.InMemoryKekRing("k1", new byte[32])), new Hasm.Infrastructure.Identity.PasswordService(1000), null).VerifierInUse);
+        Assert.IsType<UnavailableDrTokenVerifier>(new DrResetService("Host=x", TimeProvider.System, audit, keys).VerifierInUse);
+        Assert.IsType<UnavailableDrTokenVerifier>(new FirstGrantService("Host=x", TimeProvider.System, audit, null!).VerifierInUse);
+        var implementers = typeof(IDrTokenVerifier).Assembly.GetTypes().Where(t => !t.IsInterface && typeof(IDrTokenVerifier).IsAssignableFrom(t)).Select(t => t.Name).Order().ToArray();
+        Assert.Equal(["DrTokenVerifier", "UnavailableDrTokenVerifier"], implementers);
+    }
+
+    [Fact]
     public void The_wiring_scan_catches_di_registration_and_a_second_constructor_mutations()
     {
         var m10 = new[] { ("Startup.cs", "services.AddSingleton<IDrTokenVerifier, DrTokenVerifier>();") };
@@ -338,7 +353,11 @@ public class DrTokenVerifierTests
         Assert.Empty(WiringViolations([("FirstGrant.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;")]));
         Assert.Empty(WiringViolations([("EmergencyAccount.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;"), ("DrReset.cs", "new UnavailableDrTokenVerifier(); IDrTokenVerifier v;")]));
         Assert.NotEmpty(WiringViolations([("EmergencyAccount.cs", "new DrTokenVerifier(r, n, t)")]));   // the real verifier, registry and nonce store are never named by a consumer
-        Assert.NotEmpty(WiringViolations([("Program.cs", "new UnavailableDrTokenVerifier()")]));           // a new seam consumer must be added to SeamConsumers by name, in a reviewed change
+        Assert.NotEmpty(WiringViolations([("Program.cs", "new UnavailableDrTokenVerifier()")]));
+        // the reviewer's mutation (review M-1): an accept-all verifier declared in a seam consumer, with the unavailable one kept as an unused field, MUST now fail
+        var mutation = "sealed class AcceptAll : IDrTokenVerifier { public Task<DrTokenVerdict> VerifyAsync(string t, DrTokenExpectation e, CancellationToken c) => Task.FromResult(new DrTokenVerdict(true, \"x\", [])); } static readonly object U = new UnavailableDrTokenVerifier();";
+        Assert.NotEmpty(WiringViolations([("EmergencyAccount.cs", mutation)]));
+        Assert.NotEmpty(WiringViolations([("DrReset.cs", "internal sealed record Ok(int A) : IDrTokenVerifier;")]));           // a new seam consumer must be added to SeamConsumers by name, in a reviewed change
     }
 }
 

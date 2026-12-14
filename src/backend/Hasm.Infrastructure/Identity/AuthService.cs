@@ -479,6 +479,7 @@ public sealed class AuthService(IdentityStore store, PasswordService passwords, 
                 SetStateOutcome.ApprovalRefused => SetStateStatus.ApprovalRefused,
                 SetStateOutcome.ReactivationApprovalRequired => SetStateStatus.ReactivationApprovalRequired,
                 SetStateOutcome.ReactivationApprovalRefused => SetStateStatus.ReactivationApprovalRefused,
+                SetStateOutcome.EmergencyAccountProtected => SetStateStatus.NotFound,                 // neutral: the emergency account is not revealed through the API
                 _ => SetStateStatus.NotFound,
             };
         }

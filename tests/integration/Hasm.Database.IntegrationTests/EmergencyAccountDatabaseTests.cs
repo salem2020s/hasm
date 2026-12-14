@@ -10,6 +10,8 @@ using N = Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice;
 using S = Hasm.Infrastructure.SystemDatabase.SystemSchema.Session;
 using TO = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserTotp;
 using U = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+using Mem = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess;
+using Hasm.Infrastructure.Access;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -223,6 +225,34 @@ public class EmergencyAccountDatabaseTests : ApprovalToolTestBase
         await FileStore.SetStateAsync(null, off.Id, UserState.Disabled);
         Assert.Equal("target_not_active", (await dr.ResetAsync(off.Login, "OK", Ex)).Code);
         Assert.Equal(MfaState.Enrolled, await FileStore.GetMfaStateAsync(off.Id));
+    }
+
+    [PostgresFact]
+    public async Task The_user_state_path_can_never_change_the_emergency_account_and_the_refusal_is_audited()
+    {
+        await PrepareAsync();
+        await using var s = Svc(); var login = await Login(s); var row = (await Row(login))!;
+        var (admin, _) = await EligibleAdminAsync();
+        Assert.Equal(SetStateOutcome.EmergencyAccountProtected, await FileStore.SetStateAsync(admin.Id, row.Id, UserState.Active));   // what POST /api/v1/admin/users/{id}/state reaches
+        Assert.Equal((short)UserState.Disabled, (await Row(login))!.State); Assert.True((await Row(login))!.TrustedEmergency(TestIdentityKeys.Instance));
+        Assert.Equal(1L, await Events(EmergencyAuditEvents.Refused));
+        Assert.True((await s.ActivateAsync(5, "drill", EmergencyAuthorization.Token("OK"), Ex)).IsOk);
+        Assert.Equal(SetStateOutcome.EmergencyAccountProtected, await FileStore.SetStateAsync(admin.Id, row.Id, UserState.Disabled));   // even a disable bypasses the rotation and revocation of deactivate
+        Assert.Equal((short)UserState.Active, (await Row(login))!.State);
+        Assert.Equal(AuthService.SetStateStatus.NotFound, await new AuthService(FileStore, Passwords, AuthSettings).SetUserStateAsync(admin.Id, row.Id, UserState.Disabled));   // neutral through the service
+    }
+
+    [PostgresFact]
+    public async Task The_emergency_account_is_never_a_member_and_never_receives_an_assignment_even_with_a_membership_row_and_Active()
+    {
+        await PrepareAsync();
+        var company = await NewCompany();
+        await using var s = Svc(); var login = await Login(s); var row = (await Row(login))!;
+        Assert.True((await s.ActivateAsync(5, "drill", EmergencyAuthorization.Token("OK"), Ex)).IsOk);
+        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await Access.GrantFiscalApproverUnapprovedAsync(login, company));
+        await Exec($"INSERT INTO {Mem.Table} ({Mem.UserId},{Mem.CompanyId},{Mem.GrantedAtUtc}) VALUES (@u,@c,now())", ("u", row.Id), ("c", company));   // a membership written around the service
+        await using var conn = new NpgsqlConnection(Owner); await conn.OpenAsync();
+        Assert.False(await AccessService.IsActiveMemberAsync(conn, null, row.Id, company, default));
     }
 
     private async Task<(UserRecord User, byte[] Secret)> Enrolled(string login)

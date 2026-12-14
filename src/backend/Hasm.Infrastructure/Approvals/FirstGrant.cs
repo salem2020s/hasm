@@ -7,7 +7,7 @@ namespace Hasm.Infrastructure.Approvals;
 /// <summary>What a DR custodian-quorum token must prove for ONE operation on ONE target (docs/PHASE-4.1.md section 9). The verifier of Phase 4.1 slice S7 will fill this in; S4 only fixes the seam.</summary>
 public sealed record DrTokenExpectation(string Operation, Guid? TargetUserId, Guid? CompanyId);
 
-public sealed record DrTokenVerdict(bool Accepted, string Code, IReadOnlyList<string> SignerKeyIds)
+public sealed record DrTokenVerdict(bool Accepted, string Code, IReadOnlyList<string> SignerKeyIds, string? Nonce = null)
 {
     public static DrTokenVerdict Refused(string code) => new(false, code, []);
 }
@@ -41,6 +41,8 @@ public sealed class FirstGrantService
     public FirstGrantService(string connectionString, TimeProvider clock, AuditTrail audit, ApprovalService approvals) : this(connectionString, clock, audit, approvals, new UnavailableDrTokenVerifier()) { }
 
     /// <summary>For tests of the second layer only (a verifier that accepts must STILL not produce a grant).</summary>
+    internal IDrTokenVerifier VerifierInUse => verifier;
+
     internal FirstGrantService(string connectionString, TimeProvider clock, AuditTrail audit, ApprovalService approvals, IDrTokenVerifier verifier)
     {
         this.connectionString = connectionString; this.clock = clock; this.audit = audit; this.approvals = approvals; this.verifier = verifier;

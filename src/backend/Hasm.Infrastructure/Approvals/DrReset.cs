@@ -44,6 +44,8 @@ public sealed class DrResetService : IAsyncDisposable
     /// <summary>The ONLY public constructor: the verifier is not selectable, so nothing in configuration or composition can enable the path before S7 is approved.</summary>
     public DrResetService(string connectionString, TimeProvider clock, AuditTrail audit, IdentityKeys identityKeys) : this(connectionString, clock, audit, identityKeys, new UnavailableDrTokenVerifier()) { }
 
+    internal IDrTokenVerifier VerifierInUse => verifier;
+
     /// <summary>For tests of the second layer only.</summary>
     internal DrResetService(string connectionString, TimeProvider clock, AuditTrail audit, IdentityKeys identityKeys, IDrTokenVerifier verifier)
     {
@@ -112,7 +114,7 @@ public sealed class DrResetService : IAsyncDisposable
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.StateChanged, null, target.Id, null, $"mfa state {from} -> EnrolmentRequired (DrReset)"), ct),
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.StateChanged, null, target.Id, null, "one-time enrolment code issued"), ct),
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(DrAuditEvents.ResetExecuted, null, target.Id, null,
-                OfflineOperator.Append($"operation: mfa.dr.reset; signers: {signers}; secrets_revoked: {secrets}; sessions_revoked: {sessions}; executor: {executedBy}", null)), ct),
+                OfflineOperator.Append($"operation: mfa.dr.reset; signers: {signers}; nonce: {EmergencyText.Safe(verdict.Nonce)}; secrets_revoked: {secrets}; sessions_revoked: {sessions}; executor: {executedBy}", null)), ct),
         };
         await audit.CommitAsync(tx, receipts, ct);
         var delivered = await AlertAsync(receipts[^1], target.Id, ct);

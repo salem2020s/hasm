@@ -25,8 +25,7 @@ public static class EmergencyAuditEvents
 /// <summary>
 /// The FIXED permission allow-list of the emergency account (docs/PHASE-4.1.md section 8, M5): a code constant that no role assignment, configuration or request can widen. The emergency account can NEVER request or approve anything in the
 /// approval framework, never grants roles, never changes its own state, never executes a restore and never enrols or recovers users (the "never" list below is pinned too). The names are the LOGICAL permission codes of the Release 1
-/// candidates (system status, audit verification and anchoring, running and verifying a backup, reading user state); a test pins the exact set and fails when a permission is added. Until an endpoint maps these codes the account has NO
-/// API reach at all (it holds no role, no membership and no administrator flag): the list is the ceiling, never a grant.
+/// candidates (system status, audit verification and anchoring, running and verifying a backup, reading user state); a test pins the exact set and fails when a permission is added. REAL REACH (corrected, review M-3): NO endpoint enforces or maps this list yet. An ACTIVE emergency account (opened only by the Q-only activation, fail-closed today) passes the ordinary sign-in and can call every authenticated-only route (change-password, MFA step-up, company list, session company); it has no company membership or role (refused in the access layer), no administrator flag, is never an approver, and its state cannot be changed through the user-state API (refused in the store). The list is a CEILING TO BE ENFORCED, not an enforced limit (docs/evidence/idn-002/REQUESTS.md R-4).
 /// </summary>
 public static class EmergencyAccessPolicy
 {
@@ -93,6 +92,8 @@ public sealed class EmergencyAccountService : IAsyncDisposable
     public EmergencyAccountService(string connectionString, TimeProvider clock, AuditTrail audit, IdentityKeys identityKeys, TotpSecretProtector protector, PasswordService passwords, ApprovalService? approvals)
         : this(connectionString, clock, audit, identityKeys, protector, passwords, approvals, new UnavailableDrTokenVerifier()) { }
 
+    internal IDrTokenVerifier VerifierInUse => verifier;
+
     /// <summary>For tests of the second layer only.</summary>
     internal EmergencyAccountService(string connectionString, TimeProvider clock, AuditTrail audit, IdentityKeys identityKeys, TotpSecretProtector protector, PasswordService passwords, ApprovalService? approvals, IDrTokenVerifier verifier)
     {
@@ -136,7 +137,12 @@ public sealed class EmergencyAccountService : IAsyncDisposable
         {
             ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("l", normalized); ins.Parameters.AddWithValue("h", hash); ins.Parameters.AddWithValue("s", row.State);
             ins.Parameters.AddWithValue("n", now); ins.Parameters.AddWithValue("m", row.MfaState); ins.Parameters.AddWithValue("k", row.KeyId!); ins.Parameters.AddWithValue("g", row.Tag!);
-            await ins.ExecuteNonQueryAsync(ct);
+            try { await ins.ExecuteNonQueryAsync(ct); }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)          // a racing user creation with the same login, or a racing flagged row: an audited refusal, never an unhandled error (review L-5)
+            {
+                await tx.RollbackAsync(ct);
+                return await RefuseAsync("emergency.create", "login_taken", executedBy, null, ct);
+            }
         }
         await IdentityAnchors.WriteAsync(conn, tx, identityKeys, IdentityAnchors.KindUser, id, 0, ct);
         await InsertActiveSecretAsync(conn, tx, id, secret, now, ct);
@@ -221,7 +227,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
         await using var tx = await conn.BeginTransactionAsync(ct);
         await LockAsync(conn, tx, ct);
         var now = Now();
-        var (row, cause) = await LoadAuthenticAsync(conn, tx, ct, requireAuthentic: false);
+        var (row, cause) = await LoadAuthenticAsync(conn, tx, ct, requireAuthentic: false, allowAdministrator: true);   // the access-REMOVING path still disables a tampered row (review L-2)
         if (cause is null && row!.State != (short)UserState.Active) cause = "not_active";
         if (cause is not null) { await tx.RollbackAsync(ct); return await RefuseAsync("emergency.deactivate", cause, executedBy, row?.Id, ct); }
 
@@ -299,17 +305,17 @@ public sealed class EmergencyAccountService : IAsyncDisposable
             return (null, "approval", "");
         }
         var verdict = await verifier.VerifyAsync(auth.DrToken!, new DrTokenExpectation(op, target, null), ct);
-        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe))) : (verdict.Code, "dr-token", "");
+        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe)) + "; nonce: " + EmergencyText.Safe(verdict.Nonce)) : (verdict.Code, "dr-token", "");
     }
 
-    private async Task<(UserRow? Row, string? Cause)> LoadAuthenticAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct, bool requireAuthentic = true)
+    private async Task<(UserRow? Row, string? Cause)> LoadAuthenticAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct, bool requireAuthentic = true, bool allowAdministrator = false)
     {
         UserRow? row = null;
         await using (var cmd = new NpgsqlCommand($"SELECT {UserRow.Columns("u")} FROM {U.Table} u WHERE u.{EF.IsEmergency} FOR NO KEY UPDATE", conn, tx))
         await using (var r = await cmd.ExecuteReaderAsync(ct)) if (await r.ReadAsync(ct)) row = UserRow.Read(r);
         if (row is null) return (null, "no_emergency_account");
         if (requireAuthentic && row.TrustedEmergency(identityKeys) != true) return (row, "emergency_row_not_authentic");
-        if (row.IsAdministrator) return (row, "emergency_is_administrator");        // never allowed (D-575 follow-up L3): defence in depth, refused by creation as well
+        if (row.IsAdministrator && !allowAdministrator) return (row, "emergency_is_administrator");        // never allowed (D-575 follow-up L3): defence in depth, refused by creation as well
         return (row, null);
     }
 
@@ -347,7 +353,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
     /// <summary>The restore epoch recorded by the latest custody event (created or rotated) of the account; -1 when none is readable (fail closed: never equal to a real epoch).</summary>
     private static async Task<long> CustodyEpochAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
     {
-        var detail = await LatestDetailAsync(conn, tx, userId, [EmergencyAuditEvents.Created, EmergencyAuditEvents.Rotated, EmergencyAuditEvents.Deactivated], ct);
+        var detail = await LatestDetailAsync(conn, tx, userId, [EmergencyAuditEvents.Created, EmergencyAuditEvents.Rotated], ct);   // custody = a create or an APPROVED rotation only: a deactivation (operator only) never re-seals after a restore (review L-1)
         return detail is not null && TryField(detail, "epoch", out var e) && long.TryParse(e, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
     }
 
