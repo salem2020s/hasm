@@ -21,7 +21,9 @@ const hashTree = (d) => { const o = {}; const w = (x) => { for (const n of fs.re
 
 const gitShow = (ref, f) => { const r = cp.spawnSync('git', ['show', ref + ':' + f], { encoding: 'utf8', cwd: path.resolve(__dirname, '..', '..', '..'), maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 const gitTree = (ref) => { const r = cp.spawnSync('git', ['ls-tree', '-r', '--name-only', ref], { encoding: 'utf8', cwd: path.resolve(__dirname, '..', '..', '..'), maxBuffer: 1 << 28 }); return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null; };
-const psTable = () => { const t = {}; for (const m of PS1.matchAll(/^\$Allowed(M\d) = @\((.*)\)\s*$/gm)) t['LW-' + m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]); return t; };
+const psTable = () => { const t = {}; for (const m of PS1.matchAll(/^\$Allowed(M\d+) = @\((.*)\)\s*$/gm)) t['LW-' + m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]); return t; };
+// the probe looks at every process of the machine and other test files run in parallel: wait (bounded) for foreign consoles to go away before asserting CLEAR
+const untilClear = async (probe, home) => { for (let i = 0; i < 60; i++) { const o = probe(home); if (/CLEAR/.test(o)) return o; await sleep(500); } return probe(home); };
 const killTree = (r) => { try { r.p.kill('SIGKILL'); } catch { /* gone */ } };
 
 test('glob overlap rules (conservative fallback without a file list)', () => {
@@ -52,12 +54,12 @@ test('H2: the real package table of the launcher against the real tree and the r
   const tbl = psTable(); const tree = mk(); const coordText = gitShow('origin/main', 'docs/COORDINATION.md'); const files = gitTree('origin/main');
   fs.writeFileSync(path.join(tree, 'tree.txt'), files.join('\n')); const coord = path.join(tree, 'COORD.md'); fs.writeFileSync(coord, coordText);
   const { globsOverlap, cloudOwnedHit, findOverlap } = require(CORE);
-  assert.deepEqual(Object.keys(tbl).sort(), ['LW-M1', 'LW-M2', 'LW-M3', 'LW-M4', 'LW-M6']);
+  assert.deepEqual(Object.keys(tbl).sort(), ['LW-M1', 'LW-M12', 'LW-M2', 'LW-M3', 'LW-M4', 'LW-M6']);
   for (const [k, v] of Object.entries(tbl)) { assert.equal(cloudOwnedHit(v), null, k + ' allows a Cloud-owned file'); assert.ok(v.length >= 8, k); }
   // pairwise: only LW-M1 and LW-M6 share an area (Reporting/*: M1 delivered it, M6 builds on it; M6 starts after M1 is released)
   const names = Object.keys(tbl); const clashes = [];
-  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) { const h = findOverlap(tbl[names[i]], tbl[names[j]], files); if (h) clashes.push(names[i] + '/' + names[j] + ': ' + h.join(' vs ')); }
-  assert.deepEqual(clashes.map((c) => c.split(':')[0]).sort(), ['LW-M1/LW-M6'], clashes.join('\n'));
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) { const h = findOverlap(tbl[names[i]], tbl[names[j]], files) || findOverlap(tbl[names[j]], tbl[names[i]], files); if (h) clashes.push([names[i], names[j]].sort().join('/') + ': ' + h.join(' vs ')); }
+  assert.deepEqual(clashes.map((c) => c.split(':')[0]).sort(), ['LW-M1/LW-M6', 'LW-M12/LW-M3', 'LW-M2/LW-M6'], clashes.join('\n')); // M12 builds on M3's delivered Recurring/BankReconciliation/PrintTemplates; M6's ReceivablesStatement* is covered by M2's *Receivable* (order dependent: started first, M6 only carves M2)
   // the launch check with section (l) as it is on origin/main today: M4 and M2 pass; M3 is refused because (l) still reserves Recurring/* etc. for LW-M1 (register not yet updated by Cloud)
   const dry = (pkg) => core(mk(), 'overlap', '--package', pkg, ...tbl[pkg].flatMap((g) => ['--allowed', g]), '--coordination', coord, '--tree', path.join(tree, 'tree.txt'));
   assert.equal(dry('LW-M4').status, 0, dry('LW-M4').stderr); assert.equal(dry('LW-M2').status, 0, dry('LW-M2').stderr);
@@ -131,8 +133,9 @@ test('M1: a crashed supervisor whose child is alive still holds its slot, counts
   const overl = startAgent(root, 'LW-Y', ['c/2/*']); assert.equal(await overl.done, 5); assert.match(overl.err, /overlaps c\/2\/\* of active package LW-C2.*child still running/);
   const early = startAgent(root, 'LW-C2', ['c/2/*']); assert.equal(await early.done, 6, 'orphan still running: refused, never killed'); assert.ok(alive(victim.childPid));
   process.kill(victim.childPid, 'SIGTERM'); await until(() => !alive(victim.childPid));
-  const again = startAgent(root, 'LW-C2', ['c/2/*']); await until(() => status(root).agents.find((a) => a.package === 'LW-C2' && a.active && !a.orphan));
-  for (const i of [3, 4]) core(root, 'stop', '--package', 'LW-C' + i); core(root, 'stop', '--package', 'LW-C2'); await Promise.all([ag[2].done, ag[3].done, again.done]);
+  const again = startAgent(root, 'LW-C2', ['c/2/*']); await until(() => { const a = status(root).agents.find((x) => x.package === 'LW-C2'); return a && a.active && !a.orphan && a.childPid && a.childPid !== victim.childPid && alive(a.childPid); }); // the stop below needs the recorded child
+  for (const i of [3, 4, 2]) { const r = core(root, 'stop', '--package', 'LW-C' + i); assert.equal(r.status, 0, r.stderr); }
+  await Promise.race([Promise.all([ag[2].done, ag[3].done, again.done]), sleep(20000).then(() => { throw new Error('agents did not exit after stop'); })]);
 });
 
 test('heavy-build and pg mutexes serialize four concurrent holders; a killed holder frees the lock at once', async () => {
@@ -222,12 +225,12 @@ test('H3: when the active count cannot be determined, nothing is terminated and 
 test('H3: the launcher probe (bash, no node) says BUSY for a legacy console and CLEAR otherwise; the launcher terminates only on CLEAR', async () => {
   const m = /\$AgentProbeScript = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS1); assert.ok(m); const probe = (home) => cp.spawnSync('bash', [], { input: m[1], encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } }).stdout;
   const home = mk(); const root = path.join(home, 'hasm-local'); fs.mkdirSync(path.join(root, 'kit'), { recursive: true });
-  assert.match(probe(home), /AGENT_PROBE: CLEAR/);
+  assert.match(await untilClear(probe, home), /AGENT_PROBE: CLEAR/);
   const legacy = legacyConsole(root, 'LW-M4', false); await sleep(300);
   try { assert.match(probe(home), /AGENT_PROBE: BUSY [1-9]/); } finally { legacy.kill('SIGKILL'); } await sleep(500);
   const ws = path.join(root, 'LW-M2'); fs.mkdirSync(ws); const stray = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)'], { cwd: ws, stdio: 'ignore' }); await sleep(300);
   try { assert.match(probe(home), /AGENT_PROBE: BUSY/); } finally { stray.kill('SIGKILL'); }
-  await sleep(500); assert.match(probe(home), /CLEAR/);
+  await sleep(500); assert.match(await untilClear(probe, home), /CLEAR/);
   assert.match(PS1, /if \(\$probe -match 'AGENT_PROBE: CLEAR'\) \{[^}]*--terminate/); assert.match(PS1, /UNKNOWN \(probe failed\)/);
   assert.equal((PS1.match(/--terminate \$Worker/g) || []).length, 1, 'exactly one terminate call, guarded by the probe');
 });
@@ -268,24 +271,23 @@ test('finish.sh and setup.sh: syntax, --newonly support (L1 non-truncating lock)
 // ---------- review 2 ----------
 const kt = (root, pkg, ext, text) => { const d = path.join(root, 'kit', 'tasks'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, pkg + '.' + ext), text); };
 test('N-H1: a workspace prepared by an older revision is refused (not deleted); rescope only narrows and never touches a running package', async () => {
-  const root = mk(); const ws = path.join(root, 'LW-OLD'); fs.mkdirSync(path.join(ws, '.local-worker'), { recursive: true }); fs.writeFileSync(path.join(ws, 'work.txt'), 'precious');
-  const oldList = ['src/a/*', 'src/backend/Hasm.Infrastructure/Access/PermissionCatalog.cs']; kt(root, 'LW-OLD', 'allowed', oldList.join('\n') + '\n'); fs.writeFileSync(path.join(ws, '.local-worker', 'allowed-paths.txt'), oldList.join('\n') + '\n');
-  const before = hashTree(ws);
-  const r = startAgent(root, 'LW-OLD', ['src/a/*'], ['--require-scope']); assert.equal(await r.done, 9); assert.match(r.err, /must be re-prepared \(it is NOT deleted\).*newonly is missing/); assert.deepEqual(hashTree(ws), before, 'workspace untouched');
-  const wide = core(root, 'rescope', '--package', 'LW-OLD', '--allowed', 'src/a/*', '--allowed', 'src/b/*'); assert.equal(wide.status, 9); assert.match(wide.stderr, /re-prepare/);
-  const nar = cp.spawnSync('node', [CORE, 'rescope', '--root', root, '--package', 'LW-OLD', '--allowed', 'src/a/*', '--newonly', 'tests/*', '--addonly', 'src/Program.cs'], { encoding: 'utf8' }); assert.equal(nar.status, 0, nar.stderr);
-  assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-OLD.allowed'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(ws, '.local-worker/allowed-paths.txt'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(ws, 'work.txt'), 'utf8'), 'precious');
-  const ok = startAgent(root, 'LW-OLD', ['src/a/*'], ['--require-scope', '--newonly', 'tests/*', '--addonly', 'src/Program.cs']); await until(() => status(root).active === 1);
-  assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-OLD.deny'), 'utf8'), '', 'the deny list is recorded at launch');
-  const run = cp.spawnSync('node', [CORE, 'rescope', '--root', root, '--package', 'LW-OLD', '--allowed', 'src/a/*'], { encoding: 'utf8' }); assert.equal(run.status, 4, 'a running package is never rescoped');
-  const d2 = startAgent(root, 'LW-OLD2', ['src/a/x*.cs'], ['--require-scope']); assert.equal(await d2.done, 5);
-  core(root, 'stop', '--package', 'LW-OLD'); await ok.done;
+  const w = oldWorkspace('LW-OLD', ['src/a/*', 'src/PermissionCatalog.cs']); const before = hashTree(w.ws);
+  const r = startAgent(w.root, 'LW-OLD', ['src/a/*'], ['--require-scope']); assert.equal(await r.done, 9); assert.match(r.err, /must be re-prepared \(it is NOT deleted\).*newonly is missing/); assert.deepEqual(hashTree(w.ws), before, 'workspace untouched');
+  const wide = core(w.root, 'rescope', '--package', 'LW-OLD', '--allowed', 'src/a/*', '--allowed', 'src/b/*'); assert.equal(wide.status, 9); assert.match(wide.stderr, /re-prepare/);
+  const nar = cp.spawnSync('node', [CORE, 'rescope', '--root', w.root, '--package', 'LW-OLD', '--allowed', 'src/a/*', '--newonly', 'tests/*', '--addonly', 'src/Program.cs'], { encoding: 'utf8' }); assert.equal(nar.status, 0, nar.stderr);
+  assert.equal(fs.readFileSync(path.join(w.root, 'kit/tasks/LW-OLD.allowed'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(w.ws, '.local-worker/allowed-paths.txt'), 'utf8'), 'src/a/*\n'); assert.equal(fs.readFileSync(path.join(w.ws, 'src/a/x.cs'), 'utf8'), 'x\n');
+  const ok = startAgent(w.root, 'LW-OLD', ['src/a/*'], ['--require-scope', '--newonly', 'tests/*', '--addonly', 'src/Program.cs']); await until(() => status(w.root).active === 1);
+  assert.equal(fs.readFileSync(path.join(w.root, 'kit/tasks/LW-OLD.deny'), 'utf8'), '', 'the deny list is recorded at launch');
+  const run = cp.spawnSync('node', [CORE, 'rescope', '--root', w.root, '--package', 'LW-OLD', '--allowed', 'src/a/*'], { encoding: 'utf8' }); assert.equal(run.status, 4, 'a running package is never rescoped');
+  const d2 = startAgent(w.root, 'LW-OLD2', ['src/a/x*.cs'], ['--require-scope']); assert.equal(await d2.done, 5);
+  core(w.root, 'stop', '--package', 'LW-OLD'); await ok.done;
 });
 test('N-M1: carved globs: the later package gets the earlier package\'s overlapping globs in its deny list (enforced by finish.sh); covered globs are refused', async () => {
   const root = mk(); const a = startAgent(root, 'LW-A1', ['src/Company/*Purchase*', 'src/x/*']); await until(() => status(root).active === 1);
   const dry = core(root, 'overlap', '--allowed', 'src/Company/*Report*'); assert.equal(dry.status, 0, dry.stderr); assert.match(dry.stdout, /NO_OVERLAP \(deny: src\/Company\/\*Purchase\*\)/);
   for (const k of ['kit']) fs.mkdirSync(path.join(root, k, 'tasks'), { recursive: true });
   kt(root, 'LW-B1', 'allowed', 'src/Company/*Report*\n'); kt(root, 'LW-B1', 'newonly', ''); kt(root, 'LW-B1', 'addonly', ''); kt(root, 'LW-B1', 'editable', '');
+  fs.writeFileSync(path.join(root, 'kit', 'finish-v2.sh'), '#!/bin/sh\n'); fs.mkdirSync(path.join(root, 'LW-B1', '.local-worker'), { recursive: true }); fs.writeFileSync(path.join(root, 'LW-B1', '.local-worker', 'FINISH'), path.join(root, 'kit', 'finish-v2.sh') + '\n');
   const b = startAgent(root, 'LW-B1', ['src/Company/*Report*'], ['--require-scope']); await until(() => status(root).active === 2);
   assert.equal(fs.readFileSync(path.join(root, 'kit/tasks/LW-B1.deny'), 'utf8'), 'src/Company/*Purchase*\n');
   const c = startAgent(root, 'LW-C1', ['src/x/Foo*.cs']); assert.equal(await c.done, 5);
@@ -318,10 +320,10 @@ test('N-M2: legacy console detection: --workdir=<p>, argparse abbreviations, rel
 test('N-M2: the setup probe is BUSY for any console form and for a process in the local root or the kit clone, UNKNOWN when a command line is unreadable', async () => {
   const m = /\$AgentProbeScript = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS1); const probe = (home, extra = {}) => cp.spawnSync('bash', [], { input: m[1], encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, ...extra } }).stdout;
   const home = mk(); const root = path.join(home, 'hasm-local'); fs.mkdirSync(path.join(root, 'kit'), { recursive: true }); fs.mkdirSync(path.join(home, 'hasm-kit'));
-  assert.match(probe(home), /CLEAR/);
+  assert.match(await untilClear(probe, home), /CLEAR/);
   const forms = [{ args: ['python', 'hasm_console_v07.py', '--workdir=/elsewhere'], cwd: '/' }, { args: ['python3', '/x/hasm_console_v09.py'], cwd: '/' }, { args: ['sleep'], cwd: root }, { args: ['sleep'], cwd: path.join(home, 'hasm-kit') }];
   for (const f of forms) { const p = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', ...f.args], { cwd: f.cwd, stdio: 'ignore' }); await sleep(400); try { assert.match(probe(home), /BUSY/, JSON.stringify(f)); } finally { p.kill('SIGKILL'); } await sleep(400); }
-  assert.match(probe(home), /CLEAR/); assert.match(PS1, /\$unreadable/); assert.match(PS1, /AGENT_PROBE: UNKNOWN \(\$unreadable/);
+  assert.match(await untilClear(probe, home), /CLEAR/); assert.match(PS1, /\$unreadable/); assert.match(PS1, /AGENT_PROBE: UNKNOWN \(\$unreadable/);
 });
 test('N-M3: the protected patch and the section 6 text describe the real PostgreSQL serialization (run-oneshot lock and port refusal), not a wrapper that does not exist', () => {
   const patch = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'docs/owner-requests/LOCAL-MULTI-AGENT-PROTECTED-CHANGES.patch'), 'utf8');
@@ -371,4 +373,63 @@ test('LW-M6 started by the standalone launcher variant (claude/lw-m6-launch, no 
     const other = startAgent(root, 'LW-X6', ['src/backend/Hasm.Infrastructure/Reporting/Foo*.cs']); assert.equal(await other.done, 5); assert.match(other.err, /running legacy agent LW-M6/);
     assert.ok(alive(legacy.pid), 'never signalled');
   } finally { legacy.kill('SIGKILL'); }
+});
+
+// ---------- review 3 ----------
+const { execSync } = cp; const REPO = path.resolve(__dirname, '..', '..', '..');
+function oldWorkspace(pkg, allowed) { // a workspace prepared by ORIGIN/MAIN's setup.sh (the earlier launcher): finish.sh, no .newonly/.deny/.addonly
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'hasm-old-')); ROOTS.push(t); const kit = path.join(t, 'oldkit'); fs.mkdirSync(kit);
+  execSync('git archive origin/main scripts/ops/local-worker scripts/ops/local-sdk/console | tar -x -C ' + JSON.stringify(kit), { cwd: REPO, shell: '/bin/bash' });
+  const origin = path.join(t, 'origin'); fs.mkdirSync(origin); const g = (cwd, ...a) => cp.execFileSync('git', a, { cwd, encoding: 'utf8' });
+  g(origin, 'init', '-q', '-b', 'main'); g(origin, 'config', 'user.email', 'o@x.invalid'); g(origin, 'config', 'user.name', 'o');
+  fs.mkdirSync(path.join(origin, 'tests/ops'), { recursive: true }); fs.mkdirSync(path.join(origin, 'src/a'), { recursive: true }); fs.writeFileSync(path.join(origin, 'tests/ops/old.test.js'), 'old\n'); fs.writeFileSync(path.join(origin, 'src/a/x.cs'), 'x\n'); fs.writeFileSync(path.join(origin, 'src/PermissionCatalog.cs'), 'p\n');
+  g(origin, 'add', '.'); g(origin, 'commit', '-q', '-m', 'init'); const root = path.join(t, 'root');
+  const r = cp.spawnSync('bash', [path.join(kit, 'scripts/ops/local-worker/setup.sh'), '--task', pkg, '--origin', origin, '--root', root, '--no-venv', ...allowed.flatMap((a) => ['--allowed', a])], { encoding: 'utf8', env: { ...process.env, HOME: t } });
+  assert.equal(r.status, 0, r.stderr); fs.copyFileSync(path.join(REPO, 'scripts/ops/local-worker/finish.sh'), path.join(root, 'kit', 'finish-v2.sh')); // the kit refresh installs finish-v2.sh
+  return { root, ws: path.join(root, pkg), g };
+}
+test('R3-H1: a workspace of the earlier setup.sh never keeps the old finish.sh: start refuses it; rescope repoints FINISH to finish-v2.sh; a tampered FINISH is refused again', async () => {
+  const w = oldWorkspace('LW-OLD', ['src/a/*', 'tests/*', 'src/PermissionCatalog.cs']); const fin = path.join(w.ws, '.local-worker', 'FINISH'); const oldFinish = path.join(w.root, 'kit', 'finish.sh');
+  assert.equal(fs.readFileSync(fin, 'utf8').trim(), oldFinish, 'built by the earlier launcher'); const oldHash = crypto.createHash('sha256').update(fs.readFileSync(oldFinish)).digest('hex');
+  const args = ['--require-scope', '--newonly', 'tests/*'];
+  let r = startAgent(w.root, 'LW-OLD', ['src/a/*', 'tests/*'], args); assert.equal(await r.done, 9); assert.match(r.err, /re-prepared/);
+  const nar = cp.spawnSync('node', [CORE, 'rescope', '--root', w.root, '--package', 'LW-OLD', '--allowed', 'src/a/*', '--allowed', 'tests/*', '--newonly', 'tests/*'], { encoding: 'utf8' }); assert.equal(nar.status, 0, nar.stderr);
+  assert.equal(fs.readFileSync(fin, 'utf8').trim(), path.join(w.root, 'kit', 'finish-v2.sh')); assert.equal(crypto.createHash('sha256').update(fs.readFileSync(oldFinish)).digest('hex'), oldHash, 'kit/finish.sh never touched');
+  // the commit the earlier script would have exported is refused by the script the workspace now uses
+  w.g(w.ws, 'checkout', '-q', 'local/LW-OLD'); fs.writeFileSync(path.join(w.ws, 'tests/ops/old.test.js'), 'changed\n'); w.g(w.ws, 'commit', '-qam', 'edit existing test');
+  const fr = cp.spawnSync('bash', [fs.readFileSync(fin, 'utf8').trim(), '--dir', w.ws, '--transfer', path.join(w.root, 'tr')], { encoding: 'utf8' }); assert.equal(fr.status, 1); assert.match(fr.stderr, /new-files-only area/);
+  w.g(w.ws, 'reset', '-q', '--hard', 'HEAD~1');
+  const ok = startAgent(w.root, 'LW-OLD', ['src/a/*', 'tests/*'], args); await until(() => status(w.root).active === 1); core(w.root, 'stop', '--package', 'LW-OLD'); await ok.done;
+  fs.writeFileSync(fin, oldFinish + '\n'); r = startAgent(w.root, 'LW-OLD', ['src/a/*', 'tests/*'], args); assert.equal(await r.done, 9); assert.match(r.err, /FINISH does not point to/);
+});
+test('L-6: rescope refuses (nothing changed) when commits already made fall outside the narrowed scope; L-4: --newonly must cover the new-files-only areas, --editable takes part in the overlap check', async () => {
+  const w = oldWorkspace('LW-OLD', ['src/a/*', 'tests/*', 'src/PermissionCatalog.cs']); w.g(w.ws, 'checkout', '-q', 'local/LW-OLD'); fs.writeFileSync(path.join(w.ws, 'src/PermissionCatalog.cs'), 'edited\n'); w.g(w.ws, 'commit', '-qam', 'legacy work');
+  const kitAllowed = path.join(w.root, 'kit/tasks/LW-OLD.allowed'); const before = fs.readFileSync(kitAllowed, 'utf8'); const finBefore = fs.readFileSync(path.join(w.ws, '.local-worker/FINISH'), 'utf8');
+  const r = cp.spawnSync('node', [CORE, 'rescope', '--root', w.root, '--package', 'LW-OLD', '--allowed', 'src/a/*', '--allowed', 'tests/*', '--newonly', 'tests/*'], { encoding: 'utf8' }); assert.equal(r.status, 9); assert.match(r.stderr, /outside the narrowed scope \(e\.g\. src\/PermissionCatalog\.cs\).*earlier \/finish/);
+  assert.equal(fs.readFileSync(kitAllowed, 'utf8'), before); assert.equal(fs.readFileSync(path.join(w.ws, '.local-worker/FINISH'), 'utf8'), finBefore);
+  const root = mk(); const nc = startAgent(root, 'LW-NC', ['tests/x/*', 'src/n/*'], ['--require-scope', '--newonly', 'docs/other/*']); assert.equal(await nc.done, 9); assert.match(nc.err, /does not cover the new-files-only areas of tests\/x\/\*/);
+  const a = startAgent(root, 'LW-E1', ['src/e/*', 'docs/api-contracts/*'], ['--editable', 'docs/api-contracts/same.md']); await until(() => status(root).active === 1);
+  const b = startAgent(root, 'LW-E2', ['src/f/*', 'docs/api-contracts/same.md'], ['--editable', 'docs/api-contracts/same.md']); assert.equal(await b.done, 5); assert.match(b.err, /same\.md/);
+  core(root, 'stop', '--package', 'LW-E1'); await a.done;
+});
+test('L-2: the normaliser treats a console of ANY version as live (shared ~/.claude report-only)', async () => {
+  const m = /\$NormalizeRuntimeState = @'\r?\n([\s\S]*?)\r?\n'@/.exec(PS1); const home = mk(); const cred = path.join(home, '.claude/.credentials.json'); fs.mkdirSync(path.dirname(cred), { recursive: true }); fs.writeFileSync(cred, '{}');
+  const c = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', path.join(home, 'hasm-local/kit/hasm_console_v12.py'), '--workdir', path.join(home, 'hasm-local/LW-X')], { stdio: 'ignore' }); await sleep(400);
+  try { const r = cp.spawnSync('bash', [], { input: m[1], encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } }); assert.match(r.stdout, /live-agent=1/); assert.ok(fs.existsSync(cred)); } finally { c.kill('SIGKILL'); }
+});
+test('LW-M12: an agent started by the earlier launcher (4a7141b1, console with --autocontinue unlimited) is a LEGACY agent of the core: counted, protected, never signalled; the table has the package', async () => {
+  const tbl = psTable(); assert.ok(tbl['LW-M12'] && tbl['LW-M12'].length > 40); assert.ok(tbl['LW-M12'].includes('docs/evidence/lw-m12/*')); assert.ok(!tbl['LW-M12'].some((g) => /PermissionCatalog|Program\.cs/.test(g)));
+  const root = mk(); const ws = path.join(root, 'LW-M12'); fs.mkdirSync(ws, { recursive: true }); kt(root, 'LW-M12', 'allowed', tbl['LW-M12'].join('\n') + '\n');
+  const legacy = cp.spawn('node', ['-e', 'setInterval(()=>{},1000)', '--', path.join(root, '.venv/bin/python'), path.join(root, 'kit/hasm_console_v07.py'), '--supervised', '--workdir', ws, '--autocontinue', 'unlimited'], { cwd: ws, stdio: 'ignore' }); await sleep(500);
+  try {
+    const s = status(root); assert.equal(s.legacy.length, 1); assert.equal(s.legacy[0].package, 'LW-M12'); assert.equal(s.legacy[0].workdir, ws); assert.equal(core(root, 'status', '--terminate-safe').status, 4);
+    const same = startAgent(root, 'LW-M12', tbl['LW-M12'], ['--require-scope']); assert.equal(await same.done, 7);
+    const other = startAgent(root, 'LW-Z', ['src/backend/Hasm.Api/Company/PrintEndpoints.cs']); assert.equal(await other.done, 5); assert.match(other.err, /running legacy agent LW-M12/);
+    assert.ok(alive(legacy.pid));
+  } finally { legacy.kill('SIGKILL'); }
+});
+test('L-1/L-5/L-6 docs: section 2 and 4 follow the code; no old launcher may run while an agent runs (named variants); the deny list is stated as implemented', () => {
+  const doc = fs.readFileSync(path.join(REPO, 'docs/LOCAL-MULTI-AGENT.md'), 'utf8');
+  assert.doesNotMatch(doc, /only when `multi-agent\.js status --count-active` is 0/); assert.doesNotMatch(doc, /A launch that overlaps is refused \(exit 5\)/);
+  assert.match(doc, /AGENT_PROBE/); for (const sha of ['b684af16', '8dd5f1c3', '4a7141b1']) assert.match(doc, new RegExp(sha)); assert.match(doc, /terminates `?HASM-Worker`? on every launch/i); assert.match(doc, /PermissionCatalog\.cs.*(earlier \/finish|deliver)/s);
 });

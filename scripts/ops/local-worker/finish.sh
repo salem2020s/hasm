@@ -52,9 +52,15 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' p; do
     if [ "$ed" = no ]; then for g in "${NEWONLY[@]}"; do case "$p" in $g) refuse "modification of an existing file in a new-files-only area ($g): $p";; esac; done; fi
   fi
   for e in "${ADDONLY[@]}"; do if [ "$e" = "$p" ]; then
+    # strict add-only: (1) the real diff of the file has NO removed or changed line, so every original line is present unchanged and in order; (2) every ADDED line, on its own, is exactly one
+    # registration call (app./builder.Services./services. + Map.../Add... + identifier-only arguments) and nothing else: no quote, comment, brace, second statement or line continuation; (3) at most 12 lines
     [ "$st" = M ] || refuse "an add-only file may only be modified, not added: $p"
-    ndel="$(git diff --numstat "$BASE" HEAD -- "$p" | cut -f2)"; [ "$ndel" = 0 ] || refuse "add-only file with deleted or changed lines ($ndel): $p"
-    nadd=0; while IFS= read -r l; do nadd=$((nadd+1)); printf '%s' "$l" | grep -Eq '^\+[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*(Map|Add)[A-Za-z0-9_]*(<[^<>]*>)?\([^{}]*\);[[:space:]]*$' || refuse "add-only file: an added line is not a single Map.../Add... registration call: $p"; done < <(git diff -U0 "$BASE" HEAD -- "$p" | grep '^+' | grep -v '^+++' || true)
+    nrem="$(diff <(git show "${BASE}:${p}") <(git show "HEAD:${p}") | grep -c '^<' || true)"; [ "$nrem" = 0 ] || refuse "add-only file: $nrem original line(s) removed or changed: $p"
+    nadd=0
+    while IFS= read -r l; do
+      nadd=$((nadd+1)); l="${l%$'\r'}"
+      printf '%s' "$l" | grep -Eq '^[[:space:]]*(app|builder\.Services|services)\.(Map|Add)[A-Za-z0-9]*(<[A-Za-z0-9_.]+>)?\(([A-Za-z0-9_., ]*)\);[[:space:]]*$' || refuse "add-only file: an added line is not a single Map.../Add... registration call: $p"
+    done < <(diff <(git show "${BASE}:${p}") <(git show "HEAD:${p}") | grep '^>' | sed 's/^> \{0,1\}//' || true)
     [ "$nadd" -le 12 ] || refuse "add-only file: more than 12 added lines ($nadd): $p"
   fi; done
   [ "$nm" != 120000 ] || refuse "symlink in the change: $p"

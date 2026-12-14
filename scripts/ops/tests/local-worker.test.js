@@ -131,6 +131,29 @@ test('finish: an add-only file (Program.cs) accepts only added Map.../Add... reg
   const edit = (f, fn) => { const d = path.join(f.root, 'T1'); const p = path.join(d, 'src/Program.cs'); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'p'); return sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); };
   let f = mkf(); let r = edit(f, (t) => t + 'app.MapReportEndpoints();\nbuilder.Services.AddReportDesigner();\n'); assert.equal(r.status, 0, r.stderr);
   f = mkf(); r = edit(f, (t) => t + 'Console.WriteLine("x");\n'); assert.equal(r.status, 1); assert.match(r.stderr, /not a single Map/);
-  f = mkf(); r = edit(f, (t) => t.replace('app.MapOld();', 'app.MapNew();')); assert.equal(r.status, 1); assert.match(r.stderr, /deleted or changed lines/);
+  f = mkf(); r = edit(f, (t) => t.replace('app.MapOld();', 'app.MapNew();')); assert.equal(r.status, 1); assert.match(r.stderr, /removed or changed/);
   f = mkf(); r = edit(f, (t) => t + Array.from({ length: 13 }, (_, i) => `app.MapN${i}Endpoints();\n`).join('')); assert.equal(r.status, 1); assert.match(r.stderr, /more than 12/);
+});
+
+test('R3-M1: the add-only check is strict: multi-statement lines, block comments spanning existing lines, verbatim strings, comments, indentation tricks and fuzz cases are refused; plain registrations pass', () => {
+  const mkf = () => { const f = fixture(); addOrigin(f, 'src/Program.cs', 'var app = Build();\napp.UseAuthentication();\napp.UseAuthorization();\napp.MapOld();\n'); assert.equal(setup(f, 'T1', ['--allowed', 'src/Program.cs', '--addonly', 'src/Program.cs']).status, 0); return f; };
+  const edit = (f, fn) => { const d = path.join(f.root, 'T1'); const p = path.join(d, 'src/Program.cs'); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'p'); return sh('finish.sh', ['--dir', d, '--transfer', f.transfer]); };
+  const insertAfter = (line, add) => (t) => t.replace(line + '\n', line + '\n' + add);
+  const bad = [
+    ['two statements', (t) => t + 'app.MapX(); System.IO.File.Delete("/x");\n'],
+    ['block comment around existing line', insertAfter('app.UseAuthentication();', 'app.MapA(1 /* );\n') ],
+    ['verbatim string', (t) => t + 'app.MapB(@"x);\n'],
+    ['line comment', (t) => t + 'app.MapC(); // x\n'], ['quote argument', (t) => t + 'app.MapD("x");\n'], ['brace', (t) => t + 'app.MapE(() => { });\n'], ['no call', (t) => t + 'var x = 1;\n'],
+    ['unknown receiver', (t) => t + 'evil.MapF();\n'], ['continuation', (t) => t + 'app.MapG(\n'], ['semicolon inside', (t) => t + 'app.MapH(a;b);\n'], ['use middleware', (t) => t + 'app.UseHttpsRedirection();\n'],
+    ['changed line', (t) => t.replace('app.MapOld();', 'app.MapNew();')], ['removed line', (t) => t.replace('app.UseAuthorization();\n', '')],
+    ['block comment pair', (t) => t.replace('app.UseAuthorization();\n', 'app.MapJ(1 /* );\napp.UseAuthorization();\napp.MapK(*/ 0);\n')],
+  ];
+  for (const [name, fn] of bad) { const r = edit(mkf(), fn); assert.equal(r.status, 1, name + ': ' + r.stdout); assert.match(r.stderr, /add-only file/, name); }
+  const good = edit(mkf(), (t) => t + 'app.MapReportEndpoints();\n  builder.Services.AddReportDesigner(builder.Configuration);\napp.MapGroupX<Foo.Bar>(a, b);\n'); assert.equal(good.status, 0, good.stderr);
+  // fuzz: random single added lines built from hostile characters never pass unless they are the plain call form
+  const chars = ['app.Map', 'Add', '(', ')', ';', '"', '/', '*', '@', '{', '}', ' ', 'x', '1', '=', '>', '\\'];
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  const plain = /^[ \t]*(app|builder\.Services|services)\.(Map|Add)[A-Za-z0-9]*(<[A-Za-z0-9_.]+>)?\(([A-Za-z0-9_., ]*)\);[ \t]*$/; let ran = 0;
+  for (let i = 0; i < 24; i++) { let line = ''; const n = 3 + rnd(8); for (let k = 0; k < n; k++) line += chars[rnd(chars.length)]; if (plain.test(line) || !line.trim()) continue; const r = edit(mkf(), (t) => t + line + '\n'); assert.equal(r.status, 1, 'accepted: ' + JSON.stringify(line)); ran++; }
+  assert.ok(ran >= 15);
 });

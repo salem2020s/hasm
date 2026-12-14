@@ -211,7 +211,7 @@ function parse(argv) {
 function checkOverlap(o, scan, managed) {
   const hit = cloudOwnedHit(o.allowed); if (hit) return { refusal: `${hit[0]} would allow ${hit[1]}, a Cloud-owned integration point (Local writes a request or note instead)`, deny: [] };
   const deny = new Set(); const others = [];
-  for (const a of managed) { if (a.package === o.package || !a.active) continue; others.push({ globs: a.allowed || [], fmt: (x, y) => `${x} overlaps ${y} of active package ${a.package}${a.orphan ? ' (supervisor gone, child still running)' : ''}` }); }
+  for (const a of managed) { if (a.package === o.package || !a.active) continue; others.push({ globs: [...(a.allowed || []), ...(a.editable || [])], fmt: (x, y) => `${x} overlaps ${y} of active package ${a.package}${a.orphan ? ' (supervisor gone, child still running)' : ''}` }); }
   for (const l of scan.legacy) {
     if (l.package === o.package) return { refusal: `legacy console of ${l.package} (pid ${l.pid}) is running`, deny: [] };
     if (!l.allowed) return { refusal: `legacy agent ${l.package || '?'} (pid ${l.pid}) has no readable allow-list (kit/tasks/${l.package}.allowed): fail closed`, deny: [] };
@@ -219,7 +219,7 @@ function checkOverlap(o, scan, managed) {
   }
   let areas; try { areas = coordinationAreas(o.coordination, o.package); } catch (e) { return { refusal: e.message + ' (fail closed)', deny: [] }; }
   for (const r of areas) others.push({ globs: [r.glob], fmt: (x, y) => `${x} overlaps ${y} reserved for ${r.pkg} in section (l)` });
-  for (const t of others) for (const b of t.globs) for (const a of o.allowed) {
+  for (const t of others) for (const b of t.globs) for (const a of [...o.allowed, ...o.editable]) {
     const rel = globRelation(a, b);
     if (rel === 'covered') return { refusal: t.fmt(a, b), deny: [] };
     if (rel === 'carve') deny.add(b);
@@ -236,6 +236,9 @@ function verifyScope(o) {
   if (nw === null) bad.push('kit/tasks/' + o.package + '.newonly is missing (workspace prepared by an older launcher)'); else if (!sameSet(nw, o.newonly)) bad.push('the recorded new-files-only list differs');
   if (ad === null) bad.push('kit/tasks/' + o.package + '.addonly is missing'); else if (!sameSet(ad, o.addonly)) bad.push('the recorded add-only list differs');
   if (!sameSet(ed, o.editable)) bad.push('the recorded editable list differs');
+  // the workspace's own /finish script must be the one that enforces the new rules (finish-v2.sh); a workspace still pointing to the earlier finish.sh would export commits the new rules refuse
+  const fin = readLines(path.join(o.root, o.package, '.local-worker', 'FINISH')); const want = path.join(o.root, 'kit', 'finish-v2.sh');
+  if (!fin || fin[0] !== want) bad.push('.local-worker/FINISH does not point to ' + want + ' (found ' + (fin ? fin[0] : 'none') + ')'); else if (!fs.existsSync(want)) bad.push(want + ' is missing');
   return bad;
 }
 const atomicWrite = (f, text, mode) => { const t = f + '.new.' + process.pid; fs.writeFileSync(t, text, { mode: mode || 0o444 }); fs.renameSync(t, f); };
@@ -247,7 +250,16 @@ function rescope(o) { // narrow the scope files of a pre-existing workspace of a
   if (isHeld(path.join(o.root, 'locks', 'pkg-' + o.package + '.lock'))) die(o.package + ' is active', 4);
   if (!o.allowed.every((g) => old.includes(g))) die('REFUSED: the launcher table allows paths the workspace was not prepared for (' + o.allowed.filter((g) => !old.includes(g)).join(', ') + '): re-prepare the workspace (it is NOT deleted)', 9);
   const ws = path.join(o.root, o.package, '.local-worker', 'allowed-paths.txt'); if (!fs.existsSync(ws)) die('workspace scope copy missing: ' + ws, 9);
+  const v2 = path.join(o.root, 'kit', 'finish-v2.sh'); if (!fs.existsSync(v2)) die('REFUSED: ' + v2 + ' is missing (refresh the kit first); nothing changed', 9);
+  // commits already made under the old scope must still be deliverable under the narrowed scope: otherwise refuse (the owner runs the old /finish first); never silently strand work
+  const base = (readLines(path.join(t, o.package + '.base')) || [])[0]; const wsDir = path.join(o.root, o.package);
+  if (!/^[0-9a-f]{40}$/.test(base || '')) die('REFUSED: no recorded base commit for ' + o.package + ' (cannot check existing commits); nothing changed', 9);
+  const gd = cp.spawnSync('git', ['-C', wsDir, 'diff', '--name-only', '-z', base, 'HEAD'], { encoding: 'utf8' }); if (gd.status !== 0) die('REFUSED: cannot list the commits of the workspace (' + String(gd.stderr).trim() + '); nothing changed', 9);
+  const out = gd.stdout.split('\0').filter(Boolean).filter((f) => !o.allowed.some((g) => globMatch(g, f)));
+  if (out.length) die('REFUSED: ' + out.length + ' file(s) already changed in the workspace fall outside the narrowed scope (e.g. ' + out.slice(0, 3).join(', ') + '): deliver them with the earlier /finish before relaunching; nothing changed', 9);
   atomicWrite(path.join(t, o.package + '.allowed'), o.allowed.join('\n') + '\n'); atomicWrite(ws, o.allowed.join('\n') + '\n', 0o644);
+  if (!fs.existsSync(path.join(t, o.package + '.deny'))) atomicWrite(path.join(t, o.package + '.deny'), ''); // rewritten with the real list at the next launch
+  atomicWrite(path.join(wsDir, '.local-worker', 'FINISH'), v2 + '\n', 0o644); // the workspace now uses the script that enforces .newonly/.deny/.addonly (kit/finish.sh itself is never touched)
   for (const [k, v] of [['newonly', o.newonly], ['editable', o.editable], ['addonly', o.addonly]]) atomicWrite(path.join(t, o.package + '.' + k), v.length ? v.join('\n') + '\n' : '');
   console.log('RESCOPED ' + o.package + ': allow-list narrowed to ' + o.allowed.length + ' entries, new-files-only/editable/add-only recorded');
 }
@@ -282,12 +294,14 @@ async function start(o) {
   let ov; try { ov = checkOverlap(o, snap.scan, snap.managed); } catch (e) { release(regFile, reg); undo(); die('cannot decide file ownership (' + e.message + '): fail closed', 5); }
   if (ov.refusal) { release(regFile, reg); undo(); die('REFUSED: allowed files overlap an active or reserved package: ' + ov.refusal, /legacy console of/.test(ov.refusal) ? 7 : 5); }
   if (o.requireScope) {
+    const uncovered = o.allowed.filter((g) => nf(g) && !o.newonly.some((n) => globCovered(g, n)));
+    if (uncovered.length) { release(regFile, reg); undo(); die('REFUSED: --newonly does not cover the new-files-only areas of ' + uncovered.join(', ') + ' (the overlap model relies on it)', 9); }
     const bad = verifyScope(o); if (bad.length) { release(regFile, reg); undo(); die('REFUSED: the workspace of ' + o.package + ' must be re-prepared (it is NOT deleted): ' + bad.join('; '), 9); }
     try { atomicWrite(path.join(o.root, 'kit', 'tasks', o.package + '.deny'), ov.deny.length ? ov.deny.join('\n') + '\n' : ''); } catch (e) { release(regFile, reg); undo(); die('cannot record the deny list (' + e.message + '): fail closed', 9); }
   }
   for (const sub of ['state', 'logs', 'outbox', 'evidence', 'claude-home', 'tmp', 'pg', 'bin']) fs.mkdirSync(path.join(A, sub), { recursive: true, mode: 0o700 });
   const info = { schema: 'hasm-agent/1', package: o.package, slot: o.slot, pid: process.pid, start: procStart(process.pid), allowed: o.allowed,
-    workspace: path.join(o.root, o.package), dir: A, pgPort: PG_PORT_BASE + o.slot, startedAt: new Date().toISOString(), child: null, state: 'starting' };
+    workspace: path.join(o.root, o.package), dir: A, editable: o.editable, pgPort: PG_PORT_BASE + o.slot, startedAt: new Date().toISOString(), child: null, state: 'starting' };
   writeAtomic(path.join(A, 'agent.json'), info); release(regFile, reg);
   // 3. run the agent with its own environment; only this child is ever signalled. A `dotnet` shim in the agent's own bin dir routes heavy builds through the heavy mutex.
   installShims(A, d.locks, o);
