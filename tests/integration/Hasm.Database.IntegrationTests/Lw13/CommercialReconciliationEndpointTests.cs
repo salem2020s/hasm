@@ -86,7 +86,7 @@ public class CommercialReconciliationEndpointTests : Lw13HttpTestBase
         Assert.Contains("no-store", admin.Headers.CacheControl!.ToString());
 
         var branch = await NewBranchId("RB1");
-        var branchOnly = await Send(HttpMethod.Get, Url, cookie: await CookieOf(Code, ScopeKind.Branch, branch));   // the report spans every branch: a branch grant is never enough
+        var branchOnly = await Send(HttpMethod.Get, Url, cookie: await CookieOfDirect(Code, ScopeKind.Branch, branch));   // the report spans every branch: a branch grant is never enough
         Assert.Equal(HttpStatusCode.Forbidden, branchOnly.Status);
         var other = await Send(HttpMethod.Get, Url, cookie: await CookieOf([PermissionCatalog.Codes.LedgerReportsView]));
         Assert.Equal(HttpStatusCode.Forbidden, other.Status);                                                       // another read permission is not enough
@@ -98,7 +98,7 @@ public class CommercialReconciliationEndpointTests : Lw13HttpTestBase
     public async Task A_holder_gets_the_report_of_an_empty_company_with_the_service_flags_and_nothing_is_written()
     {
         await StartRecon();
-        var cookie = await CookieOf(Code);
+        var cookie = await CookieOfDirect(Code);
         var before = await Footprint();
         var r = await Send(HttpMethod.Get, Url + "?asOf=2026-06-30", cookie: cookie);
         Assert.True(r.Status == HttpStatusCode.OK, r.Body);
@@ -122,8 +122,8 @@ public class CommercialReconciliationEndpointTests : Lw13HttpTestBase
     public async Task A_bad_or_repeated_or_unknown_query_value_is_a_400_validation_failed_never_dropped()
     {
         await StartRecon();
-        var cookie = await CookieOf(Code);
-        foreach (var q in new[] { "?asOf=2026-13-40", "?asOf=", "?asOf=x", "?asOf=2026-6-1", "?asOf=2026-06-30T00:00:00", "?asOf=2026-06-30&asOf=2026-06-29", "?asOf=%00", "?asOf=" + new string('9', 3000) })
+        var cookie = await CookieOfDirect(Code);
+        foreach (var q in new[] { "?asOf=2026-13-40", "?asOf=", "?asOf=x", "?asOf=2026-6-1", "?asOf=2026-06-30T00:00:00", "?asOf=2026-06-30&asOf=2026-06-29", "?asOf=" + new string('9', 3000) })
         {
             var r = await Send(HttpMethod.Get, Url + q, cookie: cookie);
             Assert.True(r.Status == HttpStatusCode.BadRequest, q + " " + r.Body);
@@ -131,6 +131,10 @@ public class CommercialReconciliationEndpointTests : Lw13HttpTestBase
             Assert.Equal("asOf", r.Json.GetProperty("fields")[0].GetProperty("field").GetString());
             NoLeak(r.Body);
         }
+        // a NUL is refused by the host-wide input guard (InputHardening.UseHasmNulCharacterGuard) before the endpoint: invalid_request / invalid_value, still a 400 naming the field
+        var nul = await Send(HttpMethod.Get, Url + "?asOf=%00", cookie: cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, nul.Status); Assert.Equal("invalid_request", nul.Error);
+        Assert.Equal("asOf", nul.Json.GetProperty("fields")[0].GetProperty("field").GetString());
         var unknown = await Send(HttpMethod.Get, Url + "?asOf=2026-06-30&branchId=" + Guid.NewGuid(), cookie: cookie);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.Status); Assert.Equal("branchId", unknown.Json.GetProperty("fields")[0].GetProperty("field").GetString());
     }
@@ -139,18 +143,18 @@ public class CommercialReconciliationEndpointTests : Lw13HttpTestBase
     public async Task A_member_of_another_company_never_reads_this_company_and_the_report_names_no_foreign_id()
     {
         await StartRecon();
-        var holder = await Member(Code, ScopeKind.Company, null);
+        var holder = await DirectHolder(Code);
         var otherCompany = await ReadyCompany();
         var otherAdmin = await NewAdminOf(otherCompany);
-        Assert.True((await Access.GrantMembershipAsync(otherAdmin.Id, otherCompany.Id, holder.User.Login)).IsOk);   // a member there, holding nothing there
-        var cookie = await SignIn(holder.User);
+        Assert.True((await Access.GrantMembershipAsync(otherAdmin.Id, otherCompany.Id, holder.Login)).IsOk);   // a member there, holding nothing there
+        var cookie = await SignIn(holder);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, Url, cookie: cookie)).Status);                  // own company: allowed
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/v1/session/company", new { companyId = otherCompany.Id }, cookie)).Status);
         var foreign = await Send(HttpMethod.Get, Url, cookie: cookie);                                              // the session company decides, the grant of the first company is not carried over
         Assert.Equal(HttpStatusCode.Forbidden, foreign.Status);
         Assert.DoesNotContain(otherCompany.Id.ToString(), foreign.Body);
         // a company id in the query is an unknown key, never a company switch
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, Url + "?companyId=" + otherCompany.Id, cookie: await SignIn(holder.User))).Status);
-        Assert.DoesNotContain(otherCompany.Id.ToString(), (await Send(HttpMethod.Get, Url, cookie: await SignIn(holder.User))).Body);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, Url + "?companyId=" + otherCompany.Id, cookie: await SignIn(holder))).Status);
+        Assert.DoesNotContain(otherCompany.Id.ToString(), (await Send(HttpMethod.Get, Url, cookie: await SignIn(holder))).Body);
     }
 }
