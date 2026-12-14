@@ -21,6 +21,7 @@ M-A first (shared sealed-document reading), M-B soft-depends on M-A, M-D soft-de
 - Production registers only the `purchase_order` document type (`CommercialEndpoints.cs:19`): the document reports show only registered types (today purchase orders) and are verified in the TEST composition; stated in the contracts.
 - Allocation: read surface only; production composes `NoAllocatableDocumentTypes`.
 - Tracking: per-company gate default OFF (offline Admin only); the exports surface the service's refusal code.
+- Print labels: ids only unless the caller holds the entity's own view permission and scope (Cloud decision, D-048, fail-closed).
 - Print: final documents only (N-326-9); the decorator is inert until Cloud calls the helper; no template is auto-published.
 - M-A..M-I are read-only: no write route exists (the only writes are the shared exporter's own audit events).
 
@@ -38,10 +39,10 @@ M-A first (shared sealed-document reading), M-B soft-depends on M-A, M-D soft-de
 | Installer work | none | no installer file |
 
 ## Owner decisions that block anything
-None block M-A..M-J. Owner/Cloud-side items recorded for the record, each with a fail-closed default inside the brief: export permission for the new reports (no export code exists; the view permissions gate both, D-048 default), label disclosure on prints (Cloud security review), representative model beyond `SalesDocumentHeader.RepresentativeId` (REPORTING-REQUIREMENTS section 5 item 5). Reserve items R-1, R-2 (new permission codes, Q-CHQ-4, R-01), R-3 (M2b), R-4 (export codes), R-6 (S6 design), R-7 (security), R-10 (journal seam) are blocked by Cloud/owner and are written as such.
+None block M-A..M-J. Owner/Cloud-side items recorded for the record, each with a fail-closed default inside the brief: export permission for the new reports (no export code exists; the view permissions gate both, D-048 default), label disclosure on prints (DECIDED default by Cloud: ids only unless the caller holds the master-data view permission and scope; still flagged for Cloud security review at integration), representative model beyond `SalesDocumentHeader.RepresentativeId` (REPORTING-REQUIREMENTS section 5 item 5). Reserve items R-1, R-2 (new permission codes, Q-CHQ-4, R-01), R-3 (M2b), R-4 (export codes), R-6 (S6 design), R-7 (security), R-10 (journal seam) are blocked by Cloud/owner and are written as such.
 
 ## Launch notes (not executed)
-- Launch only after the owner confirms the broker/console is operational and the direct-push command exists (the brief says: when the push command is available run it after validation, otherwise stop and tell the owner).
+- Delivery is the console's fixed `git push` command (no Broker, owner decision 2026-12-14); it needs `Validated HEAD:` evidence in `docs/evidence/lw-m14/VALIDATION.md` for an ancestor commit with only evidence files changed afterwards. If the command is unavailable the worker writes `PUSH-PENDING` and tells the owner.
 - Recheck immediately before launch: rerun `node scripts/ops/pre-assignment-audit.js --slices docs/local-worker/audit-lw-m14.slices.json --prs-json <pulls>`; if LW-M13 or LW-M6 has merged, nothing changes for this package; if `origin/main` moved, update the stamp in the brief and the SHA-256.
 - Compact allowed list: the fenced block "Compact allowed-path list for `setup.sh --allowed`" in the brief (exact files and `dir/*` only; no `-Executable` entries).
 - Package-level validation is mandatory before push (brief section "MANDATORY LOCAL VALIDATION BEFORE PUSH", owner decision 2026-12-14); evidence in `docs/evidence/lw-m14/VALIDATION.md`.
