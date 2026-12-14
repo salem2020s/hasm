@@ -32,5 +32,9 @@ All routes are functions only until Cloud wires them. The existing view/export/p
 - ACTIVATION BOUNDARY: `company.stocktracking.view` (read) + `company.stockbalance.export` (export, warehouse scope) is a temporary fail-closed boundary. Proposed code: `company.stocktracking.export` (privileged, warehouse scope). Routes stay functions only until decided.
 - D-048 default for review: the warehouses concerned by an export = requested or all, intersected with the caller's export warehouses; `X-Hasm-Partial-Scope` header and notice when anything is excluded.
 
+## M-H numbering register
+- Wiring: `AddHasmNumberingRegister()` (needs the ledger setup's `NumberingService`); `MapNumberingRegisterEndpoints()`.
+- ACTIVATION BOUNDARY: `company.numbering.view` is a temporary fail-closed boundary (also for exports). Proposed code: `company.numbering.export` (not privileged, company scope). Routes stay functions only until decided.
+
 ## (M-C note) 
 - Cash transfers print only once approval exists (D-214 closed): in production every transfer answers 409 print_document_not_final.
