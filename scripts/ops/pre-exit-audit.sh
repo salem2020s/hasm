@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pre-exit audit (docs/SESSION-CONTINUITY.md): READ-ONLY. Run it before ANY voluntary end of a lead turn or session.
 # Collects the facts with gh api (REST GET only) and git, then lets scripts/ops/pre-exit-audit.js decide.
-# Usage: scripts/ops/pre-exit-audit.sh --agents <running subagent count> [--cap 3] [--repo owner/repo]
+# Usage: scripts/ops/pre-exit-audit.sh --agents <running subagent count> [--cap 4] [--owner-pending id1,id2] [--repo owner/repo]
 #          [--constraint quota|safety|owner|platform|schedule --evidence "<concrete fact>" [--lock-phase DRAIN]]
 #          [--record --class A|B|C|D --reason "<text>"]      (writes docs/session-exits/<date>.md in the current repo)
 #          [--branch-days 3]  only branches with a commit newer than N days are listed (older ones are stale history, not the current queue)
@@ -13,7 +13,7 @@ REPO="salem2020s/hasm"; DAYS=3; DATA=""; PASS=(); RECORD=0; AGENTS=""
 while [ $# -gt 0 ]; do case "$1" in
   --repo) REPO="$2"; shift 2;; --branch-days) DAYS="$2"; shift 2;; --data) DATA="$2"; shift 2;; --record) RECORD=1; shift;;
   --agents) AGENTS="$2"; PASS+=(--agents "$2"); shift 2;;
-  --cap|--constraint|--evidence|--lock-phase|--class|--reason) PASS+=("$1" "$2"); shift 2;;
+  --cap|--owner-pending|--constraint|--evidence|--lock-phase|--class|--reason) PASS+=("$1" "$2"); shift 2;;
   *) echo "unknown option $1" >&2; exit 2;; esac; done
 [ -n "$AGENTS" ] || { echo "--agents <count of running subagents> is required (the shell cannot list them: run ListAgents first)" >&2; exit 2; }
 [ "$RECORD" = 1 ] && PASS+=(--record "$PWD/docs/session-exits")

@@ -41,7 +41,7 @@ The Cloud lead session repeatedly ends while actionable work remains, mostly whi
 ### 4.1 Mandatory pre-exit audit (`scripts/ops/pre-exit-audit.sh`, evaluator `pre-exit-audit.js`)
 Read-only; REST GET only. The lead runs it before ANY voluntary end of a turn or session, supplying the running subagent count (the shell cannot list agents; the lead runs `ListAgents` first):
 
-`scripts/ops/pre-exit-audit.sh --agents <n> [--cap 3] [--constraint quota|safety|owner|platform|schedule --evidence "<concrete fact>" [--lock-phase DRAIN]] [--record --class A|B|C|D --reason "<text>"]`
+`scripts/ops/pre-exit-audit.sh --agents <n> [--cap 4] [--owner-pending id1,id2] [--constraint quota|safety|owner|platform|schedule --evidence "<concrete fact>" [--lock-phase DRAIN]] [--record --class A|B|C|D --reason "<text>"]`
 
 Checklist (each failing item is listed as an actionable item):
 
@@ -57,11 +57,11 @@ Checklist (each failing item is listed as an actionable item):
 | Roadmap phases the query reports ready | `node scripts/ops/hasm-query.js ready` | READY_PHASE |
 | Unwired inventory rows with no owner/blocked marker | `docs/UNWIRED-INVENTORY-*.md` when present on `origin/main` (not present on main on 2026-12-14: reported as absent, not as work) | UNWIRED |
 | Running subagents | `--agents` | AGENTS_RUNNING |
-| Free slots under the owner-set cap while eligible work exists | `--cap` | IDLE_SLOTS |
+| Free slots under the operating cap (authorized maximum: four subagents plus the lead) while eligible work exists | `--cap` | IDLE_SLOTS |
 
-Verdicts: `EXIT_ALLOWED` (exit 0) only when the list is empty or a recorded genuine constraint applies; `EXIT_BLOCKED` (exit 10) with the list; `EXIT_BLOCKED` (exit 11) when evidence is unreadable (fail closed). A constraint is one of quota, safety, owner, platform, schedule and needs `--evidence` of at least 20 characters naming the concrete fact (a banner, an error, the lock's DRAIN phase from `session-lock.sh deadlines`; `schedule` is accepted only with `--lock-phase DRAIN`). One pending owner decision is NOT a constraint: only the single blocked item is. The script checks the form of the claim, not its truth (see section 8).
+Verdicts: `EXIT_ALLOWED` (exit 0) only when the list is empty or a recorded genuine constraint applies; `EXIT_BLOCKED` (exit 10) with the list; `EXIT_BLOCKED` (exit 11) when evidence is unreadable (fail closed). A constraint is one of quota, safety, owner, platform, schedule and needs `--evidence` of at least 20 characters naming the concrete fact (a banner, an error, the lock's DRAIN phase from `session-lock.sh deadlines`; `schedule` is accepted only with `--lock-phase DRAIN`). **Owner-blocked items:** items the lead has recorded as waiting for an owner decision or authorization (`--owner-pending id1,id2` or `owner-pending.json`) are listed as OWNER_PENDING and never count as eligible work, but ONE pending owner approval (or any single owner-blocked task) NEVER permits an exit while any unrelated eligible work exists: the constraint class `owner` is rejected in that case, and also while subagents still run. Only when nothing else remains does `--constraint owner --evidence "<authorizations pending>"` give EXIT_ALLOWED; without the constraint the audit still says EXIT_BLOCKED and asks for it. The script checks the form of the claim, not its truth (see section 8).
 
-Tests: `node --test scripts/ops/tests/pre-exit-audit.test.js` (12 tests, offline fixtures and a fake `gh`).
+Tests: `node --test scripts/ops/tests/pre-exit-audit.test.js` (14 tests, offline fixtures and a fake `gh`).
 
 ### 4.2 Waiting for CI without ending the session and without tokens (`scripts/ops/wait-ci.sh`)
 1. After every push or PR event: `Monitor(command="scripts/ops/wait-ci.sh <pr> <40-hex head sha>", timeout_ms=1800000)`. The script polls `gh api` every 300 s (no LLM tokens), prints nothing while waiting and exactly one line at the end: `CI-COMPLETE ... result=success|failure`, `CI-HEAD-MOVED` (re-arm on the new head), `CI-WAIT-TIMEOUT` (default bound 1700 s so it ends inside the 30-minute Monitor maximum; re-arm if still pending), or `CI-EVIDENCE-UNREADABLE`. That one line is the wake event.
@@ -73,11 +73,11 @@ Tests: `node --test scripts/ops/tests/pre-exit-audit.test.js` (12 tests, offline
 ### 4.3 Exit record (`docs/session-exits/<date>.md`)
 `pre-exit-audit.sh --record --class A|B|C|D --reason "..."` appends an entry: reason class (A voluntary, B platform limit, C scheduler or rotation, D waiting on CI without wake), the stated reason, the verdict at exit, the constraint, and the pending items with their next executable assignments. If the exit happens while the verdict is EXIT_BLOCKED (platform or owner forced it) the record says so explicitly. The record is committed with the handover; it makes every future idle gap attributable (today it is not, items 6 and 9).
 
-### 4.4 External safety net: second routine "HASM continuity watchdog" (PROPOSED, not created)
-The repository cannot create routines; the owner creates it in claude.ai if wanted. It is the only mechanism that works when the lead is gone, so it is the part that does not rely on the lead's discipline.
+### 4.4 External safety net: second routine "HASM continuity watchdog" (DISABLED by owner decision 2026-12-14; design record only)
+The repository cannot create routines; it would be created by the owner in claude.ai, which is not wanted for now. It is the only mechanism that works when the lead is gone, so it is the part that does not rely on the lead's discipline.
 
-- Opt-in, low frequency. Default recommendation: one run every 3 hours between 07:00 and 21:00 Europe/Vienna (`CRON_TZ=Europe/Vienna 0 7,10,13,16,19 * * *`, 5 runs a day). Model: Sonnet. Fresh session, repository salem2020s/hasm.
-- Cost, stated honestly: every run is a full session start (clone, a few REST calls, one script run). It costs API credit even when it finds nothing; the cheap path is deliberately about two or three short tool calls, but it is not free. Five runs a day is the default; one run every 6 hours (07:00, 13:00, 19:00) is the lower-cost option, with a worst-case idle of about 6 hours. Because the owner is conserving credit, create it disabled and enable it only when needed.
+- **DISABLED by owner decision 2026-12-14: the routine is not to be created or enabled, and nothing here recommends enabling it.** The prompt below is kept only as a design record. If the owner ever reverses this decision, the shape would be a fresh Sonnet session on salem2020s/hasm at low frequency.
+- Cost, stated honestly: every run is a full session start and costs API credit even when it finds nothing; this is why it stays disabled.
 - Exact routine prompt text to install:
 
 ```
@@ -111,12 +111,12 @@ The new pieces close the first three at the lead's decision point (audit before 
 - D: waiting on CI or a reviewer with no wake mechanism. Never valid: arm `wait-ci.sh` and continue.
 
 ## 7. Cost control
-No LLM polling anywhere: `wait-ci.sh` and the audit are shell and REST GET; the Monitor line is the only token event. Subagent cap: the owner-set cap (currently three subagents by owner instruction 2026-12-14); the frozen four-local-worker initiative is not reactivated and nothing here starts Local workers. The external routine is optional and low-frequency (4.4).
+No LLM polling anywhere: `wait-ci.sh` and the audit are shell and REST GET; the Monitor line is the only token event. Agent limit: the authorized maximum is FIVE Cloud agents in total including the lead (the lead plus at most four subagents), per the standing operating instructions in CLAUDE.md. The owner may temporarily lower the operating limit for cost reasons (recorded in `docs/INTEGRATION-STATUS.md`); the lead then uses the lower limit (`--cap`), but the continuity rules apply identically. The frozen four-local-worker initiative is not reactivated and nothing here starts Local workers. The external routine stays disabled (4.4).
 
 ## 8. Honest limits
 1. The lead is a model and the platform decides when a session ends. Nothing in the repository can stop a final message; the audit only works if the lead runs it. The protected-text patch makes running it a binding rule, and the exit record makes a skipped audit visible afterwards, but that is detection, not prevention.
 2. The audit checks form, not truth, of a constraint claim (`--constraint quota` with a long sentence passes). A false claim is recorded and attributable, nothing more.
-3. Only the external routine (4.4) survives the lead's disappearance, and only if the owner creates it, `fire_trigger` exists in routine sessions (NOT VERIFIED for the current platform) and credit allows.
+3. Only the external routine (4.4) survives the lead's disappearance, and only if the owner ever reverses the 2026-12-14 decision to keep it disabled and creates it, `fire_trigger` exists in routine sessions (NOT VERIFIED for the current platform) and credit allows.
 4. Heartbeat discipline lapsed after 2026-12-09, so idle time is bounded, not measured: lower bound about 41 h without merges (6 days), upper bound about 106 h without heartbeat (17 days). Earlier days are well measured. Context-exhaustion exits are NOT DERIVABLE.
 5. `hasm-query ready` lists phases that are in progress or open for owner reasons; the audit tells the lead to check owner mentions per item, it does not decide that an item is blocked. Branch lists include stale and abandoned claude branches (3-day window); reconciling branch hygiene is a separate task.
 6. The audit cannot see subagents; `--agents` is supplied by the lead.

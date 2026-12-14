@@ -3,16 +3,20 @@
 Status: REQUEST, NOT APPLIED. Authorize by quoting the exact hash below; any change to the patch changes the hash and needs a new authorization.
 
 - Patch: `docs/owner-requests/SESSION-CONTINUITY-PROTECTED-CHANGES.patch`
-- sha256: `62fa39505c989d8cadaacb1ed4b26f508e922599bdec3217bd868c769bc96ca3`
-- Verified: `git apply --check` clean against `origin/main` 854c980d.
-- Basis: owner directive 2026-12-14; analysis and evidence in `docs/SESSION-CONTINUITY.md`.
+- sha256: `e20ddd96aa185b299d82780360e74577bab113b462ea2d8561c43e9aa18c22ce`
+- Verified: `git apply --check` clean against `origin/main` 854c980d (fetched before regeneration; main had not moved).
+- Basis: owner directive 2026-12-14 and the owner correction of the same day; analysis in `docs/SESSION-CONTINUITY.md`.
 
 ## Exactly what changes (text only; no code, workflow, gate or required-check change)
-1. `CLAUDE.md`: ONE new section appended at the end, "Permanent session continuity policy" (7 bullets): mandatory `scripts/ops/pre-exit-audit.sh` before any voluntary end and ending only on `EXIT_ALLOWED`; waiting for CI, a completed batch or one owner-blocked task is not a valid reason to end while eligible work exists; up to five Cloud agents including the lead, currently capped by the owner-set cap, slot reassigned at once; CI awaited with `wait-ci.sh` under Monitor plus `subscribe_pr_activity`, never by ending the turn; genuine exits only (quota or platform, rotation drain, safety or owner constraint, owner instruction); every exit recorded in `docs/session-exits/<date>.md` with the complete handover. No existing sentence is edited or removed.
-2. `docs/SESSION-ROTATION.md`: ONE new section appended, numbered **22** (sections 20 and 21 already exist on `main`, so the number 20 named in the directive is taken): the exit procedure, reason classes A to D, constraint rules, the CI-wait pattern, the exit record and the optional external routine pointer. No existing text is edited.
+1. `CLAUDE.md`: ONE new section appended at the end, "Permanent session continuity policy" (6 bullets), no existing sentence edited:
+   - mandatory `scripts/ops/pre-exit-audit.sh` before any voluntary end, exit only on `EXIT_ALLOWED`;
+   - waiting for CI, a completed batch or a single owner-blocked task is not a valid reason to end; ONE pending owner approval or authorization never permits ending while any unrelated eligible work exists, and owner-blocked items count as non-blocking for exit only when NO eligible independent work remains, then only with the recorded constraint class `owner`;
+   - agents: at most FIVE Cloud agents in total INCLUDING the lead (the lead plus at most FOUR subagents), as in the standing operating instructions (C-2); the owner may temporarily lower the operating limit for cost reasons (recorded in `docs/INTEGRATION-STATUS.md`), the lead then uses the lower limit but the continuity rules apply identically; no stale "three subagents" and no unexplained "owner-set cap";
+   - CI awaited with `wait-ci.sh` under Monitor plus `subscribe_pr_activity`, never by ending the turn; genuine exits only; every exit recorded in `docs/session-exits/<date>.md`.
+2. `docs/SESSION-ROTATION.md`: ONE new section appended, numbered **22** (20 and 21 already exist): exit procedure, an explicit agent-limit item (same wording as above), reason classes A to D, constraint and owner-pending rules, CI-wait pattern, exit record, and the external routine marked DISABLED (owner decision 2026-12-14).
 
 ## Not changed
-`.github/**`, `tools/verify/**`, `docs/CLAUDE-OPERATIONS-REFERENCE.md`, any gate, test count or merge rule. The audit and wait scripts are ordinary non-protected files in the same branch (`scripts/ops/`).
+`.github/**`, `tools/verify/**`, `docs/CLAUDE-OPERATIONS-REFERENCE.md`, any other agent-count statement, any gate, test count or merge rule. The audit (now with `--owner-pending`, tests added: 14) and wait scripts are ordinary non-protected files.
 
-## Also needing an owner action (not part of the patch)
-The optional second scheduled routine "HASM continuity watchdog" (prompt text in `docs/SESSION-CONTINUITY.md` section 4.4) is created by the owner in claude.ai if wanted; it costs API credit per run (default recommendation: disabled until needed, then 5 runs per day between 07:00 and 21:00 Vienna).
+## Optional routine
+The "HASM continuity watchdog" routine is DISABLED by owner decision 2026-12-14: documented only as a design record; no recommendation to create or enable it.

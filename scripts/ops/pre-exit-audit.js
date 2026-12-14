@@ -5,6 +5,11 @@
 //        [--lock-phase ACTIVE_ASSIGN|STOP_NEW|DRAIN] [--record <exit-dir> --class A|B|C|D --reason TEXT] [--json]
 // Verdict: EXIT_ALLOWED (exit 0) only when no eligible work remains OR a recorded genuine constraint applies;
 //          EXIT_BLOCKED (exit 10) with the list of actionable items; evidence missing or unreadable: EXIT_BLOCKED (exit 11, fail closed).
+// --owner-pending id1,id2   ids (roadmap phase ids or other item ids) the lead has RECORDED as blocked on an owner decision/authorization;
+//          also read from <data>/owner-pending.json {"ids":[...]}. They are listed as OWNER_PENDING and never count as eligible work,
+//          but they NEVER permit an exit while ANY other eligible work exists: only when nothing else remains AND the constraint
+//          class "owner" is recorded (with evidence) is the exit allowed.
+// --cap N  the AUTHORIZED maximum of subagents is FOUR (five Cloud agents including the lead); pass a lower N only when the owner has recorded a temporary lower operating limit.
 // Genuine constraints (self-attested by the lead; the script checks form only): quota | safety | owner | platform | schedule
 //   (schedule is accepted only with --lock-phase DRAIN, i.e. the stored lock deadline has really passed).
 "use strict";
@@ -15,10 +20,10 @@ const CONSTRAINTS = ["quota", "safety", "owner", "platform", "schedule"];
 const CLASSES = { A: "voluntary termination by the lead", B: "platform limit (usage quota, context, wall-clock)", C: "scheduler or rotation (drain, handover)", D: "lead waiting on CI without a wake mechanism" };
 
 function args(argv) {
-  const o = { agents: 0, cap: 3, json: false };
+  const o = { agents: 0, cap: 4, ownerPending: [], json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => argv[++i];
-    if (a === "--data") o.data = v(); else if (a === "--agents") o.agents = Number(v()); else if (a === "--cap") o.cap = Number(v());
+    if (a === "--data") o.data = v(); else if (a === "--agents") o.agents = Number(v()); else if (a === "--cap") o.cap = Number(v()); else if (a === "--owner-pending") o.ownerPending = v().split(",").map((x) => x.trim()).filter(Boolean);
     else if (a === "--constraint") o.constraint = v(); else if (a === "--evidence") o.evidence = v(); else if (a === "--lock-phase") o.lockPhase = v();
     else if (a === "--record") o.record = v(); else if (a === "--class") o.cls = v(); else if (a === "--reason") o.reason = v(); else if (a === "--json") o.json = true;
     else { process.stderr.write(`unknown option ${a}\n`); process.exit(2); }
@@ -74,13 +79,16 @@ function audit(o) {
   }
   const unwired = readJson(d, "unwired.json", false);
   if (unwired && Array.isArray(unwired.rows)) for (const r of unwired.rows) items.push({ kind: "UNWIRED", text: `unwired inventory: ${r}` });
+  const op = readJson(d, "owner-pending.json", false);
+  const pendingIds = new Set([...(o.ownerPending || []), ...((op && Array.isArray(op.ids)) ? op.ids : [])]);
+  for (const id of pendingIds) items.push({ kind: "OWNER_PENDING", text: `${id}: recorded as blocked on an owner decision/authorization (does not block exit only if NO other eligible work remains)` });
   if (ready && Array.isArray(ready.items)) {
-    for (const it of ready.items) items.push({ kind: "READY_PHASE", text: `roadmap ready: ${it.id} ${it.title}${(it.owner_open_mentions || []).length ? ` (owner mentions: ${it.owner_open_mentions.map((m) => m.id).join(", ")}: check they block the slice, otherwise assign)` : ""}` });
+    for (const it of ready.items.filter((x) => !pendingIds.has(x.id))) items.push({ kind: "READY_PHASE", text: `roadmap ready: ${it.id} ${it.title}${(it.owner_open_mentions || []).length ? ` (owner mentions: ${it.owner_open_mentions.map((m) => m.id).join(", ")}: check they block the slice, otherwise assign)` : ""}` });
   }
   if (o.agents > 0) items.push({ kind: "AGENTS_RUNNING", text: `${o.agents} subagent(s) still running: ending the lead turn abandons their reports; wait for them or stop them with TaskStop` });
-  const eligible = items.filter((i) => i.kind !== "AGENTS_RUNNING").length;
-  if (eligible > 0 && o.agents < o.cap) items.push({ kind: "IDLE_SLOTS", text: `${o.cap - o.agents} free subagent slot(s) of the owner-set cap ${o.cap} while ${eligible} eligible item(s) exist -> assign now` });
-  return { items, missing };
+  const eligible = items.filter((i) => i.kind !== "AGENTS_RUNNING" && i.kind !== "OWNER_PENDING").length;
+  if (eligible > 0 && o.agents < o.cap) items.push({ kind: "IDLE_SLOTS", text: `${o.cap - o.agents} free subagent slot(s) of the operating cap ${o.cap} (authorized maximum: 4 subagents + the lead) while ${eligible} eligible item(s) exist -> assign now` });
+  return { items, missing, eligible };
 }
 
 function decide(o, res) {
@@ -93,6 +101,10 @@ function decide(o, res) {
     else constraint = { class: o.constraint, evidence: o.evidence.trim() };
   }
   if (res.missing.length) return { verdict: "EXIT_BLOCKED", code: 11, reason: `evidence unavailable (fail closed): ${res.missing.join(", ")}`, constraint, constraintError };
+  const ownerOnly = res.eligible === 0 && res.items.some((i) => i.kind === "OWNER_PENDING");
+  if (constraint && constraint.class === "owner" && res.eligible > 0) { constraintError = `constraint "owner" never permits an exit while ${res.eligible} unrelated eligible item(s) exist`; constraint = null; }
+  if (constraint && constraint.class === "owner" && res.items.some((i) => i.kind === "AGENTS_RUNNING")) { constraintError = 'constraint "owner" never permits an exit while subagents are still running'; constraint = null; }
+  if (ownerOnly && !constraint) return { verdict: "EXIT_BLOCKED", code: 10, reason: "only owner-pending items remain: record --constraint owner with --evidence naming the pending authorization(s) to exit", constraint, constraintError };
   if (res.items.length === 0) return { verdict: "EXIT_ALLOWED", code: 0, reason: "no eligible work remains", constraint, constraintError };
   if (constraint) return { verdict: "EXIT_ALLOWED", code: 0, reason: `recorded genuine constraint: ${constraint.class}`, constraint, constraintError };
   return { verdict: "EXIT_BLOCKED", code: 10, reason: `${res.items.length} actionable item(s)`, constraint, constraintError };

@@ -67,7 +67,7 @@ test("failed main push run, branch without PR and delivered Local branch are act
 test("ready phases and unwired rows are eligible work; running agents block; idle slots are named against the owner-set cap", () => {
   const d = base({ ready: { items: [{ id: "3.9", title: "Phase", owner_open_mentions: [{ id: "OD-1" }] }] }, files: { "unwired.json": { rows: ["| item | wiring |"] } } });
   let r = run(d, ["--agents", "1", "--cap", "3"]);
-  assert.equal(r.status, 10); assert.match(r.stdout, /READY_PHASE\] roadmap ready: 3\.9/); assert.match(r.stdout, /UNWIRED/); assert.match(r.stdout, /AGENTS_RUNNING/); assert.match(r.stdout, /2 free subagent slot\(s\) of the owner-set cap 3/);
+  assert.equal(r.status, 10); assert.match(r.stdout, /READY_PHASE\] roadmap ready: 3\.9/); assert.match(r.stdout, /UNWIRED/); assert.match(r.stdout, /AGENTS_RUNNING/); assert.match(r.stdout, /2 free subagent slot\(s\) of the operating cap 3/);
   r = run(base(), ["--agents", "2"]);
   assert.equal(r.status, 10); assert.match(r.stdout, /AGENTS_RUNNING/); assert.doesNotMatch(r.stdout, /IDLE_SLOTS/);
 });
@@ -105,6 +105,30 @@ test("shell wrapper: --agents is mandatory; offline --data mode delegates to the
   assert.equal(spawnSync("bash", [sh], { encoding: "utf8" }).status, 2);
   const r = spawnSync("bash", [sh, "--agents", "0", "--data", base()], { encoding: "utf8" });
   assert.equal(r.status, 0); assert.match(r.stdout, /EXIT_ALLOWED/);
+});
+
+test("one owner-pending item never permits exit while unrelated eligible work exists (even with constraint owner)", () => {
+  const d = base({ ready: { items: [{ id: "OWN-1", title: "needs authorization" }, { id: "3.9", title: "independent phase" }] } });
+  let r = run(d, ["--owner-pending", "OWN-1"]);
+  assert.equal(r.status, 10); assert.match(r.stdout, /OWNER_PENDING\] OWN-1/); assert.match(r.stdout, /READY_PHASE\] roadmap ready: 3\.9/); assert.doesNotMatch(r.stdout, /READY_PHASE\] roadmap ready: OWN-1/);
+  r = run(d, ["--owner-pending", "OWN-1", "--constraint", "owner", "--evidence", "authorization of OWN-1 pending with the owner"]);
+  assert.equal(r.status, 10); assert.match(r.stdout, /never permits an exit while 1 unrelated eligible/);
+  // other eligible kinds count too: an unmerged branch
+  const d2 = base({ ready: { items: [{ id: "OWN-1", title: "x" }] }, branches: [{ name: "claude/x", ahead: 1, hasPr: false }] });
+  assert.equal(run(d2, ["--owner-pending", "OWN-1", "--constraint", "owner", "--evidence", "x".repeat(30)]).status, 10);
+});
+test("only owner-pending items: exit needs the recorded constraint class owner; also via owner-pending.json", () => {
+  const d = base({ ready: { items: [{ id: "OWN-1", title: "a" }, { id: "OWN-2", title: "b" }] } });
+  let r = run(d, ["--owner-pending", "OWN-1,OWN-2"]);
+  assert.equal(r.status, 10); assert.match(r.stdout, /only owner-pending items remain/);
+  r = run(d, ["--owner-pending", "OWN-1,OWN-2", "--constraint", "owner", "--evidence", "authorizations OWN-1 and OWN-2 recorded in the owner-decision register"]);
+  assert.equal(r.status, 0); assert.match(r.stdout, /EXIT_ALLOWED: recorded genuine constraint: owner/);
+  put(d, "owner-pending.json", { ids: ["OWN-1", "OWN-2"] });
+  r = run(d, ["--constraint", "owner", "--evidence", "authorizations OWN-1 and OWN-2 recorded in the owner-decision register"]);
+  assert.equal(r.status, 0);
+  // running agents still block even with only owner-pending work
+  r = run(d, ["--agents", "1", "--owner-pending", "OWN-1,OWN-2", "--constraint", "owner", "--evidence", "x".repeat(30)]);
+  assert.equal(r.status, 10); assert.match(r.stdout, /never permits an exit while subagents are still running/);
 });
 
 // ---- wait-ci.sh with a fake gh ----
