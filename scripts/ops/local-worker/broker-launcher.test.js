@@ -51,7 +51,7 @@ test('CLI derive-params works end to end', () => {
 test('launcher template (static): reservation from its own parameters before the model, --auto-delivery, pinned broker worktree, validated parameters, no kit scope read, no per-package table', () => {
   const t = fs.readFileSync(path.join(__dirname, 'Setup-HasmWorker.template.ps1'), 'utf8');
   for (const m of ['[Parameter(Mandatory)][string]$BaseSha', '[Parameter(Mandatory)][string[]]$Allowed', '[Parameter(Mandatory)][string]$BrokerSha', '[Parameter(Mandatory)][string]$BriefSha256', "'derive-params'", "'--ensure'", '--auto-delivery', "'--base ' + $BaseSha", 'BRIEF_HASH_MISMATCH', 'BASE_MISMATCH', 'status --porcelain', 'rev-parse HEAD']) assert.ok(t.includes(m), m);
-  assert.ok(t.indexOf('  Ensure-Reservation\n') < t.indexOf('$run = $py'), 'reservation must precede the model start');
+  assert.ok(t.indexOf('  Ensure-Reservation\n') < t.indexOf('& wsl.exe -d $Worker --cd $ws --exec $py $console'), 'reservation must precede the model start');
   assert.ok(t.indexOf('  Prepare-Package\n  Ensure-Reservation') > 0);
   assert.ok(!/\$Pkgs|\$AllowedM\d|tasks\\|\.allowed|\.executable/.test(t.slice(t.indexOf('function Ensure-Reservation'), t.indexOf('function Prepare-Package'))), 'Ensure-Reservation must not read kit scope files');
   // M1/L3 (round 3): trust decisions on Windows only, hardened validation, stale-copy refusal, no login shell for in-distro scripts

@@ -40,6 +40,8 @@ def parse_args(argv=None):
     p.add_argument('--autocontinue', type=lambda v: float('inf') if v == 'unlimited' else int(v), default=0, help='Supervised mode: after a finished turn, queue the continuation prompt automatically (at most N times, 1..100000, or unlimited) so an unattended session proceeds to the next task; stops on ALL_TASKS_COMPLETE, two idle turns, an error or the budget cap')
     p.add_argument('--no-progress-turns', type=int, default=None, help='Supervised --autocontinue: stop after N consecutive turns (2..200, default 8; recovery turns included) without a git-visible change in the workdir')
     p.add_argument('--max-runtime-hours', type=float, default=None, help='Supervised --autocontinue: optional wall-clock limit; stops at the next turn boundary (default: none)')
+    p.add_argument('--initial-prompt-file', default=None, help='Supervised mode: file whose text is queued INTERNALLY as the first prompt (exactly like typed input) once the session is ready; stdin stays the real terminal (never pipe the first message)')
+    p.add_argument('--resume', action='store_true', help='Supervised mode: continue the SDK conversation saved in <workdir>/.local-worker/SESSION_ID by a previous console of this workspace (only after that console has exited)')
     p.add_argument('--slot', type=int, choices=(1, 2), default=None, help='Worker slot (1 or 2); one console window per agent')
     p.add_argument('--reservation', default=None, help='Worker mode: reservation JSON file staged by local-sdk-task fetch')
     a = p.parse_args(argv)
@@ -53,6 +55,7 @@ def parse_args(argv=None):
     if a.no_progress_turns is not None and not 2 <= a.no_progress_turns <= 200: p.error('--no-progress-turns must be 2..200')
     if a.max_runtime_hours is not None and (not math.isfinite(a.max_runtime_hours) or a.max_runtime_hours <= 0): p.error('--max-runtime-hours must be finite and positive')
     if a.no_progress_turns is None: a.no_progress_turns = NO_PROGRESS_DEFAULT
+    if (a.initial_prompt_file or a.resume) and not a.supervised: p.error('--initial-prompt-file and --resume apply only to --supervised')
     if a.budget is not None and (not math.isfinite(a.budget) or a.budget <= 0):
         p.error('--budget must be finite and positive')
     if a.budget is not None and not (a.pilot or a.worker or a.supervised):
@@ -794,6 +797,54 @@ def describe_tool_result(b):
     return f'[tool refused or failed: {_one_line(c)}]'
 
 
+# ---- interactive launch helpers: initial prompt without a pipe, session id for --resume, collapsed repeated refusals ----
+MAX_INITIAL_PROMPT = 32768
+SESSION_ID_RE = re.compile(r'[A-Za-z0-9-]{8,64}')
+
+def read_initial_prompt(path):
+    """Text of --initial-prompt-file (a regular, non-symlink file, <= 32 KiB, UTF-8), control sequences removed, newlines kept. Raises RuntimeError (fail closed)."""
+    try:
+        if os.path.islink(path) or not os.path.isfile(path): raise RuntimeError('REFUSED: --initial-prompt-file must be a regular file (no symlink)')
+        if os.path.getsize(path) > MAX_INITIAL_PROMPT: raise RuntimeError(f'REFUSED: --initial-prompt-file is larger than {MAX_INITIAL_PROMPT} bytes')
+        raw = open(path, 'rb').read().decode('utf-8', 'replace')
+    except OSError as exc: raise RuntimeError(f'REFUSED: --initial-prompt-file unreadable: {exc.__class__.__name__}')
+    st = ControlStripper(); text = st.feed(raw); st.finish()
+    text = text.replace('\r', '').strip()
+    if not text: raise RuntimeError('REFUSED: --initial-prompt-file is empty')
+    return text
+
+def _session_file(s): return os.path.join(s['cwd'], '.local-worker', 'SESSION_ID')
+
+def save_session_id(s, sid):
+    """Console-side record of the SDK session id (never a model tool; .local-worker is excluded from git). Refuses a symlinked directory or file. Returns bool."""
+    try:
+        if not SESSION_ID_RE.fullmatch(str(sid)): return False
+        lw = os.path.join(s['cwd'], '.local-worker')
+        if os.path.islink(lw) or os.path.realpath(lw) != os.path.join(os.path.realpath(s['cwd']), '.local-worker'): return False
+        fd = os.open(_session_file(s), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        with os.fdopen(fd, 'w') as f: f.write(str(sid) + '\n')
+        return True
+    except OSError: return False
+
+def load_session_id(s):
+    try:
+        f = _session_file(s)
+        if os.path.islink(f): return None
+        v = open(f).read().strip()
+        return v if SESSION_ID_RE.fullmatch(v) else None
+    except OSError: return None
+
+class RepeatCollapser:
+    """Consecutive identical display lines (e.g. the same guard refusal) are printed once; the rest are counted and one summary line is printed when the run ends. Display only: every denial stays effective and audited at the guard."""
+    def __init__(self): self.prev = None; self.n = 0
+    def flush(self):
+        if self.n: print(f'[previous line repeated {self.n} more time{"s" if self.n != 1 else ""}]')
+        self.prev = None; self.n = 0
+    def show(self, line):
+        if line == self.prev: self.n += 1; return
+        self.flush(); print(line); self.prev = line
+
+
 # ---- terminal-control hygiene (flood fix): escape sequences are never user input -------------------------------------
 STDIN_FD = 0
 def _stdin_is_tty():
@@ -954,8 +1005,13 @@ async def pilot(args):
     async def guard(data, tool_use_id, context):
         if sctx is not None: return await supervised_guard_async(sctx, data)
         return deny_tool(data, tool_use_id, context) if wctx is None else await worker_guard_async(wctx, data)
+    resume_id = None
+    if getattr(args, 'resume', False):
+        resume_id = load_session_id(sctx)
+        if not resume_id: raise RuntimeError('REFUSED: --resume found no saved session id in <workdir>/.local-worker/SESSION_ID (start a normal console first)')
+    initial = read_initial_prompt(args.initial_prompt_file) if getattr(args, 'initial_prompt_file', None) else None
     options = ClaudeAgentOptions(
-        model='sonnet', cwd=str(cwd), tools=tools, allowed_tools=tools, setting_sources=[],
+        model='sonnet', cwd=str(cwd), **({'resume': resume_id} if resume_id else {}), tools=tools, allowed_tools=tools, setting_sources=[],
         permission_mode='default', max_turns=(150 if sctx is not None else 60) if tools else 4, env=dict(PG_BASH_ENV) if sctx is not None else {},
         hooks={'PreToolUse': [HookMatcher(hooks=[guard], timeout=10)]},
         system_prompt=supervised_system_prompt(sctx) if sctx is not None else 'Isolated console pilot. No tools, project files, agents or project tasks. Answer briefly unless asked for a long test response.' if wctx is None else worker_system_prompt(wctx),
@@ -964,7 +1020,7 @@ async def pilot(args):
     wake, closing, fault = asyncio.Event(), asyncio.Event(), asyncio.Event()
     tty_input = _stdin_is_tty()
     terminal = PromptSession() if tty_input else PipeTerminal()
-    ignored = 0; last_notice = 0.0
+    ignored = 0; last_notice = 0.0; collapse = RepeatCollapser()
     busy = interrupting = False
     sent = results = 0
     session = cost = started = None
@@ -1010,15 +1066,17 @@ async def pilot(args):
                         async for msg in client.receive_response():
                             if isinstance(msg, AssistantMessage):
                                 for b in msg.content:
-                                    if isinstance(b, TextBlock): print(b.text); turn_text.append(b.text)
-                                    elif isinstance(b, ToolUseBlock): turn_tools += 1; print(describe_tool_use(b, tools_allowed=(wctx is not None or sctx is not None)))
+                                    if isinstance(b, TextBlock): collapse.flush(); print(b.text); turn_text.append(b.text)
+                                    elif isinstance(b, ToolUseBlock): turn_tools += 1; collapse.show(describe_tool_use(b, tools_allowed=(wctx is not None or sctx is not None)))
                             elif UserMessage is not None and isinstance(msg, UserMessage) and isinstance(msg.content, list):
                                 for b in msg.content:
-                                    if isinstance(b, ToolResultBlock) and (line := describe_tool_result(b)): print(line)
+                                    if isinstance(b, ToolResultBlock) and (line := describe_tool_result(b)): collapse.show(line)
                             elif isinstance(msg, ResultMessage):
+                                collapse.flush()
                                 if session is not None and msg.session_id != session:
                                     raise RuntimeError('Unexpected SDK session ID')
                                 session, cost = msg.session_id, msg.total_cost_usd
+                                if sctx is not None: save_session_id(sctx, session)
                                 tokens += usage_tokens(msg)
                                 results += 1; got_result = True; last = msg.subtype
                                 print(f'[RESULT {results} | {last} | error={msg.is_error} | reported cost={cost}]')
@@ -1047,7 +1105,7 @@ async def pilot(args):
                     except Exception as exc:
                         fault.set(); pending.clear(); print(f'[Worker error: {exc}]')
                     finally:
-                        busy = False; interrupting = False
+                        busy = False; interrupting = False; collapse.flush()
                         if wctx is not None and fault.is_set(): close_worker_session(wctx)
                         if np_on and fault.is_set(): record_stop(sctx, f'stopped on an error or the budget cap (last result: {last})')
                     if fault.is_set(): return
@@ -1065,6 +1123,9 @@ async def pilot(args):
         elif wctx is None: print(f'HASM {VERSION} | ISOLATED PILOT | no lead-lock access | delegated worker disabled')
         else: print(f'HASM {VERSION} | WORKER slot {args.slot} | reservation {wctx["rid"]} | admitted by the broker | no lead-lock access')
         print('/status /cost /queue /clear /interrupt /exit' + (' /test [id] /run <command> /commit [message] /finish' if sctx is not None else '' if wctx is None else ' /pause /resume /pg <shard>'))
+        if resume_id: print(f'[Resuming the saved SDK session {resume_id}; continue by typing]')
+        if initial is not None:
+            pending.append(initial); wake.set(); print(f'[Initial prompt queued from file ({len(initial)} characters); the terminal stays interactive: /status /queue and further prompts are accepted while it works]')
         try:
             with patch_stdout():
                 while True:
