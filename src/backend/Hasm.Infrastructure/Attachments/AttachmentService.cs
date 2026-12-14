@@ -775,27 +775,56 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
 
 
 /// <summary>
-/// V-55 / M-1 bound: at most one refused-download audit event (1612) per company + actor + attachment per window (in memory, per process, no SQL), so a caller looping on a quarantined or unscannable file cannot grow the hash-chained audit stream or hold the audit-stream lock repeatedly.
+/// V-55 / M-1 bound: at most one refused-download audit event (1612) per company + actor + attachment per window (in memory, per process, no SQL; hard cap of 10000 tracked keys, a full sweep at most once per window, new keys beyond the cap are not audited and are counted and logged), so a caller looping on a quarantined or unscannable file cannot grow the hash-chained audit stream or hold the audit-stream lock repeatedly.
 /// A failing audit write is swallowed (the refusal is returned regardless, the file is never served) and logged at warning level without any detail.
 /// </summary>
 internal sealed class RefusalAuditBound(TimeProvider clock, Microsoft.Extensions.Logging.ILogger? logger)
 {
     internal static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
-    private const int MaxEntries = 10_000;
+    internal const int MaxEntries = 10_000;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Company, Guid Actor, Guid Attachment), DateTimeOffset> last = new();
+    private long lastSweepTicks = long.MinValue;
+    private long droppedAtCap;
+    private long sweeps;
+
+    /// <summary>Number of full-dictionary sweeps performed (test and diagnostics).</summary>
+    internal long SweepCount => Interlocked.Read(ref sweeps);
+    /// <summary>Number of refusal audit events dropped because the hard cap was reached.</summary>
+    internal long DroppedAtCap => Interlocked.Read(ref droppedAtCap);
+    internal int TrackedKeys => last.Count;
 
     internal bool TryAcquire(Guid companyId, Guid actor, Guid attachment)
     {
         var now = clock.GetUtcNow();
-        if (last.Count >= MaxEntries) foreach (var kv in last) if (now - kv.Value >= Window) last.TryRemove(kv.Key, out _);
         var key = (companyId, actor, attachment);
+        if (last.Count >= MaxEntries) SweepOncePerWindow(now);
         while (true)
         {
+            if (last.TryGetValue(key, out var prev))
+            {
+                if (now - prev < Window) return false;
+                if (last.TryUpdate(key, now, prev)) return true;
+                continue;
+            }
+            // Hard cap: a new key is neither tracked nor audited (refusal still returned by the caller).
+            if (last.Count >= MaxEntries)
+            {
+                if (Interlocked.Increment(ref droppedAtCap) == 1 || droppedAtCap % 1000 == 0)
+                    logger?.LogWarning("Refused-download audit bound is at its hard cap; audit events for new keys are dropped until entries expire (dropped so far: {Dropped})", Interlocked.Read(ref droppedAtCap));
+                return false;
+            }
             if (last.TryAdd(key, now)) return true;
-            if (!last.TryGetValue(key, out var prev)) continue;
-            if (now - prev < Window) return false;
-            if (last.TryUpdate(key, now, prev)) return true;
         }
+    }
+
+    private void SweepOncePerWindow(DateTimeOffset now)
+    {
+        var ticks = now.UtcTicks;
+        var prev = Interlocked.Read(ref lastSweepTicks);
+        if (prev != long.MinValue && ticks - prev < Window.Ticks) return;
+        if (Interlocked.CompareExchange(ref lastSweepTicks, ticks, prev) != prev) return;
+        Interlocked.Increment(ref sweeps);
+        foreach (var kv in last) if (now - kv.Value >= Window) last.TryRemove(kv.Key, out _);
     }
 
     internal async Task RecordAsync(Guid companyId, Guid actor, Guid attachment, Func<Task> write, CancellationToken ct)
