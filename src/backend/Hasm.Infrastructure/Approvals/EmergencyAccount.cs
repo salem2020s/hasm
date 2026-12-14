@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
 using Hasm.Infrastructure.Audit;
@@ -29,13 +30,19 @@ public static class EmergencyAuditEvents
 /// </summary>
 public static class EmergencyAccessPolicy
 {
-    public static readonly IReadOnlySet<string> AllowedPermissions = new HashSet<string>(StringComparer.Ordinal)
-    { "system.status.read", "audit.verify", "audit.anchor", "backup.run", "backup.verify", "users.state.read" };
+    public static readonly IReadOnlySet<string> AllowedPermissions = new[] { "system.status.read", "audit.verify", "audit.anchor", "backup.run", "backup.verify", "users.state.read" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Capabilities the emergency account never has, whatever its permissions (pinned by a test).</summary>
     public static readonly IReadOnlyList<string> NeverAllowed = ["approval.request", "approval.approve", "role.grant", "user.state.self", "restore.execute", "mfa.enrol.other", "mfa.recover.other", "identity.administrator"];
 
     public static bool IsAllowed(string permission) => AllowedPermissions.Contains(permission);
+}
+
+/// <summary>Audit-text helpers of the emergency and DR consumers (own copies: the consumers never name the verifier codec, pinned by the wiring scan). Safe: at most 64 characters of [A-Za-z0-9._-], everything else replaced by '?'.</summary>
+internal static class EmergencyText
+{
+    public static string? Safe(string? s) => s is null ? null : new string(s.Take(64).Select(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-' ? c : '?').ToArray());
+    public static string Time(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 }
 
 /// <summary>The canonical approval payloads of the emergency operations (single use: the consumer rebuilds the payload from its own arguments and the hash must equal the approved one).</summary>
@@ -178,7 +185,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
         }, bump: true, requireValid: true, ct);
         if (!changed) { await tx.RollbackAsync(ct); return await RefuseAsync("emergency.activate", "emergency_changed", executedBy, row.Id, ct); }
         receipts.Add(await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(EmergencyAuditEvents.Activated, null, row.Id, null,
-            OfflineOperator.Append($"operation: emergency.activate; authorization: {how}; signers: {signers}; minutes: {minutes}; until: {DrTokenCodec.FormatTime(until)}; reason: {safeReason}; executor: {executedBy}", null)), ct));
+            OfflineOperator.Append($"operation: emergency.activate; authorization: {how}; signers: {signers}; minutes: {minutes}; until: {EmergencyText.Time(until)}; reason: {safeReason}; executor: {executedBy}", null)), ct));
         await audit.CommitAsync(tx, receipts, ct);
         var delivered = await AlertAsync(receipts[^1], SecurityNoticeCatalog.EmergencyActivated, row.Id, ct);
         return new EmergencyResult(true, null, Until: until, AlertDelivered: delivered);
@@ -292,7 +299,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
             return (null, "approval", "");
         }
         var verdict = await verifier.VerifyAsync(auth.DrToken!, new DrTokenExpectation(op, target, null), ct);
-        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(DrTokenCodec.AuditSafe))) : (verdict.Code, "dr-token", "");
+        return verdict.Accepted ? (null, "dr-token", string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe))) : (verdict.Code, "dr-token", "");
     }
 
     private async Task<(UserRow? Row, string? Cause)> LoadAuthenticAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct, bool requireAuthentic = true)
@@ -399,7 +406,7 @@ public sealed class EmergencyAccountService : IAsyncDisposable
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, Now(), new AuditEventData(EmergencyAuditEvents.Refused, null, target, null,
-            OfflineOperator.Append($"operation: {op}; cause: {DrTokenCodec.AuditSafe(cause)}; executor: {executedBy}", null)), ct);
+            OfflineOperator.Append($"operation: {op}; cause: {EmergencyText.Safe(cause)}; executor: {executedBy}", null)), ct);
         await audit.CommitAsync(tx, receipt, ct);
         return EmergencyResult.Refused(cause);
     }

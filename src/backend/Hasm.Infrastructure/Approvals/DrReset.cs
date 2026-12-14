@@ -106,7 +106,7 @@ public sealed class DrResetService : IAsyncDisposable
         }
         var sessions = await IdentityStore.RevokeUserSessionsAsync(conn, tx, identityKeys, target.Id, SessionRevocation.Administrative, null, now, ct, bumpRevision: false);   // reason MfaRecovery needs a migration (REQUESTS.md R-2)
 
-        var signers = string.Join(",", verdict.SignerKeyIds.Select(DrTokenCodec.AuditSafe));
+        var signers = string.Join(",", verdict.SignerKeyIds.Select(EmergencyText.Safe));
         var receipts = new List<AuditReceipt>
         {
             await audit.AppendAsync(conn, tx, AuditStream.System, now, new AuditEventData(MfaAuditEvents.StateChanged, null, target.Id, null, $"mfa state {from} -> EnrolmentRequired (DrReset)"), ct),
@@ -124,7 +124,7 @@ public sealed class DrResetService : IAsyncDisposable
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         var receipt = await audit.AppendAsync(conn, tx, AuditStream.System, Now(), new AuditEventData(DrAuditEvents.ResetRefused, null, target, null,
-            OfflineOperator.Append($"operation: mfa.dr.reset; cause: {DrTokenCodec.AuditSafe(code)}; executor: {executedBy}", null)), ct);
+            OfflineOperator.Append($"operation: mfa.dr.reset; cause: {EmergencyText.Safe(code)}; executor: {executedBy}", null)), ct);
         await audit.CommitAsync(tx, receipt, ct);
         return DrResetResult.Refused(code);
     }
