@@ -161,6 +161,9 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "destination_protection_missing", "destination_retired", "epoch_chain_broken", "epoch_gap", "epoch_mac_invalid", "epoch_unbound", "keys_unavailable", "protection_unverified", "remaining_copies_insufficient", "restore_prefix_unprovable", "restore_set_not_a_prefix",
   ].map((c) => [c, "backup destination-protection and audit-epoch cutover engines (Backup/DestinationProtection.cs, Backup/Cutover/AuditEpochs.cs, Phase CP-9a, code only): refusal tokens of inert engines with no Hasm.Api endpoint and no caller; translate AR and EN when the backup endpoint slice is added"])),
+  ...Object.fromEntries([
+    "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_verification_error", "allowlist_wrong_key",
+  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
 };
 
 
@@ -207,6 +210,12 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries([
     "open_item_inconsistent",
   ].map((c) => [c, "INTERNAL code of the SQL open-item reader (Receivables/OpenItemReader.PageOpenAsync, V-19): carried only by OpenItemException, which the receivables read endpoints map to the translated 409 invariant_violation; it is never serialised to a client"])),
+  ...Object.fromEntries([
+    "allowlist_downgraded", "allowlist_invalid", "allowlist_key_not_compromised", "allowlist_malformed", "allowlist_signature_invalid", "allowlist_signer_untrusted", "allowlist_unknown_signer", "allowlist_valid", "allowlist_verification_error", "allowlist_wrong_key",
+  ].map((c) => [c, "verdict code of the inert HSAL1 signed compromised-key allow-list verifier (Licensing/SignedAllowList, T-LIC-001, D-636): no DI, endpoint or caller exists (D-569 activation blocker); wiring requires translating it first"])),
+  ...Object.fromEntries([
+    "already_active", "authorization_invalid", "dr_reset_done", "dr_token_required", "emergency_changed", "emergency_is_administrator", "emergency_row_not_authentic", "minutes_invalid", "no_emergency_account", "not_active", "not_disabled", "reason_invalid", "rotation_required", "state_transition_refused", "target_is_emergency", "target_mfa_not_resettable",
+  ].map((c) => [c, "internal code of the emergency-account and DR-reset services (Approvals/EmergencyAccount, Approvals/DrReset, T-IDN-002/003): operator CLI only, no Hasm.Api endpoint; dr_verifier_unavailable gating; translate if an endpoint is added"])),
   ...Object.fromEntries([
     "activation_response_mismatch",
   ].map((c) => [c, "REFUSAL code of the inert activation response acceptance (Licensing/State/LicenceStateService.AcceptActivationResponse, Phase 4.2 L6 client part): returned as a result value (new(false, code)), not thrown by a service, so the thrown-code list does not hold it; no Hasm.Api endpoint exists yet and the activation client slice must translate it before exposing it (status_token_* and license_* refusals sit in INTERNAL_SERVICE_CODES)"])),
