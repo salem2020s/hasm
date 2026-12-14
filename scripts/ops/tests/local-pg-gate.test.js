@@ -8,7 +8,7 @@ const TP = path.resolve(__dirname, '..', '..', 'test-pg');
 const G = require(path.join(TP, 'local-pg-gate.js'));
 const P = 'Hasm.Database.IntegrationTests.';
 
-const SRC = `namespace X;
+const SRC = `namespace Hasm.Database.IntegrationTests;
 public class AlphaTests : B {
     [PostgresFact] public async Task A1() {}
     [PostgresRoleFact] public async Task A2() {}
@@ -87,7 +87,7 @@ test('gate FAIL: skipped / not executed, failed (reported with message), count m
 
 
 // ---- recursive discovery (subdirectories such as Lw13/)
-const SUB = 'namespace X;\npublic class LwTests : B {\n    [PostgresFact] public async Task L1() {}\n    [PostgresFact] public async Task L2() {}\n}\n';
+const SUB = 'namespace Hasm.Database.IntegrationTests;\npublic class LwTests : B {\n    [PostgresFact] public async Task L1() {}\n    [PostgresFact] public async Task L2() {}\n}\n';
 const oldFlat = (dir) => fs.readdirSync(dir).filter(n => n.endsWith('.cs')).length;   // the previous behaviour: top-level files only
 test('recursive discovery: top-level and subdirectory classes are both found; registry reconciliation and the gate treat a subdirectory class like a top-level one', () => {
   const t = tree(); fs.mkdirSync(path.join(t.src, 'Lw13', 'Deep'), { recursive: true });
@@ -101,7 +101,7 @@ test('recursive discovery: top-level and subdirectory classes are both found; re
   assert.equal(G.check(trx([['LwTests.L1', 'Passed']]), ['LwTests'], {}, t.disc()).verdict, 'FAIL');
   assert.match(G.check(trx([['LwTests.L1', 'Passed']]), ['LwTests'], { LwTests: 3 }, t.disc()).problems.join(), /differs from the 2 cases derived/);
   // a dynamic theory in a subdirectory without registry/--expect is refused exactly like a top-level one
-  fs.writeFileSync(path.join(t.src, 'Lw13', 'M.cs'), SRC.slice(SRC.indexOf('public class NewDynTests')).replace('NewDynTests', 'SubDynTests'));
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'M.cs'), 'namespace Hasm.Database.IntegrationTests;\n' + SRC.slice(SRC.indexOf('public class NewDynTests')).replace('NewDynTests', 'SubDynTests'));
   assert.match(G.check(trx([]), ['SubDynTests'], {}, t.disc()).problems.join(), /pass --expect SubDynTests=<N>/);
   // negative control: the old non-recursive scan would have seen only the top-level file
   assert.equal(oldFlat(t.src), 1); assert.ok(G.listSources(t.src).length > oldFlat(t.src));
@@ -137,6 +137,47 @@ test('recursive discovery fails closed: symlinked file or directory, duplicate c
   assert.throws(() => G.listSources(t.src), e => e.refusal && /deeper than/.test(e.message));
   // the CLI turns a refusal into exit 2
   const r = spawnSync('node', [path.join(TP, 'local-pg-gate.js'), 'discover', '--src', t.src, '--registry', t.reg], { encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /deeper than/);
+});
+
+// ---- namespace rule, block-scoped namespaces, bounds, helper-class duplicates
+const FLAT = 'Hasm.Database.IntegrationTests';
+const gateCli = (t, ...a) => spawnSync('node', [path.join(TP, 'local-pg-gate.js'), ...a, '--src', t.src, '--registry', t.reg], { encoding: 'utf8' });
+test('namespace rule: a test class in a folder-derived or missing namespace is refused early (exit 2, before any build) by discover, plan and check; flat file-scoped and block-scoped namespaces work', () => {
+  const t = tree(); fs.mkdirSync(path.join(t.src, 'Lw13')); fs.writeFileSync(path.join(t.t, 'x.trx'), trx(five));
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'L.cs'), SUB.replace('namespace ' + FLAT + ';', 'namespace ' + FLAT + '.Lw13;'));
+  assert.throws(() => G.discoverSource(t.src), e => e.refusal && /LwTests.*namespace Hasm\.Database\.IntegrationTests\.Lw13.*flat namespace/.test(e.message));
+  for (const a of [['discover'], ['plan', '--class', 'AlphaTests'], ['check', '--class', 'AlphaTests', '--trx', path.join(t.t, 'x.trx')]]) { const r = gateCli(t, ...a); assert.equal(r.status, 2, a[0] + r.stderr); assert.match(r.stderr, /flat namespace/); assert.equal(r.stdout, ''); }
+  // block-scoped folder-derived namespace is refused too (not silently invisible)
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'L.cs'), 'namespace ' + FLAT + '.Lw13\n{\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n    }\n}\n');
+  assert.throws(() => G.discoverSource(t.src), /flat namespace/);
+  // no namespace at all
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'L.cs'), 'public class LwTests : B {\n    [PostgresFact] public async Task L1() {}\n}\n');
+  assert.throws(() => G.discoverSource(t.src), /\(none\)/);
+  // block-scoped flat namespace is discovered (nested helper class at deeper indentation ignored), also in a subdirectory
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'L.cs'), 'namespace ' + FLAT + '\n{\n    public class LwTests : B {\n        [PostgresFact] public async Task L1() {}\n        [PostgresTheory]\n        [InlineData(1)] [InlineData(2)]\n        public async Task L2(int x) {}\n        internal class Hidden { [Fact] public void H() {} }\n    }\n    public class LwMoreTests : B {\n        [PostgresFact] public async Task M1() {}\n    }\n}\n');
+  const d = G.discoverSource(t.src); assert.equal(d.LwTests.cases, 3); assert.equal(d.LwTests.methods, 2); assert.ok(!d.Hidden); assert.equal(d.LwMoreTests.cases, 1); assert.equal(gateCli(t, 'discover').status, 0);
+  // a class merged from two files of one directory with different namespaces is refused (one flat, one not)
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'P.cs'), 'namespace Other.Ns;\npublic partial class LwTests : B {\n    [PostgresFact] public async Task P1() {}\n}\n');
+  assert.throws(() => G.discoverSource(t.src), /Other\.Ns/); fs.rmSync(path.join(t.src, 'Lw13', 'P.cs'));
+  // helper classes (no tests) in a wrong namespace never block
+  fs.writeFileSync(path.join(t.src, 'Lw13', 'H.cs'), 'namespace Other.Ns;\npublic class Helper { public void X() {} }\n');
+  assert.ok(G.discoverSource(t.src).LwTests);
+});
+test('same-named helper classes without tests in different directories do not block discovery; two TEST classes of one name still do', () => {
+  const t = tree(); for (const d of ['A', 'B']) { fs.mkdirSync(path.join(t.src, d)); fs.writeFileSync(path.join(t.src, d, 'H.cs'), 'namespace ' + FLAT + ';\npublic class Fixture { public void X() {} }\n'); }
+  assert.ok(G.discoverSource(t.src).AlphaTests); assert.equal(gateCli(t, 'discover').status, 0);
+  fs.writeFileSync(path.join(t.src, 'A', 'H.cs'), SUB.replace('LwTests', 'Fixture')); fs.writeFileSync(path.join(t.src, 'B', 'H.cs'), SUB.replace('LwTests', 'Fixture'));
+  assert.throws(() => G.discoverSource(t.src), /declared in two directories/);
+  fs.writeFileSync(path.join(t.src, 'B', 'H.cs'), 'namespace ' + FLAT + ';\npublic class Fixture { public void X() {} }\n');   // one with tests, one helper: not ambiguous
+  assert.equal(G.discoverSource(t.src).Fixture.file, 'A/H.cs');
+});
+test('bounds: more than 2000 directories and more than 5000 .cs files are refused', () => {
+  const t = tree(); for (let i = 0; i < 2001; i++) fs.mkdirSync(path.join(t.src, 'd' + i));
+  assert.throws(() => G.listSources(t.src), e => e.refusal && /more than 2000 directories/.test(e.message));
+  const u = tree(); for (let i = 0; i < 4999; i++) fs.writeFileSync(path.join(u.src, 'f' + i + '.cs'), '');
+  assert.equal(G.listSources(u.src).length, 5000, 'exactly 5000 files (T.cs + 4999) is allowed');
+  fs.writeFileSync(path.join(u.src, 'one-more.cs'), '');
+  assert.throws(() => G.listSources(u.src), e => e.refusal && /more than 5000 .cs files/.test(e.message));
 });
 
 // ---- the wrapper with a stub harness (needs a non-root user: the wrapper refuses root, like the real runner)

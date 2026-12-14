@@ -46,19 +46,26 @@ function listSources(srcDir) {
   walk(srcDir, "", 0);
   return files.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 }
-/** Derives per class { methods, derivable } from C# source (recursive via listSources; the same class name in two DIFFERENT directories is refused as ambiguous, within one directory it still merges as before, e.g. partial classes): a Fact = 1 case; a Theory = number of [InlineData] rows, or not derivable when it uses MemberData/ClassData. */
+const FLAT_NS = PREFIX.slice(0, -1);
+/** Derives per class { methods, derivable } from C# source (recursive via listSources): a Fact = 1 case; a Theory = number of [InlineData] rows, or not derivable when it uses MemberData/ClassData.
+ *  Namespaces: file-scoped (`namespace X;`) and block-scoped (`namespace X {`, classes at the indentation of the first class in the block) are parsed. The class-exact filter and the TRX attribution only work for the flat namespace `Hasm.Database.IntegrationTests`, so ANY test class (one with facts/theories) in another or no namespace (e.g. a folder-derived `...IntegrationTests.Lw13`) is refused (exit 2) before any build or cluster.
+ *  The same class name is merged within one directory (partial classes across files, as before). The same name in two DIFFERENT directories is refused when both declarations contain tests (ambiguous filter key); same-named helper classes without tests never block discovery. */
 function discoverSource(srcDir) {
-  const out = {};
+  const decls = {};   // key: class + NUL + directory
   for (const f of listSources(srcDir)) {
-    let cls = null, kind = null, rows = 0, dyn = false;
-    const flush = () => { if (cls && kind) { if (kind === "fact") out[cls].cases += 1; else if (dyn) { out[cls].derivable = false; out[cls].dynamic_theories += 1; } else out[cls].cases += rows; out[cls].methods += 1; } kind = null; rows = 0; dyn = false; };
+    let cls = null, d = null, kind = null, rows = 0, dyn = false, ns = null, block = false, indent = null;
+    const dir = path.posix.dirname(f);
+    const flush = () => { if (d && kind) { if (kind === "fact") d.cases += 1; else if (dyn) { d.derivable = false; d.dynamic_theories += 1; } else d.cases += rows; d.methods += 1; } kind = null; rows = 0; dyn = false; };
     for (const line of fs.readFileSync(path.join(srcDir, ...f.split("/")), "utf8").split(/\r?\n/)) {
-      const c = line.match(/^(?:public|internal)\s+(?:sealed\s+|static\s+|abstract\s+|partial\s+)*class\s+([A-Za-z0-9_]+)/);
-      if (c) {
-        flush(); cls = c[1];
-        const dir = path.posix.dirname(f);
-        if (!out[cls]) out[cls] = { file: f, dir, methods: 0, cases: 0, derivable: true, dynamic_theories: 0 };
-        else if (out[cls].dir !== dir) throw refuse(`${cls}: declared in two directories (${out[cls].file} and ${f}): ambiguous class name (refused)`);
+      const fs_ = line.match(/^namespace\s+([A-Za-z0-9_.]+)\s*;/);
+      const bs = !fs_ && line.match(/^\s*namespace\s+([A-Za-z0-9_.]+)\s*(\{.*)?$/);
+      if (fs_ || bs) { flush(); cls = null; d = null; ns = (fs_ || bs)[1]; block = !!bs; indent = null; continue; }
+      const c = line.match(/^(\s*)(?:public|internal)\s+(?:sealed\s+|static\s+|abstract\s+|partial\s+)*class\s+([A-Za-z0-9_]+)/);
+      if (c && (block ? (indent === null || c[1] === indent) : c[1] === "")) {
+        flush(); if (block) indent = c[1]; cls = c[2];
+        const key = cls + "\0" + dir;
+        d = decls[key] || (decls[key] = { cls, file: f, dir, nss: new Set(), methods: 0, cases: 0, derivable: true, dynamic_theories: 0 });
+        d.nss.add(ns);
         continue;
       }
       if (!cls) continue;
@@ -69,7 +76,13 @@ function discoverSource(srcDir) {
     }
     flush();
   }
-  for (const k of Object.keys(out)) if (out[k].methods === 0) delete out[k];   // helper classes without tests
+  const out = {};
+  for (const d of Object.values(decls)) {
+    if (d.methods === 0) continue;   // helper classes without tests
+    if (d.nss.size !== 1 || !d.nss.has(FLAT_NS)) throw refuse(`${d.cls} (${d.file}): test class in namespace ${[...d.nss].map(n => n === null ? "(none)" : n).join(", ")}; the class-exact filter and the TRX attribution require exactly the flat namespace ${FLAT_NS} (not a folder-derived one such as ${FLAT_NS}.Lw13); declare "namespace ${FLAT_NS};" in that file (refused before any build)`);
+    if (out[d.cls]) throw refuse(`${d.cls}: test class declared in two directories (${out[d.cls].file} and ${d.file}): ambiguous class name (refused)`);
+    const { nss, ...rest } = d; out[d.cls] = rest;
+  }
   return out;
 }
 function discover(srcDir, registryFile) {
