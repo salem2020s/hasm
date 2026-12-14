@@ -59,6 +59,7 @@ public static class DailyTransactionEndpoints
         var format = v[9];
         if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return Lw14Http.Bad(badOption);
         var query = new DailyTransactionQuery(from.Value, to.Value, party, rep, warehouses, branch, docType, status);
+        if (LedgerReportEndpoints.IsExport(format) && !await Lw14Http.HoldsExportAsync(access, actor!.UserId, actor.CompanyId, "company.documentreports.export", true, http.RequestAborted)) return Results.Json(new { error = "forbidden" }, statusCode: 403);
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, actor!.CompanyId, actor.UserId, format!, req.Query["columns"], $"daily-transactions-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}",
                 async () => { var r = await svc.ReadAsync(actor.UserId, actor.CompanyId, query, http.RequestAborted); return r.IsOk ? ConfigResult<ReportDocument>.Ok(DailyTransactionDocuments.Create(r.Value!)) : ConfigResult<ReportDocument>.Fail(r.Status, r.Code!, null); }, req.Query["lang"]);

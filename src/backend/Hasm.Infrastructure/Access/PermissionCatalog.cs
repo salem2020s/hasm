@@ -207,7 +207,7 @@ public sealed partial class PermissionCatalog
         // CATALOG ONLY: no migration, in NO preset role (the Company Administrator is not widened; a test proves it).
         new("company.receivables", ScopeKind.Branch, [PermissionAction.View]),
         // LW-M14 wiring (T-ADM-003 step 2, lead decision D-636 under D-048; CATALOG ONLY: no migration, in NO preset role, the Company Administrator is not widened):
-        // company.documentreports.export (BRANCH, ordinary: the complete csv/xlsx/pdf dataset of the document movement and daily transaction reports) and company.allocations.view (BRANCH, ordinary: the allocation read surface).
+        // company.documentreports.export (BRANCH, ordinary; enforced on the csv/xlsx/pdf export of the document movement and daily transaction reports: the complete csv/xlsx/pdf dataset of the document movement and daily transaction reports) and company.allocations.view (BRANCH scope, PRIVILEGED until the owner reconciles Q-AR-002 Answer vs Reconciled line: the allocation read surface).
         // The Export action added to company.numbering (ordinary), company.reconciliation (privileged: the resource is) and company.stocktracking (privileged, COMPANY scope: a warehouse restriction is NOT available in this resource) is catalogue-only too.
         new("company.documentreports", ScopeKind.Branch, [PermissionAction.Export]),
         new("company.allocations", ScopeKind.Branch, [PermissionAction.View]),

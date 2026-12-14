@@ -21,7 +21,7 @@ public class PrivilegedAccessTests
     {
         // review L1 of PR #172: an explicit expected list, not a rule derived from the table under test. Changing the classification is a deliberate, reviewed change to THIS list.
         Assert.Equal(
-            ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive",
+            ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.allocations", "company.approvalpolicies", "company.attachmentquota", "company.attachmentretention", "company.attachmentssensitive",
              "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.purchasemappings", "company.purchasing.pricing", "company.reconciliation", "company.recurring", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.reverse", "company.cashtransfers.update", "company.cashvouchers.reverse", "company.cashvouchers.update", "company.imports.configure", "company.printtemplates.publish", "company.printtemplates.retire", "company.purchasing.update", "company.sales.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
@@ -71,6 +71,7 @@ public class PrivilegedAccessTests
     [InlineData("company.stockreassignment.create")]
     [InlineData("company.stockreassignment.submit")]
     [InlineData("company.stockreassignment.approve")]
+    [InlineData("company.allocations.view")]                        // LW-M14 wiring (D-636, review M-1): Q-AR-002 Reconciled line says privileged
     [InlineData("company.reconciliation.export")]                   // LW-M14 wiring (D-636): the resource is privileged, so its export code is
     [InlineData("company.stocktracking.export")]                    // LW-M14 wiring (D-636): Company scope of its privileged resource; a warehouse restriction is not available
     [InlineData("company.stockexpiry.correct")]                     // Phase 3.8C S3b (D-483): correcting an expiry date can make expired stock dispatchable again
@@ -82,7 +83,6 @@ public class PrivilegedAccessTests
     [InlineData("company.attachments.upload")]
     [InlineData("company.documentreports.export")]                  // LW-M14 wiring (D-636)
     [InlineData("company.numbering.export")]
-    [InlineData("company.allocations.view")]
     public void Their_ordinary_neighbours_stay_ordinary(string code) => Assert.False(PrivilegedAccess.IsPrivilegedPermission(code), code);
 
     [Fact]

@@ -55,6 +55,7 @@ public static class NumberingRegisterEndpoints
         if (v[5] is not null && !int.TryParse(v[5], NumberStyles.None, CultureInfo.InvariantCulture, out limit)) return Lw14Http.Bad("limit", "invalid_value");
         if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return Lw14Http.Bad(badOption);
         var query = new NumberRegisterQuery(v[0], branch, year, v[3] ?? "all");
+        if (LedgerReportEndpoints.IsExport(format) && !await Lw14Http.HoldsExportAsync(access, actor.UserId, actor.CompanyId, "company.numbering.export", false, http.RequestAborted)) return Results.Json(new { error = "forbidden" }, statusCode: 403);
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, actor.CompanyId, actor.UserId, format!, req.Query["columns"], "numbering-register",
                 async () =>
@@ -89,6 +90,7 @@ public static class NumberingRegisterEndpoints
         if (!Lw14Http.TryGuid(v[2], out var year)) return Lw14Http.Bad("fiscalYearId", "invalid_value");
         if (Lw14Http.ExportOptionsInvalid(req, format) is { } badOption) return Lw14Http.Bad(badOption);
         var query = new NumberRegisterQuery(v[0], branch, year);
+        if (LedgerReportEndpoints.IsExport(format) && !await Lw14Http.HoldsExportAsync(access, actor.UserId, actor.CompanyId, "company.numbering.export", false, http.RequestAborted)) return Results.Json(new { error = "forbidden" }, statusCode: 403);
         if (LedgerReportEndpoints.IsExport(format))
             return await LedgerReportEndpoints.ExportAsync(http, exporter, actor.CompanyId, actor.UserId, format!, req.Query["columns"], "numbering-continuity",
                 async () =>
