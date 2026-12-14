@@ -42,6 +42,8 @@ test("the guard refuses without the disposable acknowledgement, a non-loopback A
   assert.throws(() => assertDisposableTarget({ ...ok, apiUrl: "http://hasm.example.com", environmentFile: {} }), /must be https/);
   assertDisposableTarget({ ...ok, apiUrl: "https://hasm.example.com", environmentFile: {} });
   assert.throws(() => assertDisposableTarget({ ...ok, databasePort: "5432" }), /5432/);
+  assert.throws(() => assertDisposableTarget({ ...ok, databasePort: "05432" }), /5432/);   // review L-6 of LW-M12: a zero-padded port is the same port
+  assert.throws(() => assertDisposableTarget({ ...ok, databasePort: " 5432 " }), /5432/);
   assert.throws(() => assertDisposableTarget({ ...ok, env: { ...ok.env, PGPORT: "5432" } }), /5432/);
 });
 

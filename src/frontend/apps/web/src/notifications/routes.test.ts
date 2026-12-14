@@ -20,6 +20,16 @@ describe("notification routing", () => {
     expect(linkedDocument(`${base}/%2E%2E`)).toBeNull();
   });
 
+  it("maps the cheque alert's exact list link and a valid cheque ID to the protected detail route", () => {
+    const base = "/accounting/cheques";
+    expect(inboxDestination("cheque_due", "/cheques", id)).toBe(`${base}/${id}`);
+    expect(linkedDocument(`${base}/${id}`)).toEqual({ source: "cheque_due", base, id });
+    expect(inboxDestination("cheque_due", "//example.test/cheques", id)).toBeNull();
+    expect(inboxDestination("cheque_due", "/cheques", "../" + id)).toBeNull();
+    expect(inboxDestination("cheque_due", "/cheques")).toBeNull();
+    expect(linkedDocument(`${base}/${id}/extra`)).toBeNull();
+  });
+
   it("only opens allowlisted list routes for list sources", () => {
     expect(inboxDestination("retention_policy", "/company/attachment-retention", id)).toBe("/company/attachment-retention");
     expect(inboxDestination("low_stock", "/inventory/stock-balances")).toBe("/inventory/stock-balances");

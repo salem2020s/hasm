@@ -43,6 +43,8 @@ public static class UpdateActivePointer
 public static class UpdateFileSteps
 {
     public const string MarkerName = "update.open";
+    /// <summary>L-7: written into the payload folder BEFORE it is moved to <c>versions/&lt;version&gt;</c>; names the update that created the folder.</summary>
+    public const string InstallOwnerMarker = ".hasm-update-id";
 
     /// <summary><c>update.open</c> marker (D-175 step 2): created new; another update's marker refuses (<c>update_in_progress</c>). Compensation removes it only when it is ours.</summary>
     public static IUpdateStep OpenMarker() => new UpdateDelegateStep("open-marker", c => c.UpdateId,
@@ -90,6 +92,7 @@ public static class UpdateFileSteps
             if (!Directory.Exists(from)) throw new UpdateApplyException("payload_missing");
             if (Directory.Exists(to) || File.Exists(to)) throw new UpdateApplyException("version_dir_exists");
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.WriteAllText(Path.Combine(from, InstallOwnerMarker), c.UpdateId);      // L-7: the compensation removes the version folder only when it carries THIS update's marker
             Directory.Move(from, to);
             return Task.CompletedTask;
         },
@@ -97,7 +100,13 @@ public static class UpdateFileSteps
         {
             // delete the version folder only when it did NOT exist before this step (intent "existed=0;version=V", read from the journal so a resumed process needs no memory): a pre-existing folder is never ours to remove
             var m = System.Text.RegularExpressions.Regex.Match(intent, @"^existed=0;version=(\d{1,9}\.\d{1,9}\.\d{1,9})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-            if (m.Success) UpdateWorkspace.DeleteTree(TargetOf(c, m.Groups[1].Value));
+            if (m.Success)
+            {
+                var target = TargetOf(c, m.Groups[1].Value);
+                var marker = Path.Combine(target, InstallOwnerMarker);
+                // L-7: a folder created by someone else between the intent and the move (existed=0 was recorded earlier) is never ours: it carries no marker of this update
+                if (File.Exists(marker) && File.ReadAllText(marker).Trim() == c.UpdateId) UpdateWorkspace.DeleteTree(target);
+            }
             return Task.CompletedTask;
         });
 

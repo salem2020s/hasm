@@ -1,3 +1,4 @@
+using System.Reflection;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>Always run (no database needed): prove the destructive-test gate refuses unsafe targets.</summary>
@@ -233,4 +234,31 @@ public class SafetyGateTests
         Assert.Contains($"HASM_CI_PG_PORT: \"{PostgresClusterIdentity.SelfHostedCiPort}\"", win, StringComparison.Ordinal);
         Assert.Contains("if ($port -in 5432, 5433)", win, StringComparison.Ordinal);
     }
+
+    // Invariant (no PostgreSQL): classes that make the product create non-prefixed databases run alone (see NonPrefixedDatabaseCollection).
+    [Fact]
+    public void The_serial_collection_disables_parallelization()
+    {
+        var def = typeof(NonPrefixedDatabaseCollection).GetCustomAttribute<CollectionDefinitionAttribute>();
+        Assert.NotNull(def);
+        Assert.True(def!.DisableParallelization);
+    }
+
+    [Fact]
+    public void Every_test_class_that_uses_the_update_database_operations_is_in_the_serial_collection()
+    {
+        var offenders = typeof(SafetyGateTests).Assembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && t.DeclaringType is null && t.GetMembers(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Any()
+                        && t.GetNestedTypes(BindingFlags.NonPublic | BindingFlags.Public).Concat([t])
+                            .SelectMany(x => x.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Select(f => f.FieldType)
+                                .Concat(x.GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Select(p => p.PropertyType)))
+                            .Any(ft => ft.Name == "NpgsqlUpdateDatabaseOps"))
+            .Where(t => CollectionNameOf(t) != NonPrefixedDatabaseCollection.Name)
+            .Select(t => t.FullName).ToList();
+        Assert.True(offenders.Count == 0, "Classes using NpgsqlUpdateDatabaseOps outside the serial collection: " + string.Join(", ", offenders));
+        Assert.Equal(NonPrefixedDatabaseCollection.Name, CollectionNameOf(typeof(UpdateDatabaseOpsTests)));
+    }
+
+    private static string? CollectionNameOf(Type t) =>
+        t.GetCustomAttributesData().FirstOrDefault(a => a.AttributeType == typeof(CollectionAttribute))?.ConstructorArguments.FirstOrDefault().Value as string;
 }

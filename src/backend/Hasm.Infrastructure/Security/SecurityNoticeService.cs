@@ -1,4 +1,5 @@
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Identity;
 using Npgsql;
 using N = Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNotice;
 using R = Hasm.Infrastructure.SystemDatabase.SystemSchema.SecurityNoticeRead;
@@ -47,35 +48,51 @@ public sealed record SecurityNoticeView(Guid Id, DateTimeOffset CreatedAtUtc, sh
 /// Notices carry no company: they are installation-level, so there is no company dimension to leak; a company role or company permission never widens the audience. Fail closed: an empty or unknown caller id yields Forbidden, a
 /// database error is not turned into an empty list by this class. Read-only: marking a notice read needs INSERT on the read-receipt table and UPDATE on the notice table, which the runtime role does not hold (the privilege change belongs to the
 /// owner-authorized S5 write slice), so this class has no mark-read method.
-/// <para>WIRING GATE (review of batch 8, M-1; D-575): the audience query reads is_identity_administrator and is_emergency from the RAW user row. Before this service is registered in any host the audience must come from a verified row (UserRow.LoadAsync + TrustedEmergency(identityKeys), fail closed: a row that does not verify is neither an administrator nor an emergency recipient), as every other user-row decision point does. UnreadCountAsync counts at most MaxPageSize (200) notices.</para>
+/// <para>WIRING GATE (review of batch 8, M-1; D-575) SATISFIED: every host constructs the service with <see cref="IdentityKeys"/>; the audience then comes from a verified row (UserRow.IsValid + TrustedEmergency; fail closed: a row that does not verify is neither an administrator nor an emergency recipient and gets nothing). The raw-column constructors are internal (tests of the read side). UnreadCountAsync counts at most MaxPageSize (200) notices.</para>
 /// </summary>
-public sealed class SecurityNoticeService(Func<string> connectionStringFactory) : IAsyncDisposable
+public sealed class SecurityNoticeService : IAsyncDisposable
 {
-    public SecurityNoticeService(string connectionString) : this(() => connectionString) { }
+    private readonly Func<string> connectionStringFactory;
+    private readonly IdentityKeys? keys;
+
+    /// <summary>THE constructor of every host (wiring gate M-1, D-575 satisfied): the audience flags come from a user row whose integrity tag verifies under <paramref name="identityKeys"/>.</summary>
+    public SecurityNoticeService(Func<string> connectionStringFactory, IdentityKeys identityKeys) { this.connectionStringFactory = connectionStringFactory; keys = identityKeys ?? throw new ArgumentNullException(nameof(identityKeys)); }
+
+    public SecurityNoticeService(string connectionString, IdentityKeys identityKeys) : this(() => connectionString, identityKeys) { }
+
+    /// <summary>Legacy raw-row audience (tests of the read side only; internal so no host can register it: it trusts the unverified admin and emergency columns).</summary>
+    internal SecurityNoticeService(Func<string> connectionStringFactory) { this.connectionStringFactory = connectionStringFactory; }
+
+    internal SecurityNoticeService(string connectionString) : this(() => connectionString) { }
 
     public const int MaxPageSize = 200;
     public const int DefaultPageSize = 50;
 
-    private readonly Lazy<NpgsqlDataSource> dataSource = new(() => NpgsqlDataSource.Create(connectionStringFactory()));
-    public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
+    private Lazy<NpgsqlDataSource>? lazySource;
+    private Lazy<NpgsqlDataSource> dataSourceLazy => lazySource ??= new(() => NpgsqlDataSource.Create(connectionStringFactory()));
+    public ValueTask DisposeAsync() => lazySource is { IsValueCreated: true } ? lazySource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
     /// <summary>The caller's notices, newest first, bounded. <paramref name="unreadOnly"/> filters by the caller's own read state.</summary>
     public async Task<AccessResult<IReadOnlyList<SecurityNoticeView>>> ListAsync(Guid callerUserId, bool unreadOnly = false, int pageSize = DefaultPageSize, CancellationToken ct = default)
     {
         if (callerUserId == Guid.Empty) return AccessResult<IReadOnlyList<SecurityNoticeView>>.Fail(AccessStatus.Forbidden, "forbidden");
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);                       // bounded, never an error code (no new client-visible code)
-        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var conn = await dataSourceLazy.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);   // one snapshot for the audience decision and the list
+        var admin = await AdministratorAudienceAsync(conn, tx, callerUserId, ct);
+        if (admin is null) return AccessResult<IReadOnlyList<SecurityNoticeView>>.Ok([]);                          // unknown, disabled or (verified mode) unverifiable caller: nothing
         await using var cmd = new NpgsqlCommand(
-            // active caller only; the admin audience additionally needs the identity-administrator flag and not the emergency account
+            // active caller only; the admin audience (decided in code, @admin) needs the identity-administrator flag and not the emergency account
             $"SELECT n.{N.Id}, n.{N.CreatedAtUtc}, n.{N.Code}, n.{N.AudienceAdmins}, (n.{N.SubjectUserId} = u.{U.Id}), " +
             $"CASE WHEN n.{N.AudienceAdmins} THEN r.{R.NoticeId} IS NOT NULL ELSE n.{N.ReadAtUtc} IS NOT NULL END, " +
             $"CASE WHEN n.{N.AudienceAdmins} THEN n.{N.AuditEventId} ELSE NULL END " +
-            $"FROM {U.Table} u JOIN {N.Table} n ON (n.{N.AudienceUserId} = u.{U.Id}) OR (n.{N.AudienceAdmins} AND u.{U.IsIdentityAdministrator} AND NOT u.{E.IsEmergency}) " +
+            $"FROM {U.Table} u JOIN {N.Table} n ON (n.{N.AudienceUserId} = u.{U.Id}) OR (n.{N.AudienceAdmins} AND @admin) " +
             $"LEFT JOIN {R.Table} r ON r.{R.NoticeId} = n.{N.Id} AND r.{R.UserId} = u.{U.Id} " +
             $"WHERE u.{U.Id} = @u AND u.{U.State} = 0 " +
             $"AND (NOT @unread OR NOT (CASE WHEN n.{N.AudienceAdmins} THEN r.{R.NoticeId} IS NOT NULL ELSE n.{N.ReadAtUtc} IS NOT NULL END)) " +
-            $"ORDER BY n.{N.CreatedAtUtc} DESC, n.{N.Id} LIMIT @lim", conn);
+            $"ORDER BY n.{N.CreatedAtUtc} DESC, n.{N.Id} LIMIT @lim", conn, tx);
         cmd.Parameters.AddWithValue("u", callerUserId);
+        cmd.Parameters.AddWithValue("admin", admin.Value);
         cmd.Parameters.AddWithValue("unread", unreadOnly);
         cmd.Parameters.AddWithValue("lim", pageSize);
         var list = new List<SecurityNoticeView>();
@@ -87,6 +104,23 @@ public sealed class SecurityNoticeService(Func<string> connectionStringFactory) 
             list.Add(new SecurityNoticeView(r2.GetGuid(0), r2.GetFieldValue<DateTimeOffset>(1), code, ar, en, r2.GetBoolean(3), !r2.IsDBNull(4) && r2.GetBoolean(4), r2.GetBoolean(5), r2.IsDBNull(6) ? null : r2.GetGuid(6)));
         }
         return AccessResult<IReadOnlyList<SecurityNoticeView>>.Ok(list);
+    }
+
+    /// <summary>
+    /// Whether the caller belongs to the administrator audience; null when the caller must see nothing (no such user, not active, or, in verified mode, a row whose tag does not verify). Verified mode (every host): the flags are read
+    /// from the loaded row through <see cref="UserRow.IsValid"/> and <see cref="UserRow.TrustedEmergency"/> (fail closed: an unverifiable row is neither an administrator nor an emergency recipient and gets nothing).
+    /// </summary>
+    private async Task<bool?> AdministratorAudienceAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
+    {
+        if (keys is not null)
+        {
+            var row = await UserRow.LoadAsync(conn, tx, userId, forUpdate: false, ct);
+            if (row is null || row.State != 0 || !row.IsValid(keys)) return null;
+            return row.IsAdministrator && row.TrustedEmergency(keys) == false;
+        }
+        await using var q = new NpgsqlCommand($"SELECT u.{U.IsIdentityAdministrator} AND NOT u.{E.IsEmergency} FROM {U.Table} u WHERE u.{U.Id} = @u AND u.{U.State} = 0", conn, tx);
+        q.Parameters.AddWithValue("u", userId);
+        return await q.ExecuteScalarAsync(ct) is bool b ? b : null;
     }
 
     /// <summary>The number of the caller's unread notices (same audience rules as the list).</summary>

@@ -17,6 +17,8 @@ public static class StockTrackingSetup
         services.AddSingleton(sp => new TrackingBalanceManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TrackingBalanceService>(), sp.GetRequiredService<TrackingSettingsService>()));
         services.AddSingleton(sp => new TrackingTraceService(sp.GetRequiredService<CompanyDatabaseResolver>()));
         services.AddSingleton(sp => new TrackingTraceManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<TrackingTraceService>()));
+        services.AddSingleton(sp => new ExpiryCorrectionService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>()));   // Phase 3.8C S3b wiring
+        services.AddSingleton(sp => new ExpiryCorrectionManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<ExpiryCorrectionService>()));
         return services;
     }
 }
@@ -41,6 +43,7 @@ public static class StockTrackingEndpoints
         g.MapGet("/trace/lot", TraceLot);
         g.MapGet("/trace/serial", TraceSerial);
         g.MapGet("/trace/line", TraceLine);
+        app.MapExpiryCorrectionEndpoints();   // Phase 3.8C S3b: the privileged, audited expiry correction (one call from the existing Program.cs line)
     }
 
     private static IResult Bad(string field, string code) => Results.Json(new { error = "validation_failed", fields = new[] { new { field, code } } }, statusCode: 400);

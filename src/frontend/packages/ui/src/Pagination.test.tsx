@@ -21,7 +21,7 @@ const catalog = {
 afterEach(() => { document.documentElement.dir = ""; });
 
 /** A list screen: a search filter (resets paging), a selection and an unsaved note that paging must never touch. */
-function Screen({ total, onRequest, loading = false }: { total: number; onRequest?: (offset: number, limit: number) => void; loading?: boolean }) {
+function Screen({ total, onRequest, loading = false, maxOffset }: { total: number; onRequest?: (offset: number, limit: number) => void; loading?: boolean; maxOffset?: number }) {
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
   const [sel, setSel] = useState(false);
@@ -32,7 +32,7 @@ function Screen({ total, onRequest, loading = false }: { total: number; onReques
       <input aria-label="search" value={search} onChange={(e) => setSearch(e.target.value)} />
       <input aria-label="note" value={note} onChange={(e) => setNote(e.target.value)} />
       <input type="checkbox" aria-label="sel" checked={sel} onChange={(e) => setSel(e.target.checked)} />
-      <Pagination pager={pager} total={total} loading={loading} />
+      <Pagination pager={pager} total={total} loading={loading} maxOffset={maxOffset} />
     </>
   );
 }
@@ -105,6 +105,16 @@ describe("Pagination (English, LTR)", () => {
     expect(range()).toBe("51–100 of 120");
     await userEvent.click(btn("First page"));
     expect(range()).toBe("1–50 of 120");
+  });
+  it("caps available pages at the last supported offset and keeps the server total", async () => {
+    const seen = vi.fn();
+    mount(<Screen total={145432} maxOffset={100025} onRequest={seen} />);
+    await userEvent.click(btn("Last page"));
+    expect(seen).toHaveBeenLastCalledWith(100000, 50);
+    expect(range()).toBe("100001–100050 of 145432");
+    expect(screen.getByTestId("paging-progress")).toHaveTextContent("Page 2001 of 2001");
+    expect(btn("Next page")).toBeDisabled();
+    expect(btn("Last page")).toBeDisabled();
   });
   it("requests the right offset and limit for every page move", async () => {
     const seen = vi.fn();

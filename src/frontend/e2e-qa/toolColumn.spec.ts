@@ -227,3 +227,38 @@ for (const locale of ["ar", "en"] as const) for (const vp of WORKSPACE_VIEWPORTS
     expect(r.ch, "28vh cap kept").toBeLessThanOrEqual(Math.round(0.28 * r.vh) + 24);   // content-box: cap + the section padding
   });
 }
+
+for (const locale of ["ar", "en"] as const) {
+  test(`workspace tool column is content-sized and keeps its selected width · ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await enter(page, locale, "journal");
+    await toggle(page, "calculator-side");
+    await toggle(page, "learning");
+    await toggle(page, "info");
+
+    const column = page.getByTestId("workspace-secondary");
+    const slider = column.getByRole("slider");
+    await expect(column.getByTestId("calculator")).toBeVisible();
+    const geometry = await column.evaluate((element) => {
+      const header = element.querySelector(".workspace-region-header")!;
+      const body = element.querySelector("#workspace-secondary-body")!;
+      return {
+        column: element.getBoundingClientRect().height,
+        header: header.getBoundingClientRect().height,
+        body: body.getBoundingClientRect().height,
+        bottom: element.getBoundingClientRect().bottom,
+        viewport: window.innerHeight,
+      };
+    });
+    expect(Math.abs(geometry.column - geometry.header - geometry.body), "column ends with its contents").toBeLessThanOrEqual(2);
+    expect(geometry.bottom, "column does not stretch to the tall viewport").toBeLessThan(geometry.viewport);
+
+    await slider.fill("384");
+    await expect(slider).toHaveValue("384");
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("hasm.pref.v1.workspace.layout") ?? "{}").secondary?.size)).toBe(384);
+    await page.reload();
+    await expect(slider).toHaveValue("384");
+    await expect(column.getByTestId("calculator")).toBeVisible();
+    console.log("TOOL-COLUMN", JSON.stringify({ locale, ...geometry, restoredWidth: 384 }));
+  });
+}

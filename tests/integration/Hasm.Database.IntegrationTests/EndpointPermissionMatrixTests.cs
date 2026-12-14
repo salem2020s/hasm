@@ -138,6 +138,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         U("/api/v1/company/negative-stock/settings"), U("/api/v1/company/negative-stock/items/{itemId:guid}"), P("/api/v1/company/stock-documents/{id:guid}/negative-exception/approvals"),
         // stock tracking (Phase 3.8C S5): the tracking settings window; the privileged company.stocktracking.configure permission is in no preset, pinned by StockTrackingApiTests
         U("/api/v1/company/stock-tracking/settings"),
+        // stock tracking, expiry correction (Phase 3.8C S3b wiring): the privileged company.stockexpiry.correct permission is in no preset, pinned by ExpiryCorrectionApiTests
+        P("/api/v1/company/stock-tracking/expiry-corrections/"),
         // numbering
         U("/api/v1/company/numbering/{docType}"),
         // parties, party roles, sales representatives
@@ -167,6 +169,12 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/cash-vouchers/"), U("/api/v1/company/cash-vouchers/{id:guid}"), P("/api/v1/company/cash-vouchers/{id:guid}/submit"), P("/api/v1/company/cash-vouchers/{id:guid}/cancel"), P("/api/v1/company/cash-vouchers/{id:guid}/approve"), P("/api/v1/company/cash-vouchers/{id:guid}/reverse"),
         // cash transfers without posting (Phase 3.14 S3a): branch-scoped through the branch of both cash accounts; the branch scope and the separate permissions are pinned by CashTransferAccessTests
         P("/api/v1/company/cash-transfers/"), U("/api/v1/company/cash-transfers/{id:guid}"), P("/api/v1/company/cash-transfers/{id:guid}/submit"), P("/api/v1/company/cash-transfers/{id:guid}/cancel"), P("/api/v1/company/cash-transfers/{id:guid}/approve"), P("/api/v1/company/cash-transfers/{id:guid}/reverse"),
+        // LW-M12 intake: print templates and document printing, bank reconciliation, recurring documents (company scope; the permission check precedes every body, query and load; the codes are in no preset role)
+        P("/api/v1/company/print/templates/"), P("/api/v1/company/print/templates/{id:guid}/check"), P("/api/v1/company/print/templates/{id:guid}/versions"), P("/api/v1/company/print/templates/{id:guid}/retire"), P("/api/v1/company/print/templates/{id:guid}/reactivate"),
+        P("/api/v1/company/print/documents/{documentType}/{documentId:guid}/print"),
+        P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/sessions"), P("/api/v1/company/bank-reconciliation/accounts/{bankAccountId:guid}/statements"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/matches"),
+        P("/api/v1/company/bank-reconciliation/matches/{matchId:guid}/void"), P("/api/v1/company/bank-reconciliation/sessions/{sessionId:guid}/review"), P("/api/v1/company/bank-reconciliation/flags/{flagId:guid}/acknowledge"),
+        P("/api/v1/company/recurring/runs/{runId:guid}/retry"), P("/api/v1/company/recurring/templates/{templateId:guid}/preview"),
     ];
 
     /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Empty: every mutating route is covered (the two stock posting routes joined the matrix).</summary>
