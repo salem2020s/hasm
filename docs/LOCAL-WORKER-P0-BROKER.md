@@ -35,7 +35,7 @@ d) R4 `no-tags` (tag, include `~ALL`, enforcement Active, bypass owner/Cloud App
 Each ruleset is verified by the negative tests in `docs/LOCAL-WORKER-P0-VALIDATION.md` (P0-3 rows N1..N6); until they pass, treat the broker as "detect and quarantine" only.
 
 ## 5. Installation (owner, PowerShell 5.1, Windows)
-Pins (SHA-256 of the files at commit `9e04c516a8d8c27e560e394759f2ccab6ad0dea1` of branch `claude/broker-single-worker`; recompute on the exact reviewed head, a different hash means STOP):
+Pins (SHA-256 of the files at the merge of `claude/finish-binary-policy` 32d78775 (binary-policy.js) into `claude/broker-single-worker`; other files unchanged since 9e04c516; recompute on the exact reviewed head, a different hash means STOP):
 ```
 8445935e7d1c0a79a1663067968773aea15e64d7b51b887eef1d778cb100b113  Install-HasmBroker.ps1
 bc916c80ed529dd5f9cf13e72d8e1d91369870a2a7b991caa28eb1b35b761650  Reserve-HasmPackage.ps1
@@ -44,7 +44,7 @@ e8d2ffc708dbec0cbbb6ac9ec1e2d1850b18b26530cda0771800efc18377234c  broker-run.js
 20a8b27aa19584c1b0a8a6782b5c9ceab5c4d3e85e47eddfab28cdb3224098b9  broker-core.js
 c290a9c98d2fab3cb890068f191530b72a64035042ec80dcf096261eb8640df3  broker-reserve.js
 57235c55c97cb92927c069fa55e8051d2defdc3f17e2315a51b38ba4be12aabe  broker-app-credential.js
-7a6d4a9f2de49f077cab5ff142d15c5385c5aee32777fc77471f413e7609308f  binary-policy.js
+0819b8e37483b13aa3ea312adeaef5984a52fcc05b6f7fd3591bb81f1343dfe8  binary-policy.js
 783dfd57b3e4c47e7db55c52db53bc5ff3e3dfe5e805e7cfc15530aef214664a  submit.sh
 a46ee9ae7c37cd8cd64fdaca1a39ae2fea5bc02e6f78cf36632239d6cd76cd8b  setup.sh
 2f410c97e72c3ceb77f66301d97b945900e53bcbd58be461a985b6e31507285e  finish.sh
@@ -52,7 +52,7 @@ a46ee9ae7c37cd8cd64fdaca1a39ae2fea5bc02e6f78cf36632239d6cd76cd8b  setup.sh
 ```powershell
 # 0. verify the pins (run in the Windows repository checkout of the reviewed commit; every line must print True)
 $d = 'C:\HASM\Repository\scripts\ops\local-worker'
-$pins = @{ 'Install-HasmBroker.ps1'='8445935e7d1c0a79a1663067968773aea15e64d7b51b887eef1d778cb100b113'; 'Reserve-HasmPackage.ps1'='bc916c80ed529dd5f9cf13e72d8e1d91369870a2a7b991caa28eb1b35b761650'; 'Test-HasmBroker.ps1'='119f02395105e6e0cb595e8cdbadcc0e6d4eaa64eb978c6c13528c32b33184ce'; 'broker-run.js'='e8d2ffc708dbec0cbbb6ac9ec1e2d1850b18b26530cda0771800efc18377234c'; 'broker-core.js'='20a8b27aa19584c1b0a8a6782b5c9ceab5c4d3e85e47eddfab28cdb3224098b9'; 'broker-reserve.js'='c290a9c98d2fab3cb890068f191530b72a64035042ec80dcf096261eb8640df3'; 'broker-app-credential.js'='57235c55c97cb92927c069fa55e8051d2defdc3f17e2315a51b38ba4be12aabe'; 'binary-policy.js'='7a6d4a9f2de49f077cab5ff142d15c5385c5aee32777fc77471f413e7609308f' }
+$pins = @{ 'Install-HasmBroker.ps1'='8445935e7d1c0a79a1663067968773aea15e64d7b51b887eef1d778cb100b113'; 'Reserve-HasmPackage.ps1'='bc916c80ed529dd5f9cf13e72d8e1d91369870a2a7b991caa28eb1b35b761650'; 'Test-HasmBroker.ps1'='119f02395105e6e0cb595e8cdbadcc0e6d4eaa64eb978c6c13528c32b33184ce'; 'broker-run.js'='e8d2ffc708dbec0cbbb6ac9ec1e2d1850b18b26530cda0771800efc18377234c'; 'broker-core.js'='20a8b27aa19584c1b0a8a6782b5c9ceab5c4d3e85e47eddfab28cdb3224098b9'; 'broker-reserve.js'='c290a9c98d2fab3cb890068f191530b72a64035042ec80dcf096261eb8640df3'; 'broker-app-credential.js'='57235c55c97cb92927c069fa55e8051d2defdc3f17e2315a51b38ba4be12aabe'; 'binary-policy.js'='0819b8e37483b13aa3ea312adeaef5984a52fcc05b6f7fd3591bb81f1343dfe8' }
 $pins.GetEnumerator() | ForEach-Object { '{0} {1}' -f $_.Key, ((Get-FileHash -LiteralPath (Join-Path $d $_.Key) -Algorithm SHA256).Hash.ToLower() -eq $_.Value) }
 # CRLF note: if git autocrlf changed line endings the hashes differ; use a checkout with core.autocrlf=false.
 # 1. self-test (no network, no credential): must print BROKER VALIDATION PASS
