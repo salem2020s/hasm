@@ -16,6 +16,11 @@ const MiB = 1048576;
 const LIMITS = { image: 5 * MiB, svg: MiB, font: 5 * MiB, pdf: 10 * MiB, ooxml: 10 * MiB, maxFiles: 200, maxTotal: 64 * MiB };
 const EXT = { png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", ico: "ico", cur: "ico", woff: "woff", woff2: "woff2", ttf: "sfnt", otf: "sfnt", pdf: "pdf", svg: "svg",
   docx: "ooxml", xlsx: "ooxml", pptx: "ooxml", dotx: "ooxml", xltx: "ooxml", potx: "ooxml" };
+// STAGED, FAIL-CLOSED ROLLOUT (owner decision 2026-12-14 allows these asset types in principle). Only types with a simple, strong structural validator and no active
+// content are ENABLED; pdf, ooxml (docx/xlsx/pptx and templates) and svg are refused with STAGED_REASON until their validators are hardened (fuzzed, or replaced by a vetted parser or
+// sandbox: docs/VERIFICATION-BACKLOG.md V-61). Switching a type on is an explicit, reviewed edit of this constant (a test pins it).
+const ENABLED_TYPES = Object.freeze(["png", "jpeg", "gif", "webp", "ico", "woff", "woff2", "sfnt"]);
+const STAGED_REASON = "type allowed in principle by owner decision 2026-12-14 but its validator is not yet hardened: refused (fail closed)";
 const KIND_LIMIT = { png: "image", jpeg: "image", gif: "image", webp: "image", ico: "image", woff: "font", woff2: "font", sfnt: "font", pdf: "pdf", svg: "svg", ooxml: "ooxml" };
 const MAIN_PART = { docx: "word/document.xml", dotx: "word/document.xml", xlsx: "xl/workbook.xml", xltx: "xl/workbook.xml", pptx: "ppt/presentation.xml", potx: "ppt/presentation.xml" };
 const REFUSED_EXT = /\.(exe|dll|so|dylib|sys|msi|jar|class|wasm|node|o|obj|a|lib|com|scr|bat|cmd|ps1|sh|vbs|js|zip|7z|tar|tgz|gz|rar|bz2|xz|cab|iso|dmg|img|vhd|vhdx|vmdk|db|sqlite|sqlite3|mdb|accdb|pgdump|dump|bak|pfx|p12|pem|key|kdbx|jks|keystore|docm|xlsm|pptm|dotm|xltm|potm|xlam|ppam|ppsm|sldm|svgz)$/i;
@@ -81,7 +86,7 @@ function pngAncillary(t, body, st) {
   if (t === "eXIf") { if (body.length > 65536 || !(starts(body, [0x49, 0x49, 0x2a, 0]) || starts(body, [0x4d, 0x4d, 0, 0x2a]))) no("PNG: eXIf chunk over 64 KiB or not an EXIF header"); scanSecrets(body, "PNG eXIf chunk"); return; }
   if (t === "iCCP") {
     if (body.length > 65536) no("PNG: iCCP profile over 64 KiB"); const z = body.indexOf(0); if (z < 1 || z > 79 || !/^[\x20-\x7e\xa1-\xff]+$/.test(body.toString("latin1", 0, z)) || body[z + 1] !== 0) no("PNG: iCCP name or method invalid");
-    const prof = inflateExact(body.subarray(z + 2), 1048576, "PNG iCCP profile"); if (prof.length < 128 || execMagic(prof)) no("PNG: iCCP profile invalid"); scanSecrets(prof, "PNG iCCP profile"); return;
+    const prof = inflateExact(body.subarray(z + 2), 1048576, "PNG iCCP profile"); if (prof.length < 128 || prof.toString("latin1", 36, 40) !== "acsp" || execMagic(prof)) no("PNG: iCCP profile invalid (no acsp signature)"); scanSecrets(prof, "PNG iCCP profile"); return;
   }
   no(`PNG: chunk type not allowed: ${t}`);
 }
@@ -128,6 +133,7 @@ function jpegParse(d) {
     if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
     if (i + 4 > d.length) no("JPEG: truncated");
     const ln = d.readUInt16BE(i + 2); if (ln < 2 || i + 2 + ln > d.length) no("JPEG: bad segment length");
+    if (m === 0xfe && ln > 1024) no("JPEG: COM segment over 1 KiB");
     if ((m >= 0xe0 && m <= 0xef) || m === 0xfe) { meta += ln; if (ln > 65535 || meta > 262144) no("JPEG: APP/COM segments over the cap"); }
     if ((m >= 0xc0 && m <= 0xcf) && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) sof = true;
     i += 2 + ln;
@@ -147,7 +153,7 @@ function gifParse(d) {
     if (i >= d.length) no("GIF: truncated");
     const b = d[i++];
     if (b === 0x3b) break;
-    if (b === 0x21) { i++; skip(); } else if (b === 0x2c) {
+    if (b === 0x21) { const lab = d[i++], st = i; if (lab === 0x01) no("GIF: plain-text extension"); skip(); if (lab !== 0xf9 && i - st > 1024) no("GIF: comment/application extension over 1 KiB"); } else if (b === 0x2c) {
       if (i + 9 > d.length) no("GIF: truncated"); const lf = d[i + 8]; i += 9 + (lf & 0x80 ? 3 * (1 << ((lf & 7) + 1)) : 0); i++; skip(); frames++;
     } else no("GIF: bad block");
   }
@@ -343,6 +349,7 @@ function classify(p, bytes, opts = {}) {
     const m = /\.([^./]+)$/.exec(p); const ext = m ? m[1] : "";
     if (REFUSED_EXT.test(p)) no(`file type not allowed (${ext})`);
     const kind = EXT[ext]; if (!kind) no(ext === ext.toLowerCase() ? `unknown or disallowed binary type (.${ext})` : "extension must be lower case");
+    if (!(opts.enabled || ENABLED_TYPES).includes(kind)) no(STAGED_REASON);
     if (d.length === 0) no("empty file"); if (d.length > LIMITS[KIND_LIMIT[kind]]) no(`over the ${KIND_LIMIT[kind]} size limit of ${LIMITS[KIND_LIMIT[kind]] / MiB} MiB`);
     const em = execMagic(d); if (em && !(kind === "svg" || kind === "ooxml")) no(`content is an ${em}`);
     if (kind === "ooxml") { if (!starts(d, [0x50, 0x4b, 0x03, 0x04])) no("not a ZIP-based document (magic)"); ooxmlParse(d, ext); } else {
@@ -358,7 +365,8 @@ const git = (repo, args, o = {}) => execFileSync("git", ["-c", "core.attributesF
 const BIN_MAGIC = [[0x7f, 0x45, 0x4c, 0x46], [0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xce, 0xfa, 0xed, 0xfe], [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0, 0x61, 0x73, 0x6d], [0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x05, 0x06],
   [0x1f, 0x8b, 8], [0x37, 0x7a, 0xbc, 0xaf], [0xfd, 0x37, 0x7a, 0x58], [0xd0, 0xcf, 0x11, 0xe0], [0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], ascii("GIF8"), ascii("%PDF-"), ascii("SQLite format"), ascii("Rar!"), ascii("MSCF")];
 // content decides, never git's attribute-dependent text/binary guess: NUL byte, a binary magic, or an asset/archive/key extension
-const isBinaryContent = (b) => b.subarray(0, 8000).includes(0) || BIN_MAGIC.some((m) => starts(b, m)) || (b.length > 262 && b.toString("latin1", 257, 262) === "ustar");
+const NOT_TEXT = (b) => { if (b.includes(0)) return true; try { new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return true; } return /[\x01-\x08\x0b\x0e-\x1f\x7f]/.test(b.toString("latin1")); };
+const isBinaryContent = (b) => NOT_TEXT(b) || BIN_MAGIC.some((m) => starts(b, m)) || (b.length > 262 && b.toString("latin1", 257, 262) === "ustar");
 const BAD_BASENAME = /(^|\/)(\.gitattributes|\.gitmodules)$/;
 // checkRange classifies EVERY blob added or modified by EVERY commit of base..head (the exported bundle carries all of them), not only the final tree.
 // collect: do not stop at the first refusal; results[] lists every classified file (for the owner report).
@@ -393,7 +401,7 @@ function checkRange({ repo, base, head, allowed, protectedRe, collect = false })
   return { ok: true, files, bytes, items, results };
 }
 
-module.exports = { classify, checkRange, matchGlob, SECRET_RULES, LIMITS, EXT, SENSITIVE };
+module.exports = { ENABLED_TYPES, STAGED_REASON, classify, checkRange, matchGlob, SECRET_RULES, LIMITS, EXT, SENSITIVE };
 if (require.main === module) {
   const a = process.argv.slice(2), o = {}; if (a[0] !== "check" && a[0] !== "report") { console.error("usage: binary-policy.js check --repo D --base SHA --head SHA --allowed FILE --protected ERE"); process.exit(2); }
   for (let i = 1; i < a.length; i += 2) o[a[i].replace(/^--/, "")] = a[i + 1];
