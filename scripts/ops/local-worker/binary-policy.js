@@ -60,23 +60,46 @@ function zipEocdAtEnd(b) {   // a ZIP end-of-central-directory record that reach
 }
 
 // ---- PNG
-const PNG_OK = new Set(["IHDR", "PLTE", "IDAT", "IEND", "pHYs", "sRGB", "gAMA", "cHRM", "tRNS", "bKGD", "tIME", "tEXt"]);
+const PNG_PLAIN = new Set(["IHDR", "PLTE", "IDAT", "IEND", "pHYs", "sRGB", "gAMA", "cHRM", "tRNS", "bKGD", "tIME", "sBIT", "cICP", "mDCV", "cLLI"]);
+const PNG_TEXT = new Set(["tEXt", "zTXt", "iTXt"]);
+function inflateExact(buf, cap, what) {   // the zlib stream must consume exactly the given bytes (no data hidden after its end) and stay under the cap
+  let r; try { r = zlib.inflateSync(buf, { maxOutputLength: cap, info: true }); } catch { no(`${what}: not valid zlib data or larger than ${cap} bytes`); }
+  if (r.engine.bytesWritten !== buf.length) no(`${what}: data after the end of the zlib stream`); return r.buffer;
+}
+function pngAncillary(t, body, st) {
+  if (PNG_TEXT.has(t)) {
+    if (body.length > 4096 || ++st.text > 16) no(`PNG: ${t} chunk over the cap (4 KiB each, 16 in total)`);
+    let text;
+    if (t === "tEXt") { const z = body.indexOf(0); if (z < 1 || z > 79) no("PNG: tEXt keyword invalid"); text = body.subarray(z + 1); } else if (t === "zTXt") {
+      const z = body.indexOf(0); if (z < 1 || z > 79 || body[z + 1] !== 0) no("PNG: zTXt keyword or method invalid"); text = inflateExact(body.subarray(z + 2), 65536, "PNG zTXt");
+    } else {
+      const z = body.indexOf(0); if (z < 1 || z > 79 || z + 3 > body.length) no("PNG: iTXt keyword invalid"); const cf = body[z + 1]; if (cf > 1 || body[z + 2] !== 0) no("PNG: iTXt flags invalid");
+      const l = body.indexOf(0, z + 3); const tr = l < 0 ? -1 : body.indexOf(0, l + 1); if (l < 0 || tr < 0) no("PNG: iTXt structure invalid"); text = body.subarray(tr + 1); if (cf === 1) text = inflateExact(text, 65536, "PNG iTXt");
+    }
+    scanSecrets(text, `PNG ${t} chunk`); scanSecrets(body, `PNG ${t} chunk`); return;
+  }
+  if (t === "eXIf") { if (body.length > 65536 || !(starts(body, [0x49, 0x49, 0x2a, 0]) || starts(body, [0x4d, 0x4d, 0, 0x2a]))) no("PNG: eXIf chunk over 64 KiB or not an EXIF header"); scanSecrets(body, "PNG eXIf chunk"); return; }
+  if (t === "iCCP") {
+    if (body.length > 65536) no("PNG: iCCP profile over 64 KiB"); const z = body.indexOf(0); if (z < 1 || z > 79 || !/^[\x20-\x7e\xa1-\xff]+$/.test(body.toString("latin1", 0, z)) || body[z + 1] !== 0) no("PNG: iCCP name or method invalid");
+    const prof = inflateExact(body.subarray(z + 2), 1048576, "PNG iCCP profile"); if (prof.length < 128 || execMagic(prof)) no("PNG: iCCP profile invalid"); scanSecrets(prof, "PNG iCCP profile"); return;
+  }
+  no(`PNG: chunk type not allowed: ${t}`);
+}
 function pngParse(d) {
   if (!starts(d, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) no("not a PNG (magic)");
-  let i = 8, k = 0, ihdr = null, end = false; const idat = []; let lastIdat = -2; let nText = 0;
+  let i = 8, k = 0, ihdr = null, end = false; const idat = []; let lastIdat = -2; const st = { text: 0 };
   while (i < d.length) {
     if (end) no("PNG: data after IEND");
     if (i + 12 > d.length) no("PNG: truncated chunk");
     const ln = d.readUInt32BE(i), t = d.toString("latin1", i + 4, i + 8);
-    if (ln > 0x7fffffff || i + 12 + ln > d.length) no("PNG: truncated chunk");
+    if (ln > 0x7fffffff || i + 12 + ln > d.length) no(`PNG: truncated chunk ${t}`);
     const body = d.subarray(i + 8, i + 8 + ln);
-    if (crc(d.subarray(i + 4, i + 8 + ln)) !== d.readUInt32BE(i + 8 + ln)) no("PNG: bad chunk CRC");
-    if (!PNG_OK.has(t)) no(`PNG: chunk type not allowed: ${t}`);
+    if (crc(d.subarray(i + 4, i + 8 + ln)) !== d.readUInt32BE(i + 8 + ln)) no(`PNG: bad chunk CRC (chunk ${t} #${k})`);
     if (k === 0 && t !== "IHDR") no("PNG: IHDR is not first");
     if (t === "IHDR") { if (k !== 0 || ln !== 13) no("PNG: bad IHDR"); ihdr = { w: body.readUInt32BE(0), h: body.readUInt32BE(4), bd: body[8], ct: body[9], cm: body[10], fm: body[11], il: body[12] }; }
-    if (t === "tEXt") { nText++; if (ln > 1024 || nText > 8 || body.includes(0x00, body.indexOf(0x00) + 1) || !/^[\x20-\x7e\x00]*$/.test(body.toString("latin1"))) no("PNG: tEXt chunk over the small cap or not plain text"); scanSecrets(body, "PNG text chunk"); }
-    if (t === "IDAT") { if (lastIdat !== -2 && lastIdat !== k - 1) no("PNG: IDAT chunks not contiguous"); lastIdat = k; idat.push(body); }
-    if (t === "IEND") { if (ln !== 0) no("PNG: IEND not empty"); end = true; }
+    else if (t === "IDAT") { if (lastIdat !== -2 && lastIdat !== k - 1) no("PNG: IDAT chunks not contiguous"); lastIdat = k; idat.push(body); }
+    else if (t === "IEND") { if (ln !== 0) no("PNG: IEND not empty"); end = true; }
+    else if (PNG_PLAIN.has(t)) { if (ln > 4096 && t !== "PLTE" && t !== "tRNS") no(`PNG: chunk ${t} too large`); } else pngAncillary(t, body, st);
     i += 12 + ln; k++;
   }
   if (!end || !ihdr || !idat.length) no("PNG: missing IHDR, IDAT or IEND");
@@ -89,8 +112,7 @@ function pngParse(d) {
   let exp = 0;
   if (il === 0) exp = h * row(w);
   else for (const [xs, ys, dx, dy] of [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]) { const pw = Math.ceil((w - xs) / dx), ph = Math.ceil((h - ys) / dy); if (pw > 0 && ph > 0) exp += ph * row(pw); }
-  let out;
-  try { out = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: exp + 1 }); } catch (e) { no("PNG: IDAT is not valid zlib data or larger than the header implies"); }
+  const out = inflateExact(Buffer.concat(idat), exp + 1, "PNG IDAT");
   if (out.length !== exp) no("PNG: IDAT size does not match the header");
 }
 // ---- JPEG
@@ -180,36 +202,66 @@ function fontParse(d, kind) {
 }
 // ---- PDF
 const PDF_BAD = /\/(JavaScript|JS|Launch|OpenAction|AA|EmbeddedFile|EmbeddedFiles|RichMedia|XFA|Encrypt|SubmitForm|ImportData|GoToR|GoToE|Movie|Sound|Rendition|Crypt)(?![A-Za-z0-9])/;
-function pdfScanText(t) { const m = PDF_BAD.exec(t); if (m) no(`PDF: active or embedded content (/${m[1]})`); if (/\/[A-Za-z0-9_.-]*#[0-9A-Fa-f]{2}/.test(t)) no("PDF: obfuscated name (#xx escape)"); }
+function pdfScanText(t) {
+  if (/\/[A-Za-z0-9_.-]*#[0-9A-Fa-f]{2}/.test(t)) no("PDF: obfuscated name (#xx escape)");
+  const m = PDF_BAD.exec(t); if (m) no(`PDF: active or embedded content (/${m[1]})`);
+}
+const PDF_IMAGE_FILTERS = new Set(["DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode"]);
 function pdfParse(d) {
   if (d.toString("latin1", 0, 5) !== "%PDF-") no("not a PDF (magic)");
   const t = d.toString("latin1"); const e = t.lastIndexOf("%%EOF"); if (e < 0 || t.slice(e + 5).trim() !== "" || t.length - e > 1024) no("PDF: no %%EOF at the end (or trailing data)");
   if (zipEocdAtEnd(d)) no("PDF: also a ZIP archive (polyglot)");
   pdfScanText(t); scanSecrets(d, "PDF");
-  for (const m of t.matchAll(/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/g)) for (const n of m[1].match(/\/[A-Za-z0-9]+/g)) if (!["/FlateDecode", "/DCTDecode", "/JPXDecode", "/CCITTFaxDecode", "/JBIG2Decode", "/Fl", "/DCT"].includes(n)) no(`PDF: filter not allowed (${n})`);
-  let re = /stream\r?\n/g, m, budget = 64 * MiB;
+  for (const fm of t.matchAll(/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/g)) for (const n of fm[1].match(/\/[A-Za-z0-9]+/g)) if (!["FlateDecode", "Fl", ...PDF_IMAGE_FILTERS].includes(n.slice(1))) no(`PDF: filter not allowed or not decodable (${n})`);
+  // every stream: `stream` is a keyword only right after a dictionary (`>>`); the dictionary is read back to its matching `<<`
+  const re = />>[ \t\r\n\f\0]*stream(?:\r\n|\n|\r)/g; let m, budget = 64 * MiB, n = 0;
   while ((m = re.exec(t))) {
     const s = m.index + m[0].length, en = t.indexOf("endstream", s); if (en < 0) no("PDF: stream without endstream");
-    try { const o = zlib.inflateSync(d.subarray(s, en), { maxOutputLength: 32 * MiB }); budget -= o.length; if (budget < 0) no("PDF: decompressed content too large"); const ot = o.toString("latin1"); if (o.length < 4 * MiB || /^[\x09\x0a\x0d\x20-\x7e]/.test(ot)) pdfScanText(ot); scanSecrets(o.length < 4 * MiB ? o : o.subarray(0, 4 * MiB), "PDF stream"); } catch (x) { if (x instanceof Refuse) throw x; }
-    re.lastIndex = en;
+    let depth = 0, b = m.index + 2, ds = -1; for (let i = m.index + 1; i >= 1; i--) { const two = t.slice(i - 1, i + 1); if (two === ">>") { depth++; i--; } else if (two === "<<") { depth--; i--; if (depth === 0) { ds = i; break; } } }
+    if (ds < 0) no("PDF: stream dictionary not found"); void b; const dict = t.slice(ds, m.index + 2); if (++n > 5000) no("PDF: too many streams");
+    if (/\/Predictor\s+(?!1\b)\d+/.test(dict) && !/\/Type\s*\/XRef\b/.test(dict)) no("PDF: stream with a predictor (cannot be fully decoded)");
+    const fm = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict); const filters = fm ? fm[1].match(/\/[A-Za-z0-9]+/g).map((x) => x.slice(1)) : [];
+    if (filters.length > 3) no("PDF: filter chain too deep");
+    let data = d.subarray(s, en), last = null;
+    for (let fi = 0; fi < filters.length; fi++) {
+      const f = filters[fi];
+      if (f === "FlateDecode" || f === "Fl") { try { data = zlib.inflateSync(data, { maxOutputLength: 32 * MiB }); } catch { no("PDF: a Flate stream cannot be decoded (fail closed)"); } budget -= data.length; if (budget < 0) no("PDF: decoded content over 64 MiB"); }
+      else if (PDF_IMAGE_FILTERS.has(f) && fi === filters.length - 1) { last = f; }
+      else no(`PDF: filter not allowed or not decodable (/${f})`);
+    }
+    if (last) continue;
+    if (filters.length === 0 && !/\/ObjStm\b/.test(dict)) continue;   // unfiltered stream bytes are inside the raw scan above
+    const text = data.toString("latin1");
+    if (/\/ObjStm\b/.test(dict) || !data.includes(0)) { pdfScanText(text); scanSecrets(data.length < 4 * MiB ? data : data.subarray(0, 4 * MiB), "PDF stream"); }
   }
 }
-// ---- SVG (text, sanitised)
+// ---- SVG (text, sanitised by tokenised tags and attributes, namespace-prefix agnostic)
+const SVG_BAD_EL = new Set(["script", "foreignobject", "iframe", "embed", "object", "handler", "listener", "set", "animate", "animatetransform", "animatemotion", "applet", "frame", "frameset", "meta", "link", "base"]);
 function svgParse(d) {
   let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(d); } catch { no("SVG: not valid UTF-8"); }
   if (t.includes("\u0000")) no("SVG: NUL byte");
   t = t.replace(/^﻿/, "");
-  const bad = [[/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i, "DOCTYPE, entity or CDATA"], [/<\s*(script|foreignObject|iframe|embed|object|animate|animateTransform|animateMotion|set|handler|listener)\b/i, "active element"],
-    [/\son[a-z]+\s*=/i, "event handler attribute"], [/javascript:|vbscript:|data:text|data:application/i, "script URL"], [/<\?xml-stylesheet|@import/i, "external stylesheet"],
-    [/&(?!(amp|lt|gt|quot|apos);)/, "entity or character reference"]];
-  for (const [re, name] of bad) if (re.test(t)) no(`SVG: ${name}`);
-  for (const m of t.matchAll(/(?:xlink:)?href\s*=\s*["']([^"']*)["']/gi)) if (!/^#|^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]*$/i.test(m[1])) no("SVG: external or non-image reference");
-  for (const m of t.matchAll(/url\(\s*["']?([^)"']*)/gi)) if (!m[1].startsWith("#")) no("SVG: external url() reference");
+  if (/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(t)) no("SVG: DOCTYPE, entity or CDATA");
+  if (/<\?xml-stylesheet|@import/i.test(t)) no("SVG: external stylesheet");
+  if (/&(?!(amp|lt|gt|quot|apos);)/.test(t)) no("SVG: entity or character reference");
+  const body = t.replace(/<!--[\s\S]*?-->/g, "");
+  for (const m of body.matchAll(/<\s*\/?\s*([^\s\/>!?=]+)((?:[^>"']|"[^"]*"|'[^']*')*)>?/g)) {
+    const local = m[1].split(":").pop().toLowerCase(); if (SVG_BAD_EL.has(local)) no(`SVG: active element <${m[1]}>`);
+    for (const a of m[2].matchAll(/([^\s=<>"'\/]+)\s*=\s*("[^"]*"|'[^']*')/g)) {
+      const an = a[1].split(":").pop().toLowerCase(), v = a[2].slice(1, -1);
+      if (/^on[a-z]/.test(an)) no(`SVG: event handler attribute (${a[1]})`);
+      if (an === "href" || an === "src") { if (!/^#|^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]*$/i.test(v)) no("SVG: external or non-image reference"); }
+      if (/javascript:|vbscript:|data:text|data:application/i.test(v)) no("SVG: script URL");
+      for (const u of v.matchAll(/url\(\s*["']?([^)"']*)/gi)) if (!u[1].startsWith("#")) no("SVG: external url() reference");
+    }
+  }
+  if (/javascript:|vbscript:|data:text|data:application/i.test(body)) no("SVG: script URL");
+  for (const u of body.matchAll(/url\(\s*["']?([^)"']*)/gi)) if (!u[1].startsWith("#")) no("SVG: external url() reference");
   if (!/^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/.test(t)) no("not an SVG document");
   scanSecrets(d, "SVG");
 }
 // ---- OOXML (ZIP container)
-const ZIP_LIMITS = { entries: 2000, total: 100 * MiB, entry: 50 * MiB, ratio: 100 };
+const ZIP_LIMITS = { entries: 2000, total: 64 * MiB, entry: 50 * MiB, ratio: 100 };
 function zipEntries(d) {
   if (d.length < 22 || d.readUInt32LE(d.length - 22) !== 0x06054b50 || d.readUInt16LE(d.length - 2) !== 0) no("ZIP: no end record at the end of the file (trailing data or comment)");
   const e = d.length - 22, n = d.readUInt16LE(e + 10), cdSize = d.readUInt32LE(e + 12), cdOff = d.readUInt32LE(e + 16);
@@ -227,11 +279,32 @@ function zipEntries(d) {
   if (p !== e) no("ZIP: central directory size mismatch");
   return out;
 }
+const xmlDecode = (v) => v.replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff)))
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const REL_BAD_TYPE = /^(attachedtemplate|oleobject|externallink|externallinkpath|package|frame|subdocument|vbaproject|vbaprojectsignature|macrosheet|connections|querytable|ddelink|olelink|control|activex\w*|printersettings)$/;
+const FIELD_BAD = /\b(DDE|DDEAUTO|INCLUDETEXT|INCLUDEPICTURE|LINK|IMPORT|AUTOTEXT|DATABASE|MACROBUTTON)\b/i;
+function checkRels(x, n) {
+  for (const m of x.matchAll(/<(?:[\w-]+:)?Relationship\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
+    const at = {}; for (const a of m[0].matchAll(/([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) at[a[1].split(":").pop().toLowerCase()] = xmlDecode(a[3] ?? a[4]);
+    const type = (at.type || "").split("/").pop().toLowerCase(); if (REL_BAD_TYPE.test(type)) no(`OOXML: relationship type ${type} in ${n}`);
+    if ("targetmode" in at && at.targetmode !== "Internal" && at.targetmode !== "External") no(`OOXML: TargetMode is neither Internal nor External in ${n}`);
+    if (at.targetmode === "External" && !(type === "hyperlink" && /^https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&()*+,;=%-]+$/.test(at.target || ""))) no(`OOXML: external relationship target in ${n}`);
+    if (!("targetmode" in at) && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(at.target || "") && type !== "hyperlink") no(`OOXML: absolute relationship target in ${n}`);
+  }
+}
+function checkXmlPart(x, n) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(x)) no(`OOXML: DOCTYPE or entity in ${n}`);
+  if (/macroEnabled/i.test(x) || /vbaProject/i.test(x)) no("OOXML: macro-enabled content");
+  if (/<(?:[\w-]+:)?(ddeLink|oleLink|externalReference|dbPr|webPr|olapPr|textPr|connection)\b/i.test(x)) no(`OOXML: external data link or connection in ${n}`);
+  const instr = [...x.matchAll(/<(?:[\w-]+:)?instrText\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?instrText>/g)].map((m) => xmlDecode(m[1])).join("") + [...x.matchAll(/\binstr\s*=\s*"([^"]*)"/g)].map((m) => xmlDecode(m[1])).join(" ");
+  if (FIELD_BAD.test(instr)) no(`OOXML: dangerous field code (DDE, INCLUDE, LINK, IMPORT ...) in ${n}`);
+  for (const m of x.matchAll(/<(?:[\w-]+:)?f\b[^>]*>([^<]*)</g)) if (/\|[^!]*!/.test(xmlDecode(m[1]))) no(`OOXML: DDE-style formula in ${n}`);
+}
 function ooxmlParse(d, ext) {
   const ents = zipEntries(d); let total = 0, next = 0; const seen = new Set(), files = {};
   const sorted = [...ents].sort((a, b) => a.lo - b.lo);
   for (const en of sorted) {
-    if (seen.has(en.name)) no("ZIP: duplicate entry name"); seen.add(en.name);
+    if (seen.has(en.name.toLowerCase())) no("ZIP: duplicate entry name (case-insensitive)"); seen.add(en.name.toLowerCase());
     const gap = en.lo - next; if (gap !== 0) no("ZIP: gap or overlap between entries (polyglot or hidden data)");
     if (en.lo + 30 > d.length || d.readUInt32LE(en.lo) !== 0x04034b50) no("ZIP: bad local header");
     const nl = d.readUInt16LE(en.lo + 26), xl = d.readUInt16LE(en.lo + 28), ds = en.lo + 30 + nl + xl;
@@ -243,13 +316,11 @@ function ooxmlParse(d, ext) {
     if (crc(data) !== en.crcv) no("ZIP: entry CRC mismatch");
     let end = ds + en.cs; if (en.flags & 8) { end += d.readUInt32LE(end) === 0x08074b50 ? 16 : 12; } next = end;
     const n = en.name, low = n.toLowerCase();
-    if (/vbaproject|\.bin$|activex|\/embeddings\/|oleobject|\/vba|externallinks\/|macrosheets|\.(exe|dll|js|vbs|ps1|sh|bat|jar|class|zip|7z|rar|gz|tar|msi|so|wasm)$/.test(low)) no(`OOXML: forbidden part ${n}`);
+    if (/vbaproject|\.bin$|activex|\/embeddings\/|oleobject|\/vba|externallinks\/|macrosheets|connections\.xml|querytables\/|\.(exe|dll|js|vbs|ps1|sh|bat|jar|class|zip|7z|rar|gz|tar|msi|so|wasm)$/.test(low)) no(`OOXML: forbidden part ${n}`);
     const em = execMagic(data.subarray(0, 300)); if (em && !/\.xml$|\.rels$/.test(low)) no(`OOXML: entry ${n} is an ${em}`); if (starts(data, [0x50, 0x4b, 0x03, 0x04])) no(`OOXML: nested archive ${n}`);
     if (/\.(xml|rels)$/.test(low) || low === "[content_types].xml") {
       const x = data.toString("utf8");
-      if (/<!DOCTYPE|<!ENTITY/i.test(x)) no(`OOXML: DOCTYPE or entity in ${n}`);
-      if (/macroEnabled/i.test(x) || /vbaProject/i.test(x)) no("OOXML: macro-enabled content");
-      if (low.endsWith(".rels")) for (const m of x.matchAll(/<Relationship\b[^>]*>/g)) { const r = m[0]; if (/TargetMode\s*=\s*["']External["']/i.test(r)) { const ty = /Type\s*=\s*["']([^"']*)/i.exec(r), tg = /Target\s*=\s*["']([^"']*)/i.exec(r); if (!ty || !ty[1].endsWith("/hyperlink") || !tg || !/^https:\/\/[^\s"'<>]+$/i.test(tg[1])) no(`OOXML: external relationship target in ${n}`); } }
+      checkXmlPart(x, n); if (low.endsWith(".rels")) checkRels(x, n);
       scanSecrets(data, n);
     }
     files[n] = true;
@@ -265,6 +336,7 @@ function classify(p, bytes, opts = {}) {
   try {
     const d = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
     if (typeof p !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(p) || p.includes("..") || p.includes("//")) no("unsafe path");
+    if (p.split("/").some((c) => /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(c) || /[. ]$/.test(c))) no("Windows device name or trailing dot/space in the path");
     if (!opts.protectedRe) no("no protected pattern supplied (fail closed)");
     if (new RegExp(opts.protectedRe, "i").test(p)) no("protected path"); if (SENSITIVE.test(p)) no("security-sensitive location");
     if (!(opts.allowed || []).some((g) => matchGlob(p, g))) no("path outside the package's authorized (allowed) paths");
@@ -282,34 +354,53 @@ function classify(p, bytes, opts = {}) {
   } catch (e) { if (e instanceof Refuse) return { ok: false, reason: e.message }; return { ok: false, reason: `internal error (fail closed): ${e.message}` }; }
 }
 
-const git = (repo, args, o = {}) => execFileSync("git", ["-C", repo, ...args], { maxBuffer: 1 << 28, ...o });
-function checkRange({ repo, base, head, allowed, protectedRe }) {
-  const raw = git(repo, ["diff", "--raw", "--no-abbrev", "--no-renames", "-z", base, head]).toString("latin1").split("\0"); const modes = {};
-  for (let i = 0; i + 1 < raw.length; i += 2) { const meta = raw[i].replace(/^:/, "").split(" "); modes[raw[i + 1]] = { om: meta[0], nm: meta[1], st: meta[4] }; }
-  const num = git(repo, ["diff", "--numstat", "-z", "--no-renames", base, head]).toString("latin1").split("\0").filter(Boolean);
-  let files = 0, bytes = 0; const items = [];
-  for (const ent of num) {
-    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(ent); if (!m) return { ok: false, reason: "unparsable diff entry" };
-    const p = m[3]; const ext = (/\.([^./]+)$/.exec(p) || [])[1] || "";
-    if (!(m[1] === "-" || EXT[ext.toLowerCase()] || ALWAYS_CHECKED.test(p))) continue;   // an ordinary text file outside the asset/refused types
-    const md = modes[p]; if (!md || md.st === "D") return { ok: false, reason: `${p}: deleted or unknown entry` };
-    if (md.nm !== "100644") return { ok: false, reason: `${p}: binary file mode ${md.nm} (only 100644)` };
-    files++; if (files > LIMITS.maxFiles) return { ok: false, reason: `more than ${LIMITS.maxFiles} binary files` };
-    let blob; try { blob = git(repo, ["cat-file", "blob", `${head}:${p}`]); } catch { return { ok: false, reason: `${p}: cannot read the committed file` }; }
-    bytes += blob.length; if (bytes > LIMITS.maxTotal) return { ok: false, reason: `binary files exceed ${LIMITS.maxTotal / MiB} MiB in total` };
-    const r = classify(p, blob, { allowed, protectedRe }); if (!r.ok) return { ok: false, reason: `${p}: ${r.reason}` };
-    items.push({ path: p, type: r.type, bytes: blob.length });
-  }
-  return { ok: true, files, bytes, items };
+const git = (repo, args, o = {}) => execFileSync("git", ["-c", "core.attributesFile=/dev/null", "-C", repo, ...args], { maxBuffer: 1 << 28, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" }, ...o });
+const BIN_MAGIC = [[0x7f, 0x45, 0x4c, 0x46], [0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xce, 0xfa, 0xed, 0xfe], [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0, 0x61, 0x73, 0x6d], [0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x05, 0x06],
+  [0x1f, 0x8b, 8], [0x37, 0x7a, 0xbc, 0xaf], [0xfd, 0x37, 0x7a, 0x58], [0xd0, 0xcf, 0x11, 0xe0], [0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], ascii("GIF8"), ascii("%PDF-"), ascii("SQLite format"), ascii("Rar!"), ascii("MSCF")];
+// content decides, never git's attribute-dependent text/binary guess: NUL byte, a binary magic, or an asset/archive/key extension
+const isBinaryContent = (b) => b.subarray(0, 8000).includes(0) || BIN_MAGIC.some((m) => starts(b, m)) || (b.length > 262 && b.toString("latin1", 257, 262) === "ustar");
+const BAD_BASENAME = /(^|\/)(\.gitattributes|\.gitmodules)$/;
+// checkRange classifies EVERY blob added or modified by EVERY commit of base..head (the exported bundle carries all of them), not only the final tree.
+// collect: do not stop at the first refusal; results[] lists every classified file (for the owner report).
+function checkRange({ repo, base, head, allowed, protectedRe, collect = false }) {
+  const commits = git(repo, ["rev-list", "--reverse", "--topo-order", `${base}..${head}`]).toString().split("\n").filter(Boolean);
+  let files = 0, bytes = 0; const items = [], results = [], seen = new Set(); let firstBad = null;
+  const fail = (reason, p) => { results.push({ path: p, ok: false, reason }); if (!collect) throw new Refuse(`${p}: ${reason}`); if (!firstBad) firstBad = `${p}: ${reason}`; };
+  try {
+    for (const c of commits) {
+      const out = git(repo, ["diff-tree", "-r", "--root", "--no-renames", "--no-textconv", "--no-abbrev", "-z", c]).toString("latin1").split("\0");
+      let i = out[0] && !out[0].startsWith(":") ? 1 : 0;   // a bare commit id may come first
+      for (; i + 1 < out.length; i += 2) {
+        const [, nm, , nsha, st] = out[i].replace(/^:/, "").split(" "), p = out[i + 1];
+        if (st === "D" || /^0+$/.test(nsha)) continue;
+        if (BAD_BASENAME.test(p)) { fail("nested .gitattributes/.gitmodules are not allowed (attributes could hide file types)", p); continue; }
+        if (nm === "160000" || nm === "120000") continue;   // finish.sh refuses these on the net diff
+        let blob; try { blob = git(repo, ["cat-file", "blob", nsha]); } catch { fail("cannot read the committed blob", p); continue; }
+        const ext = (/\.([^./]+)$/.exec(p) || [])[1] || "";
+        if (!(isBinaryContent(blob) || EXT[ext.toLowerCase()] || ALWAYS_CHECKED.test(p))) continue;   // an ordinary text file
+        const key = `${p}\0${nsha}`; if (seen.has(key)) continue; seen.add(key);
+        if (nm !== "100644") { fail(`binary file mode ${nm} (only 100644)`, p); continue; }
+        files++; bytes += blob.length;
+        if (files > LIMITS.maxFiles) { fail(`more than ${LIMITS.maxFiles} binary files`, p); continue; }
+        if (bytes > LIMITS.maxTotal) { fail(`binary files exceed ${LIMITS.maxTotal / MiB} MiB in total`, p); continue; }
+        const r = classify(p, blob, { allowed, protectedRe });
+        if (!r.ok) { fail(r.reason, p); continue; }
+        items.push({ path: p, type: r.type, bytes: blob.length, commit: c.slice(0, 12) }); results.push({ path: p, ok: true, type: r.type, bytes: blob.length });
+      }
+    }
+  } catch (e) { if (e instanceof Refuse) return { ok: false, reason: e.message, results }; throw e; }
+  if (firstBad) return { ok: false, reason: firstBad, results };
+  return { ok: true, files, bytes, items, results };
 }
 
 module.exports = { classify, checkRange, matchGlob, SECRET_RULES, LIMITS, EXT, SENSITIVE };
 if (require.main === module) {
-  const a = process.argv.slice(2), o = {}; if (a[0] !== "check") { console.error("usage: binary-policy.js check --repo D --base SHA --head SHA --allowed FILE --protected ERE"); process.exit(2); }
+  const a = process.argv.slice(2), o = {}; if (a[0] !== "check" && a[0] !== "report") { console.error("usage: binary-policy.js check --repo D --base SHA --head SHA --allowed FILE --protected ERE"); process.exit(2); }
   for (let i = 1; i < a.length; i += 2) o[a[i].replace(/^--/, "")] = a[i + 1];
   if (!o.repo || !/^[0-9a-f]{40}$/.test(o.base || "") || !/^[0-9a-f]{40}$/.test(o.head || "") || !o.allowed || !o.protected) { console.error("missing or invalid arguments"); process.exit(2); }
   const allowed = fs.readFileSync(o.allowed, "utf8").split("\n").filter((x) => x.trim());
-  const r = checkRange({ repo: o.repo, base: o.base, head: o.head, allowed, protectedRe: o.protected });
+  const r = checkRange({ repo: o.repo, base: o.base, head: o.head, allowed, protectedRe: o.protected, collect: a[0] === "report" });
+  if (a[0] === "report") { for (const x of r.results) console.log(x.ok ? `  OK      ${x.path} ${x.type} ${x.bytes}` : `  REFUSED ${x.path}: ${x.reason}`); process.exit(0); }
   if (!r.ok) { console.error(`REFUSED: binary policy: ${r.reason}`); process.exit(1); }
   for (const i of r.items) console.log(`  ACCEPTED ${i.path} ${i.type} ${i.bytes}`);
   console.log(`binary policy ok: ${r.files} binary file(s), ${r.bytes} bytes`);

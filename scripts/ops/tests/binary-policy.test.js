@@ -75,10 +75,11 @@ test('refused: broken, truncated, polyglot and trailing-data variants of every f
   bad('docs/evidence/t1/a.png', png().subarray(0, 40), /PNG/); bad('docs/evidence/t1/a.png', png({ noIend: true }), /missing/); bad('docs/evidence/t1/a.png', png({ badCrc: true }), /CRC/);
   bad('docs/evidence/t1/a.png', png({ trailing: Buffer.from('#!/bin/sh\necho pwn\n') }), /after IEND/); bad('docs/evidence/t1/a.png', Buffer.concat([SIG, Buffer.from('\n#!/bin/sh\necho pwn\n')]), /PNG/);
   bad('docs/evidence/t1/a.png', Buffer.concat([png(), docx()]), /after IEND|ZIP/); bad('docs/evidence/t1/a.png', png({ w: 17000, h: 1 }), /dimensions/);
-  for (const t of ['iTXt', 'zTXt', 'eXIf', 'iCCP', 'sPLT', 'zzZz']) bad('docs/evidence/t1/a.png', png({ extra: [chunk(t, Buffer.from('k\0\0\0\0\0v'))] }), /chunk type not allowed/);
-  bad('docs/evidence/t1/a.png', png({ extra: [chunk('tEXt', Buffer.alloc(2000, 65))] }), /small cap/);
+  for (const t of ['sPLT', 'zzZz', 'acTL']) bad('docs/evidence/t1/a.png', png({ extra: [chunk(t, Buffer.from('k\0\0\0\0\0v'))] }), /chunk type not allowed/);
+  for (const t of ['zTXt', 'eXIf', 'iCCP']) bad('docs/evidence/t1/a.png', png({ extra: [chunk(t, Buffer.from('k\0\0\0\0\0v'))] }), /PNG/);
+  bad('docs/evidence/t1/a.png', png({ extra: [chunk('tEXt', Buffer.alloc(5000, 65))] }), /over the cap/);
   bad('docs/evidence/t1/a.png', png({ extra: [chunk('tEXt', Buffer.from('k\0token ghp_' + 'a'.repeat(36)))] }), /credential pattern \(github-token\)/);
-  bad('docs/evidence/t1/a.png', png({ extra: [chunk('tEXt', Buffer.from('k\0-----BEGIN RSA PRIVATE KEY-----'))] }), /credential/);
+  bad('docs/evidence/t1/a.png', png({ extra: [chunk('tEXt', Buffer.from('k\0-----BEGIN RSA PRIVATE ' + 'KEY-----'))] }), /credential/);
   bad('docs/evidence/t1/a.jpg', jpeg(Buffer.from('#!/bin/sh')), /after EOI/); bad('docs/evidence/t1/a.jpg', jpeg().subarray(0, 20), /JPEG/); bad('docs/evidence/t1/a.jpg', Buffer.concat([jpeg(), zip([['a', Buffer.from('x')]])]), /after EOI|ZIP/);
   ok('docs/evidence/t1/a.gif', gif(2)); bad('docs/evidence/t1/a.gif', Buffer.concat([gif(), Buffer.from('x')]), /after trailer/); bad('docs/evidence/t1/a.gif', gif(40), /animation not small/);
   bad('docs/evidence/t1/a.webp', Buffer.concat([webp(), Buffer.from('x')]), /RIFF size/); bad('docs/evidence/t1/a.webp', webp('EXIF'), /not allowed/); bad('docs/evidence/t1/a.webp', webp('XMP '), /not allowed/);
@@ -93,7 +94,7 @@ test('refused: PDF with active or embedded content, obfuscated names, encryption
   bad('docs/evidence/t1/a.pdf', pdf('/Producer (ghp_' + 'b'.repeat(36) + ')'), /credential/);
 });
 test('refused: SVG with script, handlers, foreignObject, DOCTYPE/entities, external references', () => {
-  for (const [s, re] of [[svg('<script>alert(1)</script>'), /active element/], [svg('<foreignObject><div/></foreignObject>'), /active element/], [svg('', 'onload="x()"'), /event handler/], [svg('<a href="javascript:alert(1)"><rect/></a>'), /script URL/],
+  for (const [s, re] of [[svg('<script>alert(1)</script>'), /active element/], [svg('<foreignObject><div/></foreignObject>'), /active element/], [svg('', 'onload="x()"'), /event handler/], [svg('<a href="javascript:alert(1)"><rect/></a>'), /script URL|external or non-image/],
     [Buffer.from('<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>'), /DOCTYPE/], [svg('<image href="http://evil.example/a.png"/>'), /external or non-image/], [svg('<rect style="fill:url(http://e/x)"/>'), /url/],
     [svg('<animate attributeName="href" to="x"/>'), /active element/], [svg('<style>@import "x.css";</style>'), /external stylesheet/], [svg('<text>&#106;avascript</text>'), /entity or character/], [Buffer.from('<html/>'), /not an SVG/], [svg('<text>ghp_' + 'c'.repeat(36) + '</text>'), /credential/]]) bad('docs/evidence/t1/a.svg', s, re);
 });
@@ -102,9 +103,9 @@ test('refused: OOXML macro-enabled, vbaProject, ActiveX, OLE, external targets, 
   bad('docs/evidence/t1/a.docx', docx([['word/vbaProject.bin', Buffer.from('x')]]), /forbidden part/); bad('docs/evidence/t1/a.docx', docx([['word/activeX/activeX1.xml', Buffer.from('<a/>')]]), /forbidden part/);
   bad('docs/evidence/t1/a.docx', docx([['word/embeddings/oleObject1.bin', Buffer.from('x')]]), /forbidden part/); bad('docs/evidence/t1/a.docx', docx([['word/media/x.exe', Buffer.from('x')]]), /forbidden part/);
   bad('docs/evidence/t1/a.docx', docx([['word/media/x.dat', Buffer.from([0x4d, 0x5a, 0, 0])]]), /PE\/DOS/); bad('docs/evidence/t1/a.docx', docx([['word/media/x.dat', zip([['a', Buffer.from('x')]])]]), /nested archive/);
-  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://e.example/m.dotm" TargetMode="External"/>')), /external relationship/);
-  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="http://e.example/" TargetMode="External"/>')), /external relationship/);
-  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="file:///c:/x" TargetMode="External"/>')), /external relationship/);
+  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://e.example/m.dotm" TargetMode="External"/>')), /external relationship|relationship type/);
+  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="http://e.example/" TargetMode="External"/>')), /external relationship|relationship type/);
+  bad('docs/evidence/t1/a.docx', docx([], RELS('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="file:///c:/x" TargetMode="External"/>')), /external relationship|relationship type/);
   bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', Buffer.from(CT.toString().replace('main+xml', 'macroEnabled.main+xml'))], ['word/document.xml', Buffer.from('<d/>')]]), /macro/);
   bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', Buffer.from('<!DOCTYPE x [<!ENTITY a "b">]><Types/>')], ['word/document.xml', Buffer.from('<d/>')]]), /DOCTYPE/);
   bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['word/../../evil.xml', Buffer.from('x')], ['word/document.xml', Buffer.from('<d/>')]]), /unsafe entry name/); bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['/abs.xml', Buffer.from('x')]]), /unsafe entry name/);
@@ -179,7 +180,7 @@ function remediation(env = {}, mutate = () => {}, hashes = null) {
   const first = git(f.d, 'rev-parse', 'HEAD'); git(f.d, 'branch', 'backup/full'); mutate(f.d);
   assert.equal(fin(f).status, 1, 'the OLD kit refuses the PNGs');
   const H = hashes || [sha256(path.join(KIT, 'finish.sh')), sha256(path.join(KIT, 'binary-policy.js'))]; const before = git(f.d, 'rev-parse', 'HEAD');
-  const r = spawnSync('bash', [path.join(KIT, 'kit-refresh-export.sh'), 'a'.repeat(40), H[0], H[1]], { encoding: 'utf8', env: { ...process.env, HOME: f.t, HASM_ROOT: f.root, TASK: 'T1', HEAD_PREFIX: first.slice(0, 8), BACKUP_BRANCH: 'backup/full', PNG_DIR: 'docs/evidence/t1/png', HASM_KIT_SRC: KIT, ...env }, cwd: f.t });
+  const r = spawnSync('bash', [path.join(KIT, 'kit-refresh-export.sh'), 'a'.repeat(40), H[0], H[1]], { input: '', encoding: 'utf8', env: { ...process.env, HOME: f.t, HASM_ROOT: f.root, TASK: 'T1', HEAD_PREFIX: first.slice(0, 8), BACKUP_BRANCH: 'backup/full', PNG_DIR: 'docs/evidence/t1/png', HASM_KIT_SRC: KIT, ...env }, cwd: f.t });
   assert.equal(git(f.d, 'rev-parse', 'HEAD'), before, 'workspace HEAD never changes'); return { r, f };
 }
 test('remediation: refreshes the kit with backups, pre-checks pass, exports, lists the accepted PNGs', () => {
@@ -194,4 +195,83 @@ test('remediation refuses: wrong hash, dirty tree, PNGs differing from the prese
   ({ r } = remediation({}, (d) => { put(d, 'docs/evidence/t1/png/s1.png', png({ w: 9, h: 9 })); commit(d); })); assert.equal(r.status, 1); assert.match(r.stderr, /differs from/);
   ({ r } = remediation({ HEAD_PREFIX: '0123456789' })); assert.equal(r.status, 1); assert.match(r.stderr, /not in the workspace/);
   assert.equal(spawnSync('bash', [path.join(KIT, 'kit-refresh-export.sh'), 'x', 'y', 'z'], { encoding: 'utf8' }).status, 2);
+});
+
+// ---- findings of the independent review (H2 H3 H4 M1 M2 M3 M5 and the lows)
+test('PNG: benign ancillary chunks of screenshot tools are accepted; every decoded text chunk is credential-scanned; data after zlib ends is refused', () => {
+  const prof = zlib.deflateSync(Buffer.alloc(200, 1)); const ok1 = png({ extra: [chunk('sRGB', Buffer.from([0])), chunk('gAMA', Buffer.alloc(4)), chunk('cHRM', Buffer.alloc(32)), chunk('pHYs', Buffer.alloc(9)), chunk('tIME', Buffer.alloc(7)), chunk('sBIT', Buffer.from([8, 8, 8, 8])),
+    chunk('eXIf', Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0])), chunk('iCCP', Buffer.concat([Buffer.from('sRGB profile\0\0'), prof])), chunk('tEXt', Buffer.from('Comment\0hello')), chunk('zTXt', Buffer.concat([Buffer.from('Title\0\0'), zlib.deflateSync(Buffer.from('hi'))])), chunk('iTXt', Buffer.from('Author\0\0\0\0\0Jane'))] });
+  ok('docs/evidence/t1/ok.png', ok1);
+  bad('docs/evidence/t1/a.png', png({ extra: [chunk('zTXt', Buffer.concat([Buffer.from('Title\0\0'), zlib.deflateSync(Buffer.from('ghp_' + 'f'.repeat(36)))]))] }), /credential/);
+  bad('docs/evidence/t1/a.png', png({ extra: [chunk('iTXt', Buffer.concat([Buffer.from([0x4b, 0, 1, 0, 0, 0]), zlib.deflateSync(Buffer.from('AKIA' + 'A'.repeat(16)))]))] }), /credential/);
+  bad('docs/evidence/t1/a.png', png({ extra: [chunk('iCCP', Buffer.concat([Buffer.from('p\0\0'), zlib.deflateSync(Buffer.alloc(200)), Buffer.from('MZ-hidden')]))] }), /after the end of the zlib/);
+  bad('docs/evidence/t1/a.png', png({ extra: Array.from({ length: 17 }, () => chunk('tEXt', Buffer.from('k\0v'))) }), /over the cap/); bad('docs/evidence/t1/a.png', png({ extra: [chunk('eXIf', Buffer.alloc(70000, 0x49))] }), /eXIf/);
+  const ihdr = Buffer.concat([u32(4), u32(4), Buffer.from([8, 6, 0, 0, 0])]); const idat = Buffer.concat([zlib.deflateSync(Buffer.alloc(4 * 17)), Buffer.from('#!/bin/sh\n')]);
+  bad('docs/evidence/t1/a.png', Buffer.concat([SIG, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]), /after the end of the zlib/);
+});
+test('PDF: hidden JavaScript behind filter chains, predictors, undecodable streams, hex-escaped names; real repository PDFs are accepted', () => {
+  const stream = (dict, data) => Buffer.concat([Buffer.from(`%PDF-1.5\n4 0 obj\n<< ${dict} /Length ${data.length} >>\nstream\n`), data, Buffer.from('\nendstream\nendobj\n%%EOF\n')]);
+  const js = Buffer.from('<< /S /JavaScript /JS (x) >>'); const f1 = zlib.deflateSync(js);
+  bad('docs/evidence/t1/a.pdf', stream('/Type /ObjStm /Filter [/FlateDecode /FlateDecode]', zlib.deflateSync(f1)), /PDF: active or embedded/);
+  bad('docs/evidence/t1/a.pdf', stream('/Type /ObjStm /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4 >>', f1), /predictor/);
+  bad('docs/evidence/t1/a.pdf', stream('/Type /ObjStm /Filter /FlateDecode', Buffer.from('this is not zlib JS')), /cannot be decoded/);
+  bad('docs/evidence/t1/a.pdf', stream('/Type /ObjStm /Filter [/FlateDecode /FlateDecode /FlateDecode /FlateDecode]', f1), /too deep/);
+  bad('docs/evidence/t1/a.pdf', stream('/Filter /LZWDecode', Buffer.from('x')), /filter not allowed/); bad('docs/evidence/t1/a.pdf', stream('/Filter /ASCII85Decode', Buffer.from('x')), /filter not allowed/);
+  bad('docs/evidence/t1/a.pdf', pdf('/#4A#53 (x)'), /obfuscated/); bad('docs/evidence/t1/a.pdf', stream('/Type /ObjStm /Filter /FlateDecode', zlib.deflateSync(Buffer.from('<< /Open#41ction 1 0 R >>'))), /obfuscated/);
+  ok('docs/evidence/t1/a.pdf', stream('/Filter /FlateDecode', zlib.deflateSync(Buffer.from('BT /F1 12 Tf (hello) Tj ET'))));
+  const repoRoot = path.resolve(__dirname, '..', '..', '..'); const pdfs = execFileSync('git', ['ls-files', '*.pdf'], { cwd: repoRoot, encoding: 'utf8' }).split('\n').filter(Boolean); assert.ok(pdfs.length >= 3, 'the repository PDFs exist');
+  for (const f of pdfs) ok('docs/evidence/t1/real.pdf', fs.readFileSync(path.join(repoRoot, f)));
+});
+test('OOXML: character-reference bypass of TargetMode, bad TargetMode, dangerous relationship types, DDE fields and formulas, case-duplicate names, connections', () => {
+  const rel = (attrs) => RELS(`<Relationship Id="x" ${attrs}/>`); const T = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}oleObject" Target="file:///c:/x" TargetMode="&#69;xternal"`)), /relationship type/);
+  bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}hyperlink" Target="http://e.example/" TargetMode="&#69;xternal"`)), /external relationship/);
+  bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}hyperlink" Target="https://e.example/" TargetMode="&#x45;xternal"`)).length ? docx([], rel(`Type="${T}hyperlink" Target="https://e.example/" TargetMode="Bogus"`)) : null, /neither Internal nor External/);
+  bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}attachedTemplate" Target="a.dotm" TargetMode="Internal"`)), /relationship type/);
+  for (const ty of ['externalLink', 'oleObject', 'package', 'vbaProject']) bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}${ty}" Target="a" TargetMode="Internal"`)), /relationship type|macro-enabled/);
+  bad('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}hyperlink" Target="x" TargetMode="External" Foo="&gt;"`)), /external relationship/);
+  ok('docs/evidence/t1/a.docx', docx([], rel(`Type="${T}hyperlink" Target="https://example.org/a?b=1&amp;c=2" TargetMode="External"`)));
+  const fld = (x) => Buffer.from(`<w:document xmlns:w="x"><w:body><w:p>${x}</w:p></w:body></w:document>`);
+  bad('docs/evidence/t1/a.docx', docx([], RELS(), 'word/document.xml').length ? zip([['[Content_Types].xml', CT], ['word/document.xml', fld('<w:r><w:instrText> DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe "/k calc.exe" </w:instrText></w:r>')]]) : null, /dangerous field/);
+  bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['word/document.xml', fld('<w:r><w:instrText>DD</w:instrText></w:r><w:r><w:instrText>E cmd</w:instrText></w:r>')]]), /dangerous field/);
+  bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['word/document.xml', fld('<w:fldSimple w:instr=" INCLUDETEXT &quot;c:/x&quot; "/>')]]), /dangerous field/);
+  ok('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['word/document.xml', fld('<w:r><w:instrText> HYPERLINK "https://example.org" </w:instrText></w:r>')]]));
+  bad('docs/evidence/t1/a.xlsx', zip([['[Content_Types].xml', CT], ['xl/workbook.xml', Buffer.from('<workbook/>')], ['xl/worksheets/s.xml', Buffer.from("<worksheet><f>cmd|'/c calc'!A1</f></worksheet>")]]), /DDE-style/);
+  bad('docs/evidence/t1/a.xlsx', zip([['[Content_Types].xml', CT], ['xl/workbook.xml', Buffer.from('<workbook/>')], ['xl/connections.xml', Buffer.from('<connections/>')]]), /forbidden part/);
+  bad('docs/evidence/t1/a.xlsx', zip([['[Content_Types].xml', CT], ['xl/workbook.xml', Buffer.from('<workbook/>')], ['xl/worksheets/s.xml', Buffer.from('<worksheet><ddeLink/></worksheet>')]]), /external data link/);
+  bad('docs/evidence/t1/a.docx', zip([['[Content_Types].xml', CT], ['word/document.xml', Buffer.from('<d/>')], ['Word/Document.xml', Buffer.from('<d/>')]]), /duplicate/);
+});
+test('SVG: namespaced script elements, namespaced handlers and href attributes', () => {
+  bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>'), /active element/);
+  bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="x"><h:ScRiPt>1</h:ScRiPt></svg>'), /active element/);
+  bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="x"><rect h:onclick="x()"/></svg>'), /event handler/);
+  bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:q="http://www.w3.org/1999/xlink"><use q:href="http://e.example/a.svg#x"/></svg>'), /external or non-image/);
+  bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><iframe src="x"/></svg>'), /active element/); bad('docs/evidence/t1/a.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">< script >1</ script ></svg>'), /active element/);
+});
+test('path: Windows device names and trailing dots are refused', () => { bad('docs/evidence/t1/CON.png', png(), /Windows device/); bad('docs/evidence/t1/aux.txt.png', png(), /Windows device/); bad('docs/evidence/t1/nul/a.png', png(), /Windows device/); bad('docs/evidence/t1/a.png.', png(), /Windows device|unknown|lower/); });
+test('finish through git: .gitattributes cannot hide an executable; an added-then-removed ELF in an intermediate commit is refused; DDE document refused', () => {
+  const ELF = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]), Buffer.alloc(200, 0x41)]);
+  run((d) => { put(d, 'docs/evidence/t1/.gitattributes', '* diff\n'); put(d, 'docs/evidence/t1/tool', ELF); }, false, /gitattributes|unknown or disallowed|ELF/);
+  run((d) => { put(d, 'docs/evidence/t1/tool', ELF); }, false, /unknown or disallowed|ELF/);
+  run((d) => { put(d, 'docs/evidence/t1/tool', Buffer.from('#!/bin/sh\necho ok\n')); }, true);   // an ordinary text script is not a binary file
+  const f = fixture(); put(f.d, 'docs/evidence/t1/x.bin', ELF); commit(f.d); git(f.d, 'rm', '-q', 'docs/evidence/t1/x.bin'); put(f.d, 'tests/ops/a.test.js', 'ok\n'); commit(f.d);
+  const r = fin(f); assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /x\.bin/); assert.ok(!fs.existsSync(f.transfer) || !fs.readdirSync(f.transfer).length);
+  const f2 = fixture(); put(f2.d, 'docs/evidence/t1/tool.png', png()); commit(f2.d); git(f2.d, 'rm', '-q', 'docs/evidence/t1/tool.png'); put(f2.d, 'docs/evidence/t1/tool.png', png({ w: 5, h: 5 })); commit(f2.d); assert.equal(fin(f2).status, 0);   // valid PNGs removed then restored are fine
+});
+test('report mode lists every file with the exact reason', () => {
+  const f = fixture(); put(f.d, 'docs/evidence/t1/ok.png', png()); put(f.d, 'docs/evidence/t1/bad.png', png({ badCrc: true })); commit(f.d);
+  const base = fs.readFileSync(path.join(f.root, 'kit/tasks/T1.base'), 'utf8').trim();
+  const r = spawnSync('node', [path.join(KIT, 'binary-policy.js'), 'report', '--repo', f.d, '--base', base, '--head', git(f.d, 'rev-parse', 'HEAD'), '--allowed', path.join(f.root, 'kit/tasks/T1.allowed'), '--protected', PROTECTED], { encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.match(r.stdout, /OK +docs\/evidence\/t1\/ok\.png png/); assert.match(r.stdout, /REFUSED docs\/evidence\/t1\/bad\.png: PNG: bad chunk CRC \(chunk IHDR #0\)/);
+});
+test('remediation: files arrive on stdin (no curl/network in WSL); the PNG count is exact; a refusal prints the per-file report', () => {
+  const f = fixture(); const old = execFileSync('git', ['show', 'origin/main:scripts/ops/local-worker/finish.sh'], { cwd: path.resolve(__dirname, '..', '..', '..'), encoding: 'utf8' }); fs.writeFileSync(path.join(f.root, 'kit/finish.sh'), old);
+  for (let i = 1; i <= 6; i++) put(f.d, `docs/evidence/t1/png/s${i}.png`, png({ w: 30, h: 30, noise: true })); commit(f.d); const first = git(f.d, 'rev-parse', 'HEAD'); git(f.d, 'branch', 'backup/full');
+  const b = (n) => `${n} ${fs.readFileSync(path.join(KIT, n)).toString('base64')}`; const payload = `${b('finish.sh')}\r\n${b('binary-policy.js')}\r\n`;
+  const env = { ...process.env, HOME: f.t, HASM_ROOT: f.root, TASK: 'T1', HEAD_PREFIX: first.slice(0, 8), BACKUP_BRANCH: 'backup/full', PNG_DIR: 'docs/evidence/t1/png' };
+  const args = [path.join(KIT, 'kit-refresh-export.sh'), 'a'.repeat(40), sha256(path.join(KIT, 'finish.sh')), sha256(path.join(KIT, 'binary-policy.js'))];
+  let r = spawnSync('bash', args, { encoding: 'utf8', env: { ...env, EXPECT_PNG: '5' }, input: payload }); assert.equal(r.status, 1); assert.match(r.stderr, /expected exactly 5 PNG files/);
+  r = spawnSync('bash', args, { encoding: 'utf8', env, input: payload }); assert.equal(r.status, 0, r.stderr + r.stdout); assert.match(r.stdout, /EXPORTED bundle=/); assert.match(r.stdout, /ACCEPTED docs\/evidence\/t1\/png\/s1\.png png/);
+  const g = fixture(); fs.writeFileSync(path.join(g.root, 'kit/finish.sh'), old); put(g.d, 'docs/evidence/t1/png/s1.png', png()); commit(g.d); const fs1 = git(g.d, 'rev-parse', 'HEAD'); git(g.d, 'branch', 'backup/full'); put(g.d, 'docs/evidence/t1/png/s2.png', png({ badCrc: true })); commit(g.d); git(g.d, 'branch', '-f', 'backup/full');
+  r = spawnSync('bash', args, { encoding: 'utf8', env: { ...env, HOME: g.t, HASM_ROOT: g.root, HEAD_PREFIX: fs1.slice(0, 8), EXPECT_PNG: '2' }, input: payload }); assert.equal(r.status, 1); assert.match(r.stderr + r.stdout, /per-file policy report/); assert.match(r.stdout, /REFUSED docs\/evidence\/t1\/png\/s2\.png: PNG: bad chunk CRC/);
 });
