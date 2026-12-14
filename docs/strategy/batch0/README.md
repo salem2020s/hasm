@@ -6,20 +6,20 @@ Status: PREPARATION, documentation only. Prepared 2026-12-14 on `origin/main` `b
 
 | File | Purpose |
 |---|---|
-| [QUESTION-REGISTER.md](QUESTION-REGISTER.md) | The single source of truth: 221 questions with the owner's 13 fields, classification, status and (for APPROVED and PROPOSED entries) the answer text. |
+| [QUESTION-REGISTER.md](QUESTION-REGISTER.md) | The single source of truth: 223 questions with the owner's 13 fields, classification, status and (for APPROVED and PROPOSED entries) the answer text. |
 | [ANSWER-REGISTER.md](ANSWER-REGISTER.md) | Generated-style index of the register (id, status, owner decision needed, class, blocks, batch tag, DP cross-reference, link) with status counts. It holds no answer text of its own. |
-| [OWNER-DECISIONS-OUTSTANDING.md](OWNER-DECISIONS-OUTSTANDING.md) | The 110 entries that need the Product Owner, grouped into sittings A-G (DP ids of the 2026-12-14 package reused), with a blocker view and the list of items that can safely wait. |
+| [OWNER-DECISIONS-OUTSTANDING.md](OWNER-DECISIONS-OUTSTANDING.md) | The 112 entries that need the Product Owner, grouped into sittings A-G (DP ids of the 2026-12-14 package reused), with a blocker view and the list of items that can safely wait. |
 | [RESEARCH-PLAN.md](RESEARCH-PLAN.md) | Research packages RP-01..RP-12 for the 46 research and professional-validation entries: what, sources, who (ChatGPT, owner, specialist), and which workstreams wait. |
 
-Companion documents (written by another agent on branch `docs/strategy-batches`; they may not exist yet): `../BATCHES-AND-INVENTORY.md` and any other file under [`docs/strategy/`](../) defining BATCH-1 and BATCH-2. They, not this folder, map the workstream tags `WS-*` of the register to BATCH-1/BATCH-2 and to Local or Cloud.
+Companion documents: the batch definitions, task lists and dependency analysis are in [`../`](../README.md) ([BATCH-1-PLAN.md](../BATCH-1-PLAN.md), [BATCH-2-PLAN.md](../BATCH-2-PLAN.md), [REMAINING-WORK-INVENTORY.md](../REMAINING-WORK-INVENTORY.md), [DEPENDENCY-MAP.md](../DEPENDENCY-MAP.md)); contradictions found while reconciling the two sets are in [../RECONCILIATION-LOG.md](../RECONCILIATION-LOG.md).
 
 ## 2. Counts (main `bdaf9a99`)
 
-- Questions: 221. Status: APPROVED 54, PROPOSED 144, OPEN 23.
-- Product Owner decision or authorization needed: 110 (all of them PROPOSED or OPEN).
-- Class: PRODUCT-BEHAVIOUR 75, TECH 53, OWNER-AUTHORIZATION 39, ACCT-RESEARCH 27, LEGAL-REG-RESEARCH 12, COMMERCIAL 8, PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE 7.
-- Blocks (all entries): implementation 90, activation 48, release 17, validation 14, none 52.
-- Area: ACC 21, CDF 18, INV 16, CASH 14, PUR 13, FX 11, LIC 11, RPT 10, MIG 10, ADM 10, SAL 9, AR 9, SEC 9, QA 9, TAX 8, PRT 8, BKP 7, IDN 6, WIN 6, UPD 4, LNX 4, DSK 4, UI 4.
+- Questions: 223 (221 prepared plus Q-ADM-011 and Q-UI-005 added by the reconciliation, see ../RECONCILIATION-LOG.md). Status: APPROVED 54, PROPOSED 144, OPEN 25. Batch: BATCH-1 150, BATCH-2 67, both 6.
+- Product Owner decision or authorization needed: 112 (all of them PROPOSED or OPEN).
+- Class: PRODUCT-BEHAVIOUR 76, TECH 53, OWNER-AUTHORIZATION 39, ACCT-RESEARCH 27, LEGAL-REG-RESEARCH 12, COMMERCIAL 8, PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE 8.
+- Blocks (all entries): implementation 90, activation 48, release 17, validation 16, none 52.
+- Area: ACC 21, CDF 18, INV 16, CASH 14, PUR 13, FX 11, LIC 11, RPT 10, MIG 10, ADM 11, SAL 9, AR 9, SEC 9, QA 9, TAX 8, PRT 8, BKP 7, IDN 6, WIN 6, UPD 4, LNX 4, DSK 4, UI 5.
 - Every DP-01..DP-25 of the 2026-12-14 owner package is absorbed by at least one entry (cross-reference in OWNER-DECISIONS-OUTSTANDING.md section 4).
 
 ## 3. How to review and answer (exact convention)
@@ -47,6 +47,16 @@ Companion documents (written by another agent on branch `docs/strategy-batches`;
 
 ## 5. Scope and limits of this preparation
 
-- Sources read: progress audit 2026-12-14 (sections 5, 7, 8, 14, 15, 20), the 2026-12-14 owner package (branch), SRS (full), ROADMAP OD/T table, DECISIONS (index plus the rows cited), the 2026-12-10 FINAL package, the 2026-12-11 consolidated decisions, the 2026-12-13 owner report, VERIFICATION-BACKLOG, RELEASE1-ACCEPTANCE, REPORTING-REQUIREMENTS, ACCOUNTING-STANDARDS-AND-REFERENCES (index and cited entries), ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS, phase documents 3.8C, 3.8D revaluation, 3.14 gap audit, 3.15 CP4a, 3.16, 3.17, 3.18, 3.19, 3.27 M2b, 4.1, 4.2 (plan, architecture section 13, D-569 audit), 4.3 CP-9A requests, 4.4, 4.5 (early-preview plan, E4 layout), 4.6, 4.7, LW-M3/LW-M12 NEEDS, LW-M15 package (branch, not used as a plan), and targeted source code (`PermissionCatalog.cs`, `ChequeStateMachine.cs`, `PasswordPolicy.cs`, designer and print layout files).
+- Sources read: progress audit 2026-12-14 (sections 5, 7, 8, 14, 15, 20), the 2026-12-14 owner package ([docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md](../../owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md)), SRS (full), ROADMAP OD/T table, DECISIONS (index plus the rows cited), the 2026-12-10 FINAL package, the 2026-12-11 consolidated decisions, the 2026-12-13 owner report, VERIFICATION-BACKLOG, RELEASE1-ACCEPTANCE, REPORTING-REQUIREMENTS, ACCOUNTING-STANDARDS-AND-REFERENCES (index and cited entries), ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS, phase documents 3.8C, 3.8D revaluation, 3.14 gap audit, 3.15 CP4a, 3.16, 3.17, 3.18, 3.19, 3.27 M2b, 4.1, 4.2 (plan, architecture section 13, D-569 audit), 4.3 CP-9A requests, 4.4, 4.5 (early-preview plan, E4 layout), 4.6, 4.7, LW-M3/LW-M12 NEEDS, LW-M15 package (branch, not used as a plan), and targeted source code (`PermissionCatalog.cs`, `ChequeStateMachine.cs`, `PasswordPolicy.cs`, designer and print layout files).
 - NOT read in full (UNVERIFIED where an entry relies on them): `docs/ESC-1-ESC-2-ACCOUNTING-DESIGN.md`, `docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md`, `docs/LICENSING-AZURE-OPTIONS.md` beyond section 8, review records under `docs/review-records/`, the PHASE-3.7C transfer design, the PA-2 validation report.
-- No build, test or PostgreSQL run was executed (documentation only). Batch tags are workstream tags only; the batch mapping belongs to the companion documents.
+- No build, test or PostgreSQL run was executed (documentation only). The Batch field is mapped as described in section 6.
+
+## 6. Batch field: mapping rule (applied 2026-12-14)
+
+The Batch field of every entry is `BATCH-1`, `BATCH-2` or `both`, followed by the workstream tag `[WS-x]` that was there before. BATCH-1 and BATCH-2 are the task sets of [BATCH-1-PLAN.md](../BATCH-1-PLAN.md) and [BATCH-2-PLAN.md](../BATCH-2-PLAN.md) (proposed Local and proposed Cloud, see [../ASSIGNMENT-RECOMMENDATION.md](../ASSIGNMENT-RECOMMENDATION.md)). Rule, in this order:
+
+1. **Direct:** the batch(es) of the tasks that reference the question id in their Batch-0 column (121 entries). One batch gives that batch; tasks in both batches give `both`.
+2. **Area:** if no task references the question, the batch of the tasks of the same area prefix (Q-FIN-nnn: tasks T-FIN-nnn) when all tasks of that area are in one batch (78 entries).
+3. **Workstream:** otherwise the dominant batch of the questions with the same `WS-x` tag that were mapped directly (24 entries).
+
+The mapping decides nothing: a question marked BATCH-2 may still block a BATCH-1 task through its own Dependencies line, and answered or APPROVED questions carry a batch only for navigation. Status values are unchanged by the mapping.

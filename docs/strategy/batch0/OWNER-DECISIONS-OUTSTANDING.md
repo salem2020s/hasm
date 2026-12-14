@@ -1,6 +1,6 @@
 # Batch 0: owner decisions outstanding (agenda for the Product Owner)
 
-Status: PREPARATION, documentation only (main `bdaf9a99`, 2026-12-14). Lists every entry of [QUESTION-REGISTER.md](QUESTION-REGISTER.md) whose field 11 is "PO approval: Y" (110 entries) and that is not APPROVED, grouped into sittings in the style of the 2026-12-14 owner package (DP ids reused). Nothing here is decided; the question text, options and recommendation live only in the register entry (one source of truth). How to record an answer: [README.md](README.md) section 3. Default when nothing is answered: the status quo stays (disabled or fail-closed), as in the 2026-12-14 package.
+Status: PREPARATION, documentation only (main `bdaf9a99`, 2026-12-14). Lists every entry of [QUESTION-REGISTER.md](QUESTION-REGISTER.md) whose field 11 is "PO approval: Y" (112 entries) and that is not APPROVED, grouped into sittings in the style of the 2026-12-14 owner package (DP ids reused). Nothing here is decided; the question text, options and recommendation live only in the register entry (one source of truth). How to record an answer: [README.md](README.md) section 3. Default when nothing is answered: the status quo stays (disabled or fail-closed), as in the 2026-12-14 package.
 
 Notation per item: `id` (DP id) [blocks: implementation | activation | validation | release | none] short subject. "implementation" means coding of that slice cannot finish correctly without the answer; "activation" means code can be finished fail-closed but cannot be switched on; "validation"/"release" means only acceptance waits.
 
@@ -108,6 +108,8 @@ Template for each: "I authorize exact bytes sha256 `<hash>` of `<path>` (`<commi
 - Q-QA-001 (DP-24) [validation] reference environment; Q-QA-003 [release] milestone definitions and signatory; Q-QA-006 [release] Beta pilot customer; Q-QA-008 [release] screen-reader tester.
 - Q-SEC-001 (DP-25) [release] V-10/V-11 independent approver mechanism.
 - Q-UI-004 [implementation] Codex access confirmation (UI capacity).
+- Q-UI-005 [validation] CV-REF cash-voucher reference: supply artwork or accept production-only evidence (added by the reconciliation).
+- Q-ADM-011 [validation] owner Windows/WSL run of the Local-environment tooling branches, or drop them (added by the reconciliation).
 
 ### Sitting G: activation instructions (only when each gate's evidence is bound to the exact head)
 - Q-CDF-007 [activation] register role-0 sales types; effect types per Q-ACC-001.
@@ -127,7 +129,7 @@ Template for each: "I authorize exact bytes sha256 `<hash>` of `<path>` (`<commi
 |---|---|---|---|
 | implementation | 47 | mostly Sittings B, C, E (each item above carries its tag) | every slice can be coded fail-closed up to the point the answer decides; the 53 TECH entries need no owner |
 | activation | 35 | Sittings A, C, D, G and Q-ACC-001 | full implementation and testing behind closed gates |
-| validation | 6 | Q-ACC-004, Q-AR-008, Q-FX-006, Q-WIN-005, Q-QA-001, Q-QA-007 | implementation and activation |
+| validation | 8 | Q-ACC-004, Q-AR-008, Q-FX-006, Q-WIN-005, Q-QA-001, Q-QA-007, Q-UI-005, Q-ADM-011 | implementation and activation |
 | release | 15 | mostly Sitting F, plus Q-ACC-015, Q-ADM-008, Q-FX-003, Q-QA-005 | everything before RC |
 | none (scope confirmations) | 7 | Q-INV-002, Q-INV-012, Q-MIG-005, Q-MIG-008, Q-RPT-002, Q-TAX-004, Q-UI-003 | everything; they only prevent scope creep |
 

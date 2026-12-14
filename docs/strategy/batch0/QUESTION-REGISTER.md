@@ -10,8 +10,8 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Class:** TECH (Claude can resolve under D-048), ACCT-RESEARCH, LEGAL-REG-RESEARCH, PRODUCT-BEHAVIOUR, COMMERCIAL, OWNER-AUTHORIZATION (exact SQL/diff hash, activation instruction, protected change), PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE.
 - **PO approval:** Y = the Product Owner must decide or authorize (or confirm a finding); N = answered already or resolvable by the lead.
 - **Blocks:** implementation / activation / validation / release / none (answered or deferrable).
-- **Batch:** `TBD [WS-x]`. The two implementation batches (neutral names BATCH-1 and BATCH-2) and their Local/Cloud mapping are defined by the companion document, NOT here. Each entry carries a workstream tag so the companion document can map workstreams to batches in one table: WS-POST (posting chain 3.13-3.17, 3.19, 3.22), WS-INV (3.8C/3.8D/3.8E), WS-FX (3.18, 3.24), WS-RPT (3.23, 3.25, 3.26, report/print reads), WS-OPS (3.20, 3.21, Notification Center), WS-MIG (3.27), WS-SEC (4.1, 5.2, 3.12), WS-LIC (4.2), WS-PLAT (4.3-4.6, Windows, Linux), WS-DSK (desktop, 4.7), WS-UI (4.8, UI scope), WS-REL (5.1, 5.3, validation), WS-GOV (CI, protected files, identity governance, numbering registers).
-- **DP:** cross-reference to `docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` (branch `origin/docs/owner-decision-package-2026-12-14`, not on main at the time of writing) and to audit ids OD-n of `docs/PROGRESS-AUDIT-2026-12-14.md` section 15/20.8. Every DP-01..DP-25 is absorbed by at least one entry (index in OWNER-DECISIONS-OUTSTANDING.md).
+- **Batch:** `BATCH-1`, `BATCH-2` or `both` followed by the workstream tag `[WS-x]` (WS-POST posting chain 3.13-3.17, 3.19, 3.22; WS-INV 3.8C/3.8D/3.8E; WS-FX 3.18, 3.24; WS-RPT 3.23, 3.25, 3.26 and report/print reads; WS-OPS 3.20, 3.21, Notification Center; WS-MIG 3.27; WS-SEC 4.1, 5.2, 3.12; WS-LIC 4.2; WS-PLAT 4.3-4.6, Windows, Linux; WS-DSK desktop, 4.7; WS-UI 4.8 and UI scope; WS-REL 5.1, 5.3 and validation; WS-GOV CI, protected files, identity governance and numbering registers). The mapping rule is in [README.md](README.md) section 4; the batches are defined in [`../README.md`](../README.md), [`../BATCH-1-PLAN.md`](../BATCH-1-PLAN.md) and [`../BATCH-2-PLAN.md`](../BATCH-2-PLAN.md).
+- **DP:** cross-reference to `docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md` (merged into main with the strategy set) and to audit ids OD-n of `docs/PROGRESS-AUDIT-2026-12-14.md` section 15/20.8. Every DP-01..DP-25 is absorbed by at least one entry (index in OWNER-DECISIONS-OUTSTANDING.md).
 - **Labels:** VERIFIED(path) = read today in that file on main (or the named ref); PROPOSED = recommendation; UNVERIFIED = not confirmed. Professional or legal points that need external evidence are marked PENDING-EVIDENCE, like V-13/V-48/R-01.
 
 ## Findings while building the register (tracker contradictions; no decision is reopened)
@@ -32,7 +32,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## ACC: accounting, journal posting, reversals, periods, closing
 
 ### Q-ACC-001 Order and form of the instruction that opens the D-214 posting gates
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST] · **DP:** DP-11 (audit OD-1)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-11 (audit OD-1)
 - **Phase/task:** 3.13 effects, 3.14 S2b/S3b, 3.15 S7-S12, 3.16 B2-B6, 3.17 B1-B6, 3.19 entries, 3.22 posting; audit B-19, package CP-3.
 - **Question:** In which order may posting paths be activated, and is one staged instruction (each gate opened only when its own review record is bound to the exact head) acceptable, or does every gate need its own instruction?
 - **Why:** Nothing posts in production today; every financial path is merged inert or wired-gated. Without an activation instruction Customer Beta is impossible.
@@ -44,7 +44,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-002, Q-ACC-005, Q-ADM-001 (presets), Q-ACC-017 (V-13), every per-module activation question.
 
 ### Q-ACC-002 Correction of posted entries: reversal versus adjustment
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** all posting phases.
 - **Question:** May a posted entry or posted document be edited or deleted, and how is it corrected?
 - **Why:** Every posting module needs the correction path.
@@ -56,7 +56,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-003, Q-CDF-001.
 
 ### Q-ACC-003 Date of a reversal journal
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C ledger (done), every reversal family.
 - **Question:** May a reversal be dated before its original, and how are year-end closing and opening entries reversed?
 - **Why:** Reversal families of later modules (vouchers, commercial, cheques) reuse the rule.
@@ -68,7 +68,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-004, Q-ACC-021.
 
 ### Q-ACC-004 Prior-period errors: correction only, or restatement of comparatives
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C closing (done), 3.3 statements; release validation.
 - **Question:** When an error in a Final Closed year is found, does Release 1 only post a correction in the current open period, or must it also restate comparatives (IAS 8 retrospective restatement)?
 - **Why:** P1-6 records the restatement procedure as PENDING-EVIDENCE; Final Closed periods accept no posting (SRS 19.5), so a restatement can only be a presentation feature.
@@ -80,7 +80,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017.
 
 ### Q-ACC-005 Posting into Soft Closed periods (PA-1)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.14 S2b/S3b soft-closed rule (gap (b) of the pre-activation audit).
 - **Question:** Who may approve or reverse a voucher or transfer dated in a Soft Closed period?
 - **Why:** Both cash posting services refuse soft-closed periods outright today; the approved rule is not built.
@@ -92,7 +92,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001.
 
 ### Q-ACC-006 What blocks a period close, and is there a materiality threshold
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C closing; close-readiness for 3.13 Pending, 3.17, 3.18, 3.20, 3.8C/3.8D.
 - **Question:** Which unresolved items block Soft or Final close (accounting Pending documents, V-12 rounding residuals, unacknowledged reconciliation reversal flags, FX base residuals D-459, failed revaluation documents, pending recurring runs), and is any amount below a threshold "immaterial"?
 - **Why:** SRS 5.5 and 21.4 require material pending differences to block close but name no threshold; each module adds its own blocker and they must be presented together.
@@ -104,7 +104,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-015 (V-12), Q-FX-001, Q-CASH-012.
 
 ### Q-ACC-007 Year-end carry-forward of inventory layers, open items and open documents
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C year end, 3.8D, 3.17, 3.18 (f).
 - **Question:** SRS 5.6 requires carrying balances, layers and open documents without duplication or loss. Are cost layers and open receivable items carried by re-creation at year end, or do they continue unchanged while only the GL is closed and reopened by the opening entry?
 - **Why:** 3.18 (f) and 3.17 allocation need a definite rule before year-end code changes.
@@ -116,7 +116,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-001, Q-FX-011.
 
 ### Q-ACC-008 Back-dated posting: date permissions and limits
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** every posting module; 3.2C approval policy conditions (OD-14); 3.8D.
 - **Question:** SRS 4.2 requires permissions over "dates". Is back-dating into an Open period free for any poster, or does it need a permission or an approval condition (for example more than N days before today)?
 - **Why:** The only date-related permission in the catalogue is `company.journalsoftclosed.post`; OD-14 lists back-dated posting as a risk class without a rule.
@@ -128,7 +128,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-003.
 
 ### Q-ACC-009 Inter-branch clearing account mapping and approver (AR-35 / P11)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-07 (audit OD-8)
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-07 (audit OD-8)
 - **Phase/task:** 3.22 (a) mapping, posting, settlements; audit B-25.
 - **Question:** How are inter-branch clearing accounts mapped and who approves the mapping?
 - **Why:** 3.22 posting waits for it. The progress audit and DP-07 treat it as OPEN because `docs/INTEGRATION-STATUS.md` (row OWNER-2026-12-14-CLEARING-BALANCE-MOVEMENT) says "still open".
@@ -140,7 +140,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-010, Q-ACC-011.
 
 ### Q-ACC-010 Which transactions create inter-branch clearing entries
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.22 posting.
 - **Question:** Which events produce automatic due-to/due-from lines between branches: stock transfers between warehouses of different branches, cash transfers between branch cashboxes, a voucher of branch A settling a document of branch B, manual journals with lines in several branches?
 - **Why:** D-156 posts every voucher line to the voucher's own branch "until 3.22"; 3.22 must define the replacement.
@@ -152,7 +152,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-009, Q-ACC-011, Q-INV-011.
 
 ### Q-ACC-011 Must each branch have a self-balancing trial balance
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.22, 3.23 branch reports.
 - **Question:** Is a branch-level balance sheet / trial balance required to balance on its own (which forces clearing lines on every cross-branch effect), or is branch reporting only an analytical filter?
 - **Why:** Decides whether 3.22 needs B of Q-ACC-010 and how 3.23 branch reports are labelled.
@@ -164,7 +164,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-010.
 
 ### Q-ACC-012 Formal consolidation versus simple aggregation
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.24.
 - **Question:** Is formal consolidation (eliminations, intercompany, FX consolidation) part of Release 1?
 - **Why:** Scope of 3.24.
@@ -176,7 +176,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-008.
 
 ### Q-ACC-013 Revenue recognition timing and Shape-2 (invoice-carried revenue)
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d3-5i/5j, 3.16 B3.
 - **Question:** When is revenue recognised and which document carries it in separate mode?
 - **Why:** Governs every sales posting path.
@@ -188,7 +188,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017, Q-ACC-020.
 
 ### Q-ACC-014 Right-of-return model (ESC-2): how are expected returns estimated
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 returns / ESC-2 design (`docs/ESC-1-ESC-2-ACCOUNTING-DESIGN.md`).
 - **Question:** ESC-2 puts the IFRS 15 B20-B27 refund liability and recovery asset into Release 1 scope. Who determines the expected-return amount: a manual, approved company estimate per period, or a computed historical rate?
 - **Why:** The model cannot be implemented without a measurement input; an invented statistical rule would be a new accounting policy.
@@ -200,7 +200,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-008, Q-ACC-017.
 
 ### Q-ACC-015 Rounding-residual reconciliation mechanism for partial deliveries (V-12)
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d-8 recovery, V-12.
 - **Question:** How is an unresolved partial-delivery rounding residual (a document left Pending by the cumulative rule) resolved: which account, which approval, which document?
 - **Why:** V-12 is a Release 1 acceptance item; internal development accepts the Pending state but release does not.
@@ -212,7 +212,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-002, Q-FX-001, Q-ACC-006.
 
 ### Q-ACC-016 Applicability of IFRS to Syrian unlisted entities (R-01 to R-03)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** release · **Batch:** both [WS-REL]
 - **Phase/task:** all accounting phases; V-13, V-48.
 - **Question:** Which accounting framework is legally required for the target customers (unlisted companies, traders, sole proprietors) in Syria: full IFRS, IFRS for SMEs, or national rules?
 - **Why:** Every IFRS-based design conclusion is labelled "Syrian applicability PENDING-EVIDENCE"; a commercial release may not claim compliance without it (D-550, ODP-24).
@@ -224,7 +224,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017, Q-FX-003.
 
 ### Q-ACC-017 Engagement of a qualified Syrian accounting specialist (V-13, V-48)
-- **Status:** PROPOSED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL] · **DP:** DP-22 (audit OD-2)
+- **Status:** PROPOSED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-REL] · **DP:** DP-22 (audit OD-2)
 - **Phase/task:** V-13, V-48; audit B-08.
 - **Question:** When is the specialist engaged, and which sources does the owner supply?
 - **Why:** Mandatory before commercial release (ODP-24, P14); calendar lead time is weeks; nothing in the repository can substitute it.
@@ -236,7 +236,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** most ACCT-RESEARCH questions.
 
 ### Q-ACC-018 Guard gap in migrations 0055/0058 for reversal rows inserted in status 5 or 6
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** OR-15; ODP-15.
 - **Question:** Authorize the exact Class B guard migration that closes the gap when it is presented.
 - **Why:** Direction approved, bytes not yet authorized; reversal integrity must hold before posting activation.
@@ -248,7 +248,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001.
 
 ### Q-ACC-019 Manual journals that credit a cash or bank account (overdraft check)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.14 PA-2.
 - **Question:** The rule that refuses a manual journal overdrawing a ledger account bound to a cash or bank account is already live. PA-2 was confirmed only "conditionally after validating bank overdraft and cash-account scenarios". Which scenarios must pass before the condition is lifted?
 - **Why:** D-545 leaves PA-2 conditional; the test list is not defined.
@@ -260,7 +260,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-003.
 
 ### Q-ACC-020 Shape-2 recovery questions (S4d-8 Q1-Q10)
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d-8 R3-R7.
 - **Question:** Recovery of approved, stock-issued documents that cannot post (creator attribution, mapping version, permissions, cancellation).
 - **Why:** Activation criteria of S4d-8 depend on them.
@@ -272,7 +272,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-008.
 
 ### Q-ACC-021 Year-end close with foreign-currency base residuals (D-459 interim guard)
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.2C year end; 3.18 (f).
 - **Question:** May a year be closed while a settled foreign position leaves a base residual?
 - **Why:** Interim rule until 3.18 (f).
@@ -285,7 +285,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## CDF: commercial document lifecycle, numbering, recurring documents, notifications
 
 ### Q-CDF-001 Cancellation versus reversal of a commercial document
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 framework, 3.15, 3.16.
 - **Question:** When may an approved document be cancelled instead of reversed?
 - **Why:** Every document type needs the boundary.
@@ -297,7 +297,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-002.
 
 ### Q-CDF-002 Official number allocation and voided numbers
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13, numbering service.
 - **Question:** When is the official number allocated and may a voided number be reused?
 - **Why:** Needed by every registered type.
@@ -309,7 +309,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-003, Q-CDF-004.
 
 ### Q-CDF-003 Numbering per branch and configurable prefixes for commercial types
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13/3.16 S2 default prefixes `QT`, `SO`, `DN`, `INV`, `RTN`; numbering register (LW-M14 M-H).
 - **Question:** SRS 7.6 requires numbering flexible by company, branch, type and fiscal year. Commercial types use the default `year-sequence` rule because the built-in registry cannot configure them (D-067). What is the Release 1 default and when may a rule be changed?
 - **Why:** Activation of sales/purchase types exposes their numbering rule; a later change of a rule mid-year breaks continuity.
@@ -321,7 +321,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-004, Q-CDF-009.
 
 ### Q-CDF-004 Is gap-free continuous numbering a legal requirement in Syria
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-REL]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-1 [WS-REL]
 - **Phase/task:** numbering register and continuity report (LW-M14 M-H); 3.13.
 - **Question:** Must invoice and voucher numbers be gap-free (and is a voided number an acceptable gap with an explanation), under Syrian commercial or tax rules?
 - **Why:** Numbers are allocated at approval and never reused, so voids leave gaps by design; the continuity report shows them. Whether that satisfies the law is unknown.
@@ -333,7 +333,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-007.
 
 ### Q-CDF-005 Direct versus separate stock-effect mode
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 G7.
 - **Question:** Where is the mode chosen and when is it frozen?
 - **Why:** 3.15/3.16 registration.
@@ -345,7 +345,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-CDF-006 Slice 5k guard replacement: exact body authorization
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d3-5k (OR-11).
 - **Question:** Authorize the exact replacement of guard `f_8b49ace7` for slice 5k when the reviewed bytes are presented.
 - **Why:** OQ-A answered A (no advance authorization); the slice cannot merge without the exact authorization.
@@ -357,7 +357,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-006 (second replacement for tax).
 
 ### Q-CDF-007 Production registration of sales and purchase document types
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 Q-S11 (quotation, sales order), 3.15 remaining types, LW-M13 M-D/M-F endpoints (unwired by pin).
 - **Question:** Instruct the registration of `quotation` and `sales_order` (role 0, no effect) and, later, of effect-carrying types, each in one reviewed PR that updates the production-gate pins deliberately.
 - **Why:** Registration is activation (D-618); the gate is built (Q-S11, Q-S13) but production registers only `purchase_order`.
@@ -369,7 +369,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001, Q-ADM-001.
 
 ### Q-CDF-008 S4d-8 activation criteria R3 to R7
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d-8; audit CP-2 milestone 3.
 - **Question:** Which measurable criteria (recovery path tested, rounding reachability, Pending close-blockers, permission separation) must hold before commercial accounting effects are registered?
 - **Why:** Effects stay unregistered until S4d-8; the criteria document is a lead deliverable, then an activation instruction (Q-ACC-001).
@@ -381,7 +381,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001, Q-ACC-015, Q-ACC-020.
 
 ### Q-CDF-009 Short close of orders (SHORT-CLOSE-READINGS)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 short close; 3.15 purchase order, 3.16 sales order.
 - **Question:** Which readings of D-201 (tolerance and short close) are applied when a closable product type is registered?
 - **Why:** The register row remains flagged; short close of `sales_order` stays inert until applied.
@@ -393,7 +393,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-007.
 
 ### Q-CDF-010 Recurring documents: may runs auto-approve or auto-post
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.21 (N-321-1, AR-34); recurring template migration (DP-17).
 - **Question:** SRS 12.2 makes drafts the default and allows conditional automatic approval/posting. Does Release 1 offer the automatic option (with which conditions), or drafts only?
 - **Why:** The template migration cannot be drafted until this is answered (DP-02/DP-17); retry answers 501 today.
@@ -405,7 +405,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-011, Q-CDF-012.
 
 ### Q-CDF-011 Recurring documents: catch-up window and stale-claim policy
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.21 engine (N-321-2, N-321-3).
 - **Question:** Default catch-up window (back-fill of missed cycles) and stale-claim expiry and retry bound.
 - **Why:** Engine policies chosen by Local without a decision row.
@@ -417,7 +417,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-010.
 
 ### Q-CDF-012 Recurring documents: where the scheduler runs
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.21 scheduler wiring (hosted service).
 - **Question:** In-process hosted service of the API, a separate Windows service/systemd unit, or the OS scheduler (as backups use)?
 - **Why:** The run engine and ledger exist; nothing triggers them.
@@ -429,7 +429,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LNX-001.
 
 ### Q-CDF-013 Recurring document failure and approval alerts
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.21 with Notification Center (3.13-NC).
 - **Question:** SRS 12.3 requires failure and approval alerts. Are they delivered through the Notification Center inbox as an alert source?
 - **Why:** NC is the only approved alert channel; external channels are deferred.
@@ -441,7 +441,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-010.
 
 ### Q-CDF-014 Recurring template persistence migration
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-OPS] · **DP:** DP-17
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS] · **DP:** DP-17
 - **Phase/task:** 3.21 (company migration candidate 0078 in the DP-14 allocation proposal).
 - **Question:** Authorize the exact SQL of `recurring_template`, `skipped` status and `paused_at/by` once drafted.
 - **Why:** Pause and skip are not persisted today.
@@ -453,7 +453,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-010, Q-ADM-010 (migration numbering).
 
 ### Q-CDF-015 Notification Center external channels
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-OPS]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.13-NC.
 - **Question:** Email, SMS, WhatsApp or chat in Release 1?
 - **Why:** Scope.
@@ -465,7 +465,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-CDF-016 Approval policies for single-user and two-user companies
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C policy engine; Trial (two users).
 - **Question:** May a sole user approve their own documents when SoD policies apply?
 - **Why:** Trial allows two users; small companies may have one.
@@ -477,7 +477,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-003.
 
 ### Q-CDF-017 Zero-valued receipt lines and independent gifts
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S3e.
 - **Question:** May a receipt line carry zero value?
 - **Why:** The register still lists S3E-ZERO-AMOUNT-2026-12-04 as open.
@@ -489,7 +489,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-010.
 
 ### Q-CDF-018 Document flow view: 404 versus 403 for uncovered branches
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** LW-M14 M-I document flow (V-84).
 - **Question:** Should the document-flow read answer 404 (hide existence) or 403 like `CommercialDocumentManagementService.GetAsync` for a branch the caller does not cover?
 - **Why:** Inconsistent existence disclosure between two reads of the same document.
@@ -502,7 +502,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## SAL: sales
 
 ### Q-SAL-001 Phase 3.16 defaults Q-S1 to Q-S10
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** both [WS-POST]
 - **Phase/task:** 3.16 S2-B6.
 - **Question:** Quotation lifecycle (Q-S1), revenue shapes (Q-S2), cash/mixed (Q-S3), overrides (Q-S4), credit hook (Q-S5), representatives (Q-S6), invoice-level discount (Q-S7), return settlement (Q-S8), tracked items (Q-S9), retrospective discounts (Q-S10).
 - **Why:** Defaults of every 3.16 slice.
@@ -514,7 +514,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-002, Q-SAL-003, Q-SAL-004.
 
 ### Q-SAL-002 Cash and mixed sales: how the cash part produces a receipt
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 B6; 3.14 vouchers; 3.17 allocation.
 - **Question:** When a sale is cash or mixed, is a receipt voucher created automatically at sale approval, or does the cashier issue a separate voucher that is then allocated?
 - **Why:** Q-S3 default only refuses until "the owner defines the voucher linkage"; SRS 7.1 requires cash/credit/mixed.
@@ -526,7 +526,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001, Q-AR-002.
 
 ### Q-SAL-003 Credit-limit enforcement mode and exposure base for Release 1
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 S4 seam, 3.17 R4/B6 (`CreditLimitEvaluator` WarnOnly).
 - **Question:** The interim default is record-and-warn (Q-R6 under ODP-17 "interim scope only"). What is the Release 1 behaviour when a sale exceeds the limit, and what is the exposure base (open receivables, approved uninvoiced orders, post-dated cheques in portfolio, unapproved drafts)?
 - **Why:** SRS 7.1 and 10.1 list credit limits; OD-14 names "credit limit exceeded" as an approval risk class; warn-only may not meet the requirement.
@@ -538,7 +538,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-AR-009, Q-CASH-009.
 
 ### Q-SAL-004 Sales of lot-, serial- or expiry-tracked items
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.16 Q-S9; 3.8C S6 (returns of tracked goods).
 - **Question:** Q-S9 default refuses tracked items in sales. SRS 9.1 requires lots, serials and expiry. When do sales (and deliveries) of tracked items become possible in Release 1?
 - **Why:** If the refusal stays, a company that turns tracking on cannot sell those items: an SRS gap.
@@ -550,7 +550,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-003, Q-INV-001.
 
 ### Q-SAL-005 Service lines: revenue without cost of goods sold
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 B2; ODP-13 ("services, non-stocked lines and returns remain not computed until properly designed").
 - **Question:** How do non-stocked service lines post: revenue only, no COGS, no stock effect?
 - **Why:** ODP-13 leaves the cost snapshot of services undesigned; sales invoices commonly mix goods and services.
@@ -562,7 +562,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-006.
 
 ### Q-SAL-006 Margin monitoring for services and returns
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S5b margin (ODP-12, ODP-13).
 - **Question:** Does the below-minimum-margin approval apply to service lines (no cost) and to returns?
 - **Why:** ODP-12 requires independent approval below minimum margin; services have no cost snapshot.
@@ -574,7 +574,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-005.
 
 ### Q-SAL-007 Returns without an original document
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 B4.
 - **Question:** May a sales return be posted without referencing the original invoice/delivery?
 - **Why:** Retail practice sometimes returns without a receipt.
@@ -586,7 +586,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-014.
 
 ### Q-SAL-008 Return settlement: credit, refund liability or cash refund
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 B4, 3.17.
 - **Question:** What does a return do to the customer balance?
 - **Why:** Q-S8.
@@ -598,7 +598,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-014.
 
 ### Q-SAL-009 Payment terms and due dates sealed at approval (P-TERMS)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.16 Q-S14, P-TERMS slice; 3.17 R1 (0069).
 - **Question:** Are payment mode, term days and due date read live from the customer role or sealed into the document?
 - **Why:** Ageing needs a stable due date.
@@ -612,7 +612,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## PUR: purchasing
 
 ### Q-PUR-001 Partial supplier invoice whose net differs from the proportional receipt share (Q-CP4a-1)
-- **Status:** OPEN · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** OPEN · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S6-S8; V-47; audit B-07.
 - **Question:** What is posted when a partial supplier invoice differs from its proportional receipt valuation: a variance account, an inventory valuation adjustment, or refusal?
 - **Why:** E-7 forbids write-off and wants a policy, but states no posting rule; S6 cannot be completed.
@@ -624,7 +624,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017, Q-PUR-008, Q-TAX-004.
 
 ### Q-PUR-002 Receipt recognition date fact and link (Q-CP4a-2, E-5)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S6 clearing date rule.
 - **Question:** Which fact gives the receipt recognition journal's effective date and links it to a receipt line: the journal entry date, or a sealed link row?
 - **Why:** No sealed receipt-line to recognition link exists; interim refusal `receipt_recognition_unknown`.
@@ -636,7 +636,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-007.
 
 ### Q-PUR-003 Who posts the uninvoiced-return journal (Q-CP4a-3, S8-2, V-43)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S8 returns (kind 2 rows).
 - **Question:** Does the purchasing service or the stock engine post the journal of a return of goods not yet invoiced, with which source key, and what evidence proves an ambiguous lineage?
 - **Why:** Kind 2 rows are refused until decided.
@@ -648,7 +648,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-007.
 
 ### Q-PUR-004 GRNI reconciliation: net debit equality (Q-CP4a-4, R6-2)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S6 (E-3).
 - **Question:** Accept NET debit equality on the declared GRNI account as the E-3 component reconciliation (instead of debit-side equality)?
 - **Why:** Design choice of revision 6; review requested.
@@ -660,7 +660,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-007.
 
 ### Q-PUR-005 Late landed cost after goods are sold (Q-CP4a-5, V-45)
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S9/S10 landed cost.
 - **Question:** What happens to a freight or duty charge that arrives after part of the goods was sold?
 - **Why:** Interim `late_charge_not_supported`.
@@ -672,7 +672,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-008.
 
 ### Q-PUR-006 Switch receipt-share arithmetic to the exact derivation (Q-CP4a-7)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S6.
 - **Question:** Use `ExactReceiptValuationDerivation` (equals the SQL on every vector) for share arithmetic?
 - **Why:** Parity between C# and SQL.
@@ -684,19 +684,19 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-007.
 
 ### Q-PUR-007 S6 revision 6 design and register SQL authorization
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST] · **DP:** DP-15
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-15
 - **Phase/task:** 3.15 S6 persistence, S12.
 - **Question:** Approve the DESIGN of the revision 6 draft (sha256 `861463f4...abf`, logical names) now, then the exact generated SQL later.
 - **Why:** No S6 persistence without it; superseded hashes must never be authorized.
 - **Decisions:** D-609 (new revision with its exact hash, no approval of `ca307d18...00fa`); D-528 ODP-01 B.
-- **Evidence:** VERIFIED(docs/owner-requests DP-15 text on branch origin/docs/owner-decision-package-2026-12-14; docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 2).
+- **Evidence:** VERIFIED(docs/owner-requests DP-15 text ; docs/PHASE-3.15-CP4A-S6-REV6-AND-OWNER-REQUESTS.md section 2).
 - **Options:** design approval now / wait.
 - **Answer:** PROPOSED: design approval now with the DP-15 template; exact SQL after generator, delta review and a real cluster run (77 cases, 9 mutants, C31..C40).
 - **References:** docs/PHASE-3.15-S6-MIGRATION-AUTHORIZATION-PACKAGE.md.
 - **Dependencies:** Q-PUR-001..Q-PUR-004, Q-ADM-010.
 
 ### Q-PUR-008 Expected tax on supplier invoices and recoverable split (Q-CP4a-6, E-2, V-44)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST] · **DP:** DP-06
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-06
 - **Phase/task:** 3.15 S6-S8, 3.13 S4d-7.
 - **Question:** What is the authoritative tax source for a supplier invoice (sealed order tax, receipt tax, or invoice tax), with effective-dated rules, tax point, rounding, and recoverable versus non-recoverable split?
 - **Why:** Everything taxed is refused today (D-602); no Syrian indirect-tax text has been read.
@@ -708,7 +708,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-001, Q-TAX-002.
 
 ### Q-PUR-009 Composite supplier invoices with non-receipt lines; corrections of approved invoices
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.15 (V-45, V-46).
 - **Question:** How are expense/landed-cost lines on a goods invoice, and corrections of an approved invoice with clearing rows, handled?
 - **Why:** Composite invoices are refused meanwhile.
@@ -720,7 +720,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PUR-007.
 
 ### Q-PUR-010 Free goods, bonuses and gifts on purchases
-- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-POST]
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S3e, 3.15.
 - **Question:** How are independent gifts and genuinely zero-value inbound goods measured (nil or another amount) and where is the credit posted?
 - **Why:** Same-purchase bonus is approved; gifts stay refused pending evidence (R-08).
@@ -732,7 +732,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017.
 
 ### Q-PUR-011 Foreign-currency landed charges after Phase 3.18
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.15 S9 (D-565), 3.18.
 - **Question:** Once 3.18 exists, at which rate is a foreign-currency charge converted before allocation to receipt lines in base currency?
 - **Why:** D-258 refuses unsupported foreign-currency charges until 3.18; D-565 refuses foreign-currency receipt valuations.
@@ -744,7 +744,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-007.
 
 ### Q-PUR-012 Purchase-order settled defaults (P1..P13, SC-Q1/2, PW)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.15.
 - **Question:** Purchasing package answers (receipt without PO in separate mode, receipt correction document, all invoices credit, payable account, inventory account).
 - **Why:** Reference for implementers.
@@ -756,7 +756,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-PUR-013 Purchase price variance and invoice revaluation (FE-1)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.15.
 - **Question:** Is a supplier invoice that differs from the receipt valuation accepted with a variance in Release 1?
 - **Why:** Common in practice.
@@ -769,7 +769,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## INV: inventory and costing
 
 ### Q-INV-001 Shape of the expiry-disposal account mapping (3.8C OQ-1)
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV] · **DP:** DP-08
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV] · **DP:** DP-08
 - **Phase/task:** 3.8C S3c expired-stock disposal; audit B-26.
 - **Question:** The owner chose a dedicated company-configured expiry-disposal mapping (CQ-16); which shape: (a) optional counter-account per item group in the versioned inventory accounting configuration, (b) one company-wide expiry-loss account, (c) an account chosen per disposal document from a restricted class?
 - **Why:** S3c stays BLOCKED until answered.
@@ -781,7 +781,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-002.
 
 ### Q-INV-002 Is Phase 3.8C complete without reservations (OQ-4)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8C roadmap row; reservations track (D-257).
 - **Question:** Keep one phase "not complete until reservations merge" or split the roadmap row into 3.8C (lots/serials/expiry) and a separate reservations entry?
 - **Why:** Progress measurement and dependency readiness; changing ROADMAP is an owner/lead act.
@@ -793,7 +793,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-005.
 
 ### Q-INV-003 Which 3.13 return slice carries tracking details of commercial returns (OQ-5)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8C S6.
 - **Question:** Sequencing of returns of tracked goods.
 - **Why:** S6 starts only after the receiving slice is recorded.
@@ -805,7 +805,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-004.
 
 ### Q-INV-004 Third parent for tracking entries of a stock adjustment (OQ-8)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8C S4a part 2 (posting the net of a tracked stocktake).
 - **Question:** Authorize the exact protected guard replacement and migration that adds the adjustment-posting-line parent (direction approved in principle).
 - **Why:** A non-zero tracked stocktake net is refused today.
@@ -817,7 +817,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-INV-005 Reservation defaults (Q-R1 to Q-R6)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-INV]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** reservations contract.
 - **Question:** Permissions, expiry default and maximum, tracked-item reservations, consumption, cross-warehouse, low-stock alert basis.
 - **Why:** Contract inputs.
@@ -829,7 +829,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-006.
 
 ### Q-INV-006 May a stock-reducing posting override a reservation (Q-R7)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** reservations contract section 6.
 - **Question:** Can a mandatory posting (for example a reversal the system must complete, or the approved negative-stock exception) override a reservation?
 - **Why:** ODP-18 excluded Q-R7 and requires a separate reviewed design.
@@ -841,7 +841,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-005.
 
 ### Q-INV-007 Valuation method conversion and its guard modification (3.8D Q4)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV] · **DP:** DP-09 (Q4 part)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV] · **DP:** DP-09 (Q4 part)
 - **Phase/task:** 3.8D Q4 conversion (audit B-4 guard diff).
 - **Question:** Authorize the exact guard modification needed by the prospective method conversion when presented.
 - **Why:** Design approved, guard change not authorized; conversion workflow evidence pending (P1-8).
@@ -853,7 +853,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-008.
 
 ### Q-INV-008 Inventory revaluation contract RQ-1 to RQ-16
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-INV] · **DP:** DP-09 (RQ part)
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV] · **DP:** DP-09 (RQ part)
 - **Phase/task:** 3.8D Q3 revaluation.
 - **Question:** Account mapping, credit side, posting timing, measurement basis, unit of comparison, reversal, evidence, cancellation, lineage approach, approver, period cut-off, Trial counting.
 - **Why:** DP-09 and audit OD-10 present RQ-1..16 as OPEN.
@@ -865,7 +865,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-009, Q-INV-007.
 
 ### Q-INV-009 Revaluation write-up (reversal of write-downs) in Release 1
-- **Status:** APPROVED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-INV]
+- **Status:** APPROVED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8D revaluation (RQ-6).
 - **Question:** May a write-down be reversed when value recovers?
 - **Why:** IAS 2 requires reversal of a write-down when circumstances change; Release 1 supports write-down only.
@@ -877,7 +877,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017.
 
 ### Q-INV-010 Back-dated compensation journal writer contract (3.8D CI)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8D CI journal writer, P close-probe, E4/E5 endpoint wiring; audit B-27.
 - **Question:** The audit lists "owner contract for CI" as a blocker. Is any owner decision missing, or does D-044 plus X1-X8 (D-190, D-191) already define the compensation entries, leaving only an Opus-reviewed engineering contract?
 - **Why:** The executor refuses `compensation_not_integrated`.
@@ -889,7 +889,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001.
 
 ### Q-INV-011 Transfers between branches: one-step or with goods in transit
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.7 transfers (done), 3.22 inter-branch.
 - **Question:** Is a warehouse transfer between branches a single posting (issue and receipt at once) or a two-step dispatch/receipt with an in-transit position?
 - **Why:** Physical distance between branches usually needs in-transit; 3.22 clearing depends on it.
@@ -901,7 +901,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-010.
 
 ### Q-INV-012 Consignment stock (goods held for or at third parties)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-INV]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** none (no roadmap phase).
 - **Question:** Is consignment in or out part of Release 1?
 - **Why:** SRS 9 does not mention it; customers may ask.
@@ -913,7 +913,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-INV-013 Negative stock exception and provisional cost
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-INV]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.7 (done).
 - **Question:** Is negative stock allowed?
 - **Why:** Reference.
@@ -925,7 +925,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-INV-014 Specific identification costing for serial items
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-INV]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-INV]
 - **Phase/task:** 3.8C.
 - **Question:** Do serial items carry their own cost?
 - **Why:** IAS 2.23 requires specific identification for non-interchangeable items.
@@ -937,7 +937,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017.
 
 ### Q-INV-015 Cost-of-sales statement and informational valuation columns
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.8E.
 - **Question:** Statement availability before posted COGS, and historical selling/last purchase price definitions.
 - **Why:** Reference.
@@ -949,7 +949,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-INV-016 Opening tracking data at cutover (lots, serials, expiry)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 inventory opening (topic 4) with 3.8C.
 - **Question:** How are lot numbers, serials and expiry dates of opening stock imported?
 - **Why:** Tracked items cannot be received without tracking details once the gate is on.
@@ -962,7 +962,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## AR: receivables and payables
 
 ### Q-AR-001 Phase 3.17 defaults Q-R1 to Q-R8 and R3 answers
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 R1-R5, B1-B7.
 - **Question:** Party ledger derivation, allocation approval, notes, FX on settlement, credit limit, ageing, impairment; R3 allocation rules.
 - **Why:** Reference for 3.17 slices.
@@ -974,7 +974,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-AR-005, Q-AR-007.
 
 ### Q-AR-002 Allocation permission codes and presets
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST] · **DP:** DP-01 (view part)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST] · **DP:** DP-01 (view part)
 - **Phase/task:** 3.17 allocation routes; LW-M14 M-F allocation read surface.
 - **Question:** Which codes govern allocation (view, allocate, request un-allocation, approve un-allocation) and in which presets?
 - **Why:** No `company.allocations.*` code exists; the LW-M14 read uses `company.receivables.view` as a temporary boundary.
@@ -986,7 +986,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-001.
 
 ### Q-AR-003 Customer advances and supplier prepayments
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 (advances), 3.14 vouchers.
 - **Question:** SRS 10.3 requires advances (دفعات مقدمة). How is an advance received before any invoice recorded and later applied?
 - **Why:** Q-R3-13 refuses unsupported advances; D-156 forbids automatic advance posting; no advance model exists.
@@ -998,7 +998,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-AR-001, Q-SAL-002.
 
 ### Q-AR-004 Unallocated receipts and overpayments
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 R3/B1.
 - **Question:** When a receipt exceeds the open invoices, does the excess stay as an unallocated credit on the party (allocable later) and appear on the statement?
 - **Why:** SRS 10.3 names over/unallocated amounts.
@@ -1010,7 +1010,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-AR-003.
 
 ### Q-AR-005 Ageing bucket storage and the "invoice date" of purchase due dates
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 R2 (Q-PT-1, Q-PT-5).
 - **Question:** (1) Are ageing bounds a company setting or a report parameter? (2) For purchase invoices, is the due date counted from the document date (implemented) or the supplier's invoice date?
 - **Why:** Open items in docs/PHASE-3.17.md.
@@ -1022,7 +1022,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SAL-009.
 
 ### Q-AR-006 Statement sign convention and base-currency totals (Q-PT-4)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.17 statements; receivables statement route (wired, returns nothing: no entry source registered).
 - **Question:** Where are the sign and classification per document type defined, and when do statements show base-currency totals?
 - **Why:** The production composition registers no statement entry source.
@@ -1034,7 +1034,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-007.
 
 ### Q-AR-007 Set-off between receivable and payable of the same party
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 (Q-R3-13).
 - **Question:** May a customer's receivable be offset against the same party's payable (a party that is both customer and supplier)?
 - **Why:** Refused today pending Syrian set-off evidence.
@@ -1046,7 +1046,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-016.
 
 ### Q-AR-008 Bad debts and write-offs in Release 1
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 Q-R8.
 - **Question:** With ECL out of scope (gap), may a user write off an uncollectible invoice, and through which document?
 - **Why:** Without any path the receivable stays open forever.
@@ -1058,7 +1058,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017.
 
 ### Q-AR-009 Credit-limit exposure in mixed currencies
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.17 R4 (`CreditLimitEvaluator`: mixed currency is Indeterminate).
 - **Question:** How are exposures in several currencies compared with a limit?
 - **Why:** Mixed currency yields Indeterminate (fail closed) today.
@@ -1072,7 +1072,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## CASH: cash, banking, cheques
 
 ### Q-CASH-001 Pre-activation owner items PA-1 to PA-8
-- **Status:** APPROVED · **Class:** OWNER-AUTHORIZATION · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** OWNER-AUTHORIZATION · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.14 posting activation.
 - **Question:** Soft-closed rule, overdraft rule, reversal-line guard, rejection to draft, policy engine, recovery of stuck reversals, presets, review recording.
 - **Why:** Prerequisites of D-214 for cash.
@@ -1084,7 +1084,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-002, Q-ACC-019.
 
 ### Q-CASH-002 Exact SQL of the PA-3 reversal-dimension guard and the PA-4 rejection replacement
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.14 PA-3 (company 0066 reconciliation with D-540), PA-4.
 - **Question:** Authorize the exact bytes when presented.
 - **Why:** Both precede cash posting activation.
@@ -1096,7 +1096,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-CASH-003 Negative cashbox and bank overdraft
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.14.
 - **Question:** May a cashbox or bank account go negative?
 - **Why:** Reference.
@@ -1108,7 +1108,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-019.
 
 ### Q-CASH-004 Cheque identity (Q-CHQ-1)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19 register (company 0071).
 - **Question:** Is (direction, bank name, cheque number) a sufficient identity, given that banks reuse numbers across accounts?
 - **Why:** Duplicate detection and uniqueness.
@@ -1120,7 +1120,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-CASH-005 Re-presentation of a returned incoming cheque (Q-CHQ-2)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19 state machine.
 - **Question:** After a return, may the same cheque be deposited again, or must a new cheque be received?
 - **Why:** Returned is terminal today; re-presentation is common practice.
@@ -1132,7 +1132,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-008.
 
 ### Q-CASH-006 Outgoing cheques: returned and stop-payment states (Q-CHQ-3)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19.
 - **Question:** Should issued cheques support "returned by bank" and "stopped/cancelled after issue" with reversing entries?
 - **Why:** Outgoing Portfolio goes only to Collected or Cancelled today.
@@ -1144,7 +1144,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-008.
 
 ### Q-CASH-007 Cheque permission codes and policy maker-checker (Q-CHQ-4, Q-CHQ-5)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19 management wrapper, policy service.
 - **Question:** Which codes (view, register, transition, configure policy) and does a policy version need maker-checker approval?
 - **Why:** The services carry no authorization by design; codes are undefined.
@@ -1156,7 +1156,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-001.
 
 ### Q-CASH-008 Cheque endorsement (مظهّر)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19 (state `Endorsed` exists and is refused).
 - **Question:** SRS 11.1 lists endorsement "where the system and local rules allow". Is endorsing a received cheque to a supplier allowed, and what entries does it create?
 - **Why:** The transition is refused pending R-01.
@@ -1168,7 +1168,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-016.
 
 ### Q-CASH-009 Cheque intermediate accounts and entries per state
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.19 entries.
 - **Question:** Which accounts receive entries at receipt, deposit, collection and return?
 - **Why:** Entries slice.
@@ -1180,7 +1180,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-007.
 
 ### Q-CASH-010 Bank reconciliation closing rule (N-320-3)
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-OPS]
 - **Phase/task:** 3.20 close/decide (no close route today); V-37.
 - **Question:** May a reconciliation session close while book items are outstanding (uncleared cheques, deposits in transit) as long as statement balance equals book balance adjusted by the listed outstanding items exactly? Must a non-zero unexplained difference block?
 - **Why:** The manager does not require a zero difference; tolerance is zero by D-572, but outstanding items are normal.
@@ -1192,7 +1192,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-012.
 
 ### Q-CASH-011 Statement source store for imported bank files (N-320-4) and MT940/CAMT raw records (N-320-2)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.20 import (answers 501 today).
 - **Question:** Where are original statement bytes retained (V-36 condition 2), and how is a per-line raw record kept for MT940/CAMT.053?
 - **Why:** Import is disabled until a durable store exists.
@@ -1204,7 +1204,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-007.
 
 ### Q-CASH-012 Correction of a reviewed reconciliation (V-37)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.20; 0074 activation.
 - **Question:** How is a reviewed session with a found problem corrected without forced closure?
 - **Why:** The owner withdrew the "close and correct next session" fallback.
@@ -1216,7 +1216,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-CASH-013 Bank charges and new FX differences found during reconciliation
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-OPS]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-OPS]
 - **Phase/task:** 3.20 adjustments.
 - **Question:** SRS 11.4 requires a separate adjustment document under approvals. Which document: a payment voucher drafted from the statement line, or a journal?
 - **Why:** No adjustment document exists; no automatic write-off allowed.
@@ -1228,7 +1228,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-001.
 
 ### Q-CASH-014 Reconciliation activation (0074) and LW-M12 reconciliation permissions
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-OPS] · **DP:** DP-02
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-OPS] · **DP:** DP-02
 - **Phase/task:** 3.20 (API without close wired by #802).
 - **Question:** Presets for `company.reconciliation.{import,match,review,acknowledge}` and the activation instruction of 0074 once V-36 conditions 1-3 are enforced in code (V-57).
 - **Why:** Nobody holds the codes; conditions 1-3 are caller-supplied today.
@@ -1241,7 +1241,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## FX: foreign currency
 
 ### Q-FX-001 Clearing of FX rounding residuals (Q-FX-1)
-- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** ACCT-RESEARCH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (e)/(f); OR-20.
 - **Question:** How is a base remainder at zero foreign balance (or at an unchanged rate) cleared?
 - **Why:** D-459 blocks year end meanwhile.
@@ -1253,7 +1253,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-011, Q-ACC-015.
 
 ### Q-FX-002 Exchange-rate sources and rate types (Q-FX-2)
-- **Status:** APPROVED · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (c) rate source and closing confirmation (exact SQL needed).
 - **Question:** One rate per currency and date, or several rate types; which source is legally required?
 - **Why:** Remeasurement needs the closing-rate rule.
@@ -1265,7 +1265,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-003, Q-FX-006.
 
 ### Q-FX-003 Hyperinflation (IAS 29) and the Syrian pound
-- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-FX]
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 docs; Q-FX-3.
 - **Question:** Is the Syrian pound a hyperinflationary currency under IAS 29 indicators for entities that apply IFRS, and if so, what does Release 1 do (refuse, disclose a gap, or support restatement)?
 - **Why:** Q-FX-3 says IAS 29 must not be permanently excluded without an applicability evaluation; the target market's functional currency makes this material.
@@ -1277,7 +1277,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-016, Q-ACC-017.
 
 ### Q-FX-004 Remeasurement basis: reversal on the next day versus cumulative delta
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (e) period-end remeasurement.
 - **Question:** Is the period-end remeasurement of monetary items posted and automatically reversed on the first day of the next period, or posted as the delta between the new closing value and the previous carrying value?
 - **Why:** The arithmetic library chooses no basis (open question 1 of docs/PHASE-3.18-OPEN-QUESTIONS.md).
@@ -1289,7 +1289,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-005.
 
 ### Q-FX-005 Monetary versus non-monetary classification source
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (e).
 - **Question:** Where does the system learn that an account holds monetary items (retranslated) or non-monetary ones (historical rate)?
 - **Why:** Open question 2 of the 3.18 open-questions file; no classification exists.
@@ -1301,7 +1301,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-004, Q-AR-003.
 
 ### Q-FX-006 Lack of exchangeability and multiple official rates
-- **Status:** OPEN · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-FX]
+- **Status:** OPEN · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (c).
 - **Question:** If the market has several rates or a currency is not exchangeable (IAS 21 amendment on lack of exchangeability), which rate does a company use and how is it evidenced?
 - **Why:** Open question 3 of the 3.18 file; Q-FX-2 forbids auto-picking a rate.
@@ -1313,7 +1313,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-002.
 
 ### Q-FX-007 Realized differences on partial settlements
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (d); 3.17 settlement (Q-R5 refuses until 3.18).
 - **Question:** Release proportionally on intermediate settlements and the exact remainder on the final one?
 - **Why:** Needed for 3.17 B-slices in foreign currency.
@@ -1325,7 +1325,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-001.
 
 ### Q-FX-008 Mixed-currency aggregation and presentation currency (3.24)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** both [WS-FX]
 - **Phase/task:** 3.24 mixed currency (refused today); 3.18 F13.
 - **Question:** Which rates convert another company's figures into the presentation currency of an aggregation report?
 - **Why:** Mixed currency is refused fail closed.
@@ -1337,7 +1337,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-FX-002.
 
 ### Q-FX-009 Manual rate override and rate validation
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.1x currencies (live); D-556.
 - **Question:** May a user override the dated rate?
 - **Why:** Reference.
@@ -1349,7 +1349,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-FX-010 Base currency change after data exists
-- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** company configuration.
 - **Question:** May the base currency change once postings exist?
 - **Why:** Reference.
@@ -1361,7 +1361,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-FX-011 Replacement of the year-end foreign-balance guard (3.18 f)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.18 (f) year end and carry-forward.
 - **Question:** Authorize the exact guard diff (and any Class B migration) that replaces the D-459 check once remeasurement and residual clearing exist.
 - **Why:** Marked AUTH in the 3.18 plan.
@@ -1375,7 +1375,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## TAX: taxes and rounding
 
 ### Q-TAX-001 Syrian indirect-tax regime applicable to sales and purchases (R-04)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d-7 tax wiring; 3.15 E-2; 3.16 taxed sales; 3.23 tax report.
 - **Question:** Which indirect taxes or fees apply (for example the consumption spending fee), with which taxable event, base (net of discounts or not), inclusive pricing, rates by category and effective dates?
 - **Why:** Taxed commercial documents stay Pending/refused until evidence exists (OR-10, OR-19, D-602); SRS 6.4 defers national e-invoicing but the engine still needs the rules a company must configure.
@@ -1387,7 +1387,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-002, Q-PUR-008.
 
 ### Q-TAX-002 Tax rounding rule (per line or per document, increment)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.10 tax engine (live), 3.13 partial invoicing (D-204 "configured tax rounding method").
 - **Question:** Does Syrian practice or law prescribe line-level or document-level rounding of tax, and an increment?
 - **Why:** P1-10 tax rounding PENDING-EVIDENCE; D-457 refuses early on pricing/tax net mismatch.
@@ -1399,7 +1399,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-001, Q-ACC-015.
 
 ### Q-TAX-003 Tax-inclusive prices: back-calculation and discount interaction
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.10/3.11 (live), 3.16 B2.
 - **Question:** For inclusive prices, is the net derived per line before discounts or after, and how is the residual of back-calculation handled so that pricing, tax and posting agree (no silent disagreement, P1-10)?
 - **Why:** D-457 refuses mismatches; inclusive sales are common.
@@ -1411,7 +1411,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-002.
 
 ### Q-TAX-004 Withholding tax on payments
-- **Status:** PROPOSED · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** LEGAL-REG-RESEARCH · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** none (3.16 lists withholding as "no approved source").
 - **Question:** Is income-tax withholding on supplier payments part of Release 1?
 - **Why:** Not in the SRS; Syrian income tax law may require it for some payees.
@@ -1423,7 +1423,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-001.
 
 ### Q-TAX-005 Explicit tax categories and the CHECK replacement of company 0022
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** A-2b (D-520); ODP-11.
 - **Question:** Authorize the exact protected CHECK replacement when presented.
 - **Why:** Direction approved without Syrian definitions.
@@ -1435,7 +1435,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-006, Q-ADM-010.
 
 ### Q-TAX-006 Separate tax migration and second guard replacement for S4d-7
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.13 S4d-7 (OR-10).
 - **Question:** Authorize the tax migration and the second replacement of `f_8b49ace7` when presented.
 - **Why:** Taxed documents stay Pending until then.
@@ -1447,7 +1447,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-006, Q-TAX-001.
 
 ### Q-TAX-007 Tax report: statutory or analytical
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.23 tax report.
 - **Question:** Are returns netted against invoices and is the report statutory?
 - **Why:** Reference.
@@ -1459,7 +1459,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-TAX-008 Missing tax rule, snapshot immutability and e-invoicing
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.10 (live).
 - **Question:** What happens when no tax rule applies; may old invoices be recomputed; is e-invoicing in scope?
 - **Why:** Reference.
@@ -1472,7 +1472,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## RPT: reporting and exports
 
 ### Q-RPT-001 Mandatory Release 1 report list
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** both [WS-RPT]
 - **Phase/task:** 3.3, 3.8E, 3.14 S5, 3.17, 3.23, LW-M6, LW-M14.
 - **Question:** Which reports are mandatory?
 - **Why:** Acceptance A/J and traceability.
@@ -1484,7 +1484,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-RPT-002.
 
 ### Q-RPT-002 Net-profit report with expense allocation
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.23 (REPORTING-REQUIREMENTS section 5 item 7).
 - **Question:** Is a net-profit report (beyond gross profitability report 7) wanted, which requires an owner-approved expense-allocation method?
 - **Why:** Unresolved detail recorded for implementation time.
@@ -1496,7 +1496,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-RPT-003 LW-M14 export and view permission codes
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-01
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT] · **DP:** DP-01
 - **Phase/task:** LW-M14 wiring (V-85, V-86).
 - **Question:** Per code (`company.documentreports.export`, `company.reconciliation.export`, `company.stocktracking.export`, `company.numbering.export`, `company.allocations.view`, optional `company.commercialdocs.flow`, optional per-family print codes): new, keep the temporary existing rule, or drop; privileged or not.
 - **Why:** Eight route groups stay unmapped.
@@ -1508,7 +1508,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-001.
 
 ### Q-RPT-004 LW-M12 presets (print templates, reconciliation, recurring)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-02
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT] · **DP:** DP-02
 - **Phase/task:** 3.20, 3.21, 3.26 wired APIs.
 - **Question:** Preset choice for the eight codes in no preset (dedicated presets, existing roles, or unassigned).
 - **Why:** Wired routes answer 403 to everyone.
@@ -1520,7 +1520,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-001, Q-CASH-014.
 
 ### Q-RPT-005 Report designer permission codes
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-RPT] · **DP:** DP-03
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT] · **DP:** DP-03
 - **Phase/task:** 3.25 designer backend (fail-closed).
 - **Question:** Confirm `company.reportdesigner.{design,run,share}` (company scope) in no preset.
 - **Why:** Designer routes answer 403 before 501.
@@ -1532,7 +1532,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-RPT-006.
 
 ### Q-RPT-006 Report designer persistence migration
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT] · **DP:** DP-17
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-RPT] · **DP:** DP-17
 - **Phase/task:** 3.25 (`ReportDesign`, `ReportDesignVersion`; audit ids 1114-1119).
 - **Question:** Authorize the exact company migration when drafted (Class A candidate: new tables only).
 - **Why:** Designer answers 501 without persistence.
@@ -1544,7 +1544,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-RPT-007 Minimum scope of the "advanced visual report designer"
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-UI]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** both [WS-UI]
 - **Phase/task:** 3.25 UI (UP-3), backend formula grammar exists.
 - **Question:** SRS 13.3 requires fields, filters, grouping, formulas, charts and PDF/XLSX export. What is the acceptance minimum: a structured (form-based) designer over registered report definitions, or a free-form canvas? Which chart types?
 - **Why:** The UI is not started; without a minimum the UI and acceptance cannot be planned.
@@ -1556,7 +1556,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-RPT-005.
 
 ### Q-RPT-008 Large report reads and export admission
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** LW-M14 (V-81), OD-7 limits.
 - **Question:** Rebuild-and-verify of up to 50,000 documents on every page: cache, SQL paging, or admission gate?
 - **Why:** Resource risk before wiring.
@@ -1568,7 +1568,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-QA-003.
 
 ### Q-RPT-009 Aggregation cap and unavailable company databases
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-FX]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-FX]
 - **Phase/task:** 3.24 (V-26 L2/L5).
 - **Question:** Count the 50-company cap after the permission filter; answer 503 with a translated code when one company database is unavailable?
 - **Why:** Review follow-ups.
@@ -1580,7 +1580,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-RPT-010 Numerals and language of exported files
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-UI]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-UI]
 - **Phase/task:** exports and print (N-326-3).
 - **Question:** Arabic-Indic or Western digits in PDF/XLSX/print?
 - **Why:** Print engine formats with invariant digits.
@@ -1594,7 +1594,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## PRT: printing and templates
 
 ### Q-PRT-001 Which document types ship standard print templates in Release 1
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 data dictionaries (N-326-2), LW-M14 print sources I/II.
 - **Question:** Which documents need a registered data dictionary and a standard A4 template (and which A5/thermal)?
 - **Why:** Only journal entries and cash vouchers are registered; commercial and stock sources exist unwired.
@@ -1606,7 +1606,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-002, Q-PRT-006.
 
 ### Q-PRT-002 Printing of drafts and pro-forma documents
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 (N-326-9 "only FINAL documents print").
 - **Question:** Quotations and orders are usually printed for the customer before or after approval; may a non-final document print with a "DRAFT/PRO-FORMA" watermark?
 - **Why:** Final-only is an assumption, not a decision.
@@ -1618,7 +1618,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-003.
 
 ### Q-PRT-003 Reprints: copy marking and audit
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 reprint (sealed template version, hash re-check).
 - **Question:** Are reprints marked "COPY" with a counter and audited?
 - **Why:** Prevents duplicate original invoices; legal particulars may require it (Q-PRT-007).
@@ -1630,7 +1630,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-007.
 
 ### Q-PRT-004 Barcode symbologies and QR codes
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 (N-326-8; QR not built).
 - **Question:** Code 128 and EAN-13 only, or also QR, and a first-class barcode node?
 - **Why:** SRS 13.4 names barcodes, not types.
@@ -1642,7 +1642,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-PRT-005 Account labels on printed lines (N-326-10)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26, LW-M14 M-D permission-aware label resolver.
 - **Question:** Confirm the permission-aware label default (names shown only to holders of the master-data view permission) after security review.
 - **Why:** Flagged for Cloud security review.
@@ -1654,7 +1654,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-001.
 
 ### Q-PRT-006 Thermal paper widths and Arabic rendering in PDF
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 renderer (V-80 missing glyph in RTL runs).
 - **Question:** Which thermal widths (58/80 mm) and which fonts guarantee Arabic shaping and neutral punctuation in PDF output?
 - **Why:** V-80 shows missing glyphs with merged font fallback.
@@ -1666,7 +1666,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-PRT-007 Legally required invoice particulars
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-RPT]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 standard templates.
 - **Question:** Which particulars must a Syrian sales invoice carry (tax number, address, sequential number, tax breakdown, wording)?
 - **Why:** Standard templates must not omit mandatory fields.
@@ -1678,7 +1678,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-TAX-001, Q-CDF-004.
 
 ### Q-PRT-008 Company logo and HASM logo on printouts
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-RPT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-RPT]
 - **Phase/task:** 3.26 templates.
 - **Question:** May a company upload its own logo for documents; does the HASM logo appear on customer documents?
 - **Why:** SRS 13.7 protects the official HASM logo; documents usually carry the customer company's logo.
@@ -1691,7 +1691,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## MIG: data migration and opening balances
 
 ### Q-MIG-001 Control account named by an opening receivable line (M2b OQ-1)
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-04 (audit OD-3)
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-MIG] · **DP:** DP-04 (audit OD-3)
 - **Phase/task:** 3.27 M2b (code on main via #817, unwired), M4b.
 - **Question:** Customer role control account (A), commercial-mapping receivable account (B), or both required equal for every receivable-creating type (C)?
 - **Why:** Invoices debit only the mapping account; the role account guards cash vouchers only.
@@ -1703,7 +1703,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-MIG-002.
 
 ### Q-MIG-002 Preset of `company.migration.analyze` (M2b OQ-2)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-05
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-MIG] · **DP:** DP-05
 - **Phase/task:** 3.27 M2b.
 - **Question:** (a) dedicated privileged preset `migration-analyst`, (a2) same not privileged, (b) Company Administrator.
 - **Why:** The permission SQL depends on it.
@@ -1715,7 +1715,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-MIG-003.
 
 ### Q-MIG-003 System migration 0049 (M2b permission seed) exact hash
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-MIG] · **DP:** DP-14
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-MIG] · **DP:** DP-14
 - **Phase/task:** 3.27 M2b.
 - **Question:** Authorize the re-issued hash after OQ-2 = (a), number allocation and the generator (draft `80c90237...2dee36` is not presentable).
 - **Why:** No analysis permission can exist without it.
@@ -1727,7 +1727,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-MIG-002, Q-ADM-010.
 
 ### Q-MIG-004 The twelve data-migration topics (ODP-22, P1-15)
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 M1-M11.
 - **Question:** Formats, cutover, scope, AR/AP/inventory method, FX, tax, references, Trial counting, duties, evidence retention, backup before apply, corrections.
 - **Why:** D-529 kept ODP-22 pending; later decisions answered it.
@@ -1739,7 +1739,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-MIG-005.
 
 ### Q-MIG-005 Which legacy products need export profiles in Release 1
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 topic 1 (versioned reviewed export profiles later).
 - **Question:** Are profiles for specific legacy accounting products required for Release 1 customers, or are canonical templates enough?
 - **Why:** Topic 1 defers profiles; the target customers' current software is not recorded.
@@ -1751,7 +1751,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-MIG-006 Opening inventory layers: one layer or dated legacy layers
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 inventory opening (topic 4), M6 costing review.
 - **Question:** For FIFO items, may the import create several dated cost layers per item and warehouse from legacy data, or one opening layer at the opening cost?
 - **Why:** FIFO results after cutover depend on it; topic 4 says "correct quantities/cost layers".
@@ -1763,7 +1763,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-INV-016.
 
 ### Q-MIG-007 Post-dated cheques at cutover
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 with 3.19.
 - **Question:** How are cheques in portfolio or under collection at cutover imported: as register rows linked to opening items without a journal (GL balance via the opening entry), or not at all?
 - **Why:** Not among the twelve topics; cheques are central in the target market (SRS 11).
@@ -1775,7 +1775,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CASH-009.
 
 ### Q-MIG-008 Open orders and other open documents at cutover
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27.
 - **Question:** Are open sales/purchase orders and quotations migrated?
 - **Why:** Not among the twelve topics.
@@ -1787,7 +1787,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-MIG-009 Exact SQL for financial-writing migration slices M4b to M11
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** 3.27 M4b-M11; audit B-30.
 - **Question:** Authorize each slice's exact SQL when presented (duty-profile setting store in M4).
 - **Why:** Class B per slice.
@@ -1799,7 +1799,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-MIG-010 Permission for the migration-template download
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-MIG]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-MIG]
 - **Phase/task:** LW-M13 M-B (V-68).
 - **Question:** Keep `company.imports.upload` as the gate of the static template download, or move to `company.migration.*` when M4 lands?
 - **Why:** D-048 default pending confirmation.
@@ -1813,7 +1813,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## ADM: administration, permissions, presets, approval flows
 
 ### Q-ADM-001 Operational preset roles shipped with Release 1
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** cross-cutting; PA-7 preset slice; every wired-but-unassigned API.
 - **Question:** Which business presets ship (for example Accountant, Cashier, Sales clerk, Purchasing clerk, Storekeeper, Read-only auditor, Report designer), and which codes each holds?
 - **Why:** Presets today are administrative/approver roles only (Company Administrator, Access Manager, Access Auditor, Fiscal/Journal/Import/Commercial/Retention/Cash approvers, Cash account manager, sensitive viewer, document closer); D-254 forbids widening Company Administrator; new codes sit in no preset, so wired features are unusable without hand-built roles.
@@ -1825,7 +1825,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-RPT-003, Q-RPT-004, Q-AR-002, Q-CASH-007.
 
 ### Q-ADM-002 Cost and price visibility permissions
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** sales, inventory reports, margin.
 - **Question:** SRS 4.2 requires permissions over price and cost. Must users without a "view cost" permission be prevented from seeing unit cost, COGS and margin in documents and reports?
 - **Why:** No cost-visibility code exists in the catalogue (only price override is planned per Q-S4).
@@ -1837,7 +1837,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-001.
 
 ### Q-ADM-003 Default approval policies for new companies
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-POST]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2C policy engine; 3.13 S5a (no matching policy = empty plan, D-141).
 - **Question:** Which policies does a new company get by default (independent approval for vouchers is mandatory per D-212; what about journals, invoices, returns, stock documents)?
 - **Why:** D-141 means unmatched documents need no approval; a new company would approve its own invoices unless a policy is seeded.
@@ -1849,7 +1849,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-CDF-016.
 
 ### Q-ADM-004 Chart-of-accounts templates
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-POST]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-POST]
 - **Phase/task:** 3.2A-2 (done).
 - **Question:** Which templates ship?
 - **Why:** Reference.
@@ -1861,7 +1861,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-AR-003, Q-AR-008.
 
 ### Q-ADM-005 Audit event code ranges and migration number allocation
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-GOV]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-GOV]
 - **Phase/task:** 3.16 Q-S12 (2500-2599), backup cutover block 2020-2029, designer 1114-1119.
 - **Question:** Who records audit-code ranges and is there one register?
 - **Why:** Collisions inside batches (D-631 to D-632, V-ids) already happened.
@@ -1873,7 +1873,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-ADM-006 Support access and support-bundle recipient
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-PLAT]
 - **Phase/task:** 4.6 (4.6-Q2).
 - **Question:** Who receives support bundles and audit copies?
 - **Why:** Reference.
@@ -1885,7 +1885,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-ADM-007 Support bundle reading the system database (TR-4.6-BUNDLE-AUDIT-APPROVAL)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT] · **DP:** DP-02
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-PLAT] · **DP:** DP-02
 - **Phase/task:** 4.6 support bundle (Admin wiring patch not applied).
 - **Question:** May the support-bundle command read schema levels from the system database?
 - **Why:** Recorded as an owner item in the LW-M12 requests.
@@ -1897,7 +1897,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-ADM-008 Named security operator per customer installation
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** identity integrity rollout (D-240..D-247); installer E6.
 - **Question:** Production rollout of the identity-integrity fix is blocked per installation until its owner designates a named, authenticated operator. Is that designation a mandatory installer/first-run step?
 - **Why:** Otherwise every customer installation stays blocked.
@@ -1909,7 +1909,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-003, Q-LNX-003.
 
 ### Q-ADM-009 Trial and module restrictions for "basic modules only"
-- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 Trial enforcement.
 - **Question:** SRS 15.6 lists exclusions (designers, multi-currency, cheques, company aggregation). Are bank reconciliation, recurring documents, lots/serials/expiry, landed costs, approvals inbox and data migration available in Trial?
 - **Why:** "Basic modules only" is not enumerated; the gate needs a closed list.
@@ -1921,20 +1921,32 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-007.
 
 ### Q-ADM-010 Allocation of system and company migration numbers for pending SQL
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-GOV]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-GOV]
 - **Phase/task:** system 0049 conflict (M2b vs licensing L4a), 4.1 S5, backup R1, company 0076-0079.
 - **Question:** Record the allocation once in docs/INTEGRATION-STATUS.md before any hash is presented.
 - **Why:** Renumbering voids hashes; system 0049 is contested.
 - **Decisions:** CLAUDE.md integration rule (allocated in docs/INTEGRATION-STATUS.md by the lead).
-- **Evidence:** VERIFIED(docs/owner-requests DP package section 5 proposal on origin/docs/owner-decision-package-2026-12-14).
+- **Evidence:** VERIFIED(docs/owner-requests DP package section 5 proposal).
 - **Options:** the DP section 5 table / another order.
 - **Answer:** PROPOSED: the DP section 5 order (0049 M2b, 0050 L4a, 0051 4.1 S5, 0052 backup R1; company 0076 Trial counter, 0077 S6, 0078 recurring, 0079 designer), recorded by the lead.
 - **References:** docs/MIGRATION-AUTHORIZATION-INDEX-2026-12-11.md.
 - **Dependencies:** Q-MIG-003, Q-LIC-003, Q-IDN-001, Q-BKP-001.
+### Q-ADM-011 Owner Windows/WSL validation run of the Local-environment tooling branches
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-1 [WS-GOV]
+- **Phase/task:** Local-environment tooling: PR #806 `claude/console-interactive-launch` (4a51c1c2) and `claude/local-direct-push` (5cbec2a0); PR #797 `claude/batch-f` stays frozen. Added by the 2026-12-14 reconciliation for task T-ADM-008 (no earlier register entry matched).
+- **Question:** Will the owner run the two tooling branches on the exact heads on a real Windows/WSL machine so they can be merged, or are they explicitly dropped?
+- **Why:** `docs/PRE-MERGE-TARGET-VALIDATION.md` requires validation on the target platform before merge; the agents have no Windows/WSL machine, so the evidence is NOT VERIFIED until the owner runs it. The branches are not product scope; they support the Local environment.
+- **Decisions:** pre-merge target-platform validation (owner directive 2026-12-14); D-617.
+- **Evidence:** VERIFIED(git rev-list origin/main..origin/claude/console-interactive-launch and origin/claude/local-direct-push, as read in docs/strategy/REMAINING-WORK-INVENTORY.md section 6).
+- **Options:** A the owner runs the pinned commands on the exact heads (then merge); B drop the branches; C leave them unmerged (status quo).
+- **Answer:** OPEN: owner act; nothing proposed beyond A or B. Until answered the branches stay unmerged and no product task depends on them.
+- **References:** docs/PRE-MERGE-TARGET-VALIDATION.md; docs/strategy/REMAINING-WORK-INVENTORY.md section 6.
+- **Dependencies:** none.
+
 ## IDN: identity and authentication
 
 ### Q-IDN-001 Session-revoke reason for MFA recovery (4.1 S5)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-SEC] · **DP:** DP-12 (audit OD-16)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-SEC] · **DP:** DP-12 (audit OD-16)
 - **Phase/task:** 4.1 S5 lost-authenticator recovery (P-IDENT), S8, NC S4.
 - **Question:** A widen CHECK `k_47a2a2e9` to 0..3 (system migration plus a protected MigrationGuard change allowing one named DROP CONSTRAINT); B reuse reason 1 with a recorded spec deviation; C hard delete; D nothing.
 - **Why:** The spec requires a new reason `MfaRecovery`; no code was written.
@@ -1946,7 +1958,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010, Q-SEC-002.
 
 ### Q-IDN-002 Least-privilege mechanism for security-notice mark-read (D-597)
-- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 4.1 S5a notice reads (wired, D-575 gate closed); V-40.
 - **Question:** Which exact GRANT or protected change lets the runtime insert read receipts bound to the user and a permitted notice?
 - **Why:** Approved in principle; no mechanism or evidence exists yet.
@@ -1958,7 +1970,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-IDN-003 Active Directory / Kerberos sign-in
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 4.1.
 - **Question:** Is AD/Kerberos integration in Release 1?
 - **Why:** SRS 4.1 names it as an option; the progress audit (B-13, CP-7 item 9) lists "AD sign-in" as remaining work.
@@ -1970,7 +1982,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-IDN-004 Password policy
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 4.1 (PasswordPolicy exists).
 - **Question:** Is the minimum-length policy final (configurable complexity, expiry, history, breached-password list)?
 - **Why:** Commercial customers may ask for configurable rules.
@@ -1982,7 +1994,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-IDN-005 Emergency account, DR custodians and second-administrator bootstrap
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-SEC]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 4.1 emergency account, mfa-dr-reset, S7b (B-13).
 - **Question:** Rules of the emergency account, DR custodians and the offline second-administrator bootstrap.
 - **Why:** Implementation remains.
@@ -1994,7 +2006,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-IDN-001.
 
 ### Q-IDN-006 Session idle/absolute timeouts and concurrent-seat lease
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.1 sessions; 4.2 concurrent seats (heartbeat, lease).
 - **Question:** Default idle and absolute session timeouts, seat heartbeat interval and lease timeout.
 - **Why:** SRS 15.2 and 20 make heartbeat and lease configurable technical values.
@@ -2008,7 +2020,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## SEC: security, encryption, audit
 
 ### Q-SEC-001 Independent approver identity and workflow-file protection (V-10, V-11)
-- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-GOV] · **DP:** DP-25
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-GOV] · **DP:** DP-25
 - **Phase/task:** release governance (V-50 proposal).
 - **Question:** Which mechanism provides an approver identity independent of the development identity and protects workflow and verify files, given that a second account and an organization were rejected on 2026-12-04?
 - **Why:** Release-blocking (D-599, ODP-23).
@@ -2020,7 +2032,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-SEC-002 Consolidated protected diffs (C-1, C-3 SA-04/SA-05, C-5, C-6, DF-03 pin, stage-3 tests)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-GOV] · **DP:** DP-20 (audit OD-11)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-GOV] · **DP:** DP-20 (audit OD-11)
 - **Phase/task:** 5.2, CI gates, MigrationGuard.
 - **Question:** Authorize each exact diff (sha256 presented by the lead) and apply the `ci-change-approved` label.
 - **Why:** Approved in principle; bytes not authorized.
@@ -2032,7 +2044,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-IDN-001.
 
 ### Q-SEC-003 Legal retention basis for records, attachments and audit (D-600)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-1 [WS-SEC]
 - **Phase/task:** 3.12 purge, 4.3 month/year-end backups, 4.6 audit retention, licensing records.
 - **Question:** Which Syrian retention periods apply to books, invoices, attachments and audit data?
 - **Why:** Everything is preserved indefinitely until evidence exists; purge features stay disabled.
@@ -2044,7 +2056,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-BKP-004.
 
 ### Q-SEC-004 Audit retention and deletion
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-SEC]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 4.6 S4 (4.6-Q1).
 - **Question:** May audit rows be purged?
 - **Why:** Reference.
@@ -2056,7 +2068,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-003.
 
 ### Q-SEC-005 Server TLS certificate for LAN installations
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E6 wizard ("إعداد الشهادات"), desktop trust (D-279).
 - **Question:** Who issues the API server certificate on a customer LAN: an installation-local CA created by the installer, or a customer-provided certificate, and how do desktop clients and browsers trust it?
 - **Why:** SRS 2.6 and 17.1 require TLS; browsers warn on unknown CAs.
@@ -2068,7 +2080,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-003.
 
 ### Q-SEC-006 TLS between backend and PostgreSQL on a single machine
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E3/E7.
 - **Question:** SRS 17.1 requires TLS to the database. Is TLS mandatory on loopback in the all-in-one model?
 - **Why:** Simplifies setup if not; SRS wording is general.
@@ -2080,7 +2092,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-004.
 
 ### Q-SEC-007 Installation key custody (E5): attachment KEK, audit keys, TOTP ring, licence installation key
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E5 (design only now), 4.1 D-240..D-247, 4.2 installation key pair.
 - **Question:** Where are installation secrets generated and protected on Windows (DPAPI machine scope, TPM) and Linux (file permissions, optional passphrase), and how are they backed up (D-087 backup-keys)?
 - **Why:** E5 is design-only; installer and licensing need it.
@@ -2092,7 +2104,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LNX-004.
 
 ### Q-SEC-008 Malware scanner integration
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 3.12 scanning (0072 on main, inactive).
 - **Question:** Which locally deployable scanner is supported (Windows Defender/AMSI command line, ClamAV on Linux)?
 - **Why:** D-223 requires a local integration without SaaS.
@@ -2104,7 +2116,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-009.
 
 ### Q-SEC-009 Activation of attachment quotas and scanning (0072)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-SEC]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-1 [WS-SEC]
 - **Phase/task:** 3.12 (0072 rev8 authorized, D-586; activation not authorized).
 - **Question:** Instruct activation after V-35, V-54, V-55 items are closed.
 - **Why:** Migration exists; activation is an owner instruction.
@@ -2118,7 +2130,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## LIC: licensing and editions
 
 ### Q-LIC-001 D-569 activation blocker: remediation and independent exact-head re-review
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 (B1, B2, B7); CLAUDE.md licensing blocker (compromised signing-key allow-list).
 - **Question:** Schedule of the remaining remediation and the independent exact-head security re-review of the integrated licensing code (L1, L2, L3a, HSTS2, L4a, L4b/L4c).
 - **Why:** Licensing activation is blocked until every High/Medium is resolved and re-reviewed.
@@ -2130,7 +2142,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-003, Q-LIC-004.
 
 ### Q-LIC-002 Hosting of the central licensing service and key custody
-- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-LIC] · **DP:** DP-21 (audit OD-7)
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-LIC] · **DP:** DP-21 (audit OD-7)
 - **Phase/task:** 4.2 L5 onward; B5.
 - **Question:** Adopt the Azure proposal (one Linux App Service plan, PostgreSQL, Key Vault managed signing, Entra for the portal) or another host; who holds production signing keys and issues customer licences?
 - **Why:** Nothing is deployed; production deployment needs the owner.
@@ -2142,7 +2154,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-UPD-002.
 
 ### Q-LIC-003 Licensing migrations (L4a status token, Trial counter, L4b selection tables, service schema)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-LIC] · **DP:** DP-13 (audit OD-17)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-LIC] · **DP:** DP-13 (audit OD-17)
 - **Phase/task:** 4.2 B3, B6 (int32 serial).
 - **Question:** Agree the sequence (generators, opaque names and grants, re-review), then authorize each exact hash; decide the 64-bit serial change with B3.
 - **Why:** Design-stage hashes are not requests.
@@ -2154,7 +2166,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-LIC-004 Licensing service tests in hosted CI
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-GOV] · **DP:** DP-19
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-GOV] · **DP:** DP-19
 - **Phase/task:** 4.2 B4.
 - **Question:** Authorize patch 1 (new workflow) now and patch 2 (required check) after the first green main run.
 - **Why:** The licensing service suite runs in no hosted check.
@@ -2166,7 +2178,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-LIC-005 Over-limit selection before any company is chosen; scope of writes (B8, W-2 to W-4)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC] · **DP:** DP-10
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-LIC] · **DP:** DP-10
 - **Phase/task:** 4.2 L4b wiring (V-41).
 - **Question:** Behaviour of D-595 option A before any selection exists; free re-selection or cooldown; branch/warehouse creation company-scoped; user creation scope; restore of a non-selected company's own backup.
 - **Why:** Wiring questions recorded once.
@@ -2178,7 +2190,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-001.
 
 ### Q-LIC-006 Price values and upgrade pricing
-- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-LIC]
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 catalogue (Q-1: prices configurable, no values in code).
 - **Question:** Actual prices, currencies and upgrade pricing for Named, Concurrent, Perpetual and Subscription.
 - **Why:** Needed for the admin portal catalogue and commercial release, not for code.
@@ -2190,7 +2202,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-002.
 
 ### Q-LIC-007 Trial counting along a commercial chain and opening-data criteria
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-1 [WS-LIC]
 - **Phase/task:** 4.2 counter wiring (architecture section 13 Q-7 remainder, "O-4 readings").
 - **Question:** Does an order, its delivery and its invoice count as one Trial transaction (one chain) or one per posted document; which imports count as "genuine opening data"?
 - **Why:** Implemented meanwhile as one count per document posting; D-215 forbids double counting one transaction through stock, invoice and ledger effects.
@@ -2202,7 +2214,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-009.
 
 ### Q-LIC-008 Licence plan defaults, grace periods, transfers and record retention
-- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-LIC]
+- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 L5-L10.
 - **Question:** Q-2, Q-3, Q-5, Q-6 of the licensing architecture.
 - **Why:** Reference.
@@ -2214,7 +2226,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-003.
 
 ### Q-LIC-009 Numeric Trial attachment quota
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 (OD-10; SRS 15.7, 20).
 - **Question:** The configurable default value.
 - **Why:** SRS 20 leaves it to the implementation.
@@ -2226,7 +2238,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-LIC-010 Edition identifiers
-- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-LIC]
+- **Status:** APPROVED · **Class:** COMMERCIAL · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 catalogue.
 - **Question:** Which editions exist in Release 1?
 - **Why:** Reference.
@@ -2238,7 +2250,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-LIC-011 Two-person approvers of licence operations (L3a) as verified principals
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** activation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 central service (B6).
 - **Question:** Approvers are caller-supplied strings today; bind them to authenticated portal identities?
 - **Why:** Security finding of the blocker audit.
@@ -2251,7 +2263,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## BKP: backup and restore
 
 ### Q-BKP-001 Restore cutover persistence migration (R1)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-16
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-16
 - **Phase/task:** 4.3 slice 7 (engine merged inert via #817).
 - **Question:** Authorize the exact system SQL (`restore_cutover`, `Restoring` registry state, retention-pin kind 3) when drafted.
 - **Why:** `RestoreSafeguards.CutoverAvailable` stays false without it.
@@ -2263,7 +2275,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010, Q-BKP-002.
 
 ### Q-BKP-002 Approval operations for destination retirement and attestation (R2)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-16
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-16
 - **Phase/task:** 4.3 S8d-3 (closed commands refuse today).
 - **Question:** Add `backup.destination.retire|attest|confirm_independence` to the closed approval-operation set and authorization rows (privileged, no preset).
 - **Why:** The closed workflows cannot run otherwise.
@@ -2275,7 +2287,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-BKP-003 Lost-tail events at cutover: accounting review (R3)
-- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** ACCT-RESEARCH · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.3 slice 7.
 - **Question:** When a company is restored to an earlier point, which events after the backup point (the "lost tail") are non-accounting, and must numbering "advance and void" and closed periods be re-applied?
 - **Why:** `KnownNonAccountingTypes` is empty, so every lost event refuses cutover.
@@ -2287,7 +2299,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-BKP-001.
 
 ### Q-BKP-004 Activation instructions 4.3-ACT, CUTOVER-ACT and REL-ACC
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** TBD [WS-PLAT] · **DP:** DP-25 (audit OD-12)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** activation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-25 (audit OD-12)
 - **Phase/task:** 4.3 slices 6, 7; release acceptance G.
 - **Question:** When to instruct automatic backup deletion, live company restore cutover, and accept encrypted-backup evidence for release?
 - **Why:** All three stay fail-closed by decision.
@@ -2299,7 +2311,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-003, Q-BKP-003.
 
 ### Q-BKP-005 How scheduled backups are triggered
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.3 slice 4 (D-069 operator scheduling), installer.
 - **Question:** SRS 16.1 requires scheduled backups; D-069 relies on the operator's OS scheduler. Does the installer register the schedule (Windows Task Scheduler / systemd timer) and does the UI show status?
 - **Why:** Customers will not configure OS schedulers by hand.
@@ -2311,7 +2323,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-003, Q-LNX-003.
 
 ### Q-BKP-006 Offline recovery key generation and custody at installation
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.3 slice 5 (D-085, D-087, D-089); installer.
 - **Question:** Is generation of the offline recovery key pair and an acknowledged custody step mandatory before the first backup of a production installation?
 - **Why:** Unencrypted sets are DEV/TEST only (D-088).
@@ -2323,7 +2335,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-003.
 
 ### Q-BKP-007 RPO/RTO and retention defaults
-- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.3.
 - **Question:** Are RPO/RTO promised values?
 - **Why:** Reference.
@@ -2337,7 +2349,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## UPD: updates
 
 ### Q-UPD-001 Update-signing key generation ceremony and custodian
-- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.4 signing; audit B-36.
 - **Question:** Who generates the dedicated publisher update-signing key, when, and where is it kept offline?
 - **Why:** D-231 sets the rule; the act and the custodian are owner matters.
@@ -2349,7 +2361,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-UPD-002.
 
 ### Q-UPD-002 Code-signing certificate for installers and the desktop app
-- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT] · **DP:** DP-21
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-21
 - **Phase/task:** 4.5 E9, 4.4.
 - **Question:** Procurement of an Authenticode certificate (OV/EV), issuing entity, and signing location.
 - **Why:** "An owner matter" (E9); unsigned installers trigger SmartScreen warnings.
@@ -2361,7 +2373,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-002.
 
 ### Q-UPD-003 Distribution channel for update packages
-- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.4.
 - **Question:** Where do customers download signed packages (licensing portal, website, support delivery on media)?
 - **Why:** SRS 16.5 requires download or offline transfer; no channel is defined.
@@ -2373,7 +2385,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LIC-002.
 
 ### Q-UPD-004 Who applies updates; entitlement; rollback
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.4.
 - **Question:** Reference.
 - **Why:** Reference.
@@ -2387,7 +2399,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## WIN: Windows standalone and server installation
 
 ### Q-WIN-001 Installer exemption patch exact hash
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-18 (audit OD-5)
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-18 (audit OD-5)
 - **Phase/task:** 4.5 installer executors (`claude/lw-m12-installer`).
 - **Question:** Authorize sha256 `fb900110...e86e` (revision 3); merge only after a passing Windows run.
 - **Why:** The installer PR cannot be assembled otherwise.
@@ -2399,7 +2411,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-005.
 
 ### Q-WIN-002 Installer layout questions Q1-Q12: acceptance of the concrete S1b solutions
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-23
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-23
 - **Phase/task:** 4.5 E4-S1/S1b.
 - **Question:** D-544 answered the direction and required concrete tested solutions for Q4, Q6, Q9, Q11 "before finalizing their implementation". Accept the S1b solutions (program-tree inheritance broken, preserved-set marker and journal chain, ancestor CreateChild rule, Logs strictness)?
 - **Why:** DP-23 presents Q1-Q12 as undecided; D-544 already decided the direction.
@@ -2411,7 +2423,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-005.
 
 ### Q-WIN-003 Scope of the installation wizard (E6)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E6-E8, E10.
 - **Question:** Which steps are mandatory: PostgreSQL (bundled or existing), system database, first administrator with MFA, first company, TLS certificate, recovery key, named security operator, backup schedule, licence/Trial step, desktop connection info?
 - **Why:** SRS 2.6 lists wizard capabilities; several steps come from later decisions.
@@ -2423,7 +2435,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-005, Q-BKP-006, Q-ADM-008.
 
 ### Q-WIN-004 Bundling PostgreSQL in the installer (E7)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E7 (deferred; existing PostgreSQL via E3 first).
 - **Question:** Bundle a pinned PostgreSQL build (which major version) or require an existing installation?
 - **Why:** SRS 2.6 supports local or external PostgreSQL; standalone customers need a bundled path.
@@ -2435,7 +2447,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-006.
 
 ### Q-WIN-005 Windows support matrix and validation environment
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** V-1, V-2, B-17; Windows CI job (owner instruction needed for the workflow).
 - **Question:** Which Windows versions are supported (Windows 10/11, Server 2019/2022/2025), who provides the clean VMs, and is a Windows CI job instructed?
 - **Why:** No native evidence exists; pre-merge target validation requires real Windows.
@@ -2447,7 +2459,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-QA-001.
 
 ### Q-WIN-006 Service account and data preservation on uninstall
-- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** TBD [WS-PLAT]
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** none · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.5 E4, E11.
 - **Question:** Reference.
 - **Why:** Reference.
@@ -2461,7 +2473,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## LNX: Linux server installation
 
 ### Q-LNX-001 Linux server in Release 1 scope
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT] · **DP:** DP-24 (audit OD-14)
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT] · **DP:** DP-24 (audit OD-14)
 - **Phase/task:** 4.5; audit B-18 (the existing LW-M15 package is an API-reference package, not Linux).
 - **Question:** SRS 2.4 places PostgreSQL on Windows Server or Linux Server; ARCHITECTURE section 2 says Windows Server and Linux Server support running the backend and databases "in suitable scenarios". Is a packaged, supported Linux backend deployment a Release 1 deliverable, or only Linux-hosted PostgreSQL?
 - **Why:** No unit file, package or setup path exists; the audit treats it as "scope to confirm".
@@ -2473,7 +2485,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LNX-002.
 
 ### Q-LNX-002 Linux distributions and packaging format
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** Linux deployment package.
 - **Question:** Which distributions (Ubuntu LTS, RHEL-compatible) and which format (tarball plus systemd unit, .deb, .rpm)?
 - **Why:** Determines build and test effort.
@@ -2485,7 +2497,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-LNX-003.
 
 ### Q-LNX-003 Setup equivalence on Linux (no graphical wizard)
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** Linux deployment.
 - **Question:** Is a scripted command-line setup with the same steps and checks as the Windows wizard acceptable for SRS 2.6?
 - **Why:** SRS 2.6 asks for a setup wizard without naming the platform.
@@ -2497,7 +2509,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-003.
 
 ### Q-LNX-004 Key protection and licence installation binding on Linux
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-LIC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-LIC]
 - **Phase/task:** 4.2 installation key pair (OS/TPM protection on Windows), E5.
 - **Question:** Without DPAPI, how are installation keys protected and what binds a licence to a Linux installation (machine-id, TPM2 where present)?
 - **Why:** The licensing architecture names OS/TPM protection designed for Windows.
@@ -2511,7 +2523,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## DSK: desktop (Tauri)
 
 ### Q-DSK-001 Offline drafts (4.7) and their migration
-- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Status:** APPROVED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-DSK]
 - **Phase/task:** 4.7 (no code).
 - **Question:** Which drafts may be created offline and how are unsynced drafts retained?
 - **Why:** Reference; the needed migration is not authorized.
@@ -2523,7 +2535,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ADM-010.
 
 ### Q-DSK-002 First-run backend address and the desktop CSP (E10)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-DSK]
 - **Phase/task:** 4.5 E10.
 - **Question:** How does a desktop client learn the server address without weakening the build-time `connect-src` policy?
 - **Why:** Central-server deployments need it; a security design is pending.
@@ -2535,7 +2547,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-SEC-005.
 
 ### Q-DSK-003 Printing from the desktop client
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** TBD [WS-DSK]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** implementation · **Batch:** BATCH-2 [WS-DSK]
 - **Phase/task:** 3.26 print UI.
 - **Question:** Server-rendered PDF opened in the OS viewer/print dialog, or direct printing (thermal printers)?
 - **Why:** Thermal receipts often print directly.
@@ -2547,7 +2559,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-PRT-006.
 
 ### Q-DSK-004 Native acceptance timing
-- **Status:** APPROVED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-DSK]
+- **Status:** APPROVED · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-2 [WS-DSK]
 - **Phase/task:** RM-9/RM-10, V-3.
 - **Question:** When is owner native Windows/Tauri acceptance performed?
 - **Why:** Reference.
@@ -2561,7 +2573,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 ## UI: user interface and localization
 
 ### Q-UI-001 Human Arabic terminology and content sign-off (V-5, V-6)
-- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-UI]
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-UI]
 - **Phase/task:** 4.8; learning content.
 - **Question:** Who (an accountant fluent in Arabic) reviews terminology, field help and lessons, and when?
 - **Why:** Only model reviews exist; nothing ships as reviewed without human sign-off.
@@ -2573,7 +2585,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-ACC-017, Q-UI-002.
 
 ### Q-UI-002 Authoritative Arabic IFRS terminology source (R-07)
-- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-UI]
+- **Status:** OPEN · **Class:** LEGAL-REG-RESEARCH · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-2 [WS-UI]
 - **Phase/task:** 3.13 screens and reports labels.
 - **Question:** Obtain the official Arabic IFRS translation terms (revenue, contract asset, cost formulas, monetary item, exchange difference).
 - **Why:** Host refused; terms are needed for consistent labels.
@@ -2585,7 +2597,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-UI-001.
 
 ### Q-UI-003 German interface in Release 1
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** TBD [WS-UI]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** none · **Batch:** BATCH-2 [WS-UI]
 - **Phase/task:** Revision 6 (D-424, D-426, D-436, D-438).
 - **Question:** Does Release 1 ship a German interface language, or only Arabic and English (SRS 1, 13.5)?
 - **Why:** Revision 6 production implementation was authorized (2026-12-05), but only AR and EN are bundled; shipping German adds translation, QA and support scope.
@@ -2597,7 +2609,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-UI-004 Codex repository access and activation (V-52)
-- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** TBD [WS-UI]
+- **Status:** OPEN · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** implementation · **Batch:** BATCH-2 [WS-UI]
 - **Phase/task:** UI capacity (Codex out of usage until 2026-12-19 per the lead, UNVERIFIED).
 - **Question:** Confirm Codex's access form and whether any activation mechanism is enabled.
 - **Why:** The UI lane is the binding calendar constraint in the audit model.
@@ -2608,10 +2620,22 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **References:** docs/COORDINATION.md.
 - **Dependencies:** none.
 
+### Q-UI-005 Baseline of the cash-voucher reference (CV-REF) for UI fidelity closure
+- **Status:** OPEN · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-2 [WS-UI]
+- **Phase/task:** UI fidelity closure (task T-UI-001); added by the 2026-12-14 reconciliation (no earlier register entry matched).
+- **Question:** Supply an approved standalone cash-voucher editor reference, or accept production-only evidence for the cash voucher screen?
+- **Why:** No approved CV-REF reference exists, so design fidelity evidence for that screen cannot be compared against an approved design.
+- **Decisions:** none recorded (docs/OWNER-DECISION-PACKAGE-2026-12-13.md item U-4 lists it as open).
+- **Evidence:** VERIFIED(docs/OWNER-DECISION-PACKAGE-2026-12-13.md U-4).
+- **Options:** A supply the artwork; B accept production-only evidence.
+- **Answer:** OPEN: owner choice between A and B; no proposal beyond the two options.
+- **References:** docs/OWNER-DECISION-PACKAGE-2026-12-13.md; docs/DESIGN-FIDELITY-DOD.md.
+- **Dependencies:** none.
+
 ## QA: testing, performance, release acceptance
 
 ### Q-QA-001 Reference environment and data for performance validation (5.1)
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-REL] · **DP:** DP-24
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-2 [WS-REL] · **DP:** DP-24
 - **Phase/task:** 5.1 real run (B-33).
 - **Question:** Who provides the 8 vCPU / 32 GB / 500 GB SSD environment and when?
 - **Why:** No reference run exists; stage-3 thresholds have no verdict.
@@ -2623,7 +2647,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-QA-002.
 
 ### Q-QA-002 Performance thresholds of the load harness (OD-PERF)
-- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** validation · **Batch:** TBD [WS-REL]
+- **Status:** APPROVED · **Class:** TECH · **PO approval:** N · **Blocks:** validation · **Batch:** BATCH-2 [WS-REL]
 - **Phase/task:** 5.1 stage 3.
 - **Question:** Which P95 thresholds judge the run?
 - **Why:** Stage-3 thresholds are labelled proposals.
@@ -2635,7 +2659,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-QA-001.
 
 ### Q-QA-003 Milestone definitions and the acceptance signatory
-- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Status:** PROPOSED · **Class:** OWNER-AUTHORIZATION · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-REL]
 - **Phase/task:** 5.3.
 - **Question:** Confirm the Internal Alpha / Customer Beta / RC / Production definitions (assumed from docs/RELEASE-FORECAST-2026-12-04.md) and who signs Release 1 acceptance.
 - **Why:** The audit marks the milestone definitions as an ASSUMPTION.
@@ -2647,7 +2671,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-QA-004 Mapping of SRS scenarios 21.1-21.10 to automated tests
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** both [WS-REL]
 - **Phase/task:** 5.3 acceptance B.
 - **Question:** Which existing E2E/PostgreSQL tests prove each scenario and which need new tests or drills?
 - **Why:** Mapping not verified.
@@ -2659,7 +2683,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** none.
 
 ### Q-QA-005 User and administrator documentation
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-REL]
 - **Phase/task:** acceptance J.
 - **Question:** Languages, format (PDF, in-app help, web) and minimum content (installation, backup/restore, licensing, updates, daily operations).
 - **Why:** Acceptance J is not met; no guide exists.
@@ -2671,7 +2695,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-UI-001.
 
 ### Q-QA-006 Beta customers and real data
-- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-REL]
+- **Status:** OPEN · **Class:** COMMERCIAL · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-REL]
 - **Phase/task:** Customer Beta milestone.
 - **Question:** Is there a pilot customer for Beta, with which data and deployment model?
 - **Why:** "Customer Beta" assumes a customer; migration and Windows validation depend on real data.
@@ -2683,7 +2707,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-MIG-005.
 
 ### Q-QA-007 Upgrade path from preview installations
-- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** TBD [WS-PLAT]
+- **Status:** PROPOSED · **Class:** PRODUCT-BEHAVIOUR · **PO approval:** Y · **Blocks:** validation · **Batch:** BATCH-2 [WS-PLAT]
 - **Phase/task:** 4.4/4.5; Windows preview (docs/WINDOWS-PREVIEW*.md).
 - **Question:** Must existing internal preview installations upgrade in place to 1.0, or are they reinstalled?
 - **Why:** Upgrade tests are mandatory (SRS 18.4); preview data may be test data only.
@@ -2695,7 +2719,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-WIN-005.
 
 ### Q-QA-008 Screen-reader evidence (V-3)
-- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** TBD [WS-UI]
+- **Status:** OPEN · **Class:** PROFESSIONAL-VALIDATION/EXTERNAL-EVIDENCE · **PO approval:** Y · **Blocks:** release · **Batch:** BATCH-2 [WS-UI]
 - **Phase/task:** 4.8, RC.
 - **Question:** Who performs NVDA/JAWS/Narrator testing on Web and Tauri (WebView2)?
 - **Why:** Only axe scans exist.
@@ -2707,7 +2731,7 @@ Status: PREPARATION for Batch 0 (questions, answers, decisions), prepared 2026-1
 - **Dependencies:** Q-DSK-004.
 
 ### Q-QA-009 Security review closure for release (5.2)
-- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** TBD [WS-SEC]
+- **Status:** PROPOSED · **Class:** TECH · **PO approval:** N · **Blocks:** release · **Batch:** BATCH-2 [WS-SEC]
 - **Phase/task:** 5.2 independent review of the hardening head.
 - **Question:** When is the independent 5.2 review run (on which head) and what is its scope?
 - **Why:** Acceptance H requires no open Critical/High and a closed review.
