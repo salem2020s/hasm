@@ -15,7 +15,7 @@ Design continuity (Cloud): UI work does not depend on Codex or any external prov
 | Tasks | 63 (of 143; +T-UI-008, T-UI-009) |
 | Open slices consumed / slices to wire or activate | 33 of 129 / 35 of 185 |
 | Agent-hours realistic (optimistic / conservative) | 1,182 (635 / 2,674); includes 12 h of T-IDN-005, which is outside Release 1 (D-080 (7), do not start) |
-| Of which executed by Local (ALLOCATION-V2: T-UI-002..006 208 h, T-LNX-002/004/005 36 h, test/document parts of T-QA-005..008 about 50 h) | about 294 h; the remaining about 888 h are Cloud-owned |
+| Of which executed by Local (ALLOCATION-V2: T-UI-002..006 208 h, T-LNX-002/004/005 36 h, test/document parts of T-QA-005..008 about 50 h) | about 304 h (class L 264 h plus the 40 h residual share of class M); the remaining about 878 h are Cloud-owned |
 | Tasks needing a migration or exact-SQL authorization (Y) | 7 |
 | Startable at once (rows labelled `L0 READY-NOW`, excluding T-IDN-005, see sections 4 and 4.1) | 11 tasks, 196 h (the former 9 plus T-LNX-001, unblocked by the accepted Linux direction, and T-UI-009) |
 | Of the hours: agent preparation of owner-run or human evidence (Windows VM runs, sign-offs, specialist package) | about 180 h; the owner's and specialists' own time is NOT counted |
@@ -193,7 +193,7 @@ Local (per milestone and once per batch): `scripts/ops/local-ci.sh` for what it 
 
 ## 13. Effort and duration (ESTIMATE)
 
-Agent-hours (human-equivalent ESTIMATE, not execution time) 1,182 realistic (635 / 2,674), of which 12 h (T-IDN-005) are outside Release 1. Lane model: the Cloud-owned share (about 888 h, which includes T-UI-001/007/008/009 and the Cloud gates and reviews of Local UI) on four productive agents is about 28 to 35 calendar days; the Local share (about 294 h) is paced by Cloud review, about 3 to 7 working days of Local runtime at the measured 1/7 to 1/24 ratio; external allowances not in agent hours (audit section 12.1): owner VM and signing certificate 5 / 14 / 35 days, RC allowance (5.1 run, security review, V-3, V-5/V-6) 14 / 28 / 60 days, final soak 7 / 14 / 30 days. The realistic path to "feature complete and merged" is bound by the Cloud lane, about 4 to 5 weeks after the owner's sittings; the release tail is external.
+Agent-hours (human-equivalent ESTIMATE, not execution time) 1,182 realistic (635 / 2,674), of which 12 h (T-IDN-005) are outside Release 1. Lane model: the Cloud-owned share (about 878 h, which includes T-UI-001/007/008/009 and the Cloud gates and reviews of Local UI) on four productive agents is about 28 to 35 calendar days; the Local share (about 294 h) is paced by Cloud review, about 3 to 7 working days of Local runtime at the measured 1/7 to 1/24 ratio; external allowances not in agent hours (audit section 12.1): owner VM and signing certificate 5 / 14 / 35 days, RC allowance (5.1 run, security review, V-3, V-5/V-6) 14 / 28 / 60 days, final soak 7 / 14 / 30 days. The realistic path to "feature complete and merged" is bound by the Cloud lane, about 4 to 5 weeks after the owner's sittings; the release tail is external.
 
 ## 14. Definition of completion
 

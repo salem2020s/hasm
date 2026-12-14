@@ -13,12 +13,12 @@ BATCH-1 contains everything that produces, posts, costs, reconciles, reports and
 | Tasks | 80 (of 143; +T-SAL-004, T-RPT-007, T-CASH-008) |
 | Open slices consumed / slices to wire or activate | 96 of 129 / 150 of 185 |
 | Agent-hours realistic (optimistic / conservative) | 1,165 (619 / 2,643) |
-| Of which executable by Claude Local inside its boundaries (ESTIMATE, Local-share factor) | about 521 h (505 h of the first draft plus T-SAL-004 16 h; ALLOCATION-V2 moves no further BATCH-1 work) |
-| Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 644 h |
+| Of which executable by Claude Local inside its boundaries (ESTIMATE, Local-share factor) | about 511 h (class L 259 h plus 45 percent of class M 560 h = 252 h, formula of ALLOCATION-V2 section 1; the first draft figure was 505 h) |
+| Of which Cloud-owned inside this batch (migration SQL, protected files, security/accounting review, activation, wiring, owner interface) | about 654 h (1,165 - 511) |
 | Tasks needing a migration or exact-SQL authorization (Y or U) | 14 (T-CASH-008 added) |
 | Tasks with an owner decision, hash, activation or owner-run item | see the table |
 | Startable at once (rows labelled `L0 READY-NOW`: no owner answer, no unfinished prerequisite) | 11 tasks, 190 h |
-| Calendar (ESTIMATE, see section 12) | Local lane about 3 to 9 working days of Local runtime for its share (505 h divided by 7 to 24, the ratio of audit-rate hours to measured commit-window hours for LW-M13 and LW-M14); Cloud-owned share about 39 calendar days on two to three Cloud agents |
+| Calendar (ESTIMATE, see section 12) | Local lane about 3 to 9 working days of Local runtime for its share (511 h divided by 7 to 24, the ratio of audit-rate hours to measured commit-window hours for LW-M13 and LW-M14); Cloud-owned share about 39 calendar days on two to three Cloud agents |
 
 Hours are scaled from the audit's slice rates and from my per-task judgement (inventory section 8); they exceed the audit's total for the same scope by about 50 percent because the enumeration is finer.
 
@@ -246,7 +246,7 @@ Agent-hours: 1,165 realistic, 619 optimistic, 2,643 conservative (human-equivale
 
 ## 15. Idle check: what each environment can do on day 0
 
-Local (about 505 h of executable scope in the whole batch; on day 0 only the `L0 READY-NOW` rows can start, of which 5 are Local-capable (T-ADM-004, T-ADM-005, T-AR-004, T-CDF-004, T-RPT-002: 90 h) and 5 are mixed Local/Cloud (T-ACC-010, T-CDF-005, T-FX-001, T-INV-003, T-MIG-001); everything else waits for its gate in section 4). Cloud lanes of this batch on day 0: T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-FX-001 and T-CASH-001 drafts (T-CDF-001/002 and T-PUR-001 designs wait for their owner/predecessor gate). Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.
+Local (about 511 h of executable scope in the whole batch; on day 0 only the `L0 READY-NOW` rows can start, of which 5 are Local-capable (T-ADM-004, T-ADM-005, T-AR-004, T-CDF-004, T-RPT-002: 90 h) and 5 are mixed Local/Cloud (T-ACC-010, T-CDF-005, T-FX-001, T-INV-003, T-MIG-001); everything else waits for its gate in section 4). Cloud lanes of this batch on day 0: T-ADM-001 preparation (sitting A material) and the LW-M14 wiring request packages of T-ADM-003/T-RPT-004, T-FX-001 and T-CASH-001 drafts (T-CDF-001/002 and T-PUR-001 designs wait for their owner/predecessor gate). Nothing is invented to fill a slot: where the only remaining work is owner-blocked the slot stays idle and the blocker is the owner answer named in section 9.
 
 ## 16. Update after the Batch 0 reconciliation and ALLOCATION-V2 (2026-12-14; ESTIMATE, no commitment)
 
