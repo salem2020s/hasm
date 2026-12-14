@@ -34,7 +34,11 @@ body {
 }
 .voucher-heading { justify-content: space-between; margin-block-end: var(--space-1); }
 .voucher-heading h2 { margin: 0; font-size: var(--text-xl); }
-.voucher-editor .record-head { border-block: 1px solid var(--color-border); padding-block: var(--space-1); }
+.voucher-editor .record-head {
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+}
+.voucher-editor .record-head-toggle { inset-block-start: var(--space-1); inset-inline-end: var(--space-1); }
 .voucher-identity { justify-content: space-between; padding-inline-end: var(--space-6); margin-block-end: var(--space-1); }
 .voucher-identity strong { overflow-wrap: anywhere; }
 .voucher-editor .voucher-fields { padding-inline-end: 0; column-gap: var(--space-2); }

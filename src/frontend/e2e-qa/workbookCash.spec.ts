@@ -208,6 +208,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await openTool("info");
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
+      await expect(page.getByTestId("info-voucher-status")).toContainText(t("cashd.status.draft"));
+      await expect(page.getByTestId("info-voucher-currency")).toContainText("JOD");
       await expect(page.getByTestId("calculator")).toBeVisible();
       await expect(page.getByTestId("cv-header")).toBeInViewport();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();

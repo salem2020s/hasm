@@ -1,6 +1,8 @@
 import { navigate } from "../router";
 import { useDocumentRoute } from "../notifications/DocumentRoute";
 import { DocumentActivity, useHistoryActivity, isDocumentUnavailable, LinkedDocumentUnavailable } from "../notifications/DocumentActivity";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { VOUCHERS_PAGE, type VoucherInfo } from "../infoPanel/providers";
 import { useScreenCreate, useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { TableViewport, Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
@@ -259,6 +261,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const canSubmit = !!current && current.status === "draft" && auth.canOnBranch(`${P}.submit`, current.branchId);
   const canCancel = !!current && current.status !== "cancelled" && auth.canOnBranch(`${P}.cancel`, current.branchId);
   const currency = current?.currency ?? lookups.accounts.find((a) => a.id === form.cashAccountId)?.currency ?? "";
+  const voucherStatus = current?.status ?? "draft";
+  const info = useMemo<VoucherInfo>(() => ({ status: voucherStatus, currency }), [voucherStatus, currency]);
+  useInfoPublisher(VOUCHERS_PAGE, info);
   const dirty = signature(form) !== baseline;
   useReportUnsaved("cash-voucher-form", dirty, t("cashv.form_section"));
 

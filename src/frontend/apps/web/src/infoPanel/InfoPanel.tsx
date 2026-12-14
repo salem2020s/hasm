@@ -8,7 +8,7 @@ import { localName } from "../ledgerCommon";
 import { useRoute } from "../router";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useInfoSnapshot } from "./infoStore";
-import { ACCOUNTS_PAGE, JOURNAL_PAGE, PROVIDERS, type AccountInfo, type JournalInfo } from "./providers";
+import { ACCOUNTS_PAGE, JOURNAL_PAGE, PROVIDERS, VOUCHERS_PAGE, type AccountInfo, type JournalInfo, type VoucherInfo } from "./providers";
 
 /** Page id of a route (the registry is the light Learning page map: no content is imported). */
 export function infoPageIdForRoute(path: string): string | undefined {
@@ -103,6 +103,14 @@ function AccountSections({ info }: { info: AccountInfo }) {
   );
 }
 
+function VoucherSections({ info }: { info: VoucherInfo }) {
+  const { t } = useI18n();
+  return <dl className="info-list">
+    <Row id="voucher-status" label={t("cashd.status")}>{t(`cashd.status.${info.status}`)}</Row>
+    {info.currency && <Row id="voucher-currency" label={t("cashv.currency")}><bdi dir="ltr">{info.currency}</bdi></Row>}
+  </dl>;
+}
+
 /**
  * Information Panel body (W2-S2). It shows only what the current screen published, and only when the user holds the provider's permission; otherwise nothing
  * about the page is rendered. No request is made here except the period lookup of the journal provider (authorized, permission-gated, once per entry).
@@ -118,7 +126,9 @@ export default function InfoPanel() {
   let body: React.ReactNode;
   if (!def || !allowed) body = <p className="info-empty" data-testid="info-none">{t("info.none")}</p>;
   else if (!snap || snap.pageId !== def.pageId) body = <p className="info-empty" data-testid="info-empty">{t(def.emptyKey)}</p>;
-  else body = def.pageId === JOURNAL_PAGE ? <JournalSections info={snap.data as JournalInfo} /> : def.pageId === ACCOUNTS_PAGE ? <AccountSections info={snap.data as AccountInfo} /> : null;
+  else if (def.pageId === JOURNAL_PAGE) body = <JournalSections info={snap.data as JournalInfo} />;
+  else if (def.pageId === ACCOUNTS_PAGE) body = <AccountSections info={snap.data as AccountInfo} />;
+  else if (def.pageId === VOUCHERS_PAGE) body = <VoucherSections info={snap.data as VoucherInfo} />;
   return (
     <div className="info-panel" data-testid="info-panel" data-page-id={pageId ?? ""}>
       {def && allowed && <h3 className="info-heading">{t(def.titleKey)}</h3>}
