@@ -1,3 +1,16 @@
+# End of session 2026-12-14 (newest block; supersedes the main/open lines below)
+
+- **main = `5a8cb0cd8d3c0fcb5a5a2928917593cc0873ff71`** (PR #820; a later docs-only handover commit may follow, trust GitHub). **Open pull requests: none.**
+- **Merged 2026-12-14 (SHA prefixes):** #800 `124677b7`, #798 `f8a759a9`, #801 `db52ca42`, #803 `245635ed`, #805 `0042b46e`, #802 `c367d00c`, #809 `3c2edbfe`, #807 `b743ce5a`, #808 (+#799) `c67bb138`, #813 `5cfffc8e`, #810 `8a7f5373`, #816 (+#811,#812,#814,#815) `e8f3a807`, #817 `bdaf9a99`, #818 `a5952f7c`, #819 `7df6acaa`, #820 `5a8cb0cd`. Closed unmerged: #797, #804, #806. Details: top block of `docs/AUTONOMOUS-PROGRESS.md`.
+- **Post-merge main CI (REST):** a5952f7c and 7df6acaa fully green (19 success, 14 skipped, 0 failed). 5a8cb0cd (docs-only) was still running at write time (5 success, 14 skipped, 0 failed, rest pending): read it first with `gh api repos/salem2020s/hasm/actions/runs?head_sha=5a8cb0cd8d3c0fcb5a5a2928917593cc0873ff71`.
+- **NEW STRATEGY (owner directive 2026-12-14):** Batch 0 preparation; Batch 1 and Batch 2 implementation Local/Cloud simultaneously; hosted CI deferred until BOTH batches complete; the existing working model is unchanged. The new Cloud session is started MANUALLY by the owner; the scheduled daily routine must NOT start the new strategy. Entry point: https://github.com/salem2020s/hasm/blob/main/docs/strategy/README.md and `docs/strategy/HANDOVER.md`.
+- **The next session must NOT:** start Batch 1/2 before the owner approves the scopes and the Batch 0 decisions; launch LW-M15; build new infrastructure.
+- **Unmerged branches worth keeping (do not delete):** `claude/lw-m12-installer`, `claude/local-direct-push`, `claude/console-interactive-launch`, `claude/batch-f`, `claude/broker-windows-compat`, `docs/lw-m15-package`, `codex/*`.
+- **Pending owner decisions:** `docs/strategy/batch0/OWNER-DECISIONS-OUTSTANDING.md` and `docs/owner-requests/OWNER-DECISION-PACKAGE-2026-12-14.md`.
+- Progress report: `docs/PROGRESS-REPORT-2026-12-14.md`; row appended to `docs/PROGRESS-HISTORY.md`.
+
+---
+
 # Restart handoff addendum 2026-12-13: Cloud lead session (newest section; older sections are HISTORY)
 
 **Update 2026-12-14 END OF DAY (state update; main = `a5952f7c4082`; supersedes the main/open lines below; trust GitHub):** open pull requests: none. Merged today: #798, #800, #801, #802, #803, #805, #807, #808, #809, #810, #813, #816 (Batch-1, contains #811/#812/#814/#815), #817 (Batch-2, contains CP-8a, CP-4a, CP-9a, CP-7a and LW-M14 unwired), #818. Closed unmerged: #797, #804, #806 (branches preserved); #799: closed (pin folded into #808; REST shows merged flag, merge commit equals #808's: not understood). PENDING owner items (all OPEN): see the OWNER-2026-12-14-PENDING-* rows in `docs/INTEGRATION-STATUS.md`. Post-merge main CI: NOT VERIFIED. Details: `docs/AUTONOMOUS-PROGRESS.md`.
