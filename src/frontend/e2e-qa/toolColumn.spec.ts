@@ -273,7 +273,7 @@ for (const locale of ["ar", "en"] as const) {
       await panel.press("End");
       await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThanOrEqual(short.sh - short.ch - 1);
     }
-    await toggle(page, "calculator");
+    await page.getByTestId("workspace-toolbay-close-tool").press("Enter");
     await expect(page.getByTestId("calculator")).toHaveCount(0);
     await expect.poll(async () => (await tabState(page)).ch).toBeGreaterThan(short.ch);
     await page.setViewportSize(WORKSPACE_VIEWPORTS[0]);
