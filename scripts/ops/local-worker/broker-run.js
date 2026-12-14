@@ -280,7 +280,7 @@ function pending(c) {
   for (const f of fs.readdirSync(c.outbox)) {
     const m = /^(.+)\.request\.json$/.exec(f); if (!m || !SAFE_NAME.test(m[1])) continue;
     const p = path.join(c.outbox, f); let s; try { s = fs.lstatSync(p); } catch (_) { continue; }
-    if (!s.isFile() || s.size > 64 * 1024 || now - s.mtimeMs < c.settleMs) continue;   // oversized request files are never hashed (they stay unprocessed)
+    if (!s.isFile() || s.size > 64 * 1024 || Math.max(0, now - s.mtimeMs) < c.settleMs) continue;   // oversized request files are never hashed (they stay unprocessed)
     let key; try { key = m[1] + '.' + sha256File(p).slice(0, 16); } catch (_) { continue; }
     if (fs.existsSync(path.join(d.done, key))) continue;
     out.push({ name: m[1], key });

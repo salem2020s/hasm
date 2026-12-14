@@ -177,8 +177,10 @@ test('ls-remote matches the exact ref only (foreign tail-matching ref ignored)',
 test('bundle replaced by a symlink is refused (O_NOFOLLOW)', () => {
   const d = deliver('t30', { 'docs/x/a.md': 'x\n' });
   const req = JSON.parse(fs.readFileSync(path.join(outbox, d.name + '.request.json'), 'utf8'));
-  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep); T.symlinkOrFail(keep, bp);
-  try { expectReject(d, /bundle refused|symlink/); } finally { fs.unlinkSync(bp); fs.renameSync(keep, bp); }
+  const bp = path.join(outbox, req.bundle); const keep = bp + '.real'; fs.renameSync(bp, keep);
+  // unconditional restore: a failed symlink creation (Windows without Developer Mode) must neither leave the outbox without its bundle nor contaminate later tests
+  try { T.symlinkOrFail(keep, bp); expectReject(d, /bundle refused|symlink/); }
+  finally { try { fs.unlinkSync(bp); } catch (_) {} fs.renameSync(keep, bp); for (const f of fs.readdirSync(outbox)) if (f.startsWith(d.name)) fs.rmSync(path.join(outbox, f), { force: true }); }
 });
 test('oversize bundle refused by the cap (checked on the copy)', () => {
   const d = deliver('t31', { 'docs/x/a.md': 'x\n' });
@@ -292,5 +294,14 @@ test('main never changed during the whole run; only local/* refs exist beyond ma
   const refs = g(origin, 'for-each-ref', '--format=%(refname)').split('\n');
   assert.ok(refs.every(r => r === 'refs/heads/main' || r.startsWith('refs/heads/local/')), refs.join(','));
 });
+test('settle: a request whose fractional/future mtime is ahead of Date.now() is processed with settleMs=0 and still unsettled with settleMs>0 (Windows timestamps)', () => {
+  const f = path.join(outbox, 'settle-probe.request.json'); fs.writeFileSync(f, '{}');
+  try {
+    const t = new Date(Date.now() + 5000); fs.utimesSync(f, t, t);
+    assert.ok(B.pending(cfg({ settleMs: 0 })).some(p => p.name === 'settle-probe'), 'settleMs=0 must not skip a file whose mtime is ahead of now');
+    assert.ok(!B.pending(cfg({ settleMs: 2000 })).some(p => p.name === 'settle-probe'), 'a future mtime stays unsettled when settleMs>0');
+  } finally { fs.rmSync(f, { force: true }); }
+});
+
 test('cleanup', () => { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); iso.cleanup(); });
 process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} });

@@ -40,7 +40,11 @@ function prepare(task, allowed, exec) {
   return dir;
 }
 const commit = (dir, files, msg) => { for (const [rel, txt] of Object.entries(files)) { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt); } g(dir, 'add', '-A'); g(dir, 'commit', '-qm', msg || 'work'); return g(dir, 'rev-parse', 'HEAD'); };
-const submit = (dir) => spawnSync(BASH, [T.toBashPath(path.join(kit, 'submit.sh')), '--dir', T.toBashPath(dir)], { env, encoding: 'utf8' });
+const submit = (dir) => {
+  const r = spawnSync(BASH, [T.toBashPath(path.join(kit, 'submit.sh')), '--dir', T.toBashPath(dir)], { env, encoding: 'utf8' });
+  if (r.error || r.status === null) throw new Error('submit.sh did not run to completion: error=' + (r.error && (r.error.code || r.error.message)) + ' signal=' + r.signal + ' bash=' + BASH);   // never an opaque "undefined status"
+  return r;
+};
 
 const resDir = path.join(root, 'broker', 'reservations'), state = path.join(root, 'broker', 'state');
 const cfgFile = path.join(root, 'broker', 'config.json');
@@ -153,7 +157,7 @@ test('binary policy is authoritative in the broker (sanitised-SVG staged; NUL fi
   const fencing = fs.readFileSync(path.join(kit, 'tasks', 'P03-S.fencing'), 'utf8').trim();
   fs.writeFileSync(path.join(outbox, 's.request.json'), JSON.stringify({ version: 1, task: 'P03-S', fencing, base: BASE, head, bundle: 's.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp)).digest('hex'), bundleBytes: fs.statSync(bp).size }));
   B.runOnce(cfg()); assert.match(JSON.stringify(lastReject().detail), /binary policy/); assert.equal(ref('refs/heads/local/P03-S'), null);
-  dir = prepare('P03-N', ['docs/p03/*']); derive('P03-N'); commit(dir, { 'docs/p03/nul.bin': 'a\0b' });
+  dir = prepare('P03-N', ['docs/p03/*']); derive('P03-N'); commit(dir, { 'docs/p03/zero.bin': 'a\0b' });
   fs.readdirSync(outbox).forEach(f => fs.rmSync(path.join(outbox, f)));
   const h2 = g(dir, 'rev-parse', 'HEAD'); const bp2 = path.join(outbox, 'n.bundle'); g(dir, 'bundle', 'create', bp2, 'local/P03-N', '^' + BASE);
   fs.writeFileSync(path.join(outbox, 'n.request.json'), JSON.stringify({ version: 1, task: 'P03-N', fencing: fs.readFileSync(path.join(kit, 'tasks', 'P03-N.fencing'), 'utf8').trim(), base: BASE, head: h2, bundle: 'n.bundle', bundleSha256: crypto.createHash('sha256').update(fs.readFileSync(bp2)).digest('hex'), bundleBytes: fs.statSync(bp2).size }));

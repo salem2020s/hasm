@@ -7,6 +7,8 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
 
 // Creates <tmp>/hasm-gitcfg-XXXX/{global,system}.gitconfig (empty). env = overrides for a child environment. apply()/restore() set/undo them on process.env.
+// git reads config from these too (count/key/value triples, the legacy PARAMETERS string): they would bypass the empty files
+const INJECT = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/i;
 function makeGitIsolation() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasm-gitcfg-'));
   const g = path.join(dir, 'global.gitconfig'), s = path.join(dir, 'system.gitconfig');
@@ -15,7 +17,13 @@ function makeGitIsolation() {
   let saved = null, done = false;
   const iso = {
     dir, global: g, system: s, env,
-    apply() { if (saved) return iso; saved = {}; for (const k of Object.keys(env)) { saved[k] = process.env[k]; process.env[k] = env[k]; } return iso; },
+    // apply(): the three config variables are set AND every git-config injection variable of the ambient environment is removed (restored by restore())
+    apply() {
+      if (saved) return iso; saved = {};
+      for (const k of Object.keys(process.env)) if (INJECT.test(k)) { saved[k] = process.env[k]; delete process.env[k]; }
+      for (const k of Object.keys(env)) { saved[k] = process.env[k]; process.env[k] = env[k]; }
+      return iso;
+    },
     restore() { if (!saved) return; for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } saved = null; },
     cleanup() { if (done) return; done = true; iso.restore(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (_) {} }
   };
