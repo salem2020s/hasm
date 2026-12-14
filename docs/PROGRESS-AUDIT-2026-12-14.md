@@ -31,18 +31,18 @@ Headline (T = 350 slices; same definitions as Dec 13, so comparable):
 | Wired (reachable in the production host composition) | 126/350 = 36.0% | not reported | about 144/350 = 41% (ESTIMATE) |
 | Operational (live by default, usable without an operator step) | 44/350 = 12.6% | 44/350 = 12.6% | about 45 to 52 (13 to 15%), ESTIMATE |
 | Validation (hosted CI plus independent review on the merged head) | 202/350 = 57.7% at source level; real-backend E2E about 13% (ESTIMATE); native Windows 0%; professional accounting 0% | n/a | source level 62.3%; others unchanged |
-| Production readiness (7 gates of `docs/RELEASE1-ACCEPTANCE.md`) | 0 of 7 | 0 of 7 | 0 of 7 |
+| Production readiness (sections A to J of `docs/RELEASE1-ACCEPTANCE.md`; Dec 13 reported "0 of 7 gates", its gate list is not in the current text of that file: UNVERIFIED definition, same conclusion) | 0 of 10 sections met | 0 of 7 gates | 0 of 10 |
 
-Phases (55 baseline): 24 complete and live; 29 incomplete coding phases; 4.8 localization/UX (UI track, not slice-counted); 5.3 acceptance (not started, not coding). No phase changed class since Dec 13 (VERIFIED: 24 / 29 / 2).
+Phases (55 baseline): 24 complete and live; 29 incomplete coding phases (slice-counted); 4.8 localization/UX (UI track, not slice-counted); 5.3 acceptance (not started, not coding). No phase changed class since Dec 13 (VERIFIED on the merged basis: 24 complete, 2 nearly done, 26 partial, 3 unstarted, as on Dec 13).
 
-What changed in the last 24 hours (VERIFIED from the merge list, section 9): 12 PRs merged to main on Dec 14 (#775 Codex Wave 3 UI, #798 Batch E, #800, #801, #802 LW-M12, #803, #805, #807, #808 UI F-1..F-6, #809, #810, #813). Slice credit: merged +4 (3.20, 3.21, 3.26 gained their HTTP APIs, fail-closed), wired-class changes +2 (3.8C S3b expiry correction route, 4.1 S5a security notice reads), and +16 slices completed but waiting in open PRs (LW-M6 #811, LW-M13 #815, NC-S7 #812, plus LW-M12 installer on a branch). The audit rule "delivered is not integrated" matters here: the Local worker delivered about 20 slice credits in about 24 hours, Cloud merged 4.
+What changed in the last 24 hours (VERIFIED from the merge list, section 2.2): 12 PRs merged to main on Dec 14 (#775 Codex Wave 3 UI, #798 Batch E, #800, #801, #802 LW-M12, #803, #805, #807, #808 UI F-1..F-6, #809, #810, #813). Slice credit: merged +4 (3.20, 3.21, 3.26 gained their HTTP APIs, fail-closed), wired-class changes +2 (3.8C S3b expiry correction route, 4.1 S5a security notice reads), and +16 slices completed but waiting in open PRs (LW-M6 #811, LW-M13 #815, NC-S7 #812, plus LW-M12 installer on a branch). "Delivered" is not "integrated": in the 17 hours since the Dec 13 baseline (23:27 +01:00) the slice register gained about 20 slice credits (4 merged, 16 waiting in open PRs or on a branch), 19 of them from the Local worker.
 
 Biggest facts for planning:
 
 1. The binding constraint is integration, not coding. Four Local/Cloud deliveries (#811, #812, #814, #815) are open, every one raises the same PostgreSQL registry line in `backend.yml` (3397 to 3428, 3398, 3426) so they conflict pairwise; #811 is already `dirty` and has a failed merge gate on its head; main's own push CI (Backend) for `8a7f5373` has been queued 27 minutes at the time of reading. VERIFIED (REST).
-2. 58 slices (16.6%) wait on an owner decision or an owner-arranged professional/evidence item; 36 (10.3%) wait on a technical predecessor. The remaining free coding is 39 slices plus 9 newly identified (LW-M14) plus about 34 UI units. See sections 3, 6, 11.
+2. 58 slices (16.6%) wait on an owner decision or an owner-arranged professional/evidence item; 36 (10.3%) wait on a technical predecessor. The remaining free coding is 39 slices plus 9 newly identified (LW-M14) plus about 36 UI units. See sections 3, 5 and 15.
 3. Nothing is releasable: no accounting posting is enabled (D-214), licensing activation is blocked (D-569), no native Windows installer run is recorded (V-2), no professional accounting validation exists (V-13).
-4. Realistic calendar (section 12, ESTIMATE): Internal Alpha about 2027-01-15, Customer Beta about 2027-02-02, Production 1.0 about 2027-03-16; optimistic 2026-12-29 / 2027-01-06 / 2027-01-27; conservative 2027-03-19 / 2027-05-01 / 2027-07-30. That is about 2.5 weeks earlier than the Dec 4 expected case for 1.0 (2027-04-02), mainly because of delivered work; the conservative end barely moved.
+4. Realistic calendar (section 12, ESTIMATE): Internal Alpha about 2027-01-16, Customer Beta about 2027-02-03, Production 1.0 about 2027-03-17; optimistic 2026-12-29 / 2027-01-06 / 2027-01-27; conservative 2027-03-23 / 2027-05-06 / 2027-08-04. That is about 2 weeks earlier than the Dec 4 forecast in every case (expected 1.0 was 2027-04-02, conservative 2027-08-20), mainly because of delivered work; the ranges are wide because owner latency, professional validation and native evidence cannot be reduced by agent count.
 5. The per-PR merge pattern did cost avoidable time (same-line registry conflicts, serial head+main CI cycles, 12 cancelled and 7 failed Backend runs today); the large-batch strategy is estimated to remove 50 to 65 percent of per-package integration overhead (section 13, ESTIMATE).
 
 ## 2. Evidence base (VERIFIED FACT, REST and git, read 2026-12-14 about 15:10 to 15:30Z)
@@ -74,7 +74,7 @@ Previous head of #815 `79d83c36` had a failed Backend run (30 min); #812's previ
 | `local/LW-M12` | `f3badbb6` | merged via #802 |
 | `local/LW-M1`, `LW-M2`, `LW-M3` | `5e1b2518`, `4b60818e`, `b207218f` | merged (#791, #796) |
 | `claude/lw-m14-launch` | `06c80926` | LW-M14 brief, audit, launcher entry; NOT launched (package doc says "PREPARED, NOT LAUNCHED") |
-| `claude/lw-m12-installer` | `2521a5fe` | installer executors split out of #802; protected exemption patch awaits the owner's exact hash `fb900110...86e` (register OWNER-2026-12-14-INSTALLER-EXEMPTION-PATCH) |
+| `claude/lw-m12-installer` | `2521a5fe` | installer executors split out of #802; protected exemption patch awaits the owner's exact hash `fb900110a3b8d13368cc4007a365467e92c0a0e636bbb50bdaee88d50d1ee86e` (register OWNER-2026-12-14-INSTALLER-EXEMPTION-PATCH) |
 | `claude/lw-m13-integration` / `-continuation` | `573a175a` / `fd72c957` | #815 head / follow-up branch |
 | `codex/ui-f1-f6` | `aa4f4ef6` | taken over and merged by Claude in #808 (Codex out of usage until 2026-12-19, per the lead) |
 | `codex/rm8-frontend`, `codex/nc-d1-frontend`, `codex/ui-mod-wave1`, `codex/privileged-approval-read-design`, `codex/file-import-visual-fixture`, `codex/ui-f1-f6-design-review` | `baa40a41`, `66da210a`, `f1855936`, `a7327a77`, `3cf267c8`, `34046c51` | Codex branches; Wave 1 / NC-D1 / F1-F6 are on main; contents of `rm8-frontend` not examined (UNVERIFIED) |
@@ -105,7 +105,7 @@ Precedence when a slice could fit several: 1 > 2 > 3 for merged work; 4 for fini
 - Phases: 55 (baseline `docs/ROADMAP-BASELINE-55.md`: 13 earlier phases + 42 roadmap phases). The baseline already counts lettered sub-phases as phases (12 of the 42 roadmap phases: 3.7A to 3.7D, 3.8A to 3.8E, 3.9A to 3.9C; 9 complete, 3 partial: 3.8C, 3.8D, 3.8E; plus the lettered members of the 13 earlier phases, all complete). The repository has no separate "subphase" register, so "subphases" in this report are these lettered phases and are not counted a second time; the unit below the phase is the slice.
 - Slices: T = 350 over the 29 incomplete coding phases (Dec 13 section 17.4, same enumeration; unchanged here). The 24 complete phases and 4.8 and 5.3 are NOT in T: they appear separately (complete phases as 24 phase units; 4.8 as UI units; 5.3 as the acceptance gate). Adding them as units would give a "sensitivity" number; I report slice figures on T only and the phase figures on 55.
 - Newly identified requirement coverage: 9 slices (LW-M14 audit: document movement report, daily transaction report, print sources I and II with labels/standard templates, allocation read surface, bank-reconciliation report, tracking exports and expiry register, numbering register, document flow). They are NOT in T (T stays comparable to Dec 13) and are shown as "NEW", category 6. T plus NEW = 359.
-- UI units (4.8 and screens for backend features) are a separate ESTIMATE denominator of 46 units, 12 to 14 delivered (section 7.2); never added to T.
+- UI units (4.8 and screens for backend features) are a separate ESTIMATE denominator of 46 units, about 10 delivered and about 36 remaining (section 7.2); never added to T.
 - SRS requirement view (independent check, STALE, last edited 2026-12-11, `docs/RELEASE1-TRACEABILITY.md`, 116 rows): 21 MERGED, 36 PARTIAL, 52 NOT STARTED, 4 not mandatory, 3 constraint (VERIFIED counts of that file). Its "NOT STARTED" rows are overstated after Dec 11 delivery (for example row 2.6 deployment models is still listed NOT STARTED although E1 to E4 exist); UNVERIFIED current values. I use it only as a coarse cross-check: about 19 percent of mandatory requirement rows were fully merged on Dec 11 versus 58 percent of slices now merged, because slices are inert-first: requirement rows count only live capability.
 - Not counted anywhere above (no slice was credited): tooling and process PRs (console, broker, local PG runner, CI serialization), docs, review records, the D-596 access-policy hardening (CT-2), the CT-4 Lows. They are real work, but they would inflate slice progress.
 
@@ -115,12 +115,12 @@ Precedence when a slice could fit several: 1 > 2 > 3 for merged work; 4 for fini
 
 | Level | Total | Complete | Partial / in progress | Unstarted | Basis |
 |---|---|---|---|---|---|
-| Phases (55) | 55 | 24 (43.6%), live, nothing released | 26 (47.3%) partial on the merged basis (Dec 13 definition); 4.8 included | 3 (5.5%): 3.25, 4.7, 5.3 have no merged code (3.25 has a complete designer backend in open PR #811) | VERIFIED vs `tools/roadmap/phases.js` and slice table; unchanged vs Dec 13 (24 / 26 / 3 with 2 "nearly done": 3.8C 82%, 4.0 90%) |
-| Phases, including unmerged complete work | 55 | 24 | 28 | 2 (4.7, 5.3) | ESTIMATE-free arithmetic on the table of section 5: implementation of 3.25 becomes 57% |
+| Phases (55), merged basis (Dec 13 definition) | 55 | 24 (43.6%), live, nothing released | 2 nearly done (3.8C 82%, 4.0 90% merged) + 26 partial (incl. 4.8) = 28 (50.9%) | 3 (5.5%): 3.25, 4.7, 5.3 have no merged code (3.25 has a complete designer backend in open PR #811) | VERIFIED vs `tools/roadmap/phases.js` and the table of section 5; same classes as Dec 13 (24 / 2 / 26 / 3) |
+| Phases, counting complete unmerged work | 55 | 24 | 4 at 80% or more (3.8C, 3.8E, 3.15, 4.0) + 25 partial (incl. 4.8) = 29 | 2 (4.7, 5.3) | arithmetic on section 5.1: 3.25 becomes 57% implemented |
 | Lettered sub-phases (within the 55) | 12 (+ earlier lettered, all complete) | 9 | 3 | 0 | VERIFIED |
 | Slices (T = 350, 29 phases) | 350 | 44 live (12.6%) + 158 merged but wired-gated or inert (45.1%) = 202 merged (57.7%) | 16 complete in open PRs/branches (4.6%); 0 visible in progress | 132 (37.7%): 39 startable now, 36 technically blocked, 57 owner/evidence blocked | section 5 table; split of the 15 unverified phases is ESTIMATE |
 | Slices incl. NEW coverage | 359 | 202 | 16 | 141 | 9 NEW slices from the LW-M14 audit |
-| UI units (not in T) | 46 | about 12 to 14 delivered | 0 in an open PR | about 32 to 34 | ESTIMATE (section 7.2) |
+| UI units (not in T) | 46 | about 10 delivered | 0 in an open PR | about 36 | ESTIMATE (section 7.2) |
 
 Note: a "partial slice" does not exist in this register (slices are the atomic plan items); the two slices the audit tool labels PARTIAL (3.14 S6 completeness pass, 4.1 S8) are counted as remaining (category 6).
 
@@ -132,7 +132,7 @@ Note: a "partial slice" does not exist in this register (slices are the atomic p
 | Integration | slices on main (cat 1+2+3) | 202/350 = 57.7% | as above |
 | Operational | slices that are live by default in the production composition (cat 1) | 44/350 = 12.6% (identical to the Dec 13 "Live" count: the new wiring is fail-closed) | VERIFIED vs Dec 13 recount |
 | Validation | (a) hosted CI green and independent review on the head that merged: all merged slices 202/350 = 57.7% (the registry shows 3402 PostgreSQL tests; Backend runs are required checks); (b) real-backend E2E coverage: 17 spec files, covers about the live set: about 13% (ESTIMATE); (c) native Windows/Tauri 0%; (d) professional accounting 0% (V-13), screen reader 0% (V-3) | (a) 57.7%, (b) about 13%, (c) 0%, (d) 0% | (a) VERIFIED rule, (b) ESTIMATE, (c)(d) VERIFIED absent |
-| Production readiness | gates of `docs/RELEASE1-ACCEPTANCE.md` (7 gates in the Dec 13 report) met on the exact release head | 0 of 7 = 0% | VERIFIED |
+| Production readiness | sections A to J of `docs/RELEASE1-ACCEPTANCE.md` met on the exact release head (section 16) | 0 of 10 = 0% | VERIFIED (Dec 13: 0 of 7 gates, same conclusion) |
 
 ### 4.3 Projected figure (separate; assumes every active work item lands as delivered)
 
@@ -145,11 +145,11 @@ Note: a "partial slice" does not exist in this register (slices are the atomic p
 | Wired | 36.0% | about 41% (about 144/350) | +4 designer routes, +2 to 3 report engines, valuation, statement, cheque report, clearing report, NC alert source, e2e-017 (ESTIMATE: counts depend on which LW-M6 routes are wired in Program.cs at integration; LW-M13's own PR wires only M-A, M-B, M-C) |
 | Operational | 12.6% | 13 to 15% | wired routes answer only to permission codes that no preset holds (VERIFIED for LW-M12 routes in #802: "none in any preset"); only read-only reports whose view permission already sits in a preset become live (UNVERIFIED which) |
 | Validation (a) | 57.7% | 62.3% | same rule on three more merges; the 29 new LW-M13 PostgreSQL facts have never run green (Local reported 18 passed, 11 failed before fixes; not re-evidenced): until `cloud-validate.sh` or hosted CI passes they are NOT validated |
-| Readiness | 0 of 7 | 0 of 7 | no gate moves |
+| Readiness | 0 of 10 | 0 of 10 | no section moves |
 
 ## 5. Phase-by-phase table (every roadmap phase)
 
-### 5.1 Status counts per phase (slices; categories of section 3.1; hours = open slices of cat 6 to 8 at 2.5 / 4.6 / 10.4 h each + cat 4 integration at 1.0 / 1.8 / 3.5 h + 40 percent of cat 3 slices wired at 0.8 / 1.5 / 3.0 h; ESTIMATE; excludes UI, NEW, validation, platform, release buckets of section 11)
+### 5.1 Status counts per phase (slices; categories of section 3.1; hours = open slices of cat 6 to 8 at 2.5 / 4.6 / 10.4 h each + cat 4 integration at 1.0 / 1.8 / 3.5 h + 40 percent of cat 3 slices wired at 0.8 / 1.5 / 3.0 h; ESTIMATE; excludes UI, NEW, validation, platform and release buckets of section 11)
 
 tot [44, 82, 76, 16, 0, 39, 36, 57] 350
 | Phase | Name | T | 1 live | 2 wired-gated | 3 inert | 4 unmerged | 5 in prog | 6 startable | 7 tech-blocked | 8 owner-blocked | Impl % (incl. unmerged) | Merged % | Wired % | Operational % | Open tasks (4 to 8) | To wire/activate (2+3) | Est. remaining agent-h o / r / c |
@@ -222,7 +222,358 @@ The 24 complete phases (13 earlier + 3.7A-D, 3.8A, 3.8B, 3.9A-C, 3.10, 3.11) are
 | 5.2 | Security | security review and hardening | SA-01/02/03/06/07/12 live; SA-08 header (sidecar only); SA-09/10 strict-mode; D-596 access policy (#798, not slice-counted) | SA-04, SA-05 protected diffs, independent review of the hardening head | owner exact diffs (V-38 C-1/C-3/C-6) | `docs/SECURITY-AUDIT-5.2-PREP-2026-12-11.md` |
 | 3.1A-3.6 earlier (13) | Foundations | accounts, ledger, calendar, inventory master data, costing foundation | all (PRs #10-#27) | none | none | `docs/ROADMAP.md` Delivered |
 | 3.7A-3.11 (11 phases) | Accounting/inventory/commercial base | inventory posting, stock balances, stocktaking, parties, tax, pricing | all merged and activated | none | none (release readiness 0%: no native/professional validation) | PRs #31-#75 |
-| 4.8 | UI/UX | localization and UX completion | spec v1.0, Revision 4/5, W1-W4, Wave 1-3, F-1..F-6, NC inbox | see section 7.2 | Codex usage until 2026-12-19; V-3, V-5/V-6 human sign-offs | `docs/UI-UX-MODERNIZATION-BATCH.md`, `docs/QA/design-fidelity-audit/RM-8-READY-2026-12-14.md` |
+| 4.8 | UI/UX | localization and UX completion | spec v1.0, Revision 4/5, W1-W4, Wave 1-3, F-1..F-6, NC inbox | see section 7.2 (about 10 of 46 UI units delivered) | Codex usage until 2026-12-19; V-3, V-5/V-6 human sign-offs | `docs/UI-UX-MODERNIZATION-BATCH.md`, `docs/QA/design-fidelity-audit/RM-8-READY-2026-12-14.md` |
 | 5.3 | Release | final validation and acceptance | none | all | all phases; V-10..V-13; owner acceptance reserved | `docs/RELEASE1-ACCEPTANCE.md` |
 
 NEW (not in T): 9 LW-M14 slices, category 6 (startable now: package approved, launch pending owner), spread over 3.23 (2), 3.26 (2), 3.17 (1), 3.20 (1), 3.8C/3.8E (1), 3.13 (1: document flow) and numbering register (1); estimated 22 / 41 / 94 agent-h of content (9 x 2.5 / 4.6 / 10.4, the Dec 13 per-slice rates; Local's own pace is lower, see section 9.3). Source: `docs/local-worker/LW-M14-PACKAGE.md` on `origin/claude/lw-m14-launch`.
+
+## 6. Tracks (who delivered what; ESTIMATE unless marked)
+
+### 6.1 Claude Cloud (lead plus up to four agents; the number of live sessions is not visible to me, UNVERIFIED)
+
+VERIFIED merged since Dec 13 baseline: Batch E #798 (CT-1, CT-2, expiry route, notice reads), integrations #802 (LW-M12) and #808 (UI F-1..F-6), #810 CT-2 Lows, CI fixes #805 and #809, #813 M2b design revision 3 (docs), policy PR #803. In flight (open): #811, #812, #814, #815 integrations/hardening. Not started by Cloud (no branch or code found): 3.15 S6 new design revision, 3.8D CI/P/E4E5, 3.13 remaining sub-slices, 3.17 allocation posting, 3.18 c to g, 4.1 recovery workflow/AD, 4.3 slice 7, 4.2 L5 onward. Cloud accounting slices credited since Dec 13: 1 (3.13 NC S7, open) plus 2 wiring class changes; i.e. the last 24 hours of Cloud capacity went to integration, CI repair, policy and tooling (VERIFIED by PR list), not to the accounting critical chain.
+
+### 6.2 Claude Local (supervised worker on the owner machine; one package at a time; untrusted until reviewed)
+
+Commit windows are first-to-last commit on the delivery branch (git timestamps; batching means they overstate speed), wall clock includes owner relaunch time (UNVERIFIED, not recorded).
+
+| Package | Scope delivered | Window (+01:00) | Size | T-slice credit (ESTIMATE) | Integration state |
+|---|---|---|---|---|---|
+| LW-M1 | 3.8E valuation, 3.23 engines, 4.4 apply engine | 12-13, about 2.4 h (Dec 13 report) | 3 slices, 29 files | 5 | merged #791 |
+| LW-M2 | 3.17 R4/R5, 4.2 L4b/L4c | about 0.5 h | 3 slices, 33 files | 4 | merged in #796 |
+| LW-M3 | 3.21 engine, 3.20 session manager, 3.26 lifecycle, 5.1 plan | about 1.4 h | 3-4 slices, 24 files | 4 | merged in #796 |
+| LW-46 / LW-47 / 4.6 S3b-S4 / S6 | audit export, alerts, bundle, retention | Dec 13 | multiple | about 5 | merged #782-#785 |
+| LW-M6 | 3.23 HTTP surface and exports, stock valuation endpoint, receivables statement, cheque report, report designer backend, e2e | 12-13 22:57 to 12-14 00:08 (8 commits) | 6 packages, 54 files, +4,881 | 10 | OPEN #811 (dirty, merge gate failed) |
+| LW-M12 | print engine and API, reconciliation API, recurring API, stage-3 load harness, installer executors | 12-14 00:36 to 02:44, delivery fix 08:32 | 4 milestones, 142 files, 22 commits | 4 merged + 1 (installer, branch only) | merged #802 (delivery to merge about 9 h, 3 Opus review rounds); installer on `claude/lw-m12-installer` |
+| LW-M13 | commercial reconciliation, template download, clearing balance, purchase/sales/purchase-accounting endpoints, hardening | 12-14 11:32 to 14:50 (16 commits) | 7 milestones, 64 files, +3,770 | 4 (+1 wiring) | OPEN #815 draft (CI running) |
+| LW-M14 | 9 milestones M-A..M-I plus J requests: document movement and daily transaction reports, print sources I/II, allocation read surface, bank-rec report, tracking exports, numbering register, document flow | not launched | brief, audit and launcher entry on `claude/lw-m14-launch` | 9 NEW slices | approved; launch pending (owner starts it; the running LW-M13 console ended) |
+| LW-M4 / LW-M5 | 3.15/3.16 skeletons, 3.16/3.22 | never launched | the audit found the skeletons already on main (Dec 13 section 16.2) | 0 | not needed as designed |
+| Frozen / discontinued | four-worker Local initiative (frozen 2026-12-14), Broker (discontinued 2026-12-14), PR #797 | | | 0 | not merged; direct `git push` replaces the Broker |
+
+Local contribution (ESTIMATE from the credits above): of the 20 slice credits added since the Dec 13 baseline (4 merged, 16 complete in open PRs or branches; the 2 class changes 3.8C S3b and 4.1 S5a are not credits), Local produced 19 (95%) and Cloud 1 (NC S7). Local has been fast on tractable engine/endpoint work (about 4 to 7 milestones per 2 to 3.3 hours of commits) and every package has needed Cloud rework or review findings (LW-M12: three Opus review rounds; LW-M13: Opus "request changes" Medium M-1, test expectations corrected, 11 of 29 new PostgreSQL facts failing before fixes, final status not evidenced). Local never touches posting, migrations, security or protected files by policy, so its eligible backlog is finite (section 14: three more packages).
+
+### 6.3 Codex UI/UX
+
+VERIFIED: Wave 1 (#756), Wave 2 (#758, #762-#764), NC-D1 (#751), Wave 3 (#775 merged 2026-12-14 00:51), F-1..F-6 content (merged by Claude in #808; Codex branch `codex/ui-f1-f6` `aa4f4ef6`). Codex is usage-limited until 2026-12-19 (per the lead's brief; UNVERIFIED independently). Remaining Codex-owned work: section 7.2 (about 36 units), starting with the RM-8 ready list (`docs/QA/design-fidelity-audit/RM-8-READY-2026-12-14.md`: RM-8a-1/2/3 re-verification, RM-8b, RM-8d, RM-8e R5-3b/4a/B6). During the outage the lead has carried UI delivery (precedent #808).
+
+### 6.4 Open PRs and what each needs (VERIFIED state, section 2.1)
+
+#811: merge `main` (conflicts), recompute the registry header, re-run hosted CI, independent review of the integration delta (the author says "a delta review of the integration changes follows"; no record bound to this head seen: UNVERIFIED), then merge. #815: hosted CI (Backend queued at read time), the 29 PostgreSQL facts must run on Cloud (`scripts/test-pg/cloud-validate.sh`), the independent accounting review of the clearing-balance movement semantics, M-D/M-E/M-F stay unwired. #812 and #814: wait for CI; #814 needs the one raise-only registry line after PostgreSQL validation. #806: needs real Windows/WSL validation (owner). #797: frozen.
+
+## 7. Implemented but not wired, not operational, and UI units
+
+### 7.1 Inert or unwired components (categories 2 and 3; VERIFIED at Dec 13 or by the refresh tool unless marked; full table `docs/UNWIRED-INVENTORY-2026-12-13.md`)
+
+| Component | State | Why inert | To activate |
+|---|---|---|---|
+| LW-M13 M-D purchase documents, M-E purchase accounting mapping drafts, M-F sales documents (in #815) | complete, unwired by design | `PurchaseFoundation`/`SalesFoundation` pins treat any `Program.cs` reference as activation; M-E depends on AR-35 mapping/approver (open); D-214 | owner activation instruction plus pins update; Cloud |
+| 3.8D plan executor E1-E3, classification, snapshots, storage (10 slices) | unwired | CI journal writer, P close-probe, E4/E5 missing; executor journal writer refuses `compensation_not_integrated` | Opus workstream after owner contracts |
+| 3.13 effects (`CommercialDirectOutboundEffect`, `CommercialInboundEffect`, accounting effects) | merged, unregistered | production registers only `purchase_order` (`A/CommercialEndpoints.cs:19`) | S4d-8 activation criteria |
+| 3.14 S2b/S3b voucher/transfer posting, PA-5 policy | wired but gated | `cash_posting_not_enabled`, D-214 | recorded accounting and security reviews, owner activation |
+| 3.15 GRNI, landed cost, supplier-invoice clearing, direct invoice, purchase-return planner | unwired | no S6 register, posting closed | new S6 revision and exact SQL |
+| 3.16 sales document skeletons | unwired | no sales type registered, no HTTP | LW-M13 M-F plus registration |
+| 3.17 `CreditLimitEvaluator`, `CreditNoteSkeleton`, allocation records | unwired | no permission code `company.allocations`, no posting | codes decision plus Cloud |
+| 3.18 `FxDifferenceArithmetic` | unwired | no consumer | slices c to f |
+| 3.19 cheque state machine, register 0071, policy service | unwired | R-01/D-550, Q-CHQ-4 codes | Cloud wiring after owner evidence |
+| 3.20, 3.21, 3.26 APIs (in `Program.cs:77-79,153-155`) | wired, fail-closed | 8 new permission codes in no preset; recurring/reconciliation/publish/retire privileged; recurring retry 501; no close route | owner preset decision; 0074 activation |
+| 3.8C S3b expiry-correction route, 4.1 S5a notice reads | wired, fail-closed | privileged permission without preset; D-575 gate closed | exact GRANT (D-597) |
+| 3.23 engines, 3.8E valuation, 3.25 backend (in #811) | complete, unmerged | open PR | #811 merge; designer: catalog request, migration request not applied |
+| 3.27 M1, M2a, M3, M4a | unwired | financial-writing slices need exact SQL; M-B template endpoint in #815 | OQ-1/OQ-2 |
+| 4.2 licence verifier, identity, gate, state, trial reconciler | unwired | D-569 blocker; service outside the solution | independent exact-head security re-review |
+| 4.1 `DrTokenVerifier` (S7a) | unwired | first-grant path permanently refuses | register verifier |
+| 4.4 apply engine and DB steps | inactive | `Hasm__Update__ApplyEnabled` guard refuses while 9 prerequisites are unbuilt | 4.5, signing |
+| 4.5 E2 `WindowsServiceHost`, E3, E4 | present, invoked by nobody | no installer wizard (E6) | E6 plus Windows validation |
+| 4.3 retention apply, restore cutover | inactive | 4.3-ACT, CUTOVER-ACT owner items | owner instruction |
+| Installer executors (`claude/lw-m12-installer`) | complete on a branch | protected exemption patch awaits exact-hash authorization; Windows run | owner hash plus Windows validation |
+| Report designer routes (in #811) | fail-closed | codes not in catalog; 403 before 501 | catalog request, migration request |
+
+### 7.2 UI units (ESTIMATE; no UI slice register exists; built from `docs/UI-UX-MODERNIZATION-BATCH.md` rows A-E, `RM-8-READY-2026-12-14.md` and the backend features without screens)
+
+| Group | Units | Delivered (est.) | Remaining | Notes |
+|---|---|---|---|---|
+| Fidelity and shell (F-3 short-height gaps, RM-8a-1..4, RM-8b, RM-8d, RM-8e three items, scroll adoption, SA-08 hosting header, approval-id UI for CT-2-F6/D9-D10, Wave 2 follow-ups, Arabic and learning copy for new screens) | 15 | about 8 (Wave 1-3, F-1..F-6 content, A6-A9, A12, B1) | about 7 to 8 | F-3 and cash-voucher fidelity still OPEN per register; fidelity is not claimed |
+| Reports (operational/tax/branch/cost-centre, valuation, receivables statement and ageing, cheque report, aggregation, document movement, daily transaction, bank-rec report, tracking exports, numbering register, document flow) | 12 | 1 (movement report UI) | 11 | blocked on #811/#815/LW-M14 integration |
+| Designers (report designer 2, print-template designer 2) | 4 | 0 | 4 | backend fail-closed |
+| Operations screens (bank reconciliation 2, recurring 1, allocation 1) | 4 | 0 | 4 | APIs wired, no preset |
+| Commercial screens (purchasing 2, sales 2) | 4 | 0 | 4 | backend activation first |
+| Licensing 2, update UI 1, security notices/approvals inbox 1 | 4 | 0 | 4 | D-569; D-597 |
+| NC settings and cheque alerts 1; data migration wizard 2 | 3 | about 1 (NC inbox, read cheque views) | 2 | |
+| **Total** | **46** | **about 10** | **about 36** | at 4 / 8 / 16 agent-h each: 144 / 288 / 576 h (native evidence is priced in section 11 bucket 5) |
+
+## 8. Deduplicated remaining backlog (each item once; effort = ESTIMATE realistic agent-hours of content; track = who should do it; P0 = unblocks the critical path or integration now, P1 = needed for Internal Alpha/Beta and startable, P2 = needed, dependent or owner-gated, P3 = deferrable within Release 1)
+
+| ID | Item | Area | P | Effort (h) | Depends on | Track | Parallel? | Owner approval? |
+|---|---|---|---|---|---|---|---|---|
+| B-01 | Integrate #811 (merge main, recompute registry, CI, delta review) | Reporting | P0 | 4 | none | Cloud | yes | no |
+| B-02 | Integrate #815 (Opus accounting review of clearing-balance semantics, cloud-validate 29 PG facts, CI) | Commercial/reports | P0 | 6 | none | Cloud | yes | no |
+| B-03 | Integrate #812 and #814 (CI, delta reviews, raise-only registry line) | Notifications/hardening | P0 | 3 | none | Cloud | yes | no |
+| B-04 | Launch LW-M14 (9 milestones) | Reporting/print | P0 | 41 content | owner launch | Local | yes | owner starts the run |
+| B-05 | Consolidated owner decision package (section 15) | Governance | P0 | 6 | none | Cloud | yes | answers needed |
+| B-06 | D-569 licensing: fix all High/Medium findings, independent exact-head security re-review | Licensing/security | P0 | 60 | none | Cloud (Opus) | yes | no |
+| B-07 | 3.15 S6 new design revision with exact SQL SHA-256, then S6 to S12 backend | Purchasing | P0 | 40 | D-601..D-608 (decided) | Cloud | yes | SQL hash authorization |
+| B-08 | Professional accounting validation package (V-48/V-13) and specialist engagement | Accounting validation | P0 | 24 prep | none | Cloud prep, owner arranges specialist | yes | owner arranges |
+| B-09 | 3.27 M2b code (fail-closed, option C) | Data migration | P1 | 14 | design r3 merged (#813) | Cloud | yes | activation needs OQ-1/OQ-2 |
+| B-10 | 3.13 remaining sub-slices (about 27 incl. S4d3-5k, 5i/5j, S4d-8 criteria) | Commercial | P1 | 124 | OQ-A, D-471 | Cloud | partly | 5k exact body review |
+| B-11 | 3.16 sales slices (8) | Sales | P1 | 37 | B-07 order, Q-S11/13/14 | Cloud | after B-07 | yes (decisions) |
+| B-12 | 3.17 allocation posting, permission codes, credit-limit wiring, UI contracts (7) | Receivables | P1 | 32 | D-214, codes | Cloud | partly | codes, D-214 |
+| B-13 | 4.1 recovery workflow, emergency account, mfa-dr-reset, S8, AD (5) | Identity | P1 | 24 | D-597 | Cloud (security) | yes | exact GRANT |
+| B-14 | 4.2 L5 onward: activation, hosting, UI contracts (6) | Licensing | P1 | 28 | B-06 | Cloud | after B-06 | hosting/key custody |
+| B-15 | 5.2 SA-04/SA-05 protected diffs, independent review of hardening | Security | P1 | 30 | owner exact diffs | Cloud | yes | yes (C-1/C-3/C-6) |
+| B-16 | 4.5 E5-E11, installer wizard, signed packages | Installation | P1 | 32 | E4-S1 answers, installer hash | Cloud + Local | partly | yes |
+| B-17 | Windows validation: V-1, V-2, V-3, WIN scripts, upgrade rehearsal | Installation | P1 | 90 | B-16 | Cloud + owner VM | partly | owner VM |
+| B-18 | LW-M15 Linux server and operations package (systemd unit, packaging, TLS/proxy docs, health, backup scheduling, runbooks) | Deployment | P1 | 70 | none | Local | yes | scope confirmation |
+| B-19 | Posting activation program: independent accounting/security review packages and activation PRs per gate (3.14, 3.13, 3.15 to 3.17, 3.19, 3.22) | Accounting | P1 | 112 | B-07, B-10, B-12 | Cloud | staged | each activation |
+| B-20 | UI fidelity closure (F-3 short-height, RM-8a-4 cash voucher, RM-8a-1..3 re-verify, RM-8b, RM-8d, RM-8e) | UI | P1 | 56 | none | Codex (Cloud until 12-19) | yes | no |
+| B-21 | UI reports screens (11 units) | UI | P1 | 88 | B-01, B-02, B-04 | Codex | after integration | no |
+| B-22 | 3.14 S6 completeness pass, PA-1/3/4/8 | Cash | P2 | 23 | owner PA items | Cloud | partly | yes |
+| B-23 | 3.18 c to g | FX | P2 | 24 | exact SQL, D-214 | Cloud (Opus) | no | SQL hash |
+| B-24 | 3.19 d, e, wiring, register/policy routes | Cheques | P2 | 14 | R-01, D-214, codes | Cloud | partly | yes |
+| B-25 | 3.22 mapping, posting, settlements | Accounting | P2 | 14 | AR-35/P11 | Cloud | no | yes |
+| B-26 | 3.8C S3c, S6, reservations contract | Inventory | P2 | 14 | OQ-1, OQ-5, D-257 | Cloud | partly | OQ-1 |
+| B-27 | 3.8D CI journal writer, P close-probe, E4/E5, Q3 revaluation, Q4 conversion | Inventory | P2 | 29 | owner contracts, guard diff | Cloud (Opus) | no | yes |
+| B-28 | 3.12 key-rotation drill, 0072 activation, purge, retention basis | Documents | P2 | 14 | D-600 | Cloud | partly | activation |
+| B-29 | 4.3 slice 7 cutover, 8d-2, 8d-3 | Backup | P2 | 14 | CUTOVER-ACT, 4.1 | Cloud | partly | yes |
+| B-30 | 3.27 M4b and M5-M11 financial-writing slices | Data migration | P2 | 41 | exact SQL per slice | Cloud | no | yes |
+| B-31 | LW-M16 E2E scenarios, PostgreSQL gap closure, exports | Test/reports | P2 | 50 | B-01..B-04 | Local | yes | no |
+| B-32 | UI designers, operations, commercial, licensing/notices/migration screens (18 units) | UI | P2 | 144 | backends wired | Codex | after backends | no |
+| B-33 | 5.1 real run on reference environment | Performance | P2 | 5 + env | owner environment | Cloud + owner | no | yes (environment) |
+| B-34 | Release validation: 5.3 regression, scenarios 21.1-21.10, user/admin docs, traceability refresh | Release | P2 | 120 | all | Cloud | late | final acceptance |
+| B-35 | V-10/V-11 independent approver identity and workflow-file protection | Governance | P2 | owner | none | owner | yes | owner only |
+| B-36 | 4.4 signing, install integration, update UI | Updates | P3 | 14 | 4.5, key custody | Cloud | no | key custody |
+| B-37 | 4.6 S2, S8 | Operations | P3 | 10 | none | Local | yes | no |
+| B-38 | 4.7 offline drafts (5) | Desktop | P3 | 23 | 3.17, 4.7-Q1, migration | Cloud + Codex | no | migration |
+| B-39 | 3.24 mixed currency and three reports | Reporting | P3 | 14 | Q-FX | Cloud | no | yes |
+| B-40 | 3.8E cost-of-sales statement | Inventory | P3 | 5 | D-214 | Cloud | no | no |
+| B-41 | Console launcher #806 Windows/WSL validation | Tooling | P3 | 4 | owner machine | owner + Local | yes | owner run |
+| B-42 | CT-4 residual (V-55, V-58, V-19), Local Lows, launcher R4 lows | Hardening | P3 | 10 | decisions | Cloud | yes | partly |
+| B-43 | Refresh `docs/roadmap-evidence.json` (23 entries need a human class) and `docs/RELEASE1-TRACEABILITY.md` (stale since 12-11) | Governance | P2 | 6 | B-01..B-03 | Cloud | yes | no |
+| B-44 | Native Windows/Tauri acceptance and screen-reader evidence (RM-9/RM-10, V-3) | UI/Release | P2 | 40 | RC1 (D-626) | owner + Codex | no | owner |
+
+Counts: 44 deduplicated items (P0 8, P1 13, P2 16, P3 7). 33 need some owner input (decision, exact hash or label, environment, activation, launch or a run); 11 need none and can proceed without the owner: B-01, B-02, B-03, B-06, B-20, B-21, B-31, B-32, B-37, B-40, B-43 (the coding parts of B-09 to B-14 can also start, only their activation is gated). Effort figures are single-item estimates; they are not additive to section 14 (the packages re-group the same work and add batch overhead).
+
+## 9. Comparison with the Dec 13 reconciliation (definitions reconciled: same T = 350, same slice register and categories mapped to its "Dm/Db/Live")
+
+### 9.1 Completed since the baseline (VERIFIED from first-parent merges, PR bodies and the refresh tool)
+
+Merged slice credit +4 (3.20 API, 3.21 API, 3.26 renderer plus API: #802); wired-class changes +2 (3.8C S3b, 4.1 S5a: #798); complete but unmerged +16 (section 6.2). Merged non-slice work: UI Wave 3 and F-1..F-6, CT-1 update-apply DB steps (inert), CT-2 access policy D-596 M-1/M-2/M-3 and Lows, CI race and discovery fixes, owner-approved policy (#803), M2b design revision 3, Local worker supervision fixes (#800, #801).
+
+### 9.2 Newly operational functions (cat 1)
+
+No slice moved into category 1: the operational count is 44, identical to Dec 13 (VERIFIED by recount). UI and security hardening became live without slice credit: Wave 3 cheque/receivable read views and mixed alerts (permission-gated), F-1..F-6 shell geometry and tab memory, D-596 MFA-policy and access-change approval requirements (production composition; effect for operators: privileged access changes now fail closed with `approval_required` unless an approval id is sent, as noted in `docs/UI-UX-MODERNIZATION-BATCH.md` D9/D10). The wired-but-gated APIs of 3.20, 3.21, 3.26, 3.8C S3b, 4.1 S5a are reachable but answer 403/501 until presets or activation exist (VERIFIED for #802 wording and `Program.cs`).
+
+### 9.3 Effort, new requirements, projection (same per-slice rates as Dec 13: 2.5 / 4.6 / 10.4 h)
+
+| Item | Dec 13 (main `152851e2`) | Now | Change |
+|---|---|---|---|
+| T | 350 | 350 (+9 NEW) | +9 newly identified (LW-M14 audit) = 359 |
+| Merged (cat 1-3) | 198 | 202 | +4 |
+| Complete incl. unmerged | 198 | 218 | +20 |
+| Unfinished coding slices (cat 5-8) | 152 | 132 (+9 NEW = 141) | -20 (or -11 with NEW) |
+| Remaining coding hours, o / r / c | 380 / 699 / 1,581 | 330 / 607 / 1,373 (352 / 649 / 1,466 with NEW) | -13% realistic before NEW, -7% after |
+| Cloud-only forecast, code-complete (their 24/12/6 slices per day) | about 2026-12-19 / 12-26 / 2027-01-10 | the same method gives about 12-19 / 12-26 / 2027-01-09 | unchanged within rounding: delivered Local work was mostly outside the Cloud-only set |
+| Local-eligible remainder | 26 slices | most of the 26 are now delivered (LW-M6, LW-M12, LW-M13); remaining about 10 plus 9 NEW | Local backlog is nearly exhausted without new scope |
+
+Projection: BETTER on completion (+20 slice credits, -13% remaining coding hours) but not on landing: delivered work is not merged, and the realistic calendar is bounded by integration, owner decisions and UI capacity, not by slices. Dec 13's Cloud-only rate assumption (12 slices per day realistic) is not supported by the last 17 hours (Cloud credited about 1 slice and 2 conversions while integrating Local output): the conservative end (6 per day) is the more plausible planning rate for the accounting chain. UNVERIFIED either way (n = 1 day).
+
+Dec 13 numbers I revised: nothing in T; 3.26 Dm credit +2 (the Dec 13 text said "renderer/barcode may be smaller; NOT VERIFIED": the print engine and barcode encoders merged in #802 settle it); the Dec 13 statement "Q-FX decisions block 3.18" is softened because `docs/OWNER-DECISION-REPORT-2026-12-13.md` lists Q-FX-1..3 as already decided on 2026-12-11 (the SQL/D-214 gates remain).
+
+### 9.4 Local's contribution and avoidable delay from the per-PR pattern
+
+Local: 95% of the new slice credits (section 6.2), at about 0.4 h of commit time per milestone (ESTIMATE from 17 milestones in about 6.6 h of commit windows for LW-M6, LW-M12, LW-M13). Cost on the Cloud side per package: about 9.5 h from the first full delivery (02:44) to merge (12:20 +01:00) for LW-M12, about 3.8 h from its last delivery commit (08:32) (MEASURED from branch and merge timestamps) and still open 14 h after delivery for LW-M6 (delivered 00:08, PR opened 13:57 +01:00, VERIFIED).
+
+Did the per-PR strategy create avoidable delay? YES, in part (VERIFIED facts, interpretation ESTIMATE): (1) three open PRs raise the identical registry header line in `backend.yml` (3428, 3398, 3426 from base 3397), so each merge forces the next to conflict and re-run (#811 is already `dirty`); (2) today's Backend workflow runs: 40 started since midnight, 12 cancelled (superseded heads), 7 failed, with the push run for the last merge queued for more than 27 minutes at read time, so every extra head costs a 25 to 41 minute cycle plus queue; (3) Batch D (#796) already proved the alternative: one branch replaced three PRs and merged in 39.8 minutes with one hosted cycle (VERIFIED, Dec 13 section 16.4). Not the root cause: review capacity (Opus reviews are serial) and Cloud attention spent on tooling/policy PRs. Estimated avoidable cost today (ESTIMATE): about 2 to 4 hours of serialized wall time and about 6 to 10 runner-hours of Backend/E2E CI for the four open PRs if they are merged one by one rather than as one batch (three extra head cycles and three extra main-push cycles at about 35 minutes and 1.7 runner-hours each, plus three registry recomputations).
+
+## 10. Critical path
+
+Two chains determine the calendar (VERIFIED dependencies from `tools/roadmap/phases.js` and the registers; durations ESTIMATE):
+
+Chain A, accounting activation (decides Customer Beta): 3.13 remaining sub-slices and S4d-8 activation criteria -> 3.14 posting activation after recorded accounting and security reviews (D-214) -> 3.15 S6 design revision and owner SQL hash -> 3.15 S7-S12, 3.16 -> 3.17 allocation posting (needs permission codes) -> 3.19 entries and 3.22 posting (needs AR-35/P11) -> 3.23 dependent reports -> UI screens. About 50 slices serial in the worst case; owner/professional steps: SQL hash authorizations (typically 1 to 5 days each, 4 on the chain), D-214 reviews, V-13 professional validation (calendar weeks, not agent time).
+
+Chain B, platform and release (decides Windows readiness and Production): D-569 remediation -> independent exact-head security re-review -> licensing activation -> installer E5-E11 (E4-S1 owner answers, installer exemption hash) -> signed packages (certificate owner) -> Windows validation V-1/V-2 on the owner VM -> 5.1 on a reference environment -> 5.2 independent review -> V-10/V-11 -> 5.3 acceptance.
+
+Not on the critical path but on the integration path: #811, #812, #814, #815 (section 18) and the Local queue (LW-M14, M15, M16), which only need to be kept ahead of Cloud review capacity.
+
+Parallelism available now (no owner input): B-01 to B-04, B-06 to B-09, B-13, B-18, B-20, B-31, B-37, B-43 (section 17).
+
+## 11. Remaining agent-hours (ESTIMATE; optimistic / realistic / conservative)
+
+Rates: per open slice 2.5 / 4.6 / 10.4 h (the Dec 13 rates, kept for comparability; Local's own measured pace is far lower, section 9.4, but its output costs Cloud review and integration time that the rate covers); per UI unit 4 / 8 / 16 h; integration per completed-unmerged slice 1.0 / 1.8 / 3.5 h; wiring/activation of an inert slice 0.8 / 1.5 / 3.0 h for 40 percent of the 158 category 2-3 slices (the rest stay gated or are fixed by owner decisions); batch overhead 3 / 5 / 8 h per consolidated PR for about 14 PRs (review, registry, CI repair). The buckets exclude owner time, professional specialist time, CI wall time and Codex waiting.
+
+| # | Bucket | Content | Optimistic | Realistic | Conservative |
+|---|---|---|---|---|---|
+| 1 | Functional development | 132 unfinished slices + 9 NEW = 141 slices | 352 | 649 | 1,466 |
+| 2 | UI/UX and design fidelity | about 36 UI units (section 7.2) | 144 | 288 | 576 |
+| 3 | Integration and activation | 16 slices x integration (16 / 29 / 56) + wiring of about 63 slices (50 / 95 / 189) + batch overhead (42 / 70 / 112) | 108 | 194 | 357 |
+| 4 | Accounting and security validation | D-569 remediation and re-review (20 / 40 / 80), 5.2 independent review (16 / 30 / 60), six posting-activation review packages (36 / 72 / 144), professional validation package preparation (16 / 30 / 60) | 88 | 172 | 344 |
+| 5 | Windows standalone and server installation readiness | installer wizard follow-through, V-1/V-2/V-3 evidence runs, upgrade rehearsals, WIN scripts, signing steps, native Tauri evidence (beyond the 4.5 slices already in bucket 1) | 40 | 90 | 200 |
+| 6 | Linux server readiness | service unit, packaging, TLS/proxy templates, health, backup timers, runbooks, validation (ARCHITECTURE.md line 39 requires Windows Server and Linux Server support; no unit or package exists: grep finds only docs) | 30 | 60 | 130 |
+| 7 | Release validation | 5.1 run support, 5.3 regression, scenarios 21.1-21.10, user and administrator documentation (RELEASE1-ACCEPTANCE J), traceability closure | 60 | 120 | 260 |
+
+Cumulative by milestone (definitions proposed in `docs/RELEASE-FORECAST-2026-12-04.md` section 2, reused; ASSUMPTION that they are still the owner's milestones):
+
+| Milestone | Buckets | Optimistic | Realistic | Conservative |
+|---|---|---|---|---|
+| Internal Alpha (feature-complete merged under the gates; activation gates may stay closed) | 1 + 2 + 3 | 604 | 1,131 | 2,399 |
+| Customer Beta (all activation gates opened under their recorded conditions, signed installers for the three models, licensing and Trial, V-2 and V-4 verified, no open owner item) | + 4 + 5 + 6 | 762 | 1,453 | 3,073 |
+| Production release (RC with 5.1/5.2, human sign-offs, 5.3 acceptance) | + 7 | 822 | 1,573 | 3,333 |
+
+Comparison: Dec 13 coding-only remaining 380 / 699 / 1,581; the corresponding bucket 1 now is 352 / 649 / 1,466 with NEW scope. The new totals are larger because they add UI, integration, validation and platform buckets that Dec 13 did not price (not because the work grew).
+
+## 12. Calendar-time forecast (ESTIMATE; a lane model, not hours divided by agents)
+
+### 12.1 Model (parameters are ASSUMPTIONS unless labelled; the first three come from measurements)
+
+| Parameter | Optimistic | Realistic | Conservative | Basis |
+|---|---|---|---|---|
+| Cloud productive capacity (4 agents plus lead on integration), agent-h per day | 48 | 32 | 20 | 16 h/day x 4 agents x utilization 75 / 50 / 31 percent; utilization absorbs Opus review waits, CI cycles of 25 to 41 min (MEASURED, 6 main runs today) plus queue, merge-main churn, rework |
+| Integration throughput (a check, not a formula input) | up to 12 merges/day | 8 | 4 | MEASURED: 12 merges today, 30 on Dec 13 (but many docs/tooling); one batch PR cycle 4 to 8 h wall (Batch D 39.8 min with a single CI cycle; LW-M12 9.5 h with 3 review rounds) |
+| Codex UI lane | from 2026-12-19, 14 h/day | 9 | 5 | ASSUMPTION; usage limit duration per the lead; before 12-19 a Cloud UI lane exists (25 percent of UI work is assigned to Cloud) |
+| Local lane | 3 packages in 3 days | 4.5 days | 7.5 days | MEASURED package windows 0.5 to 3.3 h plus owner relaunch gaps (not recorded); never binding |
+| Local share of functional work | 24 slice-equivalents (60 / 110 / 250 h removed from Cloud load) | | | LW-M14 + LW-M15 + LW-M16 |
+| Critical chain (section 10) | 13 days | 23 | 47 | about 8 serial packages at 1.5 / 2.5 / 5 days plus 4 owner SQL cycles at 1 / 2 / 5 days; owner answers assumed within the cycle |
+| Integration tail after the last coding | 2 d | 4 | 8 | one final batch review plus CI repair rounds |
+| Activation gates (11 gates, Dec 4 count, ASSUMPTION unchanged) | 1 d each | 2 | 4 | 40 percent overlap with coding |
+| External allowance for V-2 owner VM, signing certificate | 5 d | 14 | 35 | owner-run steps; no measurement exists |
+| RC allowance (5.1 reference run, independent review, V-3, V-5/V-6 human sign-offs) | 14 d | 28 | 60 | Dec 4 judgement, not re-measured |
+| Final soak and acceptance | 7 d | 14 | 30 | Dec 4 judgement |
+
+Alpha day = max(Cloud lane load / capacity, Codex lane completion, critical chain) + tail, where the Cloud lane load is bucket 1 minus the Local share + bucket 3 + 25 percent of bucket 2 (O 436 h, R 805 h, C 1,717 h) and the Codex lane is 75 percent of bucket 2 (108 / 216 / 432 h) starting on day 5. Beta = Alpha + max(gate chain + remaining validation buckets at half overlap, external allowance). RC and Production add the allowances above.
+
+### 12.2 Result (dates from 2026-12-14; 12.1 formulas; VERIFIED arithmetic, ESTIMATE inputs)
+
+| Milestone | Optimistic | Realistic | Conservative | Dec 4 forecast (opt / exp / cons) |
+|---|---|---|---|---|
+| Internal Alpha | 2026-12-29 (day 15) | 2027-01-16 (day 33) | 2027-03-23 (day 99) | 2027-01-08 / 2027-01-28 / 2027-04-08 |
+| Windows standalone and server installation readiness (signed installer, V-2 run) | 2027-01-04 | 2027-01-25 | 2027-03-14 | not forecast separately |
+| Linux server readiness | 2026-12-28 | 2027-01-11 | 2027-02-12 | not forecast |
+| Customer Beta | 2027-01-06 | 2027-02-03 | 2027-05-06 | 2027-01-19 / 2027-02-19 / 2027-05-22 |
+| Release candidate | 2027-01-20 | 2027-03-03 | 2027-07-05 | 2027-02-02 / 2027-03-19 / 2027-07-21 |
+| Production release 1.0 | 2027-01-27 | 2027-03-17 | 2027-08-04 | 2027-02-09 / 2027-04-02 / 2027-08-20 |
+
+Which lane binds: optimistic Alpha is bound by the critical chain (13 days) and the Codex return; realistic Alpha by the Codex lane (day 29 plus tail), i.e. UI capacity, not backend coding; conservative Alpha by both lanes together (about 86 to 91 days of work at the assumed capacity). Sensitivities (ESTIMATE): Codex absent beyond 12-19 with its 75 percent moved to Cloud adds about 3 days (realistic: the Cloud lane then binds at day 32); the realistic slack between the critical chain (23 days) and the UI lane (29 days) is 6 days, so owner answers that cost more than six extra days in total start to move Alpha one for one; a failed professional-validation start moves Beta and Production one for one; a PostgreSQL or CI regression on main (two main push failures today) stops merging until fixed. What the model deliberately does not contain: unknown defects found by native Windows runs or by the professional accounting review (a single failed-and-fixed cycle is the 14 to 60 day RC allowance), and any new owner scope.
+
+### 12.3 Windows and Linux readiness, stated separately
+
+Windows standalone: needs E5 to E11, the installer exemption hash, E4-S1 answers, a signing certificate (no procurement is recorded: UNVERIFIED), and a real run on a clean Windows 11 VM with PostgreSQL (V-2: NOT VERIFIED; hosted rehearsals only). Server on Windows: the same, plus the service host (E2 exists, invoked by nobody). Linux server: requirement stated in `docs/ARCHITECTURE.md` and `docs/RELEASE1-TRACEABILITY.md` row 2.4 ("Windows Server and Linux Server deployment verification (4.5, 5.3)"); the backend already runs on Linux in CI, but no unit file, package or installer path exists (VERIFIED by grep), and the roadmap prioritises Windows; treat the Linux deliverable as scope to confirm (B-18).
+
+## 13. Effect of the large-batch strategy on CI waiting and integration overhead (ESTIMATE)
+
+Per-PR path (measured inputs: CI cycle 25 to 41 min wall, main push run again after merge, 1.3 head cycles per PR because of conflict or fix pushes, review round 1.5 h wall, registry conflict churn 0.3 h): about 3.1 h of serialized wall time per package. Consolidated batch of about five packages: one head cycle, one main cycle, one larger review (3 h), 0.5 h churn: about 4.8 h, or about 1.0 h per package. Reduction about 65 percent (range 50 to 70). For the remaining about 18 packages (section 14): per-PR about 56 h serialized wall versus about 20 to 24 h in four to five batches, a saving of about 30 to 35 hours of integration wall time and about 55 runner-hours of CI (1.7 runner-h per cycle, 2.3 cycles per PR versus 2.3 per batch). Evidence for the direction: Batch D replaced #792-#794 and merged in 39.8 minutes with one hosted cycle; the LW-M12 batch took 9.5 hours including three review rounds. Not claimed: that fewer PRs lower review quality risk (they raise the size of each independent review; Opus full-diff reviews of 140-file batches have been completed, records `docs/review-records/lw-m12-*.md`).
+
+## 14. Large development packages for the remaining project (8 to 12 milestones each; hours realistic, with optimistic and conservative after the slash; ESTIMATE, allocated from the section 11 buckets and reconciled to 1,573 h realistic; the section 8 backlog items are the building blocks)
+
+Common rules: one writer per worktree and branch, reservations recorded in `docs/COORDINATION.md` before launch (I did not edit it: this report is read-only), migrations only with exact-SQL owner authorization, no protected file without the owner's recorded instruction, Opus independent review for accounting/security/architecture, PostgreSQL only through `scripts/test-pg/cloud-validate.sh` (Cloud) or `scripts/test-pg/local-pg-test.sh` (Local, LOCAL EVIDENCE). Paths prefix: `B/` = `src/backend/Hasm.Infrastructure/`, `A/` = `src/backend/Hasm.Api/Company/`.
+
+### 14.1 Cloud packages (four agents)
+
+**CP-1 Wave G integration and activation readiness** (62 h; 32 / 131). Milestones: (1) Batch G branch from main merging #811, #812, #814, #815 (precedent: #796 replaced three PRs) with one recomputed registry header; (2) cloud-validate of all new PostgreSQL classes (LW-M6 31 tests, LW-M13 29, NC, CT-4); (3) Opus accounting review (clearing-balance movement, statement sign Q-PT-4, designer fail-closed gate); (4) fixes; (5) hosted CI, `verify-head`, merge; (6) permission-catalog and preset proposal package for the owner; (7) pin/matrix updates for M-D/M-E/M-F when activation is authorized; (8) integration of LW-M14 on delivery; (9) integration of LW-M15 and LW-M16; (10) refresh of `docs/roadmap-evidence.json` and `docs/RELEASE1-TRACEABILITY.md`. Deliverables: LW-M6/M12/M13/NC/CT-4 on main, tracker current. Reserved: `.github/workflows/backend.yml` registry block (DP-02 raise-only), `src/backend/Hasm.Api/Program.cs`, `EndpointPermissionMatrix*` tests, `docs/INTEGRATION-STATUS.md`. Dependencies: none; activation boundary: routes stay fail-closed. Validation: PG via Cloud entry, exact-head CI, independent full-diff review. Track: Cloud. Start now: milestones 1 to 5 yes.
+
+**CP-2 Commercial framework completion (3.13 and Notification Center)** (120 h; 63 / 254). Milestones: (1) S4d3-5i and 5j designs after D-527; (2) 5k exact-body review and merge request (OQ-A answered A: no advance authorization); (3) S4d-8 R3 to R7 activation criteria; (4) effects registration design and tests; (5) V-12 rounding reconciliation mechanism; (6) remaining 11 not-started sub-slices in three batches; (7) NC S7 follow-ups and settings; (8) document activity contracts for the UI; (9) permission catalog and preset notes; (10) E2E scenarios for sealed documents; (11) review package for activation. Reserved: `B/Commercial/*`, `B/CommercialAccounting/*`, `A/CommercialEndpoints.cs`. Dependencies: D-471, ODP-10; activation boundary: effects stay unregistered until S4d-8. Validation: Opus (Critical), PG. Track: Cloud. Start now: partly (1, 3 to 6).
+
+**CP-3 Posting activation program (D-214 closure)** (112 h; 59 / 237). Milestones: independent accounting and security review packages, then activation PRs, for (1) 3.14 voucher posting, (2) 3.14 transfer posting, (3) 3.13 revenue and COGS effects, (4) purchase posting, (5) sales posting, (6) receipts and payments, (7) cheques, (8) inter-branch clearing, (9) drills and evidence per gate, (10) consolidated activation instruction request to the owner. Deliverables: recorded reviews bound to heads; gates opened one at a time. Reserved: `B/Cash/*`, `B/Ledger/*`, activation switches, `docs/review-records/`. Dependencies: CP-2, CP-4, CP-5; every activation needs the owner's explicit instruction; professional validation (V-13) is separate and calendar-bound. Validation: independent Opus review per gate, real-backend E2E. Track: Cloud. Start now: review-package preparation yes; activation no.
+
+**CP-4 Purchasing and sales completion (3.15, 3.16)** (70 h; 37 / 148). Milestones: (1) S6 design revision with exact SQL hash (never the rev5 draft `ca307d18...00fa`); (2) owner hash authorization; (3) S6 register migration and tests; (4) S7 matching; (5) S8 wiring (E-7 partial-invoice policy, V-47); (6) S9/S10 returns and landed cost wiring; (7) tax source (E-2, fail-closed until evidence); (8) 3.16 delivery and invoice slices; (9) sales return and credit notes; (10) UI contracts for Codex; (11) activation test composition; (12) review package. Reserved: `B/Purchasing/*`, `B/PurchaseAccounting/*`, `B/Sales/*`, `A/PurchaseDocument*`/`SalesDocument*` (from #815). Dependencies: D-601..D-608 decided; E-2 tax source PENDING-EVIDENCE; activation boundary: types stay unregistered until CP-3. Validation: Opus, PG. Track: Cloud. Start now: milestone 1 yes.
+
+**CP-5 Receivables, FX, cheques, inter-branch, aggregation (3.17, 3.18, 3.19, 3.22, 3.24)** (110 h; 57 / 233). Milestones: (1) allocation permission codes and routes; (2) allocation posting; (3) credit-limit wiring; (4) 3.18 c rate source migration (exact SQL); (5) realized difference; (6) period-end remeasurement (Opus); (7) year-end carry-forward; (8) cheque links and entries; (9) cheque write routes; (10) inter-branch mapping and posting (AR-35); (11) aggregation mixed currency; (12) review package. Reserved: `B/Receivables/*`, `B/Cheques/*`, `B/Ledger/FxDifference*`, `B/InterBranch/*`. Dependencies: CP-3, owner SQL hashes, AR-35. Track: Cloud. Start now: milestones 1, 3 yes.
+
+**CP-6 Inventory completion (3.8C, 3.8D, 3.8E)** (60 h; 31 / 127). Milestones: (1) S3c disposal exit after OQ-1; (2) S6 returns of tracked goods; (3) reservations contract and slices (D-257); (4) CI compensation journal writer; (5) P close-probe and audit-verification block; (6) E4/E5 endpoint wiring and full-matrix verification; (7) Q3 revaluation; (8) Q4 conversion (guard diff B-4); (9) cost-of-sales statement. Reserved: `B/Costing/*`, `B/Inventory/*`, `A/StockTrackingEndpoints.cs`. Dependencies: owner contracts and guard diff; D-214. Validation: Opus Critical, real PG. Track: Cloud (Opus only; never Local). Start now: milestone 3 (design) only.
+
+**CP-7 Security and licensing (4.1, 4.2, 5.2)** (134 h; 70 / 284). Milestones: (1) D-569 remediation of all High/Medium findings; (2) independent exact-head security re-review; (3) L5 licence activation flow; (4) Trial counter and over-limit policy (D-595) wiring behind the gate; (5) central-service hosting package; (6) 4.1 recovery workflow; (7) emergency account; (8) mfa-dr-reset and S7b; (9) S8 second approval and AD sign-in; (10) 5.2 SA-04/SA-05 protected diffs; (11) independent review of the hardening head; (12) D-597 exact GRANT for notice mark-read. Reserved: `B/Licensing/*`, `B/Identity/*`, `B/Approvals/*`, `src/licensing`. Dependencies: owner exact diffs (V-38), hosting/key-custody decision. Track: Cloud (Opus; never Local). Start now: 1, 2, 6 to 9.
+
+**CP-8 Data migration (3.27 M2b to M11)** (61 h; 32 / 129). Milestones: (1) M2b analysis code, fail-closed option C; (2) permission SQL request after OQ-2; (3) receivable control authority after OQ-1; (4) M4b opening-balance write path; (5) M5 to M8 financial-writing slices; (6) M9 to M11 reconciliation, reports and file menu wiring; (7) third independent accounting review of revision 3; (8) activation tests on test companies; (9) UI contracts; (10) review package. Reserved: `B/DataMigration/*`, `docs/PHASE-3.27-*`. Dependencies: owner answers OQ-1/OQ-2, exact SQL per slice, D-578 items. Track: Cloud (accounting critical). Start now: milestone 1.
+
+**CP-9 Platform: backup, updates, installer, offline drafts, performance (4.3, 4.4, 4.5, 4.6, 4.7, 5.1)** (182 h; 95 / 386). Milestones: (1) 4.3 slice 7 cutover engine; (2) 8d-2 destination protection; (3) 8d-3 retirement/attestation; (4) 4.5 E5 key custody; (5) E6 wizard; (6) E7/E8 PostgreSQL and licensing steps; (7) E9 signed packages; (8) E10 first-run address; (9) E11 uninstall; (10) installer executors after the owner's hash (`claude/lw-m12-installer`); (11) 4.4 signing and install integration; (12) 5.1 real run and 4.7 offline drafts contract. Reserved: `B/Backup/*`, `B/Installer/*`, `B/Updates/*`, `src/desktop`, installer scripts. Dependencies: E4-S1 answers, exemption hash, certificate, Windows validation. Track: Cloud plus owner VM. Start now: 1 to 3.
+
+**CP-10 Release validation (5.1 run, 5.2, 5.3)** (120 h; 63 / 254). Milestones: (1) traceability matrix re-baselined; (2) scenarios 21.1 to 21.10 automated; (3) full regression suites on the final tree; (4) user and administrator documentation; (5) backup/restore/upgrade drills on target; (6) 5.1 reference-environment run and P95 report; (7) 5.2 closure; (8) accessibility and screen-reader evidence packaging; (9) release candidate checklist; (10) acceptance record. Reserved: `docs/RELEASE1-*`, `tests/e2e`. Dependencies: all. Track: Cloud. Start now: milestone 1 only.
+
+**CP-OH Cross-cutting batch overhead** (94 h; 49 / 199): reviews, registry, CI repair for about 14 consolidated PRs.
+
+### 14.2 Local packages (one at a time; policy `docs/LOCAL-WORKER-ALLOCATION.md`)
+
+**LP-14 (approved, launch pending)** (41 h Cloud-equivalent; 21 / 87). Nine milestones M-A to M-I plus J (request files) exactly as `docs/local-worker/LW-M14-PACKAGE.md`: document movement report, daily transaction report, print sources I and II with labels and standard templates, allocation read surface, bank-reconciliation report, tracking exports and expiry register, numbering register, document flow. Reserved: new `Reporting/*` and print-source files named in the brief; no Program.cs, matrix or registry edits (requests only). Activation boundary: functions only, every route fail-closed; permissions are temporary view boundaries pending owner codes. Validation: local PG entry (LOCAL EVIDENCE), Cloud validation and Opus review at integration. Start now: yes (owner launches; LW-M13's console has ended).
+
+**LP-15 Linux server and operations (proposed)** (70 h; 37 / 148). Nine milestones: systemd unit and environment file; Linux package build script; TLS/reverse-proxy templates; external PostgreSQL connectivity check on Linux; health and readiness endpoints (needs a Cloud-owned route reservation); log, audit and attachment path permissions; backup scheduling units; Linux upgrade and rollback runbook; smoke script and evidence. Reserved: new directories `deploy/linux/*`, `scripts/linux/*` (UNVERIFIED that the Local allow-list can cover new top-level directories; the lead must reserve them), no `.github`. Dependencies: scope confirmation (B-18). Start now: yes after confirmation.
+
+**LP-16 E2E scenarios, PostgreSQL gap closure, exports (proposed)** (49 h; 26 / 104). Eight milestones: new E2E specs for the newly wired routes, completion of the 11 failing LW-M13 PostgreSQL facts, statement exports, report-definition tests, CT-4 residual tests, V-7 preference/guide scenarios, load scripts for the new reports, evidence. Reserved: new test files only. Dependencies: CP-1 integration. Start now: after CP-1 milestone 5.
+
+### 14.3 UI packages (Codex from 2026-12-19; Cloud UI lane before; checkpoints on `codex/*` branches, no PR until complete)
+
+**UP-1 Fidelity closure** (56 h; 29 / 119; 9 milestones): F-3 short-height Information Panel gaps at 960x600 and 1366x768, cash-voucher fidelity against the approved reference (F-4), RM-8a-1/2/3 re-verification, RM-8b list first-row, RM-8d tab strip into the geometry gate (never `known-gaps.json`), RM-8e R5-3b/4a/B6, scroll-region adoption, hosting headers (SA-08) with 4.5. Reserved: `WorkspaceFrame.tsx`, `Tabs.tsx`, `app.css`. Start now: yes (Cloud lane until 12-19).
+**UP-2 Reports and statements UI** (88 h; 46 / 186; 11 milestones): operational/tax/branch/cost-centre, stock valuation, receivables statement and ageing, cheque report, aggregation, document movement, daily transaction, bank-rec report, tracking exports, numbering register, document flow. Dependencies: CP-1, LP-14. Start: after #811/#815 merge.
+**UP-3 Designers and operations UI** (64 h; 33 / 136; 9 milestones): report designer (2), print-template designer (2), bank reconciliation (2), recurring (1), allocation (1), shared print preview. Dependencies: owner presets and catalog requests for designer routes.
+**UP-4 Commercial transactional screens** (32 h; 17 / 68; 8 milestones): purchasing (2), sales (2), cheque write and receivable settlement screens. Dependencies: CP-3/CP-4 activation.
+**UP-5 Licensing, updates, notices, migration wizard, NC settings** (48 h; 25 / 102; 9 milestones): licensing screens (UI-LIC-1/2), update UI, security-notice and approval inbox (CT-2-F6), File > Migrate wizard, NC settings and cheque alerts, AR/EN learning content. Dependencies: CP-7, CP-8, CP-9.
+
+Totals: Cloud 1,125 h (incl. 94 overhead), Local 160 h, UI 288 h = 1,573 h realistic (822 optimistic, 3,333 conservative).
+
+## 15. Consolidated owner decision register (only items that GENUINELY block progress; approved decisions are not reopened)
+
+Sources: `node scripts/ops/hasm-query.js owner-open` (136 register rows: 15 open, 33 needs_review, 88 closed, read today), the register rows of `docs/INTEGRATION-STATUS.md` lines 452 to 470, `docs/PHASE-3.27-M2B-DESIGN.md` section 10, `docs/OWNER-DECISION-REPORT-2026-12-13.md`, `docs/VERIFICATION-BACKLOG.md`. "Critical" = on a chain of section 10 that moves Alpha or Beta; "Deferrable" = can be answered later without delaying Alpha. Many "needs_review" rows are historical remarks that the tool flags mechanically; I read only the rows named here.
+
+| ID | Issue | Options | Recommended | Evidence | Affected | Class |
+|---|---|---|---|---|---|---|
+| OD-1 | Order and instruction for opening posting gates (D-214: posting stays closed until recorded independent accounting and security reviews; activation PRs need an explicit owner instruction) | A one consolidated activation instruction with a staged order (3.14 vouchers and transfers, 3.13 effects, purchase, sales, receipts/payments, cheques, clearing), each gate only after its review record is bound to the exact head; B an instruction per gate; C keep everything closed until V-13 professional validation | A, with the evidence discipline of B; C only as a Production condition | D-214 (`docs/DECISIONS.md` line 203), D-259, register rows OWNER-2026-12-04-*, `docs/PHASE-3.14.md` | 3.13 to 3.22 | Critical (Beta) |
+| OD-2 | Engage the qualified Syrian accounting specialist and supply the authoritative sources (V-13, V-48, R-01/D-550, D-609, D-472) | A engage now for staged review; B engage at RC; C drop (contradicts D-472, so not offered as an option) | A: preparation of the consolidated package takes about 24 agent-h and the calendar lead time is weeks | `docs/VERIFICATION-BACKLOG.md` V-13, V-48; no external source readable from the environment | all accounting phases, Production | Critical for Production, long lead; deferrable for Alpha |
+| OD-3 | 3.27 M2b: OQ-1 receivable control-account authority; OQ-2 preset of `company.migration.analyze`; exact-hash authorization of system migration 0049 (draft sha256 `80c9023720924c67c2a84f4faf69d53ed1e298c2d03b3c8096e627432c2dee36`) | OQ-1 A role account / B mapping account / C both equal; OQ-2 (a) dedicated privileged preset, (a2) not privileged, (b) Company Administrator | OQ-1 = C (fail-closed default); OQ-2 = (a); then authorize the hash after the third independent accounting review of revision 3 | `docs/PHASE-3.27-M2B-DESIGN.md` section 10; PR #813 | 3.27 | Critical for Beta (any real opening balances); code can start now |
+| OD-4 | 3.15 S6: authorize the NEW S6 design revision's exact SQL hash once Cloud presents it; E-2 tax source (D-602) and E-7 partial-invoice policy implementation inputs | authorize / revise; E-2 stays fail-closed until evidence | authorize after the revision passes independent accounting review; keep E-2 fail-closed | register ODR-2026-12-13-E-1..E-9; V-42..V-48 | 3.15, 3.16, 3.17 | Critical (purchasing chain) |
+| OD-5 | Installer exemption patch (`PlanExecutionDisabledTests.cs` exact-type exemption) exact-hash authorization, revision 3, sha256 `fb900110a3b8d13368cc4007a365467e92c0a0e636bbb50bdaee88d50d1ee86e` | authorize / reject / revise | authorize the hash (independent review round 3 exists: `docs/review-records/installer-exemption-patch-review.md`); merge only after the owner's Windows run per PRE-MERGE-TARGET-VALIDATION | register OWNER-2026-12-14-INSTALLER-EXEMPTION-PATCH, -INSTALLER-SPLIT | 4.5 | Critical (Windows readiness) |
+| OD-6 | 4.5 E4-S1 installer layout open questions | answer each item recorded in the layout document | answers per the recommendations in that document (not restated here: UNVERIFIED which recommendation applies to each item) | register OWNER-2026-12-10-E4-S1-OPEN-QUESTIONS; `docs/PHASE-4.5-E4-INSTALLER-LAYOUT.md` section 12 | 4.5 E5-E11 | Critical (Windows readiness) |
+| OD-7 | Licensing: hosting of the central service and key custody (Azure options are a PROPOSAL, nothing deployed); code-signing certificate for installers and updates | adopt/modify the options document; procurement | decide the hosting option and the signing approach once; keep D-569 as the technical gate | `docs/LICENSING-AZURE-OPTIONS.md` (status PROPOSAL), D-569, `docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md` E9 | 4.2, 4.4, 4.5 | Critical (Beta) |
+| OD-8 | AR-35 / P11: inter-branch clearing account mapping and approver (and with it the LW-M13 M-E purchase accounting mapping drafts) | mapping per company with maker-checker (the AR-35 reading), other | the AR-35 reading (mapping per company, maker-checker, no preset code) | `docs/OWNER-DECISIONS-FINAL-2026-12-10.md` P11 ("3.22 waits"); INTEGRATION-STATUS 2026-12-14 says still open; `docs/OWNER-DECISION-REPORT-2026-12-13.md` lists "3.22 clearing mapping (2026-12-11 P11)" as decided: SOURCES CONFLICT, treated as open | 3.22, 3.15 | Deferrable for Alpha; needed for Beta |
+| OD-9 | Preset and catalog decisions for the new permission codes: LW-M12 (8 codes in no preset; recurring/reconciliation/publish/retire privileged), LW-M6 (`company.reportdesigner.*`, `*.export`), LW-M13/LW-M14 view boundaries, allocation codes, `company.migration.analyze` | per code: dedicated preset, existing preset, none | dedicated presets following D-254 (no widening of Company Administrator), mutating codes privileged | register OWNER-2026-12-14 rows; `docs/owner-requests/LW-M12-OWNER-REQUESTS.md`; PR #811 body | 3.20, 3.21, 3.23, 3.25, 3.26 | Critical for any operational use of the wired APIs (Alpha usability) |
+| OD-10 | 3.8D: REVALUATION-CONTRACT RQ-1..16 and Q4 guard modification (B-4) | answer the RQs (the contract proposes a lineage-preserving approach for RQ-9); or record an explicit scope deferral | answer; a deferral changes Release 1 scope and is the owner's alone | register REVALUATION-CONTRACT, 3.8D-Q1..Q5 (needs_review) | 3.8D | Deferrable until after Alpha; needed for Beta |
+| OD-11 | Protected diffs C-1, C-3, C-6 (V-38), SA-04/SA-05 exact diffs and the owner-applied `ci-change-approved` label | authorize each exact diff when presented | one consolidated request with all diffs (D-590) | ODR-2026-12-13-C-1..C-7 | 5.2, CI gates | Critical for Beta |
+| OD-12 | Activation instructions 4.3-ACT (automatic backup deletion), CUTOVER-ACT (restore cutover), REL-ACC (encrypted backups tested before release) | instruct / defer | defer to Beta preparation; keep fail-closed | register rows 392, 393, 405 | 4.3 | Deferrable until Beta |
+| OD-13 | V-10/V-11: independent approver identity and protection of workflow files against the development identity (release blockers by D-599) | owner action; a second account and an organization were rejected on 2026-12-04, so the mechanism is not yet defined | owner to define the mechanism once before RC; interim risk accepted for internal development only | V-10, V-11, OWNER-2026-12-04-IDENTITY-RISK | release | Deferrable until RC; long lead |
+| OD-14 | 5.1 reference environment (8 vCPU, 32 GB, 500 GB SSD) and reference data; Linux server scope confirmation (B-18) | provide / defer | provide an environment by RC; confirm Linux scope now | `docs/RELEASE-FORECAST-2026-12-04.md`, ARCHITECTURE.md line 39 | 5.1, 4.5 | Deferrable (5.1); Linux scope decision needed to start LP-15 |
+| OD-15 | Retention legal basis (D-600, PENDING-EVIDENCE), V-12 rounding reconciliation mechanism before final acceptance, 3.8C OQ-1 and OQ-5 | answer/evidence | answer with the OD-2 specialist | register rows | 3.12, 3.13, 3.8C | Deferrable |
+
+Not blocking and therefore not asked: Codex capacity (resource), OWNER-2026-11/12 "needs_review" rows that are historical, items answered in ODR-2026-12-13-A..G and 2026-12-14 (F-3, F-4, DF-03, clearing-balance movement semantics, Broker discontinuation, binary policy) which this report treats as closed. Windows/native acceptance deferral to RC1 is DECIDED (D-626).
+
+## 16. Release-readiness checklist (sections of `docs/RELEASE1-ACCEPTANCE.md`; VERIFIED status as of 2026-12-14, none met)
+
+| Section | Requirement | State | Evidence / gap |
+|---|---|---|---|
+| A Traceability closure | no NOT STARTED requirement row | NOT MET | `docs/RELEASE1-TRACEABILITY.md` (stale since 12-11): 52 NOT STARTED, 36 PARTIAL of 116 rows; needs refresh (B-43) |
+| B Scenarios 21.1 to 21.10 | automated test or recorded drill each | NOT MET | E2E-001 to 017 exist; mapping to the ten scenarios not verified (UNVERIFIED) |
+| C Invariants (SRS 19) incl. concurrency | automated tests | PARTIAL (UNVERIFIED completeness) | accounting/inventory invariant tests exist; no matrix to SRS 19 verified |
+| D Test categories (SRS 18.4) green on the release commit | all present | PARTIAL | hosted CI green on merged heads; no release commit |
+| E Performance (SRS 18.1-18.3) | reference environment run | NOT MET | harness only; no run, no environment |
+| F Licensing and Trial (SRS 15) | working | NOT MET | components unwired, D-569 blocker |
+| G Backup, restore, update, installation (SRS 2, 16) | all deployment models, drills | NOT MET | CLI backup/restore (cutover and retention inactive), no installer, V-2/V-4 unverified, no Linux path |
+| H Security (SRS 17, 4) | review closed, no Critical/High | NOT MET | SA-04/05 open, independent review of hardening open, V-10/V-11 open |
+| I Quality gates | CI green on the exact head, Tauri build, manual AR/EN visual review with owner sign-off | PARTIAL | CI and geometry gates green on merged heads; owner visual sign-off and native evidence absent; design-fidelity gaps F-3/F-4 open |
+| J Documentation | user and administrator documentation | NOT MET (UNVERIFIED) | no complete installation/backup/licensing/update guide found |
+Additional release blockers recorded: V-1, V-2, V-3, V-4 (platform evidence), V-5/V-6 (human Arabic terminology sign-off), V-10 to V-13, D-569, D-214.
+
+## 17. Recommended parallel allocation (ESTIMATE; Cloud cap five including the lead; Local worker outside the cap; Codex limited)
+
+| Lane | Now (this week) | After 2026-12-19 |
+|---|---|---|
+| Lead | B-05 owner package (OD-1 to OD-15), batch G planning, reviews | integration of batches, owner liaison |
+| Cloud agent 1 | CP-1 batch G (B-01 to B-03, B-43) | CP-1 tail, LW-M14 integration |
+| Cloud agent 2 | CP-7: D-569 remediation and re-review (B-06), 4.1 recovery (B-13) | CP-7 L5, SA-04/05 after owner diffs |
+| Cloud agent 3 | CP-2 3.13 sub-slices and CP-4 S6 design revision (B-07, B-10) | CP-4 S6 after hash, CP-5 |
+| Cloud agent 4 | CP-8 M2b code (B-09) and CP-9 4.3 slice 7 (B-29) | CP-9 installer E5-E11 after answers, CP-6 |
+| Local | LP-14 (launch now) | LP-15 (after scope confirmation) then LP-16 |
+| UI lane | Cloud UI lane on UP-1 (B-20) until Codex returns | Codex: UP-1 closure, then UP-2 reports UI (B-21), UP-3 |
+| Owner | answer OD-3, OD-5, OD-6, OD-9 first (cheapest, unblock code), start OD-2 engagement, launch LW-M14 | OD-1, OD-4, OD-7, OD-11, OD-12 as packages mature |
+Keeps four Cloud agents plus the Local worker busy for at least two weeks on startable work without any owner answer (CP-1, CP-7 items 1 to 2 and 6 to 9, CP-2 items 1 and 3 to 6, CP-4 item 1, CP-8 item 1, CP-9 items 1 to 3, CP-6 item 3, UP-1); Codex has at least 56 h of fidelity work plus about 88 h of reports UI as soon as #811/#815 merge.
+
+## 18. Integration and merge batching strategy (recommendation)
+
+1. Batch G now: build one branch from `origin/main` that merges #811, #812, #814 and #815 (precedent: Batch D #796 replaced three PRs and merged in 39.8 minutes with one hosted cycle). Recompute the registry header once (3402 plus the four raise-only deltas, counts checked against `[PostgresFact]` source), run `cloud-validate.sh` for the new PostgreSQL classes, one independent full-diff review of the combined head (Opus for the accounting reads), one hosted cycle, `verify-head` from main, merge with `--match-head-commit`; close the four PRs as superseded (never force-push, never delete branches with unmerged work).
+2. Batch H (LW-M14 plus LW-M15/16 as delivered, 2 to 3 packages per batch) and Batch I (CP-2/CP-4/CP-5 accounting slices behind closed gates, Opus review) as the next consolidated PRs; protected, migration-bearing and owner-authorized SQL changes stay in separate PRs by rule.
+3. Keep merges to at most three batch PRs per day so main CI (25 to 41 minutes plus queue) stays healthy; a failed main push run suspends merging (it failed twice today: `245635ed` fixed by #805).
+4. Target-platform validation (rule of 2026-12-14): Windows and WSL items (#806, installer branch) stay unmerged until the owner's run on the exact head; do not batch them with backend work.
+5. Update dependent branches by merging main in at checkpoints, not per merge.
+
+## 19. Biggest uncertainties and source conflicts
+
+1. Per-slice split for the 15 phases not source-verified on Dec 13 and for the 3.13 family (ESTIMATE; plus or minus 10 points).
+2. Equal-weight slices; the 2.5 / 4.6 / 10.4 h rates are Dec 13's judgement; Local's own pace is about ten times faster on tractable work but integration cost does not shrink.
+3. Calendar inputs that cannot be measured: owner latency, professional validation duration, signing certificate procurement, Windows VM runs, Codex return and capacity, the Cloud agent utilization of 31 to 75 percent.
+4. Conflicting records: AR-35/P11 (open vs decided), Q-FX (decided 2026-12-11 per the Dec 13 owner report vs blocking in the Dec 13 reconciliation), the "7 gates" definition, the LW-M4 table inconsistency noted on Dec 13.
+5. #811 merge-gate failure cause not read; LW-M13 PostgreSQL results not evidenced after fixes; hosted CI of #815, #812, #814 pending at read time.
+6. The refresh tool flagged 23 slice entries needing a human class decision; I applied the reading of section 5 without editing `docs/roadmap-evidence.json` (documentation-only task; refresh is B-43).
+7. Everything here is source-level: no native Windows, no Linux server, no screen-reader, no professional accounting evidence exists.
