@@ -54,18 +54,24 @@ test('first-message file is written before Install-Console (launch block order)'
 const docPath = path.join(root, 'docs/local-worker/LW-M14-LAUNCH.md');
 test('LW-M14-LAUNCH.md: ONE single-line command with pinned package, sha, hashes; brief hash equals file', { skip: !fs.existsSync(docPath) }, () => {
   const doc = fs.readFileSync(docPath, 'utf8');
-  const cmds = doc.split('\n').filter(l => l.startsWith('$u='));
+  const cmds = doc.split('\n').filter(l => l.startsWith('$f='));
   assert.strictEqual(cmds.length, 1);
   const c = cmds[0];
   assert.ok(!/<[A-Z_]+>/.test(c));
   assert.ok(!/\r|\n/.test(c) && /-File \$f /.test(c) && /-ConsoleSha256 0ea91193fbb946635eeeb3ee1019299e43b290b5860886fffaf508c8d388a84e/.test(c) && /-ConsoleRef origin\/claude\/console-interactive-launch/.test(c));
   assert.ok(/ -Package LW-M14 /.test(c) && / -LinuxUser salem /.test(c) && / -Launch\b/.test(c));
-  const sha = /\/([0-9a-f]{40})\/scripts\/ops\/local-worker\/Setup-HasmWorker\.ps1/.exec(c);
-  assert.ok(sha, 'raw url at a commit sha');
+  assert.ok(!/raw\.githubusercontent|Invoke-WebRequest/.test(c), 'no unauthenticated raw download');
+  const sha = /git -C C:\\HASM\\Repository show ([0-9a-f]{40}):scripts\/ops\/local-worker\/Setup-HasmWorker\.ps1 > C:\\HASM\\Setup-HasmWorker\.ps1"/.exec(c);
+  assert.ok(sha, 'git show <sha>:launcher with cmd redirect');
+  assert.ok(/cmd \/c "git -C C:\\HASM\\Repository show /.test(c), 'cmd redirection keeps raw bytes');
+  assert.ok(/git -C C:\\HASM\\Repository fetch origin claude\/lw-m14-launch;/.test(c));
+  assert.ok(!/ checkout | reset | pull /.test(c), 'fetch and show only');
+  assert.ok(/-ne \$h\) \{ Remove-Item \$f; throw/.test(c), 'hash check refuses and deletes');
   assert.ok(c.includes('-BriefRef ' + sha[1]));
   const h = /\$h='([0-9A-F]{64})'/.exec(c);
   assert.ok(h, 'uppercase launcher sha256 in the command');
   assert.ok(doc.includes(h[1]));
+  assert.ok(!/\/home\/user\//.test(doc) && doc.includes('/home/salem/hasm-local/LW-M14') && !/\/finish/.test(doc) && /credential\.helper= push origin HEAD:refs\/heads\/local\/LW-M14/.test(doc) && /VALIDATION\.md/.test(doc));
   const bh = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, 'docs/local-worker/ASSIGNMENT-LW-M14.md'))).digest('hex');
   assert.strictEqual(bh, 'fd0361d6d38407a2f8357764ac3ad5749fc1e66dcb45c3b791f194e903be0cf4');
   assert.ok(doc.includes(bh));
