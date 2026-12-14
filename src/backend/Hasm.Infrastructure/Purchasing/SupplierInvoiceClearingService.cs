@@ -2,8 +2,8 @@ using Hasm.Infrastructure.PurchaseAccounting;
 namespace Hasm.Infrastructure.Purchasing;
 
 /// <summary>
-/// PostgreSQL orders <c>uuid</c> by its 16 bytes in big-endian text order; <see cref="Guid.CompareTo(Guid)"/> in .NET orders by the little-endian field layout, which is a DIFFERENT order. The register's ascending write order
-/// (the lock order promise of the S6 SQL: ascending receipt document, receipt line) must therefore be produced with this comparer, never with the default Guid ordering.
+/// PostgreSQL orders <c>uuid</c> by memcmp of its 16 bytes in the textual (big-endian) order. This comparer states that order explicitly and independently of any .NET detail (SQL Server, for instance, orders differently); the register's ascending
+/// write order (the lock order promise of the S6 SQL: ascending receipt document, receipt line) is produced with it. A test pins that it agrees with <see cref="Guid.CompareTo(Guid)"/> of the current runtime (it does, today).
 /// </summary>
 public sealed class PgUuidComparer : IComparer<Guid>
 {
