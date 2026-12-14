@@ -1,0 +1,3 @@
+# M-E PLAN: purchase accounting mapping endpoints (INERT)
+
+Goal: 10 routes under `/api/v1/company/purchase-accounting` over `PurchaseAccountingManagementService`, mirroring the sale-side twin `CommercialAccountingEndpoints`. Files: `PurchaseAccountingEndpoints.cs` (+ `AddHasmPurchaseAccounting`), tests in `tests/integration/.../Lw13/PurchaseAccountingEndpointTests.cs`, contract `docs/api-contracts/purchase-accounting.md`. Reuses `StrictJson` from M-D. Tests: plain body and route tests; PG classes `PurchaseAccountingEndpointTests` (3) and `PurchaseAccountingIsolationTests` (1). Risks: PG gate cannot see `Lw13/` classes (N-1).

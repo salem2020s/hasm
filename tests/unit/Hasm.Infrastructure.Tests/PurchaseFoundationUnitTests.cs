@@ -117,13 +117,138 @@ public class PurchaseFoundationUnitTests
         Assert.NotNull(dir);
         var api = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api");
         Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)])", File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs")));
-        Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(f) != "CommercialEndpoints.cs"), f => File.ReadAllText(f).Contains("PurchaseDocument") || File.ReadAllText(f).Contains("Infrastructure.Purchasing"));
+        // exact allow-list (relative path, ordinal): the endpoint file of the purchase document services may name and register them; it must land together with its endpoint file (stale check), never alone
+        foreach (var allowed in PurchaseEndpointAllowList) Assert.True(File.Exists(Path.Combine(api, allowed.Replace('/', Path.DirectorySeparatorChar))), $"stale allow-list entry (file missing): {allowed}");
+        var apiFiles = PurchaseApiSources(api);
+        Assert.Empty(PurchaseNamingOffenders(apiFiles));
+        // activation = a reference to the endpoint class, the pinned extensions or ModuleInitializer from any other file (including Program.cs and the composition); the activating change must update this guard deliberately
+        Assert.Empty(PurchaseOtherFileOffenders(apiFiles));
+        foreach (var f in apiFiles.Where(f => PurchaseEndpointAllowList.Contains(f.Rel, StringComparer.Ordinal))) { Assert.Empty(PurchaseEndpointStructureOffenders(f.Rel, f.Text)); Assert.Contains("AddHasmPurchaseDocuments", f.Text); Assert.Contains("MapPurchaseDocumentEndpoints", f.Text); }
+        Assert.DoesNotContain(apiFiles, f => f.Rel == "Program.cs" && (f.Text.Contains("PurchaseDocumentService") || f.Text.Contains("PurchaseDocumentManagementService")));
         // the one file that may name the purchase namespace is the commercial composition, and only for the order type: no purchase service or management service is composed or mapped
         var composition = File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs"));
         Assert.DoesNotContain("PurchaseDocumentService", composition); Assert.DoesNotContain("PurchaseDocumentManagementService", composition); Assert.DoesNotContain("PurchasePricing", composition);
         Assert.InRange(PurchaseAuditEvents.HeaderSaved, (short)2200, (short)2299);
         Assert.InRange(PurchaseAuditEvents.PricesSet, (short)2200, (short)2299);
         Assert.NotEqual(PurchaseAuditEvents.HeaderSaved, PurchaseAuditEvents.PricesSet);
+    }
+
+    private static readonly string[] PurchaseEndpointAllowList = ["Company/PurchaseDocumentEndpoints.cs"];
+    // activation = any reference to these from a file other than the allow-listed one; it must deliberately update this guard
+    private static readonly string[] PurchasePinnedTokens = ["PurchaseDocumentEndpoints", "AddHasmPurchaseDocuments", "MapPurchaseDocumentEndpoints", "ModuleInitializer"];
+
+    private static List<(string Rel, string Text)> PurchaseApiSources(string api) => Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories)
+        .Select(f => (Rel: Path.GetRelativePath(api, f).Replace(Path.DirectorySeparatorChar, '/'), Full: f))
+        .Where(f => !f.Rel.StartsWith("obj/", StringComparison.Ordinal) && !f.Rel.StartsWith("bin/", StringComparison.Ordinal))
+        .Select(f => (f.Rel, File.ReadAllText(f.Full))).ToList();
+
+    private static readonly System.Text.RegularExpressions.Regex PurchaseTypeDecl = new(@"(?:(?:^|[;{}])[ \t]*(?:\[[^\]]*\][ \t]*)*|\b(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|ref)\s+)(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|file|unsafe|ref)\s+)*(?:(class|struct|record|interface|enum)\s+(\w+)|(delegate)\b)", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>Raw-text scan (no comment stripping, so literals cannot fool it): every type declared in the text; a delegate is reported as "delegate".</summary>
+    internal static List<string> PurchaseDeclaredTypes(string text) =>
+        PurchaseTypeDecl.Matches(text).Select(m => m.Groups[3].Success ? "delegate" : m.Groups[2].Value).ToList();
+
+    /// <summary>Files (exact relative path, ordinal) other than the allow-listed ones that contain a pinned token or any identifier declared as a type in an allow-listed file.</summary>
+    internal static List<string> PurchaseOtherFileOffenders(IEnumerable<(string Rel, string Text)> files, string[]? allow = null)
+    {
+        allow ??= PurchaseEndpointAllowList;
+        var list = files.ToList();
+        var tokens = PurchasePinnedTokens.Concat(list.Where(f => allow.Contains(f.Rel, StringComparer.Ordinal)).SelectMany(f => PurchaseDeclaredTypes(f.Text)).Where(n => n != "delegate")).Distinct().ToList();
+        return list.Where(f => !allow.Contains(f.Rel, StringComparer.Ordinal) && tokens.Any(t => f.Text.Contains(t, StringComparison.Ordinal))).Select(f => f.Rel).ToList();
+    }
+
+    /// <summary>Whitelist by name on the RAW text (no comment stripper, so string or char literals cannot hide anything; the price is that prose can false-fail, which is fail-safe): exactly one type declaration (the pinned static class), exactly the two pinned this-methods, no extension block, no ModuleInitializer, no unicode escape, no char literal holding a double quote. Regex/text based, not a parser.</summary>
+    internal static List<string> PurchaseEndpointStructureOffenders(string rel, string text)
+    {
+        var bad = new List<string>();
+        var types = PurchaseDeclaredTypes(text);
+        if (!types.SequenceEqual(["PurchaseDocumentEndpoints"]) || !System.Text.RegularExpressions.Regex.IsMatch(text, @"\bstatic\s+class\s+PurchaseDocumentEndpoints\b")) bad.Add($"{rel}: type declarations are [{string.Join(", ", types)}], expected exactly the static class PurchaseDocumentEndpoints");
+        var found = System.Text.RegularExpressions.Regex.Matches(text, @"\b(\w+)\s*(?:<[^<>()]*>)?\s*\(\s*(?:\[[^\]]*\]\s*)?this\s+([\w.<>?]+)\s+\w+").Select(m => $"{m.Groups[1].Value}({m.Groups[2].Value})").Order(StringComparer.Ordinal).ToList();
+        string[] expected = ["AddHasmPurchaseDocuments(IServiceCollection)", "MapPurchaseDocumentEndpoints(IEndpointRouteBuilder)"];
+        if (!found.SequenceEqual(expected.Order(StringComparer.Ordinal))) bad.Add($"{rel}: extension declarations are [{string.Join(", ", found)}], expected exactly [{string.Join(", ", expected)}]");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\bextension\s*[<(]")) bad.Add($"{rel}: extension block");
+        if (text.Contains("ModuleInitializer", StringComparison.Ordinal)) bad.Add($"{rel}: ModuleInitializer");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\\[uU][0-9A-Fa-f]")) bad.Add($"{rel}: unicode escape");
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, "'\\\\?\"'")) bad.Add($"{rel}: char literal holding a double quote");
+        return bad;
+    }
+
+    private const string PurchaseRealShape = "public static class PurchaseDocumentEndpoints {\n public static IServiceCollection AddHasmPurchaseDocuments(this IServiceCollection services) { services.AddSingleton<PurchaseDocumentService>(); services.AddSingleton<PurchaseDocumentManagementService>(); return services; }\n public static void MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder app) { } }";
+
+    private const string PurchaseComposition = "Company/CommercialEndpoints.cs";
+
+    /// <summary>Files outside the exact allow-list and the composition file that name the purchase types or namespace, plus the composition file when it names a service.</summary>
+    internal static List<string> PurchaseNamingOffenders(IEnumerable<(string Rel, string Text)> files, string[]? allow = null)
+    {
+        allow ??= PurchaseEndpointAllowList;
+        var bad = new List<string>();
+        foreach (var (rel, text) in files)
+        {
+            if (rel == PurchaseComposition)
+            {
+                if (text.Contains("PurchaseDocumentService") || text.Contains("PurchaseDocumentManagementService") || text.Contains("PurchasePricing")) bad.Add(rel);
+                continue;
+            }
+            if (allow.Contains(rel, StringComparer.Ordinal)) continue;
+            if (text.Contains("PurchaseDocument") || text.Contains("Infrastructure.Purchasing")) bad.Add(rel);
+        }
+        return bad;
+    }
+
+    [Fact]
+    public void Guard_negative_controls_unlisted_moved_lookalike_case_variant_composition_extension_and_activation_files_are_detected()
+    {
+        const string R = PurchaseRealShape;
+        // the real shape passes and may name its own services
+        Assert.Empty(PurchaseEndpointStructureOffenders("Company/PurchaseDocumentEndpoints.cs", R));
+        Assert.Empty(PurchaseNamingOffenders([("Company/PurchaseDocumentEndpoints.cs", R), ("Program.cs", "x")]));
+        Assert.Empty(PurchaseOtherFileOffenders([("Company/PurchaseDocumentEndpoints.cs", R), ("Program.cs", "x")]));
+        Assert.Empty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("services.AddSingleton", "// this is a comment\n services.AddSingleton")));
+        // extra or altered extension declarations in the allowed file
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { static void W(this WebApplication a) { } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { static void W(this IHostBuilder a) { } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { static void W<T>(this T a) where T : class { } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { extension(IServiceCollection s) { void Z() { } } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { extension<T>(T s) where T : class { void Z() { } } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder", "MapPurchaseDocumentEndpoints(this WebApplication")));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("AddHasmPurchaseDocuments", "AddOther")));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class X { static void W(this IEndpointRouteBuilder a) => a.MapPurchaseDocumentEndpoints(); }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class M { [ModuleInitializer] static void I() { } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder app)", "MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder app)") + " /* */ static class Y { static void Q(\n this IServiceCollection s) { } }"));
+        // the reviewer's four hiding places (R3-1) and the rich real shape
+        const string Rich = "namespace Hasm.Api.Company;\n/// <summary>Endpoint class for the documents; this class registers and maps them.</summary>\npublic static class PurchaseDocumentEndpoints\n{\n /// <summary>Registers the services, which is the pinned Add method.</summary>\n public static IServiceCollection AddHasmPurchaseDocuments(this IServiceCollection services)\n {\n  services.AddSingleton<PurchaseDocumentService>();\n  services.AddSingleton<PurchaseDocumentManagementService>();\n  return services;\n }\n public static void MapPurchaseDocumentEndpoints(this IEndpointRouteBuilder app)\n {\n  var g = app.MapGroup(\"/x\").RequireAuthorization();\n  var t = @\"a \"\"quoted\"\" b\"; /* block */ var c = 'x';\n }\n}";
+        Assert.Empty(PurchaseEndpointStructureOffenders("f.cs", Rich));
+        Assert.Empty(PurchaseOtherFileOffenders([("Company/PurchaseDocumentEndpoints.cs", Rich), ("Program.cs", "var x = 1;")]));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " public static class ZedPurchase { public static void Wire(IEndpointRouteBuilder a) => a.MapPurchaseDocumentEndpoints(); }")); // (a) second plain class, non-extension wrapper
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " public static class ZedPurchase { public static void Reg(IServiceCollection s) => s.AddHasmPurchaseDocuments(); }")); // (b) registration wrapper
+        Assert.Equal(["Program.cs"], PurchaseOtherFileOffenders([("Company/PurchaseDocumentEndpoints.cs", R + " public static class ZedPurchase { }"), ("Program.cs", "ZedPurchase.Wire(app);")])); // (a)/(b) called from another file, even an unexpected name
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("this IServiceCollection", "this IServiceColl\\u0065ction"))); // (c) unicode-escaped receiver
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " class Hid { string s = \"/*\"; char c = '\"'; string e = \"*/\"; public static void W(this WebApplication a) { } }")); // (d) literals fooling a comment stripper
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " static class Y { static void W(this IHostBuilder a) { } }"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R.Replace("public static class PurchaseDocumentEndpoints {", "public static class PurchaseDocumentEndpoints { public class Nested { }"))); // nested type
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " public delegate void D();"));
+        Assert.NotEmpty(PurchaseEndpointStructureOffenders("f.cs", R + " public record Rec(int A);"));
+        // activation: a reference from any other file (pinned names, class name, ModuleInitializer alias file)
+        foreach (var t in PurchasePinnedTokens)
+        {
+            Assert.Equal(["Program.cs"], PurchaseOtherFileOffenders([("Program.cs", "x " + t + " y"), ("Company/PurchaseDocumentEndpoints.cs", R)]));
+            Assert.Equal(["Company/CommercialEndpoints.cs"], PurchaseOtherFileOffenders([("Company/CommercialEndpoints.cs", t)]));
+            Assert.Equal(["Other/Any.cs"], PurchaseOtherFileOffenders([("Other/Any.cs", t)]));
+        }
+        Assert.Equal(["Other/PurchaseDocumentEndpoints.cs"], PurchaseOtherFileOffenders([("Other/PurchaseDocumentEndpoints.cs", R)]));
+        Assert.Equal(["Company/PurchaseDocumentEndpointsX.cs"], PurchaseOtherFileOffenders([("Company/PurchaseDocumentEndpointsX.cs", R)]));
+        Assert.Equal(["Company/XPurchaseDocumentEndpoints.cs"], PurchaseOtherFileOffenders([("Company/XPurchaseDocumentEndpoints.cs", R)]));
+        Assert.Equal(["Company/purchasedocumentendpoints.cs"], PurchaseOtherFileOffenders([("Company/purchasedocumentendpoints.cs", R)]));
+        // naming of the services
+        const string svc = "var s = new PurchaseDocumentService();";
+        Assert.Equal(["Company/Other.cs"], PurchaseNamingOffenders([("Company/Other.cs", svc)]));
+        Assert.Equal(["Other/PurchaseDocumentEndpoints.cs"], PurchaseNamingOffenders([("Other/PurchaseDocumentEndpoints.cs", svc)]));
+        Assert.Equal(["Company/PurchaseDocumentEndpointsX.cs"], PurchaseNamingOffenders([("Company/PurchaseDocumentEndpointsX.cs", svc)]));
+        Assert.Equal(["Company/XPurchaseDocumentEndpoints.cs"], PurchaseNamingOffenders([("Company/XPurchaseDocumentEndpoints.cs", svc)]));
+        Assert.Equal(["Company/purchasedocumentendpoints.cs"], PurchaseNamingOffenders([("Company/purchasedocumentendpoints.cs", svc)]));
+        Assert.Equal(["Company/CommercialEndpoints.cs"], PurchaseNamingOffenders([("Company/CommercialEndpoints.cs", svc)]));
+        Assert.Equal(["Company/CommercialEndpoints.cs"], PurchaseNamingOffenders([("Company/CommercialEndpoints.cs", "PurchasePricing")]));
+        Assert.Empty(PurchaseNamingOffenders([("Company/CommercialEndpoints.cs", "new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [])")]));
     }
 
     // ---------------------------------------------------------------------------------------------------- the snapshot
