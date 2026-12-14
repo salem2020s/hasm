@@ -2,6 +2,8 @@
 
 | # | milestone | blocker | detail | done instead |
 |---|---|---|---|---|
-| N-1 | all code milestones | P-10 NuGet packages not restored in this clone | `dotnet build tests/integration/Hasm.Api.Tests --no-restore -c Release -v q` fails: NETSDK1004 `obj/project.assets.json` not found (re-tried after the M-F, M-G, M-H, M-I and M-J work; same result). OWNER ACTION REQUESTED: `/run dotnet restore src/backend/Hasm.slnx` (offline cache) and, for UI milestones, `/run npm --prefix src/frontend ci --offline` | documents, generators and test sources are written but NOT compiled or run; no test result is claimed |
+| N-1 | all code milestones | RESOLVED: NuGet packages restored by the owner | build and tests ran offline with --no-restore (see VALIDATION.md) | - |
+
+Frontend packages (`npm ci --offline`) are not verified yet; needed only for LW-M16/26/27 (FRONTEND-VALIDATION-REQUEST rules apply).
 
 Information-only findings for Cloud or the owner are in `docs/evidence/lw-batch1/lw-m15/CLOUD-REQUESTS.md`.

@@ -2,8 +2,8 @@
 
 BASE-SHA: c0f0b6facb042c3aa3a07bd2d130217794754334
 LOCAL-COMMIT: bc94f8855c9ba19fabdcec671d0d7ff828f33d5f (wip(LW-M15/J-impl): error code reference with test and coverage estimate)
-LAST-VALIDATED-HEAD: none (nothing compiled or run: NuGet packages not restored, see NEEDS N-1)
-DELIVERY-READY: none
+LAST-VALIDATED-HEAD: 494f99b2d9f819d9c7b737507f42b61b4044dd09 (LW-M15, see VALIDATION.md)
+DELIVERY-READY: LW-M15 (validated head 494f99b2d9f819d9c7b737507f42b61b4044dd09 plus evidence commit)
 PUSH-REQUEST: local/LW-BATCH1 bc94f8855c9ba19fabdcec671d0d7ff828f33d5f  (WIP checkpoint; the guard refused multi-line commit messages, so the PUSH-REQUEST line is recorded here)
 REMOTE-VERIFIED: none
 FRONTEND-VALIDATION-REQUEST: none
@@ -11,7 +11,7 @@ FRONTEND-VALIDATION-REQUEST: none
 ## Milestones
 | id | status | current step | notes |
 |---|---|---|---|
-| LW-M15 | IN-PROGRESS (source complete, NOT compiled) | consolidation | All route groups M-A to M-H are written (ledger, cash, inventory, parties, pricing, tax, commercial, imports, attachments, retention, inbox, branches, cost centres, policies, company configuration, access, auth, preferences, notes, security notices). M-I CLI reference + test, M-J permissions.md (per resource and per code) + error-codes.md + three tests written. COVERAGE.md and CLOUD-REQUESTS.md written. Text-scan estimate: 486 routes found, 397 documented, 89 not documented (see COVERAGE.md); every one of the 397 documented rows matched a route in source by the scan. |
+| LW-M15 | DELIVERED-VALIDATED (solution build clean, unit 5933 and api 449 passed; reserves R-1..R-3 optional and not done; the 89 undocumented routes belong to groups with existing contracts or out of scope such as Purchase*, see COVERAGE.md) | consolidation | All route groups M-A to M-H are written (ledger, cash, inventory, parties, pricing, tax, commercial, imports, attachments, retention, inbox, branches, cost centres, policies, company configuration, access, auth, preferences, notes, security notices). M-I CLI reference + test, M-J permissions.md (per resource and per code) + error-codes.md + three tests written. COVERAGE.md and CLOUD-REQUESTS.md written. Text-scan estimate: 486 routes found, 397 documented, 89 not documented (see COVERAGE.md); every one of the 397 documented rows matched a route in source by the scan. |
 | LW-M16..M29 | NOT-STARTED | - | M16 M-A audit and M17 are Wave A, next |
 
 ## Remaining for LW-M15
