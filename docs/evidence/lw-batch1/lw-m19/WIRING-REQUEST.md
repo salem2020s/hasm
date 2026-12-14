@@ -1,0 +1,9 @@
+# LW-M19 WIRING-REQUEST (Cloud)
+
+| # | item | action |
+|---|---|---|
+| W-1 | `Hasm.Api/LocalWork/MigrationAnalysisEndpoints.cs` | after OQ-2 and the exact-hash 0049 authorization: `app.MapMigrationAnalysisEndpoints()`; register `ControlConfigurationReader` (needs the production `IAllocatableDocumentTypes`; today `NoAllocatableDocumentTypes`, which makes every mapping line "not receivable-creating" so every receivable line fails closed), `MigrationReferenceDataReader`, an `IMigrationContextProvider` (NONE exists), `MigrationAnalysisRunner(enabled: false)`, and `ImportOptions` |
+| W-2 | permission | replace the temporary boundary `company.imports.approve` by `company.migration.analyze` (design 8, OQ-2) once authorized |
+| W-3 | audit | the analysis audit event of pilot P1 is not written by this route (no audit writer reachable without wiring) |
+| W-4 | contract | `docs/api-contracts/lw-migration-analysis.md` |
+| W-5 | endpoint matrix | read/permission matrix row: POST analysis, 403 before 400, 409 gate answers |

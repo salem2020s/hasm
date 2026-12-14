@@ -18,7 +18,7 @@ namespace Hasm.Infrastructure.DataMigration.Reader;
 /// transaction. No write, no audit row, no permission check (the caller authorizes). Codes are returned exactly as stored (compared ordinally later, never trimmed or case-folded). The item inventory account is derived with the
 /// existing <see cref="InventoryAccountResolver"/> from the CURRENT (highest) inventory accounting version: nearest item-group account along the group chain, else the company default; null when none (the analysis then reports it).
 /// </summary>
-public sealed class MigrationReferenceDataReader(CompanyDatabaseResolver resolver)
+public sealed class MigrationReferenceDataReader(CompanyDatabaseResolver resolver) : IReferenceDataSource
 {
     private const int MaxChain = 64;   // a group tree deeper than this is treated as broken: the chain stops (fail closed: the item then falls to the company default or null)
 

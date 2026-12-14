@@ -9,6 +9,7 @@
 | N-5 | LW-M17 M-D | S8 part waits for the owner's Notification Center scope; tracking-reassignment source needs an existing-service change | see lw-m17/M-D/RESULTS.md | negative-stock obligation alert source |
 | N-6 | LW-M18 M-A | ten of the 28 3.13 sub-slices are not named anywhere in the repository | see lw-m18/CDF-ENUMERATION.md rows 19-28 | enumerated 18 with evidence; CLOUD-REQUESTS C-1 |
 | N-7 | LW-M18 M-B | T-QA-003 needs the lead's Q-QA-004 unlock (L0 BLOCKED) | no LEAD-UNLOCK recorded | not started |
+| N-8 | LW-M19 M-A | no production source for the analysis context (base currency minor units, multi-currency entitlement) and no production `IAllocatableDocumentTypes`; permission `company.migration.analyze` and 0049 are owner/Cloud (OQ-2, exact-hash) | `IMigrationContextProvider` has no implementation: the runner answers `migration_context_not_available` | readers (PG-tested), runner, inert endpoint, contract |
 
 Frontend packages (`npm ci --offline`) are not verified yet; needed only for LW-M16/26/27 (FRONTEND-VALIDATION-REQUEST rules apply).
 

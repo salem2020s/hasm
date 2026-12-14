@@ -21,7 +21,7 @@ namespace Hasm.Infrastructure.DataMigration.Reader;
 /// Every row is read, active or not and current or historical (design 2: the classification never fails open). "Current" is the highest version number of the mapping and of the inventory accounting; <c>CreatesCustomerReceivable</c> comes from the
 /// allocation allow-list <see cref="IAllocatableDocumentTypes"/> (receivable direction, not a credit-source type): a type that is not on the list is NOT a receivable-creating type (fail closed: it adds no candidate).
 /// </summary>
-public sealed class ControlConfigurationReader(CompanyDatabaseResolver resolver, IAllocatableDocumentTypes allocatable)
+public sealed class ControlConfigurationReader(CompanyDatabaseResolver resolver, IAllocatableDocumentTypes allocatable) : IControlConfigurationSource
 {
     public async Task<ControlConfigurationSnapshot> ReadAsync(Guid companyId, CancellationToken ct = default)
     {
